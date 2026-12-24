@@ -1,6 +1,7 @@
 // What orders take of what they name (P4 plan §7.5) — PURE: how much of a line each of its sources
-// still holds, what the live orders of an award hold of each offer and of each request's line, and how
-// a new draft shares a quantity out between its sources. The claims themselves move on the purchase
+// still holds, what the live orders of an award hold of each offer and of each request's line, what an
+// order gives back as it ends or as part of it is cancelled, and how a new draft shares a quantity out
+// between its sources. The claims themselves move on the purchase
 // requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
 import { PO_COUNTS_AS_ORDERED, type AdministrationPurchaseOrderStatus } from '@ecms/contracts';
 
@@ -35,42 +36,68 @@ export interface HeldSource {
   qty: number;
 }
 
+/** A line with what each of its sources is, as an order keeps them. */
+interface CitingLine extends SourcedLine {
+  itemCode: string;
+  sources: readonly {
+    purchaseRequestId: unknown;
+    purchaseRequestNumber: string | null;
+    prLineId: unknown;
+    qty: number;
+  }[];
+}
+
+/** A line's sources with a quantity of each, those of none left out. */
+const sourcesWith = (
+  { itemCode, sources }: CitingLine,
+  quantities: readonly number[],
+): HeldSource[] =>
+  sources.flatMap((source, i) => {
+    const qty = quantities[i] ?? 0;
+    return qty === 0
+      ? []
+      : [
+          {
+            purchaseRequestId: String(source.purchaseRequestId),
+            purchaseRequestNumber: source.purchaseRequestNumber,
+            prLineId: String(source.prLineId),
+            itemCode,
+            qty,
+          },
+        ];
+  });
+
 /** What an order gives back as it ends: what each of its sources still holds, and a draft nothing. */
 export const heldSourcesOf = ({
   status,
   lines,
 }: {
   status: AdministrationPurchaseOrderStatus;
-  lines: readonly {
-    itemCode: string;
-    cancelledQty: number;
-    sources: readonly {
-      purchaseRequestId: unknown;
-      purchaseRequestNumber: string | null;
-      prLineId: unknown;
-      qty: number;
-    }[];
-  }[];
+  lines: readonly CitingLine[];
 }): HeldSource[] =>
   !PO_COUNTS_AS_ORDERED[status]
     ? []
-    : lines.flatMap((line) => {
-        const held = heldBySource(line);
-        return line.sources.flatMap((source, i) => {
-          const qty = held[i] ?? 0;
-          return qty === 0
-            ? []
-            : [
-                {
-                  purchaseRequestId: String(source.purchaseRequestId),
-                  purchaseRequestNumber: source.purchaseRequestNumber,
-                  prLineId: String(source.prLineId),
-                  itemCode: line.itemCode,
-                  qty,
-                },
-              ];
-        });
-      });
+    : lines.flatMap((line) => sourcesWith(line, heldBySource(line)));
+
+/**
+ * What a cancel of part of its lines gives back, `cuts` by line id: what each source holds before it
+ * less what it holds after, so it leaves the newest request first (OD-25), and two cancels one after
+ * the other give back what one of both would.
+ */
+export const releasedSourcesOf = (
+  lines: readonly (CitingLine & { _id: unknown })[],
+  cuts: ReadonlyMap<string, number>,
+): HeldSource[] =>
+  lines.flatMap((line) => {
+    const after = heldBySource({
+      ...line,
+      cancelledQty: line.cancelledQty + (cuts.get(String(line._id)) ?? 0),
+    });
+    return sourcesWith(
+      line,
+      heldBySource(line).map((qty, i) => qty - (after[i] ?? 0)),
+    );
+  });
 
 /** An order as its award counts it. */
 export interface OrderOfAward {

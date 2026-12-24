@@ -1,6 +1,7 @@
 // One line of the module's CSV files, and the one cell a spreadsheet must not re-read (P3 plan §8.4).
-// Moved from the comparison's export before a second file needed it (P4 plan §1.4 item 7).
-import { asciiDigits } from '@ecms/contracts';
+// Moved from the comparison's export before a second file needed it (P4 plan §1.4 item 7), and the
+// columns' shape with it once the orders' file did (P4.7).
+import { asciiDigits, fromMinorUnits, type Locale } from '@ecms/contracts';
 import { csvEscape, guardCsvFormula } from '../../../shared/utils/csv';
 
 /**
@@ -21,3 +22,28 @@ export const typedCell = (text: string): string => (retyped(text) ? `'${text}` :
 /** One line: every cell past the formula guard, then the escaping. */
 export const csvLine = (cells: readonly string[]): string =>
   `${cells.map((cell) => csvEscape(guardCsvFormula(cell))).join(',')}\n`;
+
+/** A column of a file: its heading in the reader's language, and its cell of one row. */
+export interface CsvColumn<Row> {
+  ar: string;
+  en: string;
+  /** Free text, which stays text: see `typedCell`. */
+  typed?: true;
+  cell: (row: Row, locale: Locale) => string;
+}
+
+/** An amount in pounds, its two decimals always written. */
+export const pounds = (minor: number): string => fromMinorUnits(minor).toFixed(2);
+
+/** The headings, behind the mark Excel reads the Arabic by. */
+export const csvHeader = <Row>(columns: readonly CsvColumn<Row>[], locale: Locale): string =>
+  `\uFEFF${csvLine(columns.map((column) => column[locale]))}`;
+
+/** One row, cell by cell. */
+export const csvRow = <Row>(columns: readonly CsvColumn<Row>[], row: Row, locale: Locale): string =>
+  csvLine(
+    columns.map(({ typed, cell }) => {
+      const text = cell(row, locale);
+      return typed === true ? typedCell(text) : text;
+    }),
+  );

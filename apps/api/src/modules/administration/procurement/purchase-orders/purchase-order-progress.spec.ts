@@ -1,5 +1,5 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
-// cancelled newest first, what an order gives back as it ends, the live orders of an award counted by
+// cancelled newest first, what an order gives back as it ends or as part of it is cancelled, the live orders of an award counted by
 // offer and by request, whether they hold more of an offer than it has, the order needs are met in, and
 // how a new draft is shared out. Pure: no database.
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import {
   holdingsOf,
   holdsMoreThanOffered,
   oldestFirst,
+  releasedSourcesOf,
   type OrderOfAward,
 } from './purchase-order-progress';
 
@@ -74,6 +75,82 @@ describe('what an order gives back as it ends (P4 plan §7.5)', () => {
       expect(given(status), status).toEqual([]);
     }
   });
+});
+
+describe('what a cancel of part of an order gives back (P4 plan §7.5)', () => {
+  const [ONE, TWO] = ['line-1', 'line-2'];
+  const source = (n: number, qty: number) => ({
+    purchaseRequestId: `request-${n}`,
+    purchaseRequestNumber: `PR-2026-00000${n}`,
+    prLineId: `need-${n}`,
+    qty,
+  });
+  const line = (_id: string, cancelledQty: number, ...sources: ReturnType<typeof source>[]) => ({
+    _id,
+    itemCode: `ITM-${_id}`,
+    cancelledQty,
+    sources,
+  });
+  const lines = (cancelled = 0) => [
+    line(ONE, cancelled, source(1, 5), source(2, 3), source(3, 2)),
+    line(TWO, 0, source(2, 4)),
+  ];
+  const released = (from: ReturnType<typeof lines>, cuts: [string, number][]) =>
+    releasedSourcesOf(from, new Map(cuts)).map(({ prLineId, qty }) => [prLineId, qty]);
+
+  it('leaves the newest need first, line by line, and a line that is not cut gives nothing', () => {
+    expect(released(lines(), [[ONE, 1]])).toEqual([['need-3', 1]]);
+    expect(released(lines(), [[ONE, 6]])).toEqual([
+      ['need-1', 1],
+      ['need-2', 3],
+      ['need-3', 2],
+    ]);
+    expect(
+      released(lines(), [
+        [ONE, 2],
+        [TWO, 4],
+      ]),
+    ).toEqual([
+      ['need-3', 2],
+      ['need-2', 4],
+    ]);
+    expect(released(lines(), [])).toEqual([]);
+    expect(releasedSourcesOf(lines(), new Map([[TWO, 1]]))).toEqual([
+      {
+        purchaseRequestId: 'request-2',
+        purchaseRequestNumber: 'PR-2026-000002',
+        prLineId: 'need-2',
+        itemCode: 'ITM-line-2',
+        qty: 1,
+      },
+    ]);
+  });
+
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9])(
+    'in two steps, %i of them first, gives back what one does, and the order’s end the rest: each need once',
+    (first) => {
+      const given = new Map<string, number>();
+      const count = (moves: { prLineId: string; qty: number }[]) => {
+        for (const { prLineId, qty } of moves)
+          given.set(prLineId, (given.get(prLineId) ?? 0) + qty);
+      };
+      count(releasedSourcesOf(lines(), new Map([[ONE, first]])));
+      expect([...given.values()].reduce((sum, qty) => sum + qty, 0)).toBe(first);
+      count(heldSourcesOf({ status: 'issued', lines: lines(first) }));
+      expect(Object.fromEntries(given)).toEqual({ 'need-1': 5, 'need-2': 7, 'need-3': 2 });
+
+      const twice = new Map<string, number>();
+      for (const [from, more] of [
+        [0, first],
+        [first, 10 - first],
+      ] as const) {
+        for (const { prLineId, qty } of releasedSourcesOf(lines(from), new Map([[ONE, more]]))) {
+          twice.set(prLineId, (twice.get(prLineId) ?? 0) + qty);
+        }
+      }
+      expect([...twice].sort()).toEqual(released(lines(), [[ONE, 10]]).sort());
+    },
+  );
 });
 
 describe('what the live orders of an award hold', () => {

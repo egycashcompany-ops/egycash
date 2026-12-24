@@ -15,7 +15,8 @@
 // procurement manager's (P3.6), and its comparison's export the auditor's (P3.7); the purchase
 // order's approve the Affairs manager's (P4.2), as every approve key, its view theirs and the
 // auditor's too, its drafting the officer's and the manager's, and its close the manager's alone
-// (P4.4). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
+// (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
+// (P4.7). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
 // given). `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
 // renamed by hand.
 //
@@ -145,6 +146,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.view',
       'administrationRfq.export',
       'administrationPurchaseOrder.view',
+      'administrationPurchaseOrder.export',
     ],
   },
 ];

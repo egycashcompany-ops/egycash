@@ -118,6 +118,7 @@ describe('the table (design §5.6)', () => {
       'administrationPurchaseOrder.print',
       'administrationPurchaseOrder.issue',
       'administrationPurchaseOrder.close',
+      'administrationPurchaseOrder.export',
     ]);
     expect(
       TABLE.map(
@@ -200,8 +201,10 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       issue: statusesWhere(PO_ISSUABLE),
       signedCopy: statusesWhere(PO_TAKES_SIGNED_COPY),
       cancel: statusesWhere(PO_CANCELLABLE),
+      cancelRemainder: ['approved', 'issued'],
     });
-    // An edit, a print and a signed copy move no status; each other act starts where its rows do.
+    // An edit, a print, a signed copy and the cancel of a remainder move no status; each other act
+    // starts where its rows do.
     for (const action of ['submit', 'decide', 'return', 'issue', 'cancel'] as const) {
       const rows = TABLE.filter((row) => row.action === action).map((row) => row.from);
       expect([...new Set(rows)], action).toEqual(from[action]);
@@ -223,6 +226,7 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       issue: 'administrationPurchaseOrder.issue',
       signedCopy: 'administrationPurchaseOrder.issue',
       cancel: 'administrationPurchaseOrder.close',
+      cancelRemainder: 'administrationPurchaseOrder.close',
     });
     const declared = declaredKeys();
     for (const key of Object.values(PURCHASE_ORDER_ACT_KEYS)) expect(declared).toContain(key);
@@ -232,8 +236,8 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
     expect(Object.fromEntries(STATUSES.map((status) => [status, listed(status)]))).toEqual({
       draft: ['edit', 'submit', 'print', 'cancel'],
       pendingApproval: ['decide', 'return', 'print', 'cancel'],
-      approved: ['print', 'issue', 'cancel'],
-      issued: ['print', 'signedCopy', 'cancel'],
+      approved: ['print', 'issue', 'cancel', 'cancelRemainder'],
+      issued: ['print', 'signedCopy', 'cancel', 'cancelRemainder'],
       closed: ['print', 'signedCopy'],
       rejected: [],
       cancelled: ['print'],

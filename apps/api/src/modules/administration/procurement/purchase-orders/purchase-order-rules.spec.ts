@@ -1,8 +1,8 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
-// quotation, what its submission asks of it, when its cancel needs a reason, what prints of it, and
-// what its record offers, whose decision and return are `shared/chain-acts.spec.ts`'s to prove. No
-// database and no clock.
+// quotation, what its submission asks of it, when its cancel needs a reason, what of it may be cancelled
+// in part, what prints of it, and what its record offers, whose decision and return are
+// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
 import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, MONEY_MAX_AMOUNT } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
@@ -12,20 +12,23 @@ import {
   cancelReasonRefusal,
   creatorRefusal,
   draftOf,
+  hasRemainder,
   inactiveReferencesRefusal,
   invalidTransition,
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
+  type OrderCharges,
   printRefusal,
   printsAs,
   purchaseOrderActions,
-  submissionProblems,
-  takesWholeQuotation,
-  type OrderCharges,
+  remainderCuts,
+  remainderRefusal,
   type SentLine,
   type SentSource,
+  submissionProblems,
   type SubmittedDraft,
+  takesWholeQuotation,
 } from './purchase-order-rules';
 
 const NO_CHARGE: OrderCharges = { adjustmentMinor: 0, adjustmentNote: null, taxMinor: 0 };
@@ -399,6 +402,109 @@ describe('what prints of an order (P4 plan §8.3)', () => {
   });
 });
 
+describe('the cancel of what is left (OD-26 A; P4 plan §4.4)', () => {
+  const [ONE, TWO, OTHER] = [
+    '64a00000000000000000000a',
+    '64a00000000000000000000b',
+    '64a00000000000000000000c',
+  ];
+  const line = (id: string, qty: number, cancelledQty = 0, receivedQty = 0) => ({
+    _id: { toString: () => id },
+    qty,
+    cancelledQty,
+    receivedQty,
+  });
+  const ordered = [line(ONE, 10, 2, 3), line(TWO, 4)];
+  const refusalOf = (sent: [string, number][], lines = ordered) => {
+    const refusal = remainderRefusal(
+      lines,
+      sent.map(([lineId, qty]) => ({ lineId, qty })),
+    );
+    return refusal === null ? null : answer(refusal);
+  };
+  const problems = (...details: [field: string, code: string, message?: string][]) => ({
+    code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+    status: 422,
+    details: details.map(([field, code, message]) => ({
+      field,
+      code,
+      ...(message !== undefined && { message }),
+    })),
+  });
+
+  it('takes of a line up to what neither arrived nor was cancelled, however its id is spelled', () => {
+    expect(refusalOf([[ONE, 5]])).toBeNull();
+    expect(
+      refusalOf([
+        [ONE.toUpperCase(), 5],
+        [TWO, 3],
+      ]),
+    ).toBeNull();
+    expect(refusalOf([[ONE, 6]])).toMatchObject(problems(['lines.0.qty', 'qtyTooLarge', '5']));
+  });
+
+  it('says every line that is not the order’s, comes twice or is cut too far, in one answer', () => {
+    expect(
+      refusalOf([
+        [OTHER, 1],
+        [TWO, 5],
+        [TWO.toUpperCase(), 1],
+        [ONE, 9],
+      ]),
+    ).toMatchObject(
+      problems(
+        ['lines.0.lineId', 'unknownLine'],
+        ['lines.1.qty', 'qtyTooLarge', '4'],
+        ['lines.2.lineId', 'duplicateLine'],
+        ['lines.3.qty', 'qtyTooLarge', '5'],
+      ),
+    );
+  });
+
+  it('refuses to leave nothing on order, which is the cancel, and counts what arrived as left', () => {
+    const none = [line(ONE, 10, 6), line(TWO, 4)];
+    expect(
+      refusalOf(
+        [
+          [ONE, 4],
+          [TWO, 4],
+        ],
+        none,
+      ),
+    ).toMatchObject(problems(['lines', 'nothingLeft']));
+    expect(
+      refusalOf(
+        [
+          [ONE, 4],
+          [TWO, 3],
+        ],
+        none,
+      ),
+    ).toBeNull();
+    // What arrived stays ordered, so all that is still to come may go.
+    expect(
+      refusalOf([
+        [ONE, 5],
+        [TWO, 4],
+      ]),
+    ).toBeNull();
+  });
+
+  it('has a part to cancel where something is still to come and something would stay', () => {
+    expect(hasRemainder([line(ONE, 2)])).toBe(true);
+    expect(hasRemainder([line(ONE, 1), line(TWO, 1)])).toBe(true);
+    expect(hasRemainder([line(ONE, 1)])).toBe(false);
+    expect(hasRemainder([line(ONE, 5, 4), line(TWO, 3, 3)])).toBe(false);
+    expect(hasRemainder([line(ONE, 5, 2, 3)])).toBe(false);
+    expect(hasRemainder([line(ONE, 5, 2, 2)])).toBe(true);
+    expect(hasRemainder([])).toBe(false);
+  });
+
+  it('keys what is cut by the order’s line, as the database spells it', () => {
+    expect([...remainderCuts([{ lineId: ONE.toUpperCase(), qty: 2 }])]).toEqual([[ONE, 2]]);
+  });
+});
+
 describe('what the record offers (P4 plan §4.4)', () => {
   const [BUYER, AWARDER, APPROVER] = ['buyer', 'awarder', 'approver'];
   const offers = (
@@ -408,8 +514,12 @@ describe('what the record offers (P4 plan §4.4)', () => {
     {
       userId = APPROVER,
       approvedAt = null,
+      left = 5,
       ...over
-    }: Partial<Parameters<typeof purchaseOrderActions>[1]> & { approvedAt?: Date | null } = {},
+    }: Partial<Parameters<typeof purchaseOrderActions>[1]> & {
+      approvedAt?: Date | null;
+      left?: number;
+    } = {},
   ) =>
     purchaseOrderActions(
       {
@@ -419,6 +529,7 @@ describe('what the record offers (P4 plan §4.4)', () => {
         submittedBy: BUYER,
         awardedByUserId: AWARDER,
         approvalSteps: [],
+        lines: [{ qty: 5, receivedQty: 0, cancelledQty: 5 - left }],
       },
       {
         userId,
@@ -448,10 +559,18 @@ describe('what the record offers (P4 plan §4.4)', () => {
     expect(offers('draft', [])).toEqual([]);
   });
 
-  it('is the cancel alone of an order approved or sent, and nothing of one that ended', () => {
+  it('is the two cancels of an order approved or sent, and nothing of one that ended', () => {
     const cancel = { key: 'cancel', permission: CLOSE, enabled: true, reason: null };
+    const part = { ...cancel, key: 'cancelRemainder' };
     for (const status of ['approved', 'issued'] as const) {
-      expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([cancel]);
+      expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([cancel, part]);
+      // Of the last one still on order there is no part: that is the cancel. The key comes first.
+      const last = { ...part, enabled: false, reason: 'nothingLeft' };
+      expect(offers(status, [CLOSE], undefined, { left: 1 }), status).toEqual([cancel, last]);
+      expect(offers(status, [CLOSE], [], { left: 1 }).at(-1), status).toEqual({
+        ...last,
+        reason: 'outOfReach',
+      });
     }
     for (const status of ['closed', 'rejected', 'cancelled'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([]);

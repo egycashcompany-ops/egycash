@@ -22,7 +22,7 @@ const box = (id: string, jobTitleId: string, toPlaceId: string | null) => ({
   jobTitleId,
   departmentCatalogId: 'it',
   sectionCatalogId: null,
-  line: toPlaceId === null ? null : { isTop: false, toPlaceId, exceptions: [] },
+  line: toPlaceId === null ? null : { isTop: false, toPlaceIds: [toPlaceId], exceptions: [] },
 });
 /** Two technicians given to a stand-in when the head left, and somebody holding the head's job now. */
 const company = (...people: ReportingPerson[]): ReportingSnapshot =>

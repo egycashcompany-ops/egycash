@@ -17,6 +17,7 @@ import {
   PO_CONTENT_EDITABLE,
   PO_ISSUABLE,
   PO_PRINTS_RECORD,
+  PO_REMAINDER_CANCELLABLE,
   PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderStatus,
@@ -146,6 +147,8 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   // Its withdrawal, from fewer statuses, is the copy's own act on the screen.
   { key: 'signedCopy', from: statusesWhere(PO_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
+  // A part of it, the order staying where it is; `hasRemainder` says whether there is a part.
+  { key: 'cancelRemainder', from: statusesWhere(PO_REMAINDER_CANCELLABLE) },
 ];
 
 /** The key each act of the record runs under. */
@@ -159,4 +162,5 @@ export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrde
     issue: ISSUE,
     signedCopy: ISSUE,
     cancel: CLOSE,
+    cancelRemainder: CLOSE,
   };

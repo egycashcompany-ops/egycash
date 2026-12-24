@@ -5148,8 +5148,12 @@ const en: Record<string, string> = {
   'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
+  'organization.chart.reporting.alsoJob': 'Also reports to the job',
+  'organization.chart.reporting.addJob': 'Add another job',
   'organization.chart.reporting.jobHint':
     'The direct manager is whoever holds this job in the employee’s branch. With nobody there, it is the holder in the only branch that has the job; otherwise the job is vacant for that branch and its requests go to the job above it.',
+  'organization.chart.reporting.jobsHint':
+    'Whoever holds any of these jobs is a direct manager, and any one of them may decide. Each job is looked for in the employee’s own branch, then in the only branch that has it. Requests go a level up only when nobody in any of them can decide.',
   'organization.chart.reporting.topChoice': 'Top of the structure: reports to nobody',
   'organization.chart.reporting.stoppedJob': '{{job}} (stopped)',
   'organization.chart.reporting.exceptions': 'Branch exceptions',
@@ -5175,7 +5179,7 @@ const en: Record<string, string> = {
   'organization.chart.reporting.more.many': 'and {{n}} more',
   'organization.chart.reporting.more.other': 'and {{n}} more',
   'organization.chart.reporting.anyDecides': '(any one of them decides)',
-  'organization.chart.reporting.vacant': 'the job is vacant',
+  'organization.chart.reporting.vacant': 'Vacant: {{jobs}}',
   'organization.chart.reporting.noManager': 'no direct manager',
   'organization.chart.reporting.requestsTo': 'Requests go to:',
   'organization.chart.reporting.requestsToHr': 'Requests go to Human Resources',
@@ -26277,8 +26281,12 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',
+  'organization.chart.reporting.alsoJob': 'يتبع أيضًا المسمى',
+  'organization.chart.reporting.addJob': 'إضافة مسمى آخر',
   'organization.chart.reporting.jobHint':
     'المدير المباشر هو شاغل هذا المسمى في فرع الموظف نفسه. وإن لم يوجد، فشاغله في الفرع الوحيد الذي به هذا المسمى، وإلا يُعد المسمى شاغرًا في ذلك الفرع وتصل طلباته إلى المسمى الأعلى منه.',
+  'organization.chart.reporting.jobsHint':
+    'شاغل أي من هذه المسميات مدير مباشر، ويكفي قرار أحدهم. يُبحث عن شاغل كل مسمى في فرع الموظف نفسه، ثم في الفرع الوحيد الذي به هذا المسمى. ولا تصل الطلبات إلى المستوى الأعلى إلا إذا لم يوجد في أي منها من يمكنه البتّ فيها.',
   'organization.chart.reporting.topChoice': 'أعلى الهيكل: لا يتبع أحدًا',
   'organization.chart.reporting.stoppedJob': '{{job}} (موقوفة)',
   'organization.chart.reporting.exceptions': 'استثناءات الفروع',
@@ -26304,7 +26312,7 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.more.many': 'و{{n}} آخرون',
   'organization.chart.reporting.more.other': 'و{{n}} آخرون',
   'organization.chart.reporting.anyDecides': '(يكفي قرار أحدهم)',
-  'organization.chart.reporting.vacant': 'المسمى شاغر',
+  'organization.chart.reporting.vacant': 'شاغر: {{jobs}}',
   'organization.chart.reporting.noManager': 'بدون مدير مباشر',
   'organization.chart.reporting.requestsTo': 'تصل الطلبات إلى:',
   'organization.chart.reporting.requestsToHr': 'تصل الطلبات إلى الموارد البشرية',

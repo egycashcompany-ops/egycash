@@ -6,21 +6,24 @@
 //   1. a PERSONAL line — «تبعية خاصة», one named manager — while that person is employed;
 //   2. the CHART: the box above E's own box, for b. Its holders working in b; with none there, all
 //      its holders when they work in ONE branch — a head at headquarters serves everybody — and
-//      nobody when they work in several: another branch's manager is not Maadi's;
+//      nobody when they work in several: another branch's manager is not Maadi's. With several boxes
+//      above, each is asked this by itself and the holders of all of them are E's managers;
 //   3. the FILE: the manager typed on E's own record, while there is no box above E's. What the
 //      system did before the chart had lines, and nothing else reads it;
 //   4. nobody: HR.
 //
-// TWO ANSWERS, NOT ONE. `direct` is who stands above E — the name the profile shows, account or not.
-// `deciders` is who can act on E's requests today: the direct managers who can sign in and are at
-// work, or the nearest level above that has somebody who can. A vacant job, a manager with no
-// account and a suspended manager all pass a request up the same way, and an empty list means HR.
+// TWO ANSWERS, NOT ONE. `direct` is who stands above E — the names the profile shows, account or not.
+// `deciders` is who can act on E's requests today, and any one of them is enough: the direct managers
+// who can sign in and are at work, or the nearest level above that has somebody who can. A vacant job,
+// a manager with no account and a suspended manager all pass a request up the same way, and an empty
+// list means HR. A request goes up only when NO box of its level has anybody who can act: with the
+// section's head away and the branch's manager at work, both above E, the branch's manager decides.
 //
 // Nobody is ever their own manager or decider, at any level, and a loop two simultaneous saves could
 // leave in the lines ends the walk instead of hanging it.
 
 import {
-  superiorPlaceOf,
+  superiorPlacesOf,
   type ReportingGap,
   type ReportingLine,
   type ReportingSource,
@@ -67,8 +70,8 @@ export interface ReportingSnapshot {
 export interface ReportingAnswer {
   source: ReportingSource;
   gap: ReportingGap | null;
-  /** The box above the person's own, for their branch; null when they have none. */
-  superiorBoxId: string | null;
+  /** The boxes above the person's own, for their branch; empty when they have none. */
+  superiorBoxIds: readonly string[];
   /** Employee ids, in code order. */
   direct: readonly string[];
   deciders: readonly string[];
@@ -89,10 +92,12 @@ export interface ReportingTree {
   holdersOf(boxId: string): string[];
 }
 
-const NOBODY = { direct: [], deciders: [] } as const;
+const NOBODY = { superiorBoxIds: [], direct: [], deciders: [] } as const;
+
+const byCode = (a: ReportingPerson, b: ReportingPerson): number => a.code.localeCompare(b.code);
 
 export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => {
-  const people = [...snapshot.people].sort((a, b) => a.code.localeCompare(b.code));
+  const people = [...snapshot.people].sort(byCode);
   const personById = new Map(people.map((person) => [person.id, person]));
   const boxById = new Map(snapshot.boxes.map((box) => [box.id, box]));
 
@@ -143,19 +148,26 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     return new Set(holders.map((holder) => holder.branchId)).size === 1 ? holders : [];
   };
 
+  /** The same of several boxes. Nobody sits in two, so nobody is named twice. */
+  const holdersForAll = (boxIds: readonly string[], person: ReportingPerson): ReportingPerson[] =>
+    boxIds.flatMap((id) => holdersFor(id, person)).sort(byCode);
+
   const ids = (list: readonly ReportingPerson[]): string[] => list.map((person) => person.id);
   const able = (list: readonly ReportingPerson[]): ReportingPerson[] =>
     list.filter((person) => person.canAct);
 
-  /** The nearest level, from `boxId` up, with somebody who can act for `person`. */
-  const climb = (boxId: string | null, person: ReportingPerson): string[] => {
+  /** The nearest level, from these boxes up, with somebody who can act for `person`. */
+  const climb = (boxIds: readonly string[], person: ReportingPerson): string[] => {
     const seen = new Set<string>();
-    let at = boxId;
-    while (at !== null && !seen.has(at)) {
-      seen.add(at);
-      const canDecide = able(holdersFor(at, person));
+    let level = boxIds;
+    while (level.length > 0) {
+      for (const id of level) seen.add(id);
+      const canDecide = able(holdersForAll(level, person));
       if (canDecide.length > 0) return ids(canDecide);
-      at = superiorPlaceOf(boxById.get(at)?.line ?? null, person.branchId);
+      const above = level.flatMap((id) =>
+        superiorPlacesOf(boxById.get(id)?.line ?? null, person.branchId),
+      );
+      level = [...new Set(above)].filter((id) => !seen.has(id));
     }
     return [];
   };
@@ -184,9 +196,8 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
   const work = (person: ReportingPerson): ReportingAnswer => {
     const own = boxOfPerson.get(person.id) ?? { gap: 'notOnChart' as const };
     const line = 'box' in own ? own.box.line : null;
-    const target = superiorPlaceOf(line, person.branchId);
     // A line to a box that is gone reads as no line.
-    const superiorBoxId = target !== null && boxById.has(target) ? target : null;
+    const superiorBoxIds = superiorPlacesOf(line, person.branchId).filter((id) => boxById.has(id));
 
     const personal =
       person.personalManagerId === null || person.personalManagerId === person.id
@@ -196,26 +207,26 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
       return {
         source: 'personal',
         gap: null,
-        superiorBoxId,
+        superiorBoxIds,
         direct: [personal.id],
         deciders: decidersThrough(personal, person),
       };
     }
 
-    if (superiorBoxId !== null) {
-      const direct = ids(holdersFor(superiorBoxId, person));
+    if (superiorBoxIds.length > 0) {
+      const direct = ids(holdersForAll(superiorBoxIds, person));
       return {
         source: 'chart',
         gap: direct.length === 0 ? 'vacant' : null,
-        superiorBoxId,
+        superiorBoxIds,
         direct,
-        deciders: climb(superiorBoxId, person),
+        deciders: climb(superiorBoxIds, person),
       };
     }
 
     const gap = 'gap' in own ? own.gap : 'noLine';
     if (line?.isTop === true) {
-      return { source: 'none', gap: 'top', superiorBoxId: null, ...NOBODY };
+      return { source: 'none', gap: 'top', ...NOBODY };
     }
     const named =
       person.fileManagerId === null || person.fileManagerId === person.id
@@ -225,12 +236,12 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
       return {
         source: 'file',
         gap,
-        superiorBoxId: null,
+        superiorBoxIds: [],
         direct: [named.id],
         deciders: decidersThrough(named, person),
       };
     }
-    return { source: 'none', gap, superiorBoxId: null, ...NOBODY };
+    return { source: 'none', gap, ...NOBODY };
   };
 
   const having = (employeeId: string, list: 'direct' | 'deciders'): string[] =>

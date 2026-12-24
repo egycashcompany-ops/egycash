@@ -170,7 +170,7 @@ const rfqPermissions = declarePermissions(
 // rung's own scope (OD-69 (i)), and opens the record of what it decides; `print` prints its paper, and
 // `issue` sends it to its supplier and files the copy that comes back signed (P4.6); `close` ends an
 // order, whole or in part, and cancels a draft (OD-28 A): the procurement manager's key, which the
-// officer lacks.
+// officer lacks; `export` takes the register away as a file (OD-60 A; P4.7).
 // The labels are worded for what each key does, so the read and the edit say of which orders.
 const purchaseOrderPermissions = declarePermissions(
   'administration',
@@ -203,6 +203,7 @@ const purchaseOrderPermissions = declarePermissions(
         ar: 'إغلاق أوامر الشراء كليًا أو جزئيًا وإلغاؤها',
       },
     },
+    { action: 'export', name: { en: 'Export purchase orders', ar: 'تصدير أوامر الشراء' } },
   ],
   'administration.purchase-orders',
 );

@@ -3,12 +3,11 @@
 // service hands a draft's the signatories in force.
 import {
   fromMinorUnits,
-  scaleMinorUnits,
-  sumMinorUnits,
   type AdministrationPurchaseOrderPaperDto,
   type AdministrationSignatoryDto,
 } from '@ecms/contracts';
 import {
+  purchaseOrderCancelledTotal,
   toAdministrationPurchaseOrderWarehouseDto,
   toAdministrationSupplierPartyDto,
 } from '../../administration.mappers';
@@ -45,13 +44,7 @@ export const purchaseOrderPaper = (
   adjustmentNote: doc.adjustmentNote,
   tax: fromMinorUnits(doc.taxMinor),
   finalTotal: fromMinorUnits(doc.finalTotalMinor),
-  cancelledTotal: fromMinorUnits(
-    sumMinorUnits(
-      doc.lines.map(({ unitPriceMinor, cancelledQty }) =>
-        scaleMinorUnits(unitPriceMinor, cancelledQty),
-      ),
-    ),
-  ),
+  cancelledTotal: purchaseOrderCancelledTotal(doc.lines),
   expectedDeliveryAt: dayOf(doc.expectedDeliveryAt),
   deliveryTerms: doc.deliveryTerms,
   paymentTerms: doc.paymentTerms,

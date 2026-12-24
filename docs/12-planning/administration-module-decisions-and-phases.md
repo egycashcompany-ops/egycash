@@ -6173,8 +6173,9 @@ Repository-wide findings outside this module are listed for the owner in
     part's figures alone would read as all that was cancelled.
   - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
     the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
-    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came, and
-    the count the server answered with is the one the next press goes by, before the page has been read again.
+    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came. The
+    next press goes by the highest number the server answered with, before the page has been read again; and after a
+    print that may have been counted it asks, and says that the number shown may be too low, until then.
   - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
     before a part of it was cancelled, says so over a confirm that stays open.
   - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
@@ -6185,11 +6186,12 @@ Repository-wide findings outside this module are listed for the owner in
     presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
     that the copy was filed. The award sheet's copy is read again after a lost answer too, and its removal is sent once
     by a double click, as every other act's is since P4.W3.
-  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and says why, for every
-    act on an order, the decision and the remainder's cancel of a request, and both signed copies. A dialog can be
-    closed while its press is out, and until now only the answer that took the act was told. One no answer came to is
-    called not confirmed, since it may have been done. Whichever way it went, it closes no other dialog opened since.
-    A request's other acts and an RFQ's keep what they did.
+  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and the document and
+    says why, for every act on an order or a request, and both signed copies. A dialog can be closed while its press is
+    out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
+    it may have been done; one refused for a moved version says only that the document changed, since the reader may be
+    on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
+    its quotations, the award, and a request's files keep what they did.
   - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
     `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
   - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award

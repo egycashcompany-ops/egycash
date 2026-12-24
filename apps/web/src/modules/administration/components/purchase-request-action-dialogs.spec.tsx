@@ -304,11 +304,9 @@ describe('a dialog opened again', () => {
       cuts: { [LIVE.lines[0]?.lineId ?? '']: '2' },
       failure: error === null ? null : { error, request: LIVE },
     });
-    // The decision's dialog is emptied as it closes, by its first two effects; the others by the first of
-    // the next opening.
-    const closes = act === 'decide';
-    drawn(act, request, { open: !closes });
-    for (const effect of page.effects.slice(0, closes ? 2 : 1)) effect();
+    // Each is emptied as it closes, by its first two effects: the refusal's, then what was typed.
+    drawn(act, request, { open: false });
+    for (const effect of page.effects.slice(0, 2)) effect();
     return page.held as unknown as Held;
   };
 
@@ -347,8 +345,8 @@ describe('a refused cancel that the request no longer offers', () => {
     await refused(act, stale);
     const onClose = vi.fn();
     drawn(act, request, { onClose });
-    // Its own effect on opening is the first, and would empty the dialog; the frame's come last, and
-    // want a page.
+    // The refusal's own effect is the first, and holds nothing back here; the frame's come last, and want
+    // a page.
     for (const effect of page.effects.slice(1)) {
       if (onClose.mock.calls.length > 0) break;
       effect();

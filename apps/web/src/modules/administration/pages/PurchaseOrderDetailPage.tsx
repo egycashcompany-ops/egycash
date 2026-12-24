@@ -65,7 +65,7 @@ import {
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
-import { PrintOrderDialog } from '../components/PrintOrderDialog';
+import { PrintOrderDialog, usePrintsSoFar } from '../components/PrintOrderDialog';
 import {
   CancelPurchaseOrderDialog,
   DecidePurchaseOrderDialog,
@@ -732,7 +732,14 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const navigate = useNavigate();
-  const { data: order, isPending, isFetching, error, refetch } = usePurchaseOrder(id);
+  const {
+    data: order,
+    dataUpdatedAt,
+    isPending,
+    isFetching,
+    error,
+    refetch,
+  } = usePurchaseOrder(id);
   // The API finds a draft's award for whoever may edit it, and for no other status.
   const asks =
     order !== undefined &&
@@ -746,6 +753,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   }, [left.error]);
   const print = usePrintPurchaseOrder();
   const [open, setOpen] = useState<OpenAct>(null);
+  const prints = usePrintsSoFar(order, dataUpdatedAt);
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
@@ -776,11 +784,9 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const taken = offered === undefined ? NOTHING_TAKEN : takenSince(order.lines, offered);
   const title = order.number ?? t(purchaseOrderUnnumberedKey(order.status));
   const acts = purchaseOrderActs(order);
-  /** The papers of record so far: the last print's own number, until the record read again says it. */
-  const printCount = Math.max(order.printCount, print.data?.printNumber ?? 0);
   /** Awaits nothing before the tab opens, so it runs within the click that asked for it. */
   const printNow = (): Promise<void> =>
-    printOrderAndSay(() => print.mutateAsync(order.id), order, locale, t);
+    printOrderAndSay(() => prints.counting(() => print.mutateAsync(order.id)), order, locale, t);
   const reasonOf = (act: PurchaseOrderAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
@@ -830,7 +836,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => {
             if (print.isPending) return;
             // A preview is never counted, so it asks nothing, as the first paper does.
-            if (printCount > 0) setOpen('print');
+            if (prints.count > 0 || prints.unsure) setOpen('print');
             else void printNow();
           }}
         >
@@ -985,7 +991,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
       <PrintOrderDialog
         open={open === 'print'}
         onClose={close('print')}
-        order={{ printCount, lastPrintedAt: order.lastPrintedAt }}
+        prints={prints}
         onPrint={() => void printNow()}
       />
       <IssuePurchaseOrderDialog

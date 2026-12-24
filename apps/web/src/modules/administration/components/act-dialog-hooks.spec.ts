@@ -1,7 +1,8 @@
 // What a dialog of a document's acts holds from one drawing to the next (P4.W3): a refused press, which goes
 // as the dialog closes and is not taken in once it has closed, so that the next opening is not drawn over
 // it; a press, which is out until all that it does has ended; and a choice, which stands on the version it
-// was made on alone, but while it is being sent. And the way to a box that keeps a press from being sent.
+// was made on alone, but while it is being sent. And the way to a box that keeps a press from being sent;
+// and an order's prints so far, which a page knows before its record says them (P4.W4).
 //
 // The suite runs in node with no DOM. The hooks are called as a component would call them, over a React
 // whose `useState` and `useRef` keep what they hold in `kept` from one drawing to the next, and whose
@@ -12,7 +13,9 @@ import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { ar } from '../screen-fixtures';
+import { orderDetail, orderPaper } from '../purchase-order-fixtures';
 import { usePress } from './AdministrationDialogFrame';
+import { usePrintsSoFar } from './PrintOrderDialog';
 import { goToBox, useChoiceOn, useRefusedPress } from './act-dialogs';
 
 const kept = vi.hoisted(() => ({
@@ -39,7 +42,10 @@ vi.mock('react', async (importOriginal) => {
     ...(await importOriginal<typeof ReactModule>()),
     useState: (initial: unknown) => {
       const at = cell(initial);
-      return [kept.cells[at], (next: unknown) => (kept.cells[at] = next)];
+      const set = (next: unknown): unknown =>
+        (kept.cells[at] =
+          typeof next === 'function' ? (next as (was: unknown) => unknown)(kept.cells[at]) : next);
+      return [kept.cells[at], set];
     },
     useRef: (initial: unknown) => kept.cells[cell({ current: initial })],
     useEffect: (effect: () => (() => void) | undefined, deps: unknown[]) => {
@@ -65,10 +71,13 @@ const drawing = <T>(hook: () => T): T => {
 
 describe('a refused press', () => {
   const R = 'administration.purchaseRequests.refusals';
-  const refused = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
+  const refused = { error: new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403) };
+  const stale = { error: new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409) };
   const lost = { error: new ApiError(ErrorCodes.INTERNAL, 'server english', 503) };
-  const drawn = (open: boolean) =>
-    drawing(() => useRefusedPress<{ error: unknown }>(open, 'إصدار', () => 'تغيّر المستند'));
+  const drawn = (open: boolean, of: string | null = 'PO-2026-000412') =>
+    drawing(() =>
+      useRefusedPress<{ error: unknown }>(open, { act: 'إصدار', of }, () => 'لا تملك هذا الإجراء'),
+    );
 
   it('is held while the dialog is open, and gone before it opens again', () => {
     drawn(true)[1](refused);
@@ -90,7 +99,7 @@ describe('a refused press', () => {
     refuse(refused);
     expect(said).toHaveBeenCalledExactlyOnceWith(
       ar(`${R}.notDoneTitle`, { act: 'إصدار' }),
-      'تغيّر المستند',
+      'PO-2026-000412: لا تملك هذا الإجراء',
     );
     expect(drawn(true)[0]).toBeNull();
     // The press that was still out when they opened it again is the one this dialog now waits for.
@@ -112,8 +121,29 @@ describe('a refused press', () => {
     refuse(lost);
     expect(said).toHaveBeenCalledExactlyOnceWith(
       ar(`${R}.unconfirmedTitle`, { act: 'إصدار' }),
-      ar(`${R}.unconfirmed`),
+      `PO-2026-000412: ${ar(`${R}.unconfirmed`)}`,
     );
+  });
+
+  it('says of a moved version nothing of the page, which may be another document’s by then', () => {
+    const [, refuse] = drawn(true);
+    drawn(false);
+    refuse(stale);
+    const [title, words] = said.mock.lastCall ?? [];
+    expect(title).toBe(ar(`${R}.notDoneTitle`, { act: 'إصدار' }));
+    expect(words).toBe(`PO-2026-000412: ${ar(`${R}.movedBefore`)}`);
+    expect(words).not.toContain('الصفحة');
+  });
+
+  it('names no document that has no number yet', () => {
+    const [, refuse] = drawn(true, null);
+    drawn(false, null);
+    refuse(stale);
+    refuse(lost);
+    expect(said.mock.calls.map(([, words]) => words)).toEqual([
+      ar(`${R}.movedBefore`),
+      ar(`${R}.unconfirmed`),
+    ]);
   });
 });
 
@@ -164,6 +194,56 @@ describe('a choice', () => {
   it('stands while it is being sent, though the page has the new version before the answer', () => {
     drawn(7).choose('approved');
     expect(drawn(8, true)).toMatchObject({ choice: 'approved', overtaken: false });
+  });
+});
+
+describe('the prints of an order so far', () => {
+  const LAST = '2026-12-19T22:30:00.000Z';
+  const order = orderDetail({ status: 'approved', printCount: 1, lastPrintedAt: LAST });
+  const drawn = (now: Parameters<typeof usePrintsSoFar>[0] = order, readAt = 100) =>
+    drawing(() => usePrintsSoFar(now, readAt));
+  const printed = (printNumber: number | null) => () =>
+    Promise.resolve(orderPaper({ printNumber }));
+  const lost = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const failing = (error: unknown) => () => Promise.reject<ReturnType<typeof orderPaper>>(error);
+
+  it('are the record’s, or the last answer’s own number until the record says it', async () => {
+    expect(drawn()).toMatchObject({ count: 1, lastAt: LAST, unsure: false });
+    await expect(drawn().counting(printed(2))).resolves.toMatchObject({ printNumber: 2 });
+    // The day on the record is the first one's: it is not shown beside the second.
+    expect(drawn()).toMatchObject({ count: 2, lastAt: null, unsure: false });
+    const read = { ...order, printCount: 2, lastPrintedAt: '2026-12-20T08:00:00.000Z' };
+    expect(drawn(read, 200)).toMatchObject({ count: 2, lastAt: read.lastPrintedAt });
+    // A preview has no number, and takes nothing back.
+    await drawn().counting(printed(null));
+    expect(drawn()).toMatchObject({ count: 2 });
+    expect(drawn(undefined)).toMatchObject({ unsure: false });
+  });
+
+  it('keep the one known when the next fails, and are in doubt until the record is read again', async () => {
+    await drawn().counting(printed(2));
+    await expect(drawn().counting(failing(lost))).rejects.toBe(lost);
+    expect(drawn()).toMatchObject({ count: 2, unsure: true });
+    // Read again, it says how many there are, though it be as many as before.
+    expect(drawn(order, 200)).toMatchObject({ count: 2, unsure: false });
+  });
+
+  it('are in no doubt after a refusal, nor after a preview, which is not counted', async () => {
+    const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    await expect(drawn().counting(failing(refusal))).rejects.toBe(refusal);
+    expect(drawn().unsure).toBe(false);
+    const pending = { ...order, status: 'pendingApproval' as const };
+    await expect(drawn(pending).counting(failing(lost))).rejects.toBe(lost);
+    expect(drawn(pending).unsure).toBe(false);
+  });
+
+  it('are in doubt by the reading held as the print failed, not the one it was pressed on', async () => {
+    let fail = (): void => undefined;
+    const pressed = drawn().counting(() => new Promise((_, reject) => (fail = () => reject(lost))));
+    drawn(order, 200);
+    fail();
+    await expect(pressed).rejects.toBe(lost);
+    expect(drawn(order, 200).unsure).toBe(true);
   });
 });
 

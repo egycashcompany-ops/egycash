@@ -129,8 +129,10 @@ export const DecidePurchaseOrderDialog = ({
   } = useChoiceOn<ApprovalDecision>(order.version, sending);
   const [comment, setComment] = useState('');
   const title = t(`${P}.dialogs.decide.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
-    actAlert(refused, false, order, locale, t),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
   );
   const landed = failure !== null && decidedByReader(order, readerId);
   useEffect(() => {
@@ -247,8 +249,10 @@ export const ReturnPurchaseOrderDialog = ({
   const ret = useReturnPurchaseOrder();
   const [reason, setReason] = useState('');
   const title = t(`${P}.dialogs.return.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
-    actAlert(refused, false, order, locale, t),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
   );
   const landed = failure !== null && returnedByReaderSince(order, failure.order, readerId);
   useEffect(() => {
@@ -328,8 +332,10 @@ export const IssuePurchaseOrderDialog = ({
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const issue = useIssuePurchaseOrder();
   const title = t(`${P}.dialogs.issue.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
-    actAlert(refused, false, order, locale, t),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
   );
   const required = useRequiredFields([], open);
   /**
@@ -449,8 +455,10 @@ export const CancelPurchaseOrderDialog = ({
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
   const title = t(`${P}.dialogs.cancel.title`);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open, title, (refused) =>
-    actAlert(refused, false, order, locale, t),
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: order.number },
+    ({ error }) => orderRefusalAlert(error, locale, t),
   );
   useEffect(() => {
     if (open) return;

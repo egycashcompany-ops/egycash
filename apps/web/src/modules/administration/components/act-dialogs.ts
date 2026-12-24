@@ -8,7 +8,8 @@
 // copy's name no one, since the record does not. Each document hands in its words and its listed acts.
 //
 // THE READER MAY CLOSE A DIALOG WHILE ITS PRESS IS OUT. An answer that lands then is told as any other, so
-// a refusal is too, by a toast that names the act: silence would read as done (`useRefusedPress`).
+// a refusal is too, by a toast that names the act and the document: silence would read as done, and the
+// reader may be on another document's page by then (`useRefusedPress`).
 //
 // A CHOICE IS OF THE RECORD IT WAS MADE ON. A dialog is handed the live record, and its press carries the
 // version on the page: so a decision chosen on one version is asked for again on the next
@@ -72,16 +73,19 @@ export const rereadFailed = (
  * The refused press a dialog holds while it is open. It is forgotten as the dialog closes, not as it opens
  * again: held until then, the next opening would be drawn over it first, and a press that had landed would
  * close the dialog at once and be told a second time. Nor is one held that is answered once the reader has
- * closed the dialog, or left the page: it is told there and then, by the dialog's title (`act`) and the
- * words it would have had in the dialog (`say`). One no answer came to may have landed, and is not called
- * refused.
+ * closed the dialog, or left the page: it is told there and then, by the dialog's title (`act`), the
+ * document's number (`of`, null before it has one) and the words it would have had in the dialog (`say`).
+ * Not a moved version's, which speak of the page: it may be another's now, or not read again yet. One no
+ * answer came to may have landed, and is not called refused.
  */
 export const useRefusedPress = <T extends { error: unknown }>(
   open: boolean,
-  act: string,
+  { act, of }: { act: string; of: string | null },
   say: (refused: T) => string | null,
 ): [T | null, (refused: T | null) => void] => {
   const t = useT();
+  /** The number is in the sentence: the toast cuts its title to one line. */
+  const named = (words: string): string => (of === null ? words : `${of}: ${words}`);
   const [refused, setRefused] = useState<T | null>(null);
   const shown = useRef(open);
   useEffect(() => {
@@ -94,10 +98,20 @@ export const useRefusedPress = <T extends { error: unknown }>(
   return [
     refused,
     (press) => {
-      if (press === null || shown.current) setRefused(press);
-      else if (maybeStored(press.error))
-        toast.error(t(`${REFUSALS}.unconfirmedTitle`, { act }), t(`${REFUSALS}.unconfirmed`));
-      else toast.error(t(`${REFUSALS}.notDoneTitle`, { act }), say(press) ?? undefined);
+      if (press === null || shown.current) {
+        setRefused(press);
+        return;
+      }
+      const lost = maybeStored(press.error);
+      const words = lost
+        ? t(`${REFUSALS}.unconfirmed`)
+        : isStaleRefusal(press.error)
+          ? t(`${REFUSALS}.movedBefore`)
+          : say(press);
+      toast.error(
+        t(`${REFUSALS}.${lost ? 'unconfirmedTitle' : 'notDoneTitle'}`, { act }),
+        words === null ? undefined : named(words),
+      );
     },
   ];
 };

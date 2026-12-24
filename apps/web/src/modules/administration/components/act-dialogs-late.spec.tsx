@@ -1,6 +1,6 @@
 // What each dialog of a document's acts hands over for a refusal that comes after its reader closed it
-// (P4.W4): its own title, which names the act, and the words the refusal would have had in the dialog. How
-// the two are told is the hook's (`act-dialog-hooks.spec.ts`); the signed copy's dialogs are their own
+// (P4.W4): its own title, which names the act, its document's number, and the words the refusal would have
+// had in the dialog. How they are told, and a moved version's own words, are the hook's (`act-dialog-hooks.spec.ts`); the signed copy's dialogs are their own
 // spec's.
 import { describe, expect, it, vi } from 'vitest';
 import type * as ActDialogs from './act-dialogs';
@@ -8,7 +8,7 @@ import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
-import { ar, renderScreen } from '../screen-fixtures';
+import { renderScreen } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import {
   CancelPurchaseOrderRemainderDialog,
@@ -20,7 +20,12 @@ import {
   IssuePurchaseOrderDialog,
   ReturnPurchaseOrderDialog,
 } from './PurchaseOrderActionDialogs';
-import { DecidePurchaseRequestDialog } from './PurchaseRequestActionDialogs';
+import {
+  CancelPurchaseRequestDialog,
+  DecidePurchaseRequestDialog,
+  ReturnPurchaseRequestDialog,
+  SubmitPurchaseRequestDialog,
+} from './PurchaseRequestActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
 import { useRefusedPress } from './act-dialogs';
 
@@ -52,7 +57,19 @@ const DIALOGS = [
     'cancel a part',
     <CancelPurchaseOrderRemainderDialog {...read} order={order} />,
   ],
+  ['purchaseRequests', 'submit', <SubmitPurchaseRequestDialog {...read} request={request} />],
   ['purchaseRequests', 'decide', <DecidePurchaseRequestDialog {...read} request={request} />],
+  ['purchaseRequests', 'return', <ReturnPurchaseRequestDialog {...read} request={request} />],
+  [
+    'purchaseRequests',
+    'cancel',
+    <CancelPurchaseRequestDialog {...read} request={request} act="cancel" />,
+  ],
+  [
+    'purchaseRequests',
+    'withdraw',
+    <CancelPurchaseRequestDialog {...read} request={request} act="withdraw" />,
+  ],
   [
     'purchaseRequests',
     'cancel the rest',
@@ -63,13 +80,13 @@ const DIALOGS = [
 describe('a refusal that comes after its dialog was closed', () => {
   it.each(DIALOGS)('is told by the dialog’s own title and words: %s, %s', (of, _act, element) => {
     renderScreen({ element, route: '/', path: '/', keys: [] });
-    const [, act, say] = vi.mocked(useRefusedPress).mock.lastCall ?? [];
-    expect(act).toBe(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].title);
-    const saying = (code: string, status: number): string | null | undefined => {
-      const error = new ApiError(code, 'server english', status);
-      return say?.({ error, order, request, record: order, sent: [], unanswered: false } as never);
-    };
-    expect(saying(ErrorCodes.STALE_DOCUMENT, 409)).toBe(ar(`administration.${of}.refusals.stale`));
-    expect(saying(ErrorCodes.FORBIDDEN, 403)).toMatch(/^[^a-z]+$/iu);
+    const [, told, say] = vi.mocked(useRefusedPress).mock.lastCall ?? [];
+    expect(told).toEqual({
+      act: vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].title,
+      of: (of === 'purchaseOrders' ? order : request).number,
+    });
+    const error = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    const refused = { error, order, request, record: order, sent: [], unanswered: false };
+    expect(say?.(refused as never)).toMatch(/^[^a-z]+$/iu);
   });
 });

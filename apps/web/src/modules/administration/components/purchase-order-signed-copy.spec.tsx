@@ -149,6 +149,7 @@ const P = 'administration.rfqs.signedCopy';
 const FILES = 'administration.purchaseRequests.attachments';
 /** What is said of a press refused after its dialog was closed. */
 const LATE = 'administration.purchaseRequests.refusals';
+const NUMBER = 'PO-2026-000007';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const file = vi.mocked(ordersApi.filePurchaseOrderSignedCopy);
 const remove = vi.mocked(ordersApi.removePurchaseOrderSignedCopy);
@@ -361,7 +362,7 @@ const chosen = (copy: AdministrationPurchaseOrderDetailDto['signedCopy'] = null)
 describe('the filing', () => {
   it('sends the file with the version the order now has, and says so in the order’s words', async () => {
     chosen();
-    expect(frame().description).toBe('PO-2026-000007');
+    expect(frame().description).toBe(NUMBER);
     record({ version: 12 });
     drawn();
     expect(isOpen(await save())).toBe(false);
@@ -469,7 +470,10 @@ describe('the filing', () => {
     await pressing;
     // It is told at once, by the act's name: it may have landed.
     expect(failed.mock.calls).toEqual([
-      [ar(`${LATE}.unconfirmedTitle`, { act: ar(`${P}.add`) }), ar(`${LATE}.unconfirmed`)],
+      [
+        ar(`${LATE}.unconfirmedTitle`, { act: ar(`${P}.add`) }),
+        `${NUMBER}: ${ar(`${LATE}.unconfirmed`)}`,
+      ],
     ]);
     record({ version: 7, signedCopy: FILED });
     drawn();
@@ -532,7 +536,7 @@ describe('an answer that comes after its dialog was closed', () => {
       else
         expect(failed).toHaveBeenCalledExactlyOnceWith(
           ar(`${LATE}.notDoneTitle`, { act: ar(`${P}.replace`) }),
-          ar(`${O}.refusals.stale`),
+          `${NUMBER}: ${ar(`${LATE}.movedBefore`)}`,
         );
       press('common.cancel');
     }

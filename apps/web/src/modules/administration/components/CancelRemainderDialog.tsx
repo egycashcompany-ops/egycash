@@ -102,6 +102,7 @@ interface RemainderRow extends RemainderLine {
 
 /** What the dialog reads of either record. */
 interface RemainderRecord {
+  number: string | null;
   version: number;
   availableActions: AdministrationAvailableActionDto[];
   remainderCancelledAt: string | null;
@@ -167,12 +168,13 @@ const RemainderDialog = ({
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
   const [ticked, setTicked] = useState(false);
-  const [failure, setFailure] = useRefusedPress<RefusedRemainder>(open, words.title, (refused) =>
-    isStaleRefusal(refused.error)
-      ? words.stale
-      : sentencesOf(refused, () => false)
-          .map(({ text }) => text)
-          .join(' '),
+  const [failure, setFailure] = useRefusedPress<RefusedRemainder>(
+    open,
+    { act: words.title, of: record.number },
+    (refused) =>
+      sentencesOf(refused, () => false)
+        .map(({ text }) => text)
+        .join(' '),
   );
   /** Each reason of a refusal: `shown` says whether the box a reason is of is on the page beside it. */
   const sentencesOf = (

@@ -6161,8 +6161,8 @@ Repository-wide findings outside this module are listed for the owner in
     lists them; in one column, one of two lines ran to a second page that held only the approvals and the signatures.
     Long terms, long names of stores or a cancelled part can still push a short order to a second page. The totals,
     the terms, the approvals and the signatures then go there together, so whoever signs sees what the order comes to.
-    Only terms and notes near their longest (about 2,900 characters in all) part them: the signatures then stand alone
-    on the last page, under the order's number.
+    Only terms and notes near their longest (more than about 2,600 characters in all) part them: the signatures then
+    stand alone on the last page, over the order's number.
   - *The foot of every page names the order,* before the copy's words and the page's number out of how many, so a loose
     page of prices is still its order's (§8.3 had the words and the page alone).
   - *An order cancelled whole says nothing of a part cancelled before that,* on its paper and in its page's totals: the

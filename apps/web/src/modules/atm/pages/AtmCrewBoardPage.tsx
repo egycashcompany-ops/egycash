@@ -54,11 +54,15 @@
 // longer shows the standing crew by itself, so «تحميل الطاقم الثابت» asks it for that day (`standing`)
 // and the body lays it over the draft's empty vans. What it did not carry is on the same mark.
 //
+// §26 — «فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين» (2026-12-24): the button is a press for
+// each of the branch's two. The first is still the one a day never saved shows by itself; the second,
+// loaded over it, takes its place, and the mark then speaks of the second.
+//
 // §25 — «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين»
 // (2026-12-23): `CrewReleaseControl`, before every other mark. The branch's one time, whatever the day.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type AtmCrewStandingDto, type Locale } from '@ecms/contracts';
+import { type AtmCrewStandingDto, type AtmStandingOrdinal, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { formatNumber, localized } from '../../../shared/lib/format';
@@ -98,19 +102,20 @@ const resolveDay = (raw: string | null): string | null =>
 /** No answer yet: nothing listed — one empty list, the same on every render. */
 const NONE: readonly never[] = [];
 
+/** What the standing mark says: which crew, the day's words, and what was not carried, a line each. */
+interface MarkWords {
+  title: string;
+  hint: string;
+  leftOff: readonly string[];
+}
+
 /**
  * §22.9.2 (SC-13) — «الطاقم الثابت»: the day shows the standing crew, not a saved plan. The workshop
  * chip's pattern — focusable, its words in `title` and in a description a screen reader reads: the
  * day's words (`hint`, a day to come or a past one), then what was not carried, one line each, and
  * «· لم يُنقل N» on the chip when anything was.
  */
-const StandingMark = ({
-  hint,
-  leftOff,
-}: {
-  hint: string;
-  leftOff: readonly string[];
-}): JSX.Element => {
+const StandingMark = ({ title, hint, leftOff }: MarkWords): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const wordsId = useId();
@@ -129,7 +134,7 @@ const StandingMark = ({
         className="inline-flex shrink-0 cursor-help items-center gap-1 whitespace-nowrap rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-[11px] font-black text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200"
       >
         <BoardIcon d={PLAN_ICON.pin} className="h-3.5 w-3.5" />
-        {t('atm.crew.standing.mark')}
+        {title}
         {leftOff.length > 0 && (
           <span>
             {' · '}
@@ -193,11 +198,17 @@ const AtmCrewBoard = (): JSX.Element => {
   const serverRows = useMemo(() => toAtmRows(board.data), [board.data]);
   // §22.9 — the standing crew projected onto a day never saved, or null (a saved day, or none).
   const projection = board.data?.projection ?? null;
-  /** The mark's words (§22.9.2): a day to come, or a past day (the record test, SC-10). */
-  const standingHint =
+  const whichOf = (ordinal: AtmStandingOrdinal): string => t(`atm.standingCrew.ordinal.${ordinal}`);
+  /**
+   * The day's words while it is not saved (§22.9.2): a day to come, or a past day (the record test,
+   * SC-10) — of the first crew, which shows by itself, or of the one loaded over it (§26).
+   */
+  const standingHint = (loaded: AtmStandingOrdinal | null): string | null =>
     projection === null
       ? null
-      : t(isRecord ? 'atm.crew.standing.markHintPast' : 'atm.crew.standing.markHint');
+      : t(isRecord ? 'atm.crew.standing.markHintPast' : 'atm.crew.standing.markHint', {
+          which: whichOf(isRecord ? 'first' : (loaded ?? 'first')),
+        });
   /** What was not carried, one line each (`standingLeftOffLines`): a person, a van by its name. */
   const leftOffLines = useMemo(() => {
     if (projection === null || board.data === undefined) return [];
@@ -242,10 +253,10 @@ const AtmCrewBoard = (): JSX.Element => {
   };
 
   /** «تحميل الطاقم الثابت» (§24.2): asked for the day the board answered, never the address's. */
-  const askStanding = (): Promise<AtmCrewStandingDto> => {
+  const askStanding = (ordinal: AtmStandingOrdinal): Promise<AtmCrewStandingDto> => {
     // Never: the body asks only with a board on the screen (`identity`).
     if (board.data === undefined) throw new Error('No board to load onto');
-    return getAtmCrewStandingFor(board.data.date, board.data.branch.id);
+    return getAtmCrewStandingFor(board.data.date, board.data.branch.id, ordinal);
   };
 
   // The branch's ATM vans (§10.8 item 4): its roster and held ATM vans, the free ones, and those the
@@ -277,13 +288,18 @@ const AtmCrewBoard = (): JSX.Element => {
   };
   /**
    * The mark's words: the unsaved day's own; or, once «تحميل الطاقم الثابت» left something off (§24.2),
-   * the load's — with both, one mark, nothing said twice. Null: no mark; a record has its own.
+   * the load's — with both, one mark, nothing said twice. The second crew loaded over the first (§26):
+   * what the day left off the first is of nobody on the screen, and is not said. Null: no mark; a
+   * record has its own.
    */
-  const markOf = (api: AtmCrewPlanBodyApi): { hint: string; leftOff: string[] } | null => {
-    if (standingHint === null && (isRecord || api.notLoaded.length === 0)) return null;
+  const markOf = (api: AtmCrewPlanBodyApi): MarkWords | null => {
+    const loaded = isRecord ? null : api.loaded;
+    const hint = standingHint(loaded);
+    if (hint === null && (isRecord || api.notLoaded.length === 0)) return null;
     return {
-      hint: standingHint ?? t('atm.crew.standing.load.markHint'),
-      leftOff: [...new Set([...leftOffLines, ...api.notLoaded])],
+      title: t('atm.crew.standing.mark', { which: whichOf(loaded ?? 'first') }),
+      hint: hint ?? t('atm.crew.standing.load.markHint'),
+      leftOff: [...new Set([...(loaded === 'second' ? [] : leftOffLines), ...api.notLoaded])],
     };
   };
   /** The same on the cards (§23), in words: a finger opens no tip. */
@@ -344,8 +360,7 @@ const AtmCrewBoard = (): JSX.Element => {
   const marksAfter = (api: AtmCrewPlanBodyApi): ReactNode => {
     const mark = markOf(api);
     if (api.touch) return touchNotes(api, mark);
-    const standing =
-      mark === null ? null : <StandingMark hint={mark.hint} leftOff={mark.leftOff} />;
+    const standing = mark === null ? null : <StandingMark {...mark} />;
     if (!isRecord) return standing;
     const setDay = daySetter(api);
     return (

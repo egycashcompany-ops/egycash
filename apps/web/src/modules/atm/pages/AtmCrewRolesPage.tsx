@@ -7,7 +7,8 @@
 // ticked on «طاقم الصراف الآلي — الوظائف», or none ticked the departments of «موظفو الصراف الآلي —
 // قائمة القائد», each in their branch (R-5, §21 RT-4; the line under the toolbar says which) — and
 // sets each one «قائد», «أخصائي» or, since 2026-12-08 («وانا احدد قائد ولا اخصائى ولا احتياطى»),
-// «احتياطي», who takes the leader's slot only; since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان
+// «احتياطي», who takes the leader's slot only; or, since 2026-12-24 («عاوز يبقى فيه اوبشن رابع انه ليس
+// ضمن التشغيله», §26), «ليس ضمن التشغيلة»: listed here still, and of the crew nowhere else. Since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان
 // يكون قائد او اخصائى») the crew board offers only those whose role is set here (RM-5). The board
 // reads it: the leader's slot takes any of them, a specialist's slot never a leader nor a reserve
 // (B2, the line under the search). A person
@@ -31,8 +32,8 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ATM_CREW_ROLES,
-  type AtmCrewRole,
+  ATM_CREW_ROLE_CHOICES,
+  type AtmCrewRoleChoice,
   type AtmCrewRolePersonDto,
   type Locale,
 } from '@ecms/contracts';
@@ -74,17 +75,22 @@ const ATM_SETTINGS_ROUTE = '/atm/settings';
 const ATM_SETTINGS_PERMISSION = 'atmSettings.manage';
 
 /** The toast a saved press says, by the role pressed (App. A.4). */
-const SAVED_KEY: Record<AtmCrewRole, string> = {
+const SAVED_KEY: Record<AtmCrewRoleChoice, string> = {
   leader: 'atm.crewRoles.saved.leader',
   specialist: 'atm.crewRoles.saved.specialist',
   reserve: 'atm.crewRoles.saved.reserve',
+  notInCrew: 'atm.crewRoles.saved.notInCrew',
 };
 
-/** Each role's checked tone: the amber leader, the sky specialist, and (§21) the purple reserve. */
-const ROLE_TOGGLE: Record<AtmCrewRole, string> = {
+/**
+ * Each choice's checked tone: the amber leader, the sky specialist, (§21) the purple reserve, and (§26)
+ * the slate of whoever is not of the crew — no role, no colour.
+ */
+const ROLE_TOGGLE: Record<AtmCrewRoleChoice, string> = {
   leader: 'bg-amber-500 text-white shadow-sm dark:bg-amber-500/90',
   specialist: 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/90',
   reserve: RESERVE_LOOK.toggle,
+  notInCrew: 'bg-slate-600 text-white shadow-sm dark:bg-slate-500/90',
 };
 
 const BRANCH_SELECT =
@@ -98,38 +104,39 @@ const UNSET_TAG =
   'inline-flex h-5 shrink-0 items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 text-[10.5px] font-black leading-none text-amber-800 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-200';
 
 /**
- * The four counts of the toolbar, over every person of the branch (K-8: who is not set yet; §21: the
- * reserves) — disjoint, adding up to the list.
+ * The five counts of the toolbar, over every person of the branch (K-8: who is not set yet; §21: the
+ * reserves; §26: who is not of the crew) — disjoint, adding up to the list.
  */
 export const crewRoleCounts = (
   people: readonly AtmCrewRolePersonDto[],
-): { leaders: number; specialists: number; reserves: number; unset: number } => ({
+): { leaders: number; specialists: number; reserves: number; out: number; unset: number } => ({
   leaders: people.filter((person) => person.roleRecorded && person.role === 'leader').length,
   specialists: people.filter((person) => person.roleRecorded && person.role === 'specialist')
     .length,
   reserves: people.filter((person) => person.roleRecorded && person.role === 'reserve').length,
+  out: people.filter((person) => person.roleRecorded && person.role === 'notInCrew').length,
   unset: people.filter((person) => !person.roleRecorded).length,
 });
 
 /**
- * §21 (RT-13) — an arrow of the radio group of three: the next or the previous option in the drawn
- * order (`ATM_CREW_ROLES`), round at either end, as the WAI-ARIA radio group goes. ArrowDown and the
+ * §21 (RT-13) — an arrow of the radio group: the next or the previous option in the drawn order
+ * (`ATM_CREW_ROLE_CHOICES`), round at either end, as the WAI-ARIA radio group goes. ArrowDown and the
  * reading direction's forward key (ArrowLeft in Arabic, ArrowRight in English) are the next; ArrowUp
  * and the other the previous. Any other key: null.
  */
 export const roleStep = (
-  current: AtmCrewRole,
+  current: AtmCrewRoleChoice,
   key: string,
   dir: 'rtl' | 'ltr',
-): AtmCrewRole | null => {
+): AtmCrewRoleChoice | null => {
   const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
   const backward = dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
   const step =
     key === 'ArrowDown' || key === forward ? 1 : key === 'ArrowUp' || key === backward ? -1 : 0;
   if (step === 0) return null;
-  const at = ATM_CREW_ROLES.indexOf(current);
-  const count = ATM_CREW_ROLES.length;
-  return ATM_CREW_ROLES[(at + step + count) % count] ?? null;
+  const at = ATM_CREW_ROLE_CHOICES.indexOf(current);
+  const count = ATM_CREW_ROLE_CHOICES.length;
+  return ATM_CREW_ROLE_CHOICES[(at + step + count) % count] ?? null;
 };
 
 /** «بحث بالاسم أو الكود» — the name or the code, folded the way an Arabic typist writes it. */
@@ -207,7 +214,7 @@ const AtmCrewRoles = (): JSX.Element => {
   };
 
   /** One press: saved at once, said in one toast — the role, or why it could not be saved. */
-  const press = (person: AtmCrewRolePersonDto, role: AtmCrewRole): void => {
+  const press = (person: AtmCrewRolePersonDto, role: AtmCrewRoleChoice): void => {
     if (!canPlan || branch === null || saving.has(person.employeeId)) return;
     if (person.roleRecorded && person.role === role) return;
     setSaving((current) => new Set(current).add(person.employeeId));
@@ -225,7 +232,7 @@ const AtmCrewRoles = (): JSX.Element => {
   };
 
   /**
-   * A radio group's arrows move the choice — to the next or the previous of the three roles, round at
+   * A radio group's arrows move the choice — to the next or the previous of the options, round at
    * either end, by the reading direction (`roleStep`, §21) — and the focus; each arrow is a press,
    * saved at once.
    */
@@ -283,7 +290,7 @@ const AtmCrewRoles = (): JSX.Element => {
           data-atm-crew-role={person.employeeId}
           className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-[#080C14]"
         >
-          {ATM_CREW_ROLES.map((role) => {
+          {ATM_CREW_ROLE_CHOICES.map((role) => {
             const checked = person.role === role;
             return (
               <button
@@ -300,7 +307,10 @@ const AtmCrewRoles = (): JSX.Element => {
                 onClick={() => press(person, role)}
                 onKeyDown={(event) => onArrow(event, person)}
                 className={cn(
-                  'h-7 min-w-[4.5rem] rounded-md px-2.5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                  // The table squares its buttons (`CREW_PLAN_TABLE`): each option's own width, and the
+                  // longest's (§26), are minimums, which that leaves alone.
+                  role === 'notInCrew' ? 'min-w-[8.25rem]' : 'min-w-[4.5rem]',
+                  'h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                   'disabled:cursor-not-allowed aria-disabled:cursor-wait',
                   checked
                     ? ROLE_TOGGLE[role]
@@ -418,13 +428,14 @@ const AtmCrewRoles = (): JSX.Element => {
           {roles.data !== undefined && (
             <span
               role="status"
-              className="shrink-0 text-xs font-black text-slate-700 dark:text-slate-200"
+              className="min-w-0 text-xs font-black text-slate-700 dark:text-slate-200"
               data-atm-crew-roles-counts="true"
             >
               {t('atm.crewRoles.counts', {
                 leaders: formatNumber(counts.leaders, locale),
                 specialists: formatNumber(counts.specialists, locale),
                 reserves: formatNumber(counts.reserves, locale),
+                out: formatNumber(counts.out, locale),
                 unset: formatNumber(counts.unset, locale),
               })}
             </span>

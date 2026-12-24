@@ -1035,13 +1035,16 @@ describe('§22 — the standing crew on an unsaved day', () => {
     return html.slice(at, html.indexOf('data-crew-plan-bar="true"', at));
   };
 
-  it('draws the projection as the draft, with the mark «الطاقم الثابت» and the words of a day to come', () => {
+  /** The crew a day never saved shows by itself (§26). */
+  const FIRST = { which: t('atm.standingCrew.ordinal.first') };
+
+  it('draws the projection as the draft, with the mark «الطاقم الثابت الأول» and the words of a day to come', () => {
     const html = render({ board: unsaved() });
     const mark = tagOf(html, 'data-standing-mark="true"');
-    expect(mark).toContain(`title="${t('atm.crew.standing.markHint')}"`);
+    expect(mark).toContain(`title="${t('atm.crew.standing.markHint', FIRST)}"`);
     expect(mark).toContain('tabindex="0"');
     expect(mark).toMatch(/aria-describedby="[^"]+"/u);
-    expect(text(actsOf(html))).toContain(t('atm.crew.standing.mark'));
+    expect(text(actsOf(html))).toContain(t('atm.crew.standing.mark', FIRST));
     expect(html).not.toContain(t('atm.crew.standing.leftOff', { count: '0' }));
     expect(html).not.toContain('data-crew-record-mark');
     // The draft is the projection: V1's leader is seated, V2 has its projected evening row.
@@ -1054,11 +1057,17 @@ describe('§22 — the standing crew on an unsaved day', () => {
   it('«تحميل الطاقم الثابت» stands before «إضافة صف» on a day that is planned — saved or not; never on a record, nor for a reader', () => {
     for (const board of [{}, unsaved()]) {
       const acts = actsOf(render({ board }));
-      const button = tagOf(acts, 'data-standing-load="true"');
-      expect(button).toMatch(/^<button\b/u);
-      expect(button).not.toContain('disabled=""');
-      expect(button).toContain(t('atm.crew.standing.load.hint'));
+      expect(tagOf(acts, 'data-standing-load="true"')).toContain(t('atm.crew.standing.load.hint'));
       expect(text(acts)).toContain(t('atm.crew.standing.load.act'));
+      // §26 — the owner, 2026-12-24: «تحميل طقم ثابت واحد او اتنين»: a press for each.
+      for (const one of ['first', 'second']) {
+        const button = tagOf(acts, `data-standing-load-ordinal="${one}"`);
+        expect(button).toMatch(/^<button\b/u);
+        expect(button).not.toContain('disabled=""');
+        expect(button).toContain(
+          `aria-label="${t('atm.crew.standing.load.one', { which: t(`atm.standingCrew.ordinal.${one}`) })}"`,
+        );
+      }
       expect(acts.indexOf('data-standing-load="true"')).toBeLessThan(
         acts.indexOf('data-add-loose-row="true"'),
       );
@@ -1069,7 +1078,9 @@ describe('§22 — the standing crew on an unsaved day', () => {
 
   it('the load is one operation over the draft of the day the board answered, dropped if another day opened since', () => {
     // The page asks the server for the answered day and branch; the body alone touches the draft.
-    expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id)');
+    expect(PAGE).toContain('getAtmCrewStandingFor(board.data.date, board.data.branch.id, ordinal)');
+    // Which crew it was goes back with «تراجع», as what it did not carry does (§26).
+    expect(BODY).toMatch(/from\)\.rows,\s*loaded: ordinal,/u);
     expect(BODY).toContain('if (now.identity !== identity || !now.canPlan) return;');
     expect(BODY).toMatch(/record\([^;]*\{ kind: 'standingLoad' \}/u);
     // Asked for one board: another opened meanwhile neither waits for it nor is held by it.
@@ -1081,7 +1092,7 @@ describe('§22 — the standing crew on an unsaved day', () => {
   it('a past unsaved day: the past words, «للعرض فقط» beside the mark, no record mark', () => {
     const html = render({ board: unsaved({ past: true }) });
     expect(tagOf(html, 'data-standing-mark="true"')).toContain(
-      `title="${t('atm.crew.standing.markHintPast')}"`,
+      `title="${t('atm.crew.standing.markHintPast', FIRST)}"`,
     );
     const acts = actsOf(html);
     expect(acts).toContain('data-crew-view-only="true"');
@@ -1130,7 +1141,7 @@ describe('§22 — the standing crew on an unsaved day', () => {
       }),
     });
     expect(text(actsOf(html))).toContain(
-      `${t('atm.crew.standing.mark')} · ${t('atm.crew.standing.leftOff', { count: formatNumber(2, 'ar') })}`,
+      `${t('atm.crew.standing.mark', FIRST)} · ${t('atm.crew.standing.leftOff', { count: formatNumber(2, 'ar') })}`,
     );
     const lines = [
       t('atm.crew.standing.leftOffTitle'),
@@ -1149,7 +1160,9 @@ describe('§22 — the standing crew on an unsaved day', () => {
     const id = described?.[1] ?? '';
     const words = html.slice(html.indexOf(`id="${id}"`));
     for (const one of lines) expect(text(words.slice(0, words.indexOf('</span>')))).toContain(one);
-    expect(tagOf(html, 'data-standing-mark="true"')).toContain(t('atm.crew.standing.markHint'));
+    expect(tagOf(html, 'data-standing-mark="true"')).toContain(
+      t('atm.crew.standing.markHint', FIRST),
+    );
   });
 
   it('«حفظ» is live on an untouched projection, with its own hint; an untouched saved day’s is not', () => {

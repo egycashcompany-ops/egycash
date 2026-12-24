@@ -10,6 +10,8 @@
 //   · ST-fields «كل حاجة في الصف» and ST-colour «يحفظ اللون كمان» — every field of the board's row
 //     is kept, the row's colour included (SC-3); no notes (A2), and no pair token: every standing
 //     row has its van, and the board's plan schema refuses a token on a row with one (SC-2).
+// And since 2026-12-24 «يبقى فى اتنين طقم ثابت مش واحد» (§26): a branch has two, each a page of its own
+// under its own version, told apart by `ordinal`.
 //
 // Derived from the board's row (`SaveAtmCrewRowSchema`), so a field the board's row gains reaches the
 // standing row too; the plan rules are the board's own refinement (SC-21).
@@ -21,14 +23,24 @@ import { type AtmCrewSectorDto, type AtmCrewTypeDto } from './atm-crew-lists.js'
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import type { AtmCrewPeopleSource } from './atm-departments.js';
 import {
+  ATM_STANDING_ORDINALS,
   SaveAtmCrewRowSchema,
   atmCrewPlanIssuesToZod,
   type AtmCrewPersonDto,
   type AtmCrewRowDto,
+  type AtmStandingOrdinal,
 } from './atm-crew.js';
 
+/**
+ * Which of the branch's two standing crews (§26). Absent is the first: a tab opened before there were
+ * two read the first, and saves it.
+ */
+const ordinal = () => z.enum(ATM_STANDING_ORDINALS).default('first');
+
 /** `GET /atm/standing-crew` — `branchId` required, as on the board; no date (SC-1). */
-export const AtmStandingCrewQuerySchema = z.object({ branchId: objectId() }).strict();
+export const AtmStandingCrewQuerySchema = z
+  .object({ branchId: objectId(), ordinal: ordinal() })
+  .strict();
 export type AtmStandingCrewQuery = z.infer<typeof AtmStandingCrewQuerySchema>;
 
 /**
@@ -41,8 +53,9 @@ export const SaveAtmStandingRowSchema = SaveAtmCrewRowSchema.omit({ pairToken: t
 export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
 
 /**
- * `POST /atm/standing-crew` — the whole page of one branch under its version (SC-6, §22.7.3): a live
- * row of the page's vans no `id` names is deleted. `version` is the page branch's head as read;
+ * `POST /atm/standing-crew` — the whole page of one standing crew of one branch under its version
+ * (SC-6, §22.7.3, §26): a live row of that crew on the page's vans no `id` names is deleted; the other
+ * crew's are not read. `version` is the crew's head as read;
  * `filedAs` the page's, sent back: its own branch alone (`SaveAtmCrewPlanSchema`).
  * `vehicleIds` the vans the page drew (its answer's `vans`): Fleet never moves the head, so a van
  * holding standing rows that joined the branch since the read is told by it from one whose rows the
@@ -56,6 +69,7 @@ export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
 export const SaveAtmStandingCrewSchema = z
   .object({
     branchId: objectId(),
+    ordinal: ordinal(),
     version: zod3Number().check(integer()).min(0),
     filedAs: z
       .array(objectId())
@@ -86,11 +100,13 @@ export interface AtmStandingVanDto {
   evening: AtmStandingRowDto | null;
 }
 
-/** `GET /atm/standing-crew` — one branch, no date (§22.7.5). */
+/** `GET /atm/standing-crew` — one standing crew of one branch, no date (§22.7.5). */
 export interface AtmStandingCrewDto {
   branch: { id: string; name: LocalizedString };
+  /** The crew this page is (§26). */
+  ordinal: AtmStandingOrdinal;
   canPlan: boolean;
-  /** The page branch's head; 0 before its first save. */
+  /** This crew's head on the page's branch; 0 before its first save. */
   version: number;
   /** The page's branch alone — sent back by the save. */
   filedAs: string[];

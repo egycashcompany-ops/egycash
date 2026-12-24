@@ -387,11 +387,13 @@ class AtmCrewService {
   }
 
   /**
-   * `GET /atm/crew-board/standing?date=&branchId=` (§24.2) — «عاوز زرار ادوس عليه يحمل الطاقم الثابت
-   * تلققائى فى اليومى»: the standing crew projected onto the day whether or not it was saved. The
-   * board itself shows it by itself on an unsaved day only (SC-8); this is asked by the press of the
-   * button, and the desk lays it over its draft. The projection asks the day's facts and the OTHER
-   * branches' rows; a clash with this board's own rows is the draft's to tell, which alone holds them.
+   * `GET /atm/crew-board/standing?date=&branchId=&ordinal=` (§24.2) — «عاوز زرار ادوس عليه يحمل الطاقم
+   * الثابت تلققائى فى اليومى», and since §26 «تحميل طقم ثابت واحد او اتنين»: the standing crew asked for,
+   * projected onto the day whether or not it was saved. The board itself shows the first by itself on
+   * an unsaved day only (SC-8); this is asked by the press of the button, and the desk lays it over its
+   * draft. The projection asks the day's facts and the OTHER branches' rows; a clash with this board's
+   * own rows is the draft's to tell, which alone holds them. The branch's other standing crew comes
+   * with it, projected the same way: by it the desk tells a van that crew filled from one a hand did.
    */
   async standing(query: AtmCrewStandingQuery, ctx: AuthContext): Promise<AtmCrewStandingDto> {
     const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
@@ -399,39 +401,54 @@ class AtmCrewService {
     const day = ymdToUtcDate(date);
     const operationIds = await atmOperationIds();
     const vans = await atmVans([branch.branchId], operationIds);
-    const standing = await atmStandingCrewRepository.liveForVehicles(
-      vans.map((car) => car.vehicleId),
-    );
-    if (standing.length === 0) return { date, projection: null, vans: [], people: [] };
+    const vanIds = vans.map((car) => car.vehicleId);
+    const { ordinal } = query;
+    const [standing, othersRows] = await Promise.all([
+      atmStandingCrewRepository.liveForVehicles(vanIds, ordinal),
+      atmStandingCrewRepository.liveForVehicles(vanIds, ordinal === 'first' ? 'second' : 'first'),
+    ]);
+    // Nothing to load, so no van gives way either: the other crew is not asked.
+    if (standing.length === 0) {
+      return { date, ordinal, projection: null, other: [], vans: [], people: [] };
+    }
 
     const seated = new Set(standing.flatMap(seatsOf));
+    const everyone = [...new Set([...seated, ...othersRows.flatMap(seatsOf)])];
     const [lists, typeNames, duty, crew] = await Promise.all([
       readAtmCrewLists(),
       vehicleTypeNames(),
       dutyRowsOn(day),
-      atmCrewPeople(branch.branchId, [...seated]),
+      atmCrewPeople(branch.branchId, everyone),
     ]);
-    const people = crew.people.filter((person) => seated.has(person.employeeId));
     const onRoster = new Set(duty.map((row) => row.vehicleId));
     const [away, driversOf] = await Promise.all([
-      atmCrewAvailabilityOn([...seated], day),
+      atmCrewAvailabilityOn(everyone, day),
       driversOn(duty),
     ]);
-    const projection = await projectionOf(standing, {
+    const facts: ProjectionFacts = {
       date,
       day,
       branchId: branch.branchId,
       operationIds,
       vans,
       onRoster,
-      people,
+      people: crew.people,
       away,
       lists,
-    });
-    const held = new Set(projection.rows.map((row) => row.vehicleId));
+    };
+    const [projection, other] = await Promise.all([
+      projectionOf(standing, facts),
+      othersRows.length === 0
+        ? []
+        : projectionOf(othersRows, facts).then((projected) => projected.rows),
+    ]);
+    const people = crew.people.filter((person) => seated.has(person.employeeId));
+    const held = new Set([...projection.rows, ...other].map((row) => row.vehicleId));
     return {
       date,
+      ordinal,
       projection,
+      other,
       vans: vans
         .filter((car) => held.has(car.vehicleId))
         .map((car) => ({
@@ -484,11 +501,14 @@ class AtmCrewService {
     const dutyById = new Map(duty.map((row) => [row.vehicleId, row]));
     const rosterVans = vans.filter((car) => dutyById.has(car.vehicleId));
 
-    // §22.6.3 — a day the board never saved shows the standing crew (SC-8): the standing rows of the
-    // branch's vans, read only then.
+    // §22.6.3 — a day the board never saved shows the FIRST standing crew (SC-8, §26): its rows on the
+    // branch's vans, read only then. The second is loaded by hand (`standing`).
     const standing =
       version === 0 && rows.length === 0
-        ? await atmStandingCrewRepository.liveForVehicles(vans.map((car) => car.vehicleId))
+        ? await atmStandingCrewRepository.liveForVehicles(
+            vans.map((car) => car.vehicleId),
+            'first',
+          )
         : [];
 
     // Step 8, read here because the projection asks it — the people: the branch's ATM crew, and

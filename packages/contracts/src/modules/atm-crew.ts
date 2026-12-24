@@ -45,12 +45,26 @@ export type AtmCrewShift = (typeof ATM_CREW_SHIFTS)[number];
  */
 export const ATM_CREW_ROLES = ['leader', 'specialist', 'reserve'] as const;
 export type AtmCrewRole = (typeof ATM_CREW_ROLES)[number];
+/**
+ * What «القادة والأخصائيون» records of a person: one of the three roles, or «ليس ضمن التشغيلة» (§26,
+ * the owner, 2026-12-24: «عاوز يبقى فيه اوبشن رابع انه ليس ضمن التشغيله»). The fourth is no role: its
+ * person is not of the crew (`inCrew: false`), so every rule that asks a role never meets it.
+ */
+export const ATM_CREW_ROLE_CHOICES = [...ATM_CREW_ROLES, 'notInCrew'] as const;
+export type AtmCrewRoleChoice = (typeof ATM_CREW_ROLE_CHOICES)[number];
 /** «القائد» «أخصائي 1» «أخصائي 2» — one person each (B1). */
 export const ATM_CREW_SLOTS = ['leader', 'specialist1', 'specialist2'] as const;
 export type AtmCrewSlot = (typeof ATM_CREW_SLOTS)[number];
 /** A van's two rows of a day: its main row (morning or both) and its evening row (X-7). */
 export const ATM_CREW_VAN_SLOTS = ['main', 'evening'] as const;
 export type AtmCrewVanSlot = (typeof ATM_CREW_VAN_SLOTS)[number];
+/**
+ * «الطاقم الأول» «الطاقم الثاني» — a branch's two standing crews (§26, the owner, 2026-12-24: «يبقى فى
+ * اتنين طقم ثابت مش واحد»). The first is the one an unsaved day shows by itself (SC-8); either is
+ * loaded by the board's button.
+ */
+export const ATM_STANDING_ORDINALS = ['first', 'second'] as const;
+export type AtmStandingOrdinal = (typeof ATM_STANDING_ORDINALS)[number];
 
 /**
  * D10 — what the two words mean, on the Cairo wall clock: ATM's own two shift windows, the leader
@@ -295,9 +309,16 @@ export const AtmCrewBoardQuerySchema = z
   .strict();
 export type AtmCrewBoardQuery = z.infer<typeof AtmCrewBoardQuerySchema>;
 
-/** `GET /atm/crew-board/standing` — the day is named: it is the one on the screen. */
+/**
+ * `GET /atm/crew-board/standing` — the day is named: it is the one on the screen. `ordinal` absent is
+ * the first, the only one a tab opened before there were two asks for.
+ */
 export const AtmCrewStandingQuerySchema = z
-  .object({ date: CrewDate, branchId: objectId() })
+  .object({
+    date: CrewDate,
+    branchId: objectId(),
+    ordinal: z.enum(ATM_STANDING_ORDINALS).default('first'),
+  })
   .strict();
 export type AtmCrewStandingQuery = z.infer<typeof AtmCrewStandingQuerySchema>;
 
@@ -307,7 +328,7 @@ export type AtmCrewRolesQuery = z.infer<typeof AtmCrewRolesQuerySchema>;
 
 /** `PUT /atm/crew-roles/:employeeId` — B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». */
 export const SetAtmCrewRoleSchema = z
-  .object({ branchId: objectId(), role: z.enum(ATM_CREW_ROLES) })
+  .object({ branchId: objectId(), role: z.enum(ATM_CREW_ROLE_CHOICES) })
   .strict();
 export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
 
@@ -384,7 +405,10 @@ export interface AtmCrewPersonDto {
    * newly seated (`NO_ROLE`, §20); somebody already seated reads as a specialist (D7).
    */
   roleRecorded: boolean;
-  /** False — seated on a row of the day but no longer of the branch's ATM crew (DA-14). */
+  /**
+   * False — seated on a row of the day but not of the branch's ATM crew: HR moved them (DA-14), or
+   * «القادة والأخصائيون» says «ليس ضمن التشغيلة» (§26).
+   */
   inCrew: boolean;
   availability: 'absent' | 'onLeave' | null;
 }
@@ -493,17 +517,24 @@ export interface AtmCrewProjectionDto {
 }
 
 /**
- * `GET /atm/crew-board/standing` — «تحميل الطاقم الثابت» (2026-12-23): the branch's standing crew as
- * that day allows it, whether the day was saved or not. A read: the desk lays it over its draft, and
- * nothing is written until «حفظ».
+ * `GET /atm/crew-board/standing` — «تحميل الطاقم الثابت» (2026-12-23): one of the branch's two standing
+ * crews as that day allows it, whether the day was saved or not. A read: the desk lays it over its
+ * draft, and nothing is written until «حفظ».
  */
 export interface AtmCrewStandingDto {
   date: string;
-  /** Null: no standing row holds a van of the branch. */
+  /** The crew asked for (§26). */
+  ordinal: AtmStandingOrdinal;
+  /** Null: no row of that crew holds a van of the branch. */
   projection: AtmCrewProjectionDto | null;
-  /** The vans `projection.rows` hold, as the board answers them (no saved row on them). */
+  /**
+   * The rows of the branch's OTHER standing crew as that day allows them (§26): a van of the draft
+   * that holds exactly these is that crew's, put there by nobody's hand, and gives way.
+   */
+  other: AtmCrewProjectedRowDto[];
+  /** The vans `projection.rows` and `other` hold, as the board answers them (no saved row on them). */
   vans: AtmCrewVanDto[];
-  /** Everybody the standing rows seat, with that day's availability. */
+  /** Everybody the rows of the crew asked for seat, with that day's availability. */
   people: AtmCrewPersonDto[];
 }
 
@@ -513,7 +544,8 @@ export interface AtmCrewRolePersonDto {
   code: string;
   fullNameAr: string;
   jobTitle: { id: string; name: LocalizedString } | null;
-  role: AtmCrewRole;
+  /** «ليس ضمن التشغيلة» is one of the four (§26); with none recorded, D7's specialist. */
+  role: AtmCrewRoleChoice;
   roleRecorded: boolean;
 }
 

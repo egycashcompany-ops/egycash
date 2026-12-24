@@ -388,6 +388,22 @@ its entry here in the same PR.
     to nobody. السكرتارية does not see the vault's amounts or the gold's weights; the third role
     opens them.
 
+- **Two ATM standing crews a branch, and the board loads either** (the owner, 2026-12-24: «يبقى فى اتنين طقم
+  ثابت مش واحد و برضو فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين»;
+  [atm-crew-board.md §26](docs/12-planning/atm-crew-board.md)).
+  - `/atm/standing-crew` is two tabs, «الطاقم الأول» and «الطاقم الثاني», each its own page with its own
+    «حفظ». What was saved before is the first. The same van and the same person may be in both.
+  - The first still shows by itself on a day never saved. «تحميل الطاقم الثابت» on the board is now a press
+    for each, «الأول» and «الثاني», on the table and on the phone's cards.
+  - A van that shows the other crew untouched changes to the one loaded; a van somebody planned keeps what it
+    has. «تراجع» takes a load back, and nothing is written until «حفظ».
+  - `ordinal` (`first` | `second`, the first when absent) on `GET` and `POST /atm/standing-crew` and on
+    `GET /atm/crew-board/standing`. Two unique indexes are replaced at boot; no row is rewritten.
+- **«ليس ضمن التشغيلة», a fourth option on «القادة والأخصائيون»** (the owner, the same day: «عاوز يبقى فيه اوبشن
+  رابع انه ليس ضمن التشغيله»). Its person is on neither list of the ATM board nor of the standing crew, and
+  cannot be newly placed. They stay on this page, counted apart, to be brought back by a press. A place they
+  already hold on a saved day stays, marked.
+
 - **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
   2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
   عندهم فى الموبايل … بختاره مره واحده … يفضل موجود»;

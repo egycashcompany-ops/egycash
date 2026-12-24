@@ -80,6 +80,8 @@ const standingRow = (
 });
 const answer = (over: Partial<AtmCrewStandingDto> = {}): AtmCrewStandingDto => ({
   date: '2099-01-15',
+  ordinal: 'first',
+  other: [],
   projection: {
     rows: [
       standingRow(V1, { leaderEmployeeId: L1, plannedTime: '07:00', rowColour: 'teal' }),
@@ -92,6 +94,17 @@ const answer = (over: Partial<AtmCrewStandingDto> = {}): AtmCrewStandingDto => (
   vans: [van(V1, 'ATM-T91'), van(V2, 'ATM-T92'), van(V3, 'ATM-T93', { onRoster: false })],
   people: [],
   ...over,
+});
+
+/** A row the day refused whole. */
+const refusedRow = (vehicleId: string): AtmCrewLeftOffDto => ({
+  vehicleId,
+  vehicleCode: 'ATM-T91',
+  vanSlot: 'main',
+  shift: 'morning',
+  what: 'row',
+  code: 'TAKEN',
+  employeeId: null,
 });
 
 /** A day saved and emptied: the roster's vans, blank, and a saved row without a van. */
@@ -356,5 +369,139 @@ describe('loadStandingIntoAtm — «عاوز زرار ادوس عليه يحمل
       leftOff: [],
       seatedElsewhere: [],
     });
+  });
+});
+
+// The owner, 2026-12-24: «فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين» (§26).
+describe('the second standing crew over the first', () => {
+  const FIRST = answer().projection?.rows ?? [];
+  /** V1 and V2 with other people; V3, off the roster, is the first crew's alone; V4 the second's. */
+  const SECOND: AtmCrewProjectedRowDto[] = [
+    standingRow(V1, { leaderEmployeeId: L2, plannedTime: '09:00' }),
+    standingRow(V2, { leaderEmployeeId: L1 }),
+    standingRow(V4, { shift: 'evening', specialist1EmployeeId: S1 }),
+  ];
+  const VANS = [
+    van(V1, 'ATM-T91'),
+    van(V2, 'ATM-T92'),
+    van(V3, 'ATM-T93', { onRoster: false }),
+    van(V4, 'ATM-T94'),
+  ];
+  const second = (over: Partial<AtmCrewStandingDto> = {}): AtmCrewStandingDto => ({
+    date: '2099-01-15',
+    ordinal: 'second',
+    projection: { rows: SECOND, leftOff: [] },
+    other: FIRST,
+    vans: VANS,
+    people: [],
+    ...over,
+  });
+  const first = (): AtmCrewStandingDto => ({
+    ...second(),
+    ordinal: 'first',
+    projection: { rows: FIRST, leftOff: [] },
+    other: SECOND,
+  });
+  /** A day never saved: the first crew by itself on every van. */
+  const unsaved = () =>
+    toAtmRows({ vans: VANS, vehiclelessRows: [], projection: { rows: FIRST, leftOff: [] } });
+  /** The first crew, saved as it was: each row under its own id. */
+  const savedFirst = () => {
+    const row = (id: string, at: number): AtmCrewRowDto =>
+      saved(id, { ...FIRST[at], pairToken: null });
+    return day({
+      loose: [],
+      vans: [
+        van(V1, 'ATM-T91', { main: row('r-1', 0), evening: row('r-2', 1) }),
+        van(V2, 'ATM-T92', { evening: row('r-3', 2) }),
+        van(V3, 'ATM-T93', { onRoster: false, main: row('r-4', 3) }),
+        van(V4, 'ATM-T94'),
+      ],
+    });
+  };
+
+  it('on a day never saved the whole day becomes the second: the first gives way on every van, and one it alone was on leaves', () => {
+    const server = unsaved();
+    const load = loadStandingIntoAtm(server, server, second(), 0);
+    expect(load).toMatchObject({ filled: 3, cleared: 1, kept: 0, same: 0, seatedElsewhere: [] });
+    expect(words(of(load.rows, V1))).toEqual([['morning', L2, null]]);
+    expect(of(load.rows, V1)[0]).toMatchObject({ plannedTime: '09:00', rowColour: null });
+    // A person of both crews is on their van of the second, not left off for the first's.
+    expect(words(of(load.rows, V2))).toEqual([['morning', L1, null]]);
+    expect(of(load.rows, V3)).toEqual([]);
+    expect(words(of(load.rows, V4))).toEqual([['evening', null, S1]]);
+    expect(atmCrewPlanIssues(atmSentRows(load.rows).rows)).toEqual([]);
+    // And the first, loaded back, is the day as the server shows it: nothing to save.
+    const back = loadStandingIntoAtm(load.rows, server, first(), load.minted);
+    expect(back).toMatchObject({ filled: 3, cleared: 1, kept: 0 });
+    expect(atmChangeCount(back.rows, server)).toBe(0);
+  });
+
+  it('on a day saved with the first the rows keep their saved ids; what the second does not take is deleted', () => {
+    const server = savedFirst();
+    const load = loadStandingIntoAtm(server, server, second(), 0);
+    expect(load).toMatchObject({ filled: 3, cleared: 1, kept: 0 });
+    const sent = atmSentRows(load.rows).rows;
+    expect(sent.map((row) => [row.vehicleId, row.shift, row.id ?? null])).toEqual([
+      [V1, 'morning', 'r-1'],
+      [V2, 'morning', 'r-3'],
+      [V4, 'evening', null],
+    ]);
+    // r-2 and r-4 are named by nothing: the save deletes them.
+    expect(atmChangeCount(load.rows, server)).toBe(5);
+  });
+
+  it('a van a hand changed stays, whichever crew it came from, and is counted; its people are left off the others and said', () => {
+    const server = unsaved();
+    const draft = patchAtmRow(server, `van:${V1}`, { plannedTime: '07:15' });
+    const load = loadStandingIntoAtm(draft, server, second(), 0);
+    expect(load).toMatchObject({ filled: 1, kept: 1, cleared: 2 });
+    expect(of(load.rows, V1).map((row) => row.plannedTime)).toEqual(['07:15', null]);
+    // L1 leads V1 still, and S1 its evening row: neither is seated twice.
+    expect(load.seatedElsewhere).toEqual([
+      { vehicleId: V2, shift: 'morning', employeeId: L1 },
+      { vehicleId: V4, shift: 'evening', employeeId: S1 },
+    ]);
+  });
+
+  it('a van both crews man alike is neither emptied nor filled', () => {
+    const server = unsaved();
+    const alike = second({
+      projection: {
+        rows: [FIRST[2] as AtmCrewProjectedRowDto, SECOND[2] as AtmCrewProjectedRowDto],
+        leftOff: [],
+      },
+    });
+    const load = loadStandingIntoAtm(server, server, alike, 0);
+    expect(load.same).toBe(1);
+    expect(of(load.rows, V2)[0]).toBe(of(server, V2)[0]);
+  });
+
+  it('with nothing of the crew to lay, the other stays as it is: a day is never emptied by a load', () => {
+    const server = unsaved();
+    for (const none of [
+      second({ projection: null, other: [], vans: [] }),
+      // Set up, and refused whole by the day.
+      second({ projection: { rows: [], leftOff: [refusedRow(V1)] } }),
+    ]) {
+      const load = loadStandingIntoAtm(server, server, none, 0);
+      expect(load.rows).toBe(server);
+      expect(load).toMatchObject({ filled: 0, cleared: 0 });
+    }
+  });
+
+  it('a van whose row of the second the day refused is emptied of the first, and the refusal said', () => {
+    const server = unsaved();
+    const load = loadStandingIntoAtm(
+      server,
+      server,
+      second({
+        projection: { rows: [SECOND[1] as AtmCrewProjectedRowDto], leftOff: [refusedRow(V1)] },
+      }),
+      0,
+    );
+    expect(load).toMatchObject({ filled: 1, cleared: 2 });
+    expect(words(of(load.rows, V1))).toEqual([['morning', null, null]]);
+    expect(load.leftOff).toHaveLength(1);
   });
 });

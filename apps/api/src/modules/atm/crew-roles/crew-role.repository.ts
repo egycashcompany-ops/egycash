@@ -1,6 +1,6 @@
 // «القادة والأخصائيون» — the roles, read by employee (docs/12-planning/atm-crew-board.md §9.1).
 import { Types } from 'mongoose';
-import { type AtmCrewRole } from '@ecms/contracts';
+import { type AtmCrewRoleChoice } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { AtmCrewRoleModel, type AtmCrewRoleDoc } from './crew-role.model';
 
@@ -38,7 +38,7 @@ class AtmCrewRoleRepository extends BaseRepository<AtmCrewRoleDoc> {
    */
   async upsert(
     employeeId: string,
-    role: AtmCrewRole,
+    role: AtmCrewRoleChoice,
     branchId: string,
     by: string,
   ): Promise<{ before: AtmCrewRoleDoc | null; after: AtmCrewRoleDoc }> {

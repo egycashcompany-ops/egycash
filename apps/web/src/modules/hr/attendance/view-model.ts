@@ -8,6 +8,8 @@
 // NOTHING IS INVENTED HERE. A time nobody recorded stays `null`, a day the engine has concluded
 // nothing about says so, and no figure is computed that the server did not send.
 import {
+  lateMinutesOf,
+  statusByArrival,
   displayStatusOf,
   type AttendanceDayDto,
   type AttendanceEmployeeDayDto,
@@ -122,6 +124,14 @@ export const cairoNowMinutes = (now: Date = new Date()): number => cairoMinutes(
  */
 export const toViewStatus = (status: AttendanceDayStatus): ViewStatus => displayStatusOf(status);
 
+/** Hours worked. A completed shift is never written a minute short for the seconds of its two scans. */
+const workedOf = (
+  day: Pick<AttendanceSheetRowDto, 'figures' | 'completedShift'>,
+): number | null =>
+  day.completedShift && day.figures.workedMinutes !== null
+    ? Math.max(day.figures.workedMinutes, day.figures.requiredMinutes ?? 0)
+    : day.figures.workedMinutes;
+
 /** What was expected of somebody, in the views' minutes — null when nobody said. */
 const expectedSpan = (startAt: string | null, endAt: string | null): TimeSpan | null => {
   if (startAt === null || endAt === null) return null;
@@ -142,6 +152,18 @@ const marksOf = (day: AttendanceDayDto | null, label: (key: string) => string): 
   ];
 };
 
+/**
+ * How long somebody has been in, today: a reading of the clock, not a figure of their day. It stops at
+ * the end of their hours, because after that a missing check-out is likelier than a person still there.
+ */
+const soFarOf = (row: AttendanceSheetRowDto, inAt: number | null, today: string): number | null => {
+  if (row.status !== 'checkedIn' || row.date.slice(0, 10) !== today) return null;
+  const now = cairoNowMinutes();
+  const end = expectedSpan(row.expectedStartAt, row.expectedEndAt)?.end;
+  if (inAt === null || end === undefined || now < inAt || now > end) return null;
+  return now - inAt;
+};
+
 /** One line of the daily sheet. `actions` are the page's own buttons, passed through untouched. */
 export const toSheetRow = (
   row: AttendanceSheetRowDto,
@@ -149,6 +171,7 @@ export const toSheetRow = (
     today: string;
     locale: Locale;
     label: (key: string) => string;
+    needs?: React.ReactNode;
     actions?: React.ReactNode;
   },
 ): SheetRow => {
@@ -170,21 +193,27 @@ export const toSheetRow = (
     department: row.employeeDepartment === null ? null : row.employeeDepartment[options.locale],
     jobTitle: row.employeeJobTitle === null ? null : row.employeeJobTitle[options.locale],
     branch: row.employeeBranch === null ? null : row.employeeBranch[options.locale],
-    status: toViewStatus(row.status),
+    status: toViewStatus(statusByArrival(row)),
     expected: expectedSpan(row.expectedStartAt, row.expectedEndAt),
     inAt,
     outAt: times?.lastOutAt == null ? null : outMinutes(row.date, inAt, times.lastOutAt),
+    inBy: row.arrivalBy,
+    outBy: row.departureBy,
     // THE FIGURES ARE THE SERVER'S, nulls and all. This file used to coerce them — `?? 0` here and
     // `workedMinutes === 0 ? null` below — which meant the screen decided what counted as
     // unmeasured and the CSV decided separately. One rule now, applied once, on the server.
-    worked: row.figures.workedMinutes,
-    lateMinutes: row.figures.lateMinutes,
+    worked: workedOf(row),
+    soFar: soFarOf(row, inAt, options.today),
+    required: row.figures.requiredMinutes,
+    lateMinutes: lateMinutesOf(row),
+    completedShift: row.completedShift,
     earlyLeaveMinutes: row.figures.earlyLeaveMinutes,
     shortfallMinutes: row.figures.shortfallMinutes,
     overtimeApproved: day?.approvedOvertimeMinutes ?? 0,
     overtimeDerived: row.figures.overtimeMinutes ?? 0,
     tags: marksOf(day, options.label),
     ...(options.actions === undefined ? {} : { actions: options.actions }),
+    ...(options.needs === undefined ? {} : { needs: options.needs }),
   };
 };
 
@@ -213,7 +242,7 @@ export const toEmployeeDay = (
   const inAt = day?.firstInAt == null ? null : cairoMinutes(day.firstInAt);
   return {
     date,
-    status: day === null ? 'noRecord' : toViewStatus(day.status),
+    status: day === null ? 'noRecord' : toViewStatus(statusByArrival(day)),
     inAt,
     outAt: day?.lastOutAt == null ? null : outMinutes(date, inAt, day.lastOutAt),
     // THE EXPECTATION NOW ARRIVES, resolved per date by the server. The old comment here said the
@@ -221,10 +250,12 @@ export const toEmployeeDay = (
     // and the reason the period endpoint carries it.
     expected: day === null ? null : expectedSpan(day.expectedStartAt, day.expectedEndAt),
     // Hours that were measured, or null — never a confident zero against a day with no check-out.
-    worked: day?.figures.workedMinutes ?? null,
-    lateMinutes: day?.figures.lateMinutes ?? null,
+    worked: day === null ? null : workedOf(day),
+    lateMinutes: day === null ? null : lateMinutesOf(day),
+    completedShift: day?.completedShift ?? false,
     earlyLeave: day?.figures.earlyLeaveMinutes ?? null,
     shortfall: day?.figures.shortfallMinutes ?? null,
+    overtime: day?.figures.overtimeMinutes ?? null,
     // A provisional day is one the engine has not concluded: the punches are real and the status is
     // a reading of them. Marked so a reader knows which, and so «لا يوجد تسجيل» is not the only
     // clue that the backfill still has work to do.

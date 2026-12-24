@@ -1,22 +1,21 @@
-// «الحضور اليومي» — one branch-day, read from the database and drawn by `DailySheetView`.
+// «الحضور اليومي» — one day, read from the database and drawn by `DailySheetView`.
 //
 // THE PAGE OWNS THE DATA AND THE CONTROLS; THE VIEW ONLY DRAWS. Every figure on the screen comes
-// from the API: the six counters and their shares, the arrival chart, the start of the working day
-// and its grace, the last scan, and every row. Nothing is computed here that the server has not
-// sent, and nothing is assumed — a sheet whose people have no roster draws no «بداية الدوام» line
-// rather than a line at nine o'clock nobody set.
+// from the API: the counters and every row. Nothing is assumed — a day whose people have no roster
+// calls nobody early or late.
 //
 // IT LISTS PEOPLE, NOT ROWS. `listDays` filters day DOCUMENTS, so an employee the engine has
 // written no row for would be missing from the answer instead of shown as absent from work — and
 // the branch servers recompute only the people who scanned, so the ones this screen exists to find
 // are exactly the ones with no row. `/days/sheet` starts from the employees and resolves «لم يحضر
 // بعد» / «غائب» from the clock against the hour they were due, writing nothing.
-import { useMemo, useState } from 'react';
+import { Children, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ATTENDANCE_SHEET_SORTS,
+  AttendanceSheetMethodSchema,
   type AttendanceDayDto,
-  type AttendanceDayStatus,
+  type AttendanceSheetMethod,
   type AttendanceSheetRowDto,
   type Locale,
 } from '@ecms/contracts';
@@ -25,90 +24,91 @@ import { PageContainer } from '../../../../platform/layout/PageContainer';
 import { useCan } from '../../../../platform/rbac/Can';
 import { useAppSelector } from '../../../../store';
 import { Button, Pagination } from '../../../../shared/ui';
+import { ErrorState } from '../../../../shared/ui/states/ErrorState';
+import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { DebouncedInput } from '../../../../shared/ui/DebouncedInput';
 import { Input } from '../../../../shared/ui/form';
-import { MultiSelect } from '../../../../shared/ui/MultiSelect';
+import { getActiveBranch } from '../../../../shared/lib/api-client';
 import { readList, writeList } from '../../../../shared/lib/list-param';
-import {
-  formatDate,
-  formatRelativeTime,
-  localized,
-  orgUnitLabel,
-} from '../../../../shared/lib/format';
-import { selectDigits } from '../../../../store/digitsSlice';
+import { formatDate, localized } from '../../../../shared/lib/format';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
-import { useBranchOptions, useSectionOptions } from '../../../organization/shared/references';
+import {
+  useBranchOptions,
+  useDepartmentReferenceOptions,
+  useSectionOptions,
+} from '../../../organization/shared/references';
+import { pickedInReach, readerBranchesFor } from '../../../fleet/lib/reader-branches';
 import { OvertimeApprovalDialog } from '../components/OvertimeApprovalDialog';
 import { DayDecisionDialog } from '../components/DayDecisionDialog';
-import { downloadAttendanceExport } from '../api/attendance-api';
+import { attendanceSheetReport, downloadAttendanceExport } from '../api/attendance-api';
 import {
   useAttendanceSheet,
   useAttendanceSheetSummary,
   useWorkingTimesInForce,
 } from '../api/attendance-queries';
 import { addDays } from '../components/period';
-import { cairoNowMinutes, cairoToday, toSheetRow } from '../view-model';
-import { boardOrder, DailySheetView, type SheetFilter, type SheetSortKey } from '../views';
+import { cairoToday, toSheetRow } from '../view-model';
+import {
+  boardOrder,
+  DailySheetView,
+  type SheetFilter,
+  type SheetRow,
+  type SheetSortKey,
+} from '../views';
+import type { CameBetween } from '../views/arrival-graph';
+import { shortDuration, timeSpan } from '../views/view-format';
+import { useViewLabels } from '../views/view-labels';
+import { bucketOf, bucketQueries, countsOf, isBucket, isIn, MEASURED } from '../sheet-buckets';
+import { buildSheetReportHtml } from '../sheet-report-print';
+import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
+import { PeriodReportDialog } from '../components/PeriodReportDialog';
+import { arrivalsOf } from '../views/arrival-graph';
 import { EmployeeQuickPanel } from '../components/EmployeeQuickPanel';
 import { EmployeeFace } from '../components/EmployeeFace';
-import { exportedBranches, exportFileName, soleBranchName } from '../export-name';
+import { exportBaseName, exportedBranches, exportFileName, soleBranchName } from '../export-name';
+import { PlacePickers } from '../components/PlacePickers';
+import {
+  pickPlaces,
+  placeChoices,
+  placeNames,
+  placesWithin,
+  type Places,
+  type PlaceUnits,
+} from '../sheet-places';
 
 /**
  * Remembered across visits: this screen's filters AND its order. `page` is derived, never kept.
  *
  * The order belongs here with the filters rather than being reset on every visit, for the same
- * reason the status bucket does: it is how a particular person reads this screen. A supervisor who
+ * reason the tile does: it is how a particular person reads this screen. A supervisor who
  * opens the sheet to find the shortfalls wants them first tomorrow too. The default — check-in
  * ascending — is never written to the URL, so a reader who has chosen nothing still opens on it.
  */
-const REMEMBERED_FILTERS = ['branch', 'section', 'status', 'q', 'sort', 'dir'] as const;
+const REMEMBERED_FILTERS = [
+  'branch',
+  'department',
+  'section',
+  'show',
+  'by',
+  'q',
+  'sort',
+  'dir',
+] as const;
 
-/**
- * Which day statuses each counter stands for.
- *
- * THE GROUPING LIVES HERE, not on the server, which counts every status separately. `late` is a
- * presence — the person is at work — but a supervisor scanning the band wants it called out, so it
- * is its own counter; a count the server had already blended could not be unblended by a reader
- * who wanted the other grouping. `checkedIn` sits with `present`: on this payroll most people scan
- * on arrival and never scan out, so an arrival alone IS the ordinary present day. `mission` sits
- * there too: the person is at work for the company, away from the machine, and payroll counts the
- * day as attended (E-1).
- */
-export const FILTER_STATUSES: Record<Exclude<SheetFilter, 'all'>, AttendanceDayStatus[]> = {
-  present: ['present', 'checkedIn', 'checkedOut', 'mission'],
-  late: ['late', 'lateAndEarly', 'earlyLeave'],
-  notYetIn: ['pending'],
-  absent: ['absent'],
-  onLeave: ['onLeave'],
-  // An open question for HR: the roster is incomplete, so no punctuality figure exists for them.
-  noSchedule: ['noSchedule'],
-  // `incomplete` sits here on purpose. It is a legacy value nothing derives any more, and on a
-  // live sheet it means exactly what `noRecord` means — a day nothing current has concluded.
-  noRecord: ['noRecord', 'incomplete'],
-  // The ways a date is genuinely not a working day for somebody. «بدل» is one of them: a day off
-  // that is not deducted (D-SO-3). It is not leave, which the owner keeps apart from it, so it is
-  // counted here and not with `onLeave`.
-  offDay: ['weekend', 'holiday', 'dayOff', 'substituteDay'],
+/** The time pressed on the graph, kept in the address as «535-540». */
+const readCame = (value: string | null): CameBetween | null => {
+  const [from, to] = (/^(\d{1,4})-(\d{1,4})$/.exec(value ?? '') ?? []).slice(1).map(Number);
+  if (from === undefined || to === undefined || from >= to || to > 1440) return null;
+  return { from, to };
 };
-
-/**
- * EVERY STATUS IS IN EXACTLY ONE COUNTER, and this proves it rather than trusting the list above.
- *
- * The defect it guards against is not hypothetical: the grouping covered eight of the statuses and
- * the server counted thirteen, so five of them were invisible and the band disagreed with its own
- * total. A status added to contracts and not to a counter here would silently repeat that, and a
- * status in two counters would double-count people — so the test asserts both directions against
- * `ATTENDANCE_DAY_STATUSES` itself.
- */
-export const COUNTED_STATUSES: readonly AttendanceDayStatus[] = Object.values(FILTER_STATUSES).flat();
 
 export const DailySheetPage = (): JSX.Element => {
   const t = useT();
+  const words = useViewLabels();
+  const label = words.t;
   const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  // «الأرقام»: the memoised «منذ دقيقتين» below must be rebuilt when the reader's digits change.
-  const digits = useAppSelector(selectDigits);
   const [date, setDate] = useState(cairoToday);
   // The filters live in the URL so the screen is shareable and survives a reload — and so the
   // remembered-filters hook has something to remember. Written with `replace`, because narrowing a
@@ -125,12 +125,43 @@ export const DailySheetPage = (): JSX.Element => {
     setSp(next, { replace: true });
   };
 
-  // «هنخلي كل الفلترز multi»: several branches and several sections, each ORed, as comma lists.
-  const branchIds = readList(sp, 'branch');
-  const sectionIds = readList(sp, 'section');
-  const askedStatuses = readList(sp, 'status') as AttendanceDayStatus[];
+  // «هنخلي كل الفلترز multi»: several branches, departments and sections, each ORed, as comma lists.
+  // Kept to the branches this reader is being shown (their permission, then the command bar's choice):
+  // one remembered from before a switch would otherwise empty the page.
+  const me = useAppSelector((state) => state.auth.me);
+  const reach = readerBranchesFor(me, 'attendance.view', getActiveBranch());
+  // No `can(...)` gate: these read `/platform/<unit>/options`, which is authenticated and NOT gated
+  // on `<unit>.view`.
+  const branches = useBranchOptions();
+  const departments = useDepartmentReferenceOptions();
+  const sections = useSectionOptions(undefined);
+  const units: PlaceUnits = {
+    departments: departments.data ?? [],
+    sections: sections.data ?? [],
+    reach,
+  };
+  const places = placesWithin(
+    {
+      branchIds: pickedInReach(readList(sp, 'branch'), reach),
+      departmentIds: readList(sp, 'department'),
+      sectionIds: readList(sp, 'section'),
+    },
+    units,
+  );
+  const { branchIds, departmentIds, sectionIds } = places;
+  const today = cairoToday();
+  /** The day shown is not over yet. */
+  const live = date >= today;
+  // The tile's NAME is what the address keeps: the statuses behind «late» are not the same today as
+  // on a day that is over.
+  const shown = sp.get('show');
+  const queries = bucketQueries(live);
   const search = sp.get('q') ?? '';
-  const workingTimes = useWorkingTimesInForce();
+  /** Fingerprint or phone; pressing the one applied takes it off. */
+  const method = AttendanceSheetMethodSchema.safeParse(sp.get('by')).data ?? null;
+  const came = readCame(sp.get('at'));
+  const onMethod = (next: AttendanceSheetMethod): void =>
+    patch({ by: next === method ? null : next });
   /**
    * THE ORDER, IN THE URL — so a refresh, the Back button and a pasted link all keep it, which is
    * what the owner asked for. Read defensively: anything the vocabulary does not contain falls
@@ -153,57 +184,46 @@ export const DailySheetPage = (): JSX.Element => {
   const [approving, setApproving] = useState<AttendanceDayDto | null>(null);
   const [deciding, setDeciding] = useState<AttendanceSheetRowDto | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [reporting, setReporting] = useState(false);
   /** The person whose pop-up is open, by id — so a refetch that reorders the board keeps them. */
   const [peek, setPeek] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  // No `can(...)` gate: both hooks read `/platform/<unit>/options`, which is authenticated and NOT
-  // gated on `<unit>.view`. Passing the grant as the `enabled` flag left a reader of the whole
-  // company's attendance with two filters that drew but offered nothing to narrow by.
-  const branches = useBranchOptions();
-  const sections = useSectionOptions(undefined);
-
   /** What both reads narrow by. The status filter is the sheet's alone — the counts never narrow. */
-  const scopeFilters = useMemo(
+  const narrowed = useMemo(
     () => ({
-      date,
       ...(branchIds.length === 0 ? {} : { branchId: branchIds }),
+      ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(search === '' ? {} : { search }),
+      ...(method === null ? {} : { method }),
     }),
     // Keyed by the lists' text: a fresh array each render is not a new filter.
-    [date, branchIds.join(','), sectionIds.join(','), search],
+    [branchIds.join(','), departmentIds.join(','), sectionIds.join(','), search, method],
   );
-  // Deliberately NOT narrowed by the status filter: the band is what the filter is chosen FROM, so
-  // pressing «غائب» must not collapse every other count to zero.
+  const scopeFilters = useMemo(() => ({ date, ...narrowed }), [date, narrowed]);
+  // Everybody's, whatever status is pressed: the counts are what the filter is chosen FROM, so pressing
+  // «غائب» must not collapse every other count to zero.
   const summary = useAttendanceSheetSummary(scopeFilters, date !== '');
   const counts = summary.data;
-  const countOf = (key: Exclude<SheetFilter, 'all'>): number =>
-    counts === undefined
-      ? 0
-      : FILTER_STATUSES[key].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0);
-
-  // A remembered «التأخير» or «النقص» order is not offered while working times are off and nobody on
-  // the date was late (a date payroll closed keeps its lateness): the board opens on its default.
-  const unmeasured =
-    !workingTimes &&
-    (askedSort === 'late' || askedSort === 'shortfall') &&
-    counts !== undefined &&
-    countOf('late') === 0;
-  const sortBy: SheetSortKey = unmeasured ? 'checkIn' : askedSort;
-  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !unmeasured ? 'desc' : 'asc';
-
-  // A remembered «المتأخرون» (or «لا يوجد جدول») has no counter to clear it by while working times
-  // are off and nobody on this date is one: it would open an empty board every morning.
-  const nobodyAsked =
-    !workingTimes &&
-    counts !== undefined &&
-    (['late', 'noSchedule'] as const).some(
-      (key) =>
-        writeList([...FILTER_STATUSES[key]]) === writeList([...askedStatuses]) && countOf(key) === 0,
-    );
-  const statuses = nobodyAsked ? [] : askedStatuses;
-
+  // Working times off, nobody is late: the tiles and orders that say so are drawn only where a day
+  // still carries it, as one payroll closed before they were switched off.
+  const workingTimes = useWorkingTimesInForce();
+  const measured =
+    workingTimes ||
+    (counts !== undefined &&
+      counts.cameLate + counts.cameLateDone + counts.byStatus.earlyLeave > 0);
+  /** Remembered from when hours were in force, such a tile or order would open an empty page. */
+  const unmeasured = counts !== undefined && !measured;
+  const activeFilter: SheetFilter =
+    isBucket(shown) && queries[shown].status.length > 0 && !(unmeasured && MEASURED.includes(shown))
+      ? shown
+      : 'all';
+  const picked = activeFilter === 'all' ? null : queries[activeFilter];
+  const byDefault = unmeasured && (askedSort === 'late' || askedSort === 'shortfall');
+  const sortBy: SheetSortKey = byDefault ? 'checkIn' : askedSort;
+  const sortDir: 'asc' | 'desc' = sp.get('dir') === 'desc' && !byDefault ? 'desc' : 'asc';
+  const cameQuery = came === null ? {} : { cameFrom: came.from, cameTo: came.to };
   const filters = useMemo(
     () => ({
       ...scopeFilters,
@@ -211,105 +231,188 @@ export const DailySheetPage = (): JSX.Element => {
       pageSize: 50,
       sortBy,
       sortDir,
-      ...(statuses.length === 0 ? {} : { status: statuses }),
+      ...(picked ?? {}),
+      ...cameQuery,
     }),
-    [scopeFilters, page, sortBy, sortDir, statuses.join(',')],
+    [scopeFilters, page, sortBy, sortDir, activeFilter, live, came?.from, came?.to],
   );
-  const days = useAttendanceSheet(filters, date !== '');
-
-  /** Which counter is currently applied — read back from the URL, so a reload keeps it. */
-  const activeFilter: SheetFilter = useMemo(() => {
-    if (statuses.length === 0) return 'all';
-    const applied = writeList([...statuses]);
-    const match = (Object.keys(FILTER_STATUSES) as Exclude<SheetFilter, 'all'>[]).find(
-      (key) => writeList([...FILTER_STATUSES[key]]) === applied,
-    );
-    return match ?? 'all';
-  }, [statuses.join(',')]);
-
-  const onFilter = (next: SheetFilter): void => {
-    // Pressing the applied counter again clears back to everybody, which is what «عرض الكل» does.
-    patch({
-      status:
-        next === 'all' || next === activeFilter ? null : writeList([...FILTER_STATUSES[next]]),
-    });
+  /** A file holds what is on screen: the same day, places, tile, search and order. */
+  const exported = {
+    from: date,
+    to: date,
+    sortBy,
+    sortDir,
+    ...narrowed,
+    ...(picked ?? {}),
+    ...cameQuery,
   };
+  const days = useAttendanceSheet(filters, date !== '');
+  // On time and late are told apart in everybody's arrivals already, so the graph has them at the press.
+  // The other states are asked for.
+  const arrivedAs =
+    activeFilter === 'all' ||
+    activeFilter === 'onTime' ||
+    activeFilter === 'late' ||
+    activeFilter === 'lateDone'
+      ? activeFilter
+      : null;
+  const theirs = useAttendanceSheetSummary(
+    { ...scopeFilters, ...(picked ?? {}) },
+    date !== '' && arrivedAs === null,
+  );
+  const everyArrival = summary.data?.arrivals;
+  const graph = useMemo(() => {
+    if (everyArrival === undefined) return null;
+    if (arrivedAs !== null) return { arrivals: arrivalsOf(everyArrival, arrivedAs), places: [] };
+    // The answer before this one is about other people.
+    return theirs.data === undefined || theirs.isPlaceholderData ? null : theirs.data;
+  }, [everyArrival, arrivedAs, theirs.data, theirs.isPlaceholderData]);
+
+  // Only the branches this reader is being shown.
+  const branchChoices = (branches.data ?? []).filter((b) => reach === null || reach.includes(b.id));
+  const onPlaces = (next: Places): void =>
+    patch({
+      branch: writeList(next.branchIds),
+      department: writeList(next.departmentIds),
+      section: writeList(next.sectionIds),
+    });
+
+  /** Pressing the applied tile again clears back to everybody. Its people have arrivals of their own. */
+  const onFilter = (next: SheetFilter): void =>
+    patch({ show: next === 'all' || next === activeFilter ? null : next, at: null });
+  const onCame = (next: CameBetween | null): void =>
+    patch({ at: next === null ? null : `${String(next.from)}-${String(next.to)}` });
+  /** Another day has other arrivals. */
+  const newDay = (): void => patch({ at: null });
 
   const goToDay = (step: number): void => {
     setDate((current) => addDays(current, step));
-    setPage(1);
+    newDay();
   };
 
-  const runExport = (): void => {
-    // A second press while the first file is still being built would download the same day twice.
+  /** The PDF is laid out in a tab of its own, opened inside the press: later, a browser would block it. */
+  const printReport = async (): Promise<void> => {
+    const win = openPrintWindow(label('reportWaiting'));
+    if (win === null) throw new Error(label('reportBlocked'));
+    try {
+      const { rows: people, narrowedTo } = await attendanceSheetReport(exported);
+      const held = exportedBranches(branchIds, narrowedTo);
+      const only = [
+        ...(activeFilter === 'all' ? [] : [label(activeFilter)]),
+        ...(came === null ? [] : [label('cameBetween', { time: timeSpan(came.from, came.to) })]),
+      ];
+      writePrintWindow(
+        win,
+        buildSheetReportHtml(
+          {
+            fileName: exportBaseName(date, date, soleBranchName(held, branches.data, locale)),
+            date,
+            live,
+            rows: people,
+            only: only.length === 0 ? null : only.join(' · '),
+            narrowed: [
+              ...placeNames(
+                branchChoices
+                  .filter((b) => held.includes(b.id))
+                  .map((b) => localized(b.name, locale)),
+                places,
+                placeChoices(places, units),
+                (unit) => localized(unit.name, locale),
+                { branches: label('allBranches'), departments: label('allDepartments') },
+              ),
+              ...(method === null ? [] : [label(method === 'phone' ? 'byPhone' : 'byFingerprint')]),
+              ...(search === '' ? [] : [`${label('searchLabel')}: ${search}`]),
+            ],
+          },
+          { ...words, mark: t },
+        ),
+      );
+    } catch (error) {
+      win.close();
+      throw error;
+    }
+  };
+
+  const runExport = (format: 'pdf' | 'csv'): void => {
+    // A second press while the first file is still being built would make the same day twice.
     if (exporting) return;
     setExporting(true);
     setExportError(null);
-    // THE FILE IS WHAT IS ON SCREEN: the same date, branches, sections, status buckets, search
-    // box AND order. It used to send only the date and the two id lists, so a reader who had
-    // filtered to «غائب» and sorted by arrival got an unfiltered file ordered by employee code.
-    downloadAttendanceExport(
-      {
-        from: date,
-        to: date,
-        sortBy,
-        sortDir,
-        ...(branchIds.length === 0 ? {} : { branchId: branchIds }),
-        ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
-        ...(statuses.length === 0 ? {} : { status: statuses }),
-        ...(search === '' ? {} : { search }),
-      },
-      // Named once the answer is here: only the server knows whether it kept to the branch chosen.
-      (narrowedTo) =>
-        exportFileName(
-          date,
-          date,
-          soleBranchName(exportedBranches(branchIds, narrowedTo), branches.data, locale),
-        ),
-    )
+    const made =
+      format === 'pdf'
+        ? printReport()
+        : // Named once the answer is here: only the server knows whether it kept to the branch chosen.
+          downloadAttendanceExport(exported, (narrowedTo) =>
+            exportFileName(
+              date,
+              date,
+              soleBranchName(exportedBranches(branchIds, narrowedTo), branches.data, locale),
+            ),
+          );
+    made
       .catch((error: unknown) => {
         setExportError(error instanceof Error ? error.message : String(error));
       })
       .finally(() => setExporting(false));
   };
 
-  const rowActions = (row: AttendanceSheetRowDto): JSX.Element | null => {
-    const parts: JSX.Element[] = [];
+  /** `needs` is the button for what the day is waiting on; the rest go under the line's menu. */
+  const rowActions = (
+    row: AttendanceSheetRowDto,
+  ): { needs?: JSX.Element; actions?: JSX.Element } => {
+    const day = row.day;
     // Deciding needs no day row — the commonest case for it is somebody with no row at all — but
     // a frozen day is refused by the server, so it is not offered.
-    if (can('attendance.decide') && (row.day === null || row.day.frozenAt === null)) {
-      parts.push(
-        <Button key="decide" size="sm" variant="secondary" onClick={() => setDeciding(row)}>
+    const decide =
+      can('attendance.decide') && day?.frozenAt == null ? (
+        <Button size="sm" variant="secondary" onClick={() => setDeciding(row)}>
           {t('attendance.decision.action')}
-        </Button>,
-      );
-    }
-    // The approval is offered only where it can succeed: a derived surplus (or minutes approved
-    // before working times were switched off, to be lowered), an unfrozen row, and the key in hand.
-    // A line with no day row has nothing to approve — no version, no overtime.
-    if (
+        </Button>
+      ) : undefined;
+    // The approval is offered only where it can succeed: a derived surplus (or minutes approved before
+    // working times were switched off, to be lowered), an unfrozen row, and the key in hand. A line
+    // with no day row has nothing to approve — no version, no overtime.
+    const approve =
       can('attendance.approveOvertime') &&
-      row.day !== null &&
-      (row.day.overtimeMinutes > 0 || row.day.approvedOvertimeMinutes > 0) &&
-      row.day.frozenAt === null
-    ) {
-      const day = row.day;
-      parts.push(
-        <Button key="ot" size="sm" variant="secondary" onClick={() => setApproving(day)}>
-          {t('attendance.overtime.approve')}
-        </Button>,
-      );
-    }
-    return parts.length === 0 ? null : <>{parts}</>;
+      day !== null &&
+      (day.overtimeMinutes > 0 || day.approvedOvertimeMinutes > 0) &&
+      day.frozenAt === null ? (
+        <Button size="sm" variant="secondary" onClick={() => setApproving(day)}>
+          {t('attendance.overtime.approve')}{' '}
+          <bdi>{shortDuration(day.overtimeMinutes || day.approvedOvertimeMinutes)}</bdi>
+        </Button>
+      ) : undefined;
+    const open =
+      isIn('absent', row, live) || isIn('noCheckOut', row, live) || isIn('noCheckIn', row, live);
+    const needs =
+      day !== null && day.approvedOvertimeMinutes === 0 && approve !== undefined
+        ? approve
+        : open
+          ? decide
+          : undefined;
+    const rest = [decide, approve].filter((b) => b !== undefined && b !== needs);
+    return {
+      ...(needs === undefined ? {} : { needs }),
+      ...(rest.length === 0 ? {} : { actions: <>{Children.toArray(rest)}</> }),
+    };
   };
 
-  const today = cairoToday();
-  const rows = (days.data?.items ?? []).map((row) => {
-    const r = toSheetRow(row, { today, locale, label: t, actions: rowActions(row) ?? undefined });
-    // The profile photo where there is one — the same face the Employees list shows.
-    return { ...r, avatar: <EmployeeFace id={r.id} photoFileId={r.photoFileId} name={r.name} /> };
-  });
-
+  const filtered =
+    branchIds.length + departmentIds.length + sectionIds.length > 0 ||
+    activeFilter !== 'all' ||
+    came !== null ||
+    method !== null ||
+    search !== '';
+  const toRow = (row: AttendanceSheetRowDto): SheetRow => {
+    const r = toSheetRow(row, { today, locale, label: t, ...rowActions(row) });
+    return {
+      ...r,
+      bucket: bucketOf(row, live),
+      // The profile photo where there is one — the same face the Employees list shows.
+      avatar: <EmployeeFace id={r.id} photoFileId={r.photoFileId} name={r.name} />,
+    };
+  };
+  const rows = (days.data?.items ?? []).map(toRow);
   const dateTitle = formatDate(`${date}T00:00:00.000Z`, locale, {
     weekday: 'long',
     day: 'numeric',
@@ -317,18 +420,6 @@ export const DailySheetPage = (): JSX.Element => {
     year: 'numeric',
     timeZone: 'UTC',
   });
-
-  /** «منذ دقيقتين» — the shared relative formatter, from the real scan time, in the reader's digits. */
-  const lastScan = useMemo(() => {
-    const at = counts?.lastPunchAt ?? null;
-    if (at === null) return null;
-    const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60_000);
-    if (minutes < 60) return formatRelativeTime(-minutes, 'minute', locale);
-    if (minutes < 60 * 24) return formatRelativeTime(-Math.round(minutes / 60), 'hour', locale);
-    return formatRelativeTime(-Math.round(minutes / (60 * 24)), 'day', locale);
-    // `digits` is read by `formatRelativeTime` from the store, not passed — named here so a change
-    // of «الأرقام» rebuilds the text.
-  }, [counts?.lastPunchAt, locale, digits]);
 
   return (
     // `fill`: the sheet reaches the bottom of a tall screen instead of leaving dead space
@@ -349,15 +440,29 @@ export const DailySheetPage = (): JSX.Element => {
             onChange={(e) => {
               if (e.target.value === '') return;
               setDate(e.target.value);
-              setPage(1);
+              newDay();
             }}
             aria-label={t('attendance.daily.date')}
             dir="ltr"
-            className="w-auto border-0 bg-transparent px-1 py-0 focus:ring-0"
+            // The written date is under this box, so a press anywhere on it opens the calendar.
+            onClick={(e) => e.currentTarget.showPicker()}
           />
         }
         onPrevDay={() => goToDay(-1)}
         onNextDay={() => goToDay(1)}
+        {...(date === today
+          ? {}
+          : {
+              onToday: () => {
+                setDate(today);
+                newDay();
+              },
+            })}
+        method={method}
+        onMethod={onMethod}
+        places={
+          <PlacePickers branches={branchChoices} units={units} picked={places} onPick={onPlaces} />
+        }
         search={
           <DebouncedInput
             value={search}
@@ -367,88 +472,95 @@ export const DailySheetPage = (): JSX.Element => {
             className="w-full"
           />
         }
-        filterCount={branchIds.length + sectionIds.length}
-        dateShort={formatDate(`${date}T00:00:00Z`, locale, {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'UTC',
-        })}
-        filters={
-          <div className="flex flex-wrap items-center gap-2">
-            <MultiSelect
-              label={t('attendance.daily.branch')}
-              value={branchIds}
-              onChange={(next) => patch({ branch: writeList(next) })}
-              options={(branches.data ?? []).map((b) => ({
-                value: b.id,
-                label: localized(b.name, locale),
-              }))}
-            />
-            <MultiSelect
-              label={t('attendance.daily.section')}
-              value={sectionIds}
-              onChange={(next) => patch({ section: writeList(next) })}
-              options={(sections.data ?? []).map((s) => ({
-                value: s.id,
-                label: orgUnitLabel(s, locale),
-              }))}
-            />
-          </div>
+        summary={
+          counts === undefined
+            ? null
+            : {
+                employees: counts.total,
+                counts: countsOf(counts, live),
+                byMethod: counts.byMethod,
+                arrivals: counts.arrivals,
+                graph,
+                dayStart: counts.dayStart,
+                shiftStarts: counts.shiftStarts,
+                // The scans this sheet CANNOT show: machine ids linked to nobody. Not part of
+                // `total`, because ECMS does not know who they are — so the page has to say it.
+                unlinked: counts.unlinkedScans,
+              }
         }
-        summary={{
-          employees: counts?.total ?? 0,
-          noSchedule: countOf('noSchedule'),
-          noRecord: countOf('noRecord'),
-          offDay: countOf('offDay'),
-          // The scans this sheet CANNOT show: machine ids linked to nobody. Not part of `total`,
-          // because ECMS does not know who they are — which is exactly why the page has to say it.
-          unlinked: counts?.unlinkedScans ?? null,
-          present: countOf('present'),
-          late: countOf('late'),
-          notYetIn: countOf('notYetIn'),
-          absent: countOf('absent'),
-          onLeave: countOf('onLeave'),
-        }}
-        arrivals={counts?.arrivals ?? []}
-        dayStart={counts?.dayStart ?? null}
-        grace={counts?.graceMinutes ?? 0}
-        workingTimes={workingTimes}
-        // The marker is drawn only on the day being lived; on any other date "now" is not a fact
-        // about the sheet, and a line through yesterday at this hour would mean nothing.
-        now={date === today ? cairoNowMinutes() : null}
-        lastScan={lastScan}
         activeFilter={activeFilter}
         onFilter={onFilter}
+        came={came}
+        onCame={onCame}
+        onBranch={(id) => onPlaces(pickPlaces(places, { branchIds: [id] }, units))}
+        live={live}
         rows={rows}
-        loading={days.isLoading}
+        stale={days.isPlaceholderData}
+        {...(filtered
+          ? {
+              onClear: () =>
+                patch({
+                  branch: null,
+                  department: null,
+                  section: null,
+                  show: null,
+                  by: null,
+                  at: null,
+                  q: null,
+                }),
+            }
+          : {})}
+        {...(days.isError
+          ? { instead: <ErrorState error={days.error} onRetry={() => void days.refetch()} /> }
+          : days.isLoading
+            ? { instead: <LoadingState /> }
+            : {})}
+        exporting={exporting}
         footer={
-          days.data === undefined ? undefined : (
+          days.data === undefined || days.data.meta.totalPages < 2 ? undefined : (
             <Pagination meta={days.data.meta} onPageChange={setPage} />
           )
         }
+        measured={measured}
         sort={{ by: sortBy, dir: sortDir }}
         onSort={onSort}
-        {...(can('attendance.export') ? { onExport: runExport } : {})}
+        {...(workingTimes && can('attendance.manageWorkingHours')
+          ? { hoursPage: '/hr-settings/working-hours' }
+          : {})}
+        {...(can('attendance.export')
+          ? { onExport: runExport, onPeriodReport: () => setReporting(true) }
+          : {})}
         // A POP-UP of the person's recent days, over the board; «Open profile» inside it goes on to
         // the profile's attendance tab.
         onOpenEmployee={setPeek}
       />
 
-      {peek !== null && (() => {
-        const ordered = boardOrder(rows);
-        const index = ordered.findIndex((r) => r.id === peek);
-        return index < 0 ? null : (
-          <EmployeeQuickPanel
-            rows={ordered}
-            index={index}
-            date={date}
-            onIndex={(i) => setPeek(ordered[i]?.id ?? null)}
-            onOpenProfile={(id) => navigate(`/employees/${id}?tab=attendance`)}
-            onClose={() => setPeek(null)}
-          />
-        );
-      })()}
+      {peek !== null &&
+        (() => {
+          const ordered = boardOrder(rows);
+          const index = ordered.findIndex((r) => r.id === peek);
+          return index < 0 ? null : (
+            <EmployeeQuickPanel
+              rows={ordered}
+              index={index}
+              date={date}
+              dayTitle={dateTitle}
+              live={live}
+              onIndex={(i) => setPeek(ordered[i]?.id ?? null)}
+              onOpenProfile={(id) => navigate(`/employees/${id}?tab=attendance`)}
+              onClose={() => setPeek(null)}
+            />
+          );
+        })()}
+
+      {reporting && (
+        <PeriodReportDialog
+          branches={branchChoices}
+          units={units}
+          startWith={places}
+          onClose={() => setReporting(false)}
+        />
+      )}
 
       {approving !== null && (
         <OvertimeApprovalDialog day={approving} onClose={() => setApproving(null)} />

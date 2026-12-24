@@ -76,8 +76,8 @@ const MY_SUMMARY: OfflineRead = {
 /** Entry 4: my days, the two months (`/hr/attendance/days/me/period`). */
 const MY_ATTENDANCE_PERIOD: OfflineRead = {
   id: 'hr.myAttendancePeriod',
-  // 2: a scan's `place` (23 December 2026).
-  shapeVersion: 2,
+  // 3: `arrivedLateMinutes` and `completedShift` joined each day (2 was a scan's `place`).
+  shapeVersion: 3,
   matches: (queryKey, _me, now) =>
     myMonthKeys('attendanceEmployeePeriod', now).some((key) => sameKey(queryKey, key)),
   prefetch: async (client, _me, now) => {
@@ -91,7 +91,8 @@ const MY_ATTENDANCE_PERIOD: OfflineRead = {
 /** Entry 4: my figures for the two months (`/hr/attendance/days/me/summary`). */
 const MY_ATTENDANCE_SUMMARY: OfflineRead = {
   id: 'hr.myAttendanceSummary',
-  shapeVersion: 1,
+  // 2: `lateDoneDays` joined the figures.
+  shapeVersion: 2,
   matches: (queryKey, _me, now) =>
     myMonthKeys('attendanceEmployeeSummary', now).some((key) => sameKey(queryKey, key)),
   prefetch: async (client, _me, now) => {

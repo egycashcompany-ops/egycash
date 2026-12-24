@@ -100,7 +100,7 @@ export const useRemoveShiftAssignment = () => {
 
 // ── AT-6 ────────────────────────────────────────────────────────────────────
 
-/** A list filter (the daily sheet's branches and sections, the queue's statuses) is an array. */
+/** A list filter (the daily sheet's branches, departments and sections, the queue's statuses) is an array. */
 type Params = Record<string, string | number | readonly string[]>;
 
 /** The daily sheet and the employee month read the same scoped endpoint, different filters. */
@@ -121,6 +121,8 @@ export const useAttendanceSheet = (params: Params, enabled = true) =>
     queryKey: listKey(MODULE, SHEET, params),
     queryFn: () => api.listAttendanceSheet(params),
     placeholderData: (prev) => prev,
+    // The hours may have been changed in another tab, from this page's own link to them.
+    refetchOnWindowFocus: 'always',
     enabled,
   });
 
@@ -191,6 +193,8 @@ export const useAttendanceSheetSummary = (params: Params, enabled = true) =>
     queryKey: listKey(MODULE, SHEET_SUMMARY, params),
     queryFn: () => api.attendanceSheetSummary(params),
     placeholderData: (prev) => prev,
+    // The hours may have been changed in another tab, from this page's own link to them.
+    refetchOnWindowFocus: 'always',
     enabled,
   });
 

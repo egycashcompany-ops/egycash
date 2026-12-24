@@ -58,8 +58,11 @@ describe('the daily sheet reaches the bottom of the screen', () => {
     expect(source).toContain('<AttendanceCanvas fill>');
     expect(source).toMatch(/<Sheet className="[^"]*\bflex-1\b[^"]*">/u);
     expect(source).toMatch(/<Sheet className="[^"]*\bflex-col\b[^"]*">/u);
-    // The table's own wrapper is where the room lands — under the rows, inside the card.
-    expect(source).toMatch(/<div className="flex-1 overflow-x-auto[^"]*">/u);
+    // The floor between them passes it on, and the list is where the room lands: under the people.
+    expect(code('views/sheet-look.ts')).toContain(
+      '.fpo.ds{display:flex;flex:1 1 auto;flex-direction:column',
+    );
+    expect(code('views/PunchCards.tsx')).toMatch(/<ul className="pc-rack flex-1"/u);
   });
 
   it('the canvas only takes the give when asked', () => {

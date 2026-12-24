@@ -55,6 +55,7 @@ import { AdministrationCounterModel } from '../../src/modules/administration/sha
 import { cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import { documentNumberAt } from '../../src/modules/administration/shared/document-number';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
+import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import {
   administrationApi,
   approvedRequest,
@@ -1281,21 +1282,30 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
       winners: [[0]],
     });
     const order = await drafted(from, [
-      lineOf(from, from.palms, 5, 0, { deliveryWarehouseId: store.id }),
+      lineOf(from, from.palms, 5, 0, { deliveryWarehouseId: store.id, notes: 'الدور الثاني' }),
     ]);
     const [supplierNow, storeNow] = [
       { ar: 'شركة الواحة للتوريدات', en: 'Oasis Supplies' },
       { ar: 'مخزن المعادي', en: 'Maadi store' },
     ];
+    // After the last edit, which reads the names too.
+    const after = await edited(order, { notes: 'الاتصال قبل التسليم' });
     answered(await change('/suppliers', sells, { name: supplierNow }));
     answered(await change('/warehouses', store, { name: storeNow }));
-    const after = await edited(order, { notes: 'الاتصال قبل التسليم' });
+    await plant(order, { branch: { code: 'OLD', name: { ar: 'اسم سابق', en: 'Former name' } } });
     refused(await submit(officer, order), 409, 'STALE_DOCUMENT');
     expect(await submitted(after)).toMatchObject({
       supplier: { name: supplierNow },
-      lines: [{ lineId: order.lines[0]?.lineId, deliveryWarehouse: { name: storeNow } }],
+      lines: [
+        {
+          lineId: order.lines[0]?.lineId,
+          deliveryWarehouse: { name: storeNow },
+          notes: 'الدور الثاني',
+        },
+      ],
       notes: 'الاتصال قبل التسليم',
     });
+    expect((await stored(order.id))?.branch.name).toEqual({ ar: 'فرع أ', en: 'Branch A' });
   });
 
   it('says all a draft lacks at once, beside what its lines are refused for, and writes nothing', async () => {
@@ -1351,10 +1361,15 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
     const order = await drafted(from, [lineOf(from, from.palms, 5, 0, to)]);
     await retire('/items', goes);
     await retire('/suppliers', sells);
-    // A draft keeps its warehouse open, so that one closes under it only by hand.
+    // A draft keeps its warehouse open: one that closed as the draft was being written is found here.
     refused(await change('/warehouses', closes, { isActive: false }), 422, DEACTIVATION_BLOCKED);
+    await AdministrationWarehouseModel.collection.updateOne(
+      { _id: new Types.ObjectId(closes.id) },
+      { $set: { isActive: false } },
+    );
     await leaves(from, order, async () => {
       refused(await submit(officer, order), 422, INACTIVE, [
+        'lines.0.deliveryWarehouseId:inactive',
         'lines.0.itemId:inactive',
         'supplierId:inactive',
       ]);
@@ -1414,16 +1429,43 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
       });
       await setLimits([1000, null]);
       const back = answered<AdministrationPurchaseOrderDetailDto>(await returned(affairs, passed));
-      const last = await lastNumber();
-      const again = await submitted(
-        await edited(back, { lines: [lineOf(from, from.palms, 4, 1)] }),
-      );
+      const less = await edited(back, { lines: [lineOf(from, from.palms, 4, 1)] });
+      // Numbered last year, and signed for then by somebody who has left.
+      const lastYear = new Date('2025-12-30T00:00:00.000Z');
+      await plant(order, {
+        businessDate: lastYear,
+        submittedAt: lastYear,
+        signatories: [{ role: 'procurementManager', title: 'مدير سابق', name: 'اسم سابق' }],
+      });
+      const [last, was] = [await lastNumber(), await rfqVersion(from)];
+      // Another buyer may send what a colleague wrote, and is the one who sent it.
+      const again = await submitted(less, undefined, manager);
       expect(again).toMatchObject({
         number: order.number,
-        businessDate: order.businessDate,
+        businessDate: '2025-12-30',
+        submittedBy: manager.id,
         netTotal: 800,
         approvalTrail: { requestType: purchaseOrderApprovalType(1), currentStep: 0 },
       });
+      expect(cairoYmd(new Date(again.submittedAt ?? 0))).toBe(cairoYmd(new Date()));
+      expect((await stored(order.id))?.signatories).toMatchObject([
+        { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
+        { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+      ]);
+      const row = (await trail(order)).at(-1);
+      expect(row).toMatchObject({ action: 'statusChange', by: manager.id });
+      expect(row?.changes).toContainEqual({
+        field: 'number',
+        old: order.number,
+        new: order.number,
+      });
+      expect(row?.changes.at(-1)).toMatchObject({ field: 'claimed', new: [{ qty: 4 }] });
+      expect(
+        allEventsOf(order).filter(
+          ({ name }) => name === AdministrationEvents.PurchaseOrderSubmitted,
+        ),
+      ).toHaveLength(2);
+      expect(await rfqVersion(from), 'its award is touched again').toBe(was + 1);
       expect(await lastNumber(), 'and no other number is taken').toBe(last);
       expect(await orderedOf(from.pr)).toEqual(['partiallyOrdered', 0, 4]);
     });
@@ -1458,8 +1500,8 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
     });
   });
 
-  it('two orders on one offer at once: the second is told what is left of it', async () => {
-    // Fifteen are asked for and ten are offered, so only the offer runs out.
+  /** Six for one request and nine for another, drafted on an offer of ten: only the offer runs out. */
+  const rivalsOnOneOffer = async () => {
     const [one, two] = [
       await approved([{ itemId: paper.id, qty: 6 }]),
       await approved([{ itemId: paper.id, qty: 9 }]),
@@ -1472,7 +1514,11 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
     });
     const buy = (what: ReturnType<typeof source>) =>
       drafted(from, [{ ...lineOf(from, from.palms, 1), sources: [what] }]);
-    const [first, second] = [await buy(source(one, 6)), await buy(source(two, 9))];
+    return { one, two, first: await buy(source(one, 6)), second: await buy(source(two, 9)) };
+  };
+
+  it('two orders on one offer at once: the second is told what is left of it', async () => {
+    const { one, first, second } = await rivalsOnOneOffer();
     setAdministrationHookForTests('purchaseOrder.submit.beforeWrite', async () => {
       setAdministrationHookForTests('purchaseOrder.submit.beforeWrite', null);
       await submitted(second);
@@ -1487,6 +1533,38 @@ describe('a submission (PO2; P4 plan §4.2, §4.4, §7.8)', () => {
       const answers = await Promise.all(rivals.map((order) => submit(officer, order)));
       expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 422]);
       expect(await orderedOf(each.pr)).toEqual(['fullyOrdered', 10, 4]);
+    }
+  });
+
+  it('two returned orders on one offer, sent again at once, meet on the RFQ they buy under', async () => {
+    // They take no number and share no request, so nothing else they write is common.
+    for (let round = 0; round < 2; round += 1) {
+      const { one, two, first, second } = await rivalsOnOneOffer();
+      const rivals: AdministrationPurchaseOrderDetailDto[] = [];
+      for (const order of [first, second]) {
+        rivals.push(answered(await returned(firstApprover, await submitted(order))));
+      }
+      // Both judged before either writes: the first to come waits for the second.
+      let secondCame = (): void => undefined;
+      const both = new Promise<void>((resolve) => {
+        secondCame = resolve;
+      });
+      setAdministrationHookForTests('purchaseOrder.submit.beforeWrite', async () => {
+        setAdministrationHookForTests('purchaseOrder.submit.beforeWrite', async () => {
+          secondCame();
+          return both;
+        });
+        await both;
+      });
+      const answers = await Promise.all(rivals.map((order) => submit(officer, order)));
+      const lost = answers.find(({ status }) => status !== 200);
+      expect(answers.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 422]);
+      expect(lost?.body).toMatchObject({ error: { details: [{ code: 'overOffered' }] } });
+      const held = [await orderedOf(one), await orderedOf(two)].map(([, qty]) => Number(qty));
+      expect([
+        [6, 0],
+        [0, 9],
+      ]).toContainEqual(held);
     }
   });
 
@@ -1729,11 +1807,17 @@ describe('a decision on an order’s chain (PO3, PO4; P4 plan §4.2, §7.6)', ()
   it('is refused to the pairs, through the override and a delegation too, and the awarder may return (OD-21 B)', async () => {
     const PAIR = 'ADMINISTRATION_SEPARATION_OF_DUTIES';
     const from = await award();
-    const order = await submitted(await drafted(from, [lineOf(from, from.palms, 1)]));
+    // The submitter, who sent what the officer wrote, holding the override; the creator, by a
+    // delegation of the first desk's key.
+    const sender = await signIn('sender', [VIEW, CREATE, OVERRIDE], 'organization', atA);
+    const order = await submitted(
+      await drafted(from, [lineOf(from, from.palms, 1)]),
+      undefined,
+      sender,
+    );
     const made = (who: { id: string }) => new Types.ObjectId(who.id);
-    // The submitter, holding the override; the creator, by a delegation of the first desk's key.
-    await plant(order, { submittedBy: made(overrider) });
-    for (const act of [decide(overrider, order, 'approved'), returned(overrider, order)]) {
+    expect(order.submittedBy).toBe(sender.id);
+    for (const act of [decide(sender, order, 'approved'), returned(sender, order)]) {
       refused(await act, 403, PAIR, ['actor:A1']);
     }
     const deputy = await signIn('deputy', [], 'own', atA);

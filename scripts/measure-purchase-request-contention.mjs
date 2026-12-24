@@ -16,10 +16,12 @@
 // and every request it buys for, twice each. Given one buyer and an RFQ awarded on staging, the run goes
 // on to draft ten orders from that award, each one unit of every line it still has ten of, and submits
 // them at once: ten transactions that meet on one counter, one RFQ and the same requests. The threshold
-// is the same. Without those two, the first half alone is run and the claim is said to be unmeasured.
+// is the same. Without those two, the first half alone is run and the claim is said to be unmeasured;
+// given them, the award is read before anything is written, so that one it cannot order from ends the run.
 //
 // It leaves ten orders waiting on their chain, each holding what it claimed until it is returned,
-// rejected or cancelled. The award needs a chain on the band its orders fall in, staffed by somebody
+// rejected or cancelled. One whose submission is refused stays a draft, which keeps its warehouse open
+// and its items' units as they are until a holder of the cancel's key ends it. The award needs a chain on the band its orders fall in, staffed by somebody
 // other than the buyer and whoever made the award (P4 plan §6.4), and one active warehouse.
 //
 // Each focal point must already be set up as P2 plan §2 says: the department requester bundle over
@@ -93,6 +95,40 @@ const refusalOf = (body) => {
 };
 
 process.stdout.write('purchase-request contention — staging\n');
+
+/** What each of the ten orders will buy — one unit of every line the award still has ten of — or why none can. */
+const offerToOrder = async () => {
+  const award = await call(buyerToken, 'GET', `/purchase-orders/award?rfqId=${awardedRfqId}`);
+  if (award.status !== 200) {
+    return `the award: ${String(award.status)} ${refusalOf(award.body)}`;
+  }
+  const warehouses = await call(buyerToken, 'GET', '/warehouses?isActive=true&pageSize=1');
+  const deliveryWarehouseId = warehouses.body?.data?.[0]?.id;
+  if (deliveryWarehouseId === undefined) return 'no active warehouse to deliver to';
+  // One source per line, with ten of it still to buy, so that the ten orders do not run it out.
+  const [offer] = award.body.data.offers
+    .map(({ quotationId, expired, lines }) => ({
+      quotationId,
+      expired,
+      lines: lines.flatMap(({ quotationLineId, orderableQty, sources }) => {
+        const source = sources.find(({ openQty }) => openQty >= REQUESTS);
+        if (source === undefined || orderableQty < REQUESTS) return [];
+        const { purchaseRequestId, prLineId } = source;
+        const sold = { quotationLineId, deliveryWarehouseId };
+        return [{ ...sold, sources: [{ purchaseRequestId, prLineId, qty: 1 }] }];
+      }),
+    }))
+    .sort((a, b) => b.lines.length - a.lines.length);
+  return offer === undefined || offer.lines.length === 0
+    ? `the award has no line with ${String(REQUESTS)} still to order of one request`
+    : offer;
+};
+
+const offer = buyerToken === '' ? null : await offerToOrder();
+if (typeof offer === 'string') {
+  process.stdout.write(`  ✗ ${offer}; nothing was written\n`);
+  process.exit(1);
+}
 
 // The lines: the active items the first focal point's picker offers, cycled to 100. Two lines may
 // name one item (P2.2 adds no rule against it), so a catalog of fewer than 100 items still serves.
@@ -176,42 +212,18 @@ const submitAtOnce = async (path, submissions) => {
 const met = await submitAtOnce('/purchase-requests', drafts);
 process.stdout.write(met ? '  ✓ criterion 8 met\n' : '  ✗ criterion 8 missed\n');
 
-/** Ten drafts of one unit of each line the award still has ten of, or why there are none. */
-const orderDrafts = async () => {
-  const award = await call(buyerToken, 'GET', `/purchase-orders/award?rfqId=${awardedRfqId}`);
-  if (award.status !== 200) {
-    return `the award: ${String(award.status)} ${refusalOf(award.body)}`;
-  }
-  const warehouses = await call(buyerToken, 'GET', '/warehouses?isActive=true&pageSize=1');
-  const deliveryWarehouseId = warehouses.body?.data?.[0]?.id;
-  if (deliveryWarehouseId === undefined) return 'no active warehouse to deliver to';
-  // One source per line, with ten of it still to buy, so that the ten orders do not run it out.
-  const [offer] = award.body.data.offers
-    .map(({ quotationId, expired, lines }) => ({
-      quotationId,
-      expired,
-      lines: lines.flatMap(({ quotationLineId, orderableQty, sources }) => {
-        const source = sources.find(({ openQty }) => openQty >= REQUESTS);
-        if (source === undefined || orderableQty < REQUESTS) return [];
-        const { purchaseRequestId, prLineId } = source;
-        const sold = { quotationLineId, deliveryWarehouseId };
-        return [{ ...sold, sources: [{ purchaseRequestId, prLineId, qty: 1 }] }];
-      }),
-    }))
-    .sort((a, b) => b.lines.length - a.lines.length);
-  if (offer === undefined || offer.lines.length === 0) {
-    return `the award has no line with ${String(REQUESTS)} still to order of one request`;
-  }
+/** Ten drafts of that offer, or why one was refused. */
+const orderDrafts = async ({ quotationId, expired, lines: bought }) => {
   const inAMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const made = [];
   while (made.length < REQUESTS) {
     const created = await call(buyerToken, 'POST', '/purchase-orders', {
       rfqId: awardedRfqId,
-      quotationId: offer.quotationId,
+      quotationId,
       expectedDeliveryAt: inAMonth,
       tax: 0,
-      ...(offer.expired ? { expiredOfferNote: 'contention measurement (P4-R4)' } : {}),
-      lines: offer.lines,
+      ...(expired ? { expiredOfferNote: 'contention measurement (P4-R4)' } : {}),
+      lines: bought,
     });
     if (created.status !== 201) {
       return `a draft was refused, ${String(created.status)} ${refusalOf(created.body)}`;
@@ -220,20 +232,20 @@ const orderDrafts = async () => {
     made.push({ token: buyerToken, id, version });
   }
   const requests = new Set(
-    offer.lines.flatMap(({ sources }) => sources.map((source) => source.purchaseRequestId)),
+    bought.flatMap(({ sources }) => sources.map((source) => source.purchaseRequestId)),
   );
   process.stdout.write(
-    `  ${String(REQUESTS)} orders drafted, each claiming ${String(offer.lines.length)} lines of ` +
+    `  ${String(REQUESTS)} orders drafted, each claiming ${String(bought.length)} lines of ` +
       `${String(requests.size)} requests; submitting at once\n`,
   );
   return made;
 };
 
 let claimsMet = true;
-if (buyerToken === '') {
+if (offer === null) {
   process.stdout.write('  – the claim was not measured: no buyer and no awarded RFQ were given\n');
 } else {
-  const orders = await orderDrafts();
+  const orders = await orderDrafts(offer);
   if (typeof orders === 'string') {
     process.stdout.write(`  ✗ ${orders}\n`);
     claimsMet = false;

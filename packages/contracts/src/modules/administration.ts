@@ -260,8 +260,9 @@ export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)
 /**
  * Why a document may not go to its approval chain (`ADMINISTRATION_APPROVAL_CHAIN_MISSING`'s
  * detail `code`, OD-19 A): no chain applies to its Unit; nobody holds any rung of the chain that
- * does; or the rung it would wait on is held only by its requester, creator or submitter, whom pair
- * A1 keeps off every rung (design §6.4 item 5, §6.6), so nobody could decide it there.
+ * does; or the rung it would wait on is held only by those the pairs keep off it (design §6.4 item 5,
+ * §6.6) — its requester, creator or submitter, and of a purchase order whoever made the award it buys
+ * from — so nobody could decide it there.
  */
 export const ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS = [
   'noChain',

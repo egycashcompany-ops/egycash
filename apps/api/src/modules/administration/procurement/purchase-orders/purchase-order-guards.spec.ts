@@ -307,7 +307,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'touchAwarded(rfqId, session)',
       'repository.ofRfq(rfqId, session)',
       'if (holdsMoreThanOffered(after, quotation.lines, orders)) throw new StaleDocumentError();',
-      'claimPurchaseRequestLines(held, session)',
+      // Each request it wrote is told, and its RFQ on the RFQ's own branch (P4 plan §10.1).
+      'claimed: { held, requests: await claimPurchaseRequestLines(held, session) }',
     ]);
     // Only what lost to another act is read again, whole; whatever that finds, or the loss itself, is
     // the answer, and nothing is told of it.
@@ -316,7 +317,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'this.loadFor(CREATE, PO_CONTENT_EDITABLE, id, input, ctx)',
       'this.toSubmit(now.before, submittedAt)',
       'throw missed;\n    }',
-      'auditPurchaseOrderSubmitted(',
+      'auditPurchaseOrderSubmitted(before, after, claimed, String(award.branchId))',
     ]);
     // A number is taken once, and given back by no act.
     expect(submit).toMatch(

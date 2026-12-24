@@ -20,7 +20,7 @@
 // decide at.
 //
 // Shared, so it imports no feature (`administration-isolation.spec.ts`): a document hands in what
-// this file reads of it, and the pair A1 set its own rules name.
+// this file reads of it, and whom its own pairs keep off a decision (`separation-of-duties.ts`).
 import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ErrorCodes,

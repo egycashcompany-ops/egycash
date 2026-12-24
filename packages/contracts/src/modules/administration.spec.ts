@@ -8,7 +8,7 @@
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
-// and notice; from P4.5a a purchase order's three events.
+// and notice; from P4.5 a purchase order's four events.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,

@@ -5927,9 +5927,9 @@ Repository-wide findings outside this module are listed for the owner in
     may be reverted (§15 of the re-detail).
 - **P4.5b built** (2026-12-24). An order's submission (PO2): the draft judged whole again, then its number, its claims
   on the requests and on the award, and its band's chain, all in one transaction or not at all; and the event
-  `administration.purchaseOrder.submitted`, as the P4 re-detail's §4.2, §4.4, §7.5, §7.8 and §8.2 say. From here an
-  order can be sent, decided, returned and cancelled over the API; its paper and its issue come in P4.6, its screens in
-  P4.W1 to P4.W4. Where the code had to choose, or shows more than the re-detail says:
+  `administration.purchaseOrder.submitted`, as the P4 re-detail's §4.2, §4.4, §6.4, §7.5, §7.6, §7.8 and §8.4 say.
+  From here an order can be sent, decided, returned and cancelled over the API; its paper and its issue come in P4.6,
+  its screens in P4.W1 to P4.W4. Where the code had to choose, or shows more than the re-detail says:
   - *The draft is stored again as it is judged:* the names of its branch, supplier, items and warehouses, and its
     totals, are read on the day it is sent. The prices stay the award's.
   - *Everything a draft lacks is told at once,* beside what its lines are refused for: no line, a line without a
@@ -5946,9 +5946,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *The measurement P2 still owes* (`scripts/measure-purchase-request-contention.mjs`) goes on to ten orders of one
     award sent at once, when it is given a buyer and an awarded RFQ (P4-R4). Run against a local server, with twenty
     requests claimed by each, the slowest took 1.6 seconds; the staging run is still to do.
-  - *Files §13 does not give this slice:* `purchase-order-audit.ts`, whose row of what moved says «claimed» or «given
-    back»; `shared/separation-of-duties.ts`, which names whom an act's pairs bar; and `shared/signatories.ts`, which
-    reads its roles once for one order.
+  - *Files §13 does not give this slice:* `shared/approvals.ts`, whose refusal of a chain names an order's band, and
+    which takes off a step whomever the document's own pairs bar; `shared/separation-of-duties.ts`, which names them for
+    an act; and `shared/signatories.ts`, which reads the roles one paper needs.
   - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration. Orders sent meanwhile keep their
     number, their claims and their round, and P4.5a, which stays, still decides, returns and cancels them; a returned
     one waits as a draft that nothing can send. Reverting P4.5a too would strand what they hold, so they are cancelled

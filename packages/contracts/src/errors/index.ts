@@ -958,8 +958,9 @@ export const ErrorCodes = {
    * `message` the retired category's id; a request's is 'lines.<i>.itemId', `<i>` the line's index
    * in the body. On an RFQ's create or draft edit: 'lines.<i>.itemId' (the item its sources name) or
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
-   * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, or an edit
-   * that sends its lines: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or 'supplierId'.
+   * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
+   * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
+   * 'supplierId', `<i>` on a submission the place in the order itself.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**

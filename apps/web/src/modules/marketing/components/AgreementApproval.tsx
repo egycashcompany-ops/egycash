@@ -13,9 +13,10 @@ import { useAppSelector } from '../../../store';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
+import { cn } from '../../../shared/lib/cn';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { type AgreementDetail } from '../api/agreements-api';
-import { ROUND_OUTCOME_TONE } from '../lib/agreement-view';
+import { ROUND_OUTCOME_TONE, hasApproval } from '../lib/agreement-view';
 import { DecideDialog } from './AgreementActDialogs';
 
 const P = 'marketing.agreements';
@@ -81,16 +82,18 @@ export const AgreementApproval = ({
   kind,
   document,
   about,
+  className,
 }: {
   kind: MarketingAgreementKind;
   document: AgreementDetail;
   about: string;
+  className?: string;
 }): JSX.Element | null => {
   const t = useT();
   const [deciding, setDeciding] = useState(false);
-  if (document.trail === null && document.rounds.length === 0) return null;
+  if (!hasApproval(document)) return null;
   return (
-    <div className="space-y-4">
+    <div className={cn('space-y-4', className)}>
       <ApprovalChainPanel
         trail={document.trail}
         actions={

@@ -3,10 +3,13 @@
 // is not shown and is told so, and the lists a contract's page holds.
 import { describe, expect, it, vi } from 'vitest';
 import {
+  MARKETING_CLIENT_PAPER_MAX_MB,
+  MARKETING_CONTRACT_PAPER_MAX_MB,
   type ApprovalTrailDto,
   type MarketingAnnexDetailDto,
   type MarketingContractDetailDto,
 } from '@ecms/contracts';
+import { formatNumber } from '../../../shared/lib/format';
 import { agreementKey, contractListKey, wholeListKey } from '../api/marketing-keys';
 import { ContractFormDialog } from '../components/ContractFormDialog';
 import {
@@ -132,6 +135,16 @@ describe('a contract’s page', () => {
     expect(html).not.toContain('cursor-pointer');
     expect(page(contractDetail())).toContain('cursor-pointer');
     expect(html).not.toContain(ar('marketing.contracts.fields.paymentTerms'));
+  });
+
+  it('states the size a paper of a contract may have, which is not a client’s', () => {
+    const html = page(contractDetail({ acts: ['edit'] }), [VIEW, EDIT, PRICES]);
+    expect(text(html)).toContain(
+      ar('marketing.agreements.papers.caption', {
+        size: formatNumber(MARKETING_CONTRACT_PAPER_MAX_MB, 'ar'),
+      }),
+    );
+    expect(MARKETING_CONTRACT_PAPER_MAX_MB).not.toBe(MARKETING_CLIENT_PAPER_MAX_MB);
   });
 
   it('never offers to remove the signed copy', () => {

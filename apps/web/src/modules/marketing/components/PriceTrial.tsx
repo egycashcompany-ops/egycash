@@ -143,8 +143,8 @@ export const PriceTrial = ({
             {t('marketing.prices.currenciesFailed')}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <div className="grid grid-cols-1 content-start gap-4 sm:grid-cols-2">
+          <>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               {areaField('fromAreaId', t(`${P}.from`))}
               {areaField('toAreaId', t(`${P}.to`))}
               <Field label={t(`${P}.pounds`)}>
@@ -202,14 +202,17 @@ export const PriceTrial = ({
                 </Field>
               )}
             </div>
-            <div aria-live="polite">
+            <div
+              aria-live="polite"
+              className="mt-4 border-t border-slate-100 pt-4 dark:border-slate-800"
+            >
               {result === null ? (
                 <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${P}.hint`)}</p>
               ) : (
                 <TrialAnswer result={result} prices={prices} services={services} words={words} />
               )}
             </div>
-          </div>
+          </>
         )}
       </CardBody>
     </Card>

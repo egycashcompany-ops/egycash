@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import {
   cairoYmd,
   marketingTerminationProblem,
-  MARKETING_CLIENT_PAPER_MAX_MB,
+  MARKETING_CONTRACT_PAPER_MAX_MB,
   MARKETING_CLIENT_PAPER_MIMES,
   type ApprovalDecision,
   type Locale,
@@ -319,7 +319,7 @@ export const ActivateDialog = ({
         <FileUpload
           key={picker}
           accept={MARKETING_CLIENT_PAPER_MIMES.join(',')}
-          maxSizeMb={MARKETING_CLIENT_PAPER_MAX_MB}
+          maxSizeMb={MARKETING_CONTRACT_PAPER_MAX_MB}
           onFiles={pick}
           disabled={run.isPending}
         />

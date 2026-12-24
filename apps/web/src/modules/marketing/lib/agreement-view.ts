@@ -6,6 +6,7 @@ import {
   type Locale,
   type MarketingAgreementAct,
   type MarketingAgreementStatus,
+  type MarketingContractDetailDto,
   type MarketingContractStanding,
 } from '@ecms/contracts';
 import { formatDate, formatPercent } from '../../../shared/lib/format';
@@ -50,7 +51,7 @@ export const HEADER_ACTS: readonly Exclude<MarketingAgreementAct, 'decide'>[] = 
   'sign',
 ];
 
-/** A Cairo day, «31 ديسمبر 2026», read as the day it is wherever the browser is. */
+/** A Cairo day, read as the day it is wherever the browser is. */
 export const formatDay = (day: string | null, locale: Locale): string =>
   formatDate(day === null ? null : `${day}T00:00:00`, locale);
 
@@ -86,3 +87,13 @@ export const wholeNumberOf = (typed: string, min: number, max: number): number |
   if (!/^\d+$/u.test(value)) return Number.NaN;
   return Number(value) >= min && Number(value) <= max ? Number(value) : Number.NaN;
 };
+
+/** Whether the page has an approval to show: the round that runs or an earlier one. A draft never submitted has neither. */
+export const hasApproval = (
+  document: Pick<MarketingContractDetailDto, 'trail' | 'rounds'>,
+): boolean => document.trail !== null || document.rounds.length > 0;
+
+/** How wide a page's cards stand: beside the approval, or over the whole row when there is none. */
+export const mainColumn = (
+  document: Pick<MarketingContractDetailDto, 'trail' | 'rounds'>,
+): string => (hasApproval(document) ? 'lg:col-span-2' : 'lg:col-span-3');

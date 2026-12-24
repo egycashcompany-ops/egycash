@@ -16,18 +16,24 @@ import { AgreementStatus } from '../components/AgreementStatus';
 import { AnnexFormDialog } from '../components/AnnexFormDialog';
 import { Fact } from '../components/Fact';
 import { RecordNotShown } from '../components/RecordNotShown';
-import { formatDay } from '../lib/agreement-view';
+import { formatDay, mainColumn } from '../lib/agreement-view';
 
 const P = 'marketing.annexes';
 
 const LINK = 'text-brand-700 hover:underline dark:text-brand-300';
 
-const AnnexFacts = ({ annex }: { annex: MarketingAnnexDetailDto }): JSX.Element => {
+const AnnexFacts = ({
+  annex,
+  className,
+}: {
+  annex: MarketingAnnexDetailDto;
+  className: string;
+}): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { contract } = annex;
   return (
-    <Card className="lg:col-span-2">
+    <Card className={className}>
       <CardHeader title={t(`${P}.sections.facts`)} />
       <CardBody>
         <dl className="grid gap-x-6 sm:grid-cols-2">
@@ -124,6 +130,7 @@ const AnnexRecord = ({ id }: { id: string }): JSX.Element => {
   const { contract } = annex;
   const name = t(`${P}.numbered`, { no: formatNumber(annex.no, locale) });
   const about = `${name} — ${contract.title} — ${contract.code}`;
+  const main = mainColumn(annex);
   return (
     <PageContainer>
       <PageHeader
@@ -147,10 +154,10 @@ const AnnexRecord = ({ id }: { id: string }): JSX.Element => {
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <AnnexFacts annex={annex} />
-        <AgreementApproval kind="annex" document={annex} about={about} />
+        <AnnexFacts className={main} annex={annex} />
+        <AgreementApproval className="lg:row-span-2" kind="annex" document={annex} about={about} />
         <AgreementPapers
-          className="lg:col-span-2"
+          className={main}
           kind="annex"
           document={annex}
           about={about}

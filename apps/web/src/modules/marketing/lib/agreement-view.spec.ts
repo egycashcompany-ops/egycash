@@ -9,6 +9,8 @@ import {
   basisPointsOf,
   formatBasisPoints,
   formatDay,
+  hasApproval,
+  mainColumn,
   percentText,
   wholeNumberOf,
 } from './agreement-view';
@@ -61,5 +63,21 @@ describe('a day', () => {
 describe('the acts', () => {
   it('all have a place in the header, but the decision', () => {
     expect([...HEADER_ACTS, 'decide'].sort()).toEqual([...MARKETING_AGREEMENT_ACTS].sort());
+  });
+});
+
+describe("a page's columns", () => {
+  const round = {
+    round: 1,
+    endedBy: 'withdrawn',
+    at: '2026-01-05T08:00:00.000Z',
+    steps: [],
+  } as const;
+
+  it('leave the approval its place only when there is one to show', () => {
+    const never = { trail: null, rounds: [] };
+    const returned = { trail: null, rounds: [{ ...round, steps: [] }] };
+    expect([hasApproval(never), mainColumn(never)]).toEqual([false, 'lg:col-span-3']);
+    expect([hasApproval(returned), mainColumn(returned)]).toEqual([true, 'lg:col-span-2']);
   });
 });

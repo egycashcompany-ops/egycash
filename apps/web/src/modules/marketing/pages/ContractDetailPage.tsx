@@ -29,7 +29,7 @@ import { AnnexFormDialog } from '../components/AnnexFormDialog';
 import { ContractFormDialog } from '../components/ContractFormDialog';
 import { Fact } from '../components/Fact';
 import { RecordNotShown } from '../components/RecordNotShown';
-import { formatBasisPoints, formatDay } from '../lib/agreement-view';
+import { formatBasisPoints, formatDay, mainColumn } from '../lib/agreement-view';
 import { joined } from '../lib/price-table';
 
 const P = 'marketing.contracts';
@@ -38,7 +38,13 @@ const signatoryText = ({ name, role }: MarketingSignatory): string =>
   role === null ? name : `${name} — ${role}`;
 
 /** What the contract says, and no more than its reader may read. */
-const ContractFacts = ({ contract }: { contract: MarketingContractDetailDto }): JSX.Element => {
+const ContractFacts = ({
+  contract,
+  className,
+}: {
+  contract: MarketingContractDetailDto;
+  className: string;
+}): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -48,7 +54,7 @@ const ContractFacts = ({ contract }: { contract: MarketingContractDetailDto }): 
       : t(pluralKey(`${P}.${key}`, locale, count), { count: formatNumber(count, locale) });
   const { renewal, client } = contract;
   return (
-    <Card className="lg:col-span-2">
+    <Card className={className}>
       <CardHeader title={t(`${P}.sections.facts`)} />
       <CardBody>
         <dl className="grid gap-x-6 sm:grid-cols-2">
@@ -79,10 +85,7 @@ const ContractFacts = ({ contract }: { contract: MarketingContractDetailDto }): 
           />
           <Fact label={t(`${P}.fields.clientReference`)} value={contract.clientReference} auto />
           <Fact label={t(`${P}.fields.startsOn`)} value={formatDay(contract.startsOn, locale)} />
-          <Fact
-            label={t(`${P}.fields.termMonths`)}
-            value={counted('months', contract.termMonths)}
-          />
+          <Fact label={t(`${P}.fields.termShown`)} value={counted('months', contract.termMonths)} />
           <Fact label={t(`${P}.fields.endsOn`)} value={formatDay(contract.endsOn, locale)} />
           {contract.annexEndsOn !== null && (
             <Fact
@@ -98,13 +101,13 @@ const ContractFacts = ({ contract }: { contract: MarketingContractDetailDto }): 
             label={t(`${P}.fields.renewalMode`)}
             value={t(`marketing.agreements.renewal.${renewal.mode}`)}
           />
-          <Fact label={t(`${P}.fields.noticeDays`)} value={counted('days', renewal.noticeDays)} />
+          <Fact label={t(`${P}.fields.noticeShown`)} value={counted('days', renewal.noticeDays)} />
           <Fact
-            label={t(`${P}.fields.increase`)}
+            label={t(`${P}.fields.increaseShown`)}
             value={formatBasisPoints(renewal.increaseBasisPoints, locale)}
           />
           <Fact
-            label={t(`${P}.fields.vat`)}
+            label={t(`${P}.fields.vatShown`)}
             value={formatBasisPoints(contract.vatBasisPoints, locale)}
           />
           <Fact
@@ -187,6 +190,7 @@ const ContractRecord = ({ id }: { id: string }): JSX.Element => {
     return <RecordNotShown isPending={isPending} error={error} onRetry={() => void refetch()} />;
   }
   const about = `${contract.title} — ${contract.code}`;
+  const main = mainColumn(contract);
   return (
     <PageContainer>
       <PageHeader
@@ -209,14 +213,20 @@ const ContractRecord = ({ id }: { id: string }): JSX.Element => {
         }
       />
 
-      {/* One column of zero minimum below `lg`, as on a client's page. */}
+      {/* One column of zero minimum below `lg`, as on a client's page. The approval stands beside every
+          card; a contract never submitted has none, and its cards take the row. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <ContractFacts contract={contract} />
-        <AgreementApproval kind="contract" document={contract} about={about} />
-        <ContractPriceTables className="lg:col-span-2" contract={contract} />
-        <ContractAnnexes className="lg:col-span-2" contract={contract} />
+        <ContractFacts className={main} contract={contract} />
+        <AgreementApproval
+          className="lg:row-span-4"
+          kind="contract"
+          document={contract}
+          about={about}
+        />
+        <ContractPriceTables className={main} contract={contract} />
+        <ContractAnnexes className={main} contract={contract} />
         <AgreementPapers
-          className="lg:col-span-2"
+          className={main}
           kind="contract"
           document={contract}
           about={about}

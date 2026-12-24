@@ -2,7 +2,7 @@
 // which stays. They are for a reader who sees prices, as the signed copy shows them (§8): anyone else is
 // told so in the card's place.
 import {
-  MARKETING_CLIENT_PAPER_MAX_MB,
+  MARKETING_CONTRACT_PAPER_MAX_MB,
   MARKETING_CLIENT_PAPER_MIMES,
   MARKETING_CONTRACT_MAX_PAPERS,
   type Locale,
@@ -22,7 +22,7 @@ const WORDS = 'marketing.agreements.papers';
 
 const PAPER_RULES = {
   mimes: MARKETING_CLIENT_PAPER_MIMES,
-  maxMb: MARKETING_CLIENT_PAPER_MAX_MB,
+  maxMb: MARKETING_CONTRACT_PAPER_MAX_MB,
 } as const;
 
 export const AgreementPapers = ({

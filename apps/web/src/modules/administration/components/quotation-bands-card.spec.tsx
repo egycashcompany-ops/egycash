@@ -1107,6 +1107,123 @@ describe('a save whose answer was lost', async () => {
     expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
   });
 
+  it('goes over it by itself with a band that save had added, under the number it was stored with', async () => {
+    const state = open(THREE);
+    press(state, ar(`${P}.bands.add`));
+    type(state, upTo(3), '90000');
+    type(state, minimum(3), '3');
+    leave(state, upTo(3));
+    update.mockRejectedValueOnce(LOST);
+    await save(state);
+    type(state, minimum(3), '4');
+    // The row said until now that its path is known once it is saved: no path it showed changes.
+    const added = (minimumQuotations: number) => ({
+      ...band(90_000, minimumQuotations),
+      approvalBand: 4,
+    });
+    const over = (version: number, asked: number) =>
+      policy(version, [band(5000, 1), band(50_000, 2), added(asked), band(null, 3)]);
+    update.mockRejectedValueOnce(STALE).mockResolvedValueOnce(over(3, 4));
+    read.mockResolvedValueOnce(over(2, 3));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith({
+      version: 2,
+      quotationBands: [band(5000, 1), band(50_000, 2), added(4), band(null, 3)],
+    });
+    expect(alertOf(state)).toBeNull();
+    expect(success).toHaveBeenCalledOnce();
+  });
+
+  // The desks shown beside a row are what its Save was pressed on, so no other path is saved unseen.
+  it.each<[string, (state: Sitting) => void, (state: Sitting) => void, readonly number[], number]>([
+    [
+      'typed over with the limit that save gave another',
+      (state) => type(state, upTo(2), '20000'),
+      (state) => {
+        press(state, bin(2));
+        type(state, upTo(1), '20000');
+      },
+      [2, 1],
+      3,
+    ],
+    [
+      'left alone, under the limit that save gave it',
+      (state) => {
+        type(state, upTo(2), '100000');
+        type(state, upTo(1), '50000');
+      },
+      (state) => press(state, bin(2)),
+      [3, 1],
+      2,
+    ],
+    [
+      'that save put in the middle, once the one after it moved',
+      (state) => {
+        press(state, ar(`${P}.bands.add`));
+        type(state, upTo(2), '20000');
+        type(state, upTo(3), '50000');
+        type(state, minimum(3), '2');
+      },
+      (state) => type(state, upTo(3), '70000'),
+      [2, 3, 0, 1],
+      4,
+    ],
+  ])(
+    'goes over it only where each band keeps the path shown at the press: not for one %s',
+    async (_name, first, second, shown, moved) => {
+      const desk = (number: number, name: string) => ({
+        chains: [
+          {
+            department: null,
+            branch: null,
+            rungs: [{ level: 'branch' as const, label: { ar: name, en: name } }],
+          },
+        ],
+        approvalBand: number,
+      });
+      const chained = (stored: AdministrationProcurementPolicyDto) => ({
+        ...stored,
+        quotationBands: stored.quotationBands.map((one) => ({
+          ...one,
+          ...desk(one.approvalBand, `مسار ${String(one.approvalBand)}`),
+        })),
+      });
+      const pathsOf = (state: Sitting): number[] =>
+        rowsOf(drawn(state)).map(({ markup }) => Number(/مسار (\d)/.exec(markup)?.[1] ?? 0));
+      const state = open(chained(THREE));
+      first(state);
+      leave(state, upTo(1));
+      update.mockRejectedValueOnce(LOST);
+      await save(state);
+      // Stored as the server numbers it: a band without a number takes the next one.
+      const sent = update.mock.calls[0]?.[0].quotationBands ?? [];
+      const stored = chained(
+        policy(
+          2,
+          sent.map((one) => ({ ...one, approvalBand: one.approvalBand ?? 4 })),
+        ),
+      );
+      second(state);
+      leave(state, upTo(1));
+      expect(pathsOf(state)).toEqual(shown);
+
+      await refusedAsStale(state, stored);
+      expect(update, 'nothing is sent again by itself').toHaveBeenCalledTimes(2);
+      expect(success).not.toHaveBeenCalled();
+      expect(alertOf(state)).toEqual(says('staleOwn', SHOW_SAVED));
+      expect(pathsOf(state), 'the rows now say their own').toContain(moved);
+      expect(pathsOf(state)).not.toEqual(shown);
+      expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+
+      update.mockResolvedValueOnce(stored);
+      await save(state);
+      expect(update.mock.lastCall?.[0]).toMatchObject({ version: 2 });
+      expect(update.mock.lastCall?.[0].quotationBands.map((one) => one.approvalBand)).toEqual(
+        pathsOf(state).map((number) => number || null),
+      );
+    },
+  );
+
   it.each<[string, (state: Sitting) => Promise<void>]>([
     [
       'the retry too, which sends nothing nobody pressed',

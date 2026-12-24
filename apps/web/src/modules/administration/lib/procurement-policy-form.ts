@@ -227,9 +227,11 @@ const givenNumbers = (
 /**
  * The rows with the numbers a policy gives what the last press sent, each by the limit it was sent
  * with and not by what its box holds by now. A number it was sent with is its own while the policy has
- * it, though the stored limit moved meanwhile. A row added since has none yet, unless an earlier save
- * of the reader's stored it: it takes the number it was `given` then before any limit is looked at,
- * or the band would seem to be nobody's, and go to whichever row was typed over with its limit.
+ * it, though the stored limit moved meanwhile, unless it was sent with the limit that another band has
+ * now and no row holds: it is that band, as `numberedRows` says. A row added since has none yet, unless
+ * an earlier save of the reader's stored it: it takes the number it was `given` then before any limit
+ * of the newer policy is looked at, or the band would seem to be nobody's, and go to whichever row was
+ * typed over with its limit.
  */
 const numberedAsPressed = (
   { rows, pressed, base: pressedOver }: HeldBands,
@@ -249,6 +251,17 @@ const numberedAsPressed = (
     ...row,
     approvalBand: numbered[index]?.approvalBand ?? null,
   }));
+};
+
+/**
+ * Whether a row that was `shown` under one approval number now stands under another, or under none:
+ * who approves its orders is then not what the reader saw as they pressed Save.
+ */
+export const renumbered = (shown: readonly BandRow[], held: HeldBands): boolean => {
+  const now = new Map(numberedRows(held).map(({ key, approvalBand }) => [key, approvalBand]));
+  return shown.some(
+    ({ key, approvalBand }) => approvalBand !== null && now.get(key) !== approvalBand,
+  );
 };
 
 export const bandsBody = (held: HeldBands): UpdateAdministrationProcurementPolicy => {

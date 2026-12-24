@@ -246,6 +246,18 @@ describe('who approved it', () => {
   });
 });
 
+describe('a line’s warehouse', () => {
+  it('prints without a branch where the order stored none: one sent before the name was kept', () => {
+    const { code, name } = line().deliveryWarehouse;
+    const paper = purchaseOrderPaper(
+      order({ lines: [line({ deliveryWarehouse: { code, name } })] }),
+      SIGNATORIES,
+      1,
+    );
+    expect(paper.lines[0]?.warehouse).toEqual({ code, name, branchName: null });
+  });
+});
+
 describe('what was cancelled of it since', () => {
   it('stands beside totals that stay as approved, at the order’s prices', () => {
     const paper = purchaseOrderPaper(

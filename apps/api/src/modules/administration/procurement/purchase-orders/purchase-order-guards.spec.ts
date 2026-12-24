@@ -152,6 +152,9 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
         `status: { $in: statusesWhere(${set}) },`,
       );
     }
+    // A cancelled order has a paper only where it was approved first (§8.3).
+    const count = repository.slice(repository.indexOf('  async recordPrint('));
+    expect(count.slice(0, count.indexOf('\n  }\n'))).toContain('approvedAt: { $ne: null },');
   });
 });
 

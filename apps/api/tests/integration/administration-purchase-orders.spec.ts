@@ -2216,12 +2216,24 @@ describe('the order’s paper (P4 plan §8.3)', () => {
       const waiting = await printed(sent);
       expect(waiting).toMatchObject({ number: sent.number, printNumber: null });
       expect(signers(waiting)).toEqual(bySent);
+      // Returned, it is a draft again that keeps its number: whoever signs today is who will.
+      const back = answered<AdministrationPurchaseOrderDetailDto>(await returned(affairs, sent));
+      const again = await printed(back);
+      expect(again).toMatchObject({ number: sent.number, printNumber: null, approvals: [] });
+      expect(signers(again)).toEqual([
+        ['procurementOfficer', null],
+        ['procurementManager', 'مدير ثان'],
+      ]);
       expect(signers(await printed(await drafted(from, [])))).toEqual([
         ['procurementOfficer', null],
         ['procurementManager', 'مدير ثان'],
       ]);
-      expect(await stored(sent.id)).toMatchObject({ printCount: 0, __v: sent.version });
-      expect((await trail(sent)).map(({ action }) => action)).toEqual(['create', 'statusChange']);
+      expect(await stored(sent.id)).toMatchObject({ printCount: 0, __v: back.version });
+      expect((await trail(sent)).map(({ action }) => action)).toEqual([
+        'create',
+        'statusChange',
+        'statusChange',
+      ]);
     } finally {
       await settle(signedBy(''));
     }
@@ -2290,7 +2302,7 @@ describe('the order’s paper (P4 plan §8.3)', () => {
     expect(await stored(order.id)).toMatchObject({ printCount: 4, __v: order.version });
   });
 
-  it('is of the order as its count found it: a cancel that lands first prints as cancelled', async () => {
+  it('is of the order as its count found it: marked after a cancel that lands first, and not before one', async () => {
     const order = await submitted(await drafted(await award()), 'approved');
     setAdministrationHookForTests('purchaseOrder.print.beforeWrite', async () => {
       answered(await cancel(manager, order, { reason: 'اعتذر المورد' }));
@@ -2301,6 +2313,16 @@ describe('the order’s paper (P4 plan §8.3)', () => {
     expect(JSON.stringify(paper), 'no reason goes to the supplier').not.toContain('اعتذر');
     // It prints again, for whoever still holds the first.
     expect(await printed(order)).toMatchObject({ status: 'cancelled', printNumber: 2 });
+
+    // The other way round: a print moves no version, so the cancel it lands under still stands.
+    const other = await submitted(await drafted(await award()), 'approved');
+    let before: AdministrationPurchaseOrderPaperDto | undefined;
+    setAdministrationHookForTests('purchaseOrder.cancel.beforeWrite', async () => {
+      before = await printed(other);
+    });
+    answered(await cancel(manager, other, { reason: 'اعتذر المورد' }));
+    expect(before).toMatchObject({ status: 'approved', printNumber: 1, cancelledAt: null });
+    expect(await printed(other)).toMatchObject({ status: 'cancelled', printNumber: 2 });
   });
 
   it('there is none of an order that no supplier ever held: rejected, or cancelled before its approval', async () => {
@@ -2523,7 +2545,7 @@ describe('the copy the supplier signed (P4 plan §8.2; OD-31 A)', () => {
     expect((await readCopy(auditor, gone)).status).toBe(200);
   });
 
-  it('stays once the order closed: a clearer one may replace it, and nothing withdraws it, Files’ own route included (OD-59 (iii))', async () => {
+  it('stays once the order closed: a clearer one may replace it, and neither a withdrawal nor Files’ own delete takes it (OD-59 (iii))', async () => {
     const holder = await world.person(
       'copy-platform',
       [VIEW, ISSUE, 'file.view', 'file.delete'],
@@ -3052,6 +3074,38 @@ describe('who reads and who writes (P4 plan §4.2, §9.3; design §7.2)', () => 
     refused(await as(clerk.token).get(`/purchase-orders/${inB.id}`), 404, 'NOT_FOUND');
     refused(await edit(clerk, inA, { notes: 'x' }), 403, 'FORBIDDEN');
     refused(await cancel(clerk, inA), 403, 'FORBIDDEN');
+  });
+
+  it('an act reaches what its own key does, however far `.view` beside it reads', async () => {
+    const near = await signIn('acts-in-a', [EDIT, PRINT, ISSUE, CLOSE], 'branch', atA);
+    await holdsEverywhere(near, VIEW);
+    expect(actsOf(await read(inA, near))).toEqual(['edit:on', 'print:on', 'cancel:on']);
+    const [ours, theirs] = [
+      await submitted(await drafted(from, [lineOf(from, from.palms, 1)]), 'approved'),
+      await submitted(
+        await drafted(from, [lineOf(from, from.palms, 1)], {}, buyerB),
+        'approved',
+        buyerB,
+      ),
+    ];
+    expect(actsOf(await read(theirs, near))).toEqual([
+      'print:outOfReach',
+      'issue:outOfReach',
+      'cancel:outOfReach',
+    ]);
+    for (const refusal of [
+      edit(near, inB, { notes: 'x' }),
+      print(near, theirs),
+      issue(near, theirs),
+      cancel(near, theirs, { reason: 'x' }),
+    ]) {
+      refused(await refusal, 404, 'NOT_FOUND');
+    }
+    expect((await printed(ours, near)).printNumber).toBe(1);
+    expect(answered<AdministrationPurchaseOrderDetailDto>(await issue(near, ours)).status).toBe(
+      'issued',
+    );
+    expect(await stored(theirs.id)).toMatchObject({ status: 'approved', printCount: 0 });
   });
 
   it('an `own` grant reads nothing, its holder’s orders included: an order is a branch’s', async () => {

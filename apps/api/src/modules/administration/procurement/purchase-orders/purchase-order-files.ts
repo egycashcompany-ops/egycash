@@ -36,10 +36,10 @@ const STARTS_FROM: Readonly<Record<SignedPaperAct, AdministrationPurchaseOrderGu
 /**
  * May this caller reach an order's files? A read is the record's own, so whoever decides the order
  * sees the copy too. A write asks `.issue` over the order's branch while it takes a copy. A delete is
- * asked apart, so that the platform's own route does not remove what a closed order keeps: it asks
- * `.issue` too, while the copy may be withdrawn, or once the order names none, when all it can remove
- * is a file that no record holds (an upload that a cancel overtook). An order the caller cannot find
- * denies rather than throws: they learn nothing.
+ * asked apart, so that Files' own delete does not take what a closed order keeps (its archive and its
+ * purge are asked as writes): it asks `.issue` too, while the copy may be withdrawn, or once the order
+ * names none, when all it can remove is a file that no record holds (an upload that a cancel overtook).
+ * An order the caller cannot find denies rather than throws: they learn nothing.
  */
 export const purchaseOrderFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'purchaseOrder',

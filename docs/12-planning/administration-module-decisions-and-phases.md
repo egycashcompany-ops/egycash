@@ -5954,30 +5954,38 @@ Repository-wide findings outside this module are listed for the owner in
     one waits as a draft that nothing can send. Reverting P4.5a too would strand what they hold, so they are cancelled
     before that (§15 of the re-detail).
 - **P4.6 built** (2026-12-24). An order's paper, its issue to the supplier (PO6) and the copy that comes back signed, as
-  the P4 re-detail's §4.2, §7.5, §8.1 to §8.4, §9 and §10 say, with the event `administration.purchaseOrder.issued` and
-  the keys `.print` and `.issue`. Its screens come in P4.W4. Where the code had to choose, or shows more than the
-  re-detail says:
+  the P4 re-detail's §4.2, §7.3, §7.4, §8.1 to §8.4, §9 and §10 say, with the event
+  `administration.purchaseOrder.issued` and the keys `.print` and `.issue`. Its screens come in P4.W4. Where the code
+  had to choose, or shows more than the re-detail says:
   - *A line's warehouse keeps its branch's name too,* read with the warehouse's own at each save and at the submission.
     The paper prints it, and reads nothing but the order (§8.3).
   - *What prints is one function,* `printsAs`: a preview, a record, or nothing. The act, its counter and the offer on
-    the record read it, and the counter's filter repeats it, so an order rejected or cancelled between the two is not
-    counted.
+    the record read it, and the counter's filter repeats it. An order cancelled between the reading and the count is
+    counted, and prints as cancelled, since the paper is composed from what the count answered.
   - *A preview is composed and not counted:* no write, no audit row. A draft's shows the signatories in force, and any
     other those its submission stored.
   - *`PO_ISSUABLE`* (approved) stands beside the guard sets of §7.4, which has no name for the issue's own.
-  - *A lost issue or print is answered by a second reading of the order,* as a submission is: what it became, or a newer
-    version.
-  - *The authorizer of an order's files tells a delete apart from a write* (`understandsDelete`, ADR-023), so the Files
-    page cannot remove what a closed order keeps; the re-detail refused it on the order's own route alone. A file that
-    no order names, left by an upload that a cancel overtook, may still be removed, in any status.
+  - *A lost issue is answered by a second reading of the order,* as a submission is: what it became, or a newer version.
+    A print asks no version, and nothing an approved order becomes takes its paper away, so one that finds no order is a
+    404.
+  - *The authorizer of an order's files tells a delete apart from a write* (`understandsDelete`, ADR-023), so an
+    ordinary delete through Files is refused too once the order is closed; the re-detail refused it on the order's own
+    route alone. Files asks its archive (`file.edit`) and its audited purge (`file.purge`) as a write, which a closed
+    order allows for the replacement of §8.2: they stay open to whoever holds that key and `.issue` both, the exposure
+    that §1.4 item 17 of the re-detail takes over from P3. While an order names no copy, a file left under it by an
+    upload that a cancel overtook may be removed, in any status; beside a copy that the order names, it stays in Files
+    as history.
   - *A line's note is not on the paper:* the list of §8.3 has none. The order's own notes are.
   - *Files §13 does not give this slice:* `shared/file-http.ts`, which holds the upload and the inline answer that the
-    supplier's, the request's and the RFQ's controllers each wrote for themselves; and `shared/signed-papers.ts`, which
-    tells its host whether a copy is filed or withdrawn, since the two are open in different statuses.
+    supplier's, the request's and the RFQ's controllers each wrote for themselves; `shared/signed-papers.ts`, which
+    tells its host whether a copy is filed or withdrawn, since the two are open in different statuses; and
+    `warehouses/warehouses/warehouse-snapshots.ts` and `warehouse.service.ts`, whose reading of a branch's name moved
+    from the second to the first.
   - *Rollback* (RK-30): revert the change. It adds two keys, which the boot takes back out of the two ready-made buying
-    roles, and one event; no index and no migration. Orders issued meanwhile stay issued, and P4.5a, which stays, still
-    cancels them. Their signed copies stay in Files, where only its own keys guard them until this is back, since the
-    order's authorizer went with the change.
+    roles, one event, and the branch's name on a line's warehouse; no index and no migration. An order submitted while
+    it is reverted keeps no such name, and its paper prints the warehouse without its branch from then on. Orders issued
+    meanwhile stay issued, and P4.5a, which stays, still cancels them. Their signed copies stay in Files, where only its
+    own keys guard them until this is back, since the order's authorizer went with the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

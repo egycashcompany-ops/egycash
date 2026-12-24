@@ -69,8 +69,7 @@ its entry here in the same PR.
   - Issuing marks an approved order as sent. It asks nothing again of an item, a supplier or an offer
     that has changed since.
   - The signed copy that comes back is filed on the order, and a clearer one may replace it. A wrong one
-    may be withdrawn while the order is open. Once the order is closed nothing removes it, the Files
-    page included.
+    may be withdrawn while the order is open, and no longer once it is closed.
   - Two new permissions, «طباعة أوامر الشراء» and «إصدار أوامر الشراء للموردين», come with the
     ready-made roles of the procurement officer and the procurement manager.
   - One new event for automation, `administration.purchaseOrder.issued`.

@@ -1,5 +1,6 @@
-// A purchase order's acts, each a dialog on its record (P4 plan §9.4): the cancel of a draft is the
-// first (P4.W1), and the others join it with their slices. Written after the RFQ's
+// A purchase order's acts, each a dialog on its record (P4 plan §9.4): the cancel of a draft (P4.W1),
+// what every one of them shares, and beside it the submission (`SubmitPurchaseOrderDialog.tsx`, P4.W2);
+// the others join them with their slices. Written after the RFQ's
 // (`RfqActionDialogs.tsx`): opened by a button the record drew from the server's `availableActions`, so
 // nothing here asks who may act; handed the LIVE record, so a press after a re-read carries the version
 // the order now has; a refusal stays in the dialog, in the reader's words; and a dialog whose act is
@@ -37,7 +38,7 @@ const P = 'administration.purchaseOrders';
 
 type Translate = ReturnType<typeof useT>;
 
-interface PurchaseOrderActDialogProps {
+export interface PurchaseOrderActDialogProps {
   open: boolean;
   onClose: () => void;
   /** The record as it is now — re-read after a stale press, so the next one carries its version. */
@@ -48,10 +49,10 @@ interface PurchaseOrderActDialogProps {
   rereading: boolean;
 }
 
-/** A refused press: what refused it, and the record it was made on. */
-interface RefusedPress {
+/** A refused press: what refused it, and the record it was made on, whose lines the refusal names. */
+export interface RefusedPress {
   error: unknown;
-  order: Pick<AdministrationPurchaseOrderDetailDto, 'version'>;
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'lines' | 'version'>;
 }
 
 /** Says an act's outcome — and, on a 204 (`answered` undefined), that the order is out of reach now. */

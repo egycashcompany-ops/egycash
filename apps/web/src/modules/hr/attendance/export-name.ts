@@ -20,7 +20,11 @@ import type { Locale, OrgUnitOptionDto } from '@ecms/contracts';
  * branches are named in Arabic, and «attendance-2026-11-18-المهندسين.csv» is exactly what makes a
  * folder of these files readable at a glance.
  */
-export const exportFileName = (from: string, to: string, label?: string | undefined): string => {
+export const exportFileName = (from: string, to: string, label?: string | undefined): string =>
+  `${exportBaseName(from, to, label)}.csv`;
+
+/** The same name without its ending: what the browser offers when a report is saved as a PDF. */
+export const exportBaseName = (from: string, to: string, label?: string | undefined): string => {
   const span = from === to ? from : `${from}_${to}`;
   const suffix =
     label === undefined || label === ''
@@ -29,7 +33,7 @@ export const exportFileName = (from: string, to: string, label?: string | undefi
           .replace(/[\\/:*?"<>|]/g, ' ')
           .trim()
           .replace(/\s+/g, '-')}`;
-  return `attendance-${span}${suffix}.csv`;
+  return `attendance-${span}${suffix}`;
 };
 
 /**

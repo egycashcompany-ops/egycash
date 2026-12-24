@@ -121,3 +121,24 @@ export const resolveDayStatus = ({
   // 3 — the live derivation.
   return derived;
 };
+
+/** What a day with no scan on it reads when nothing else (a leave, a rest, a decision) explains it. */
+const NO_SCAN: readonly AttendanceDayStatus[] = ['pending', 'noRecord'];
+
+/**
+ * NOBODY SCANNED, SO THEY ARE ABSENT (the owner, 24 December): on the daily sheet and in a person's
+ * record a day with no scan reads «غائب» from the time work was due to start, or from the start of the
+ * day where no hours are in force. A scan, a leave or a manager's decision changes it at once. While hours
+ * are in force, somebody nobody gave any still reads «لا يوجد جدول»: that is a gap to close, not a no-show.
+ *
+ * IT IS HOW A DAY IS SHOWN AND COUNTED, NOT WHAT IS STORED. Whether an undecided day is deducted is
+ * still `hr.attendance.countAbsence`, so payroll and the status officers' list read what they did; and
+ * a day payroll has closed keeps the word it was paid under.
+ */
+export const absentWithoutScan = (
+  status: AttendanceDayStatus,
+  day: { scans: number; due: Date; now: Date; frozen: boolean },
+): AttendanceDayStatus =>
+  NO_SCAN.includes(status) && day.scans === 0 && !day.frozen && day.now >= day.due
+    ? 'absent'
+    : status;

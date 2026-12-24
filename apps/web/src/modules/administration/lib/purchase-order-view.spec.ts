@@ -1,6 +1,6 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4), proven by its rules: the
 // pill each status wears, the words of an order without a number, whose cancel asks a reason, when a
-// register says the branch; the one act drawn here, on a draft alone, whatever the server lists; what
+// register says the branch; the acts drawn here, on a draft alone, whatever the server lists; what
 // each request behind a line still holds, the newest losing first; what is still on order; and what of
 // a draft was taken since, over the whole order and by the submission's own two rules.
 import { describe, expect, it } from 'vitest';
@@ -26,6 +26,7 @@ import {
   remainingTotal,
   seesSeveralBranches,
   stillOrdered,
+  stillToOrder,
   takenSince,
   type BranchReader,
 } from './purchase-order-view';
@@ -98,11 +99,11 @@ describe('the acts drawn on a record', () => {
     act('cancelRemainder', CANCEL),
   ];
 
-  it('are the cancel of a draft alone, as the server listed it, its reason with it', () => {
-    expect(purchaseOrderActs({ status: 'draft', availableActions: listed })).toEqual([listed[2]]);
-    expect(purchaseOrderActs({ status: 'draft', availableActions: listed.slice(0, 2) })).toEqual(
-      [],
+  it('are a draft’s edit, its submission and its cancel, as the server listed them, a reason with it', () => {
+    expect(purchaseOrderActs({ status: 'draft', availableActions: listed })).toEqual(
+      listed.slice(0, 3),
     );
+    expect(purchaseOrderActs({ status: 'draft', availableActions: listed.slice(3) })).toEqual([]);
   });
 
   it('are none from the submission on, though the server lists a cancel there too', () => {
@@ -111,6 +112,15 @@ describe('the acts drawn on a record', () => {
     for (const status of later) {
       expect(purchaseOrderActs({ status, availableActions: listed }), status).toEqual([]);
     }
+  });
+});
+
+describe('whether a supplier has something left to order', () => {
+  it('is whether any line the award gave it has', () => {
+    const none = { ...awardLine(), orderableQty: 0 };
+    expect(stillToOrder({ lines: [none, awardLine()] })).toBe(true);
+    expect(stillToOrder({ lines: [none] })).toBe(false);
+    expect(stillToOrder({ lines: [] })).toBe(false);
   });
 });
 

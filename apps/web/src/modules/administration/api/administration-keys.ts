@@ -121,11 +121,15 @@ export const purchaseOrderKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'purchaseOrders', id);
 
 /**
- * What one draft may still take of its award (P4.W1) — under `purchaseOrders`: another order's
+ * What may still be ordered of an award: of a draft's own quotation (P4.W1), or with no draft (null)
+ * of every supplier the award chose, for a new order (P4.W2). Under `purchaseOrders`: another order's
  * submission is what takes it. A purchase request's cancel lowers it too, which shows at the next
  * read: the mark is a hint, and the submission judges again.
  */
-export const purchaseOrderAwardKey = (rfqId: string, purchaseOrderId: string): readonly unknown[] =>
+export const purchaseOrderAwardKey = (
+  rfqId: string,
+  purchaseOrderId: string | null,
+): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */

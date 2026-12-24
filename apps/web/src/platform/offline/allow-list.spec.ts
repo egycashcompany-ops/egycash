@@ -152,6 +152,8 @@ const MY_ATTENDANCE_PERIOD_FIXTURE = [
       overtimeMinutes: 0,
       requiredMinutes: 480,
     },
+    arrivedLateMinutes: 0,
+    completedShift: false,
     expectedStartAt: '2026-12-01T07:00:00.000Z',
     expectedEndAt: '2026-12-01T15:00:00.000Z',
     provisional: false,
@@ -194,6 +196,7 @@ const MY_ATTENDANCE_SUMMARY_FIXTURE = {
   avgWorkedMinutes: 480,
   totalWorkedMinutes: 4800,
   lateDays: 1,
+  lateDoneDays: 0,
   lateMinutesTotal: 12,
   shortfallMinutesTotal: 12,
   absentDays: 1,
@@ -323,14 +326,14 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
   'hr.mySummary': { shapeVersion: 2, fixture: MY_SUMMARY_FIXTURE, shapeHash: '5b3ff761fad7eb7f' },
   // 2: a scan's `place` (23 December 2026).
   'hr.myAttendancePeriod': {
-    shapeVersion: 2,
+    shapeVersion: 3,
     fixture: MY_ATTENDANCE_PERIOD_FIXTURE,
-    shapeHash: '312071df519c55b3',
+    shapeHash: '16ebde6790335708',
   },
   'hr.myAttendanceSummary': {
-    shapeVersion: 1,
+    shapeVersion: 2,
     fixture: MY_ATTENDANCE_SUMMARY_FIXTURE,
-    shapeHash: '30c2605847bc62b0',
+    shapeHash: '78baeef8e62810dc',
   },
   'hr.myRegularizations': {
     shapeVersion: 1,

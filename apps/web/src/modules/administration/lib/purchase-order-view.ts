@@ -1,9 +1,9 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4): pure, so a spec proves each
 // rule without a browser, after `lib/rfq-view.ts`.
 //
-//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run.
-//     The cancel of a draft is the one that ships here (P4.W1); the cancel of an order submitted since
-//     says more to whoever presses it, so its dialog comes with the decisions'.
+//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run:
+//     a draft's edit, submission and cancel (P4.W1, P4.W2). The cancel of an order submitted since says
+//     more to whoever presses it, so its dialog comes with the decisions'.
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
 //     cancelled is taken off the newest request first. No figure of the record gives it.
 //   • WHETHER A DRAFT CAN STILL BE SUBMITTED AS IT STANDS is two rules, the submission's own: an offer
@@ -21,6 +21,7 @@ import {
   type AdministrationAvailableActionDto,
   type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderAwardLineDto,
+  type AdministrationPurchaseOrderAwardOfferDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
   type AdministrationPurchaseOrderStatus,
@@ -75,6 +76,8 @@ export const seesSeveralBranches = (
 
 /** The acts the record's header draws, in the order the server lists them. */
 export const PURCHASE_ORDER_RECORD_ACTS = [
+  'edit',
+  'submit',
   'cancel',
 ] as const satisfies readonly AdministrationPurchaseOrderAction[];
 
@@ -129,7 +132,13 @@ export const remainingTotal = ({
 }: Pick<AdministrationPurchaseOrderDetailDto, 'cancelledTotal' | 'netTotal'>): number =>
   fromMinorUnits(sumMinorUnits([toMinorUnits(netTotal), -toMinorUnits(cancelledTotal)]));
 
-// ── What a draft can no longer take ─────────────────────────────────────────
+// ── What may still be ordered, and what a draft can no longer take ──────────
+
+/** Whether something of what the award gave a supplier is left to order. */
+export const stillToOrder = ({
+  lines,
+}: Pick<AdministrationPurchaseOrderAwardOfferDto, 'lines'>): boolean =>
+  lines.some(({ orderableQty }) => orderableQty > 0);
 
 /** What is left of what a draft asks too much of; a key absent has enough. */
 export interface TakenSince {
@@ -152,9 +161,14 @@ const totalsBy = <T extends { qty: number }>(
   return totals;
 };
 
-/** What of a draft's lines was taken since it was saved, by the submission's own two rules. */
+/**
+ * What lines ask for beyond what is left, by the submission's own two rules: a draft's as it was saved
+ * (what was taken of it since), or the editor's as they are typed (P4.W2).
+ */
 export const takenSince = (
-  lines: readonly Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId' | 'sources'>[],
+  lines: readonly (Pick<AdministrationPurchaseOrderLineDto, 'qty' | 'quotationLineId'> & {
+    sources: readonly { prLineId: string; qty: number }[];
+  })[],
   offered: readonly Pick<
     AdministrationPurchaseOrderAwardLineDto,
     'offeredQty' | 'orderedQty' | 'quotationLineId' | 'sources'

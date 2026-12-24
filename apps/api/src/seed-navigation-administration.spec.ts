@@ -107,6 +107,16 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/PurchaseOrdersPage.tsx',
     link: /navigate\(`\/administration\/purchase-orders\/\$\{order\.id\}`\)/u,
   },
+  // A new order's editor, opened from its RFQ's record, on the supplier it is written to (P4.W2).
+  '/administration/purchase-orders/new': {
+    page: 'components/OrderCitations.tsx',
+    link: /`\/administration\/purchase-orders\/new\?rfqId=\$\{rfqId\}&quotationId=\$\{quotationId\}`/u,
+  },
+  // A draft's, opened from its record's edit act (P4.W2).
+  '/administration/purchase-orders/:id/edit': {
+    page: 'pages/PurchaseOrderDetailPage.tsx',
+    link: /navigate\(`\/administration\/purchase-orders\/\$\{order\.id\}\/edit`\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {

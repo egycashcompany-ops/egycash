@@ -4,7 +4,10 @@
 // on the form's own box for that field, in words the catalog holds in both languages.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
+  ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS,
   ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
   ADMINISTRATION_QUOTATION_PROBLEMS,
@@ -18,9 +21,11 @@ import {
 } from '@ecms/contracts';
 import { ApiError, patch } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
+import { formatNumber } from '../../../shared/lib/format';
 import { translate } from '../../../platform/localization/i18n';
 import {
   AWARD_REFUSAL_KEYS,
+  ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
   REQUEST_REFUSAL_KEYS,
@@ -32,6 +37,10 @@ import {
   fieldRefusal,
   fileMissingKey,
   maybeStored,
+  orderRefusalAlert,
+  orderRefusalAt,
+  orderRefusalSentence,
+  orderRefusalWords,
   orderedNumbers,
   quotationRefusalAlert,
   quotationRefusalAt,
@@ -968,6 +977,214 @@ describe('an award’s refusal, and where its words belong (P3.W2)', () => {
       expect(awardRefusalWords(error)).toEqual([]);
       expect(awardRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
+  });
+});
+
+describe('a purchase order’s refusal, and where its words belong (P4.W2)', () => {
+  const P = 'administration.purchaseOrders.refusals';
+  const L = 'administration.purchaseOrders.lines';
+  const Q = 'administration.rfqs.quotations';
+  const R = 'administration.purchaseRequests.refusals';
+  const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
+  const INACTIVE = ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE;
+  const CHAIN = ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING;
+  const t = (key: string, params?: Record<string, string | number>): string =>
+    translate('ar', key, params);
+
+  /** Each detail as the API sends it, its message where it carries a number, and what it becomes. */
+  const ROWS = [
+    // Who writes one, and for what award: the create.
+    [ErrorCodes.VALIDATION_FAILED, 'branchId', 'OUT_OF_REACH', `${P}.branchOutOfReach`, null],
+    [BLOCKED, 'requester', 'noEmployee', `${P}.requester.noEmployee`, null],
+    [BLOCKED, 'requester', 'unplaced', `${R}.requester.unplaced`, null],
+    [BLOCKED, 'requester', 'placementMismatch', `${R}.requester.placementMismatch`, null],
+    [
+      ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
+      'requester',
+      'exited',
+      `${P}.requester.exited`,
+      null,
+    ],
+    [BLOCKED, 'rfqId', 'notAwarded', 'administration.purchaseOrders.editor.notAwarded', null],
+    [BLOCKED, 'quotationId', 'notSelected', `${P}.notOfAward`, null],
+    // Its lines and what they take of each request, at every save and at the submission.
+    [BLOCKED, 'lines.2.quotationLineId', 'notSelected', `${P}.notOfAward`, { line: 2 }],
+    [BLOCKED, 'lines.0.lineId', 'unknownLine', `${P}.unknownLine`, { line: 0 }],
+    [BLOCKED, 'lines.1.lineId', 'duplicateLine', `${P}.duplicateLine`, { line: 1 }],
+    [BLOCKED, 'lines.0.sources.1', 'notSource', `${P}.notOfAward`, { line: 0, source: 1 }],
+    [
+      BLOCKED,
+      'lines.0.sources.2',
+      'duplicateSource',
+      `${P}.duplicateSource`,
+      { line: 0, source: 2 },
+    ],
+    [BLOCKED, 'lines.1.sources.0', 'notSourceable', `${L}.takenSourceNone`, { line: 1, source: 0 }],
+    [BLOCKED, 'adjustmentNote', 'required', `${Q}.fields.notesHint`, { adjustmentNote: true }],
+    [BLOCKED, 'finalTotal', 'negative', `${P}.totalNegative`, { finalTotal: true }],
+    [BLOCKED, 'finalTotal', 'tooLarge', `${Q}.refusals.totalTooLarge`, { finalTotal: true }],
+    [
+      INACTIVE,
+      'lines.3.deliveryWarehouseId',
+      'inactive',
+      `${P}.warehouseInactive`,
+      { line: 3, part: 'warehouse' },
+    ],
+    [INACTIVE, 'lines.1.itemId', 'inactive', `${P}.itemInactive`, { line: 1 }],
+    [INACTIVE, 'supplierId', 'inactive', `${P}.supplierInactive`, null],
+    // What a draft lacks when it is submitted.
+    [BLOCKED, 'lines', 'noLines', `${P}.noLines`, null],
+    [
+      BLOCKED,
+      'lines.0.deliveryWarehouseId',
+      'missing',
+      `${P}.warehouseMissing`,
+      { line: 0, part: 'warehouse' },
+    ],
+    [BLOCKED, 'expectedDeliveryAt', 'missing', `${P}.deliveryMissing`, null],
+    [BLOCKED, 'expectedDeliveryAt', 'past', `${P}.deliveryPast`, null],
+    [BLOCKED, 'expiredOfferNote', 'required', `${P}.expiredNote`, null],
+    [BLOCKED, 'departmentId', 'copyMoved', `${P}.copyMoved`, null],
+  ] as const;
+
+  it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
+    '$field · $detail',
+    ({ code, field, detail, key, place }) => {
+      const words = orderRefusalWords(refused(code, [{ field, code: detail }]));
+      expect(words).toEqual([{ key, place }]);
+      expect(ORDER_REFUSAL_KEYS).toContain(key);
+      if (place !== null) expect(orderRefusalAt(words, place)).toEqual(words[0]);
+    },
+  );
+
+  /** Those that carry a number as their message, and what they become without a whole one. */
+  const NUMBERED = [
+    [
+      BLOCKED,
+      'lines.0.qty',
+      'overOffered',
+      { line: 0, part: 'qty' },
+      [`${L}.takenOffer`, `${L}.takenOfferNone`],
+    ],
+    [
+      BLOCKED,
+      'lines.2.sources.1.qty',
+      'qtyTooLarge',
+      { line: 2, source: 1, part: 'qty' },
+      [`${L}.takenSource`, `${L}.takenSourceNone`],
+    ],
+  ] as const;
+
+  it.each(
+    NUMBERED.map(([code, field, detail, place, keys]) => ({ code, field, detail, place, keys })),
+  )(
+    '$field · $detail: what is left, in the words the record marks a line with',
+    ({ code, field, detail, place, keys: [some, none] }) => {
+      const of = (message: string): unknown[] =>
+        orderRefusalWords(refused(code, [{ field, code: detail, message }]));
+      expect(of('12')).toEqual([{ key: some, place, left: 12 }]);
+      expect(of('0')).toEqual([{ key: none, place }]);
+      for (const key of [some, none]) expect(ORDER_REFUSAL_KEYS).toContain(key);
+      // A quantity with no number has nothing to say of it: the code's own sentence stands.
+      for (const message of ['server english', '1.5', '-1', '']) expect(of(message)).toEqual([]);
+      const [word] = orderRefusalWords(refused(code, [{ field, code: detail, message: '12' }]));
+      expect(word && orderRefusalSentence(word, 'ar', t)).toBe(
+        t(some, { qty: formatNumber(12, 'ar') }),
+      );
+    },
+  );
+
+  it.each([...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS])(
+    'approval · %s: the chain, by the number its page has it under',
+    (problem) => {
+      const of = (message: string): unknown[] =>
+        orderRefusalWords(refused(CHAIN, [{ field: 'approval', code: problem, message }]));
+      const key = `${P}.chain.${problem}`;
+      expect(of('4')).toEqual([{ key, place: null, chain: 4 }]);
+      expect(ORDER_REFUSAL_KEYS).toContain(key);
+      expect(of('server english')).toEqual([]);
+      const error = refused(CHAIN, [{ field: 'approval', code: problem, message: '4' }]);
+      const said = orderRefusalAlert(error, 'ar', t);
+      expect(said).toBe(t(key, { n: formatNumber(4, 'ar') }));
+      expect(said).not.toContain('{{');
+    },
+  );
+
+  it('words every problem the contracts name for a draft and a submission', () => {
+    const worded = [...ROWS, ...NUMBERED].map(([, , detail]): string => detail);
+    for (const problem of [
+      ...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
+    ]) {
+      expect(worded, problem).toContain(problem);
+    }
+  });
+
+  it('leaves to the box what a box shows, and names a line in the alert by its item, else by its number', () => {
+    const error = refused(BLOCKED, [
+      { field: 'quotationId', code: 'notSelected' },
+      { field: 'lines.1.deliveryWarehouseId', code: 'missing' },
+      { field: 'lines.0.sources.1.qty', code: 'qtyTooLarge', message: '3' },
+      { field: 'lines.0.sources.2.qty', code: 'qtyTooLarge', message: '3' },
+      { field: 'finalTotal', code: 'negative' },
+    ]);
+    const taken = t(`${L}.takenSource`, { qty: formatNumber(3, 'ar') });
+    const of = 'administration.rfqs.refusals';
+    expect(
+      orderRefusalAlert(error, 'ar', t, {
+        shown: (place) => place.finalTotal === true,
+        itemName: (index) => (index === 0 ? 'ورق تصوير' : undefined),
+        requestNumber: (_line, source) => (source === 1 ? 'PR-2026-000014' : undefined),
+      }),
+    ).toBe(
+      [
+        t(`${P}.notOfAward`),
+        t(`${R}.onLine`, { n: formatNumber(2, 'ar'), words: t(`${P}.warehouseMissing`) }),
+        t(`${of}.onSource`, { item: 'ورق تصوير', number: 'PR-2026-000014', words: taken }),
+        t(`${of}.onItem`, { item: 'ورق تصوير', words: taken }),
+      ].join('\n'),
+    );
+    // Everything beside its box: the alert says that the save was refused, in the code's own words.
+    const placed = refused(BLOCKED, [{ field: 'finalTotal', code: 'negative' }]);
+    expect(orderRefusalAlert(placed, 'ar', t, { shown: () => true })).toBe(
+      errorMessage(placed, 'ar'),
+    );
+    // What reads alike is said once.
+    const twice = refused(BLOCKED, [
+      { field: 'lines.0.lineId', code: 'unknownLine' },
+      { field: 'lines.1.lineId', code: 'unknownLine' },
+    ]);
+    expect(orderRefusalAlert(twice, 'ar', t, { itemName: () => 'ورق' })).toBe(
+      t(`${of}.onItem`, { item: 'ورق', words: t(`${P}.unknownLine`) }),
+    );
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    for (const error of [
+      // Another code's words, or another place's.
+      refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'lines', code: 'noLines' }], 409),
+      refused(ErrorCodes.VALIDATION_FAILED, [{ field: 'tax', code: 'OUT_OF_REACH' }]),
+      refused(CHAIN, [{ field: 'lines', code: 'noChain', message: '1' }]),
+      refused(BLOCKED, [{ field: 'status', code: 'draft' }]),
+      ...[
+        'lines',
+        'lines.0.lineId',
+        'lines.0.qty',
+        'lines.0.quotationLineId',
+        'lines.0.deliveryWarehouseId',
+        'lines.0.sources.0',
+        'lines.0.sources.0.qty',
+        'requester',
+        'finalTotal',
+        'departmentId',
+      ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew', message: '1' }])),
+      refused(INACTIVE, [{ field: 'lines.0.qty', code: 'inactive' }]),
+      refused(INACTIVE, [{ field: 'departmentId', code: 'inactive' }]),
+    ]) {
+      expect(orderRefusalWords(error)).toEqual([]);
+      expect(orderRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
+    }
+    expect(orderRefusalWords(new TypeError('offline'))).toEqual([]);
   });
 });
 

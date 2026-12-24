@@ -6,6 +6,9 @@ import {
   type AttendanceDecisionDto,
   type AttendanceDecisionSignalsDto,
   type AttendanceRegularizationDto,
+  type AttendanceEmployeeReportDto,
+  type AttendancePeriodReportDto,
+  type AttendanceSheetReportDto,
   type AttendanceSheetRowDto,
   type AttendanceEmployeeSummaryDto,
   type AttendanceEmployeeDayDto,
@@ -219,6 +222,22 @@ export const downloadAttendanceExport = (
   params: QueryParams,
   filename: string | ((narrowedTo: string | null) => string),
 ): Promise<void> => downloadExport(`/hr/attendance/export${buildQuery(params)}`, filename);
+
+/** The same people as that CSV, as rows for the PDF report. */
+export const attendanceSheetReport = (params: QueryParams): Promise<AttendanceSheetReportDto> =>
+  get<AttendanceSheetReportDto>(`/hr/attendance/export/sheet${buildQuery(params)}`);
+
+/** A period of some branches, departments and sections, added up to a line for each person. */
+export const attendancePeriodReport = (params: QueryParams): Promise<AttendancePeriodReportDto> =>
+  get<AttendancePeriodReportDto>(`/hr/attendance/export/period${buildQuery(params)}`);
+
+/** One employee's days as rows for their PDF report. */
+export const attendanceEmployeeReport = (params: {
+  employeeId: string;
+  from: string;
+  to: string;
+}): Promise<AttendanceEmployeeReportDto> =>
+  get<AttendanceEmployeeReportDto>(`/hr/attendance/export/employee${buildQuery(params)}`);
 
 /**
  * One employee's days as the same CSV, whichever branch the command bar holds: the screen already

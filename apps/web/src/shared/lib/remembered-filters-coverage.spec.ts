@@ -176,7 +176,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/gold/portal/pages/PortalBarsPage.tsx', []],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', ['tab']],
   ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
-  ['modules/hr/attendance/pages/DailySheetPage.tsx', []],
+  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
   ['modules/hr/employee-loans/pages/EmployeeLoansAdminPage.tsx', ['tab']],
@@ -377,6 +377,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseOrderDetailPage.tsx'],
+  [
+    'modules/administration/pages/PurchaseOrderEditorPage.tsx',
+    'an editor: its one select is the way an order\u2019s adjustment goes, and its `rows` are its lines and its boxes\u2019 height',
+  ],
   ['modules/administration/pages/PurchaseRequestDetailPage.tsx'],
   ['modules/administration/pages/PurchaseRequestEditorPage.tsx'],
   [

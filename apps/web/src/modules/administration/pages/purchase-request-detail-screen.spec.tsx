@@ -126,10 +126,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
 const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
-const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
+const FRAME = readFileSync(join(HERE, '../../../shared/ui/FormDialog.tsx'), 'utf8');
 const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
 // The dialog that shows a file, one for the module's files since P3.W2.
-const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
+const VIEWER = readFileSync(join(HERE, '../../../shared/ui/StoredFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
@@ -1063,7 +1063,7 @@ describe('the act dialogs', () => {
     // as it mounts — an effect would run after it and keep that button instead.
     const hook = FRAME.slice(
       FRAME.indexOf('export const useOpenerFocus'),
-      FRAME.indexOf('export const AdministrationDialogFrame'),
+      FRAME.indexOf('export interface FormDialogProps'),
     );
     expect(hook).toContain(
       'const opener = useMemo(() => (open ? focusedElement() : null), [open]);',

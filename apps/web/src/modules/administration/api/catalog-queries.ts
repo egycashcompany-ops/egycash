@@ -4,9 +4,8 @@
 // too, and a category is also named on every supplier row and record, so its writes reach
 // `suppliers` — and a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads them as well,
 // so the screen behind the dialog shows the row as it now is.
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ErrorCodes,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
@@ -17,7 +16,10 @@ import {
   type UpdateAdministrationItem,
   type UpdateAdministrationItemCategory,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import {
+  useRecordWrite as useAdministrationWrite,
+  type WriteCallbacks,
+} from '../../../shared/lib/record-write';
 import { maybeStored } from '../lib/refusals';
 import {
   administrationKeys,
@@ -28,32 +30,6 @@ import {
 } from './administration-keys';
 import * as api from './catalog-api';
 import { type AdministrationListParams } from './catalog-api';
-
-/**
- * What a write does once the server answers: a success re-reads every subtree its row is shown
- * in; a refusal for a moved `version` (409 `STALE_DOCUMENT`) re-reads them too, so the screen
- * behind the dialog shows the row as it now is; any other refusal changed nothing, so nothing is
- * re-read. A write whose refusals can also mean the record moved on — a document whose status
- * another act changed — names those codes in `rereadOn`. Pure over the client, so a spec proves
- * each answer without a browser.
- */
-export const writeCallbacks = (
-  qc: QueryClient,
-  subtrees: readonly (readonly unknown[])[],
-  rereadOn: readonly string[] = [ErrorCodes.STALE_DOCUMENT],
-): { onSuccess: () => void; onError: (error: unknown) => void } => {
-  const reread = (): void => {
-    for (const queryKey of subtrees) void qc.invalidateQueries({ queryKey });
-  };
-  return {
-    onSuccess: reread,
-    onError: (error) => {
-      if (error instanceof ApiError && rereadOn.includes(error.code)) reread();
-    },
-  };
-};
-
-export type WriteCallbacks = ReturnType<typeof writeCallbacks>;
 
 /**
  * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
@@ -68,14 +44,11 @@ export const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCall
 });
 
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
-export const useAdministrationWrite = <TInput, TResult>(
-  mutationFn: (input: TInput) => Promise<TResult>,
-  subtrees: readonly (readonly unknown[])[],
-  rereadOn?: readonly string[],
-) => {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn, ...writeCallbacks(qc, subtrees, rereadOn) });
-};
+export {
+  useRecordWrite as useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from '../../../shared/lib/record-write';
 
 // ── The catalogs screen's lists ─────────────────────────────────────────────
 

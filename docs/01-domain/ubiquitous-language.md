@@ -80,6 +80,7 @@ collections, events, folders). This glossary is the vocabulary contract; the
 | Term | Arabic | Meaning | Not to be confused with |
 | --- | --- | --- | --- |
 | Client | العميل | The counterparty EGYCASH serves (bank, retailer) — **one shared registry** owned by Client Agreements and referenced by all operational contexts ([BD-003](business-decisions.md#bd-003--one-shared-client-registry)) | *Customer* (retired synonym); Vendor |
+| Area | المنطقة | A place a contract's price names, from Marketing's own list; each bank branch is in one at most, set by a person («منطقة التسعير» where it stands beside Operations' own) | Operations' area on a bank branch — free text that serves its vans and prices nothing |
 | Money | المبلغ المالي | An amount bound to an explicit currency — multi-currency ready, EGP first, configuration-driven ([BD-004](business-decisions.md#bd-004--multi-currency-ready-egp-first)) | Bare numeric amounts (banned in domain artifacts) |
 | Currency | العملة | An enabled monetary unit; the enabled set and default (EGP) are configuration | Denomination (a unit *within* a currency) |
 | Cash Custody | العهدة النقدية | Accountable possession of cash value — separate entity from gold custody, same custody pattern ([BD-005](business-decisions.md#bd-005--cash-and-gold-custody-shared-pattern-separate-entities)) | Gold Custody |

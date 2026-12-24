@@ -54,6 +54,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  // Marketing and Contracts: the register's tab and the reference lists' are the address's.
+  ['modules/marketing/pages/BranchAreasPage.tsx', []],
+  ['modules/marketing/pages/ClientsPage.tsx', ['tab']],
+  ['modules/marketing/pages/SetupPage.tsx', ['tab']],
   // Senior management. The branch and the department read are remembered, one memory a page; the
   // period opens on «اليوم» every time, and so does the diary's day.
   ['modules/executive/pages/ExecutiveOverviewPage.tsx', ['period']],
@@ -394,6 +398,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
+  ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which
   // this file's own rule calls a stale look. It is the WHOLE list of machine ids nothing in ECMS
@@ -737,6 +742,8 @@ const TAB_SCOPED: readonly (readonly [string, string])[] = [
   // 'folders' since P-HR-APP: the folder wall is the tab the screen now opens on.
   ['modules/hr/recruitment/applicant-documents/pages/ApplicantDocumentsQueuePage.tsx', 'folders'],
   ['modules/it/pages/SoftwarePage.tsx', 'products'],
+  ['modules/marketing/pages/ClientsPage.tsx', 'register'],
+  ['modules/marketing/pages/SetupPage.tsx', 'services'],
 ];
 
 /**
@@ -763,7 +770,7 @@ describe('a tabbed screen keeps one memory per tab', () => {
       .map(([p]) => p)
       .sort();
     expect([...TAB_SCOPED, ...TAB_SHARED].map(([p]) => p).sort()).toEqual(excludesTab);
-    expect(TAB_SCOPED).toHaveLength(8);
+    expect(TAB_SCOPED).toHaveLength(10);
     // A screen is one or the other, never both.
     const scoped = new Set(TAB_SCOPED.map(([p]) => p));
     expect(TAB_SHARED.filter(([p]) => scoped.has(p)).map(([p]) => p)).toEqual([]);

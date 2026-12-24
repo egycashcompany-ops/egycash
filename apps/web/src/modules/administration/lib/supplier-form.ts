@@ -9,31 +9,28 @@
 // (i)): the form saves it, and the answer names the other holders.
 import {
   ADMINISTRATION_SUPPLIER_MAX_CONTACTS,
-  type AdministrationSupplierContact,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type CreateAdministrationSupplier,
   type UpdateAdministrationSupplier,
 } from '@ecms/contracts';
+import {
+  CONTACT_MAX,
+  contactRows,
+  contactsBody,
+  emailWrong,
+  sameContacts,
+  type ContactRow,
+} from '../../../shared/lib/contact-people';
 
 /** The contracts' bounds, so a long value stops at the box rather than at a 400. */
-export const PHONE_MAX = 30;
-export const EMAIL_MAX = 200;
+export const PHONE_MAX = CONTACT_MAX.phone;
+export const EMAIL_MAX = CONTACT_MAX.email;
 export const ADDRESS_MAX = 500;
 export const REGISTRY_NUMBER_MAX = 50;
 export const PAYMENT_TERMS_MAX = 500;
 export const SUPPLIER_NOTES_MAX = 2000;
-export const CONTACT_NAME_MAX = 120;
-export const CONTACT_ROLE_MAX = 120;
 export const MAX_CONTACTS = ADMINISTRATION_SUPPLIER_MAX_CONTACTS;
-
-/** One contact person as the form holds it: every part text, empty for «not given». */
-export interface SupplierContactRow {
-  name: string;
-  role: string;
-  phone: string;
-  email: string;
-}
 
 export interface SupplierForm {
   nameAr: string;
@@ -47,11 +44,9 @@ export interface SupplierForm {
   notes: string;
   /** The item categories it supplies, in the order chosen. */
   categoryIds: string[];
-  contacts: SupplierContactRow[];
+  contacts: ContactRow[];
   isActive: boolean;
 }
-
-export const EMPTY_CONTACT: SupplierContactRow = { name: '', role: '', phone: '', email: '' };
 
 export const supplierFormFrom = (supplier: AdministrationSupplierDto | null): SupplierForm => ({
   nameAr: supplier?.name.ar ?? '',
@@ -64,12 +59,7 @@ export const supplierFormFrom = (supplier: AdministrationSupplierDto | null): Su
   paymentTerms: supplier?.paymentTerms ?? '',
   notes: supplier?.notes ?? '',
   categoryIds: supplier?.categories.map((category) => category.id) ?? [],
-  contacts: (supplier?.contacts ?? []).map((contact) => ({
-    name: contact.name,
-    role: contact.role ?? '',
-    phone: contact.phone ?? '',
-    email: contact.email ?? '',
-  })),
+  contacts: contactRows(supplier?.contacts ?? []),
   isActive: supplier?.isActive ?? true,
 });
 
@@ -85,21 +75,11 @@ export const supplierRequired = (
   contacts: form.contacts.map((contact) => contact.name.trim() !== ''),
 });
 
-/**
- * An e-mail the server would refuse as no address at all — told beside its box on Save rather than
- * after a round trip. Loose on purpose: the server's own check decides, this only catches a slip.
- */
-export const looksLikeEmail = (value: string): boolean =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u.test(value.trim());
-
 /** Which e-mail boxes hold something that is no address: the supplier's own, and each contact's. */
-export const emailProblems = (form: SupplierForm): { email: boolean; contacts: boolean[] } => {
-  const wrong = (value: string): boolean => value.trim() !== '' && !looksLikeEmail(value);
-  return {
-    email: wrong(form.email),
-    contacts: form.contacts.map((contact) => wrong(contact.email)),
-  };
-};
+export const emailProblems = (form: SupplierForm): { email: boolean; contacts: boolean[] } => ({
+  email: emailWrong(form.email),
+  contacts: form.contacts.map((contact) => emailWrong(contact.email)),
+});
 
 export const hasEmailProblem = (form: SupplierForm): boolean => {
   const problems = emailProblems(form);
@@ -107,21 +87,6 @@ export const hasEmailProblem = (form: SupplierForm): boolean => {
 };
 
 const orNull = (value: string): string | null => (value.trim() === '' ? null : value.trim());
-
-/** The contact people as the contract takes them: a part not given is left out. */
-export const contactsBody = (
-  contacts: readonly SupplierContactRow[],
-): AdministrationSupplierContact[] =>
-  contacts.map((row) => {
-    const contact: AdministrationSupplierContact = { name: row.name.trim() };
-    const role = orNull(row.role);
-    if (role !== null) contact.role = role;
-    const phone = orNull(row.phone);
-    if (phone !== null) contact.phone = phone;
-    const email = orNull(row.email);
-    if (email !== null) contact.email = email;
-    return contact;
-  });
 
 /** The optional text fields, by the contract's names. */
 const TEXT_FIELDS = [
@@ -146,19 +111,6 @@ export const supplierCreateBody = (form: SupplierForm): CreateAdministrationSupp
   }
   return body;
 };
-
-const sameContacts = (
-  a: readonly AdministrationSupplierContact[],
-  b: AdministrationSupplierDto['contacts'],
-): boolean =>
-  a.length === b.length &&
-  a.every(
-    (contact, i) =>
-      contact.name === b[i]?.name &&
-      (contact.role ?? null) === b[i]?.role &&
-      (contact.phone ?? null) === b[i]?.phone &&
-      (contact.email ?? null) === b[i]?.email,
-  );
 
 /**
  * What an edit changes — only the facts that moved; an emptied optional box is `null`. The contact

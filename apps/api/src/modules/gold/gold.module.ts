@@ -38,11 +38,14 @@ import { buildGoldDashboardRouter } from './dashboard';
 import { buildGoldReportsRouter } from './reports';
 import { buildGoldPortalRouter } from './portal';
 import { buildGoldPortalAccountsRouter } from './portal-accounts';
+import { registerGoldClientSource } from './client-source';
 import { registerGoldCompanyFigures } from './company-figures';
 import { runGoldSeed } from './gold.seed';
 
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerGoldCompanyFigures();
+// The module's owners of metal, for Marketing's client registry to link to (ADR-048).
+registerGoldClientSource();
 
 // The grants below ARE the gold system's own permission catalog (`config/permissions.js`,
 // PERMISSION_CATALOG), resource by resource and action by action. Its `branches`, `users`, `roles`

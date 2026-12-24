@@ -29,10 +29,9 @@ import { useAppSelector } from '../../../store';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../shared/lib/format';
-import { Button } from '../../../shared/ui/Button';
+import { ContactPeopleFields, type ContactWords } from '../../../shared/ui/ContactPeople';
 import { Checkbox, Field, Input, Textarea } from '../../../shared/ui/form';
 import { MultiSelect, type MultiSelectOption } from '../../../shared/ui/MultiSelect';
-import { PlusIcon, TrashIcon } from '../../../shared/ui/icons';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { supplierKey } from '../api/administration-keys';
@@ -43,10 +42,7 @@ import { NAME_MAX } from '../lib/catalog-form';
 import { carryEdits, fieldRefusal, refusalFieldKeys, type RefusalField } from '../lib/refusals';
 import {
   ADDRESS_MAX,
-  CONTACT_NAME_MAX,
-  CONTACT_ROLE_MAX,
   EMAIL_MAX,
-  EMPTY_CONTACT,
   MAX_CONTACTS,
   PAYMENT_TERMS_MAX,
   PHONE_MAX,
@@ -59,11 +55,21 @@ import {
   supplierFormFrom,
   supplierRequired,
   taxNumberHolders,
-  type SupplierContactRow,
   type SupplierForm,
 } from '../lib/supplier-form';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { categoryLabel, categoryOptions } from './CatalogSelect';
+
+const CONTACT_WORDS: ContactWords = {
+  title: 'administration.suppliers.contacts.title',
+  add: 'administration.suppliers.contacts.add',
+  none: 'administration.suppliers.contacts.none',
+  name: 'administration.suppliers.contacts.name',
+  role: 'administration.suppliers.contacts.role',
+  phone: 'administration.suppliers.fields.phone',
+  email: 'administration.suppliers.fields.email',
+  remove: 'administration.suppliers.contacts.remove',
+};
 
 /**
  * The categories a supplier may name: both levels, each parent followed by its subcategories (an
@@ -138,11 +144,6 @@ export const SupplierFormDialog = ({
   }, [open, supplier]);
   const set = <K extends keyof SupplierForm>(key: K, value: SupplierForm[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
-  const setContact = (index: number, key: keyof SupplierContactRow, value: string): void =>
-    setForm((prev) => ({
-      ...prev,
-      contacts: prev.contacts.map((row, i) => (i === index ? { ...row, [key]: value } : row)),
-    }));
 
   const categories = useWholeCategories(open);
   const categoryChoices = useMemo(
@@ -384,96 +385,15 @@ export const SupplierFormDialog = ({
         )}
       </div>
 
-      <fieldset className="border-t border-slate-200 pt-4 dark:border-slate-800">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {t('administration.suppliers.contacts.title')}
-          </h3>
-          <Button
-            size="sm"
-            variant="secondary"
-            leftIcon={<PlusIcon className="h-4 w-4" />}
-            disabled={form.contacts.length >= MAX_CONTACTS}
-            onClick={() => set('contacts', [...form.contacts, { ...EMPTY_CONTACT }])}
-          >
-            {t('administration.suppliers.contacts.add')}
-          </Button>
-        </div>
-        {form.contacts.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {t('administration.suppliers.contacts.none')}
-          </p>
-        ) : (
-          <ul className="space-y-3">
-            {form.contacts.map((row, index) => (
-              // The index IS the identity: embedded rows have no id, and the list is only ever
-              // appended to or spliced, never reordered (IT's vendor form).
-              <li
-                key={index}
-                className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
-                data-supplier-contact={index}
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field
-                    label={t('administration.suppliers.contacts.name')}
-                    required
-                    missing={required.isMissing(`contact-${String(index)}`)}
-                  >
-                    <Input
-                      value={row.name}
-                      maxLength={CONTACT_NAME_MAX}
-                      onChange={(e) => setContact(index, 'name', e.target.value)}
-                    />
-                  </Field>
-                  <Field label={t('administration.suppliers.contacts.role')}>
-                    <Input
-                      value={row.role}
-                      maxLength={CONTACT_ROLE_MAX}
-                      onChange={(e) => setContact(index, 'role', e.target.value)}
-                    />
-                  </Field>
-                  <Field label={t('administration.suppliers.fields.phone')}>
-                    <Input
-                      dir="ltr"
-                      value={row.phone}
-                      maxLength={PHONE_MAX}
-                      onChange={(e) => setContact(index, 'phone', e.target.value)}
-                    />
-                  </Field>
-                  <Field
-                    label={t('administration.suppliers.fields.email')}
-                    error={emailWord(emails.contacts[index])}
-                  >
-                    <Input
-                      type="email"
-                      dir="ltr"
-                      value={row.email}
-                      maxLength={EMAIL_MAX}
-                      error={emailWord(emails.contacts[index]) !== undefined}
-                      onChange={(e) => setContact(index, 'email', e.target.value)}
-                    />
-                  </Field>
-                </div>
-                <div className="mt-2 flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    leftIcon={<TrashIcon className="h-4 w-4" />}
-                    onClick={() =>
-                      set(
-                        'contacts',
-                        form.contacts.filter((_, i) => i !== index),
-                      )
-                    }
-                  >
-                    {t('administration.suppliers.contacts.remove')}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </fieldset>
+      <ContactPeopleFields
+        rows={form.contacts}
+        onChange={(contacts) => set('contacts', contacts)}
+        max={MAX_CONTACTS}
+        words={CONTACT_WORDS}
+        mark="supplier-contact"
+        nameMissing={(index) => required.isMissing(`contact-${String(index)}`)}
+        emailRefusal={(index) => emailWord(emails.contacts[index])}
+      />
     </AdministrationDialogFrame>
   );
 };

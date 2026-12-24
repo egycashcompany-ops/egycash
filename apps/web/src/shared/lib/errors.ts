@@ -272,6 +272,18 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'A folder is shared only with people who work for the company — someone chosen has left.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
+    // Marketing and Contracts (marketing-module-design.md §12.1).
+    MARKETING_DUPLICATE:
+      'Another row, active or retired, already has this name — bring that one back, or choose another name.',
+    MARKETING_LINK_TAKEN: 'This name already belongs to another client.',
+    MARKETING_LIMIT_REACHED:
+      'This client already holds 20 of these, as many as it takes — remove one before adding another.',
+    MARKETING_RETIRED_REFERENCE:
+      'An area or a document kind chosen has been retired — choose an active one.',
+    MARKETING_SOURCE_ROW_UNKNOWN:
+      'A name or a branch chosen is no longer in its own list — reload the page and choose again.',
+    MARKETING_SOURCE_UNAVAILABLE:
+      'The list this comes from is not answering now, so nothing was saved — try again in a moment.',
     // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
     // words of §4.10. Worded once here: the officer's dialog shows them in its alert box, and so
     // does any other surface they reach.
@@ -486,6 +498,15 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
+    MARKETING_DUPLICATE:
+      'هذا الاسم مسجَّل من قبل، نشطًا أو موقوفًا — أعد تفعيل المسجَّل أو اختر اسمًا آخر.',
+    MARKETING_LINK_TAKEN: 'هذا الاسم مربوط بعميل آخر بالفعل.',
+    MARKETING_LIMIT_REACHED: 'وصل هذا العميل إلى الحد الأقصى وهو 20 — أزِل واحدًا قبل إضافة غيره.',
+    MARKETING_RETIRED_REFERENCE: 'المنطقة أو نوع المستند المختار موقوف — اختر واحدًا نشطًا.',
+    MARKETING_SOURCE_ROW_UNKNOWN:
+      'الاسم أو الفرع المختار لم يعد في قائمته — أعد تحميل الصفحة ثم اختر من جديد.',
+    MARKETING_SOURCE_UNAVAILABLE:
+      'القائمة المصدر لا تستجيب الآن، فلم يُحفظ شيء — حاول مرة أخرى بعد قليل.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
     STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس من الموظفين الذين تحدد مواقفهم.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',

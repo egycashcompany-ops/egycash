@@ -6191,13 +6191,19 @@ Repository-wide findings outside this module are listed for the owner in
     out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
     it may have been done; one refused for a moved version says only that the document changed, since the reader may be
     on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
-    its quotations, the award, and a request's files keep what they did.
+    its quotations, the award, and a request's files kept what they did until the change below.
   - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
     `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
   - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
     sheet.
   - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
     P4.W1's pages read the order.
+- **The same of P3's dialogs and a request's files** (2026-12-24), after P4.W4. An RFQ's issue, close and cancel, its
+  award, a quotation's withdrawal and its new file, and a request's file added or removed told nothing of a refusal
+  that came after the dialog was closed, and a late answer on the RFQ's page or a quotation's row closed whichever
+  dialog was open. Each now does as P4.W4's do. A quotation is named by its supplier, and a file to remove by its label;
+  the refusal of one file is not shown over the question about the next. What a dialog held is let go as it closes,
+  not as it opens again; after a moved version it still waits, as before.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

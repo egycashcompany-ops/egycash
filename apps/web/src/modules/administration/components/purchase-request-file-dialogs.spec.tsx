@@ -10,12 +10,16 @@
 // effect, which a case runs itself.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as DialogModule from '../../../shared/ui/Dialog';
+import type * as ActDialogs from './act-dialogs';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
+import { Dialog } from '../../../shared/ui/Dialog';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
-import { PurchaseRequestAttachments } from './PurchaseRequestAttachments';
+import { PurchaseRequestAttachments, isolatedLabel } from './PurchaseRequestAttachments';
+import { useRefusedPress } from './act-dialogs';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -25,6 +29,8 @@ vi.mock('react-dom', async () => {
 const page = vi.hoisted(() => ({
   /** What each component's states start at, in the order it asks for them. */
   starts: {} as Record<string, unknown[]>,
+  /** What the card holds by the time it is set, where another was opened meanwhile. */
+  since: undefined as unknown,
   /** What those states were set to since, by the component and the order it asked for them in. */
   set: {} as Record<string, Record<number, unknown>>,
   /** The effects of the last drawing, by the component whose they are, in its order. */
@@ -47,7 +53,9 @@ vi.mock('react', async (importOriginal) => {
       const value = states.shift();
       const set = (next: unknown): void => {
         (page.set[caller] ??= {})[at] =
-          typeof next === 'function' ? (next as (was: unknown) => unknown)(value) : next;
+          typeof next === 'function'
+            ? (next as (was: unknown) => unknown)(page.since ?? value)
+            : next;
       };
       return [value, set];
     },
@@ -56,6 +64,16 @@ vi.mock('react', async (importOriginal) => {
     },
   };
 });
+
+vi.mock('./act-dialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof ActDialogs>();
+  return { ...actual, useRefusedPress: vi.fn(actual.useRefusedPress) };
+});
+vi.mock('../../../shared/ui/Dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogModule>();
+  return { ...actual, Dialog: vi.fn(actual.Dialog) };
+});
+const dialog = vi.mocked(Dialog);
 
 const P = 'administration.purchaseRequests';
 const EDIT = 'administrationPurchaseRequest.edit';
@@ -112,9 +130,10 @@ const refused = (
     which === 'add'
       ? {
           PurchaseRequestAttachments: [true, null, null],
-          AddFileDialog: ['', null, false, failure],
+          AddFileDialog: ['', null, false],
+          useRefusedPress: [failure, null],
         }
-      : { PurchaseRequestAttachments: [false, null, FILE], RemoveFileDialog: [failure] },
+      : { PurchaseRequestAttachments: [false, null, FILE], useRefusedPress: [null, failure] },
     read,
   );
   const alert = /<p role="alert"[^>]*>([\s\S]*?)<\/p>/u.exec(dialog)?.[1];
@@ -171,22 +190,63 @@ describe('a file’s write refused for a request that moved', () => {
   });
 });
 
+describe('the question about one file, answered late', () => {
+  afterEach(() => {
+    page.since = undefined;
+  });
+
+  it('is told by that file, and not held against the next one asked about', () => {
+    vi.mocked(useRefusedPress).mockClear();
+    drawn({ PurchaseRequestAttachments: [false, null, FILE] });
+    expect(vi.mocked(useRefusedPress).mock.calls[1]?.slice(0, 2)).toEqual([
+      FILE.attachmentId,
+      { act: ar(`${P}.attachments.remove`), of: isolatedLabel(FILE.label) },
+    ]);
+  });
+
+  it('is closed, and never one asked since about another', () => {
+    const other = { ...FILE, attachmentId: 'a-other' };
+    for (const [since, left] of [
+      [FILE, null],
+      [other, other],
+    ]) {
+      dialog.mockClear();
+      drawn({ PurchaseRequestAttachments: [false, null, FILE] });
+      page.since = since;
+      dialog.mock.calls.find(([props]) => props.open)?.[0].onClose();
+      expect(page.set.PurchaseRequestAttachments?.[-1]).toBe(left);
+      page.since = undefined;
+    }
+  });
+});
+
 describe('«إرفاق ملف» opened again', () => {
   const LABEL = 'صورة العطل';
   const PHOTO = new File([new Uint8Array(2048)], 'printer-fault.jpg', { type: 'image/jpeg' });
-  /** The dialog opened again over what its last opening left, a write refused with `error`. */
+  /** What the dialog lets go of as it closes over a write refused with `error`, and then opened again. */
   const opened = (error: ApiError | null) => {
     const failure = error === null ? null : { error, request: DRAFT };
-    const html = drawn({
-      PurchaseRequestAttachments: [true, null, null],
-      AddFileDialog: [LABEL, PHOTO, false, failure, 1],
+    drawn({
+      PurchaseRequestAttachments: [false, null, null],
+      AddFileDialog: [LABEL, PHOTO, true, 1],
+      useRefusedPress: [failure, null],
     });
-    // The dialog's own effect on opening is its first.
+    page.effects.useRefusedPress?.[0]?.();
     page.effects.AddFileDialog?.[0]?.();
-    const [label, file, wrongType, failed, opening] = [-5, -4, -3, -2, -1].map(
+    const [label, file, wrongType, opening] = [-4, -3, -2, -1].map(
       (at) => page.set.AddFileDialog?.[at],
     );
-    expect({ wrongType, failed }).toEqual({ wrongType: false, failed: null });
+    expect({ wrongType, failed: page.set.useRefusedPress?.[-2] }).toEqual({
+      wrongType: false,
+      failed: null,
+    });
+    const html = drawn({
+      PurchaseRequestAttachments: [true, null, null],
+      AddFileDialog: [label ?? LABEL, file === undefined ? PHOTO : file, false, 1],
+    });
+    // Opening it changes nothing: a picker made anew then would take away the focus it was given.
+    page.effects.AddFileDialog?.[0]?.();
+    expect(page.set.AddFileDialog).toBeUndefined();
     return { html, label, file, opening };
   };
 

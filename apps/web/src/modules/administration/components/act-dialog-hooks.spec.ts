@@ -135,6 +135,24 @@ describe('a refused press', () => {
     expect(words).not.toContain('الصفحة');
   });
 
+  it('is not held against the next thing a dialog asks of', () => {
+    const asking = (of: string | false) =>
+      drawing(() =>
+        useRefusedPress<{ error: unknown }>(of, { act: 'إزالة', of: of || null }, () => 'تعذّر'),
+      );
+    const [, refuse] = asking('الأول');
+    asking(false);
+    asking('الثاني');
+    refuse(refused);
+    expect(said).toHaveBeenCalledExactlyOnceWith(
+      ar(`${R}.notDoneTitle`, { act: 'إزالة' }),
+      'الأول: تعذّر',
+    );
+    expect(asking('الثاني')[0]).toBeNull();
+    asking('الثاني')[1](refused);
+    expect(asking('الثاني')[0]).toBe(refused);
+  });
+
   it('names no document that has no number yet', () => {
     const [, refuse] = drawn(true, null);
     drawn(false, null);

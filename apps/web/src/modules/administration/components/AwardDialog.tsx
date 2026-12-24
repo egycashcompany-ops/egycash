@@ -74,7 +74,13 @@ import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import { adjustmentWords, bandWords } from './RfqComparison';
 import { sayRfqOutcome } from './RfqActionDialogs';
-import { alertOf, awaitsReread, rereadFailed, useClosedWhenActGone } from './act-dialogs';
+import {
+  alertOf,
+  awaitsReread,
+  rereadFailed,
+  useClosedWhenActGone,
+  useRefusedPress,
+} from './act-dialogs';
 
 const R = 'administration.rfqs';
 const P = 'administration.rfqs.dialogs.award';
@@ -91,7 +97,7 @@ const HELD =
 /** A refused press: what refused it, the comparison it was judged on here, and the choices it sent. */
 interface RefusedAward {
   error: unknown;
-  comparison: Pick<AdministrationRfqComparisonDto, 'version'>;
+  comparison: Pick<AdministrationRfqComparisonDto, 'lines' | 'version'>;
   sent: AwardAdministrationRfq['selections'];
 }
 
@@ -222,7 +228,10 @@ export const AwardDialog = ({
   open: boolean;
   onClose: () => void;
   /** The record: the acts it still lists, and who awarded it. What is awarded is the comparison's. */
-  rfq: Pick<AdministrationRfqDetailDto, 'id' | 'availableActions' | 'status' | 'awardedByUserId'>;
+  rfq: Pick<
+    AdministrationRfqDetailDto,
+    'id' | 'number' | 'availableActions' | 'status' | 'awardedByUserId'
+  >;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -234,7 +243,24 @@ export const AwardDialog = ({
     isFetching: reading,
     refetch,
   } = useRfqComparison(rfq.id, open, { staleTime: 0 });
-  const [failure, setFailure] = useState<RefusedAward | null>(null);
+  const title = t(`${P}.title`);
+  /** The words of a refused award, which name a line by its item in the comparison it was made on. */
+  const wordsOf = (
+    { error, comparison: judged, sent }: RefusedAward,
+    shown: (place: AwardRefusalPlace) => boolean,
+  ): string =>
+    awardRefusalAlert(error, locale, t, {
+      shown,
+      itemName: (index) => {
+        const line = judged.lines.find((one) => one.lineId === sent[index]?.lineId);
+        return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
+      },
+    });
+  const [failure, setFailure] = useRefusedPress<RefusedAward>(
+    open,
+    { act: title, of: rfq.number },
+    (press) => wordsOf(press, () => false),
+  );
   /** The comparison the choices stand on, null before any; and whether this opening's read answered. */
   const [base, setBase] = useState<AdministrationRfqComparisonDto | null>(null);
   const [ready, setReady] = useState(false);
@@ -245,8 +271,8 @@ export const AwardDialog = ({
   const [shortfall, setShortfall] = useState('');
 
   useEffect(() => {
+    if (open) return;
     setReady(false);
-    if (!open) return;
     // A moved version sends the reader to the page and back here: their choices wait for them.
     if (!isStaleRefusal(failure?.error)) {
       setBase(null);
@@ -255,7 +281,6 @@ export const AwardDialog = ({
       setJustifications({});
       setShortfall('');
     }
-    setFailure(null);
   }, [open]);
 
   const { quotationBands: bands = null, validQuotations: valid = null } = comparison ?? {};
@@ -384,14 +409,8 @@ export const AwardDialog = ({
       ? null
       : answered
         ? t(`${P}.notRecorded`)
-        : alertOf(failure.error, t(unreadSince ? `${P}.staleUnread` : `${P}.stale`), (error) =>
-            awardRefusalAlert(error, locale, t, {
-              shown: (place) => !stands(place) || drawn(place),
-              itemName: (index) => {
-                const line = lines.find((one) => one.lineId === failure.sent[index]?.lineId);
-                return line === undefined ? undefined : isolatedLabel(itemOf(line));
-              },
-            }),
+        : alertOf(failure.error, t(unreadSince ? `${P}.staleUnread` : `${P}.stale`), () =>
+            wordsOf(failure, (place) => !stands(place) || drawn(place)),
           );
 
   const pickOn = useCallback((lineId: string, quotationId: string | null): void => {
@@ -446,7 +465,7 @@ export const AwardDialog = ({
       open={open}
       onClose={onClose}
       size="lg"
-      title={t(`${P}.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={award.isPending || waits || (ready && !ended && base !== comparison)}

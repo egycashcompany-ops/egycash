@@ -58,7 +58,7 @@ import { isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
-import { awaitsReread, rereadFailed } from './act-dialogs';
+import { awaitsReread, rereadFailed, useRefusedPress } from './act-dialogs';
 
 const P = 'administration.purchaseRequests.attachments';
 const REFUSALS = 'administration.purchaseRequests.refusals';
@@ -234,15 +234,19 @@ const AddFileDialog = ({
   const [label, setLabel] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [wrongType, setWrongType] = useState(false);
-  const [failure, setFailure] = useState<RefusedWrite | null>(null);
+  const title = t(`${P}.add`);
+  const [failure, setFailure] = useRefusedPress<RefusedWrite>(
+    open,
+    { act: title, of: request.number },
+    ({ error }) => errorMessage(error, locale),
+  );
   // The picker keeps its own list, which starts from the file held here: a fresh one per opening,
   // so a closed dialog forgets its file — and a fresh one after a refused file, so the picker never
   // lists what will not be attached.
   const [opening, setOpening] = useState(0);
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     setWrongType(false);
-    setFailure(null);
     // A moved version sends the reader to the page and back here: what they entered waits for them.
     if (isStaleRefusal(failure?.error)) return;
     setLabel('');
@@ -290,7 +294,7 @@ const AddFileDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.add`)}
+      title={title}
       {...(request.number === null ? {} : { description: request.number })}
       required={required}
       onSave={save}
@@ -345,20 +349,26 @@ const RemoveFileDialog = ({
 }: RecordRead & {
   request: AdministrationPurchaseRequestDetailDto;
   file: AdministrationPurchaseRequestAttachmentDto | null;
-  onClose: () => void;
+  /** Closes the question about that file, and never one asked since about another. */
+  onClose: (asked: AdministrationPurchaseRequestAttachmentDto) => void;
   addButton: () => HTMLElement | null;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const remove = useRemovePurchaseRequestAttachment();
-  const [failure, setFailure] = useState<RefusedWrite | null>(null);
-  useEffect(() => {
-    if (file !== null) setFailure(null);
-  }, [file]);
+  const title = t(`${P}.remove`);
+  const [failure, setFailure] = useRefusedPress<RefusedWrite>(
+    file?.attachmentId ?? false,
+    { act: title, of: file === null ? null : isolatedLabel(file.label) },
+    ({ error }) => errorMessage(error, locale),
+  );
+  const close = (): void => {
+    if (file !== null) onClose(file);
+  };
   const focus = useOpenerFocus(file !== null, addButton);
   useClosedWhenWriteGone(
     fileWriteGoneAfterRefusal(file !== null, failure, request, file?.attachmentId),
-    onClose,
+    close,
   );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading, requestMoved);
   const confirm = async (): Promise<void> => {
@@ -372,7 +382,7 @@ const RemoveFileDialog = ({
       });
       toast.success(t(`${P}.removed`));
       focus.openerLeaves();
-      onClose();
+      close();
     } catch (error) {
       setFailure({ error, request });
     }
@@ -380,13 +390,13 @@ const RemoveFileDialog = ({
   return (
     <Dialog
       open={file !== null}
-      onClose={onClose}
-      title={t(`${P}.remove`)}
+      onClose={close}
+      title={title}
       {...(file === null ? {} : { description: isolatedLabel(file.label) })}
       footer={
         <>
           {/* Focus lands on the way out, never on the removal itself. */}
-          <Button variant="secondary" autoFocus onClick={onClose}>
+          <Button variant="secondary" autoFocus onClick={close}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -579,7 +589,9 @@ export const PurchaseRequestAttachments = ({
       <RemoveFileDialog
         request={request}
         file={removing}
-        onClose={() => setRemoving(null)}
+        onClose={(asked) =>
+          setRemoving((now) => (now?.attachmentId === asked.attachmentId ? null : now))
+        }
         addButton={() => removalFocus(cardRef.current)}
         unread={unread}
         rereading={rereading}

@@ -377,6 +377,9 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
     if (listed.some((read) => readRefused(read.error))) void refetch();
   }, [quotations.error, comparison.error, toOrder.error]);
   const [open, setOpen] = useState<OpenAct>(null);
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
   const biddingClosedBy = nameOf(useDirectoryProfile(rfq?.biddingClosedByUserId ?? null).data);
@@ -672,22 +675,22 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
 
       <IssueRfqDialog
         open={open === 'issue'}
-        onClose={() => setOpen(null)}
+        onClose={close('issue')}
         rfq={rfq}
         unread={unread}
         rereading={isFetching}
       />
       <CloseRfqBiddingDialog
         open={open === 'closeBidding'}
-        onClose={() => setOpen(null)}
+        onClose={close('closeBidding')}
         rfq={rfq}
         unread={unread}
         rereading={isFetching}
       />
-      <AwardDialog open={open === 'award'} onClose={() => setOpen(null)} rfq={rfq} />
+      <AwardDialog open={open === 'award'} onClose={close('award')} rfq={rfq} />
       <CancelRfqDialog
         open={open === 'cancel'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancel')}
         rfq={rfq}
         unread={unread}
         rereading={isFetching}

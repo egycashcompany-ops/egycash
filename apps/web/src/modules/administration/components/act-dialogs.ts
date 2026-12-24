@@ -77,9 +77,12 @@ export const rereadFailed = (
  * document's number (`of`, null before it has one) and the words it would have had in the dialog (`say`).
  * Not a moved version's, which speak of the page: it may be another's now, or not read again yet. One no
  * answer came to may have landed, and is not called refused.
+ *
+ * A dialog that asks of one thing after another hands in which one it is open on, in place of `true`: the
+ * press of one is not held against the next.
  */
 export const useRefusedPress = <T extends { error: unknown }>(
-  open: boolean,
+  open: boolean | string,
   { act, of }: { act: string; of: string | null },
   say: (refused: T) => string | null,
 ): [T | null, (refused: T | null) => void] => {
@@ -90,7 +93,7 @@ export const useRefusedPress = <T extends { error: unknown }>(
   const shown = useRef(open);
   useEffect(() => {
     shown.current = open;
-    if (!open) setRefused(null);
+    if (open === false) setRefused(null);
     return () => {
       shown.current = false;
     };
@@ -98,7 +101,8 @@ export const useRefusedPress = <T extends { error: unknown }>(
   return [
     refused,
     (press) => {
-      if (press === null || shown.current) {
+      // `open` is what the dialog was open on as the press was made.
+      if (press === null || shown.current === open) {
         setRefused(press);
         return;
       }

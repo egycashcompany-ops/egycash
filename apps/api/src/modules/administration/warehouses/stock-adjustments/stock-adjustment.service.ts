@@ -404,7 +404,9 @@ class AdministrationStockAdjustmentService {
       throw await this.moveMiss(id, ADJ_APPROVAL_PENDING, scope, approvalNotPending);
     };
     if (decision.status === 'approved') {
-      return this.post(before, by, append, { ...decision, comment });
+      return this.post(before, by, append, { ...decision, comment }, () =>
+        this.loadOnChain(id, input, ctx),
+      );
     }
 
     await runAdministrationHook('stockAdjustment.decide.beforeWrite');
@@ -426,7 +428,9 @@ class AdministrationStockAdjustmentService {
    * The approval that settles the chain, with what it moves, in one transaction (§7.3 row 3; ADR-050).
    * What is on hand is asked first, so that an approver is told of a short line before anything is
    * decided; the write asks it again and is the guard. Whatever the ledger refuses undoes the decision
-   * with it: the adjustment waits as it did, at the same version, and nothing is on record.
+   * with it: the adjustment waits as it did, at the same version, and nothing is on record. A short line
+   * is told of only while the adjustment still `waits`: another's approval of it, landed since it was
+   * read, may be what took the stock.
    *
    * The attempt's one instant, read inside it, is both `postedAt` and its movements' `at` (OD-74 A).
    */
@@ -438,9 +442,14 @@ class AdministrationStockAdjustmentService {
       session: ClientSession,
     ) => Promise<AdministrationStockAdjustmentDoc>,
     decision: Parameters<typeof auditStockAdjustmentDecided>[2],
+    waits: () => Promise<unknown>,
   ): Promise<AdministrationStockAdjustmentDoc> {
     const legs = stockLegsOf(before);
-    refuseIf(await stockShortageRefusal(legs));
+    const short = await stockShortageRefusal(legs);
+    if (short !== null) {
+      await waits();
+      throw short;
+    }
 
     await stockReady();
     await ensureStockRows(

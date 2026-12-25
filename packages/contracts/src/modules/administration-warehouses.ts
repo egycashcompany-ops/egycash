@@ -627,7 +627,7 @@ export type AdministrationStockAdjustmentDraftProblem =
  * What a draft still lacks when it is submitted (the same code's detail `code`), beside 'notStocked'
  * above, which is asked again: 'lines' with 'noLines'; 'lines.<i>.reason' with 'required', the reason
  * `other` without its words; 'attachments' with 'evidenceMissing', a line written off and no file, or
- * none but files found infected (OD-76 A).
+ * none but files found infected or that Files no longer gives (OD-76 A).
  */
 export const ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS = [
   'noLines',

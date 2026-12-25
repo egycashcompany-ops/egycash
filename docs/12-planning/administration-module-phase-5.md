@@ -1905,7 +1905,7 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 ### 12.2 Integration
 
 The orders' file is the slowest of the repository (127 cases, 137.5 s on `3a740c621`), and a whole file runs in one
-shard. So P5 adds six files by act, over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
+shard. So P5 adds seven files by act, over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
 `administration-purchase-orders.spec.ts`:
 
 | File in `apps/api/tests/integration/` | Slices |
@@ -2246,7 +2246,7 @@ work add. A test file is one of §12.2's; "the lead" reads it in the pull reques
 | # | Holds when | Checked by |
 |---|---|---|
 | 1 | **The decision first.** ADR-050 is accepted and merged before P5.1 | the lead, in the order of merging |
-| 2 | **The ledger is the balance.** After concurrent postings Σ movements = Σ balances, per store, item and bucket. The rows are made outside the transaction and change only inside it; the first use of one row by two postings leaves one row | `administration-stock`, and the invariant after every case of the six files |
+| 2 | **The ledger is the balance.** After concurrent postings Σ movements = Σ balances, per store, item and bucket. The rows are made outside the transaction and change only inside it; the first use of one row by two postings leaves one row | `administration-stock`, and the invariant after every case of the files of §12.2 |
 | 3 | **Never below zero.** Two postings out of one row, together over what is there, end as one 200 and one 422, and no balance is negative at any time | `administration-stock-adjustments`, `administration-supplier-returns` |
 | 4 | **One door, one way.** Movements have no update and no delete path; no file outside `warehouses/stock` imports the ledger's models, but for `administration-indexes.ts`, which lists every model | `stock-guards.spec.ts`, `stock-door.spec.ts` |
 | 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` |
@@ -2256,14 +2256,14 @@ work add. A test file is one of §12.2's; "the lead" reads it in the pull reques
 | 9 | **A request closes, once:** by the last receipt, by a short-close, by its own remainder's cancel, and by the last of two such acts at once, with one event | `administration-order-closing` |
 | 10 | **Corrections.** A real return gives the quantity back to an open order alone; `entryError` always does, reopens an order that a receipt closed, and leaves a short-closed one closed | `administration-supplier-returns` |
 | 11 | **The pairs.** A2, OB1, and A1 and B1 on an adjustment, are refused by the service, through the override and a delegated key too | the file of each document |
-| 12 | **Races.** Each row of §12.2's table ends as it says | the six files |
+| 12 | **Races.** Each row of §12.2's table ends as it says | the files of §12.2 |
 | 13 | **The hundred lines.** §12.4's first row passes | whoever operates staging; its output is in design §22 |
 | 14 | **The keeper alone.** A login with the storekeeper's role and no key of the order does the whole of receiving, and no answer it gets holds a price | `administration-goods-receipts`; then a keeper, in the rehearsal |
 | 15 | **Who reads a price.** Each figure of §9.3 reaches whoever that table names, and nobody else, in an answer, a notice, an event or a file; the case of an order of one branch delivered to another among them | the file of each document |
 | 16 | **The papers.** A receipt's print is counted and audited once, two at once never carry one copy number, a draft's preview is neither; the return's and the adjustment's are not counted. Formal Arabic, Latin digits, the one print door | `administration-goods-receipts`, the web's print specs; then §12.4's third row |
 | 17 | **The files.** An adjustment that writes goods off is not submitted without its evidence; a draft receipt takes its delivery papers and a posted one no more; the signed copies follow each document's own guard sets | the file of each document |
 | 18 | **Goods that came first.** An order whose goods came before their receipt ends closed, with the balance equal to the count (P5Q-2) | `administration-goods-receipts`; then the rehearsal |
-| 19 | **The cards and the report.** Opening plus in less out is closing; a store's card never shows a balance below zero; `stock-integrity` is clean over all that the six files wrote, and finds one planted drift of each of its checks | `administration-stock-reports` and the invariant |
+| 19 | **The cards and the report.** Opening plus in less out is closing; a store's card never shows a balance below zero; `stock-integrity` is clean over all that the files of §12.2 wrote, and finds one planted drift of each of its checks | `administration-stock-reports` and the invariant |
 | 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-reports`; the owner or a buyer, for Excel |
 | 21 | **Nothing out of reach.** Each of the twelve keys is in a ready-made role once P5.12 is merged, and the two that start a store in none before it; each page has a row, or a page that links to it | `administration.module.spec.ts`, `seed-navigation-administration.spec.ts` |
 | 22 | **The notices.** Each act tells the audience §11.1 names, and nobody else; a late order is told once | the file of each document |
@@ -2292,7 +2292,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R13 | **A cost is read as a valuation.** It is net of tax and of the order's own charge, and an opening's is typed | M | L | the form says the basis; no page sums a cost (§9.3) |
 | P5-R14 | **The attachments' lift changes the purchase request's** | L | M | the request's own API cases stay where they are and pass unchanged (P5.3a); on the web the request's screens pass, and only the cases over the component's source and names follow it (P5.W1, §12.3) |
 | P5-R15 | **Pull requests above 500 lines,** eighteen of nineteen by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.6 and P5.W1 are the first to split if they pass what a review can hold |
-| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | six files by act (§12.2); the slowest shard named in each pull request (RK-01) |
+| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | seven files by act (§12.2); the slowest shard named in each pull request (RK-01) |
 | P5-R17 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §2 says what each costs to change; none needs a migration |
 | P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; one rehearsal answers all; the holders are read before P5.2 (§3) |
 | P5-R19 | **A store retires as goods enter it.** The retirement asks what holds the store and then writes, and a posting reads the store and writes no field of it: an opening both written and posted between the two leaves stock in a retired store | L | M | documents are asked before stock (§7.5), so a draft that stood when it asked is always seen, and an open order holds the store of its receipts; the store can be opened again, and its stock is on the list |

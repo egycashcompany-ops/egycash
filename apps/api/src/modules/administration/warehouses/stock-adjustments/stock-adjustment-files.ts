@@ -1,9 +1,9 @@
 // The files of a stock adjustment (P5 plan §4.3; design §11.2, §11.4; ADR-023): its evidence — the
 // photographs or the minutes of what was damaged, lost or found — a typed list of at most 20, changed
-// only while it is a draft; and its form once it is signed, filed, replaced or withdrawn from its
-// submission on, as long as it is not rejected or cancelled. Files owns the bytes, filed under the
-// adjustment, and asks this file's AUTHORIZER. The list's flow is every draft's, in
-// `shared/attachments.ts`, and the copy's every signed paper's, in `shared/signed-papers.ts`.
+// only while it is a draft; and its form once it is signed, filed, replaced or withdrawn while it
+// waits for its decision and once it is posted. Files owns the bytes, filed under the adjustment, and
+// asks this file's AUTHORIZER. The list's flow is every draft's, in `shared/attachments.ts`, and the
+// copy's every signed paper's, in `shared/signed-papers.ts`.
 import { ADJ_CONTENT_EDITABLE, ADJ_TAKES_SIGNED_COPY } from '@ecms/contracts';
 import { fileService, type FileEntityAuthorizer } from '../../../../platform/files';
 import { keyReachesBranch, scopeSelector } from '../../../../shared/types';

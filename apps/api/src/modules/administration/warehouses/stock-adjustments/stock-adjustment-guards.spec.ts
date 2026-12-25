@@ -125,7 +125,9 @@ describe('the stock moves with the approval that settles the chain, and no earli
   it('asks what is on hand, makes the rows, stops at its hook, then writes the decision and its legs together', () => {
     inOrder(post, [
       'stockLegsOf(before)',
-      'refuseIf(await stockShortageRefusal(legs))',
+      'await stockShortageRefusal(legs)',
+      'await waits()',
+      'throw short',
       'await stockReady()',
       'await ensureStockRows(',
       "runAdministrationHook('stockAdjustment.decide.beforeWrite')",
@@ -245,6 +247,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
         /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,(\s*session,)?$/,
       );
     }
+    // The submission's in the transaction that takes its number; a cancel's alone.
+    expect(moves.map(([, sent]) => /\n\s*session,$/.test(sent ?? ''))).toEqual([true, false]);
     expect(body(repository, 'async moveStatus')).toContain('__v: read.version,');
     expect(body(repository, 'private async linkWrite')).toContain('__v: version,');
   });

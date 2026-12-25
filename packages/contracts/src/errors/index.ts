@@ -963,8 +963,8 @@ export const ErrorCodes = {
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
    * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
-   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create
-   * or draft edit, 'warehouseId'; its items may be retired ones.
+   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
+   * draft edit or submission, 'warehouseId'; its items may be retired ones.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -1065,8 +1065,9 @@ export const ErrorCodes = {
    * administrator writes a chain, and for 'unstaffed' gives a rung to someone; for
    * 'noEligibleApprover' an administrator gives that rung to a second person or removes it from the
    * department's chain, or another focal point of the department raises the request (P2 plan §8.2
-   * step 4), or somebody who does not decide it submits the stock adjustment. A purchase order's `message` is its band's approval number, which the procurement
-   * policy's page and the platform's page of chains name that chain by (P4 plan §6.4).
+   * step 4), or the stock adjustment is written and submitted by somebody who does not decide it. A
+   * purchase order's `message` is its band's approval number, which the procurement policy's page and
+   * the platform's page of chains name that chain by (P4 plan §6.4).
    */
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: 'ADMINISTRATION_APPROVAL_CHAIN_MISSING',
   /**

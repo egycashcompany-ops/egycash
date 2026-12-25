@@ -935,8 +935,8 @@ prefixed `administration_` and their indexes are built at boot
 ```
 - What puts a store's figures right. A draft moves nothing: its lines become movements in the transaction of its
   last approval, whose instant is `postedAt` and every movement's `at`, and never change afterwards.
-- A submission takes the number, for good, and pins the chain; a return empties the pin and the steps into
-  `approvalRounds`. The signed copy is filed while it waits and once it is posted, never on a draft.
+- A submission takes the number, for good, and pins the chain; a return clears the pin and moves the steps
+  into `approvalRounds`. The signed copy is filed while it waits and once it is posted, never on a draft.
 - `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope
   field. `departmentId` is the store's, kept for the Unit its approval is read by.
 - An item may stand on several lines, so a line's `_id` is what an edit keeps it by. The attachments change

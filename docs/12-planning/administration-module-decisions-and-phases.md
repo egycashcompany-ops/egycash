@@ -6436,8 +6436,10 @@ Repository-wide findings outside this module are listed for the owner in
   events, of which `administration.item.belowMin` is the ledger's. Where the code had to choose, or does other than the
   re-detail says:
   - *A line that cannot post is refused at the submission already* (§4.4, corrected there): an item that is no longer a
-    stock item, and a store retired since. An approver is never sent what no approval could post. Too little stock is no
-    such reason: more may come while it waits, so it is asked at the last approval alone.
+    stock item, and a store retired since. Too little stock is no such reason: more may come while it waits, so it is
+    asked at the last approval alone. So is a unit that was changed since the draft was saved (§4.4).
+  - *A last approval is told that the store is short only while the adjustment still waits.* When two approve at once,
+    the first one's posting may be what took the stock, and the second is then told that it is posted.
   - *Evidence that Files no longer gives does not count* (§4.4, corrected there), as a file found infected does not.
   - *`postedAt` is the posting's instant,* the movements' `at`, and not that of the step beside it. The two are
     milliseconds apart, and what an adjustment says is what the ledger says.

@@ -15,6 +15,7 @@ import {
   type EventEnvelope,
 } from '@ecms/contracts';
 import { FileModel } from '../../src/platform/files/file.model';
+import { approvalService } from '../../src/platform/approvals';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
@@ -104,7 +105,6 @@ let affairs: Person;
 let overrider: Person;
 let blind: Person;
 let inA: Placement;
-let series: string;
 const heard: EventEnvelope[] = [];
 
 /** One line to take `qty` out of a store that holds `had` of it, drafted and ready to be sent. */
@@ -136,11 +136,30 @@ const onHand = async (warehouse: { id: string }, { id }: { id: string }): Promis
       .lean()
       .exec()
   )?.onHandQty ?? null;
+/** Read at each use, as the service does: a run may begin in one year and end in the next. */
+const series = (): string => documentNumberAt('stockAdjustment', new Date()).series.key;
 const lastNumber = async (): Promise<number> =>
-  (await AdministrationCounterModel.findOne({ key: series }).lean().exec())?.seq ?? -1;
-const numbered = (seq: number): string => `ADJ-${series.slice(-4)}-${String(seq).padStart(6, '0')}`;
+  (await AdministrationCounterModel.findOne({ key: series() }).lean().exec())?.seq ?? -1;
+const numbered = (seq: number): string =>
+  `ADJ-${series().slice(-4)}-${String(seq).padStart(6, '0')}`;
 const statuses = (answers: readonly Answer[]): number[] =>
   answers.map(({ status }) => status).sort((a, b) => a - b);
+
+/** A person of one branch, given one key more over the whole company. */
+const alsoEverywhere = async (
+  who: string,
+  key: string,
+  branchId: string,
+  more: string,
+): Promise<Person> => {
+  const signed = await person(who, [key], 'branch', { branchId });
+  const role = await rbacService.createRole(
+    { name: { ar: `دور ${who}`, en: `Role ${who}` }, permissionKeys: [more] },
+    world.adminId,
+  );
+  await rbacService.ensureAssignment(signed.id, String(role._id), 'organization');
+  return { ...signed, token: await world.login(signed.email) };
+};
 
 /** That an act left the adjustment as it was: its row, its trail, its events and what it moved. */
 const leaves = async (doc: { id: string }, act: () => Promise<void>): Promise<void> => {
@@ -156,7 +175,6 @@ const leaves = async (doc: { id: string }, act: () => Promise<void>): Promise<vo
 };
 
 beforeAll(async () => {
-  series = documentNumberAt('stockAdjustment', new Date()).series.key;
   ({ world, wh, box, keeper, colleague, elsewhere, reader, branchHead, unitHead, companyHead } =
     await bootAdjustments('adjustment-decisions'));
   inA = { branchId: world.branchAId };
@@ -271,9 +289,12 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
       responsibleEmployeeId: wh.keeperAId,
     });
     await change('/items', pen, { name: { ar: 'قلم رصاص', en: 'Pencil' }, isActive: false });
+    // As if its branch had been renamed since the draft was saved.
+    await plant(doc, { 'branch.name': { ar: 'اسم قديم', en: 'Old name' } });
     // A retired item among them: what is left of it must still be put right (OD-70 A).
     const sent = answered(await submit(doc));
     expect(sent.warehouse.name.ar).toBe('مخزن السلم');
+    expect(sent.branchName.ar).toBe('فرع أ');
     // Its lines stay as the draft's last save copied them: that is what is put before the approvers.
     expect(sent.lines[0]?.itemName).toEqual(pen.name);
     const row = await stored(doc);
@@ -430,6 +451,7 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
       version: doc.version + 1,
       approvalTrail: { currentStep: 1, viewerMayDecide: false },
     });
+    expect(passed.approvalTrail?.steps[0]?.comment).toBe('مطابق للجرد');
     expect(actsOf(passed)).toEqual(['decide:separationOfDuties', 'return:notYourStep']);
     expect(await movementsOf(doc)).toEqual([]);
     expect(await onHand(cairo, pen)).toBe(10);
@@ -570,6 +592,9 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
       availableActions: [],
     });
     expect(await onHand(cairo, pen)).toBeNull();
+    // The reason is kept by its step, which is where the record shows it.
+    expect(rejected.approvalTrail?.steps.at(-1)?.comment).toBe('لا يوجد محضر');
+    expect((await stored(doc)).approvalSteps.at(-1)?.comment).toBe('لا يوجد محضر');
     expect((await trail(doc)).at(-1)?.changes).toEqual(
       expect.arrayContaining([
         { field: 'status', old: 'pendingApproval', new: 'rejected' },
@@ -699,6 +724,34 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
       'NOT_FOUND',
     );
     expect(await stored(sent)).toMatchObject({ approvalSteps: [], __v: sent.version });
+  });
+
+  it('is asked under `.approve`, then under the override: a branch’s approver who may override anywhere', async () => {
+    const who = await alsoEverywhere('approve-b', APPROVE, world.branchBId, OVERRIDE);
+    const [back, on] = [
+      await submitted((await taking(0, 1)).doc),
+      await submitted((await taking(0, 1)).doc),
+    ];
+    // Neither key of theirs that opens one reaches this branch: they are answered no body.
+    expect((await returned(who, back)).status).toBe(204);
+    expect((await stored(back)).status).toBe('draft');
+    expect((await decide(who, on, 'approved')).status).toBe(204);
+    expect((await stored(on)).approvalSteps).toHaveLength(1);
+  });
+
+  it('opens by either key, each under its own scope, and offers what the routes would do', async () => {
+    const sent = await submitted((await taking(5, 1)).doc);
+    const near = await alsoEverywhere('view-a', VIEW, world.branchAId, APPROVE);
+    expect(actsOf(await record(sent, near))).toEqual(['decide:on', 'return:on']);
+    // At work in the other branch by the top bar, they read it by `.view` and decide nothing here.
+    expect(actsOf(await record(sent, near, world.branchBId))).toEqual([
+      'decide:outOfReach',
+      'return:outOfReach',
+    ]);
+    // `.view` misses it and `.approve` finds it; so does the answer to what they decide.
+    const far = await alsoEverywhere('view-b', VIEW, world.branchBId, APPROVE);
+    expect(actsOf(await record(sent, far))).toEqual(['decide:on', 'return:on']);
+    expect(answered(await decide(far, sent, 'approved')).status).toBe('posted');
   });
 
   it('stays with the department and the chain it was submitted on, whatever either became since', async () => {
@@ -832,12 +885,23 @@ describe('a return for amendment (P5 plan §7.3 row 5; OD-72 B)', () => {
       201,
     );
     const last = await lastNumber();
-    const again = answered(await submit(amended));
+    const sentTwice = answered(await submit(amended));
+    const twice = answered(await returned(companyHead, sentTwice));
+    expect(twice.approvalRounds.map(({ round, steps }) => [round, steps.length])).toEqual([
+      [1, 1],
+      [2, 0],
+    ]);
+    expect((await trail(doc)).at(-1)?.changes).toContainEqual({
+      field: 'round',
+      old: null,
+      new: 2,
+    });
+    const again = answered(await submit(twice));
     expect(again).toMatchObject({ number: passed.number, businessDate: '2025-12-31' });
     expect(await lastNumber(), 'and no other number is taken').toBe(last);
     const next = answered(await decide(branchHead, again, 'approved'));
     const done = answered(await decide(companyHead, next, 'approved'));
-    expect(done).toMatchObject({ status: 'posted', approvalRounds: [{ round: 1 }] });
+    expect(done).toMatchObject({ status: 'posted', approvalRounds: [{ round: 1 }, { round: 2 }] });
     expect((await movementsOf(doc)).map(({ qty }) => qty)).toEqual([3]);
   });
 });
@@ -896,6 +960,9 @@ describe('its form, signed (P5 plan §4.3; OD-59)', () => {
       signedCopy: { fileName: 'تسوية موقعة.pdf', mime: 'application/pdf' },
       signedCopyStale: false,
     });
+    await FileModel.updateOne({ _id: copyId(first) }, { scanStatus: 'pending' }).exec();
+    expect((await record(first)).signedCopy?.scanStatus).toBe('pending');
+    await FileModel.updateOne({ _id: copyId(first) }, { scanStatus: 'unscanned' }).exec();
     // Who read it before the copy came reads it again before they decide.
     refused(await decide(companyHead, sent, 'approved'), 409, 'STALE_DOCUMENT');
     // One with `.approve` alone, too, whom the register refuses.
@@ -1108,6 +1175,21 @@ describe('two acts at once (P5 plan §12.2)', () => {
     expect(
       namesOf(doc).filter((name) => name === AdministrationEvents.StockAdjustmentPosted),
     ).toHaveLength(1);
+  });
+
+  it('an approval that another’s of the same adjustment overtook says that it is posted, not that the store is short', async () => {
+    const { cairo, pen, doc } = await taking(5, 5);
+    const passed = await atLastRung(doc);
+    // Between the engine's answer to the one and what the store is asked for them, the other posts it.
+    const engine = approvalService.decide.bind(approvalService);
+    vi.spyOn(approvalService, 'decide').mockImplementationOnce(async (...asked) => {
+      const answer = await engine(...asked);
+      answered(await decide(affairs, passed, 'approved'));
+      return answer;
+    });
+    refused(await decide(companyHead, passed, 'approved'), 422, NOT_PENDING, ['status:posted']);
+    expect(await movementsOf(doc)).toHaveLength(1);
+    expect(await onHand(cairo, pen)).toBe(0);
   });
 
   it('an approval that another posting overtook in the store is refused in the write itself, and decides nothing', async () => {

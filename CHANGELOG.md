@@ -98,6 +98,8 @@ its entry here in the same PR.
     when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
     say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
     and still forgive it, so no pay changes.
+  - Only as many times are written under the graph as fit, so a day people came all through stays readable,
+    and the row of filters stays inside the page.
   - The times under the graph name every hour people are due to start at, with the department, from «ساعات
     العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
     A department whose branches start at different hours is written with the branch.

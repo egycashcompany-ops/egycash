@@ -70,6 +70,25 @@ describe('the arrivals graph', () => {
     expect(axis?.times.map((one) => one.at)).toEqual([510, 540, 570, 1320]);
   });
 
+  it('writes only as many times as there is room for, on a day people came all through', () => {
+    const allDay = Array.from({ length: 22 }, (_, i) => ({
+      slot: 180 + i * 60,
+      count: 5,
+      late: 0,
+      lateDone: 0,
+    }));
+    for (const slots of [allDay, allDay.slice(0, 9), allDay.slice(3, 6)]) {
+      const times = arrivalAxis(slots, null)?.times ?? [];
+      const nearest = (of: typeof times): number =>
+        Math.min(...of.slice(1).map((one, i) => one.along - (of[i]?.along ?? 0)));
+      expect(times.length).toBeGreaterThan(3);
+      expect(nearest(times)).toBeGreaterThanOrEqual(0.085);
+      const onPhone = times.filter((one) => !one.minor);
+      expect(onPhone.length).toBeGreaterThan(1);
+      expect(nearest(onPhone)).toBeGreaterThanOrEqual(0.24);
+    }
+  });
+
   it('keeps the hours where they are when only the late are drawn', () => {
     const everybody = [
       { slot: 480, count: 3, late: 0, lateDone: 0 },

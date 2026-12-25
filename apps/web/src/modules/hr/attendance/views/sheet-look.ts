@@ -114,7 +114,8 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .ds-export [role=menuitem] small{font-size:13px;line-height:1.6;color:var(--mute)}
 
 /* Search, branch, section, method: one row, each with its name above it. */
-.ds-filters{display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(auto-fit,minmax(168px,1fr));align-items:end;gap:12px;padding:6px 2px 4px}
+.ds-filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:6px 2px 4px}
+.ds-filters>*{flex:1 1 150px;min-width:0}.ds-filters>.ds-find{flex:1.5 1 200px}.ds-filters>:last-child{flex:0 0 auto}
 .ds-list{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:18px 2px 12px}
 .ds-list h2{font-size:21px;font-weight:800;line-height:1.3;margin-inline-end:auto}.ds-list h2 b{margin-inline-start:4px;color:var(--mute);font-variant-numeric:tabular-nums}
 .ds-sheet{border-radius:0!important;border:0!important;background:none!important;box-shadow:none!important;container-type:inline-size}
@@ -297,11 +298,12 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 @media (min-width:641px) and (min-height:680px){.dsq-box[data-lists=true],.dsq-box[data-lists=true] .dsq-body{overflow:visible}.dsq-box[data-lists=true] .dsq-top{border-radius:17px 17px 0 0}}
 .dsq-walk button:disabled{opacity:.35}
 
+@media (max-width:900px){.aw-floor [data-minor=true]{display:none}}
 @media (max-width:640px){
   .ds-day{width:100%}.ds-date{flex:1;min-width:0}
   .ds-export>div>button{padding:0 12px}
   .ds-export [role=menu]{inset-inline:auto 0}
-  .ds-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.ds-find,.ds-filters>:last-child{grid-column:1/-1}
+  .ds-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ds-find,.ds-filters>:last-child{grid-column:1/-1}
   .fpo.ds.dsq{padding:0;place-items:end stretch}
   .dsq-box{max-height:94dvh;border-radius:10px 10px 0 0}
   .dsq-top,.dsq-body>section,.dsq-foot{padding-inline:18px}
@@ -309,7 +311,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
   .dsq-line .ds-seg{flex:1 0 100%}.dsq-line .ds-seg button{padding:0 4px;font-size:13px}
   .dsq-when{gap:12px}.dsq-when label{flex:1;min-width:0;display:grid;gap:4px}.dsq-when input{width:100%;min-width:0;padding-inline:8px}
   .dsq-save{flex:1}.dsq-save button{flex:1;justify-content:center;padding:0 8px;white-space:nowrap}.dsq-foot{padding-block:12px}
-  .aw-floor [data-minor=true],.aw-floor small span{display:none}
+  .aw-floor small span{display:none}
   .dsq-days{font-size:14.5px}.dsq-days td,.dsq-days th{padding-inline-end:8px}
   .dsq-box[data-lists=true]{overflow-y:auto}.dsq-box[data-lists=true]>*{flex:none}.dsq-box[data-lists=true] .dsq-body{overflow:visible}
   .dsq-pick{grid-template-columns:1fr 1fr}.dsq-get{grid-template-columns:1fr}.dsq-get button{padding:12px 16px}

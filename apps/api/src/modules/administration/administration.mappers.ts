@@ -960,23 +960,20 @@ export const toAdministrationPurchaseOrderAwardDto = ({
 export const toAdministrationStockBalanceDto = (
   row: StockBalanceRow,
   { units, onOrder }: StockBalanceLabels,
-): AdministrationStockBalanceDto => {
-  const minQty = row.item.minQty ?? null;
-  return {
-    warehouseId: String(row.warehouseId),
-    warehouseCode: row.warehouse.code,
-    warehouseName: row.warehouse.name,
-    itemId: String(row.itemId),
-    itemCode: row.item.code,
-    itemName: row.item.name,
-    unitName: units.get(String(row.item.unitId)) ?? null,
-    onHandQty: row.onHandQty,
-    minQty,
-    belowMin: isBelowMin(row.onHandQty, minQty),
-    lastMovementAt: iso(row.lastMovementAt),
-    onOrderQty: onOrder(row),
-  };
-};
+): AdministrationStockBalanceDto => ({
+  warehouseId: String(row.warehouseId),
+  warehouseCode: row.warehouse.code,
+  warehouseName: row.warehouse.name,
+  itemId: String(row.itemId),
+  itemCode: row.item.code,
+  itemName: row.item.name,
+  unitName: units.get(String(row.item.unitId)) ?? null,
+  onHandQty: row.onHandQty,
+  minQty: row.item.minQty,
+  belowMin: isBelowMin(row.onHandQty, row.item.minQty),
+  lastMovementAt: iso(row.lastMovementAt),
+  onOrderQty: onOrder(row),
+});
 
 /** A movement as its list shows it: its cost held back from whoever may not see it. */
 export const toAdministrationStockMovementDto = (

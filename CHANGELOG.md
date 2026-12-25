@@ -275,7 +275,8 @@ its entry here in the same PR.
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §7.14), over the ledger below. It has no screen
   yet, and its lists stay empty until the first document moves stock.
   - What each store holds of each item, with the item's minimum: all of it, what is at or under its minimum, or
-    what has run out. For the last two it also says what is on its way on issued orders.
+    what has run out. The last two leave out retired items and stores, and say what is on its way on issued
+    orders.
   - Every movement by its days, with the document it came from. For one item it adds up what came in and what
     went out, by kind.
   - One new permission, «عرض أرصدة المخزون وحركته», reads both, for the stores of the reader's branch. The

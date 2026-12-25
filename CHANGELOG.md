@@ -98,6 +98,11 @@ its entry here in the same PR.
     when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
     say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
     and still forgive it, so no pay changes.
+  - Whoever checked in reads as present («حاضر» or «في الموعد») once the day is over too, with «بدون تسجيل
+    انصراف» beside it. It used to stand alone, so they did not look present. The PDFs say the same.
+  - Search looks among everybody, whatever status was pressed before it, and each word is any part of the code
+    or the name, in any order, in Arabic or Latin digits. One person found shows their own day where the
+    graph was, and a few people's graph no longer fills the page with one hill.
   - Only as many times are written under the graph as fit, so a day people came all through stays readable,
     and the row of filters stays inside the page.
   - The times under the graph name every hour people are due to start at, with the department, from «ساعات

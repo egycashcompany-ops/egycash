@@ -12,7 +12,7 @@ const COLOUR: Record<ViewStatus, SheetBucket> = {
   late: 'late',
   lateAndEarly: 'late',
   earlyLeave: 'earlyLeaveCol',
-  incomplete: 'noCheckOut',
+  incomplete: 'onTime',
   checkedOutOnly: 'noCheckIn',
   absent: 'absent',
   onLeave: 'onLeave',
@@ -36,10 +36,12 @@ export const dayVerdict = (
   const { t } = words;
   const late = d.lateMinutes ?? 0;
   const early = d.status === 'earlyLeave' || d.status === 'lateAndEarly' ? (d.earlyLeave ?? 0) : 0;
+  // With no hours to be on time for, they came.
+  const came = d.expected === null ? words.status('present') : t('onTime');
   const said = [
     ...(late > 0 ? [lateWord(d, words)] : []),
     ...(early > 0 ? [t('earlyBy', { time: shortDuration(early) })] : []),
-    ...(d.status === 'incomplete' && !live ? [t('noCheckOut')] : []),
+    ...(d.status === 'incomplete' && !live ? [...(late > 0 ? [] : [came]), t('noCheckOut')] : []),
   ];
   if (said.length > 0) {
     return {
@@ -55,7 +57,6 @@ export const dayVerdict = (
     };
   }
   return d.status === 'present' || d.status === 'incomplete'
-    ? // With no hours to be on time for, they came.
-      { text: d.expected === null ? words.status('present') : t('onTime'), colour: 'onTime' }
+    ? { text: came, colour: 'onTime' }
     : { text: stateWord(d.status, words, live), colour: COLOUR[d.status] };
 };

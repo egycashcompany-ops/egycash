@@ -466,7 +466,11 @@ export const DailySheetPage = (): JSX.Element => {
         search={
           <DebouncedInput
             value={search}
-            onValueChange={(value) => patch({ q: value })}
+            // Looked for among everybody: with a tile or a time still pressed, whoever is not in it
+            // would read as not found.
+            onValueChange={(value) =>
+              patch({ q: value, ...(value === '' ? {} : { show: null, at: null }) })
+            }
             placeholder={t('attendance.daily.search')}
             aria-label={t('attendance.daily.search')}
             className="w-full"

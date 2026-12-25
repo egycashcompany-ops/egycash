@@ -89,6 +89,15 @@ describe('the arrivals graph', () => {
     }
   });
 
+  it('stands a few arrivals inside a stretch of the day, not across the whole graph', () => {
+    const axis = arrivalAxis([{ slot: 595, count: 2, late: 0, lateDone: 0 }], null);
+    const came = axis?.columns.filter((one) => one.onTime > 0);
+    expect(came).toHaveLength(1);
+    expect(axis?.columns.length).toBeGreaterThanOrEqual(8);
+    expect(came?.[0]?.along).toBeGreaterThan(0.3);
+    expect(came?.[0]?.along).toBeLessThan(0.7);
+  });
+
   it('keeps the hours where they are when only the late are drawn', () => {
     const everybody = [
       { slot: 480, count: 3, late: 0, lateDone: 0 },

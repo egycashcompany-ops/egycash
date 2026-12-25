@@ -13,13 +13,15 @@ export interface Stamp {
   at?: 'in' | 'out';
 }
 
-/** A day's state in a word. Once it is over, an end nobody recorded is what there is to say of it. */
+/** A day's state in a word. Once it is over, whoever never checked out was present all the same. */
 export const stateWord = (
   state: ViewStatus,
   { t, status }: Pick<ViewLabels, 't' | 'status'>,
   live: boolean,
 ): string => {
-  if (state === 'incomplete' && !live) return t('noCheckOut');
+  if (state === 'incomplete') {
+    return live ? status(state) : `${status('present')} · ${t('noCheckOut')}`;
+  }
   return state === 'checkedOutOnly' ? t('noCheckIn') : status(state);
 };
 
@@ -56,7 +58,8 @@ export const useStamps = (live: boolean): ((r: SheetRow) => Stamp[]) => {
     const noCheckOut: Stamp = { text: t('noCheckOut'), tone: 'warn', at: 'out' };
     switch (r.bucket ?? 'onTime') {
       case 'onTime':
-        return r.status === 'mission' ? [{ text: status(r.status), tone: 'calm' }] : [];
+        if (r.status === 'mission') return [{ text: status(r.status), tone: 'calm' }];
+        return r.status === 'incomplete' && !live ? [noCheckOut] : [];
       case 'late':
       case 'lateDone':
         return [
@@ -71,8 +74,6 @@ export const useStamps = (live: boolean): ((r: SheetRow) => Stamp[]) => {
         ];
       case 'earlyLeaveCol':
         return [early];
-      case 'noCheckOut':
-        return [noCheckOut];
       case 'noCheckIn':
         return [{ text: t('noCheckIn'), tone: 'warn', at: 'in' }];
       case 'absent':
@@ -80,5 +81,19 @@ export const useStamps = (live: boolean): ((r: SheetRow) => Stamp[]) => {
       default:
         return [{ text: status(r.status), tone: 'calm' }];
     }
+  };
+};
+
+/** How somebody's day stands, in one line: that they were there first, then what is missing from it. */
+export const useDayState = (live: boolean): ((r: SheetRow) => string) => {
+  const { t, status } = useViewLabels();
+  const stamps = useStamps(live);
+  return (r) => {
+    const bucket = r.bucket ?? 'onTime';
+    const there =
+      bucket === 'onTime' && r.status !== 'mission'
+        ? [r.expected === null ? status('present') : t('onTime')]
+        : [];
+    return [...there, ...stamps(r).map((stamp) => stamp.text)].join(' · ');
   };
 };

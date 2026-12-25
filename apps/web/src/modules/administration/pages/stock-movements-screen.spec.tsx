@@ -228,7 +228,7 @@ describe('the movements of the stock', () => {
     expect(text(cells[2] ?? '')).toBe(ar(`${P}.kind.adjustmentIn`));
     expect(cells[3]).toMatch(/<span class="[^"]*font-mono[^"]*" dir="ltr">ITM-00001<\/span>/u);
     expect(cells[4]).toBe('ورق تصوير');
-    expect(cells[5]).toContain('<span class="block">مخزن القاهرة الرئيسي</span>');
+    expect(cells[5]).toContain('<span class="block min-w-36">مخزن القاهرة الرئيسي</span>');
     expect(cells[5]).toMatch(/<span dir="ltr" class="[^"]*font-mono[^"]*">CAI-01<\/span>/u);
     expect(cells[8]).toBe('<span dir="auto">سامح منير</span>');
     // The unit has no column: it is said with an item's totals.
@@ -366,9 +366,9 @@ describe('the period', () => {
       kept(movementsPage([RECEIPT], { goodsReceipt: 5 }));
       const html = render(query, [], [VIEW, ITEMS]);
       expect(vi.mocked(useStockMovements).mock.lastCall?.[1], query).toBe(false);
-      expect(html, query).toContain(words);
+      expect(html, query).toMatch(new RegExp(`<p role="alert"[^>]*>${words}</p>`, 'u'));
+      expect(html, query).not.toContain('<table');
       expect(html, query).not.toContain('GRN-2026-000003');
-      expect(headings(html), query).toEqual(TEN);
       expect(html, query).not.toContain('data-stock-totals');
       expect(Pagination, query).not.toHaveBeenCalled();
       expect(html, query).not.toContain(ar(`${M}.empty`));

@@ -129,14 +129,13 @@ export const StockMovementsPage = (): JSX.Element => {
     problem === null,
   );
   // `data` stays the answer before this one while the next is out, and while a refused period keeps it
-  // from being asked. Its rows still name what the address holds, but under a refused period none shows.
-  const read = data?.items ?? [];
-  const rows = problem === null ? read : [];
-  const noRow = data !== undefined && !isPlaceholderData && read.length === 0;
+  // from being asked: its rows still name what the address holds, and are not drawn under a refusal.
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && !isPlaceholderData && rows.length === 0;
 
   const store = useWarehouseFilter({
     id: warehouseId,
-    ofRow: read.find((movement) => movement.warehouseId === warehouseId)?.warehouseName,
+    ofRow: rows.find((movement) => movement.warehouseId === warehouseId)?.warehouseName,
     noRow,
   });
 
@@ -148,7 +147,7 @@ export const StockMovementsPage = (): JSX.Element => {
     name: null,
   });
   const pickedName = picked.id === itemId ? picked.name : null;
-  const ofItem = read.find((movement) => movement.itemId === itemId);
+  const ofItem = rows.find((movement) => movement.itemId === itemId);
   const item = useAdministrationItem(noRow && pickedName === null && maySearchItems ? itemId : '');
   const itemName = pickedName ?? ofItem?.itemName ?? item.data?.name;
   const itemLabel = itemName === undefined ? t(`${P}.filters.item`) : localized(itemName, locale);
@@ -208,7 +207,7 @@ export const StockMovementsPage = (): JSX.Element => {
       key: 'kind',
       header: t(`${P}.movements.columns.kind`),
       render: (movement) => (
-        <Badge size="sm" tone={STOCK_MOVEMENT_TONE[movement.kind]}>
+        <Badge size="sm" tone={STOCK_MOVEMENT_TONE[movement.kind]} className="whitespace-nowrap">
           {t(`${P}.kind.${movement.kind}`)}
         </Badge>
       ),
@@ -233,7 +232,7 @@ export const StockMovementsPage = (): JSX.Element => {
           '—'
         ) : (
           <>
-            <span className="block">{localized(warehouseName, locale)}</span>
+            <span className="block min-w-36">{localized(warehouseName, locale)}</span>
             <span className="block text-xs text-slate-500 dark:text-slate-400">
               <span dir="ltr" className="whitespace-nowrap font-mono">
                 {warehouseCode}
@@ -295,15 +294,6 @@ export const StockMovementsPage = (): JSX.Element => {
         ]
       : []),
   ];
-
-  const empty =
-    problem === null
-      ? t(`${P}.movements.empty`)
-      : problem === 'order'
-        ? t(`${P}.movements.rangeOrder`)
-        : t(`${P}.movements.rangeTooLong`, {
-            max: formatNumber(ADMINISTRATION_STOCK_RANGE_MAX_DAYS, locale),
-          });
 
   return (
     <PageContainer fullHeight>
@@ -454,19 +444,32 @@ export const StockMovementsPage = (): JSX.Element => {
           </div>
         )}
 
-        {/* The lower floor, as the purchase orders' register: the bar takes two lines at 1280. */}
-        <div className={BOARD_TABLE_FILL_LOW}>
-          <DataTable
-            columns={columns}
-            rows={rows}
-            rowKey={(movement) => movement.id}
-            loading={isLoading}
-            error={isError ? error : undefined}
-            onRetry={() => void refetch()}
-            empty={empty}
-            stickyHead
-          />
-        </div>
+        {problem === null ? (
+          // The lower floor, as the purchase orders' register: the bar takes two lines at 1280.
+          <div className={BOARD_TABLE_FILL_LOW}>
+            <DataTable
+              columns={columns}
+              rows={rows}
+              rowKey={(movement) => movement.id}
+              loading={isLoading}
+              error={isError ? error : undefined}
+              onRetry={() => void refetch()}
+              empty={t(`${P}.movements.empty`)}
+              stickyHead
+            />
+          </div>
+        ) : (
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+          >
+            {problem === 'order'
+              ? t(`${P}.movements.rangeOrder`)
+              : t(`${P}.movements.rangeTooLong`, {
+                  max: formatNumber(ADMINISTRATION_STOCK_RANGE_MAX_DAYS, locale),
+                })}
+          </p>
+        )}
         {problem === null && data !== undefined && data.meta.totalItems > 0 && (
           <Pagination
             meta={data.meta}

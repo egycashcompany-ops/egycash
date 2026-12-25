@@ -1539,8 +1539,8 @@ share:**
 
 - *Low* is said in colour and in words, as IT's is (`ConsumablesPage.tsx:289-300`). *Above the filters, until P6 ships*
   (corrected 2026-12-25, P5.W1a: this said under the title, and not that an adjustment may record it): «لا يُخصم من
-  الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.» ("What was issued on paper is not taken off the balance
-  until a stock adjustment records it", P5Q-9).
+  الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.» ("What was issued on paper is not taken off the
+  balance until a stock adjustment records it", P5Q-9).
 - *A row opens* the item's movements in that store, on days that hold the last of them (added 2026-12-25, P5.W1a), and
   from P5.W6 its card. *The header opens* «حركة المخزون», «الأرصدة الافتتاحية» (P5.W2), and from P5.W6 «كارت مخزن» and,
   for whoever holds the key at organization scope, «مطابقة الأرصدة».

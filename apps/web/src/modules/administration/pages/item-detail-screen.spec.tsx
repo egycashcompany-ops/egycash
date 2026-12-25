@@ -8,14 +8,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cairoYmd, type AdministrationStockBalanceDto } from '@ecms/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type AdministrationStockBalanceDto } from '@ecms/contracts';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
+import { type DataTableProps } from '../../../shared/ui/DataTable';
 import type * as stockQueries from '../api/stock-queries';
 import { itemKey, stockBalanceListKey } from '../api/administration-keys';
 import { useStockBalances } from '../api/stock-queries';
 import { formatYmd } from '../lib/purchase-request-view';
-import { stockMovementsPath } from '../lib/stock-view';
 import { ar, headings, item, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { balanceRow } from '../stock-fixtures';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
@@ -28,8 +28,8 @@ vi.mock('react-dom', async () => {
 });
 const page = vi.hoisted(() => ({
   navigate: vi.fn(),
-  /** What a click on a row of the last table drawn does. */
-  onRowClick: undefined as unknown,
+  /** What the last table drawn was handed. */
+  table: undefined as unknown,
 }));
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -40,7 +40,7 @@ vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
   return {
     ...actual,
     DataTable: (props: Parameters<typeof actual.DataTable>[0]) => {
-      page.onRowClick = props.onRowClick;
+      page.table = props;
       return actual.DataTable(props);
     },
   };
@@ -81,6 +81,8 @@ describe('the item’s record', () => {
   it('is a plain page that grows down, titled with the item, under the module, the register and its code', () => {
     expect(SOURCE).toContain('<PageContainer>');
     expect(SOURCE).not.toContain('fullHeight');
+    // One column that may shrink on a phone, or the stock's table would push every card off the screen.
+    expect(SOURCE).toContain('"grid grid-cols-1 gap-4 lg:grid-cols-3"');
     const html = render();
     expect(html).toMatch(/<h1[^>]*>حبر HP 85A<\/h1>/u);
     expect(html).toContain('href="/administration"');
@@ -181,6 +183,9 @@ describe('what the stores hold of the item (P5.W1a)', () => {
     ]);
   };
 
+  const table = () => page.table as DataTableProps<AdministrationStockBalanceDto>;
+
+  afterEach(() => void vi.useRealTimers());
   beforeEach(() => {
     page.navigate.mockClear();
     vi.mocked(useStockBalances).mockClear();
@@ -219,11 +224,15 @@ describe('what the stores hold of the item (P5.W1a)', () => {
   });
 
   it('opens that store’s movements of the item from its row, on days that hold the last one', () => {
+    // The 25th in Cairo, and still the 24th in Greenwich: thirty days start on the 26th of November.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T22:30:00.000Z') });
     withStock([ALEX]);
-    (page.onRowClick as (row: AdministrationStockBalanceDto) => void)(ALEX);
+    table().onRowClick?.({ ...ALEX, lastMovementAt: '2026-11-25T10:00:00.000Z' });
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
-      stockMovementsPath(ALEX, cairoYmd(new Date())),
+      '/administration/stock/movements?item=i-1&warehouse=w-2&from=2026-11-25',
     );
+    // One item is on a row for each store.
+    expect(table().rowKey(ALEX)).not.toBe(table().rowKey(balanceRow()));
   });
 
   it('pages past the hundred stores one read gives, and shows no pager before', () => {
@@ -236,7 +245,9 @@ describe('what the stores hold of the item (P5.W1a)', () => {
     const failed = render(KEYS, [[itemKey('i-1'), TONER]], [BALANCES]);
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
-    expect(failed).not.toContain(ar('administration.items.stock.empty'));
+    // Nor does it say so while its read is out.
+    for (const html of [failed, render(KEYS)])
+      expect(html).not.toContain(ar('administration.items.stock.empty'));
     expect(text(fact(failed, ar('administration.items.fields.minQty')))).toBe('2');
   });
 

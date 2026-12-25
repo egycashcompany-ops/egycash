@@ -6467,20 +6467,24 @@ Repository-wide findings outside this module are listed for the owner in
     the adjustments' register, record and acts; then their editor. The phase then has twenty-one pull requests of code.
     The acts come before the editor, so that no draft begins on a screen that no screen can submit or decide.
   - *That the balance leaves out what was issued on paper* (P5Q-9) is said above the filters, not under the title: the
-    title of a page carries no second line in this module. The card on an item's page says it too, since a balance is
+    title of a page carries no second line in this module. It says also that a stock adjustment may record it, or the
+    sentence would deny a balance that one has put right. The card on an item's page says it too, since a balance is
     read there without the stock's page (P5-R8).
+  - *The level is «بلغ الحد الأدنى»,* the word of a row's own mark and of IT's store: an item at its minimum is low, and
+    is not under it.
   - *The item is searched for, not picked, over the balances:* the search box reads its code and its name, and one item
-    alone comes from a link, as a chip that can be taken off. The movements, whose search box reads the document's
-    number, pick theirs in a box.
+    alone comes from the address, as a chip that can be taken off; no page writes one yet. The movements, whose search
+    box reads the document's number, pick theirs in a box.
   - *A filter by store or by item finds retired ones too,* each marked, since what moved in one stays in the lists. The
     pickers of a form still offer the active alone.
   - *The movements keep neither their days nor their item for the next visit:* they open on the last 30 days, today
     among them. A balance's row whose item has not moved in those days brings days of its own, from its last movement
-    on, or it would open on an empty list.
+    on, or it would open on an empty list. A date typed at the keyboard changes the list once its year is whole.
   - *A document's number is text until its record has a page,* even for a reader whose key opens it: the API says who
     may open it, and the pages come with P5.W1b and the slices after it.
   - *One item's totals stand over its movements,* a figure for each of the six kinds, over every page. Without an item
-    there are none, for the quantities of two items do not add up.
+    there are none, for the quantities of two items do not add up. They leave the table two rows on a window of 1280 by
+    720, and the frame then scrolls.
   - *The card on an item's page is drawn for a stock item alone,* and under the stock's key alone: a service never
     enters a store, and an empty card would say that it may. Its rows open the movements, as the stock's own do.
   - *The box of an item's kind stays open* until Save is refused, as the unit's does: the form is not told of a

@@ -13,11 +13,11 @@
 // column then goes. A dash in it would read as "nothing on order".
 //
 // Its filters are the server's, URL-synced and remembered across visits: any part of the item's code or
-// name, one store, a category with its subcategories, and one level. THE ITEM comes from a link alone, so
-// it is a chip that says which, taken off by its own button, and is not remembered. A store an address
+// name, one store, a category with its subcategories, and one level. THE ITEM comes from the address alone,
+// where no page writes one yet, so it is a chip that says which, taken off by its own button, and is not
+// remembered. A store an address
 // holds is such a chip too for whoever may not search the warehouses. The category's filter needs the
 // categories' read, which the stock's key does not open, so a reader without it sees no such filter.
-import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
@@ -80,7 +80,7 @@ export const OnHand = ({
         {formatNumber(row.onHandQty, locale)}
       </span>
       {row.belowMin && (
-        <Badge size="sm" tone="warning">
+        <Badge size="sm" tone="warning" className="whitespace-nowrap">
           {t(`${P}.belowMin`)}
         </Badge>
       )}
@@ -134,24 +134,20 @@ export const StockPage = (): JSX.Element => {
     (value) => value !== '',
   );
 
-  const params = useMemo(
-    () => ({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(categoryId === '' ? {} : { categoryId }),
-      ...(itemId === '' ? {} : { itemId }),
-      ...(level === '' ? {} : { level }),
-    }),
-    [page, pageSize, search, warehouseId, categoryId, itemId, level],
-  );
-  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useStockBalances(params);
+  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useStockBalances({
+    page,
+    pageSize,
+    ...(search === '' ? {} : { search }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(categoryId === '' ? {} : { categoryId }),
+    ...(itemId === '' ? {} : { itemId }),
+    ...(level === '' ? {} : { level }),
+  });
 
-  // The page before stays while the next one loads: it may name a filter by a row of its own, and cannot
-  // say that this address finds none.
+  // The page before stays while the next one loads. Its rows still name what the address holds; one with
+  // no row leaves the names to the records, and cannot say that this address finds none.
   const rows = data?.items ?? [];
-  const noRow = data !== undefined && !isPlaceholderData && rows.length === 0;
+  const noRow = data !== undefined && rows.length === 0;
   const store = useWarehouseFilter({
     id: warehouseId,
     ofRow: rows.find((row) => row.warehouseId === warehouseId)?.warehouseName,
@@ -334,7 +330,7 @@ export const StockPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(row) => `${row.warehouseId}:${row.itemId}`}
-            loading={isLoading}
+            loading={isLoading || (isPlaceholderData && noRow)}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(row) => navigate(stockMovementsPath(row, cairoYmd(new Date())))}

@@ -252,6 +252,17 @@ describe('the Administrative Affairs routes', () => {
   });
 });
 
+describe('the stock’s two pages', () => {
+  it('are each drawn at their own address: one key guards both, so no guard tells them apart', () => {
+    const drawnAt = (path: string): string | undefined =>
+      /<(\w+Page) \/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
+    expect([drawnAt('stock'), drawnAt('stock/movements')]).toEqual([
+      'StockPage',
+      'StockMovementsPage',
+    ]);
+  });
+});
+
 describe('the mount', () => {
   it('is lazy, inside RequireAuth, above the platform’s `/` and the catch-all', () => {
     expect(APP).toContain(

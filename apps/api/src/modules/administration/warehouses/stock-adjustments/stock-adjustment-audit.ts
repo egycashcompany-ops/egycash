@@ -51,7 +51,7 @@ export const signalStockAdjustment = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationStockAdjustmentDoc,
-  action: 'create' | 'update' | 'cancel',
+  action: 'create' | 'update' | 'statusChange' | 'approvalDecision' | 'cancel',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -75,6 +75,67 @@ export const auditStockAdjustmentEdited = async (
 ): Promise<void> => {
   const changes = diffChanges(stockAdjustmentSnapshot(before), stockAdjustmentSnapshot(after));
   if (changes.length > 0) await recordAct(after, 'update', changes);
+};
+
+/** What an adjustment does to the stock, a line each, as a row of the trail says it. */
+const linesOf = (doc: AdministrationStockAdjustmentDoc): AuditChange => ({
+  field: 'lines',
+  old: null,
+  new: doc.lines.map(({ itemCode, kind, qty, reasonCode, reason }) => ({
+    itemCode,
+    kind,
+    qty,
+    reasonCode,
+    reason,
+  })),
+});
+
+/**
+ * A draft submitted: one `statusChange` row — the number it is approved by, one kept from before a return
+ * among them, its type, and what its approvers are asked to agree to.
+ */
+export const auditStockAdjustmentSubmitted = async (
+  before: AdministrationStockAdjustmentDoc,
+  after: AdministrationStockAdjustmentDoc,
+): Promise<void> => {
+  await recordAct(after, 'statusChange', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'number', old: before.number, new: after.number },
+    { field: 'requestType', old: null, new: after.approvalRequestType },
+    linesOf(after),
+  ]);
+};
+
+/**
+ * A decision (ADR-041 decision 7): one `approvalDecision` row, written by the adjustment since its type is
+ * registered `{ audit: 'host' }` — the status where the rung settled it, the engine's own changes, the
+ * comment, and from the approval that moved the stock what it posted.
+ */
+export const auditStockAdjustmentDecided = async (
+  before: AdministrationStockAdjustmentDoc,
+  after: AdministrationStockAdjustmentDoc,
+  decision: { auditChanges: readonly AuditChange[]; comment: string | null },
+): Promise<void> => {
+  await recordAct(after, 'approvalDecision', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    ...decision.auditChanges,
+    { field: 'requestType', old: null, new: before.approvalRequestType },
+    { field: 'comment', old: null, new: decision.comment },
+    ...(after.status === 'posted' ? [linesOf(after)] : []),
+  ]);
+};
+
+/** A return: one `statusChange` row — why, and which round it ended. */
+export const auditStockAdjustmentReturned = async (
+  before: AdministrationStockAdjustmentDoc,
+  after: AdministrationStockAdjustmentDoc,
+  { reason, round }: { reason: string; round: number },
+): Promise<void> => {
+  await recordAct(after, 'statusChange', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'reason', old: null, new: reason },
+    { field: 'round', old: null, new: round },
+  ]);
 };
 
 /** An adjustment cancelled: one `cancel` row — the status's move and the reason. */
@@ -112,5 +173,17 @@ export const auditStockAdjustmentAttachmentRemoved = async (
 ): Promise<void> => {
   await recordAct(doc, 'update', [
     { field: 'attachment', old: attachmentFieldValue(entry), new: null },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditStockAdjustmentSignedCopy = async (
+  before: AdministrationStockAdjustmentDoc,
+  after: AdministrationStockAdjustmentDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationStockAdjustmentDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
   ]);
 };

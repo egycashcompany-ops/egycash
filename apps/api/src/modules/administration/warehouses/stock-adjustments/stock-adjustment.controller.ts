@@ -8,18 +8,26 @@ import {
   type AdministrationStockDocumentFileVersion,
   type CancelAdministrationStockAdjustment,
   type CreateAdministrationStockAdjustment,
+  type DecideAdministrationStockAdjustment,
+  type ListAdministrationStockAdjustmentsAwaitingDecisionQuery,
   type ListAdministrationStockAdjustmentsQuery,
+  type ReturnAdministrationStockAdjustment,
+  type SubmitAdministrationStockAdjustment,
   type UpdateAdministrationStockAdjustment,
 } from '@ecms/contracts';
 import { authContext } from '../../../../platform/auth';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { type AuthContext } from '../../../../shared/types';
 import {
+  toAdministrationStockAdjustmentAwaitingDecisionDto,
   toAdministrationStockAdjustmentDetailDto,
   toAdministrationStockAdjustmentDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
-import { administrationStockAdjustmentAttachments as attachments } from './stock-adjustment-files';
+import {
+  administrationStockAdjustmentAttachments as attachments,
+  administrationStockAdjustmentSignedCopy as signedCopy,
+} from './stock-adjustment-files';
 import { type AdministrationStockAdjustmentDoc } from './stock-adjustment.model';
 import { administrationStockAdjustmentService as service } from './stock-adjustment.service';
 
@@ -30,14 +38,17 @@ const detail = async (
   doc: AdministrationStockAdjustmentDoc,
   ctx: AuthContext,
 ): Promise<AdministrationStockAdjustmentDetailDto> => {
-  const [record, scanStates] = await Promise.all([
+  const [record, trail, scanStates, signedCopyScan] = await Promise.all([
     service.recordOf(doc),
+    service.trailFor(doc, ctx),
     attachments.scanStates(ctx, doc),
+    signedCopy.scan(doc),
   ]);
   return toAdministrationStockAdjustmentDetailDto(
     doc,
-    { ...record, scanStates },
-    service.actionsFor(doc, ctx),
+    { ...record, scanStates, signedCopyScan },
+    trail,
+    service.actionsFor(doc, ctx, trail),
   );
 };
 
@@ -61,6 +72,18 @@ export const listAdministrationStockAdjustments = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationStockAdjustmentsQuery>(req);
   okPage(res, await service.list(query, authContext(req)), toAdministrationStockAdjustmentDto);
+};
+
+export const listAdministrationStockAdjustmentsAwaitingDecision = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ListAdministrationStockAdjustmentsAwaitingDecisionQuery>(req);
+  okPage(
+    res,
+    await service.awaitingDecision(query, authContext(req)),
+    toAdministrationStockAdjustmentAwaitingDecisionDto,
+  );
 };
 
 export const getAdministrationStockAdjustment = async (
@@ -88,6 +111,33 @@ export const updateAdministrationStockAdjustment = async (
   const { body, params } = validated<UpdateAdministrationStockAdjustment, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
+};
+
+export const submitAdministrationStockAdjustment = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<SubmitAdministrationStockAdjustment, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.submit(params.id, body, ctx));
+};
+
+export const decideAdministrationStockAdjustment = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<DecideAdministrationStockAdjustment, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.decide(params.id, body, ctx));
+};
+
+export const returnAdministrationStockAdjustment = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<ReturnAdministrationStockAdjustment, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.returnForAmendment(params.id, body, ctx));
 };
 
 export const cancelAdministrationStockAdjustment = async (
@@ -131,4 +181,33 @@ export const removeAdministrationStockAdjustmentAttachment = async (
   const ctx = authContext(req);
   const doc = await attachments.remove(ctx, params.id, params.attachmentId, query.version);
   await answerWrite(res, ctx, doc);
+};
+
+// ── Its signed copy ─────────────────────────────────────────────────────────
+
+export const fileAdministrationStockAdjustmentSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationStockDocumentFileVersion, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationStockAdjustmentSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));
+};
+
+export const withdrawAdministrationStockAdjustmentSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationStockDocumentFileVersion, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));
 };

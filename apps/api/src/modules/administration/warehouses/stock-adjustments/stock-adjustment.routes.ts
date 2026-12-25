@@ -1,32 +1,46 @@
 // Stock adjustments (P5 plan §4.1): `administrationStockAdjustment.view` reads the register, a record
-// and its evidence; `.create` writes a draft on a store of its reach, changes it, files its evidence and
-// cancels it. No adjustment is deleted: it ends in a terminal status, and the one DELETE here takes a
-// file's link off a draft.
+// and its files, and `.approve` a record and its files, since whoever decides it sees all of it; `.create`
+// writes a draft on a store of its reach, changes it, files its evidence, submits it, files the copy that
+// was signed, and cancels it; `.approve`, or the platform's override, decides and returns. No route posts:
+// the approval that settles the chain does. No adjustment is deleted: it ends in a terminal status, and
+// each DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
+  ADMINISTRATION_SIGNED_PAPER_MAX_MB,
   AddAdministrationStockDocumentFileSchema,
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockAdjustmentSchema,
   CreateAdministrationStockAdjustmentSchema,
+  DecideAdministrationStockAdjustmentSchema,
+  ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
+  ReturnAdministrationStockAdjustmentSchema,
+  SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationStockAdjustmentSchema,
   objectId,
 } from '@ecms/contracts';
 import { authenticate } from '../../../../platform/auth';
-import { authorize } from '../../../../platform/rbac';
+import { authorize, authorizeAny } from '../../../../platform/rbac';
 import { asyncHandler, validate } from '../../../../platform/web';
 import { multipartUpload } from '../../shared/file-upload';
 import {
   addAdministrationStockAdjustmentAttachment,
   cancelAdministrationStockAdjustment,
   createAdministrationStockAdjustment,
+  decideAdministrationStockAdjustment,
+  fileAdministrationStockAdjustmentSignedCopy,
   getAdministrationStockAdjustment,
   getAdministrationStockAdjustmentAttachment,
+  getAdministrationStockAdjustmentSignedCopy,
   listAdministrationStockAdjustments,
+  listAdministrationStockAdjustmentsAwaitingDecision,
   removeAdministrationStockAdjustmentAttachment,
+  returnAdministrationStockAdjustment,
+  submitAdministrationStockAdjustment,
   updateAdministrationStockAdjustment,
+  withdrawAdministrationStockAdjustmentSignedCopy,
 } from './stock-adjustment.controller';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
@@ -41,10 +55,18 @@ export const buildAdministrationStockAdjustmentsRouter = (): Router => {
     validate({ query: ListAdministrationStockAdjustmentsQuerySchema }),
     asyncHandler(listAdministrationStockAdjustments),
   );
+  // A literal path is registered before '/:id', whose schema would otherwise read it as an id.
+  router.get(
+    '/awaiting-decision',
+    authenticate,
+    authorize('administrationStockAdjustment.approve'),
+    validate({ query: ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema }),
+    asyncHandler(listAdministrationStockAdjustmentsAwaitingDecision),
+  );
   router.get(
     '/:id',
     authenticate,
-    authorize('administrationStockAdjustment.view'),
+    authorizeAny('administrationStockAdjustment.view', 'administrationStockAdjustment.approve'),
     validate({ params: IdParamSchema }),
     asyncHandler(getAdministrationStockAdjustment),
   );
@@ -61,6 +83,27 @@ export const buildAdministrationStockAdjustmentsRouter = (): Router => {
     authorize('administrationStockAdjustment.create'),
     validate({ params: IdParamSchema, body: UpdateAdministrationStockAdjustmentSchema }),
     asyncHandler(updateAdministrationStockAdjustment),
+  );
+  router.post(
+    '/:id/submit',
+    authenticate,
+    authorize('administrationStockAdjustment.create'),
+    validate({ params: IdParamSchema, body: SubmitAdministrationStockAdjustmentSchema }),
+    asyncHandler(submitAdministrationStockAdjustment),
+  );
+  router.post(
+    '/:id/decide',
+    authenticate,
+    authorizeAny('administrationStockAdjustment.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: DecideAdministrationStockAdjustmentSchema }),
+    asyncHandler(decideAdministrationStockAdjustment),
+  );
+  router.post(
+    '/:id/return',
+    authenticate,
+    authorizeAny('administrationStockAdjustment.approve', 'approval.override'),
+    validate({ params: IdParamSchema, body: ReturnAdministrationStockAdjustmentSchema }),
+    asyncHandler(returnAdministrationStockAdjustment),
   );
   router.post(
     '/:id/cancel',
@@ -81,7 +124,7 @@ export const buildAdministrationStockAdjustmentsRouter = (): Router => {
   router.get(
     '/:id/attachments/:attachmentId',
     authenticate,
-    authorize('administrationStockAdjustment.view'),
+    authorizeAny('administrationStockAdjustment.view', 'administrationStockAdjustment.approve'),
     validate({ params: AttachmentParamSchema }),
     asyncHandler(getAdministrationStockAdjustmentAttachment),
   );
@@ -94,6 +137,28 @@ export const buildAdministrationStockAdjustmentsRouter = (): Router => {
       query: AdministrationStockDocumentFileVersionSchema,
     }),
     asyncHandler(removeAdministrationStockAdjustmentAttachment),
+  );
+  router.get(
+    '/:id/signed-copy',
+    authenticate,
+    authorizeAny('administrationStockAdjustment.view', 'administrationStockAdjustment.approve'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getAdministrationStockAdjustmentSignedCopy),
+  );
+  router.post(
+    '/:id/signed-copy',
+    authenticate,
+    authorize('administrationStockAdjustment.create'),
+    multipartUpload(ADMINISTRATION_SIGNED_PAPER_MAX_MB),
+    validate({ params: IdParamSchema, body: AdministrationStockDocumentFileVersionSchema }),
+    asyncHandler(fileAdministrationStockAdjustmentSignedCopy),
+  );
+  router.delete(
+    '/:id/signed-copy',
+    authenticate,
+    authorize('administrationStockAdjustment.create'),
+    validate({ params: IdParamSchema, query: AdministrationStockDocumentFileVersionSchema }),
+    asyncHandler(withdrawAdministrationStockAdjustmentSignedCopy),
   );
   return router;
 };

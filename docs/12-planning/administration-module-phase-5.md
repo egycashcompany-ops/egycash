@@ -554,13 +554,13 @@ Where the status and code column says "the same", it is that one.
 | return: create | the receipt is not posted | 422 `…_TRANSITION_BLOCKED` | `goodsReceiptId` · `notPosted` |
 | return: create, edit, post | a line the receipt does not have, or sent twice; more than is left to return | 422 the same | `lines.<i>.grnLineId` · `unknownLine`, `duplicateLine`; `lines.<i>.qty` · `qtyTooLarge`, `message` what is left |
 | return: create, edit | `entryError` beside another reason | 422 the same | `lines.<i>.reasonCode` · `mixed`, on each line with `entryError` |
-| opening, adjustment: create, edit | an unknown store or item; a retired store; on an opening, a retired item | 404; 422 `ADMINISTRATION_REFERENCE_INACTIVE` | `warehouseId`, `lines.<i>.itemId` · `inactive` |
-| opening, adjustment: create, edit, and when they post | an item that is not stocked | 422 `…_TRANSITION_BLOCKED` | `lines.<i>.itemId` · `notStocked` |
+| opening, adjustment: create, edit; the adjustment's submit, its store alone (added 2026-12-25, P5.3b) | an unknown store or item; a retired store; on an opening, a retired item | 404; 422 `ADMINISTRATION_REFERENCE_INACTIVE` | `warehouseId`, `lines.<i>.itemId` · `inactive` |
+| opening, adjustment: create, edit, the adjustment's submit (added 2026-12-25, P5.3b), and when they post | an item that is not stocked | 422 `…_TRANSITION_BLOCKED` | `lines.<i>.itemId` · `notStocked` |
 | opening: create, edit | one item on two lines; a count date after today | 422 the same | `lines.<i>.itemId` · `duplicateItem`; `asOfDate` · `future` |
 | opening: create, edit | an item that has already moved there | 422 `ADMINISTRATION_OPENING_BALANCE_NOT_FIRST` | as above |
 | opening: post | the caller wrote or edited it | 403 `ADMINISTRATION_SEPARATION_OF_DUTIES` | `actor` · `OB1` |
 | adjustment: edit | a `lineId` it does not have, or one sent twice | 422 `…_TRANSITION_BLOCKED` | `lines.<i>.lineId` · `unknownLine`, `duplicateLine` |
-| adjustment: submit | a line `writeOff` and no file, or none but files found infected (OD-76 A) | 422 the same | `attachments` · `evidenceMissing` |
+| adjustment: submit | a line `writeOff` and no file, or none but files found infected (OD-76 A) or that Files no longer gives (added 2026-12-25, P5.3b) | 422 the same | `attachments` · `evidenceMissing` |
 | adjustment: submit, decide, return | the department left the branch: at the submission the store's own, at a decision or a return the one the document stored (§7.3) | 422 the same | `departmentId` · `copyMoved` |
 | adjustment: submit | no chain, or nobody on it who may decide | 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING` | as an order's |
 | adjustment: decide; return | the engine's refusals; the pairs | as an order's | `actor` · `A1`, `B1`; `A1` |
@@ -1886,7 +1886,7 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `warehouses/stock/stock.service.spec.ts`, `stock-holds.spec.ts`; `procurement/purchase-orders/purchase-order-to-come.spec.ts` (corrected 2026-12-25, P5.2: the reads themselves run in `administration-stock.spec.ts`) | new | P5.2 | The list's filter by `level`; a row that never moved left out of every level and of what holds a store; what is on order shown only where the order's key reaches; a movement's cost only to a reader of orders for the whole company |
 | `catalog/items/item-unit-lock.spec.ts` | changed | P5.2 | The fourth word, `stockMovement`; the kind refused once anything of the item moved (corrected 2026-12-25: `item-rules.spec.ts` was named here too, and needs nothing) |
 | `shared/attachments.spec.ts` | new | P5.3a | The flow over a host made for the spec: the draft alone, the author's own upload, the cap, the version, a link that is refused after the upload. The purchase request's own spec stays beside it and passes unchanged; each new document's `-files.spec.ts` holds its category, and a file on its list refused every write once it has left draft (§4.3) |
-| `warehouses/stock-adjustments/`: `stock-adjustment-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events` `.spec.ts` | new | P5.3a, P5.3b | Specs 1 to 6 and 8 to 13, in the shape of `purchase-order-guards.spec.ts`; every refusal of §4.4; a reason that does not fit its kind; the evidence asked at the submission, where a file still being scanned passes and an infected one alone does not; the Unit of a store with no department; A1 and B1 on a decision, A1 alone on a return; stock asked after the engine and only when it approves, never on a rejection or on a step before the last; the last approval posting in the transaction that decides |
+| `warehouses/stock-adjustments/`: `stock-adjustment-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events`, and, added 2026-12-25, `-approval` `.spec.ts`; `warehouses/stock/stock-events.spec.ts`, added the same day | new | P5.3a, P5.3b | Specs 1 to 6 and 8 to 13, in the shape of `purchase-order-guards.spec.ts`; every refusal of §4.4; a reason that does not fit its kind; the evidence asked at the submission, where a file still being scanned passes and an infected one alone does not; the Unit of a store with no department; A1 and B1 on a decision, A1 alone on a return; stock asked after the engine and only when it approves, never on a rejection or on a step before the last; the last approval posting in the transaction that decides |
 | `warehouses/opening-balances/`: `opening-balance-lifecycle`, `-rules`, `-guards`, `-files`, `-audit` `.spec.ts` | new | P5.4 | OB1 over whoever wrote and whoever edited; every line that already moved named at once, not the first alone; no event |
 | `procurement/purchase-orders/purchase-order-receiving.spec.ts` | new | P5.5, changed in P5.7 and P5.8 | Spec 7: `receiptStatusOf`, "full" tested before "nothing received", with a line cut, a short-close and a return that gave back; the filter of a receipt and of a give-back, field by field; the split of a quantity among a line's requests |
 | `purchase-order-lifecycle.spec.ts`, `-rules`, `-guards`, `-audit`, `-events` `.spec.ts` | changed | P5.5, P5.7 | Rows 7, 8, 12 and 13 with their conditions and stamps; for each state of an order crossed with no receipt, a draft one and a posted one, which of the cancel, the short-close and the remainder's cancel answers, and what the others name; an issued order offers its cancel or its short-close, never both and never neither; §12.3's cases |
@@ -1911,7 +1911,7 @@ shard. So P5 adds six files by act, over the world of `helpers/administration-fi
 | File in `apps/api/tests/integration/` | Slices |
 |---|---|
 | `administration-stock.spec.ts`: the ledger, the reads, the opening balances | P5.1, P5.2, P5.4 |
-| `administration-stock-adjustments.spec.ts` | P5.3a, P5.3b, P5.11 |
+| `administration-stock-adjustments.spec.ts`; `administration-stock-adjustment-decisions.spec.ts`, from the submission on (added 2026-12-25, P5.3b: seven files, one world, `helpers/stock-adjustment-world.ts`) | P5.3a, P5.3b, P5.11 |
 | `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close | P5.5, P5.7, P5.8 |
 | `administration-goods-receipts.spec.ts` | P5.6, P5.8, P5.9, P5.11 |
 | `administration-supplier-returns.spec.ts` | P5.7, P5.9, P5.11 |
@@ -1924,8 +1924,9 @@ its tests register a reader that answers for them. The registry holds one reader
 the real one, and those tests then plant receipts.
 
 **The invariant after every case.** Beside P4's `orderedClaims` (`administration-fixtures.ts:459`), an `afterEach` of
-all six files compares over the whole database what §7.15's checks 1 and 5 compare. So a case about something else
-still fails on lost stock. From P5.10 the same hook asks `stock-integrity`, and the report is held to agree.
+all of these files compares over the whole database what §7.15's checks 1 and 5 compare, and the adjustments' two what
+check 4 compares of theirs (added 2026-12-25, P5.3b). So a case about something else still fails on lost stock. From
+P5.10 the same hook asks `stock-integrity`, and the report is held to agree.
 
 What each file must hold beside its criterion of §16:
 
@@ -2083,7 +2084,7 @@ elsewhere.
 | `warehouses/stock-adjustments/`: `stock-adjustment.model.ts`, `.repository.ts`, `.service.ts`, `.controller.ts`, `.routes.ts`, `stock-adjustment-lifecycle.ts`, `-rules.ts`, `-files.ts`, `-audit.ts`, `-warehouse-hold.ts` (added 2026-12-25), `index.ts` | new | P5.3a | the draft, its record and its evidence; the store it holds from retiring |
 | `apps/api/src/workforce-reset/targets.ts`; `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts` | changed | P5.3a, P5.6, P5.7 | a row for each document that names a keeper, and one for each of its names: `keep`, rewritten or left (§6.13). HR's owner reviews them |
 | `warehouses/warehouses/`: `warehouse.controller.ts`, `.routes.ts`, `.service.ts`, and, added 2026-12-25, `.repository.ts` and `warehouse-snapshots.ts`; `catalog/items/`: `item.routes.ts`, `item.service.ts` (its controller needs nothing); `warehouses/stock/stock-balance.data.ts` (added the same day) | changed | P5.3a, P5.4 | `/writable`, and the store that a document is filed on; the picker's `stockTracked` and its two keys; what is on hand of a record's items (§6.12) |
-| `warehouses/stock-adjustments/`: `stock-adjustment-approval.ts`, `-events.ts`, and the draft's files above; `shared/approvals.ts` | new; changed | P5.3b | the chain and its type; the Unit of a store with no department; the events; the posting inside the last decision |
+| `warehouses/stock-adjustments/`: `stock-adjustment-approval.ts`, `-events.ts`, and the draft's files above; `shared/approvals.ts`; and, added 2026-12-25, `warehouses/stock/stock-events.ts`, `stock-posting.ts`, `stock-balance.data.ts`, `index.ts` and `warehouses/warehouses/warehouse-snapshots.ts` | new; changed | P5.3b | the chain and its type; the Unit of a store with no department; the events; the posting inside the last decision |
 | `warehouses/opening-balances/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, `index.ts` | new | P5.4 | §4 |
 | `shared/separation-of-duties.ts`; `shared/org-authority.ts` | changed | P5.4, P5.8; P5.4 | OB1, then A2; the seventh key and its reason |
 | `procurement/purchase-orders/purchase-order-receiving.ts`, `purchase-order-receipts.ts` | new; the first changed | P5.5; P5.7 | the only writer of `receivedQty`; the registry the receipts answer |

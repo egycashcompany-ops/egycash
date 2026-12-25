@@ -217,6 +217,13 @@ describe('coverage', () => {
       'administration.purchaseOrder.rejected',
       'administration.purchaseOrder.issued',
       'administration.purchaseOrder.cancelled',
+      // P5.3b: an adjustment's submission, its chain settled, its cancel once submitted; and an item
+      // that a posting took down to its minimum.
+      'administration.stockAdjustment.submitted',
+      'administration.stockAdjustment.posted',
+      'administration.stockAdjustment.rejected',
+      'administration.stockAdjustment.cancelled',
+      'administration.item.belowMin',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

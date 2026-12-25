@@ -27,7 +27,8 @@
 // index loads; P4.8: the third scheduled task, the orders' daily sweep
 // `administration.purchaseOrderApprovals`; P5.3a: the stock adjustments' page and two of their three
 // keys, their router and collection, their topic, their evidence's authorizer, the keys three bundles
-// gain (P5 plan §9.1), the item reads opened to the key that writes one, and the stores it may name.
+// gain (P5 plan §9.1), the item reads opened to the key that writes one, and the stores it may name;
+// P5.3b: their third key, in the Affairs manager's bundle, their approval type, and seven more routes.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -98,6 +99,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.export',
       'administrationRfq.view',
       'administrationStock.view',
+      'administrationStockAdjustment.approve',
       'administrationStockAdjustment.create',
       'administrationStockAdjustment.view',
       'administrationSupplier.create',
@@ -168,7 +170,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims five file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence (§11.3; P3.4, P4.6, P5.3a)', () => {
+  it('claims five file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy (§11.3; P3.4, P4.6, P5.3a, P5.3b)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
@@ -405,6 +407,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Create, submit and cancel stock adjustments',
         ar: 'إنشاء التسويات المخزنية وتقديمها وإلغاؤها',
       },
+      'administrationStockAdjustment.approve': {
+        en: 'Approve stock adjustments',
+        ar: 'اعتماد التسويات المخزنية',
+      },
     });
   });
 
@@ -546,10 +552,14 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     expect(orders).toEqual([]);
   });
 
-  it('writes a stock adjustment in the storekeeper’s bundle alone, and reads one in the Affairs manager’s and the auditor’s too (P5 plan §9.1)', () => {
+  it('writes a stock adjustment in the storekeeper’s bundle alone, approves one in the Affairs manager’s alone, and reads one in the auditor’s too (P5 plan §9.1)', () => {
     const holders = (key: string): string[] =>
       ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
     expect(holders('administrationStockAdjustment.create')).toEqual(['administration-storekeeper']);
+    // Whoever counts a store does not decide what its figures become (P5.3b).
+    expect(holders('administrationStockAdjustment.approve')).toEqual([
+      'administration-affairs-manager',
+    ]);
     expect(holders('administrationStockAdjustment.view')).toEqual([
       'administration-storekeeper',
       'administration-affairs-manager',
@@ -970,7 +980,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     ]);
   });
 
-  it('registers the purchase request with the approval engine as the manifest loads (design §6.4)', () => {
+  it('registers the purchase request, and the stock adjustment, with the approval engine as the manifest loads (design §6.4; P5 plan §7.3)', () => {
     // The chain screen offers only a registered type's keys, and a save naming another is refused
     // (ADR-041 decision 9), so a chain can name `.approve` and nothing else.
     expect(getApprovalRequestType('administration.purchaseRequest')).toEqual({
@@ -979,12 +989,18 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       name: { ar: 'طلبات الشراء', en: 'Purchase requests' },
       permissionKeys: ['administrationPurchaseRequest.approve'],
     });
+    expect(getApprovalRequestType('administration.stockAdjustment')).toEqual({
+      key: 'administration.stockAdjustment',
+      moduleId: 'administration',
+      name: { ar: 'التسويات المخزنية', en: 'Stock adjustments' },
+      permissionKeys: ['administrationStockAdjustment.approve'],
+    });
     expect(
       listApprovalRequestTypes()
         .filter((type) => type.moduleId === 'administration')
         .map((type) => type.key)
         .filter((key) => !key.startsWith('administration.purchaseOrder.')),
-    ).toEqual(['administration.purchaseRequest']);
+    ).toEqual(['administration.purchaseRequest', 'administration.stockAdjustment']);
     expect(read('administration.module.ts')).toContain("import './shared/approvals';");
   });
 
@@ -1221,10 +1237,9 @@ describe('the stock routes (P5 plan §4.1)', () => {
     const declared = administrationPermissions.map((p) => p.key as string);
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter((key) => !declared.includes(key))).toEqual([
-      // P5.6, P5.7 and P5.3b: until then no movement of theirs exists, and nobody holds the key.
+      // P5.6 and P5.7: until then no movement of theirs exists, and nobody holds the key.
       'administrationGoodsReceipt.view',
       'administrationSupplierReturn.view',
-      'administrationStockAdjustment.approve',
     ]);
   });
 
@@ -1246,7 +1261,7 @@ describe('the stock-adjustment routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.3a’s eight, each under its one key and its schema, and deletes no adjustment', () => {
+  it('serves P5.3a’s eight and P5.3b’s seven, each under its keys and its schema, and deletes no adjustment', () => {
     expect(
       routes.map((r) =>
         [
@@ -1258,19 +1273,34 @@ describe('the stock-adjustment routes (P5 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationStockAdjustment.view ListAdministrationStockAdjustmentsQuerySchema',
-      'GET /:id administrationStockAdjustment.view ',
+      // Before `/:id`, or its word is read as an id.
+      'GET /awaiting-decision administrationStockAdjustment.approve ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema',
+      // Whoever decides one sees all of it, its files too.
+      'GET /:id administrationStockAdjustment.view,administrationStockAdjustment.approve ',
       'POST / administrationStockAdjustment.create CreateAdministrationStockAdjustmentSchema',
       'PATCH /:id administrationStockAdjustment.create UpdateAdministrationStockAdjustmentSchema',
+      'POST /:id/submit administrationStockAdjustment.create SubmitAdministrationStockAdjustmentSchema',
+      // The platform's override stands in for `.approve` (ADR-041 decision 6).
+      'POST /:id/decide administrationStockAdjustment.approve,approval.override DecideAdministrationStockAdjustmentSchema',
+      'POST /:id/return administrationStockAdjustment.approve,approval.override ReturnAdministrationStockAdjustmentSchema',
       'POST /:id/cancel administrationStockAdjustment.create CancelAdministrationStockAdjustmentSchema',
       'POST /:id/attachments administrationStockAdjustment.create AddAdministrationStockDocumentFileSchema',
-      'GET /:id/attachments/:attachmentId administrationStockAdjustment.view ',
-      // It takes a file's link off a draft: no adjustment is ever deleted.
+      'GET /:id/attachments/:attachmentId administrationStockAdjustment.view,administrationStockAdjustment.approve ',
+      // Each takes a file's link off, a draft's or the signed copy's: no adjustment is ever deleted.
       'DELETE /:id/attachments/:attachmentId administrationStockAdjustment.create AdministrationStockDocumentFileVersionSchema',
+      'GET /:id/signed-copy administrationStockAdjustment.view,administrationStockAdjustment.approve ',
+      'POST /:id/signed-copy administrationStockAdjustment.create AdministrationStockDocumentFileVersionSchema',
+      'DELETE /:id/signed-copy administrationStockAdjustment.create AdministrationStockDocumentFileVersionSchema',
     ]);
     // The key is asked before a byte of the file is read.
-    expect(routes.find((r) => r.path === '/:id/attachments')?.body).toMatch(
-      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
-    );
+    for (const [path, limit] of [
+      ['/:id/attachments', 'ADMINISTRATION_EVIDENCE_MAX_MB'],
+      ['/:id/signed-copy', 'ADMINISTRATION_SIGNED_PAPER_MAX_MB'],
+    ] as const) {
+      expect(routes.find((r) => r.path === path && r.method === 'post')?.body, path).toMatch(
+        new RegExp(`authorize\\([^)]*\\),\\s*multipartUpload\\(${limit}\\),\\s*validate\\(`),
+      );
+    }
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       const params = route.path.includes(':attachmentId')

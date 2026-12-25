@@ -1047,8 +1047,11 @@ export const ErrorCodes = {
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
    * come), or 'lines' with 'nothingLeft'. On a stock adjustment's create or draft edit, one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there. On the posting of an opening
-   * balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
+   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
+   * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
+   * request's. On the posting of an opening balance or of an adjustment, 'lines.<i>.itemId' with
+   * 'notStocked' (an item that no store keeps).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1062,7 +1065,7 @@ export const ErrorCodes = {
    * administrator writes a chain, and for 'unstaffed' gives a rung to someone; for
    * 'noEligibleApprover' an administrator gives that rung to a second person or removes it from the
    * department's chain, or another focal point of the department raises the request (P2 plan §8.2
-   * step 4). A purchase order's `message` is its band's approval number, which the procurement
+   * step 4), or somebody who does not decide it submits the stock adjustment. A purchase order's `message` is its band's approval number, which the procurement
    * policy's page and the platform's page of chains name that chain by (P4 plan §6.4).
    */
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: 'ADMINISTRATION_APPROVAL_CHAIN_MISSING',

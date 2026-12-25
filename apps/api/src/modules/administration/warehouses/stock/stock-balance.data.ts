@@ -131,10 +131,13 @@ export const holdsStock = async (warehouseId: string): Promise<boolean> => {
   return row !== null;
 };
 
-/** The rows of `pairs` that stand, by `pairKey`, as the transaction sees them, its own writes included. */
+/**
+ * The rows of `pairs` that stand, by `pairKey`: with a session, as its transaction sees them, its own
+ * writes included.
+ */
 export const balancesOf = async (
   pairs: readonly { warehouseId: Types.ObjectId; itemId: Types.ObjectId }[],
-  session: ClientSession,
+  session: ClientSession | null,
 ): Promise<ReadonlyMap<string, AdministrationStockBalanceDoc>> => {
   const rows = await AdministrationStockBalanceModel.find({
     warehouseId: { $in: pairs.map((pair) => pair.warehouseId) },

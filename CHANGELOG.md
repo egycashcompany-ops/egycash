@@ -271,6 +271,22 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.2 to §4.4, §7.3, §7.6). It has no screen yet, and
+  **nothing can be submitted before an approval chain for stock adjustments is set** on
+  `/system/approvals`.
+  - A submitted adjustment takes its number, «ADJ-2026-000001», and goes through the approval chain of its
+    store's department, or of its branch when the store names none. A line that writes off asks for a file.
+  - The last approval moves the stock, at that moment and all of it or nothing. When the store holds too little
+    it is refused with every line that is short and what there is, and may be approved again later.
+  - Whoever wrote or submitted an adjustment never approves it, and nobody approves two steps of it.
+  - An approver may return it for amendment, with a reason: it keeps its number, and every round stays on its
+    record. Whoever may write in the store's branch may cancel it until it is posted.
+  - Its signed copy is filed while it waits or once it is posted. One that is older than the last submission is
+    marked as such.
+  - An item that an adjustment takes down to its minimum is announced to the system once. Nobody is notified
+    yet.
+  - One new permission, «اعتماد التسويات المخزنية»: the role «مدير الشئون الإدارية» has it from this update.
 - **Administrative Affairs: stock adjustments, as drafts.** P5.3a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §6.7, §7.3): what puts a store's figures right,
   «تسوية مخزنية». It has no screen yet, and a draft moves no stock: it is submitted and approved in the next

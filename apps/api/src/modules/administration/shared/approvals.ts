@@ -17,7 +17,8 @@
 // moves the request; the copy's company department is read again each time, because a copy linked
 // to one after the submission gains the rungs and grants that match on it (ADR-041 decision 4
 // keeps staffing current). A copy that no longer lies in the request's branch gives no Unit to
-// decide at.
+// decide at. A stock adjustment is filed on its store's department, which the store may not name: its
+// feature gives that Unit, since here a document without a department has lost it.
 //
 // Shared, so it imports no feature (`administration-isolation.spec.ts`): a document hands in what
 // this file reads of it, and whom its own pairs keep off a decision (`separation-of-duties.ts`).
@@ -87,6 +88,21 @@ for (const band of APPROVAL_BANDS) {
     { audit: 'host' },
   );
 }
+
+/** The stock adjustment's type (P5 plan §7.3): one key, held at the level each rung names. */
+export const STOCK_ADJUSTMENT_APPROVAL_TYPE = 'administration.stockAdjustment';
+
+// The host's audit is what lets the last approval post: a decision that a short line undoes leaves no
+// row behind it (ADR-050).
+registerApprovalRequestType(
+  {
+    key: STOCK_ADJUSTMENT_APPROVAL_TYPE,
+    moduleId: 'administration',
+    name: { ar: 'التسويات المخزنية', en: 'Stock adjustments' },
+    permissionKeys: ['administrationStockAdjustment.approve'],
+  },
+  { audit: 'host' },
+);
 
 // ── The Unit ────────────────────────────────────────────────────────────────
 

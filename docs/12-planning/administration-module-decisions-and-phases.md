@@ -6428,6 +6428,35 @@ Repository-wide findings outside this module are listed for the owner in
     missing key, a 403. The purchase request's files gain it too, since the list is one now.
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; their files stay in Files, and the two keys leave the managed roles at the next boot.
+- **P5.3b built** (2026-12-25). The stock adjustment from its submission on, as the P5 re-detail's §4.1 to §4.4, §7.3,
+  §7.6 and §9.1 say: numbered and sent to the chain of its store's department, or of its branch where the store names none;
+  decided step by step, with A1 and B1 on a decision and A1 on a return; returned, rejected or cancelled; posted by the
+  approval that settles the chain, in the transaction that writes it; its signed copy; the list of what awaits a
+  decision; the key `administrationStockAdjustment.approve` and the approval type `administration.stockAdjustment`; five
+  events, of which `administration.item.belowMin` is the ledger's. Where the code had to choose, or does other than the
+  re-detail says:
+  - *A line that cannot post is refused at the submission already* (§4.4, corrected there): an item that is no longer a
+    stock item, and a store retired since. An approver is never sent what no approval could post. Too little stock is no
+    such reason: more may come while it waits, so it is asked at the last approval alone.
+  - *Evidence that Files no longer gives does not count* (§4.4, corrected there), as a file found infected does not.
+  - *`postedAt` is the posting's instant,* the movements' `at`, and not that of the step beside it. The two are
+    milliseconds apart, and what an adjustment says is what the ledger says.
+  - *A signed copy filed while it waits raises the version,* so an approver who read the record before it came reads it
+    again first.
+  - *Only the step that waits is asked for an approver at the submission,* as an order's. A later step held by nobody
+    but whoever wrote it is met when it is reached: another is given the key, or the adjustment is cancelled.
+  - *An adjustment whose department left the branch while it waited* is neither decided nor returned (`copyMoved`), and
+    may be cancelled.
+  - *A draft that is cancelled is no event,* one returned for amendment among them; one that waits is.
+  - *No chain is made by the system.* Every submission is refused `noChain` until one is set, which §15 of the re-detail
+    does before the first store starts, and after the storekeeper's role has left whoever must not write yet.
+  - *Files §13 did not give this slice,* added there: the ledger's own `stock-events.ts`, `stock-posting.ts`,
+    `stock-balance.data.ts` and `index.ts`, for what a posting announces and what a store is short of; and the
+    warehouse's snapshots, which name its keeper.
+  - *Rollback* (RK-30): revert the change while nothing is posted. What waits for a decision holds no stock, stays as it
+    is, and may still be cancelled by P5.3a's route; the chain set on `/system/approvals` stays, unused; the key leaves
+    the managed role at the next boot. Once an adjustment is posted the ledger keeps what it moved, and the slice is
+    changed forward and not reverted.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

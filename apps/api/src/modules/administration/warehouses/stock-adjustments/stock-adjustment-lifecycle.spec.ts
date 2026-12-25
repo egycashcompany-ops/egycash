@@ -111,11 +111,24 @@ describe('the guard sets agree with the table (spec 8)', () => {
     ]);
     expect(STOCK_ADJUSTMENT_ACTS).toEqual([
       { key: 'edit', from: ['draft'] },
+      { key: 'submit', from: ['draft'] },
+      { key: 'decide', from: ['pendingApproval'] },
+      { key: 'return', from: ['pendingApproval'] },
+      { key: 'signedCopy', from: ['pendingApproval', 'posted'] },
       { key: 'cancel', from: ['draft', 'pendingApproval'] },
     ]);
+    // An act that moves a status runs under its row's key; an edit and a signed copy, which move none,
+    // under the writer's.
     for (const { key } of STOCK_ADJUSTMENT_ACTS) {
-      expect(TABLE.map((row) => row.permission)).toContain(STOCK_ADJUSTMENT_ACT_KEYS[key]);
+      const own = new Set(TABLE.filter((row) => row.action === key).map((row) => row.permission));
+      expect([...own], key).toEqual(
+        key === 'edit' || key === 'signedCopy' ? [] : [STOCK_ADJUSTMENT_ACT_KEYS[key]],
+      );
     }
+    expect([STOCK_ADJUSTMENT_ACT_KEYS.edit, STOCK_ADJUSTMENT_ACT_KEYS.signedCopy]).toEqual([
+      'administrationStockAdjustment.create',
+      'administrationStockAdjustment.create',
+    ]);
     expect(new Set(moves((row) => row.action === 'cancel')).size).toBe(2);
   });
 });

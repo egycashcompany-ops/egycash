@@ -1,7 +1,8 @@
 // Administrative Affairs' stock adjustments over real HTTP, real grants and a real database (P5 plan
 // §4.1, §7.3, §12.2; P5.3a): a draft written on one store, changed, given its evidence and cancelled,
-// its register and its record. Nothing is submitted and nothing is posted before P5.3b, so a status or a
-// number that only a submission gives is planted, in a past year's series.
+// its register and its record. What is submitted, decided and posted is
+// `administration-stock-adjustment-decisions.spec.ts`'s; a status that a case is not about is planted
+// here, in a past year's series.
 //
 // What a mocked spec cannot see: the branch each key really reaches; a writer who may not read, answered
 // with no body; a write that meets an edit or a cancel already landed; the platform's own file routes
@@ -13,221 +14,86 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
-  type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
-  type AdministrationWarehouseDto,
   type AdministrationWritableWarehouseDto,
-  type DataScope,
 } from '@ecms/contracts';
-import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { hasFileEntityAuthorizer } from '../../src/platform/files/file-authorizers';
 import { FileCategoryModel } from '../../src/platform/files/file-category.model';
 import { FileModel } from '../../src/platform/files/file.model';
-import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { cairoDayStart } from '../../src/modules/administration/shared/cairo-day';
 import { AdministrationCounterModel } from '../../src/modules/administration/shared/counter.model';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
-import {
-  ensureStockRows,
-  postStockLegs,
-  stockReady,
-} from '../../src/modules/administration/warehouses/stock';
 import { AdministrationStockBalanceModel } from '../../src/modules/administration/warehouses/stock/stock-balance.model';
 import { AdministrationStockAdjustmentModel } from '../../src/modules/administration/warehouses/stock-adjustments/stock-adjustment.model';
 import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import {
   administrationApi,
-  bootAdministration,
-  bootWarehouseWorld,
-  data,
   refusal,
-  stockBooks,
   stopAdministration,
   type AdministrationWorld,
-  type Placement,
   type WarehouseWorld,
 } from './helpers/administration-fixtures';
-
-const VIEW = 'administrationStockAdjustment.view';
-const CREATE = 'administrationStockAdjustment.create';
-const CATEGORY = 'administration-evidence';
-
-type Detail = AdministrationStockAdjustmentDetailDto;
-type Answer = request.Response;
-interface Person {
-  id: string;
-  token: string;
-}
+import {
+  CREATE,
+  EVIDENCE,
+  VIEW,
+  actsOf,
+  answered,
+  as,
+  attach,
+  bootAdjustments,
+  cancel,
+  change,
+  decide,
+  draft,
+  heldAfterEach,
+  holding,
+  into,
+  item,
+  line,
+  made,
+  out,
+  person,
+  plantNumbered,
+  posted,
+  record,
+  refused,
+  returned,
+  store,
+  stored,
+  submitted,
+  trail,
+  type Answer,
+  type Person,
+} from './helpers/stock-adjustment-world';
 
 let world: AdministrationWorld;
 let wh: WarehouseWorld;
 let piece: AdministrationCatalogItemDto;
 let box: AdministrationCatalogItemDto;
-let category: AdministrationItemCategoryDto;
-/** Two keepers of branch A, one of B, whoever reads and writes for the company, and a reader of it. */
 let keeper: Person;
 let colleague: Person;
 let elsewhere: Person;
 let company: Person;
 let reader: Person;
-
-const as = (who: Person, activeBranchId?: string) =>
-  administrationApi(world.app, who.token, activeBranchId);
-const answered = <T>(res: Answer, status = 200): T => {
-  expect(res.status, JSON.stringify(res.body)).toBe(status);
-  return data<T>(res);
-};
-/** The status, the code and each `field:code` of a refusal. */
-const refused = (res: Answer, status: number, code: string, details: string[] = []): void => {
-  expect(res.status, JSON.stringify(res.body)).toBe(status);
-  const { code: told, details: named = [] } = refusal(res);
-  expect(told).toBe(code);
-  expect(named.map((one) => `${one.field ?? ''}:${one.code}`)).toEqual(details);
-};
-const made = async <T>(path: string, body: Record<string, unknown>): Promise<T> =>
-  answered(await administrationApi(world.app, world.adminToken).post(path, body), 201);
-const person = async (
-  who: string,
-  keys: string[],
-  scope: DataScope,
-  placement?: Placement,
-): Promise<Person> => world.person(`adjustment-${who}`, keys, scope, placement);
-
-// Every case its own items and stores: two cases never share a row of stock.
-let serial = 0;
-const item = (over: Record<string, unknown> = {}): Promise<AdministrationItemDto> => {
-  serial += 1;
-  return made('/items', {
-    name: { ar: `صنف ${String(serial)}`, en: `Item ${String(serial)}` },
-    categoryId: category.id,
-    unitId: piece.id,
-    ...over,
-  });
-};
-const store = (over: Record<string, unknown> = {}): Promise<AdministrationWarehouseDto> => {
-  serial += 1;
-  return made('/warehouses', {
-    code: `AJ-${String(serial).padStart(4, '0')}`,
-    name: { ar: `مخزن ${String(serial)}`, en: `Store ${String(serial)}` },
-    branchId: world.branchAId,
-    type: 'main',
-    ...over,
-  });
-};
-const change = async <T extends { id: string; version: number }>(
-  path: string,
-  { id, version }: T,
-  body: Record<string, unknown>,
-): Promise<T> =>
-  answered(
-    await administrationApi(world.app, world.adminToken).patch(`${path}/${id}`, {
-      version,
-      ...body,
-    }),
-  );
-
-const line = (
-  { id }: { id: string },
-  over: Record<string, unknown> = {},
-): Record<string, unknown> => ({
-  itemId: id,
-  kind: 'writeOff',
-  qty: 3,
-  reasonCode: 'damaged',
-  ...over,
-});
-const draft = async (
-  warehouse: { id: string },
-  lines: Record<string, unknown>[],
-  who = keeper,
-  over: Record<string, unknown> = {},
-): Promise<Detail> =>
-  answered(
-    await as(who).post('/stock-adjustments', { warehouseId: warehouse.id, lines, ...over }),
-    201,
-  );
-const record = async (id: string, who = keeper): Promise<Detail> =>
-  answered(await as(who).get(`/stock-adjustments/${id}`));
-const cancel = (
-  { id, version }: { id: string; version: number },
-  reason?: string,
-  who = keeper,
-): Promise<Answer> =>
-  as(who).post(`/stock-adjustments/${id}/cancel`, {
-    version,
-    ...(reason === undefined ? {} : { reason }),
-  });
-
-const stored = async (id: string) => {
-  const row = await AdministrationStockAdjustmentModel.findById(id).lean().exec();
-  if (row === null) throw new Error('the adjustment is stored');
-  return row;
-};
-let planted = 0;
-/** What only a later slice writes, as it would leave it: a number of a past year with its status. */
-const plant = async (id: string, set: Record<string, unknown>): Promise<string> => {
-  planted += 1;
-  const number = `ADJ-2024-${String(planted).padStart(6, '0')}`;
-  await AdministrationStockAdjustmentModel.collection.updateOne(
-    { _id: new Types.ObjectId(id) },
-    { $set: { number, businessDate: new Date('2024-05-01T00:00:00.000Z'), ...set } },
-  );
-  return number;
-};
-const trail = async (id: string) =>
-  AuditLogModel.find({ 'entityRef.entityType': 'stockAdjustment', 'entityRef.entityId': id })
-    .sort({ _id: 1 })
-    .lean()
-    .exec();
-
-/** What a store holds of an item, put there as a posting will: by the ledger's own door. */
-const holding = async (
-  warehouse: { id: string },
-  { id, code, unitId }: AdministrationItemDto,
-  qty: number,
-): Promise<void> => {
-  await stockReady();
-  await ensureStockRows([{ warehouseId: warehouse.id, itemId: id }]);
-  await unitOfWork((session) =>
-    postStockLegs(
-      [
-        {
-          index: 0,
-          lineId: new Types.ObjectId(),
-          warehouseId: new Types.ObjectId(warehouse.id),
-          itemId: new Types.ObjectId(id),
-          itemCode: code,
-          unitId: new Types.ObjectId(unitId),
-          kind: 'adjustmentIn',
-          qty,
-          reasonCode: null,
-          reason: null,
-          unitCostMinor: null,
-          currency: null,
-        },
-      ],
-      { docType: 'stockAdjustment', docId: new Types.ObjectId(), docNumber: 'ADJ-TEST' },
-      { at: new Date(), byUserId: new Types.ObjectId(world.adminId) },
-      session,
-    ),
-  );
-};
+let branchHead: Person;
+let companyHead: Person;
 
 beforeAll(async () => {
-  world = await bootAdministration('stock-adjustments');
-  wh = await bootWarehouseWorld(world);
-  piece = await made('/catalog-items', { kind: 'unit', name: { ar: 'قطعة', en: 'Piece' } });
-  box = await made('/catalog-items', { kind: 'unit', name: { ar: 'علبة', en: 'Box' } });
-  category = await made('/item-categories', { name: { ar: 'قرطاسية', en: 'Stationery' } });
-  const inA = { branchId: world.branchAId };
-  // The first also holds the platform's file keys, to try its routes on the evidence.
-  const files = ['file.view', 'file.edit', 'file.delete'];
-  keeper = await person('keeper', [VIEW, CREATE, ...files], 'branch', inA);
-  colleague = await person('colleague', [VIEW, CREATE], 'branch', inA);
-  elsewhere = await person('elsewhere', [VIEW, CREATE], 'branch', { branchId: world.branchBId });
-  company = await person('company', [VIEW, CREATE], 'organization');
-  reader = await person('reader', [VIEW], 'organization');
+  ({
+    world,
+    wh,
+    piece,
+    box,
+    keeper,
+    colleague,
+    elsewhere,
+    company,
+    reader,
+    branchHead,
+    companyHead,
+  } = await bootAdjustments('stock-adjustments'));
 }, 300_000);
 
 afterAll(async () => {
@@ -235,15 +101,11 @@ afterAll(async () => {
 }, 60_000);
 
 /** Whatever a case was about, what a store holds is what moved in it: a draft moves nothing. */
-afterEach(async () => {
-  setAdministrationHookForTests('stockAdjustment.cancel.beforeWrite', null);
-  const { moved, stands } = await stockBooks();
-  expect(stands).toEqual(moved);
-});
+afterEach(heldAfterEach);
 
 it('the seed leaves its series, its category and its files’ rule in place', async () => {
   expect(await AdministrationCounterModel.countDocuments({ key: /^stockAdjustment:/ })).toBe(1);
-  expect(await FileCategoryModel.findOne({ key: CATEGORY }).lean().exec()).toMatchObject({
+  expect(await FileCategoryModel.findOne({ key: EVIDENCE }).lean().exec()).toMatchObject({
     name: { ar: 'المستندات المؤيدة', en: 'Supporting evidence' },
     allowedMimeTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
     maxSizeMb: 10,
@@ -310,9 +172,9 @@ describe('a draft', () => {
     });
     expect(second).toMatchObject({ itemId: paper.id, notes: 'عينة', onHandQty: null });
     expect(new Set([first?.lineId, second?.lineId, third?.lineId]).size).toBe(3);
-    expect(String((await stored(created.id)).departmentId)).toBe(wh.departmentAId);
+    expect(String((await stored(created)).departmentId)).toBe(wh.departmentAId);
     expect(await AdministrationStockBalanceModel.countDocuments({ warehouseId: cairo.id })).toBe(0);
-    expect(await trail(created.id)).toMatchObject([{ action: 'create' }]);
+    expect(await trail(created)).toMatchObject([{ action: 'create' }]);
   });
 
   it('answers in the plan’s order: no such store, a branch out of reach, the top bar, then a retired store', async () => {
@@ -373,7 +235,7 @@ describe('a draft', () => {
     ).exec();
 
     // A colleague of the same branch (OD-10 A): lines left out are kept, their names alone refreshed.
-    const noted = answered<Detail>(
+    const noted = answered(
       await as(colleague).patch(`/stock-adjustments/${created.id}`, { version: 0, notes: 'ثانية' }),
     );
     expect(noted).toMatchObject({ version: 1, notes: 'ثانية', createdByUserId: keeper.id });
@@ -392,7 +254,7 @@ describe('a draft', () => {
     ]);
 
     // Lines sent are the whole list: one kept by its id, one gone, one new. The note is not sent.
-    const edited = answered<Detail>(
+    const edited = answered(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, {
         version: 1,
         lines: [line(pen, { lineId: first?.lineId, qty: 5 }), line(pen, { reasonCode: 'lost' })],
@@ -429,10 +291,10 @@ describe('a draft', () => {
       ['lines.1.lineId:duplicateLine', 'lines.2.lineId:unknownLine'],
     );
     // The save that changed no fact said nothing; the three that did said what.
-    const same = answered<Detail>(
+    const same = answered(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, { version: 2 }),
     );
-    const cleared = answered<Detail>(
+    const cleared = answered(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, {
         version: same.version,
         notes: null,
@@ -440,12 +302,12 @@ describe('a draft', () => {
     );
     expect(cleared.notes).toBeNull();
     expect(
-      (await trail(created.id)).map(({ action, changes }) => [
+      (await trail(created)).map(({ action, changes }) => [
         action,
         ...changes.map(({ field }) => field),
       ]),
     ).toEqual([
-      ['create', ...((await trail(created.id))[0]?.changes ?? []).map(({ field }) => field)],
+      ['create', ...((await trail(created))[0]?.changes ?? []).map(({ field }) => field)],
       ['update', 'notes'],
       ['update', 'lines'],
       ['update', 'notes'],
@@ -468,7 +330,7 @@ describe('a draft', () => {
     ]);
     await inUse(true);
     // The status comes before the version: a retry with a fresh one cannot help.
-    await plant(created.id, { status: 'pendingApproval' });
+    await submitted(created);
     refused(await edit(keeper, 7), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
       'status:pendingApproval',
     ]);
@@ -479,7 +341,7 @@ describe('a cancel', () => {
   it('ends a draft that never took a number without a reason, for good', async () => {
     const [cairo, pen] = [await store(), await item()];
     const created = await draft(cairo, [line(pen)]);
-    const ended = answered<Detail>(await cancel(created, undefined, colleague));
+    const ended = answered(await cancel(created, undefined, colleague));
     expect(ended).toMatchObject({
       status: 'cancelled',
       number: null,
@@ -491,7 +353,7 @@ describe('a cancel', () => {
     expect(ended.cancelledAt).not.toBeNull();
     // What it would have taken is asked of no store any more.
     expect(ended.lines[0]?.onHandQty).toBeNull();
-    expect((await trail(created.id)).at(-1)).toMatchObject({
+    expect((await trail(created)).at(-1)).toMatchObject({
       action: 'cancel',
       changes: [{ field: 'status', old: 'draft', new: 'cancelled' }],
     });
@@ -499,15 +361,17 @@ describe('a cancel', () => {
   });
 
   it('asks its reason once it took a number, a draft returned for amendment among them', async () => {
-    const cairo = await store();
-    for (const status of ['draft', 'pendingApproval'] as const) {
-      const created = await draft(cairo, []);
-      const number = await plant(created.id, { status });
-      refused(await cancel(created), 422, 'ADMINISTRATION_REASON_REQUIRED', ['reason:required']);
-      expect(answered<Detail>(await cancel(created, ' أُدخلت مرتين ')), status).toMatchObject({
+    const [cairo, pen] = [await store(), await item()];
+    const waiting = await submitted(await draft(cairo, [line(pen)]));
+    const back = answered(
+      await returned(branchHead, await submitted(await draft(cairo, [line(pen)]))),
+    );
+    for (const doc of [waiting, back]) {
+      refused(await cancel(doc), 422, 'ADMINISTRATION_REASON_REQUIRED', ['reason:required']);
+      expect(answered(await cancel(doc, ' أُدخلت مرتين ')), doc.status).toMatchObject({
         status: 'cancelled',
-        number,
-        businessDate: '2024-05-01',
+        number: doc.number,
+        businessDate: doc.businessDate,
         cancelReason: 'أُدخلت مرتين',
       });
     }
@@ -517,7 +381,7 @@ describe('a cancel', () => {
     const created = await draft(await store(), []);
     refused(await cancel(created, 'x', elsewhere), 404, 'NOT_FOUND');
     for (const status of ['posted', 'rejected'] as const) {
-      await plant(created.id, { status });
+      await plantNumbered(created, { status });
       refused(await cancel(created, 'x'), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
         `status:${status}`,
       ]);
@@ -531,7 +395,7 @@ describe('a cancel', () => {
       answered(await cancel(first, undefined, colleague));
     });
     refused(await cancel(first), 422, 'ADMINISTRATION_INVALID_TRANSITION', ['status:cancelled']);
-    expect((await stored(first.id)).cancelledByUserId?.toString()).toBe(colleague.id);
+    expect((await stored(first)).cancelledByUserId?.toString()).toBe(colleague.id);
 
     const second = await draft(cairo, []);
     setAdministrationHookForTests('stockAdjustment.cancel.beforeWrite', async () => {
@@ -540,7 +404,7 @@ describe('a cancel', () => {
       );
     });
     refused(await cancel(second), 409, 'STALE_DOCUMENT');
-    expect(await stored(second.id)).toMatchObject({ status: 'draft', notes: 'x' });
+    expect(await stored(second)).toMatchObject({ status: 'draft', notes: 'x' });
   });
 });
 
@@ -556,7 +420,7 @@ describe('the register and the record', () => {
     const [cairo, giza] = [await store(), await store({ branchId: world.branchBId })];
     const [old, late] = [await draft(cairo, []), await draft(cairo, [])];
     const other = await draft(giza, [], company);
-    const number = await plant(old.id, { status: 'posted' });
+    const number = await plantNumbered(old, { status: 'posted' });
     // Written a minute before a Cairo day began, and as it began.
     await AdministrationStockAdjustmentModel.collection.updateOne(
       { _id: new Types.ObjectId(old.id) },
@@ -617,8 +481,8 @@ describe('the register and the record', () => {
       403,
       'FORBIDDEN',
     );
-    const [act] = (await record(here.id, department)).availableActions;
-    expect(act).toEqual({
+    const [first] = (await record(here, department)).availableActions;
+    expect(first).toEqual({
       key: 'edit',
       permission: CREATE,
       enabled: false,
@@ -638,27 +502,26 @@ describe('the register and the record', () => {
       line(paper),
     ]);
     const onHand = async (who = keeper) =>
-      (await record(created.id, who)).lines.map(({ onHandQty }) => onHandQty);
+      (await record(created, who)).lines.map(({ onHandQty }) => onHandQty);
     expect(await onHand()).toEqual([7, 7, null, 0]);
     await holding(cairo, pen, 1);
     expect(await onHand(reader), 'read as it is now, to every reader').toEqual([8, 8, null, 0]);
-    await plant(created.id, { status: 'pendingApproval' });
-    expect(await onHand()).toEqual([8, 8, null, 0]);
-    await plant(created.id, { status: 'posted' });
-    expect(await onHand()).toEqual([null, null, null, null]);
+    await holding(cairo, paper, 3);
+    const waiting = await submitted(created);
+    expect(waiting.lines.map(({ onHandQty }) => onHandQty)).toEqual([8, 8, null, 3]);
+    answered(await decide(companyHead, waiting, 'approved'));
+    expect(await onHand(), 'and of no store once it has ended').toEqual([null, null, null, null]);
   });
 
   it('offers each reader what they may do: a writer the draft’s acts, a reader none', async () => {
-    const created = await draft(await store(), []);
-    const acts = async (who: Person) =>
-      (await record(created.id, who)).availableActions.map(
-        ({ key, enabled }) => `${key}:${String(enabled)}`,
-      );
-    expect(await acts(keeper)).toEqual(['edit:true', 'cancel:true']);
-    expect(await acts(company)).toEqual(['edit:true', 'cancel:true']);
+    const created = await draft(await store(), [line(await item())]);
+    const acts = async (who: Person) => actsOf(await record(created, who));
+    expect(await acts(keeper)).toEqual(['edit:on', 'submit:on', 'cancel:on']);
+    expect(await acts(company)).toEqual(['edit:on', 'submit:on', 'cancel:on']);
     expect(await acts(reader)).toEqual([]);
-    await plant(created.id, { status: 'pendingApproval' });
-    expect(await acts(keeper)).toEqual(['cancel:true']);
+    await submitted(created);
+    expect(await acts(keeper)).toEqual(['signedCopy:on', 'cancel:on']);
+    expect(await acts(reader)).toEqual([]);
   });
 
   it('a writer who may not read is answered with no body, and reads nothing', async () => {
@@ -686,31 +549,15 @@ describe('the register and the record', () => {
       ),
     );
     written(await cancel({ id, version: 2 }, undefined, writer));
-    expect(await stored(id)).toMatchObject({ status: 'cancelled', notes: 'x' });
+    expect(await stored({ id })).toMatchObject({ status: 'cancelled', notes: 'x' });
   });
 });
 
 describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
-  const pdf = (text = 'x') => ({
-    buffer: Buffer.from(`%PDF-1.4 evidence ${text}`),
-    filename: `${text}.pdf`,
-    contentType: 'application/pdf',
-  });
-  const attach = (
-    doc: { id: string; version: number },
-    label = 'محضر التلف',
-    who = keeper,
-    file = pdf(label),
-  ) =>
-    as(who).upload(
-      `/stock-adjustments/${doc.id}/attachments`,
-      { label, version: String(doc.version) },
-      file,
-    );
   const path = (doc: { id: string }, attachmentId: string) =>
     `/stock-adjustments/${doc.id}/attachments/${attachmentId}`;
-  const fileOf = async (id: string): Promise<string> =>
-    String((await stored(id)).attachments[0]?.fileId);
+  const fileOf = async (doc: { id: string }): Promise<string> =>
+    String((await stored(doc)).attachments[0]?.fileId);
   /** The platform's own routes of one file, as the keeper, who holds its keys. */
   const platform = (fileId: string) => {
     const signed = (req: request.Test) => req.set('Authorization', `Bearer ${keeper.token}`);
@@ -729,11 +576,11 @@ describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
 
   it('is filed under a draft by its version, read by whoever reads the record, and taken off', async () => {
     const created = await draft(await store(), []);
-    const linked = answered<Detail>(await attach(created), 201);
+    const linked = answered(await attach(created), 201);
     expect(linked.version).toBe(1);
     expect(linked.attachments).toMatchObject([
       {
-        categoryKey: CATEGORY,
+        categoryKey: EVIDENCE,
         label: 'محضر التلف',
         fileName: 'محضر التلف.pdf',
         mime: 'application/pdf',
@@ -744,7 +591,7 @@ describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
     expect(linked.attachments[0]).not.toHaveProperty('fileId');
     expect(
       (
-        await FileModel.findById(await fileOf(created.id))
+        await FileModel.findById(await fileOf(created))
           .lean()
           .exec()
       )?.entityRef,
@@ -771,13 +618,13 @@ describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
       422,
       'FILE_TYPE_NOT_ALLOWED',
     );
-    const without = answered<Detail>(
+    const without = answered(
       await as(colleague).delete(`${path(created, attachmentId)}?version=1`),
     );
     expect(without).toMatchObject({ version: 2, attachments: [] });
     refused(await as(keeper).get(path(created, attachmentId)), 404, 'NOT_FOUND');
-    const said = `${CATEGORY}:محضر التلف`;
-    expect((await trail(created.id)).slice(1).map(({ changes }) => changes)).toEqual([
+    const said = `${EVIDENCE}:محضر التلف`;
+    expect((await trail(created)).slice(1).map(({ changes }) => changes)).toEqual([
       [{ field: 'attachment', old: null, new: said }],
       [{ field: 'attachment', old: said, new: null }],
     ]);
@@ -785,11 +632,11 @@ describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
 
   it('stands as its approvers read it: once it has left draft, no route changes a file on its list', async () => {
     const created = await draft(await store(), []);
-    const linked = answered<Detail>(await attach(created), 201);
+    const linked = answered(await attach(created), 201);
     const attachmentId = linked.attachments[0]?.attachmentId ?? '';
-    const fileId = await fileOf(created.id);
+    const fileId = await fileOf(created);
     for (const status of ['pendingApproval', 'posted', 'rejected', 'cancelled'] as const) {
-      await plant(created.id, { status });
+      await plantNumbered(created, { status });
       const ended = [`status:${status}`];
       refused(await attach(linked), 422, 'ADMINISTRATION_INVALID_TRANSITION', ended);
       refused(
@@ -802,14 +649,14 @@ describe('its evidence (P5 plan §4.3; OD-76 A)', () => {
       refused(await replace(), 403, 'FORBIDDEN');
       refused(await archive(), 403, 'FORBIDDEN');
       refused(await remove(), 403, 'FORBIDDEN');
-      expect((await record(created.id)).attachments, status).toHaveLength(1);
+      expect((await record(created)).attachments, status).toHaveLength(1);
     }
     expect(await FileModel.findById(fileId).lean().exec()).toMatchObject({
       isDeleted: false,
       status: 'active',
     });
     // The draft's own it may still replace: returned for amendment, it is a draft again.
-    await plant(created.id, { status: 'draft' });
+    await plantNumbered(created, { status: 'draft' });
     expect((await platform(fileId).replace()).status).toBe(201);
   });
 });
@@ -889,11 +736,17 @@ it('a store does not retire under an adjustment that has not ended (OD-70 B)', a
       version: 0,
       isActive: false,
     });
-  const created = await draft(cairo, []);
-  for (const status of ['draft', 'pendingApproval'] as const) {
-    await plant(created.id, { status });
-    refused(await retire(), 422, 'ADMINISTRATION_DEACTIVATION_BLOCKED', ['isActive:openDocument']);
-  }
-  answered(await cancel(created, 'لا حاجة إليها'));
+  const blocked = async (...why: string[]) => {
+    refused(await retire(), 422, 'ADMINISTRATION_DEACTIVATION_BLOCKED', why);
+  };
+  const pen = await item();
+  const created = await draft(cairo, [into(pen, 2)]);
+  await blocked('isActive:openDocument');
+  const waiting = await submitted(created);
+  await blocked('isActive:openDocument');
+  // What it brought in keeps the store from then on, until it is taken out again.
+  answered(await decide(companyHead, waiting, 'approved'));
+  await blocked('isActive:holdsStock');
+  await posted(await draft(cairo, [out(pen, 2)]));
   answered(await retire());
 });

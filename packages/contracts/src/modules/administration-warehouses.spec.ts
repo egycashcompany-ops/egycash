@@ -19,6 +19,7 @@ import {
   ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
   ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_BUCKETS,
   ADMINISTRATION_STOCK_DIRECTIONS,
@@ -34,6 +35,8 @@ import {
   CancelAdministrationStockAdjustmentSchema,
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationWarehouseSchema,
+  DecideAdministrationStockAdjustmentSchema,
+  ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
   ListAdministrationStockMovementsQuerySchema,
@@ -42,6 +45,8 @@ import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
+  ReturnAdministrationStockAdjustmentSchema,
+  SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationWarehouseSchema,
   adjustmentReasonFits,
@@ -449,12 +454,29 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
   });
 
   it('names the acts, why one is held back, and why a draft is refused', () => {
-    expect(ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS).toEqual(['edit', 'cancel']);
-    expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toEqual(['outOfReach']);
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS).toEqual([
+      'edit',
+      'submit',
+      'decide',
+      'return',
+      'signedCopy',
+      'cancel',
+    ]);
+    expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toEqual([
+      'outOfReach',
+      'separationOfDuties',
+      'notYourStep',
+    ]);
     expect(ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS).toEqual([
       'notStocked',
       'unknownLine',
       'duplicateLine',
+    ]);
+    // What a submission says beside 'notStocked', in words of its own (P5.3b).
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS).toEqual([
+      'noLines',
+      'required',
+      'evidenceMissing',
     ]);
   });
 });
@@ -566,6 +588,45 @@ describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
     }
   });
 
+  it('submits under a version, and says nothing else: the number and the chain are the server’s', () => {
+    const submit = SubmitAdministrationStockAdjustmentSchema;
+    expect(submit.parse({ version: 3 })).toEqual({ version: 3 });
+    for (const refused of [{}, { version: -1 }, { version: '3' }, { version: 3, number: 'x' }]) {
+      expect(submit.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('decides under a version, by the platform’s own word and comment', () => {
+    const decide = DecideAdministrationStockAdjustmentSchema;
+    expect(decide.parse({ version: 3, decision: 'approved' })).toEqual({
+      version: 3,
+      decision: 'approved',
+      comment: null,
+    });
+    expect(
+      decide.parse({ version: 3, decision: 'rejected', comment: 'الكمية غير صحيحة' }),
+    ).toMatchObject({ decision: 'rejected', comment: 'الكمية غير صحيحة' });
+    for (const refused of [
+      { decision: 'approved' },
+      { version: 3 },
+      { version: 3, decision: 'posted' },
+      { version: 3, decision: 'approved', postedAt: '2026-12-24' },
+    ]) {
+      expect(decide.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('returns for amendment under a version, with a reason that says something', () => {
+    const send = ReturnAdministrationStockAdjustmentSchema;
+    expect(send.parse({ version: 3, reason: ' أضف صورة التلف ' })).toEqual({
+      version: 3,
+      reason: 'أضف صورة التلف',
+    });
+    for (const refused of [{ version: 3 }, { version: 3, reason: ' ' }, { reason: 'أضف' }]) {
+      expect(send.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
   it('files a paper with its label and its document’s version, a string either way', () => {
     expect(
       AddAdministrationStockDocumentFileSchema.parse({ label: ' صورة ', version: '2' }),
@@ -581,6 +642,15 @@ describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
 });
 
 describe('reading the stock adjustments (P5 plan §4.1)', () => {
+  it('pages what awaits a decision, and filters it by nothing', () => {
+    const query = ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(query.parse({ page: '2', pageSize: '10' })).toEqual({ page: 2, pageSize: 10 });
+    for (const refused of [{ status: 'draft' }, { warehouseId: oid(1) }, { sortBy: 'number' }]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
   it('lists them by status, store, days of creation and number, newest first and in no other order', () => {
     const query = ListAdministrationStockAdjustmentsQuerySchema;
     expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });

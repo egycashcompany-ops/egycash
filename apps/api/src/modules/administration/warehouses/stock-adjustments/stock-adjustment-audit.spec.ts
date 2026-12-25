@@ -1,9 +1,10 @@
-// An adjustment's trail (P5 plan §10; P5.3a's share): the literal ref the realtime registry scans for;
+// An adjustment's trail (P5 plan §10): the literal ref the realtime registry scans for;
 // a `create` row of its facts, its lines summarized; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
-// taken off; a `cancel` row with its reason; and after each row one `update` signal carrying the
-// store's branch, which a keeper's room hears and the audit row alone never reaches. The platform's
-// audit and realtime mocked.
+// taken off, the signed copy among them; a `cancel` row with its reason; from P5.3b a submission's and a
+// return's `statusChange`, and a decision's `approvalDecision`, which says what was posted where the
+// stock moved; and after each row one `update` signal carrying the store's branch, which a keeper's room
+// hears and the audit row alone never reaches. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,11 @@ const {
   auditStockAdjustmentAttachmentRemoved,
   auditStockAdjustmentCancelled,
   auditStockAdjustmentCreated,
+  auditStockAdjustmentDecided,
   auditStockAdjustmentEdited,
+  auditStockAdjustmentReturned,
+  auditStockAdjustmentSignedCopy,
+  auditStockAdjustmentSubmitted,
   stockAdjustmentEntityRef,
   stockAdjustmentSnapshot,
 } = await import('./stock-adjustment-audit');
@@ -153,5 +158,95 @@ describe('the rows', () => {
     vi.resetAllMocks();
     await auditStockAdjustmentAttachmentRemoved(adjustment(), entry);
     oneRow('update', [{ field: 'attachment', old: value, new: null }]);
+  });
+
+  // From its submission on (P5.3b).
+  const NUMBER = 'ADJ-2026-000001';
+  const TYPE = 'administration.stockAdjustment';
+  const POSTED_LINE = {
+    itemCode: 'ITM-00001',
+    kind: 'writeOff',
+    qty: 3,
+    reasonCode: 'damaged',
+    reason: null,
+  };
+  const waiting = (over: object = {}) =>
+    adjustment({ status: 'pendingApproval', number: NUMBER, approvalRequestType: TYPE, ...over });
+
+  it('a submission says the number, the type, and what its approvers are asked to agree to', async () => {
+    const said = [
+      { field: 'status', old: 'draft', new: 'pendingApproval' },
+      { field: 'number', old: null, new: NUMBER },
+      { field: 'requestType', old: null, new: TYPE },
+      { field: 'lines', old: null, new: [POSTED_LINE] },
+    ];
+    await auditStockAdjustmentSubmitted(adjustment(), waiting());
+    oneRow('statusChange', said);
+    // One that was returned keeps the number it had.
+    vi.resetAllMocks();
+    await auditStockAdjustmentSubmitted(adjustment({ number: NUMBER }), waiting());
+    oneRow(
+      'statusChange',
+      said.map((change) => (change.field === 'number' ? { ...change, old: NUMBER } : change)),
+    );
+  });
+
+  it('a decision says the engine’s changes and the comment, its status where it settled, and what it posted', async () => {
+    const step = { field: 'step 1', old: null, new: 'approved' };
+    const said = [
+      step,
+      { field: 'requestType', old: null, new: TYPE },
+      { field: 'comment', old: null, new: 'موافق' },
+    ];
+    const decided = { auditChanges: [step], comment: 'موافق' };
+    // A rung that leaves another to come moves no status, and posts nothing.
+    await auditStockAdjustmentDecided(waiting(), waiting(), decided);
+    oneRow('approvalDecision', said);
+    vi.resetAllMocks();
+    await auditStockAdjustmentDecided(waiting(), waiting({ status: 'rejected' }), decided);
+    oneRow('approvalDecision', [
+      { field: 'status', old: 'pendingApproval', new: 'rejected' },
+      ...said,
+    ]);
+    vi.resetAllMocks();
+    await auditStockAdjustmentDecided(waiting(), waiting({ status: 'posted' }), decided);
+    oneRow('approvalDecision', [
+      { field: 'status', old: 'pendingApproval', new: 'posted' },
+      ...said,
+      { field: 'lines', old: null, new: [POSTED_LINE] },
+    ]);
+  });
+
+  it('a return says why, and which round it ended', async () => {
+    await auditStockAdjustmentReturned(waiting(), adjustment({ number: NUMBER }), {
+      reason: 'أضف صورة التلف',
+      round: 2,
+    });
+    oneRow('statusChange', [
+      { field: 'status', old: 'pendingApproval', new: 'draft' },
+      { field: 'reason', old: null, new: 'أضف صورة التلف' },
+      { field: 'round', old: null, new: 2 },
+    ]);
+  });
+
+  it('a signed copy filed, replaced or withdrawn says its file, old and new', async () => {
+    const [first, second] = [new Types.ObjectId(), new Types.ObjectId()];
+    const holding = (fileId: Types.ObjectId | null) =>
+      waiting({ signedCopy: fileId === null ? null : { fileId } });
+    for (const [old, now] of [
+      [null, first],
+      [first, second],
+      [second, null],
+    ] as const) {
+      vi.resetAllMocks();
+      await auditStockAdjustmentSignedCopy(holding(old), holding(now));
+      oneRow('update', [
+        {
+          field: 'signedCopy',
+          old: old === null ? null : String(old),
+          new: now === null ? null : String(now),
+        },
+      ]);
+    }
   });
 });

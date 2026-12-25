@@ -79,8 +79,16 @@ export const parseAdministrationMasterCode = (
 // act's instant; the formatter takes it as given, so a screen and the server print one number
 // one way. More kinds join with their phases, each with its prefix.
 
-/** Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4). */
-export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest', 'rfq', 'purchaseOrder'] as const;
+/**
+ * Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4),
+ * and the documents that move stock, each with its slice of P5.
+ */
+export const ADMINISTRATION_DOCUMENT_KINDS = [
+  'purchaseRequest',
+  'rfq',
+  'purchaseOrder',
+  'stockAdjustment',
+] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
 /** Each document's prefix: one per kind, and a kind without one does not compile. */
@@ -88,6 +96,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   purchaseRequest: 'PR',
   rfq: 'RFQ',
   purchaseOrder: 'PO',
+  stockAdjustment: 'ADJ',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -190,11 +199,11 @@ export interface AdministrationPersonDto {
 }
 
 /**
- * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers and
- * a purchase request's files now, a receipt's later. It bounds the record's size and keeps one list
- * inside a single read of its files' scan states (§11.5); the write that would add one more is
- * refused (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the bound so two racing adds
- * cannot both pass it.
+ * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers, a
+ * purchase request's files, a stock adjustment's evidence (P5.3), a receipt's later. It bounds the
+ * record's size and keeps one list inside a single read of its files' scan states (§11.5); the write
+ * that would add one more is refused (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the
+ * bound so two racing adds cannot both pass it.
  */
 export const ADMINISTRATION_MAX_LIST_ATTACHMENTS = 20;
 
@@ -218,6 +227,20 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MIMES = [
 
 /** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it (§11.2). */
 export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
+
+// ── What shows why stock was put right — `administration-evidence` (design §11.2; P5.3) ──
+
+/**
+ * The file category of what a document that puts stock right rests on: a write-off's photograph, a
+ * handover note. A supplier return's and an opening balance's join it with their slices of P5.
+ */
+export const ADMINISTRATION_EVIDENCE_FILE_CATEGORY = 'administration-evidence';
+
+/** PDF and images only (OD-76 (i)), as a request's own files. */
+export const ADMINISTRATION_EVIDENCE_MIMES = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_EVIDENCE_MAX_MB = 10;
 
 // ── What every document shares (design §2.1, §5.1.4; P2.2) ─────────────────
 

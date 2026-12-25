@@ -39,6 +39,8 @@ export const administrationKeys = {
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
   /** What each store holds of each item, and the movements that made it so (P5.2). */
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
+  /** The stock adjustments' register and each one's record (P5.3a; its screens are P5.W1's). */
+  stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

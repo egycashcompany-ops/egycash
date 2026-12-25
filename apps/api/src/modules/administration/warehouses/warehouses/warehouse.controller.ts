@@ -3,6 +3,7 @@ import { type Request, type Response } from 'express';
 import {
   type CreateAdministrationWarehouse,
   type ListAdministrationWarehousesQuery,
+  type ListAdministrationWritableWarehousesQuery,
   type UpdateAdministrationWarehouse,
 } from '@ecms/contracts';
 import { created, ok, okPage, validated } from '../../../../platform/web';
@@ -31,6 +32,14 @@ export const listAdministrationWarehouseBranchOptions = async (
   res: Response,
 ): Promise<void> => {
   ok(res, await service.branchOptions(authContext(req)));
+};
+
+export const listAdministrationWritableWarehouses = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ListAdministrationWritableWarehousesQuery>(req);
+  ok(res, await service.writable(query, authContext(req)));
 };
 
 export const getAdministrationWarehouse = async (req: Request, res: Response): Promise<void> => {

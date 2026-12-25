@@ -1,6 +1,7 @@
 // A stored file as a document of the module links it (design §2.1, `FileLink`): its shape, its schema,
-// and the link made of what Files stored. Apart from `file-store.ts`, so that a model which holds
-// a link loads nothing of Files.
+// and the link made of what Files stored; and the same for an entry of a draft's list of files (design
+// §11.4). Apart from `file-store.ts` and `attachments.ts`, so that a model which holds a link loads
+// nothing of Files.
 import { Schema, Types } from 'mongoose';
 import type { FileState } from '../../../platform/files';
 
@@ -34,3 +35,31 @@ export const linkOf = (
   size: file.size,
   uploadedAt: file.uploadedAt,
 });
+
+/** One file on a document's list (design §11.4, list B), linked only while the document is a draft. */
+export interface AdministrationAttachmentSub {
+  attachmentId: Types.ObjectId;
+  fileId: Types.ObjectId;
+  categoryKey: string;
+  label: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  addedByUserId: Types.ObjectId;
+  addedAt: Date;
+}
+
+export const attachmentSchema = new Schema<AdministrationAttachmentSub>(
+  {
+    attachmentId: { type: Schema.Types.ObjectId, required: true },
+    fileId: { type: Schema.Types.ObjectId, required: true },
+    categoryKey: { type: String, required: true },
+    label: { type: String, required: true },
+    fileName: { type: String, required: true },
+    mime: { type: String, required: true },
+    size: { type: Number, required: true, min: 0 },
+    addedByUserId: { type: Schema.Types.ObjectId, required: true },
+    addedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);

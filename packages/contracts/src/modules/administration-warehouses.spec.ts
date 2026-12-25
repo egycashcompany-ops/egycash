@@ -6,25 +6,45 @@
 import { describe, expect, it } from 'vitest';
 import { ErrorCodes } from '../errors/index.js';
 import {
+  ADJ_APPROVAL_PENDING,
+  ADJ_CANCELLABLE,
+  ADJ_CONTENT_EDITABLE,
+  ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_BUCKETS,
   ADMINISTRATION_STOCK_DIRECTIONS,
+  ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
   ADMINISTRATION_WAREHOUSE_TYPES,
+  ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
+  AddAdministrationStockDocumentFileSchema,
+  AdministrationStockDocumentFileVersionSchema,
+  CancelAdministrationStockAdjustmentSchema,
+  CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationWarehouseSchema,
+  ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
   ListAdministrationStockMovementsQuerySchema,
   ListAdministrationWarehousesQuerySchema,
+  ListAdministrationWritableWarehousesQuerySchema,
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
+  UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationWarehouseSchema,
+  adjustmentReasonFits,
   directionOf,
   isBelowMin,
 } from './administration-warehouses.js';
@@ -356,5 +376,247 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
     expect(answers(POSTING_CONTENT_EDITABLE)).toEqual(['draft']);
     expect(answers(POSTING_IS_POSTED)).toEqual(['posted']);
     expect(answers(POSTING_HOLDS_WAREHOUSE)).toEqual(['draft']);
+  });
+});
+
+describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
+  const answers = (set: Readonly<Record<string, boolean>>) =>
+    ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES.filter((status) => set[status]);
+
+  it('is a draft, awaits a decision, then ends posted, rejected or cancelled: nothing is only approved', () => {
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES).toEqual([
+      'draft',
+      'pendingApproval',
+      'posted',
+      'rejected',
+      'cancelled',
+    ]);
+  });
+
+  it('has a guard set for each act, which answers for every status', () => {
+    const sets = [
+      ADJ_CONTENT_EDITABLE,
+      ADJ_APPROVAL_PENDING,
+      ADJ_CANCELLABLE,
+      ADJ_TAKES_SIGNED_COPY,
+    ];
+    for (const set of sets) {
+      expect(Object.keys(set)).toEqual([...ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES]);
+    }
+    expect(sets.map(answers)).toEqual([
+      ['draft'],
+      ['pendingApproval'],
+      ['draft', 'pendingApproval'],
+      ['pendingApproval', 'posted'],
+    ]);
+  });
+
+  it('puts stock right three ways, each a movement’s kind with its own direction', () => {
+    expect(
+      ADMINISTRATION_STOCK_ADJUSTMENT_KINDS.map((kind) => [kind, directionOf(kind, 'onHand')]),
+    ).toEqual([
+      ['adjustmentIn', 'in'],
+      ['adjustmentOut', 'out'],
+      ['writeOff', 'out'],
+    ]);
+  });
+
+  it('gives each way its closed list of reasons (P5Q-3), and fits no reason of another', () => {
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_REASONS).toEqual({
+      adjustmentIn: ['samples', 'lateOpening', 'replacement', 'entryCorrection', 'other'],
+      adjustmentOut: ['entryCorrection', 'issuedOnPaper', 'other'],
+      writeOff: ['damaged', 'expired', 'lost', 'other'],
+    });
+    expect([...ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES].sort()).toEqual([
+      'damaged',
+      'entryCorrection',
+      'expired',
+      'issuedOnPaper',
+      'lateOpening',
+      'lost',
+      'other',
+      'replacement',
+      'samples',
+    ]);
+    for (const kind of ADMINISTRATION_STOCK_ADJUSTMENT_KINDS) {
+      expect(
+        ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.filter((code) =>
+          adjustmentReasonFits(kind, code),
+        ).sort(),
+        kind,
+      ).toEqual([...ADMINISTRATION_STOCK_ADJUSTMENT_REASONS[kind]].sort());
+    }
+  });
+
+  it('names the acts, why one is held back, and why a draft is refused', () => {
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS).toEqual(['outOfReach']);
+    expect(ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS).toEqual([
+      'notStocked',
+      'unknownLine',
+      'duplicateLine',
+    ]);
+  });
+});
+
+describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
+  const line = { itemId: oid(5), kind: 'writeOff', qty: 3, reasonCode: 'damaged' };
+  const body = { warehouseId: oid(1), lines: [line] };
+  const create = CreateAdministrationStockAdjustmentSchema;
+  const update = UpdateAdministrationStockAdjustmentSchema;
+  const problems = (parsed: { error?: { issues: { path: PropertyKey[] }[] } | undefined }) =>
+    parsed.error?.issues.map(({ path }) => path.join('.'));
+
+  it('takes a store, notes and lines, trimmed; a draft may hold no line yet, and null is no note', () => {
+    expect(create.parse(body)).toEqual(body);
+    expect(create.parse({ warehouseId: oid(1), notes: null, lines: [] })).toEqual({
+      warehouseId: oid(1),
+      notes: null,
+      lines: [],
+    });
+    expect(
+      create.parse({
+        ...body,
+        notes: ' جرد الرف ',
+        lines: [{ ...line, reason: ' سقطت من الرف ', notes: ' ثلاث علب ' }],
+      }),
+    ).toEqual({
+      ...body,
+      notes: 'جرد الرف',
+      lines: [{ ...line, reason: 'سقطت من الرف', notes: 'ثلاث علب' }],
+    });
+  });
+
+  it('needs its lines, and is told where a reason does not fit its line (400)', () => {
+    expect(create.safeParse({ warehouseId: oid(1) }).success).toBe(false);
+    expect(create.safeParse({ lines: [line] }).success).toBe(false);
+    const unfit = { ...line, kind: 'adjustmentIn' };
+    expect(problems(create.safeParse({ ...body, lines: [line, unfit] }))).toEqual([
+      'lines.1.reasonCode',
+    ]);
+    expect(problems(update.safeParse({ version: 0, lines: [unfit] }))).toEqual([
+      'lines.0.reasonCode',
+    ]);
+    // An item may stand on two lines: two causes, one document.
+    expect(
+      create.safeParse({ ...body, lines: [line, { ...line, reasonCode: 'lost' }] }).success,
+    ).toBe(true);
+  });
+
+  it('refuses what the server sets, and a quantity that is not a whole number from 1 to a million', () => {
+    for (const extra of [
+      { branchId: oid(2) },
+      { departmentId: oid(2) },
+      { number: 'ADJ-2026-000001' },
+      { status: 'posted' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+    }
+    expect(create.safeParse({ ...body, lines: [{ ...line, unitId: oid(3) }] }).success).toBe(false);
+    // A create keeps no line.
+    expect(create.safeParse({ ...body, lines: [{ ...line, lineId: oid(9) }] }).success).toBe(false);
+    for (const [qty, taken] of [
+      [0, false],
+      [-1, false],
+      [1.5, false],
+      ['3', false],
+      [1, true],
+      [1_000_000, true],
+      [1_000_001, false],
+    ] as const) {
+      expect(create.safeParse({ ...body, lines: [{ ...line, qty }] }).success, String(qty)).toBe(
+        taken,
+      );
+    }
+  });
+
+  it('bounds its words and its lines', () => {
+    const lines = (count: number) => Array.from({ length: count }, () => line);
+    expect(create.safeParse({ ...body, lines: lines(100) }).success).toBe(true);
+    expect(create.safeParse({ ...body, lines: lines(101) }).success).toBe(false);
+    expect(update.safeParse({ version: 0, lines: lines(101) }).success).toBe(false);
+    const withLine = (extra: object) =>
+      create.safeParse({ ...body, lines: [{ ...line, ...extra }] }).success;
+    expect(withLine({ reason: 'أ'.repeat(1000) })).toBe(true);
+    expect(withLine({ reason: 'أ'.repeat(1001) })).toBe(false);
+    expect(withLine({ reason: '  ' })).toBe(false);
+    expect(withLine({ notes: 'أ'.repeat(500) })).toBe(true);
+    expect(withLine({ notes: 'أ'.repeat(501) })).toBe(false);
+  });
+
+  it('edits under a version: what is left out is kept, a line may keep its id, and the store never changes', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    expect(
+      update.parse({ version: 4, notes: null, lines: [{ ...line, lineId: oid(9) }, line] }),
+    ).toEqual({ version: 4, notes: null, lines: [{ ...line, lineId: oid(9) }, line] });
+    expect(update.safeParse({ lines: [] }).success).toBe(false);
+    expect(update.safeParse({ version: -1 }).success).toBe(false);
+    expect(update.safeParse({ version: 4, warehouseId: oid(1) }).success).toBe(false);
+  });
+
+  it('cancels under a version, with a reason that says something when it is given', () => {
+    const cancel = CancelAdministrationStockAdjustmentSchema;
+    expect(cancel.parse({ version: 0 })).toEqual({ version: 0 });
+    expect(cancel.parse({ version: 0, reason: ' أُدخلت مرتين ' })).toEqual({
+      version: 0,
+      reason: 'أُدخلت مرتين',
+    });
+    for (const refused of [{}, { version: 0, reason: ' ' }, { version: 0, status: 'draft' }]) {
+      expect(cancel.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('files a paper with its label and its document’s version, a string either way', () => {
+    expect(
+      AddAdministrationStockDocumentFileSchema.parse({ label: ' صورة ', version: '2' }),
+    ).toEqual({ label: 'صورة', version: 2 });
+    expect(AddAdministrationStockDocumentFileSchema.safeParse({ version: '2' }).success).toBe(
+      false,
+    );
+    expect(AdministrationStockDocumentFileVersionSchema.parse({ version: '2' })).toEqual({
+      version: 2,
+    });
+    expect(AdministrationStockDocumentFileVersionSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('reading the stock adjustments (P5 plan §4.1)', () => {
+  it('lists them by status, store, days of creation and number, newest first and in no other order', () => {
+    const query = ListAdministrationStockAdjustmentsQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(
+      query.parse({
+        status: 'draft,posted',
+        warehouseId: oid(1),
+        from: '2026-01-01',
+        to: '2026-01-31',
+        search: ' adj-2026 ',
+      }),
+    ).toEqual({
+      status: ['draft', 'posted'],
+      warehouseId: oid(1),
+      from: '2026-01-01',
+      to: '2026-01-31',
+      search: 'adj-2026',
+      page: 1,
+      pageSize: 25,
+    });
+    for (const refused of [
+      { status: 'approved' },
+      { from: '2026-02-30' },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('asks for the stores a document may be written on, by the document', () => {
+    expect(ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS).toEqual(['stockAdjustment']);
+    const query = ListAdministrationWritableWarehousesQuerySchema;
+    expect(query.parse({ for: 'stockAdjustment' })).toEqual({ for: 'stockAdjustment' });
+    for (const refused of [{}, { for: 'goodsReceipt' }, { for: 'stockAdjustment', page: 1 }]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
   });
 });

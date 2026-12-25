@@ -138,6 +138,18 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     by: { path: 'requesterEmployeeId', kind: 'employee' },
     why: 'who raised the purchase request, as the request recorded them',
   },
+  // A stock adjustment's two (P5 plan §6.9): the store's keeper and whoever submitted it, as its paper
+  // prints them.
+  'administration_stock_adjustments.keeperName': {
+    action: 'scrub',
+    by: { path: 'keeperEmployeeId', kind: 'employee' },
+    why: 'who kept the store when the stock adjustment was submitted',
+  },
+  'administration_stock_adjustments.submittedByName': {
+    action: 'scrub',
+    by: { path: 'submittedBy', kind: 'user' },
+    why: 'who submitted the stock adjustment',
+  },
 
   // ── Copies carried on the ACCOUNT rather than the employee, and still this person ──
   // The purge removes their account too, so without this the name would outlive both records it
@@ -188,6 +200,14 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     action: 'leave',
     why: 'who decided a rung of an archived round, inside the array — RK-34’s recorded gap',
   },
+  'administration_stock_adjustments.approvalSteps.deciderName': {
+    action: 'leave',
+    why: 'who decided a rung, inside the trail’s array — RK-34’s recorded gap',
+  },
+  'administration_stock_adjustments.approvalRounds.steps.deciderName': {
+    action: 'leave',
+    why: 'who decided a rung of an archived round, inside the array — RK-34’s recorded gap',
+  },
 
   // ── Not people at all. Named here so the refusal below never has to guess ──
   'fleet_accidents.transfersIn.byName': {
@@ -228,6 +248,14 @@ const CLASSIFICATION: Record<string, NameCopy> = {
   'hr_attendance_status_officer_groups.name': { action: 'leave', why: 'the group’s own name' },
   'compliance_folders.name': { action: 'leave', why: 'the folder’s own name' },
   'administration_purchase_requests.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_stock_adjustments.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_stock_adjustments.signedCopy.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',
   },

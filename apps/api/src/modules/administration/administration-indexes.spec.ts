@@ -168,6 +168,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationPurchaseRequest.ux_number',
   'AdministrationRfq.ux_number',
   'AdministrationPurchaseOrder.ux_number',
+  'AdministrationStockAdjustment.ux_number',
 ]);
 
 /**
@@ -325,6 +326,21 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('an adjustment’s register, its decisions and its store’s postings have their indexes (P5 plan §6.7)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationStockAdjustment')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    expect(indexes).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+    });
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -437,7 +453,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’, the quotations’ and the signed papers’ file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’ and the evidence’s file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -447,6 +463,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const rfqs = body.indexOf('await ensureRfqNumberCounter();');
     // The year's order series (P4.4): each submission raises it again first.
     const orders = body.indexOf('await ensurePurchaseOrderNumberCounter();');
+    // The year's stock-adjustment series (P5.3a): each submission raises it again first (P5.3b).
+    const adjustments = body.indexOf('await ensureStockAdjustmentNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -454,6 +472,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const quotationFiles = body.indexOf('await ensureQuotationsCategory();');
     // The signed award sheets (P3.6), ensured again by a first upload too.
     const signedPapers = body.indexOf('await ensureSignedPapersCategory();');
+    // What a document that puts stock right rests on (P5.3a), ensured again by a first upload too.
+    const evidence = body.indexOf('await ensureEvidenceCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     // The RFQs' two (P3.8; P3 plan §11): a step of its own, so neither feature's failure is the other's.
@@ -467,11 +487,13 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(requests).toBeGreaterThan(suppliers);
     expect(rfqs).toBeGreaterThan(requests);
     expect(orders).toBeGreaterThan(rfqs);
-    expect(category).toBeGreaterThan(orders);
+    expect(adjustments).toBeGreaterThan(orders);
+    expect(category).toBeGreaterThan(adjustments);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
-    expect(templates).toBeGreaterThan(signedPapers);
+    expect(evidence).toBeGreaterThan(signedPapers);
+    expect(templates).toBeGreaterThan(evidence);
     expect(rfqTemplates).toBeGreaterThan(templates);
     expect(policy).toBeGreaterThan(rfqTemplates);
     expect(roles).toBeGreaterThan(policy);
@@ -481,11 +503,13 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [suppliers, requests],
       [requests, rfqs],
       [rfqs, orders],
-      [orders, category],
+      [orders, adjustments],
+      [adjustments, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
-      [signedPapers, templates],
+      [signedPapers, evidence],
+      [evidence, templates],
       [templates, rfqTemplates],
       [rfqTemplates, policy],
       [policy, roles],
@@ -536,12 +560,16 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     }
   });
 
-  // Those services, and the files' links, which write a supplier, a purchase request or an RFQ
-  // outside its service. The order's files write its signed copy alone, whose wait is asked below.
+  // Those services, and the files' links, which write a supplier or an RFQ outside its service. The
+  // order's files write its signed copy alone, and a draft's list is written by its shared flow: the
+  // wait of both is asked below.
   const orderFiles = join('procurement', 'purchase-orders', 'purchase-order-files.ts');
+  const draftLists = files('.ts').filter(
+    (file) => !file.endsWith('.spec.ts') && read(file).includes('new DraftAttachments<'),
+  );
   const writers = [
     ...writingServices(),
-    ...files('-files.ts').filter((file) => file !== orderFiles),
+    ...files('-files.ts').filter((file) => file !== orderFiles && !draftLists.includes(file)),
   ];
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
@@ -637,6 +665,37 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(
       [...read(orderFiles).matchAll(/\brepository\.(\w+)\(/g)].map(([, call]) => call),
     ).toEqual(['findById', 'ensureCollection', 'linkSignedCopy']);
+  });
+
+  it('a draft’s list of files waits for its document’s collection before a byte is stored (P5.3a)', () => {
+    const flow = read(join('shared', 'attachments.ts'));
+    for (const [act, writes] of [
+      ['async add(', ['this.upload(', 'this.host.push(']],
+      ['async remove(', ['this.host.pull(']],
+    ] as const) {
+      const from = flow.indexOf(`\n  ${act}`);
+      const body = flow.slice(from, flow.indexOf('\n  }\n', from));
+      const wait = body.indexOf('await this.host.ready();');
+      expect(wait, `the wait is in \`${act}\``).toBeGreaterThan(0);
+      for (const write of writes) {
+        expect(body.indexOf(write), `${act} ${write} comes after it`).toBeGreaterThan(wait);
+      }
+    }
+    // Each document's own collection.
+    expect(draftLists).toEqual([
+      'procurement/purchase-requests/purchase-request-files.ts',
+      'warehouses/stock-adjustments/stock-adjustment-files.ts',
+    ]);
+    for (const host of draftLists) {
+      expect(read(host), host).toContain('ready: () => repository.ensureCollection(),');
+      // Its two links are the host's own, and it writes nothing else.
+      expect(
+        [...read(host).matchAll(/\brepository\.(\w+)\(/g)]
+          .map(([, call]) => call)
+          .filter((call) => call !== 'findById'),
+        host,
+      ).toEqual(['ensureCollection', 'pushAttachment', 'pullAttachment']);
+    }
   });
 
   it('a supplier paper waits for its collection before a byte is stored', () => {

@@ -366,6 +366,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'a need and a spending decision that later documents cite',
   },
+  // A stock adjustment names its store's keeper, as its paper was signed, and says why a store's
+  // figures were put right: the ledger's movements cite it. HR's permanent delete rewrites the name.
+  administration_stock_adjustments: {
+    action: 'keep',
+    why: 'why a store’s stock was put right, which the ledger’s movements cite',
+  },
 
   // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
   // its viewers only say who may open it, like a status officers group's lists — a viewer who is

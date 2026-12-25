@@ -302,9 +302,12 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
   });
 
   it('a file write answers the requester and the status before the version, and the version before the list’s bound (P2 plan §4.2)', () => {
+    // The flow is every draft's, in one shared file (P5.3a); who may write is the request's own.
     const files = read(FILES);
-    const add = files.slice(files.indexOf('\n  async add('), files.indexOf('\n  async remove('));
-    const load = add.indexOf('await loadForWrite(');
+    expect(files).toContain('new DraftAttachments<AdministrationPurchaseRequestDoc>({');
+    const flow = read('shared/attachments.ts');
+    const add = flow.slice(flow.indexOf('\n  async add('), flow.indexOf('\n  async remove('));
+    const load = add.indexOf('await this.host.loadForWrite(');
     const version = add.indexOf('assertCurrentVersion(doc, input.version)');
     const bound = add.indexOf('isListFull(doc.attachments.length)');
     expect(load).toBeGreaterThan(0);

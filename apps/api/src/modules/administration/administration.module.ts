@@ -21,7 +21,8 @@
 // adds their own daily sweep, the second scheduled task (P3 plan §11). P4.4 adds the purchase orders,
 // four keys beside the approval key P4.2 declared for the bands' chains, and their router (P4 plan
 // §9.1): drafts written from an RFQ's award, changed and cancelled. P5.2 adds the stock's two lists,
-// their key and their page (P5 plan §9.1), over the ledger of P5.1.
+// their key and their page (P5 plan §9.1), over the ledger of P5.1. P5.3a adds the stock adjustments,
+// as drafts: two of their three keys, their page, their router and their evidence's authorizer.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -57,6 +58,10 @@ import {
   buildAdministrationStockBalancesRouter,
   buildAdministrationStockMovementsRouter,
 } from './warehouses/stock/index';
+import {
+  buildAdministrationStockAdjustmentsRouter,
+  stockAdjustmentFileAuthorizer,
+} from './warehouses/stock-adjustments/index';
 import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/index';
 // The module's approval request types register as the manifest loads, beside its permissions
 // (design §6.4): a chain can name only a type the engine knows, and a key the type offers.
@@ -233,6 +238,28 @@ const stockPermissions = declarePermissions(
   'administration.stock',
 );
 
+// Stock adjustments (P5 plan §9.1; design §6.2): `view` reads the register, a record and its evidence,
+// fail-closed by the store's branch (§7.2); `create` writes a draft on a store of its reach, and
+// changes and cancels one, whoever began it (OD-10 A), and picks its items and its store without the
+// keys of the masters. The key that decides them joins with their approval (P5.3b).
+const stockAdjustmentPermissions = declarePermissions(
+  'administration',
+  'administrationStockAdjustment',
+  { en: 'Stock adjustments', ar: 'التسويات المخزنية' },
+  [],
+  [
+    { action: 'view', name: { en: 'View stock adjustments', ar: 'عرض التسويات المخزنية' } },
+    {
+      action: 'create',
+      name: {
+        en: 'Create, submit and cancel stock adjustments',
+        ar: 'إنشاء التسويات المخزنية وتقديمها وإلغاؤها',
+      },
+    },
+  ],
+  'administration.stock-adjustments',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -262,6 +289,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...rfqPermissions,
   ...purchaseOrderPermissions,
   ...stockPermissions,
+  ...stockAdjustmentPermissions,
   ...procurementPolicyPermissions,
 ];
 
@@ -323,6 +351,13 @@ export const administrationPages: PageDef[] = [
     sortOrder: 66,
   },
   {
+    id: 'administration.stock-adjustments',
+    moduleId: 'administration',
+    name: { en: 'Stock adjustments', ar: 'التسويات المخزنية' },
+    route: '/administration/stock-adjustments',
+    sortOrder: 69,
+  },
+  {
     id: 'administration.procurement-policy',
     moduleId: 'administration',
     name: { en: 'Procurement policy', ar: 'سياسة المشتريات' },
@@ -367,6 +402,10 @@ export const administrationModule: ModuleManifest = {
       router: buildAdministrationStockMovementsRouter(),
     },
     {
+      prefix: '/administration/stock-adjustments',
+      router: buildAdministrationStockAdjustmentsRouter(),
+    },
+    {
       prefix: '/administration/procurement-policy',
       router: buildAdministrationProcurementPolicyRouter(),
     },
@@ -386,6 +425,7 @@ export const administrationModule: ModuleManifest = {
     'administration_purchase_orders',
     'administration_stock_movements',
     'administration_stock_balances',
+    'administration_stock_adjustments',
     'administration_counters',
   ],
   eventSubscriptions: [],
@@ -431,13 +471,15 @@ export const administrationModule: ModuleManifest = {
   ],
   // A supplier's papers are filed under `administration/supplier` (§11.3), a purchase request's
   // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), a quotation's under its RFQ,
-  // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, and
-  // a purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6).
+  // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, a
+  // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), and an
+  // adjustment's evidence under `administration/stockAdjustment` (P5 plan §4.3, P5.3a).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,
     rfqFileAuthorizer,
     purchaseOrderFileAuthorizer,
+    stockAdjustmentFileAuthorizer,
   ],
   seed: seedAdministration,
 };

@@ -26,7 +26,16 @@ import {
   type PageMeta,
 } from '../common/index.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
-import { type AdministrationPersonDto } from './administration.js';
+import {
+  AddAdministrationPurchaseRequestAttachmentSchema,
+  AdministrationPurchaseRequestAttachmentVersionQuerySchema,
+  type AdministrationPurchaseRequestAttachmentDto,
+} from './administration-procurement.js';
+import {
+  ADMINISTRATION_MAX_DOCUMENT_LINES,
+  type AdministrationAvailableActionDto,
+  type AdministrationPersonDto,
+} from './administration.js';
 
 /**
  * The kinds of store (OD-10 A): a branch's main store, a branch store, a sub-store. A quarantine
@@ -419,3 +428,337 @@ export const POSTING_HOLDS_WAREHOUSE: AdministrationPostingGuardSet = {
   posted: false,
   cancelled: false,
 };
+
+// ── What the documents that move stock share (phase-5 §4.3, §4.4, §5) ──
+
+/** The store a document moves stock in, as it was called when the document was last saved. */
+export interface AdministrationStockDocumentWarehouseDto {
+  warehouseId: string;
+  code: string;
+  name: LocalizedString;
+  /** Null where the branch could not be named at that time. */
+  branchName: LocalizedString | null;
+}
+
+/** Beside a file: what it is, and the version of the document it is linked to, as a request's. */
+export const AddAdministrationStockDocumentFileSchema =
+  AddAdministrationPurchaseRequestAttachmentSchema;
+export type AddAdministrationStockDocumentFile = z.infer<
+  typeof AddAdministrationStockDocumentFileSchema
+>;
+
+/** The document's version, a string either way: on a file's removal, and beside a signed copy. */
+export const AdministrationStockDocumentFileVersionSchema =
+  AdministrationPurchaseRequestAttachmentVersionQuerySchema;
+export type AdministrationStockDocumentFileVersion = z.infer<
+  typeof AdministrationStockDocumentFileVersionSchema
+>;
+
+/** One file on a document's list, its scan state read with the record: a request's file's shape. */
+export type AdministrationStockDocumentFileDto = AdministrationPurchaseRequestAttachmentDto;
+
+/**
+ * Why an act that the record lists is not enabled: the act's key does not reach the store's branch.
+ * One list for the four documents; each reason joins with the act it holds back.
+ */
+export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = ['outOfReach'] as const;
+export type AdministrationStockDocumentActionReason =
+  (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
+
+/** The documents whose writer picks a store of their own reach (phase-5 §4.1). */
+export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = ['stockAdjustment'] as const;
+export type AdministrationWritableWarehouseDocument =
+  (typeof ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS)[number];
+
+/** Which document the store is picked for: its key decides who asks, and which stores answer. */
+export const ListAdministrationWritableWarehousesQuerySchema = z
+  .object({ for: z.enum(ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS) })
+  .strict();
+export type ListAdministrationWritableWarehousesQuery = z.infer<
+  typeof ListAdministrationWritableWarehousesQuerySchema
+>;
+
+/** A store in use where the reader may write that document, by its code; every one of them. */
+export interface AdministrationWritableWarehouseDto {
+  warehouseId: string;
+  code: string;
+  name: LocalizedString;
+  branchId: string;
+  branchName: LocalizedString | null;
+}
+
+// ── The stock adjustment, «تسوية مخزنية» (phase-5 §6.7, §7.3) ──
+//
+// What puts a store's figures right: goods found or lost, a wrong entry, a write-off. It is written as
+// a draft, approved, and moves its stock with the last approval. There is no `approved` status between
+// the two.
+
+export const ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES = [
+  'draft',
+  'pendingApproval',
+  'posted',
+  'rejected',
+  'cancelled',
+] as const;
+export type AdministrationStockAdjustmentStatus =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES)[number];
+
+/** Which statuses answer yes, for every status: one added later does not compile until it does. */
+export type AdministrationStockAdjustmentGuardSet = Readonly<
+  Record<AdministrationStockAdjustmentStatus, boolean>
+>;
+
+/** Whose lines, notes and evidence may change, and what may be submitted. */
+export const ADJ_CONTENT_EDITABLE: AdministrationStockAdjustmentGuardSet = {
+  draft: true,
+  pendingApproval: false,
+  posted: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What waits for a decision: decided, returned, and listed as awaiting one. */
+export const ADJ_APPROVAL_PENDING: AdministrationStockAdjustmentGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  posted: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What may be cancelled: one not ended yet, which also keeps its store from retiring (OD-70 B). */
+export const ADJ_CANCELLABLE: AdministrationStockAdjustmentGuardSet = {
+  draft: true,
+  pendingApproval: true,
+  posted: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What has a paper, and takes the copy of it that was signed. */
+export const ADJ_TAKES_SIGNED_COPY: AdministrationStockAdjustmentGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  posted: true,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What a line does to the stock: «تسوية بالزيادة», «تسوية بالنقص», «هالك», each a movement's kind. */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_KINDS = [
+  'adjustmentIn',
+  'adjustmentOut',
+  'writeOff',
+] as const satisfies readonly AdministrationStockMovementKind[];
+export type AdministrationStockAdjustmentKind =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_KINDS)[number];
+
+/**
+ * Why a line puts stock right, by what it does to it (P5Q-3); each list is closed. In: samples or gifts
+ * «عينات أو تبرعات», an opening balance that came late «رصيد افتتاحي متأخر», what a supplier sent in
+ * place of returned goods «بدل مرتجع», a wrong entry «تصحيح إدخال». Out: a wrong entry, or goods given
+ * out on paper «صُرف على الورق». Written off: «تلف», «انتهاء صلاحية», «فقد». `other`, «أخرى», fits all
+ * three, and needs its words before the document is submitted.
+ */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_REASONS = {
+  adjustmentIn: ['samples', 'lateOpening', 'replacement', 'entryCorrection', 'other'],
+  adjustmentOut: ['entryCorrection', 'issuedOnPaper', 'other'],
+  writeOff: ['damaged', 'expired', 'lost', 'other'],
+} as const satisfies Record<AdministrationStockAdjustmentKind, readonly string[]>;
+export type AdministrationStockAdjustmentReason =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_REASONS)[AdministrationStockAdjustmentKind][number];
+
+/** Every reason once, whatever line it fits. */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES = [
+  ...new Set<AdministrationStockAdjustmentReason>(
+    ADMINISTRATION_STOCK_ADJUSTMENT_KINDS.flatMap((kind) => [
+      ...ADMINISTRATION_STOCK_ADJUSTMENT_REASONS[kind],
+    ]),
+  ),
+];
+
+/** Whether `reasonCode` is among the reasons a line of `kind` may give. */
+export const adjustmentReasonFits = (
+  kind: AdministrationStockAdjustmentKind,
+  reasonCode: AdministrationStockAdjustmentReason,
+): boolean =>
+  (
+    ADMINISTRATION_STOCK_ADJUSTMENT_REASONS[kind] as readonly AdministrationStockAdjustmentReason[]
+  ).includes(reasonCode);
+
+/** The acts an adjustment's record may offer (phase-5 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationStockAdjustmentAction =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS)[number];
+
+/**
+ * Why a draft is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create or an edit):
+ * 'lines.<i>.itemId' with 'notStocked', an item that no store keeps; 'lines.<i>.lineId' with
+ * 'unknownLine' or 'duplicateLine' (an edit's). `<i>` is the line's place in the body.
+ */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS = [
+  'notStocked',
+  'unknownLine',
+  'duplicateLine',
+] as const;
+export type AdministrationStockAdjustmentDraftProblem =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS)[number];
+
+const lineNotes = z.string().trim().check(utf16Max(500));
+/** A reason in words, of a line or of an act: 1 to 1,000 characters, trimmed. */
+const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
+
+const adjustmentLine = z
+  .object({
+    itemId: objectId(),
+    kind: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_KINDS),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    reasonCode: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES),
+    reason: reasonWords.optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+
+/** The reason is one of the line's own kind: what the body alone shows is a 400 (phase-5 §4.4). */
+const checkReasonFits = (
+  { kind, reasonCode }: Pick<z.infer<typeof adjustmentLine>, 'kind' | 'reasonCode'>,
+  issues: z.RefinementCtx,
+): void => {
+  if (adjustmentReasonFits(kind, reasonCode)) return;
+  issues.addIssue({
+    code: 'custom',
+    path: ['reasonCode'],
+    message: `a ${kind} does not give the reason ${reasonCode}`,
+  });
+};
+
+/**
+ * One item put right one way, for one reason. No unit: it is the item's own. An item may stand on
+ * several lines, since one document can put right what had several causes.
+ */
+export const AdministrationStockAdjustmentLineSchema = adjustmentLine.superRefine(checkReasonFits);
+export type AdministrationStockAdjustmentLine = z.infer<
+  typeof AdministrationStockAdjustmentLineSchema
+>;
+
+/** A line as an edit sends it: with the `lineId` of a line it keeps, without one for a new line. */
+export const AdministrationStockAdjustmentLineEditSchema = adjustmentLine
+  .extend({ lineId: objectId().optional() })
+  .strict()
+  .superRefine(checkReasonFits);
+export type AdministrationStockAdjustmentLineEdit = z.infer<
+  typeof AdministrationStockAdjustmentLineEditSchema
+>;
+
+/**
+ * A draft, for good on the store it names. No branch, department, unit, number or status: each is the
+ * server's. It may hold no line yet.
+ */
+export const CreateAdministrationStockAdjustmentSchema = z
+  .object({
+    warehouseId: objectId(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationStockAdjustmentLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationStockAdjustment = z.infer<
+  typeof CreateAdministrationStockAdjustmentSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole
+ * list, a line sent with its `lineId` keeping it. The store never changes: a body that names one is
+ * refused rather than dropped.
+ */
+export const UpdateAdministrationStockAdjustmentSchema = z
+  .object({
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationStockAdjustmentLineEditSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationStockAdjustment = z.infer<
+  typeof UpdateAdministrationStockAdjustmentSchema
+>;
+
+/** A cancel: the version it was read at and, once the adjustment carries a number, its reason. */
+export const CancelAdministrationStockAdjustmentSchema = z
+  .object({
+    version: zod3Number().check(integer()).min(0),
+    reason: reasonWords.optional(),
+  })
+  .strict();
+export type CancelAdministrationStockAdjustment = z.infer<
+  typeof CancelAdministrationStockAdjustmentSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * adjustment's creation, both included, and `search` is the start of a number, without regard to case.
+ */
+export const ListAdministrationStockAdjustmentsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES)),
+    warehouseId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: stockSearch,
+  })
+  .strict();
+export type ListAdministrationStockAdjustmentsQuery = z.infer<
+  typeof ListAdministrationStockAdjustmentsQuerySchema
+>;
+
+/** A row of the register. */
+export interface AdministrationStockAdjustmentDto {
+  id: string;
+  /** Null until it is first submitted. */
+  number: string | null;
+  status: AdministrationStockAdjustmentStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  lineCount: number;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the last save copied it. */
+export interface AdministrationStockAdjustmentLineDto {
+  lineId: string;
+  kind: AdministrationStockAdjustmentKind;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  reasonCode: AdministrationStockAdjustmentReason;
+  reason: string | null;
+  notes: string | null;
+  /**
+   * What the store holds of the item now, which the document's lines take from together. Null on a line
+   * that takes nothing out, and once the document has ended.
+   */
+  onHandQty: number | null;
+}
+
+/** The record (phase-5 §6.12). */
+export interface AdministrationStockAdjustmentDetailDto extends AdministrationStockAdjustmentDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is first submitted. */
+  businessDate: string | null;
+  notes: string | null;
+  lines: AdministrationStockAdjustmentLineDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  cancelReason: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}

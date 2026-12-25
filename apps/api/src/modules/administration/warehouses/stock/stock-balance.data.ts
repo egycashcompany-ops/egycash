@@ -1,7 +1,7 @@
 // The balances' data access (P5 plan §7.6), in place of a repository, since the row carries no version
 // and no delete stamp (`stock-balance.model.ts`). Two writes, and no third: a row is made at zero before
-// its first use, outside any transaction, and moved by one leg of a posting, inside it. What a
-// person reads of it is in `stock-reads.ts`, under their scope.
+// its first use, outside any transaction, and moved by one leg of a posting, inside it. The lists a
+// person reads of it are in `stock-reads.ts`, under their scope.
 import { Types, type ClientSession, type UpdateQuery } from 'mongoose';
 import { NotFoundError } from '../../../../shared/errors';
 import { collectionReady } from '../../shared/collection-ready';
@@ -102,6 +102,22 @@ export const moveBalance = async (
   )
     .lean<AdministrationStockBalanceDoc>()
     .exec();
+};
+
+/**
+ * What a store holds of each of `itemIds`, by item, for a document of that store to show beside its
+ * lines (P5 plan §6.12): its reader may open it, so nobody's reach is asked here. An item that never
+ * moved there is absent. A figure to look at; a posting is guarded by the row itself.
+ */
+export const onHandOf = async (
+  warehouseId: Types.ObjectId,
+  itemIds: readonly Types.ObjectId[],
+): Promise<ReadonlyMap<string, number>> => {
+  const rows = await AdministrationStockBalanceModel.find({ warehouseId, itemId: { $in: itemIds } })
+    .select('itemId onHandQty')
+    .lean<Pick<AdministrationStockBalanceDoc, '_id' | 'itemId' | 'onHandQty'>[]>()
+    .exec();
+  return new Map(rows.map(({ itemId, onHandQty }) => [String(itemId), onHandQty]));
 };
 
 /** Whether a store still holds something of any item, whoever asks (OD-70 B). */

@@ -6406,6 +6406,26 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. Nothing is written by it but two indexes, `ix_delivery_receipt` and `ix_at`,
     which stay, and the key in four managed roles, which the next boot takes back. Once a store holds stock this slice
     is not reverted: it keeps such a store from retiring (§15).
+- **P5.3a built** (2026-12-25). The stock adjustment as a draft, as the P5 re-detail's §4.1 to §4.4, §6.7, §7.3 and §9.1
+  say: written on one store, changed, given its evidence and cancelled; its register and its record, which says beside
+  each line that takes stock out what the store holds now; the keys `administrationStockAdjustment.view` and `.create`,
+  their page and three roles; the stores a writer may file on, and the item list filtered to stock items; the topic; the
+  store it holds from retiring; and the list of a draft's files, moved from the purchase request to
+  `shared/attachments.ts`, over a host that each document gives. Nothing is submitted and nothing moves stock before
+  P5.3b. Where the code had to choose, or does other than the re-detail says:
+  - *The collection has every field of §6.7 at once,* the approval's, the posting's and the signed copy's among them, so
+    P5.3b adds no field to a document already written.
+  - *After draft nobody writes a file of it.* The signed copy is P5.3b's, and so is the rest of §4.3's rule for it: an
+    upload once the document has a paper, and a signed copy that may not be taken from a draft still naming it.
+  - *An edit asks the store again,* as a create does (§4.4), and copies its name afresh. The department waits for the
+    submission (§6.7).
+  - *A department's grant writes on no store.* It reads its branch, and no write check takes it to reach one (OD-10,
+    *department* (i)): its create is a 403, its record offers every act `outOfReach`, and its list of stores is empty.
+  - *Files §13 did not give this slice,* added there: `shared/evidence.ts`, the one category; the warehouse's snapshots
+    and repository, which name the store a document is filed on and the stores in use; `stock-balance.data.ts`, what is on
+    hand of several items; and `shared/file-link.ts`, where the shape of a listed file now lives for every document.
+  - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
+    stock; their files stay in Files, and the two keys leave the managed roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

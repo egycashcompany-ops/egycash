@@ -963,7 +963,8 @@ export const ErrorCodes = {
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
    * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
-   * 'supplierId', `<i>` on a submission the place in the order itself.
+   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create
+   * or draft edit, 'warehouseId'; its items may be retired ones.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -986,14 +987,15 @@ export const ErrorCodes = {
    * document not yet ended that names it; nothing was written. One detail per hold, `field`
    * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
-   * (P4.4); the documents that move stock join with their slices.
+   * (P4.4), and a stock adjustment that has not ended the one it puts right (P5.3); the other
+   * documents that move stock join with their slices.
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files; design §11.4); the file was not linked and
-   * nothing of it is kept (an upload that raced past the check is withdrawn). One detail, `field`
-   * 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase request's files, a stock adjustment's evidence; design §11.4);
+   * the file was not linked and nothing of it is kept (an upload that raced past the check is
+   * withdrawn). One detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1044,9 +1046,10 @@ export const ErrorCodes = {
    * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
-   * come), or 'lines' with 'nothingLeft'. On the posting of an opening balance or of an adjustment,
-   * 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). Later acts add theirs as they
-   * ship.
+   * come), or 'lines' with 'nothingLeft'. On a stock adjustment's create or draft edit, one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there. On the posting of an opening
+   * balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
+   * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1079,8 +1082,9 @@ export const ErrorCodes = {
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
-   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7) or of a
-   * purchase order that carries one (§5.6 rows 9–12); or a quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
+   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7), or of a
+   * purchase order or a stock adjustment that carries one (§5.6 rows 9–12; phase-5 §7.3); or a
+   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
    * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',

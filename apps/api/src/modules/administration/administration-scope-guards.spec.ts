@@ -21,10 +21,10 @@
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //
-// A branch's documents (the RFQ, P3.2; the purchase order, P4.4) are read with the warehouses'
-// fail-closed rule: no department and no owner narrows them, so a department grant reads its branch's
-// and `own` nothing (P3 plan §6.7). The order names its creator's department copy, for whom a chain's
-// unit rung asks, and never narrows a read by it.
+// A branch's documents (the RFQ, P3.2; the purchase order, P4.4; the stock adjustment, P5.3a) are read
+// with the warehouses' fail-closed rule: no department and no owner narrows them, so a department grant
+// reads its branch's and `own` nothing (P3 plan §6.7). The order names its creator's department copy and
+// the adjustment its store's, for whom a chain's unit rung asks, and neither narrows a read by it.
 //
 // A document's children (the quotation, P3.4) have no reach of their own. Their branch is their
 // parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
@@ -116,6 +116,13 @@ const REPOSITORIES = [
     options: "{ branchField: 'branchId' }",
   },
   {
+    file: 'warehouses/stock-adjustments/stock-adjustment.repository.ts',
+    collection: 'administration_stock_adjustments',
+    model: 'AdministrationStockAdjustmentModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
     file: 'warehouses/stock/stock-movement.repository.ts',
     collection: 'administration_stock_movements',
     model: 'AdministrationStockMovementModel',
@@ -144,6 +151,10 @@ const REFERENCE_ONLY_DEPARTMENTS = [
   {
     model: 'procurement/purchase-orders/purchase-order.model.ts',
     why: 'the unit of its approval chain, never of a read: one department buys for all (P3Q-2)',
+  },
+  {
+    model: 'warehouses/stock-adjustments/stock-adjustment.model.ts',
+    why: 'the unit of its approval chain, its store’s own, never of a read (OD-10 A)',
   },
 ] as const;
 
@@ -389,6 +400,7 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
 describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   const RFQ = 'procurement/rfqs/rfq.repository.ts';
   const ORDER = 'procurement/purchase-orders/purchase-order.repository.ts';
+  const ADJUSTMENT = 'warehouses/stock-adjustments/stock-adjustment.repository.ts';
   /**
    * What each document's service does, in its order: its loads by id with the selector of each, the
    * key of each act that writes one it loaded, and how many of its writes move a status.
@@ -428,13 +440,21 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
       moves: 3,
     },
+    // The record under `.view`; every act of a draft, its edit and its cancel, under the one key that
+    // wrote it (P5 plan §7.3).
+    [ADJUSTMENT]: {
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['CREATE', 'CREATE'],
+      moves: 1,
+    },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
 
-  it('there are two — the RFQ, which stores no department, and the purchase order', () => {
+  it('there are three — the RFQ, which stores no department, the purchase order and the stock adjustment', () => {
     expect(documents.map((row) => row.collection)).toEqual([
       'administration_rfqs',
       'administration_purchase_orders',
+      'administration_stock_adjustments',
     ]);
     expect(read(RFQ.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
   });
@@ -514,6 +534,30 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
     expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, ISSUE))');
     expect(files).toContain('keyReachesBranch(ctx, ISSUE, String(order.branchId))');
+  });
+
+  it('an adjustment’s evidence is held to the act’s scope too (P5.3a)', () => {
+    const files = read(ADJUSTMENT.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(CREATE, ADJ_CONTENT_EDITABLE, id, {}, ctx);');
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, CREATE))');
+    expect(files).toContain('keyReachesBranch(ctx, CREATE, String(doc.branchId))');
+    // The edit keeps the store, its branch and its department for good.
+    const service = read(ADJUSTMENT.replace('.repository.ts', '.service.ts'));
+    const update = service.slice(service.indexOf('  async update('));
+    const body = update.slice(0, update.indexOf('\n  }\n'));
+    expect(body.length, 'the scan found the edit').toBeGreaterThan(100);
+    expect(body).not.toMatch(
+      /\b(?:warehouseId|branchId|departmentId):|set\.(?:warehouse|branch|dep)/,
+    );
   });
 
   it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {

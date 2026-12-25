@@ -16,9 +16,10 @@
 // order's approve the Affairs manager's (P4.2), as every approve key, its view theirs and the
 // auditor's too, its drafting the officer's and the manager's, and its close the manager's alone
 // (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
-// (P4.7); and the stock's view the storekeeper's, the Affairs manager's, the master-data
+// (P4.7); the stock's view the storekeeper's, the Affairs manager's, the master-data
 // administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
-// orders and not what the stores hold. The titles are the design's candidates: OD-67's fallback, A (B,
+// orders and not what the stores hold; and the stock adjustment's view and drafting the storekeeper's,
+// its view the Affairs manager's and the auditor's too (P5.3a). The titles are the design's candidates: OD-67's fallback, A (B,
 // the owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role,
 // so a title changed later is renamed by hand.
 //
@@ -70,6 +71,8 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationItem.view',
       'administrationSupplier.view',
       'administrationStock.view',
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.create',
     ],
   },
   {
@@ -116,6 +119,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.approve',
       'administrationStock.view',
+      'administrationStockAdjustment.view',
     ],
   },
   {
@@ -154,6 +158,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.export',
       'administrationStock.view',
+      'administrationStockAdjustment.view',
     ],
   },
 ];

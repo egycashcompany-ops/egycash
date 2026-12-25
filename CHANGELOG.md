@@ -271,6 +271,18 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: stock adjustments, as drafts.** P5.3a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §6.7, §7.3): what puts a store's figures right,
+  «تسوية مخزنية». It has no screen yet, and a draft moves no stock: it is submitted and approved in the next
+  part.
+  - An adjustment is written on one store. Each line says whether an item goes up, goes down or is written off
+    «هالك», how much, and why, from a list of reasons for each. A line that takes stock out shows what the
+    store holds of the item now.
+  - A draft takes up to 20 files as its evidence, PDF or images. Whoever may write in the store's branch may
+    change it or cancel it, whoever began it.
+  - Two new permissions: «عرض التسويات المخزنية», and «إنشاء التسويات المخزنية وتقديمها وإلغاؤها». The role
+    «أمين المخزن» has both from this update; «مدير الشئون الإدارية» and «المراجع الداخلي» have the first.
+  - A store with an adjustment that has not ended cannot be retired.
 - **Administrative Affairs: what the stores hold.** P5.2 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §7.14), over the ledger below. It has no screen
   yet, and its lists stay empty until the first document moves stock.

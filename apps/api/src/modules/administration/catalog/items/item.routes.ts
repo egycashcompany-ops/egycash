@@ -26,8 +26,12 @@ import {
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
 
-/** Who reads the item master: its register's readers, and whoever picks a request's items. */
-const ITEM_READ_KEYS = ['administrationItem.view', 'administrationPurchaseRequest.create'] as const;
+/** Who reads the item master: its register's readers, and whoever picks a document's items. */
+const ITEM_READ_KEYS = [
+  'administrationItem.view',
+  'administrationPurchaseRequest.create',
+  'administrationStockAdjustment.create',
+] as const;
 
 export const buildAdministrationItemsRouter = (): Router => {
   const router = Router();

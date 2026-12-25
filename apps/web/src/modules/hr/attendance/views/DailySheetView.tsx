@@ -23,6 +23,7 @@ import { useViewLabels } from './view-labels';
 import { PlaceColumns } from './PlaceColumns';
 import { SHEET_CSS } from './sheet-look';
 import { bucketName, cameIn } from '../sheet-buckets';
+import { OnePerson } from './OnePerson';
 import { PeopleRows } from './PeopleRows';
 import { PunchCards } from './PunchCards';
 import { useSheetLayout } from './sheet-layout';
@@ -98,6 +99,8 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
   const { measured } = p;
   const unlinked = p.summary?.unlinked ?? null;
   const [layout, setLayout] = useSheetLayout();
+  /** The one person the page is narrowed to, once it is known who. */
+  const alone = p.summary?.employees === 1 && !p.stale ? (p.rows[0] ?? null) : null;
   const List = layout === 'rows' ? PeopleRows : PunchCards;
   return (
     <AttendanceCanvas fill>
@@ -173,47 +176,53 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             )}
           </header>
 
-          <button
-            type="button"
-            className="ds-say"
-            aria-pressed={p.activeFilter === 'all' && p.came === null}
-            onClick={() => p.onFilter('all')}
-          >
-            <b>{p.summary === null ? '—' : num(shown(p.summary, p.activeFilter))}</b>{' '}
-            {p.summary !== null && (
-              <span>
-                {p.activeFilter !== 'all' && (
-                  <strong>{t(bucketName(p.activeFilter, measured))}</strong>
+          {alone !== null ? (
+            <OnePerson row={alone} live={p.live} />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="ds-say"
+                aria-pressed={p.activeFilter === 'all' && p.came === null}
+                onClick={() => p.onFilter('all')}
+              >
+                <b>{p.summary === null ? '—' : num(shown(p.summary, p.activeFilter))}</b>{' '}
+                {p.summary !== null && (
+                  <span>
+                    {p.activeFilter !== 'all' && (
+                      <strong>{t(bucketName(p.activeFilter, measured))}</strong>
+                    )}
+                    {p.method !== null && p.activeFilter === 'all'
+                      ? t(p.method === 'phone' ? 'cameByPhone' : 'cameByFingerprint')
+                      : p.activeFilter === 'all'
+                        ? t('cameIn', { total: num(p.summary.employees) })
+                        : t('ofEmployees', { n: num(p.summary.employees) })}
+                  </span>
                 )}
-                {p.method !== null && p.activeFilter === 'all'
-                  ? t(p.method === 'phone' ? 'cameByPhone' : 'cameByFingerprint')
-                  : p.activeFilter === 'all'
-                    ? t('cameIn', { total: num(p.summary.employees) })
-                    : t('ofEmployees', { n: num(p.summary.employees) })}
-              </span>
-            )}
-          </button>
-          {p.summary !== null &&
-            (p.summary.graph === null ? (
-              <div className="aw-none" />
-            ) : p.activeFilter !== 'all' && p.summary.graph.arrivals.length === 0 ? (
-              <PlaceColumns
-                places={p.summary.graph.places}
-                color={STATUS_ON_CARD[p.activeFilter]}
-                label={t(bucketName(p.activeFilter, measured))}
-                onPick={p.onBranch}
-              />
-            ) : (
-              <ArrivalWave
-                arrivals={p.summary.graph.arrivals}
-                among={p.summary.arrivals}
-                dayStart={p.summary.dayStart}
-                shiftStarts={p.summary.shiftStarts}
-                measured={measured}
-                came={p.came}
-                onCame={p.onCame}
-              />
-            ))}
+              </button>
+              {p.summary !== null &&
+                (p.summary.graph === null ? (
+                  <div className="aw-none" />
+                ) : p.activeFilter !== 'all' && p.summary.graph.arrivals.length === 0 ? (
+                  <PlaceColumns
+                    places={p.summary.graph.places}
+                    color={STATUS_ON_CARD[p.activeFilter]}
+                    label={t(bucketName(p.activeFilter, measured))}
+                    onPick={p.onBranch}
+                  />
+                ) : (
+                  <ArrivalWave
+                    arrivals={p.summary.graph.arrivals}
+                    among={p.summary.arrivals}
+                    dayStart={p.summary.dayStart}
+                    shiftStarts={p.summary.shiftStarts}
+                    measured={measured}
+                    came={p.came}
+                    onCame={p.onCame}
+                  />
+                ))}
+            </>
+          )}
         </section>
         <StatusTabs
           measured={measured}

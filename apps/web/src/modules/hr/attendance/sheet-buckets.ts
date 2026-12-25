@@ -113,12 +113,15 @@ export const isIn = (key: SheetBucket, row: Judged, live: boolean): boolean => {
   return arrival === undefined || arrivalOf(row) === arrival;
 };
 
-/** What a line shows somebody as: late first, then how the day ended, and on time only when neither. */
+/**
+ * What a line shows somebody as: late first, then left early, and on time only when neither. Whoever
+ * checked in came, so a missing check-out is said beside that (`stamps.ts`) and never in place of it.
+ */
 const SHOWN_AS: readonly SheetBucket[] = [
   'late',
   'lateDone',
-  ...ENDINGS,
-  ...SHEET_BUCKETS.filter((key) => key !== 'late' && key !== 'lateDone' && !ENDINGS.includes(key)),
+  'earlyLeaveCol',
+  ...SHEET_BUCKETS.filter((key) => key !== 'noCheckOut'),
 ];
 export const bucketOf = (row: Judged, live: boolean): SheetBucket =>
   SHOWN_AS.find((key) => isIn(key, row, live)) ?? 'noRecord';

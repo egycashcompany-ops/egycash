@@ -71,7 +71,8 @@ describe('an arrival with no check-out', () => {
 
   it('is shown as late, or as having no check-out when that is all that is wrong', () => {
     expect(bucketOf(late, false)).toBe('late');
-    expect(bucketOf(onTime, false)).toBe('noCheckOut');
+    // Came, and is shown so: the missing check-out is said beside it.
+    expect(bucketOf(onTime, false)).toBe('onTime');
     expect(bucketOf(onTime, true)).toBe('onTime');
   });
 

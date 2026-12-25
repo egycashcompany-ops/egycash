@@ -49,6 +49,9 @@ const STEPS = [5, 10, 15, 30, 60];
 const MOST_COLUMNS = 40;
 /** The graph always shows this much either side of the start of work. */
 const AROUND = 30;
+/** With no start of work to stand around, a few people's graph reaches this far either side of them. */
+const AROUND_FEW = 60;
+const FEW = 10;
 /** An empty stretch longer than this is cut out, so a night shift does not squeeze the morning. */
 const EMPTY = 60;
 /** The room a time takes under the graph, and the room of a start of work with its words. */
@@ -97,14 +100,20 @@ export const arrivalAxis = (
   shiftStarts: readonly AttendanceShiftStartDto[] = [],
 ): ArrivalAxis | null => {
   if (slots.length === 0) return null;
+  const came = among.map((one) => one.slot);
+  // A handful of arrivals in columns of minutes would be all peaks, and one alone a hill over the page.
+  const few = dayStart === null && among.reduce((sum, one) => sum + one.count, 0) < FEW;
   const marks = [
-    ...among.map((one) => one.slot),
+    ...came,
+    ...(few
+      ? came.flatMap((at) => [Math.max(0, at - AROUND_FEW), Math.min(1439, at + AROUND_FEW)])
+      : []),
     ...(dayStart === null ? [] : [Math.max(0, dayStart - AROUND), dayStart + AROUND]),
   ];
   const widthOf = (step: number): number =>
     stretches(marks, step).reduce((sum, one) => sum + (one.to - one.from) / step + GAP_COLUMNS, 0) -
     GAP_COLUMNS;
-  const step = STEPS.find((one) => widthOf(one) <= MOST_COLUMNS) ?? 60;
+  const step = STEPS.find((one) => widthOf(one) <= MOST_COLUMNS && (!few || one >= 15)) ?? 60;
   const width = widthOf(step);
 
   const apart = (room: number): number =>

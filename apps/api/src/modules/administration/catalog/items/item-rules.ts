@@ -131,7 +131,8 @@ export const kindLockRefusal = (locks: readonly AdministrationItemUnitLock[]): A
 /**
  * The acts that name an item. A retired item is hidden from NEW references — new purchase and
  * receipt lines from P2 and P5 (OD-70 A) — while every act on stock it already holds passes; those
- * acts arrive with their phases, and `REFUSED_WHEN_INACTIVE` with P5's ledger (§5.3).
+ * acts arrive with their phases, and what a posting refuses of one is the ledger's own
+ * (`STOCK_KIND_RULES`, `warehouses/stock/stock-posting.ts`).
  */
 export type ItemAct = 'newReference' | 'existingReference';
 

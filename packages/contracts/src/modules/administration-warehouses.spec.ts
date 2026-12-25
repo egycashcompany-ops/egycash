@@ -89,7 +89,7 @@ describe('creating a warehouse', () => {
   it.each([
     ['nameKey', { nameKey: 'مخزنالادوات' }],
     ['isActive', { isActive: false }],
-    ['an on-hand figure (ADR-024)', { onHandQty: 5 }],
+    ['an on-hand figure (ADR-050)', { onHandQty: 5 }],
     ['a keeper’s name — it is read from HR, never stored', { keeperName: 'أحمد' }],
     ['canEdit — the server answers it', { canEdit: true }],
   ])('refuses %s on a create', (_label, extra) => {

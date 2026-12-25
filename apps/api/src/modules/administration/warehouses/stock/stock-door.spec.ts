@@ -73,9 +73,11 @@ describe('the ledger’s door', () => {
 
   it('the automation seam still stands for every file of the module', () => {
     for (const file of Object.values(FILES)) {
-      const said = refusals(file, '../../../../platform/automation/providers/anthropic');
-      expect(said, file).toHaveLength(1);
-      expect(said[0]).toContain('platform/automation');
+      for (const inner of ['automation.service', 'providers/anthropic']) {
+        const said = refusals(file, `../../../../platform/automation/${inner}`);
+        expect(said, `${file} → ${inner}`).toHaveLength(1);
+        expect(said[0]).toContain('platform/automation');
+      }
     }
   });
 });

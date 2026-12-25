@@ -135,6 +135,10 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
     expect(await refused({})).toEqual([]);
     for (const qty of [0, -1, 1.5, 1_000_001]) expect(await refused({ qty })).toEqual(['qty']);
     for (const moveSeq of [0, 1.5]) expect(await refused({ moveSeq })).toEqual(['moveSeq']);
+    for (const unitCostMinor of [-1, 12.5]) {
+      expect(await refused({ unitCostMinor })).toEqual(['unitCostMinor']);
+    }
+    expect(await refused({ unitCostMinor: 1250, currency: 'EGP' })).toEqual([]);
     expect(await refused({ kind: 'issue', direction: 'up' })).toEqual(['kind', 'direction']);
     expect(await refused({ byUserId: null, source: undefined })).toEqual(
       expect.arrayContaining(['byUserId', 'source.docId', 'source.lineId']),

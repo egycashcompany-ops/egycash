@@ -1110,8 +1110,10 @@ export const ErrorCodes = {
 
   // ── Administrative Affairs: what a posting refuses of a store's stock
   // (docs/12-planning/administration-module-phase-5.md §4.4, §7.6; ADR-050). Each leaves nothing
-  // written, the document's number included, and names a line by its place in the document, with every
-  // other line that fails the same test. `code` is one of `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+  // written, the document's number included. Those about a line name it by its place in the document,
+  // with every other line that fails the same test; `ADMINISTRATION_WAREHOUSE_INACTIVE` names the
+  // store, and `ADMINISTRATION_STOCK_ROW_NOT_READY` has no details. `code` is one of
+  // `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
   /**
    * 422 — a line takes more than the store holds (OD-53 A: stock never goes below nought). One detail
    * per line that is short, `field` 'lines.<i>.qty', `code` 'insufficientStock', `message` what is on

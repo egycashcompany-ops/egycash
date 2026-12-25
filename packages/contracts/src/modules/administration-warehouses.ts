@@ -3,10 +3,10 @@
 // keep (P5.1).
 //
 // A warehouse is a branch record: it belongs to one branch, set when it is created and never
-// moved, because from P5 the stock ledger copies the branch onto every row and never re-files one —
+// moved, because the stock ledger copies the branch onto every row and never re-files one —
 // a store that moves branch is a new warehouse (OD-10 A). So the update schema has no `branchId` at
 // all. It is never deleted either: `isActive: false` retires it and keeps its code and name. It
-// holds no quantity; stock lives in the ledger's projection (ADR-024). No schema takes `nameKey`:
+// holds no quantity; stock lives in the ledger's projection (ADR-050). No schema takes `nameKey`:
 // the service folds it from `name.ar` (§2.1).
 //
 // The web cannot work out what a key reaches in a given branch — the session carries one scope per
@@ -230,8 +230,9 @@ export const ADMINISTRATION_STOCK_DOCUMENT_KINDS = [
 export type AdministrationStockDocumentKind = (typeof ADMINISTRATION_STOCK_DOCUMENT_KINDS)[number];
 
 /**
- * Why a line may not move stock now, or its store: the detail `code` of the six refusals of a posting
- * (`ADMINISTRATION_INSUFFICIENT_STOCK` and those beside it), and 'notStocked', which
+ * Why a line may not move stock now, or its store: the detail `code` of a posting's refusals
+ * (`ADMINISTRATION_INSUFFICIENT_STOCK` and those beside it, but for
+ * `ADMINISTRATION_STOCK_ROW_NOT_READY`, which has no details), and 'notStocked', which
  * `ADMINISTRATION_TRANSITION_BLOCKED` carries for a line of an item that no store keeps.
  */
 export const ADMINISTRATION_STOCK_LEG_PROBLEMS = [

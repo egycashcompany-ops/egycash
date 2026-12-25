@@ -188,7 +188,8 @@ describe('spec 9: one writer of a request’s status', () => {
       .flatMap((file) => (read(file).match(writes) ?? []).map((text) => `${file}: ${text}`))
       .filter((text) => !text.includes('.model.ts: '));
     expect(found.sort()).toEqual([
-      // The room a claim's filter asks for, then the one write.
+      // The room a claim's filter asks for, what a release's asks to be there (P5.1), then the one write.
+      `${PROGRESS}: 'orderedQty'`,
       `${PROGRESS}: 'orderedQty'`,
       `${REPOSITORY}: 'orderedQty'`,
       `${SERVICE}: orderedQty: line.kept?.orderedQty ?? 0`,
@@ -198,6 +199,9 @@ describe('spec 9: one writer of a request’s status', () => {
     ).toEqual(["counterMoves('orderedQty', moves)"]);
     expect(callsOf(read(PROGRESS), 'everyLineHasRoom')).toEqual([
       "everyLineHasRoom(moves, 'orderedQty', 'cancelledQty')",
+    ]);
+    expect(callsOf(read(PROGRESS), 'everyLineHolds')).toEqual([
+      "everyLineHolds(moves, 'orderedQty')",
     ]);
   });
 

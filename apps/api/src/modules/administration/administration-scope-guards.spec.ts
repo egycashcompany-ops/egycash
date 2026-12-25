@@ -302,7 +302,7 @@ describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
     // The balances have no repository to answer a scope for them, so each read says it itself.
     const reads = read('warehouses/stock/stock-reads.ts');
     const exported = [
-      ...reads.matchAll(/export const (\w+) = [\s\S]*?\n(?:\};|  [^\n]*;|  \}\);)\n/g),
+      ...reads.matchAll(/export const (\w+) = [\s\S]*?\n(?:\};| {2}[^\n]*;| {2}\}\);)\n/g),
     ];
     expect(exported.map(([, name]) => name)).toEqual([
       'listStockBalances',

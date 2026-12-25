@@ -201,7 +201,9 @@ describe('an item that has moved in a store (P5.2)', () => {
     moved.add(ITEM);
     expect(await refusedBy({ stockTracked: true, notes: 'رف ٣' })).toBeNull();
     // Written before P2.1: no such field, and a stock item.
-    const { stockTracked: _none, ...before } = stored;
+    const before = Object.fromEntries(
+      Object.entries(stored).filter(([field]) => field !== 'stockTracked'),
+    );
     mocks.getById.mockResolvedValue(before);
     expect(await refusedBy({ stockTracked: true })).toBeNull();
     expect((await refusedBy({ stockTracked: false }))?.code).toBe(

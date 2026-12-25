@@ -203,6 +203,21 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({});
   });
 
+  it('whether an item is a stock item, once stock of it has moved, beside that box alone', () => {
+    const kindLock = (field: string, code: string): ReturnType<typeof refusalFieldKeys> =>
+      refusalFieldKeys(refused(ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED, [{ field, code }]));
+    expect(kindLock('stockTracked', 'stockMovement')).toEqual({
+      stockTracked: 'administration.refusals.kindLocked',
+    });
+    // A document's line holds the unit and never the kind, so its lock is not worded as a movement.
+    expect(kindLock('stockTracked', 'purchaseRequestLine')).toEqual({});
+    expect(kindLock('unitId', 'stockMovement')).toEqual({});
+    // Listed, so its words are checked with every other refusal's.
+    expect(REFUSAL_FIELD_KEYS).toContain('administration.refusals.kindLocked');
+    expect(translate('ar', 'administration.refusals.kindLocked')).toContain('حركة في المخزون');
+    expect(translate('en', 'administration.refusals.kindLocked')).toMatch(/stock .* has moved/iu);
+  });
+
   it('names no field for a refusal that names none — the alert box says those', () => {
     expect(refusalFieldKeys(new ApiError(ErrorCodes.FORBIDDEN, 'no', 403))).toEqual({});
     expect(refusalFieldKeys(new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409))).toEqual({});

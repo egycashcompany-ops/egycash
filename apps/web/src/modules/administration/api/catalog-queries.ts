@@ -212,6 +212,20 @@ export const useItemSearch = (search: string, enabled: boolean) =>
     staleTime: 30_000,
   });
 
+/**
+ * The search over the items a store may hold (P5.W1a): stocked ones alone, retired ones too, since what
+ * is left of one keeps its balance and its movements. What it asks is in its key, so it never shares
+ * the picker's answer.
+ */
+export const useStockedItemSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, stockTracked: true }),
+    queryFn: () =>
+      api.listItems({ search, stockTracked: true, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
 export const useAdministrationItem = (id: string) =>
   useQuery({
     queryKey: itemKey(id),

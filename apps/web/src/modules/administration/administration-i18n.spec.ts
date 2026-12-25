@@ -24,6 +24,9 @@ import {
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  ADMINISTRATION_STOCK_BALANCE_LEVELS,
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
@@ -41,6 +44,7 @@ import {
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
+import { type StockEmpty } from './lib/stock-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
 
@@ -212,6 +216,32 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (role) => `administration.procurementPolicy.signatories.${word}.${role}`,
     ),
   })),
+  // The stock's levels, each with the choice of all of them; what an empty list of balances says; the
+  // kinds of movement; and an adjustment's reasons, which its movements repeat (P5.W1a).
+  {
+    name: 'stock level',
+    keys: ['all', ...ADMINISTRATION_STOCK_BALANCE_LEVELS].map(
+      (level) => `administration.stock.level.${level}`,
+    ),
+  },
+  {
+    name: 'an empty list of balances',
+    keys: Object.keys({
+      none: true,
+      filtered: true,
+      low: true,
+    } satisfies Record<StockEmpty, true>).map((word) => `administration.stock.empty.${word}`),
+  },
+  {
+    name: 'stock movement kind',
+    keys: ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => `administration.stock.kind.${kind}`),
+  },
+  {
+    name: 'stock adjustment reason',
+    keys: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.map(
+      (code) => `administration.stockAdjustments.lineReasons.${code}`,
+    ),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -249,6 +279,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'purchaseRequests',
       'rfqs',
       'purchaseOrders',
+      'stock',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },

@@ -348,7 +348,7 @@ describe('the purchase order’s realtime row', () => {
 });
 
 // P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
-// Its lists' screens come with P5.W1.
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a).
 describe('the stock’s realtime row', () => {
   const stock = [...administrationKeys.stock];
 

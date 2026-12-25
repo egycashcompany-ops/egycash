@@ -15,6 +15,8 @@
 // with a space inside is marked the same way — the contract refuses one, and its refusal names no
 // box. Writes are held at organization scope on the server (OD-04 A). The item's kind is a box,
 // ticked by default: a non-stock item is a service or a good no warehouse keeps (OD-14 C, P2.W2).
+// Once stock of the item has moved it stays a stock item. The form is not told of a movement, so the box
+// stays open and the refusal is said beside it after Save, as the unit's is (P5.W1a).
 //
 // A save refused because someone saved the item meanwhile (`STALE_DOCUMENT`) rebases the form on
 // the item as it now is: the refusal stays in the alert box, the boxes show what was saved, and the
@@ -290,12 +292,14 @@ export const ItemFormDialog = ({
           onChange={(e) => set('notes', e.target.value)}
         />
       </Field>
-      <Checkbox
-        label={t('administration.items.fields.stockTracked')}
-        checked={form.stockTracked}
-        onChange={(e) => set('stockTracked', e.target.checked)}
-        data-item-stock-tracked=""
-      />
+      <Field error={refusedWord('stockTracked')}>
+        <Checkbox
+          label={t('administration.items.fields.stockTracked')}
+          checked={form.stockTracked}
+          onChange={(e) => set('stockTracked', e.target.checked)}
+          data-item-stock-tracked=""
+        />
+      </Field>
       {base !== null && (
         <Checkbox
           label={t('administration.items.fields.isActive')}

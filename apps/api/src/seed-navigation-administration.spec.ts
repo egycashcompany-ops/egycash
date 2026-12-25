@@ -123,6 +123,11 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/PurchaseOrderDetailPage.tsx',
     link: /navigate\(`\/administration\/purchase-orders\/\$\{order\.id\}\/edit`\)/u,
   },
+  // The stock's movements, opened from the balances' header (P5.W1a).
+  '/administration/stock/movements': {
+    page: 'pages/StockPage.tsx',
+    link: /navigate\('\/administration\/stock\/movements'\)/u,
+  },
 };
 
 describe('the Administrative Affairs category', () => {
@@ -161,7 +166,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, the three procurement registers and the policy, in order (P2.W1, P3.W1, P4.W1, P3.W3)', () => {
+  it('are the five Phase 1 screens, the three procurement registers, the stock and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -171,6 +176,7 @@ describe('the rows', () => {
       ['Purchase requests', 'طلبات الشراء', '/administration/purchase-requests'],
       ['Requests for quotation', 'طلبات عروض الأسعار', '/administration/rfqs'],
       ['Purchase orders', 'أوامر الشراء', '/administration/purchase-orders'],
+      ['Stock', 'المخزون', '/administration/stock'],
       ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
   });
@@ -213,6 +219,7 @@ describe('the rows', () => {
       'clipboard',
       'chat',
       'cart',
+      'layers',
       'settings',
     ]);
     expect(new Set(rows.map((row) => row.icon)).size).toBe(rows.length);

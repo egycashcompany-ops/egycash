@@ -53,6 +53,7 @@ export type RefusalField =
   | 'categoryIds'
   | 'branchId'
   | 'responsibleEmployeeId'
+  | 'stockTracked'
   | 'isActive';
 
 /** What a duplicate names (`ADMINISTRATION_DUPLICATE_FIELDS`), as the form's box for it. */
@@ -103,6 +104,11 @@ const wording = (code: string, detail: ApiErrorDetail): [RefusalField, string] |
       return detail.field === 'unitId' && isOneOf(ADMINISTRATION_ITEM_UNIT_LOCKS, detail.code)
         ? ['unitId', 'administration.refusals.unitLocked']
         : null;
+    // Whether it is a stock item, once stock of it has moved: no document's line locks that (P5.2).
+    case ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED:
+      return detail.field === 'stockTracked' && detail.code === 'stockMovement'
+        ? ['stockTracked', 'administration.refusals.kindLocked']
+        : null;
     // A branch outside the top bar's choice (ADR-028): the create files a store only there.
     case ErrorCodes.VALIDATION_FAILED:
       return detail.code === 'OUT_OF_REACH' && detail.field === 'body.branchId'
@@ -144,6 +150,7 @@ export const REFUSAL_FIELD_KEYS: readonly string[] = [
     (code) => `administration.refusals.deactivation.${code}`,
   ),
   'administration.refusals.unitLocked',
+  'administration.refusals.kindLocked',
   'administration.refusals.branchOutOfReach',
 ];
 

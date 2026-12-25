@@ -1,0 +1,570 @@
+// The stock, proven against what it renders (P5 plan §9.4): the module's board frame under the sidebar
+// row's title, and what the balance leaves out said whatever the list holds; its seven columns, and what
+// is on order only where the server says it; low by the server's own word, in colour and in words; each
+// filter sent by the server's names and written into the address; a store and an item named by whatever
+// can say them, each a chip where the reader has no box for it; a row that opens its movements; and the
+// three empty lists, and a failed one.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
+// case runs what a press on one would run and reads where it takes the address.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import type * as RouterModule from 'react-router-dom';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
+import type * as FilterBarModule from '../../../shared/ui/FilterBar';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as SearchInputModule from '../../../shared/ui/SearchInput';
+import type * as FormModule from '../../../shared/ui/form';
+import type * as StockQueriesModule from '../api/stock-queries';
+import type * as CatalogSelectModule from '../components/CatalogSelect';
+import type * as LinkChipModule from '../components/LinkChip';
+import type * as ReferencePickerModule from '../components/ReferencePicker';
+import {
+  ErrorCodes,
+  ListAdministrationStockBalancesQuerySchema,
+  type AdministrationStockBalanceDto,
+} from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { Button } from '../../../shared/ui/Button';
+import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
+import { FilterBar } from '../../../shared/ui/FilterBar';
+import { Pagination } from '../../../shared/ui/Pagination';
+import { SearchInput } from '../../../shared/ui/SearchInput';
+import { Select } from '../../../shared/ui/form';
+import {
+  itemKey,
+  stockBalanceListKey,
+  warehouseKey,
+  wholeCatalogKey,
+} from '../api/administration-keys';
+import { useStockBalances } from '../api/stock-queries';
+import { CatalogSelect } from '../components/CatalogSelect';
+import { LinkChip } from '../components/LinkChip';
+import { ReferencePicker } from '../components/ReferencePicker';
+import { formatYmd } from '../lib/purchase-request-view';
+import {
+  ar,
+  category,
+  headings,
+  item,
+  pageOf,
+  renderScreen,
+  rowOf,
+  text,
+  warehouse,
+} from '../screen-fixtures';
+import { balanceRow } from '../stock-fixtures';
+import { StockPage } from './StockPage';
+
+const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
+/** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
+const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], goTo],
+  };
+});
+vi.mock('../api/stock-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof StockQueriesModule>();
+  return {
+    ...actual,
+    useStockBalances: vi.fn((params: Parameters<typeof actual.useStockBalances>[0]) => ({
+      ...actual.useStockBalances(params),
+      ...list.over,
+    })),
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return { ...actual, Button: vi.fn(actual.Button) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilterBarModule>();
+  return { ...actual, FilterBar: vi.fn(actual.FilterBar) };
+});
+vi.mock('../../../shared/ui/SearchInput', async (importOriginal) => {
+  const actual = await importOriginal<typeof SearchInputModule>();
+  return { ...actual, SearchInput: vi.fn(actual.SearchInput) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
+});
+vi.mock('../../../shared/ui/form', async (importOriginal) => {
+  const actual = await importOriginal<typeof FormModule>();
+  const { createElement } = await vi.importActual<typeof ReactModule>('react');
+  return {
+    ...actual,
+    Select: vi.fn((props: Parameters<typeof actual.Select>[0]) =>
+      createElement(actual.Select, props),
+    ),
+  };
+});
+vi.mock('../components/CatalogSelect', async (importOriginal) => {
+  const actual = await importOriginal<typeof CatalogSelectModule>();
+  return { ...actual, CatalogSelect: vi.fn(actual.CatalogSelect) };
+});
+vi.mock('../components/LinkChip', async (importOriginal) => {
+  const actual = await importOriginal<typeof LinkChipModule>();
+  return { ...actual, LinkChip: vi.fn(actual.LinkChip) };
+});
+vi.mock('../components/ReferencePicker', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReferencePickerModule>();
+  return { ...actual, ReferencePicker: vi.fn(actual.ReferencePicker) };
+});
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(HERE, 'StockPage.tsx'), 'utf8');
+
+const VIEW = 'administrationStock.view';
+const STORES = 'administrationWarehouse.view';
+const ITEMS = 'administrationItem.view';
+const P = 'administration.stock';
+const PATH = '/administration/stock';
+
+const FIRST_PAGE = { page: 1, pageSize: 25 };
+const PAPER = balanceRow();
+/** At its minimum, and not under it. */
+const TONER = balanceRow({
+  itemId: 'i-2',
+  itemCode: 'ITM-00002',
+  itemName: { ar: 'حبر طابعة', en: 'Printer toner' },
+  onHandQty: 2,
+  minQty: 2,
+  belowMin: true,
+});
+/** None left, and none set to be low by. */
+const RIBBON = balanceRow({
+  warehouseId: 'w-2',
+  warehouseCode: 'ALX-01',
+  warehouseName: { ar: 'مخزن الإسكندرية', en: 'Alexandria store' },
+  itemId: 'i-3',
+  itemCode: 'ITM-00003',
+  itemName: { ar: 'شريط طابعة', en: 'Printer ribbon' },
+  unitName: null,
+  onHandQty: 0,
+  minQty: null,
+});
+
+type Seed = readonly (readonly [readonly unknown[], unknown])[];
+const render = (
+  path = PATH,
+  seed: Seed = [listed({}, [PAPER, TONER, RIBBON])],
+  keys: string[] = [VIEW],
+  failing: readonly (readonly unknown[])[] = [],
+): string =>
+  renderScreen({
+    element: <StockPage />,
+    route: PATH,
+    path,
+    keys,
+    seed,
+    failing,
+    failure: new ApiError(ErrorCodes.INTERNAL, 'x', 500),
+  });
+
+/** The first page of what was asked, holding `rows`. */
+const listed = (
+  asked: Record<string, unknown>,
+  rows: AdministrationStockBalanceDto[],
+): Seed[number] => [stockBalanceListKey({ ...FIRST_PAGE, ...asked }), pageOf(rows)];
+const lastAsked = (): unknown => vi.mocked(useStockBalances).mock.lastCall?.[0];
+const table = (): DataTableProps<AdministrationStockBalanceDto> =>
+  vi.mocked(DataTable).mock.lastCall?.[0] as DataTableProps<AdministrationStockBalanceDto>;
+/** The bar's own search: the store's box holds another. */
+const searchBox = () =>
+  vi
+    .mocked(SearchInput)
+    .mock.calls.map(([props]) => props)
+    .findLast((props) => props.placeholder === ar(`${P}.searchPlaceholder`));
+const chipOf = (html: string, of: 'item' | 'warehouse'): string | null =>
+  html.includes(`data-link-chip="${of}"`)
+    ? text(`<${html.split(`data-link-chip="${of}"`)[1]?.split('<button')[0] ?? ''}`)
+    : null;
+const addressAfter = (press: () => void): string => {
+  press();
+  return decodeURIComponent(String(goTo.mock.lastCall?.[0]));
+};
+
+const SEVEN = ['itemCode', 'item', 'warehouse', 'unit', 'onHand', 'minQty', 'lastMovement'].map(
+  (column) => ar(`${P}.columns.${column}`),
+);
+
+beforeEach(() => {
+  list.over = {};
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the stock', () => {
+  it('wears the module’s board frame, titled as its sidebar row', () => {
+    const html = render();
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${ar('administration.nav.stock')}</h1>`, 'u'));
+    expect(html).toContain('href="/administration"');
+    expect(SOURCE).toContain('<PageContainer fullHeight>');
+    expect(SOURCE).toContain('<div className={BOARD_FRAME}>');
+    expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL_LOW}>');
+    expect(table().stickyHead).toBe(true);
+  });
+
+  it('says what the balance leaves out, between its title and its filters, whatever the list holds', () => {
+    const words = `>${ar(`${P}.issuedOnPaper`)}</p>`;
+    const key = stockBalanceListKey(FIRST_PAGE);
+    for (const [state, html] of [
+      ['rows', render()],
+      ['empty', render(PATH, [[key, pageOf([])]])],
+      ['loading', render(PATH, [])],
+      ['failed', render(PATH, [], [VIEW], [key])],
+    ] as const) {
+      const said = html.indexOf(words);
+      expect(said, state).toBeGreaterThan(html.indexOf('</h1>'));
+      expect(said, state).toBeLessThan(html.indexOf(ar(`${P}.searchPlaceholder`)));
+      expect(html, state).toMatch(/<p role="note" data-stock-limit="" class="[^"]*bg-amber-50 /u);
+    }
+  });
+
+  it('opens every movement from its header, for whoever reads it', () => {
+    render();
+    const words = ar(`${P}.movements.title`);
+    const opens = vi.mocked(Button).mock.calls.find(([props]) => props.children === words)?.[0];
+    expect(opens?.variant).toBe('secondary');
+    opens?.onClick?.({} as never);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock/movements');
+  });
+});
+
+describe('its columns', () => {
+  it('are seven, each cell in its own direction, and the last day is Cairo’s', () => {
+    // Past midnight in Cairo, and the day before it in Greenwich.
+    const moved = { ...PAPER, lastMovementAt: '2026-12-17T22:30:00.000Z' };
+    const html = render(PATH, [listed({}, [moved, RIBBON])]);
+    expect(headings(html)).toEqual(SEVEN);
+    const cells = rowOf(html, 'ITM-00001');
+    expect(cells[0]).toBe(
+      '<span class="whitespace-nowrap font-mono text-xs" dir="ltr">ITM-00001</span>',
+    );
+    expect(cells[1]).toBe('ورق تصوير');
+    // Stores of two branches may share a name, so its code stands under it.
+    expect(cells[2]).toContain('<span class="block">مخزن القاهرة الرئيسي</span>');
+    expect(cells[2]).toMatch(
+      /<span dir="ltr" class="whitespace-nowrap font-mono">CAI-01<\/span><\/span>$/u,
+    );
+    expect(cells[3]).toBe('رزمة');
+    expect(cells[4]).toContain('<span class="whitespace-nowrap tabular-nums">40</span>');
+    expect(cells[5]).toBe('<span class="whitespace-nowrap tabular-nums">10</span>');
+    expect(cells[6]).toBe(
+      `<span class="whitespace-nowrap">${formatYmd('2026-12-18', 'ar')}</span>`,
+    );
+    // No unit and no minimum are dashes; an empty shelf is a 0.
+    const bare = rowOf(html, 'ITM-00003').map(text);
+    expect([bare[3], bare[4], bare[5]]).toEqual(['—', '0', '—']);
+  });
+
+  it('gain what is on order only where the server says it: 0 as 0, and no column of dashes', () => {
+    const under = (onOrderQty: number | null) =>
+      render(`${PATH}?level=low`, [
+        listed({ level: 'low' }, [
+          { ...TONER, onOrderQty },
+          { ...PAPER, onOrderQty: onOrderQty === null ? null : 12 },
+        ]),
+      ]);
+    const html = under(0);
+    expect(headings(html)).toEqual([...SEVEN, ar(`${P}.columns.onOrder`)]);
+    expect(rowOf(html, 'ITM-00002')[7]).toBe(
+      '<span class="whitespace-nowrap tabular-nums">0</span>',
+    );
+    expect(text(rowOf(html, 'ITM-00001')[7] ?? '')).toBe('12');
+    // A reader who sees no order is sent null under a level too, and no level sends null to everybody.
+    expect(headings(under(null))).toEqual(SEVEN);
+    expect(under(null)).not.toContain('—');
+    expect(headings(render())).toEqual(SEVEN);
+  });
+
+  it('mark what is low by the server’s word, at the minimum too, in colour and in words', () => {
+    const html = render();
+    const words = ar(`${P}.belowMin`);
+    const low = rowOf(html, 'ITM-00002')[4] ?? '';
+    expect(low).toContain('data-below-min="true"');
+    expect(low).toMatch(/<span class="[^"]*text-amber-700 dark:text-amber-400">2<\/span>/u);
+    expect(text(low)).toBe(`2${words}`);
+    // Above its minimum, and out with none set: neither is low.
+    for (const code of ['ITM-00001', 'ITM-00003']) {
+      const cell = rowOf(html, code)[4] ?? '';
+      expect(cell, code).toContain('data-below-min="false"');
+      expect(cell, code).not.toContain('amber');
+      expect(cell, code).not.toContain(words);
+    }
+    // The page works nothing out of the two figures: the server's word stands against them.
+    const [denied, said] = [
+      { ...TONER, onHandQty: 1, belowMin: false },
+      { ...PAPER, belowMin: true },
+    ];
+    const told = render(PATH, [listed({}, [denied, said])]);
+    expect(rowOf(told, 'ITM-00002')[4]).not.toContain(words);
+    expect(rowOf(told, 'ITM-00001')[4]).toContain(words);
+  });
+});
+
+describe('its filters', () => {
+  const [STORE_ID, CATEGORY_ID, ITEM_ID] = ['a', 'b', 'c'].map((one) => one.repeat(24)) as [
+    string,
+    string,
+    string,
+  ];
+  const at = `q=ورق&warehouse=${STORE_ID}&category=${CATEGORY_ID}&item=${ITEM_ID}&level=low`;
+
+  it('are sent by the server’s own names, a word that is no level left out', () => {
+    render(`${PATH}?${at}`, [], [VIEW, STORES, ITEMS]);
+    const asked = {
+      ...FIRST_PAGE,
+      search: 'ورق',
+      warehouseId: STORE_ID,
+      categoryId: CATEGORY_ID,
+      itemId: ITEM_ID,
+      level: 'low',
+    };
+    expect(lastAsked()).toEqual(asked);
+    // The query is strict: one name it does not take is a 400.
+    expect(ListAdministrationStockBalancesQuerySchema.safeParse(asked).success).toBe(true);
+    // Each control shows what the address holds, so no list is narrowed unsaid.
+    expect([
+      searchBox()?.value,
+      vi.mocked(ReferencePicker).mock.lastCall?.[0].value,
+      vi.mocked(CatalogSelect).mock.lastCall?.[0].value,
+      vi.mocked(Select).mock.lastCall?.[0].value,
+    ]).toEqual(['ورق', STORE_ID, CATEGORY_ID, 'low']);
+
+    render(`${PATH}?level=nonsense`, []);
+    expect(lastAsked()).toEqual(FIRST_PAGE);
+    expect(vi.mocked(Select).mock.lastCall?.[0].value).toBe('');
+    expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters).toBe(false);
+  });
+
+  it('offer one level at a time, all of them first', () => {
+    // An empty list, so the pager's sizes are not among the options.
+    const html = render(PATH, [listed({}, [])]);
+    expect(html).toContain(`aria-label="${ar(`${P}.filters.level`)}"`);
+    expect(
+      [...html.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/gu)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    ).toEqual([
+      ['', ar(`${P}.level.all`)],
+      ['low', ar(`${P}.level.low`)],
+      ['out', ar(`${P}.level.out`)],
+    ]);
+  });
+
+  it('show and send a category only to who may read the categories, a remembered one included', () => {
+    const seed: Seed = [[wholeCatalogKey('category'), [category()]]];
+    render(`${PATH}?category=c-ink`, seed);
+    expect(CatalogSelect).not.toHaveBeenCalled();
+    expect(lastAsked()).toEqual(FIRST_PAGE);
+    render(`${PATH}?category=c-ink`, seed, [VIEW, ITEMS]);
+    expect(lastAsked()).toEqual({ ...FIRST_PAGE, categoryId: 'c-ink' });
+    // Both levels: a category finds its subcategories' items.
+    expect(vi.mocked(CatalogSelect).mock.lastCall?.[0]).toMatchObject({
+      kind: 'category',
+      mode: 'filter',
+      value: 'c-ink',
+      placeholder: ar('administration.items.allCategories'),
+    });
+  });
+
+  it('are kept across visits by one constant: never the page, nor the item one link asked about', () => {
+    expect(SOURCE).toContain(
+      "const REMEMBERED_FILTERS = ['q', 'warehouse', 'category', 'level', 'size'] as const;",
+    );
+    expect(SOURCE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
+  });
+
+  it('each change the address, from its first page again, and a page or its size alone', () => {
+    const asked = {
+      page: 3,
+      pageSize: 50,
+      search: 'ورق',
+      warehouseId: 'w-1',
+      categoryId: 'c-ink',
+      itemId: 'i-1',
+      level: 'low',
+    };
+    const held = 'q=ورق&warehouse=w-1&category=c-ink&item=i-1&level=low';
+    const html = render(
+      `${PATH}?${held}&page=3&size=50`,
+      [[stockBalanceListKey(asked), pageOf([PAPER], 120)]],
+      [VIEW, STORES, ITEMS],
+    );
+    expect(html).toContain('ITM-00001');
+    const search = searchBox();
+    const stores = vi.mocked(ReferencePicker).mock.lastCall?.[0];
+    const categories = vi.mocked(CatalogSelect).mock.lastCall?.[0];
+    const levels = vi.mocked(Select).mock.lastCall?.[0];
+    const chip = vi.mocked(LinkChip).mock.lastCall?.[0];
+    const pages = vi.mocked(Pagination).mock.lastCall?.[0];
+    const without = (key: string): string =>
+      held
+        .split('&')
+        .filter((one) => !one.startsWith(`${key}=`))
+        .join('&');
+    const pick = (value: string): void => levels?.onChange?.({ target: { value } } as never);
+    for (const [change, address] of [
+      [() => search?.onChange('حبر'), `${held.replace('ورق', 'حبر')}&size=50`],
+      [() => search?.onChange(''), `${without('q')}&size=50`],
+      [
+        () => stores?.onChange('w-9', 'x', warehouse({ id: 'w-9' })),
+        `${held.replace('w-1', 'w-9')}&size=50`,
+      ],
+      [() => stores?.onChange('', ''), `${without('warehouse')}&size=50`],
+      [() => categories?.onChange('c-paper'), `${held.replace('c-ink', 'c-paper')}&size=50`],
+      [() => categories?.onChange(''), `${without('category')}&size=50`],
+      [() => pick('out'), `${held.replace('=low', '=out')}&size=50`],
+      [() => pick(''), `${without('level')}&size=50`],
+      [() => chip?.onClear(), `${without('item')}&size=50`],
+      [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
+      [() => pages?.onPageChange(4), `${held}&page=4&size=50`],
+      [() => pages?.onPageSizeChange?.(100), `${held}&size=100`],
+    ] as const) {
+      expect(addressAfter(change)).toBe(address);
+    }
+    expect(goTo).toHaveBeenCalledTimes(12);
+  });
+
+  it('offer no sort: the list answers in one order', () => {
+    expect(SOURCE).not.toMatch(/sortable|onSortChange|sortBy/u);
+  });
+});
+
+describe('the store and the item an address holds', () => {
+  const at = `${PATH}?warehouse=w-1&item=i-1`;
+  const BOTH = { warehouseId: 'w-1', itemId: 'i-1' };
+  const RECORDS: Seed = [
+    [warehouseKey('w-1'), warehouse({ name: { ar: 'مخزن بلا أرصدة', en: 'Bare store' } })],
+    [itemKey('i-1'), item({ code: 'ITM-00077' })],
+  ];
+  const label = (): string | undefined => vi.mocked(ReferencePicker).mock.lastCall?.[0].valueLabel;
+
+  it('are named by a row of the list, the store in its box and the item on its chip', () => {
+    const html = render(at, [listed(BOTH, [PAPER]), ...RECORDS], [VIEW, STORES, ITEMS]);
+    expect(label()).toBe('مخزن القاهرة الرئيسي');
+    expect(vi.mocked(ReferencePicker).mock.lastCall?.[0]).toMatchObject({
+      inBar: true,
+      allowed: true,
+      searchLabel: ar(`${P}.columns.warehouse`),
+    });
+    expect(chipOf(html, 'warehouse')).toBeNull();
+    expect(chipOf(html, 'item')).toBe(`${ar(`${P}.filters.itemIs`)} ITM-00001`);
+    expect(chipOf(render(), 'item')).toBeNull();
+    // A pick is told to the box before the address moves, so its name is there with no row to say it.
+    expect(SOURCE).toMatch(/store\.pick\(id, row\);\s+patch\(\{ warehouse: id \|\| null \}\);/u);
+  });
+
+  it('are named by their own records with no row to say it, each under its own key', () => {
+    const none = [listed(BOTH, []), ...RECORDS];
+    const html = render(at, none, [VIEW, STORES, ITEMS]);
+    expect(label()).toBe('مخزن بلا أرصدة');
+    expect(chipOf(html, 'item')).toBe(`${ar(`${P}.filters.itemIs`)} ITM-00077`);
+    // Narrowed all the same for whoever may read neither, and it says so.
+    const unread = render(at, none);
+    expect(chipOf(unread, 'warehouse')).toBe(ar(`${P}.filters.warehouse`));
+    expect(chipOf(unread, 'item')).toBe(ar(`${P}.filters.item`));
+  });
+
+  it('are not named by a page kept from another address, nor their records asked before the list', () => {
+    const other = `${PATH}?warehouse=w-2&item=i-9`;
+    const seed: Seed = [
+      [warehouseKey('w-2'), warehouse({ id: 'w-2' })],
+      [itemKey('i-9'), item({ id: 'i-9' })],
+    ];
+    for (const kept of [[PAPER], []]) {
+      list.over = { data: pageOf(kept), isPlaceholderData: true };
+      const html = render(other, seed, [VIEW, STORES, ITEMS]);
+      expect(label()).toBe(ar(`${P}.filters.warehouse`));
+      expect(chipOf(html, 'item')).toBe(ar(`${P}.filters.item`));
+    }
+  });
+
+  it('give a store a chip of its own where the reader may not search the warehouses', () => {
+    const html = render(at, [listed(BOTH, [PAPER])]);
+    expect(chipOf(html, 'warehouse')).toBe('مخزن القاهرة الرئيسي');
+    expect(html).not.toContain(ar('administration.warehouses.picker.noAccess'));
+    const chip = vi
+      .mocked(LinkChip)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => props.of === 'warehouse');
+    expect(chip?.clearLabel).toBe(ar('administration.warehouses.picker.clearPick'));
+    expect(addressAfter(() => chip?.onClear())).toBe('item=i-1');
+    // With no store held, the box says which right it needs.
+    const plain = render();
+    expect(plain).toContain(ar('administration.warehouses.picker.noAccess'));
+    expect(chipOf(plain, 'warehouse')).toBeNull();
+  });
+});
+
+describe('a row, an empty list and a failed read', () => {
+  it('opens the item’s movements in that store, with days of their own where it last moved long ago', () => {
+    // The 25th in Cairo, and still the 24th in Greenwich.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T22:30:00.000Z') });
+    render();
+    table().onRowClick?.(RIBBON);
+    expect(navigate).toHaveBeenLastCalledWith(
+      '/administration/stock/movements?item=i-3&warehouse=w-2',
+    );
+    // Thirty days from the 25th start on the 26th of November.
+    table().onRowClick?.({ ...PAPER, lastMovementAt: '2026-11-25T10:00:00.000Z' });
+    expect(navigate).toHaveBeenLastCalledWith(
+      '/administration/stock/movements?item=i-1&warehouse=w-1&from=2026-11-25',
+    );
+    // One item stands on a row for each store that holds it.
+    expect(table().rowKey(PAPER)).not.toBe(table().rowKey({ ...PAPER, warehouseId: 'w-2' }));
+  });
+
+  it('says there is none yet, that nothing matches, or that none is low', () => {
+    const said = (query: string, asked: Record<string, unknown>): string[] => {
+      const html = text(render(`${PATH}${query}`, [listed(asked, [])], [VIEW, STORES, ITEMS]));
+      return ['none', 'filtered', 'low'].filter((one) => html.includes(ar(`${P}.empty.${one}`)));
+    };
+    expect(said('', {})).toEqual(['none']);
+    for (const [query, asked, sentence] of [
+      ['?q=x', { search: 'x' }, 'filtered'],
+      ['?warehouse=w-1', { warehouseId: 'w-1' }, 'filtered'],
+      ['?category=c-ink', { categoryId: 'c-ink' }, 'filtered'],
+      ['?item=i-1', { itemId: 'i-1' }, 'filtered'],
+      ['?level=out', { level: 'out' }, 'filtered'],
+      ['?level=low', { level: 'low' }, 'low'],
+      ['?level=low&warehouse=w-1', { level: 'low', warehouseId: 'w-1' }, 'low'],
+      ['?level=low&q=x', { level: 'low', search: 'x' }, 'filtered'],
+    ] as const) {
+      expect(said(query, asked), query).toEqual([sentence]);
+      expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters, query).toBe(true);
+    }
+    // No pager under a list of none.
+    expect(Pagination).not.toHaveBeenCalled();
+  });
+
+  it('says a failed read in the table, with a retry, and never that the stock is empty', () => {
+    const refetch = vi.fn();
+    list.over = { refetch };
+    const failed = render(PATH, [], [VIEW], [stockBalanceListKey(FIRST_PAGE)]);
+    expect(failed).toContain(ar('common.retry'));
+    table().onRetry?.();
+    expect(refetch).toHaveBeenCalledOnce();
+    // Nor while the first read is out.
+    for (const html of [failed, render(PATH, [])])
+      expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+  });
+});

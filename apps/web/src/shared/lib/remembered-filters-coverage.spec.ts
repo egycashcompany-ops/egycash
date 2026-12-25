@@ -51,6 +51,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
   ['modules/administration/pages/RfqsPage.tsx', []],
+  // The item is what a balance's row asked about, and the days open on the last thirty every time.
+  ['modules/administration/pages/StockMovementsPage.tsx', ['item', 'from', 'to']],
+  // An item is what one link asked about.
+  ['modules/administration/pages/StockPage.tsx', ['item']],
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],

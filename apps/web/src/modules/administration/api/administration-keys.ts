@@ -144,6 +144,17 @@ export const purchaseOrderAwardKey = (
 ): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
+/**
+ * One page of what each store holds (P5.W1a). The stock is two lists under one subtree, so each key
+ * names its own: the same page and store asked of both would share an answer.
+ */
+export const stockBalanceListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { balances: params });
+
+/** One page of the movements (P5.W1a), and one item's totals with it. */
+export const stockMovementListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { movements: params });
+
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'procurementPolicy');

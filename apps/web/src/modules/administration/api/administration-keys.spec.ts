@@ -44,6 +44,8 @@ import {
   purchaseOrdersAwaitingDecisionKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockBalanceListKey,
+  stockMovementListKey,
   supplierListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
@@ -149,6 +151,14 @@ describe('the module’s query keys', () => {
     expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
       true,
     );
+    // So do the searches of the stock's filters, over the retired too (P5.W1a). What each asks is in its
+    // key, so one word typed in two boxes never shares an answer.
+    const stocked = itemListKey({ picker: 'ورق', stockTracked: true });
+    const everyStore = warehouseListKey({ picker: 'ورق', all: true });
+    expect(reachedBy('administration.item', stocked)).toBe(true);
+    expect(reachedBy('administration.warehouse', everyStore)).toBe(true);
+    expect(stocked).not.toEqual(itemListKey({ picker: 'ورق', isActive: true }));
+    expect(everyStore).not.toEqual(warehouseListKey({ picker: 'ورق', isActive: true }));
     // A request's branch signal reaches its register and its record (P2.W1), the register's
     // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
     // unit or category write moves them: none changes a request's own snapshots.
@@ -211,6 +221,23 @@ describe('the module’s query keys', () => {
       for (const topic of ['administration.purchaseRequest', 'administration.rfq']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
+    }
+    // The stock's two lists are read under one subtree, by the same page and store, and never share an
+    // answer. A posting's signal reaches both, as does what their rows name, and an adjustment's own
+    // does not: what it moved is told on the stock's (P5.W1a).
+    const page = { page: 1, warehouseId: 'w-1' };
+    expect(stockBalanceListKey(page)).not.toEqual(stockMovementListKey(page));
+    for (const key of [stockBalanceListKey(page), stockMovementListKey(page)]) {
+      for (const topic of [
+        'administration.stock',
+        'administration.item',
+        'administration.catalogItem',
+        'administration.warehouse',
+        'administration.purchaseOrder',
+      ]) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(false);
     }
     // The policy's own signal reaches the one read both its cards draw (P3.W3).
     expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);

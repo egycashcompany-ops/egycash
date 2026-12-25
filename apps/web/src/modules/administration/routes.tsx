@@ -5,8 +5,8 @@
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
-// procurement policy, P4.W1 the purchase orders, P4.W2 their editor and P4.W3 those awaiting a
-// decision, each route behind the key its endpoint takes:
+// procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision
+// and P5.W1a the stock and its movements, each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -43,6 +43,9 @@
 //                                                record or an RFQ's)
 //   /administration/purchase-orders/:id/edit     administrationPurchaseOrder.view,     P4.W2
 //                                                nesting .edit (from the record)
+//   /administration/stock                        administrationStock.view              P5.W1a
+//   /administration/stock/movements              administrationStock.view              P5.W1a
+//                                                (from the stock, an item's record)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
@@ -74,6 +77,8 @@ import { QuotationEditorPage } from './pages/QuotationEditorPage';
 import { RfqDetailPage } from './pages/RfqDetailPage';
 import { RfqEditorPage } from './pages/RfqEditorPage';
 import { RfqsPage } from './pages/RfqsPage';
+import { StockMovementsPage } from './pages/StockMovementsPage';
+import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -283,6 +288,22 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationPurchaseOrder.edit">
                 <PurchaseOrderEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/movements"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockMovementsPage />
             </RequirePermission>
           }
         />

@@ -32,7 +32,7 @@ decision, write a new ADR that supersedes the old one.
 | [ADR-021](ADR-021-it-asset-custody-and-history.md) | IT asset custody is an append-only event chain, not a status field | Accepted, amended 2026-11-11 (a transfer — and the move to another branch — writes its audit after its commit) |
 | ADR-022 | Help-desk SLA & ticket lifecycle placement | **Reserved, unwritten** |
 | [ADR-023](ADR-023-entity-derived-file-authorization.md) | File authorization is derived from the owning entity, not from the file | Accepted |
-| [ADR-024](ADR-024-minimal-spare-parts-ledger.md) | The spare-parts ledger is a store record, not inventory accounting | Accepted |
+| [ADR-024](ADR-024-minimal-spare-parts-ledger.md) | The spare-parts ledger is a store record, not inventory accounting | Accepted; its boundary section superseded in part by ADR-050 |
 | [ADR-025](ADR-025-sweep-announcement-marks.md) | Sweep announcements are marked in their own collection, not on the record | Accepted |
 | [ADR-026](ADR-026-role-administration-guards.md) | Administering roles cannot exceed the administrator | Accepted |
 | [ADR-027](ADR-027-external-identities.md) | People outside the company get ECMS accounts, confined to one surface | Accepted |
@@ -57,6 +57,7 @@ decision, write a new ADR that supersedes the old one.
 | [ADR-047](ADR-047-reporting-lines-on-job-places.md) | A job place on the org chart may carry a reporting line to one place or several, with exceptions per branch; a person's managers are whoever holds the places above theirs, computed when read; leave, absences, punch corrections, reviews and the profile ask one resolver. Supersedes in part ADR-038's «no other flow checks them» | Accepted |
 | [ADR-048](ADR-048-client-registry-in-marketing-with-a-seam.md) | The shared Client Registry (BD-003) is owned by a new `marketing` module; Operations' banks, ATM's banks and Gold's companies stay as they are, and a client links to its rows in them through a read-only `platform/clients` seam; merging the lists waits for the owner's GO | Accepted |
 | [ADR-049](ADR-049-marketing-prices-the-work.md) | Marketing owns the price list and the one pure rule that reads it, and later the exchange rates and the closed statements; Accounting, when it exists, bills closed statements and does not price again; Operations still computes no money | Accepted |
+| [ADR-050](ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md) | Stock is an append-only movement ledger owned by Warehouses: one writer keeps the balance with the movements in one transaction, never below zero; a mistake is corrected by a later document; IT's two registers stay IT's (extends ADR-024 and supersedes its boundary section in part) | Accepted |
 
 ADR-001…014 were accepted with Milestone 1 approval (2026-07-08). ADR-015 records the
 single-organization correction from [Architecture Review 01](../10-reviews/2026-07-architecture-review-01.md),

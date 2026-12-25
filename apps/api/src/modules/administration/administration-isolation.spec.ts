@@ -210,7 +210,8 @@ describe('the feature graph inside the module (§3.6)', () => {
       'shared',
       'warehouses/warehouses',
     ]);
-    // None of them imports it back: they answer what they are asked, and know nothing of the ledger.
+    // No feature among them imports it back: they answer what they are asked, and know nothing of the
+    // ledger. The module's root alone does, for its routers and its topic.
     const back = internal.filter(
       (entry) => entry.to === STOCK && entry.from !== STOCK && imported.includes(entry.from),
     );

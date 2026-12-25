@@ -459,6 +459,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.purchaseOrders,
     administrationKeys.purchaseRequests,
     administrationKeys.rfqs,
+    // What is on order, beside what the stores hold (P5.2).
+    administrationKeys.stock,
     // What waits on senior management, whose page lists the company's rung (P4.8).
     ['executive', 'decisions'],
   ];

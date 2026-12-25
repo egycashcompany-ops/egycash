@@ -46,6 +46,7 @@ import {
   stopAdministration,
   type AdministrationWorld,
 } from './helpers/administration-fixtures';
+import { commandsOn, explainAggregate } from './helpers/explain-plan';
 
 let world: AdministrationWorld;
 let piece: AdministrationCatalogItemDto;
@@ -75,7 +76,8 @@ const item = (over: Record<string, unknown> = {}): Promise<AdministrationItemDto
 const store = (branchId = world.branchAId): Promise<AdministrationWarehouseDto> => {
   serial += 1;
   return made('/warehouses', {
-    code: `ST-${String(serial)}`,
+    // Padded, so the codes sort as they are made.
+    code: `ST-${String(serial).padStart(4, '0')}`,
     name: { ar: `مخزن ${String(serial)}`, en: `Store ${String(serial)}` },
     branchId,
     type: 'main',
@@ -607,7 +609,8 @@ describe('what the stores hold, as people read it (P5.2)', () => {
       ].join(' '),
     );
 
-  // Two days of Cairo and what lies between: the postings below are written on the first two.
+  // Two days of Cairo, one after the other: the first posting below is written on the first, the second
+  // on the last.
   const FIRST = '2026-03-01';
   const LAST = '2026-03-02';
   const movements = (token: string, query: Record<string, string> = {}) =>
@@ -617,7 +620,8 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     );
 
   beforeAll(async () => {
-    [cairo, giza] = [await store(), await store(world.branchBId)];
+    // Giza's code comes first, and Cairo's rows are made first: the order below is the codes'.
+    [giza, cairo] = [await store(world.branchBId), await store()];
     printing = await made('/item-categories', {
       name: { ar: 'مستلزمات طباعة', en: 'Printing' },
       parentId: (
@@ -652,17 +656,23 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     await ensureStockRows([{ warehouseId: cairo.id, itemId: toner.id }]);
 
     // The first posting on the first day's first instant of Cairo, the second on the last's last; and
-    // each balance as it last moved, or the books would no longer say the same.
-    const stamped = async (kinds: string[], at: string) =>
+    // each balance as it last moved, or the books would no longer say the same. The second is also the
+    // earlier to be recorded, so newest first is by when stock moved; and the first is said to be of an
+    // opening balance, whose record the stock's own key opens.
+    const stamped = async (kinds: string[], at: string, more: Record<string, unknown>) =>
       AdministrationStockMovementModel.collection.updateMany(
         {
           warehouseId: { $in: [cairo.id, giza.id].map((id) => new Types.ObjectId(id)) },
           kind: { $in: kinds },
         },
-        { $set: { at: new Date(at) } },
+        { $set: { at: new Date(at), ...more } },
       );
-    await stamped(['openingBalance'], '2026-02-28T22:00:00.000Z');
-    await stamped(['writeOff', 'adjustmentOut'], '2026-03-02T21:59:59.999Z');
+    await stamped(['openingBalance'], '2026-02-28T22:00:00.000Z', {
+      'source.docType': 'openingBalance',
+    });
+    await stamped(['writeOff', 'adjustmentOut'], '2026-03-02T21:59:59.999Z', {
+      createdAt: new Date(0),
+    });
     for (const [one, at] of [
       [giza, '2026-02-28T22:00:00.000Z'],
       [cairo, '2026-03-02T21:59:59.999Z'],
@@ -675,7 +685,7 @@ describe('what the stores hold, as people read it (P5.2)', () => {
   });
 
   it('each store’s rows go to whoever reads its branch, and to nobody without the key', async () => {
-    expect(await held(company)).toEqual(['cairo 0 6', 'giza 0 20', 'cairo 1 0', 'giza 2 3']);
+    expect(await held(company)).toEqual(['giza 0 20', 'cairo 0 6', 'cairo 1 0', 'giza 2 3']);
     expect(await held(keeper)).toEqual(['cairo 0 6', 'cairo 1 0']);
     // A store out of reach finds nothing, as if it held nothing.
     expect(await held(keeper, { warehouseId: giza.id })).toEqual([]);
@@ -715,10 +725,47 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     expect(await held(company, { categoryId: printing.id })).toEqual(['giza 2 3']);
     expect(await held(company, { categoryId: printing.parentId ?? '' })).toEqual(['giza 2 3']);
     expect(await held(company, { categoryId: category.id, level: 'low' })).toEqual(['cairo 0 6']);
-    expect(await held(company, { search: 'blue PEN' })).toEqual(['cairo 0 6', 'giza 0 20']);
+    expect(await held(company, { search: 'blue PEN' })).toEqual(['giza 0 20', 'cairo 0 6']);
     // Folded, as the item's own register finds it.
-    expect(await held(company, { search: 'أزرَق' })).toEqual(['cairo 0 6', 'giza 0 20']);
+    expect(await held(company, { search: 'أزرَق' })).toEqual(['giza 0 20', 'cairo 0 6']);
     expect(await held(company, { search: toner.code })).toEqual(['giza 2 3']);
+  });
+
+  it('a level lists no retired store and no retired item, which take no more; the whole list still does', async () => {
+    const [closed, open, kept, dropped] = [
+      await store(),
+      await store(),
+      await item({ minQty: 1 }),
+      await item({ minQty: 1 }),
+    ];
+    await post([
+      ['openingBalance', closed, kept, 1],
+      ['openingBalance', open, dropped, 1],
+      ['openingBalance', open, kept, 1],
+    ]);
+    await post([
+      ['writeOff', closed, kept, 1],
+      ['writeOff', open, dropped, 1],
+      ['writeOff', open, kept, 1],
+    ]);
+    answered(await change('/warehouses', closed, { isActive: false }), 200);
+    const now = { id: dropped.id, version: (await versionOf(dropped)) ?? 0 };
+    answered(await change('/items', now, { isActive: false }), 200);
+    const rows = async (query: string): Promise<string[][]> =>
+      (
+        await read<AdministrationStockBalanceDto>(
+          company,
+          `/stock-balances?warehouseId=${closed.id},${open.id}${query}`,
+        )
+      ).rows.map((row) => [row.warehouseId, row.itemId]);
+    expect(await rows('')).toEqual([
+      [closed.id, kept.id],
+      [open.id, kept.id],
+      [open.id, dropped.id],
+    ]);
+    for (const level of ['low', 'out']) {
+      expect(await rows(`&level=${level}`), level).toEqual([[open.id, kept.id]]);
+    }
   });
 
   it('comes a page at a time, and counts what the filters find', async () => {
@@ -780,6 +827,14 @@ describe('what the stores hold, as people read it (P5.2)', () => {
       order(world.branchAId, 'closed', [cairo, pen, 1000, 10, 0]),
       order(world.branchAId, 'issued', [cairo, paper, 7, 7, 0]),
     ]);
+    // By the store's branch, which its line names for the index: never by reading every order.
+    const { collection } = AdministrationPurchaseOrderModel;
+    const [sent] = (
+      await commandsOn(collection.name, () => balances(company, { level: 'low' }))
+    ).filter(({ commandName }) => commandName === 'aggregate');
+    if (sent === undefined) throw new Error('what is on order was not asked for');
+    expect((await explainAggregate(collection, sent)).indexes).toEqual(['ix_delivery_receipt']);
+
     const onOrder = async (token: string, level: string) =>
       (await balances(token, { level })).map((row) => row.onOrderQty);
     expect(await onOrder(company, 'low')).toEqual([109]);
@@ -844,6 +899,8 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     const found = await movements(company, { search: start });
     expect(found.rows.map((row) => row.document.number)).toContain(number);
     expect((await movements(company, { search: number.slice(1) })).rows).toEqual([]);
+    // A character that the search would otherwise read as a pattern is only itself.
+    expect((await movements(company, { search: '.' })).rows).toEqual([]);
   });
 
   it('…a cost only to whoever sees the whole company’s orders (OD-73 A), and a reason to every reader', async () => {
@@ -851,8 +908,38 @@ describe('what the stores hold, as people read it (P5.2)', () => {
       (await movements(token, { itemId: pen.id, warehouseId: cairo.id, kinds: 'openingBalance' }))
         .rows[0];
     expect(await opening(company)).toMatchObject({ unitCost: 12.5, currency: 'EGP' });
-    // The keeper opens the orders of their own branch, and this may be another's.
-    expect(await opening(keeper)).toMatchObject({ unitCost: null, currency: null });
+    // The keeper opens the orders of their own branch, and this may be another's. All else of the row is
+    // theirs to read, and so is the opening's own record.
+    const [row] = await AdministrationStockMovementModel.find({
+      warehouseId: new Types.ObjectId(cairo.id),
+      itemId: new Types.ObjectId(pen.id),
+      kind: 'openingBalance',
+    }).lean();
+    expect(await opening(keeper)).toEqual({
+      id: String(row?._id),
+      at: '2026-02-28T22:00:00.000Z',
+      warehouseId: cairo.id,
+      warehouseCode: cairo.code,
+      warehouseName: cairo.name,
+      itemId: pen.id,
+      itemCode: pen.code,
+      itemName: pen.name,
+      unitName: piece.name,
+      kind: 'openingBalance',
+      direction: 'in',
+      qty: 10,
+      document: {
+        kind: 'openingBalance',
+        id: String(row?.source.docId),
+        number: row?.source.docNumber,
+        opens: true,
+      },
+      byUserId: world.adminId,
+      reasonCode: null,
+      reason: null,
+      unitCost: null,
+      currency: null,
+    });
     const [off] = (await movements(keeper, { kinds: 'writeOff' })).rows;
     expect(off).toMatchObject({
       reasonCode: 'damaged',

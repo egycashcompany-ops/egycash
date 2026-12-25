@@ -906,8 +906,9 @@ prefixed `administration_` and their indexes are built at boot
   from 1: the order of a store's card, since the clocks of two servers may disagree.
 - `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
   what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
-  list; `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a
-  second posting is refused by its document's own status.
+  list, and `{ at: -1, _id: -1 }` the same for a reader of every branch;
+  `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a second
+  posting is refused by its document's own status.
 
 ### administration_stock_balances  *(the ledger's projection)*
 ```

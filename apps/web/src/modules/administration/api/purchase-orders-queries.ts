@@ -147,13 +147,14 @@ export const usePurchaseOrderAward = (
   });
 
 /**
- * What an order's write moves: the orders, the requests it buys for, its RFQ's record, and what
- * waits on senior management.
+ * What an order's write moves: the orders, the requests it buys for, its RFQ's record, what the stock's
+ * lists say is on order, and what waits on senior management.
  */
 export const PURCHASE_ORDER_SUBTREES = [
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
   administrationKeys.rfqs,
+  administrationKeys.stock,
   ['executive', 'decisions'],
 ] as const;
 

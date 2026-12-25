@@ -114,6 +114,8 @@ movementSchema.index(
 movementSchema.index({ itemId: 1, at: 1 }, { name: 'ix_item_at' });
 // The list of movements, in the reader's branches.
 movementSchema.index({ branchId: 1, at: -1 }, { name: 'ix_branch_at' });
+// The same list for a reader of the whole company, whom no branch narrows.
+movementSchema.index({ at: -1, _id: -1 }, { name: 'ix_at' });
 // What one document moved. Not unique: a second posting is refused by its document's own status, in the
 // transaction that writes these rows (design §2.4.1).
 movementSchema.index({ 'source.docType': 1, 'source.docId': 1 }, { name: 'ix_source' });

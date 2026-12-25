@@ -4353,6 +4353,8 @@ describe('what the boot leaves (P4 plan §6.5, §6.6)', () => {
     expect(indexes.map(({ name }) => name).sort()).toEqual([
       '_id_',
       'ix_branch_status_created',
+      // What is still to come to a store (P5.2).
+      'ix_delivery_receipt',
       'ix_pr',
       'ix_rfq',
       'ix_supplier_status',

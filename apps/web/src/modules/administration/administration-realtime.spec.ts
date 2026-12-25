@@ -328,11 +328,12 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for, their RFQ’s record and what waits on senior management on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
+      [...administrationKeys.stock],
       // The subtree `useExecutiveDecisions` reads under (P4.8).
       ['executive', 'decisions'],
     ]);
@@ -355,13 +356,14 @@ describe('the stock’s realtime row', () => {
     expect(keysForTopic('administration.stock')).toEqual([stock]);
   });
 
-  it('is reached by what its rows name — the item, its unit and the store — and by nothing else', () => {
+  it('is reached by what its rows name — the item, its unit, the store — by an order, for what is still to come, and by nothing else', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(stock)),
     );
     expect(reaching.sort()).toEqual([
       'administration.catalogItem',
       'administration.item',
+      'administration.purchaseOrder',
       'administration.stock',
       'administration.warehouse',
     ]);
@@ -369,6 +371,7 @@ describe('the stock’s realtime row', () => {
     for (const [topic, subtrees] of [
       ['administration.catalogItem', CATALOG_SUBTREES],
       ['administration.item', ITEM_SUBTREES],
+      ['administration.purchaseOrder', PURCHASE_ORDER_SUBTREES],
       ['administration.warehouse', WAREHOUSE_SUBTREES],
     ] as const) {
       expect(keysForTopic(topic), topic).toEqual(subtrees.map((key) => [...key]));

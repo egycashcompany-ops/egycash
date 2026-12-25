@@ -1,8 +1,8 @@
 // Items (design §2.3.4, §5.3, §19.3): the organization's one item master, read by any holder of
 // `administrationItem.view` and written only at organization scope (OD-04 A), audited, no events.
 // Nothing is deleted: `isActive: false` retires an item (OD-70 A), which keeps its code, its name
-// and its barcode. Each is a stock or a non-stock item (`stockTracked`, OD-14 C), set by the same
-// writers on a create and on any edit.
+// and its barcode. Each is a stock or a non-stock item (`stockTracked`, OD-14 C), set on a create and
+// changed by an edit only until something of it has moved (D3 of 2026-11-29).
 //
 // THE CODE. «ITM-00001» is taken from the module's counter as the first write of the create's
 // transaction (OD-05 A, §2.8), so two creates at once get consecutive numbers — the second meets a
@@ -11,9 +11,9 @@
 //
 // THE CHECKS. The levels' order, the references and the category's level are the rules'
 // (`item-rules.ts`), judged on the row the write leaves — so an edit is first held to its
-// version, or it would be judged on fields its sender never saw. A unit change asks the features
-// whose lines name items first (`item-unit-lock.ts`, P2.2): a purchase request's line keeps the
-// unit it was written in. A name is checked before the write for the early answer; a barcode is
+// version, or it would be judged on fields its sender never saw. A change of the unit or of the kind
+// asks the features that name items first (`item-unit-lock.ts`, P2.2): a document's line keeps the
+// unit it was written in, and a stock movement keeps both. A name is checked before the write for the early answer; a barcode is
 // not — `ux_barcode` is its only check — and either index refusing a write that raced past is
 // answered with the field it guards (§5.15).
 //
@@ -255,7 +255,8 @@ class AdministrationItemService {
       set.nameKey = claim.nameKey;
     }
     if (references.isCategoryNamed) set.categoryId = new Types.ObjectId(categoryId);
-    // Only while no document line names the item in its unit — asked above (§2.3.4, §3.6).
+    // Only while no document line names the item in its unit and nothing of it has moved — asked above
+    // (§2.3.4, §3.6).
     if (references.isUnitNamed) set.unitId = new Types.ObjectId(unitId);
     if (input.minQty !== undefined) set.minQty = input.minQty;
     if (input.reorderPointQty !== undefined) set.reorderPointQty = input.reorderPointQty;

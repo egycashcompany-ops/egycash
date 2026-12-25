@@ -54,7 +54,11 @@ const idsIn = (ids: readonly string[]): { $in: Types.ObjectId[] } => ({
   $in: ids.map((id) => new Types.ObjectId(id)),
 });
 
-/** What each level lists (§7.14); an item with no minimum is never low. */
+/**
+ * What each level lists (§7.14), of the items and the stores still in use: it is read for what to buy
+ * again, and neither a retired item nor a retired store takes any more. An item with no minimum is
+ * never low.
+ */
 const LEVEL: Readonly<Record<AdministrationStockBalanceLevel, Record<string, unknown>>> = {
   low: { 'item.minQty': { $ne: null }, $expr: { $lte: ['$onHandQty', '$item.minQty'] } },
   out: { onHandQty: 0 },
@@ -81,7 +85,7 @@ const balanceStages = (
   const words = masterSearchClause(search);
   const named: Record<string, unknown>[] = [
     ...(categoryIds === undefined ? [] : [{ 'item.categoryId': idsIn(categoryIds) }]),
-    ...(level === undefined ? [] : [LEVEL[level]]),
+    ...(level === undefined ? [] : [{ 'item.isActive': true }, LEVEL[level]]),
     ...(words === null
       ? []
       : [
@@ -108,6 +112,7 @@ const balanceStages = (
     ...joined('administration_items', 'itemId', 'item'),
     ...(named.length === 0 ? [] : [{ $match: { $and: named } }]),
     ...joined('administration_warehouses', 'warehouseId', 'warehouse'),
+    ...(level === undefined ? [] : [{ $match: { 'warehouse.isActive': true } }]),
     // The codes are unique, and a pair has one row, so the order is whole.
     { $sort: { 'item.code': 1, 'warehouse.code': 1 } },
   ];

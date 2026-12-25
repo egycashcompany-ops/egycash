@@ -354,6 +354,7 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_warehouse_item_at: { warehouseId: 1, itemId: 1, at: 1, _id: 1 },
       ix_item_at: { itemId: 1, at: 1 },
       ix_branch_at: { branchId: 1, at: -1 },
+      ix_at: { at: -1, _id: -1 },
       ix_source: { 'source.docType': 1, 'source.docId': 1 },
     });
     expect(indexesOf('AdministrationStockBalance')).toEqual({

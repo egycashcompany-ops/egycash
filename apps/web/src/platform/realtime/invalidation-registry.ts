@@ -785,12 +785,14 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'purchaseRequests'],
   ],
   // A purchase order moves its own screens, those of the requests it buys for — their record and the
-  // queue's hint — its RFQ's record, which lists it, and senior management's page, where one at the
-  // company's rung waits (P4 plan §10.1).
+  // queue's hint — its RFQ's record, which lists it, the stock's list of what is low, which says what is
+  // on order (P5.2), and senior management's page, where one at the company's rung waits (P4 plan
+  // §10.1).
   'administration.purchaseOrder': [
     ['administration', 'purchaseOrders'],
     ['administration', 'purchaseRequests'],
     ['administration', 'rfqs'],
+    ['administration', 'stock'],
     ['executive', 'decisions'],
   ],
   // What the stores hold moves the stock's lists (P5 plan §10.1).

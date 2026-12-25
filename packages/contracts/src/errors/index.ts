@@ -982,11 +982,11 @@ export const ErrorCodes = {
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
-   * 422 — a warehouse is retired while something still holds it (OD-70 B): stock on hand or in
-   * transit, or a document not yet ended that names it; nothing was written. One detail per hold,
-   * `field` 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' or
+   * 422 — a warehouse is retired while something still holds it (OD-70 B): stock on hand, or a
+   * document not yet ended that names it; nothing was written. One detail per hold, `field`
+   * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
-   * (P4.4); stock and its documents come with P5.
+   * (P4.4); the documents that move stock join with their slices.
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**

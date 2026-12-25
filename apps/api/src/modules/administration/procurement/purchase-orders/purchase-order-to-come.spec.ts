@@ -17,10 +17,13 @@ const of = {
   warehouses: [{ id: new Types.ObjectId(), branchId: new Types.ObjectId() }],
   itemIds: [new Types.ObjectId()],
 };
-const reader = (permissions: AuthContext['permissions']): AuthContext => ({
+const reader = (
+  permissions: AuthContext['permissions'],
+  branchId: string | null = BRANCH,
+): AuthContext => ({
   userId: '64a0000000000000000000f1',
   sessionId: 's',
-  branchId: BRANCH,
+  branchId,
   departmentId: null,
   sectionId: null,
   locale: 'ar',
@@ -43,10 +46,15 @@ describe('what is still to come of the orders', () => {
     );
   });
 
-  it('is not told to whoever sees no order, though they see the stock', async () => {
-    expect(
-      await purchaseOrdersToCome(of, reader({ 'administrationStock.view': 'organization' })),
-    ).toBe(null);
+  it('is not told to whoever sees no order: without the key, or where it reaches no branch', async () => {
+    const orders = 'administrationPurchaseOrder.view';
+    for (const [why, ctx] of [
+      ['the stock’s key alone', reader({ 'administrationStock.view': 'organization' })],
+      ['a key over their own rows', reader({ [orders]: 'own' })],
+      ['a branch key with no branch', reader({ [orders]: 'branch' }, null)],
+    ] as const) {
+      expect(await purchaseOrdersToCome(of, ctx), why).toBe(null);
+    }
     expect(mocks.toCome).not.toHaveBeenCalled();
   });
 

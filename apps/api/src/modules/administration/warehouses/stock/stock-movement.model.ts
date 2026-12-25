@@ -70,6 +70,11 @@ export interface AdministrationStockMovementDoc extends BaseDocFields {
 
 /** A row nobody can correct is checked once more before it is written. */
 const whole = { validator: Number.isInteger, message: '{PATH} takes a whole number' };
+/** Of a field that may hold nothing: a validator is asked of null too. */
+const wholeOrNull = {
+  validator: (value: number | null) => value === null || Number.isInteger(value),
+  message: '{PATH} takes a whole number',
+};
 
 const movementSchema = new Schema<AdministrationStockMovementDoc>(
   {
@@ -91,7 +96,7 @@ const movementSchema = new Schema<AdministrationStockMovementDoc>(
     byUserId: { type: Schema.Types.ObjectId, required: true },
     reasonCode: { type: String, default: null },
     reason: { type: String, default: null },
-    unitCostMinor: { type: Number, default: null, min: 0 },
+    unitCostMinor: { type: Number, default: null, min: 0, validate: wholeOrNull },
     currency: { type: String, default: null },
     ...baseFields,
   },

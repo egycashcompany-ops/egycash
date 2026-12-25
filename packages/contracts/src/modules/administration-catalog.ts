@@ -5,7 +5,7 @@
 // Master data is organization-wide and never deleted: a row retires with `isActive: false` and keeps
 // its name and code, so a retired name is reactivated, never typed again. No schema here takes
 // `nameKey`: the service folds it from `name.ar` (`foldName`, §2.1), so a client cannot store two
-// spellings of one name as two keys. No schema takes a stock figure either (ADR-024).
+// spellings of one name as two keys. No schema takes a stock figure either (ADR-050).
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { MasterNameSchema } from '../common/master-name.js';
@@ -239,7 +239,7 @@ export interface AdministrationItemDto {
 
 /**
  * No `code`: the server takes it inside the create's transaction (OD-05 A). No stock figure: an
- * item carries none, its stock is the ledger's (ADR-024). The levels' order is the service's rule
+ * item carries none, its stock is the ledger's (ADR-050). The levels' order is the service's rule
  * (422), judged on the row a write leaves, which an update's schema alone cannot see. An item is a
  * stock item unless the desk says otherwise (`stockTracked`, OD-14 C).
  */

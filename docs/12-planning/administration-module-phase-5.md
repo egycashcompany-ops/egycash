@@ -533,8 +533,9 @@ the words of the rule that no longer holds. One that runs out of retries answers
 | `ADMINISTRATION_STOCK_ROW_NOT_READY` | 409 | the balance row is not there; the next press makes it | — | P5.1 |
 | `ADMINISTRATION_ITEM_KIND_LOCKED` | 422 | an item's edit changes whether it is stocked, once a movement names it (D3 of 2026-11-29: a sibling of the unit lock's code) | `stockTracked` · `stockMovement` | P5.2 |
 
-**A refusal of stock names the line,** by its place in the document, and every other line that fails the same test: the
-leg that failed inside the transaction, and the rest from a read after it was undone (§7.6).
+**A refusal of stock names the line,** by its place in the document, and every other line that fails the same test. All
+of them are told from inside the transaction, from the rows read on its own session with what the posting had moved so
+far taken off (§7.6; corrected 2026-12-25, P5.1: this said that the rest came from a read after it was undone).
 
 `ADMINISTRATION_TRANSITION_BLOCKED` carries the rest, one detail per failed rule; its doc comment gains these lists.
 Where the status and code column says "the same", it is that one.
@@ -1053,10 +1054,11 @@ postStockLegs(
 **What refuses a leg** is the codes that P5.1 brings to §4.4's first table, and a line of an item that is not stocked. A
 retired **item** refuses a receipt and an opening (OD-70 A); a retired **store** refuses all six kinds (OD-70 B).
 
-- **Which lines are short is one function,** `shortLines`, asked before an adjustment is posted (§7.3) and after any
-  refused leg was undone (§4.4), so on the same stock both give one answer. Per store and item it takes the document's
-  lines in the order of step 3, starting from what is on hand. A line that would go below nought is named, with what is
-  there at its turn, and left out; the lines after it go on from there.
+- **Which lines are short is one function,** `shortLines`, asked before an adjustment is posted (§7.3) and when a leg is
+  refused, from the stock as it stood before the document (§4.4; corrected 2026-12-25, P5.1: not after the leg was
+  undone), so on the same stock both give one answer. Per store and item it takes the document's lines in the order of
+  step 3, starting from what is on hand. A line that would go below nought is named, with what is there at its turn, and
+  left out; the lines after it go on from there.
 - **The filter is the guard.** A leg that matched nothing reads its row again in the session, to say why, and throws; a
   null returned inside `unitOfWork` would commit what came before it.
 - **`ensureStockRows` writes nothing once the rows exist** (§1.5 C13), so it never waits on a running posting. Two first

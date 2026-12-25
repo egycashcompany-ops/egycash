@@ -278,9 +278,11 @@ its entry here in the same PR.
     deleted. What a store holds is the sum of its movements, and both are written together or not at all.
   - A store never gives out more than it holds, also when two people do so at the same moment. An opening
     balance is taken once, as the item's first movement in the store.
-  - A retired store takes no movement, and a retired item takes nothing more in.
+  - A retired store takes no movement. A retired item takes no receipt and no opening balance; what is
+    left of it still goes out, or is put right by an adjustment.
   - The counters behind the documents' numbers are no longer written to when there is nothing to raise.
-    Marketing and Security share them, and their numbers stay as they were.
+    Marketing and Security keep counters of their own on the same code, so theirs change in the same
+    way, and every number stays as it was.
 - **Administrative Affairs: a purchase order is printed, issued to its supplier and kept with the copy
   they signed.** P4.W4 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8, §9.4).
   - «طباعة أمر الشراء», on the order's page, opens the paper «أمر شراء» on the letterhead: the

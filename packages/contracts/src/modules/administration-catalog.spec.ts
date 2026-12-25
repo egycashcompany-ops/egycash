@@ -269,7 +269,7 @@ describe('items', () => {
     ['a code — the server generates it (OD-05 A)', { code: 'ITM-00001' }],
     ['nameKey', { nameKey: 'ورق' }],
     ['isActive', { isActive: false }],
-    ['an on-hand figure (ADR-024)', { onHandQty: 5 }],
+    ['an on-hand figure (ADR-050)', { onHandQty: 5 }],
     ['a branch — items are organization-wide', { branchId: oid(3) }],
   ])('refuses %s on a create', (_label, extra) => {
     expect(CreateAdministrationItemSchema.safeParse({ ...item, ...extra }).success).toBe(false);

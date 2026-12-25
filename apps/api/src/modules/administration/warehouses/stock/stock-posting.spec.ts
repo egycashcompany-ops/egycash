@@ -36,7 +36,7 @@ vi.mock('./stock-balance.model', () => ({
   AdministrationStockBalanceModel: { findOneAndUpdate: mocks.move, find: mocks.find },
 }));
 
-const { STOCK_KIND_RULES, postStockLegs, shortLines } = await import('./stock-posting');
+const { postStockLegs, shortLines } = await import('./stock-posting');
 type Leg = Parameters<typeof postStockLegs>[0][number];
 
 const session = { id: 'the caller’s' } as unknown as ClientSession;
@@ -44,7 +44,7 @@ const AT = new Date('2026-12-25T09:00:00.000Z');
 const POSTER = new Types.ObjectId();
 const PIECE = new Types.ObjectId();
 const CARTON = new Types.ObjectId();
-const CAIRO = new Types.ObjectId();
+const [CAIRO, GIZA] = [new Types.ObjectId(), new Types.ObjectId()];
 /** Two of each, in the order their ids sort in: what the rows are met by. */
 const [STORE, OTHER_STORE] = [
   new Types.ObjectId('a'.repeat(24)),
@@ -97,8 +97,8 @@ beforeEach(() => {
   items.clear();
   stores.clear();
   for (const id of [PEN, PAPER]) item(id);
-  for (const id of [STORE, OTHER_STORE])
-    stores.set(String(id), { branchId: CAIRO, isActive: true });
+  stores.set(String(STORE), { branchId: CAIRO, isActive: true });
+  stores.set(String(OTHER_STORE), { branchId: GIZA, isActive: true });
   for (const store of [STORE, OTHER_STORE]) for (const id of [PEN, PAPER]) stand(store, id, 10);
   const among = (known: Map<string, object>) => async (ids: readonly string[]) =>
     new Map([...known].filter(([id]) => ids.includes(id)));
@@ -287,6 +287,15 @@ describe('the movements (P5 plan §6.1)', () => {
     expect(mocks.firstMoved.mock.calls).toEqual([[[String(PAPER)], session]]);
   });
 
+  it('answer each branch whose stock moved, once', async () => {
+    const { branches } = await post([
+      leg(0, { warehouseId: OTHER_STORE }),
+      leg(1),
+      leg(2, { itemId: PAPER }),
+    ]);
+    expect(branches).toEqual([String(CAIRO), String(GIZA)]);
+  });
+
   it('are none for goods that no store keeps, and a retired store takes those too (OD-14 C)', async () => {
     item(PEN, { stockTracked: false });
     stores.set(String(STORE), { branchId: CAIRO, isActive: false });
@@ -331,9 +340,7 @@ describe('what refuses a posting (P5 plan §4.4)', () => {
     if (!REFUSED.notStocked.includes(kind)) {
       await post([leg(0, { kind })]);
       // A receipt moves nothing; a return was handed over because its line moved stock when it came.
-      expect(mocks.move).toHaveBeenCalledTimes(
-        STOCK_KIND_RULES[kind].notStocked === 'notAsked' ? 1 : 0,
-      );
+      expect(mocks.move).toHaveBeenCalledTimes(kind === 'supplierReturn' ? 1 : 0);
       return;
     }
     expect(await refusalOf([leg(0, { kind })])).toEqual({
@@ -374,11 +381,12 @@ describe('what refuses a posting (P5 plan §4.4)', () => {
   it('names every line that fails one test, by its place, and the tests in their order', async () => {
     item(PEN, { isActive: false });
     item(PAPER, { isActive: false });
-    const both = [leg(0), leg(1, { itemId: PAPER, unitId: CARTON }), leg(2)];
-    expect((await refusalOf(both)).details).toEqual(lines([0, 1, 2], 'itemId', 'inactive'));
+    // Their places in the document, which has other lines that this posting was not handed.
+    const both = [leg(2), leg(5, { itemId: PAPER, unitId: CARTON }), leg(7)];
+    expect((await refusalOf(both)).details).toEqual(lines([2, 5, 7], 'itemId', 'inactive'));
     item(PEN);
     item(PAPER);
-    expect((await refusalOf(both)).details).toEqual(lines([1], 'itemId', 'unitChanged'));
+    expect((await refusalOf(both)).details).toEqual(lines([5], 'itemId', 'unitChanged'));
     expect(mocks.move).not.toHaveBeenCalled();
   });
 
@@ -416,21 +424,21 @@ describe('what refuses a posting (P5 plan §4.4)', () => {
     expect((await refusalOf(openings)).details).toEqual(lines([1], 'itemId', 'alreadyMoved'));
   });
 
-  it('too little on hand names each short line, with what there was before the document', async () => {
+  it('too little on hand names each short line, with what the lines before it left', async () => {
     stand(STORE, PEN, 5);
     stand(STORE, PAPER, 1);
     const document = [
-      leg(0, { kind: 'adjustmentOut', qty: 4 }),
-      leg(1, { kind: 'adjustmentOut', qty: 2 }),
-      leg(2, { kind: 'writeOff', itemId: PAPER, qty: 3 }),
+      leg(1, { kind: 'adjustmentOut', qty: 4 }),
+      leg(4, { kind: 'adjustmentOut', qty: 2 }),
+      leg(6, { kind: 'writeOff', itemId: PAPER, qty: 3 }),
     ];
     // The pens’ first line took four of the five before the second one missed.
     expect(await refusalOf(document)).toEqual({
       code: ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
       httpStatus: 422,
       details: [
-        ...lines([1], 'qty', 'insufficientStock', '1'),
-        ...lines([2], 'qty', 'insufficientStock', '1'),
+        ...lines([4], 'qty', 'insufficientStock', '1'),
+        ...lines([6], 'qty', 'insufficientStock', '1'),
       ],
     });
     expect(mocks.insertLegs).not.toHaveBeenCalled();
@@ -446,6 +454,25 @@ describe('what refuses a posting (P5 plan §4.4)', () => {
       });
     }
   });
+
+  it.each(ADMINISTRATION_STOCK_MOVEMENT_KINDS)(
+    '%s keeps a cost or a reason, never both, and a cost only with its currency (decision 9)',
+    async (kind) => {
+      if (kind === 'openingBalance') stand(STORE, PEN, 0);
+      const cost = { unitCostMinor: 1250, currency: 'EGP' };
+      const why = { reasonCode: 'damaged', reason: 'broken' };
+      const costs = kind === 'openingBalance' || kind === 'goodsReceipt';
+      const foreign = costs
+        ? [{ reasonCode: 'damaged' }, { reason: 'broken' }]
+        : [cost, { currency: 'EGP' }];
+      for (const carried of [...foreign, { unitCostMinor: 1250 }]) {
+        expect((await refusalOf([leg(0, { kind, ...carried })])).httpStatus).toBe(500);
+      }
+      expect(mocks.itemFacts).not.toHaveBeenCalled();
+      await post([leg(0, { kind, ...(costs ? cost : why) })]);
+      expect(mocks.insertLegs).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('reads the items, the stores and the rows on the caller’s session', async () => {
     await refusalOf([leg(0, { kind: 'writeOff', qty: 11 })]);

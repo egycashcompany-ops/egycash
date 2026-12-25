@@ -77,6 +77,10 @@ describe('ensureStockRows', () => {
     standing = [row(STORE, PEN)];
     await ensure(pair(STORE, PEN), pair(STORE, PAPER), pair(OTHER, PEN));
     expect(mocks.order).toEqual(['index', 'read', 'insert', 'insert']);
+    expect(mocks.find).toHaveBeenCalledWith({
+      warehouseId: { $in: [STORE, OTHER] },
+      itemId: { $in: [PEN, PAPER] },
+    });
     expect(mocks.create.mock.calls.map((call) => call[0] as object)).toEqual([
       { warehouseId: STORE, itemId: PAPER, branchId: CAIRO },
       // A retired store's too: the posting refuses it, with its own reason.

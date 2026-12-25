@@ -1,7 +1,7 @@
 // Items (design §2.3.4): the one item master every store, request and order will name — «الأصناف».
 // Organization-wide master data, never deleted: retiring an item is an edit (`isActive: false`),
-// and its name and barcode stay taken while it is retired. No stock figure lives here: from P5 an
-// item's stock is the ledger's and its projection's alone (ADR-024).
+// and its name and barcode stay taken while it is retired. No stock figure lives here: an item's
+// stock is the ledger's and its projection's alone (ADR-050).
 //
 // The code is generated, «ITM-00001» (OD-05 A), taken inside the create's transaction from the
 // module's counter, so a create that rolls back gives its number back. It is permanent and unique

@@ -8,7 +8,7 @@
 // index, and an item's version raised under an edit that was already on its way.
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import {
   ErrorCodes,
   type AdministrationCatalogItemDto,
@@ -19,6 +19,7 @@ import {
 import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { AppError } from '../../src/shared/errors';
 import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
+import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import {
   ensureStockRows,
   postStockLegs,
@@ -84,11 +85,12 @@ type Line = [
   warehouse: { id: string },
   item: AdministrationItemDto,
   qty: number,
+  more?: Partial<StockLeg>,
 ];
 
 /** A document’s lines, as its posting hands them over. */
 const legsOf = (lines: readonly Line[]): StockLeg[] =>
-  lines.map(([kind, warehouse, { id, code, unitId }, qty], index) => ({
+  lines.map(([kind, warehouse, { id, code, unitId }, qty, more], index) => ({
     index,
     lineId: new Types.ObjectId(),
     warehouseId: new Types.ObjectId(warehouse.id),
@@ -101,12 +103,22 @@ const legsOf = (lines: readonly Line[]): StockLeg[] =>
     reason: null,
     unitCostMinor: null,
     currency: null,
+    ...more,
   }));
+
+interface Around {
+  /** Once the rows are there, before the transaction opens. */
+  beforeWrite?: () => Promise<void>;
+  /** Inside the transaction, before the ledger is asked: what else the document writes first. */
+  first?: (session: ClientSession) => Promise<unknown>;
+  /** Inside it, once the ledger has written. */
+  then?: () => void;
+}
 
 /** One posting as every document will do it: the rows outside its transaction, the legs inside. */
 const post = async (
   lines: readonly Line[],
-  { beforeWrite }: { beforeWrite?: () => Promise<void> } = {},
+  { beforeWrite, first, then }: Around = {},
 ): Promise<StockPosted> => {
   const legs = legsOf(lines);
   await stockReady();
@@ -119,14 +131,17 @@ const post = async (
     docId: new Types.ObjectId(),
     docNumber: `ADJ-TEST-${randomBytes(3).toString('hex')}`,
   } as const;
-  return unitOfWork((session) =>
-    postStockLegs(
+  return unitOfWork(async (session) => {
+    await first?.(session);
+    const posted = await postStockLegs(
       legs,
       source,
       { at: new Date(), byUserId: new Types.ObjectId(world.adminId) },
       session,
-    ),
-  );
+    );
+    then?.();
+    return posted;
+  });
 };
 
 /** What a posting answered: 'posted', or the code of its refusal with each line it names. */
@@ -186,9 +201,11 @@ describe('one posting', () => {
     ]);
     expect(first.branches).toEqual([world.branchAId]);
     expect(first.posted.size).toBe(2);
-    await post([
-      ['goodsReceipt', cairo, pen, 5],
-      ['writeOff', cairo, pen, 3],
+    const cost = { unitCostMinor: 1250, currency: 'EGP' };
+    const why = { reasonCode: 'damaged', reason: 'broken in the store' };
+    const second = await post([
+      ['goodsReceipt', cairo, pen, 5, cost],
+      ['writeOff', cairo, pen, 3, why],
     ]);
     expect(await balance(cairo, pen)).toMatchObject({
       onHandQty: 12,
@@ -215,9 +232,25 @@ describe('one posting', () => {
         createdBy: new Types.ObjectId(world.adminId),
         branchId: new Types.ObjectId(world.branchAId),
         isDeleted: false,
-        unitCostMinor: null,
       });
     }
+    // What the line handed over is what stands in the ledger, and the document that posted it.
+    const none = { reasonCode: null, reason: null, unitCostMinor: null, currency: null };
+    expect(
+      written.map((row) =>
+        Object.fromEntries(Object.keys(none).map((key) => [key, row[key as keyof typeof none]])),
+      ),
+    ).toEqual([none, { ...none, ...cost }, { ...none, ...why }]);
+    const sources = written.slice(1).map((row) => row.source);
+    expect(new Set(sources.map(({ lineId }) => String(lineId)))).toEqual(second.posted);
+    expect(sources).toEqual(
+      Array.from({ length: 2 }, () => ({
+        docType: 'stockAdjustment',
+        docId: sources[0]?.docId,
+        docNumber: expect.stringMatching(/^ADJ-TEST-/) as string,
+        lineId: expect.any(Types.ObjectId) as Types.ObjectId,
+      })),
+    );
   });
 
   it('raises an item’s version as it first moves in a store, and never after', async () => {
@@ -245,6 +278,16 @@ describe('one posting', () => {
     ]);
   });
 
+  it('counts an item written before an item said whether it is stocked (P2.1)', async () => {
+    const [cairo, pen] = [await store(), await item()];
+    await AdministrationItemModel.updateOne(
+      { _id: pen.id },
+      { $unset: { stockTracked: '' } },
+    ).exec();
+    expect((await post([['goodsReceipt', cairo, pen, 5]])).posted.size).toBe(1);
+    expect(await balance(cairo, pen)).toMatchObject({ onHandQty: 5, moveSeq: 1 });
+  });
+
   it('receives a service and moves nothing for it', async () => {
     const [cairo, service] = [await store(), await item({ stockTracked: false })];
     const { posted } = await post([['goodsReceipt', cairo, service, 2]]);
@@ -256,15 +299,14 @@ describe('one posting', () => {
 
 describe('a posting refused leaves nothing', () => {
   it('names every short line, and undoes the legs that had gone before', async () => {
-    const [cairo, pen, paper] = [await store(), await item(), await item()];
+    // Made first, so its leg is met first, and has to be undone.
+    const [cairo, toner, pen, paper] = [await store(), await item(), await item(), await item()];
     await post([
       ['goodsReceipt', cairo, pen, 5],
       ['goodsReceipt', cairo, paper, 1],
     ]);
     const stood = [await balance(cairo, pen), await balance(cairo, paper), await versionOf(pen)];
-    const toner = await item();
     const refused = post([
-      // An item that never moved here, so its version would be raised.
       ['adjustmentIn', cairo, toner, 7],
       ['adjustmentOut', cairo, pen, 4],
       ['adjustmentOut', cairo, pen, 2],
@@ -277,8 +319,64 @@ describe('a posting refused leaves nothing', () => {
       stood,
     );
     expect(await balance(cairo, toner)).toMatchObject({ onHandQty: 0, moveSeq: 0 });
-    expect(await versionOf(toner)).toBe(0);
     expect(await movementsOf(cairo, pen)).toHaveLength(1);
+  });
+
+  it('a later step of the document that fails undoes the movements and the item’s mark too', async () => {
+    const [cairo, pen] = [await store(), await item()];
+    const failed = post([['goodsReceipt', cairo, pen, 5]], {
+      then: () => {
+        throw new Error('a later step failed');
+      },
+    });
+    await expect(failed).rejects.toThrow('a later step failed');
+    expect(await movementsOf(cairo, pen)).toEqual([]);
+    expect(await balance(cairo, pen)).toMatchObject({
+      onHandQty: 0,
+      moveSeq: 0,
+      lastMovementAt: null,
+    });
+    expect(await versionOf(pen)).toBe(0);
+  });
+
+  it('a row that the ledger will not take undoes the whole posting, and is never left out', async () => {
+    const [cairo, pen, paper] = [await store(), await item(), await item()];
+    // No document hands over half a unit: its own form refuses it.
+    const half = post([
+      ['goodsReceipt', cairo, pen, 5],
+      ['goodsReceipt', cairo, paper, 1.5],
+    ]);
+    await expect(half).rejects.toThrow('qty takes a whole number');
+    for (const one of [pen, paper]) {
+      expect(await balance(cairo, one)).toMatchObject({ onHandQty: 0, moveSeq: 0 });
+      expect(await movementsOf(cairo, one)).toEqual([]);
+    }
+  });
+
+  it('judges the item and the store as its own transaction sees them', async () => {
+    const [cairo, pen] = [await store(), await item()];
+    const now =
+      (
+        model: typeof AdministrationItemModel | typeof AdministrationWarehouseModel,
+        id: string,
+        set: object,
+      ) =>
+      (session: ClientSession) =>
+        model.collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: set }, { session });
+    const inCartons: Line = [
+      'goodsReceipt',
+      cairo,
+      pen,
+      1,
+      { unitId: new Types.ObjectId(carton.id) },
+    ];
+    // Nobody outside sees the unit it wrote a moment before: a read outside would refuse the line.
+    const unit = now(AdministrationItemModel, pen.id, { unitId: new Types.ObjectId(carton.id) });
+    expect(await outcome(post([inCartons], { first: unit }))).toBe('posted');
+    const retired = now(AdministrationWarehouseModel, cairo.id, { isActive: false });
+    expect(await outcome(post([inCartons], { first: retired }))).toBe(
+      `${ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE} warehouseId:inactive`,
+    );
   });
 
   it('an opening is taken once, and never after anything else has moved', async () => {
@@ -349,6 +447,21 @@ describe('an item edited while a posting is on its way (P5 plan §1.3 item 6)', 
     expect(await outcome(held)).toBe(
       `${ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED} lines.0.itemId:unitChanged`,
     );
+  });
+
+  it('the edit first: an item no longer stocked is refused in an opening, and a receipt moves none', async () => {
+    const [cairo, pen, paper] = [await store(), await item(), await item()];
+    const service = (one: AdministrationItemDto) => ({
+      beforeWrite: async () => {
+        answered(await change('/items', one, { stockTracked: false }), 200);
+      },
+    });
+    expect(await outcome(post([['openingBalance', cairo, pen, 1]], service(pen)))).toBe(
+      `${ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED} lines.0.itemId:notStocked`,
+    );
+    const received = await post([['goodsReceipt', cairo, paper, 1]], service(paper));
+    expect(received.posted.size).toBe(0);
+    expect(await movementsOf(cairo, paper)).toEqual([]);
   });
 
   it('the posting first: the edit meets a version that has moved on, and is judged again', async () => {

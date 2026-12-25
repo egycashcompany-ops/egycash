@@ -44,9 +44,10 @@ export interface StockLeg {
   unitId: Types.ObjectId;
   kind: AdministrationStockMovementKind;
   qty: number;
+  /** On a return and an adjustment alone. */
   reasonCode: string | null;
   reason: string | null;
-  /** On a receipt and an opening, what one unit cost, with its currency: null together. */
+  /** On a receipt and an opening alone, what one unit cost, with its currency: null together. */
   unitCostMinor: number | null;
   currency: string | null;
 }
@@ -94,21 +95,67 @@ interface KindRule {
   retiredItem: 'refused' | 'taken';
   /** Only as the item's first movement in the store (ADR-050 decision 6). */
   onlyFirst: boolean;
+  /** What its movement keeps beside the quantity: what it cost, or why it moved (decision 9). */
+  keeps: 'cost' | 'reason';
 }
 
 export const STOCK_KIND_RULES: Readonly<Record<AdministrationStockMovementKind, KindRule>> = {
-  openingBalance: { notStocked: 'refused', retiredItem: 'refused', onlyFirst: true },
-  goodsReceipt: { notStocked: 'movesNothing', retiredItem: 'refused', onlyFirst: false },
-  supplierReturn: { notStocked: 'notAsked', retiredItem: 'taken', onlyFirst: false },
-  adjustmentIn: { notStocked: 'refused', retiredItem: 'taken', onlyFirst: false },
-  adjustmentOut: { notStocked: 'refused', retiredItem: 'taken', onlyFirst: false },
-  writeOff: { notStocked: 'refused', retiredItem: 'taken', onlyFirst: false },
+  openingBalance: {
+    notStocked: 'refused',
+    retiredItem: 'refused',
+    onlyFirst: true,
+    keeps: 'cost',
+  },
+  goodsReceipt: {
+    notStocked: 'movesNothing',
+    retiredItem: 'refused',
+    onlyFirst: false,
+    keeps: 'cost',
+  },
+  supplierReturn: {
+    notStocked: 'notAsked',
+    retiredItem: 'taken',
+    onlyFirst: false,
+    keeps: 'reason',
+  },
+  adjustmentIn: {
+    notStocked: 'refused',
+    retiredItem: 'taken',
+    onlyFirst: false,
+    keeps: 'reason',
+  },
+  adjustmentOut: {
+    notStocked: 'refused',
+    retiredItem: 'taken',
+    onlyFirst: false,
+    keeps: 'reason',
+  },
+  writeOff: { notStocked: 'refused', retiredItem: 'taken', onlyFirst: false, keeps: 'reason' },
 };
 
 const directionOfLeg = ({ kind }: Pick<StockLeg, 'kind'>): 'in' | 'out' =>
   directionOf(kind, 'onHand');
 const keyOf = (leg: Pick<StockLeg, 'warehouseId' | 'itemId'>): string =>
   pairKey(leg.warehouseId, leg.itemId);
+
+/**
+ * A line hands over only what its kind keeps, and a cost only with its currency. One that does not is a
+ * bug of ours, and stops here: no row could be put right after.
+ */
+const assertKept = (legs: readonly StockLeg[]): void => {
+  for (const { index, kind, reasonCode, reason, unitCostMinor, currency } of legs) {
+    const foreign =
+      STOCK_KIND_RULES[kind].keeps === 'cost' ? [reasonCode, reason] : [unitCostMinor, currency];
+    if (
+      foreign.some((value) => value !== null) ||
+      (unitCostMinor === null) !== (currency === null)
+    ) {
+      throw new InternalError(
+        new Error(`line ${String(index)} of a posting: a ${kind} keeps no such cost or reason`),
+      );
+    }
+  }
+};
 
 /** By store, then item, then the line's place: the one order in which rows are met. */
 const inOrder = <L extends Pick<StockLeg, 'index' | 'warehouseId' | 'itemId'>>(
@@ -234,7 +281,8 @@ type Written = ReadonlyMap<string, number>;
 /**
  * Why `missed` matched no row, with every other line that the same answer refuses. The rows are read on
  * the transaction's session, which sees what this posting has moved so far, so that is taken off first:
- * the reader is told of the stock as it stood before their document.
+ * the lines are judged from the stock as it stood before the document, and each short one is told what
+ * the lines before it left.
  */
 const explainMiss = async (
   missed: StockLeg,
@@ -321,6 +369,7 @@ export const postStockLegs = async (
   act: { at: Date; byUserId: Types.ObjectId },
   session: ClientSession,
 ): Promise<StockPosted> => {
+  assertKept(legs);
   const items = await itemPostingFactsOf(
     idsOf(legs, (leg) => leg.itemId),
     session,

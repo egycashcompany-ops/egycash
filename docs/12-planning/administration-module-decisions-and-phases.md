@@ -6488,6 +6488,32 @@ Repository-wide findings outside this module are listed for the owner in
   - *Lifted:* `LinkChip.tsx`, from the orders' register, whose drawing does not change. The store filter of a list's bar
     is one hook in `WarehousePicker.tsx`, for the lists of P5.W1b and after.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P5.W1b built** (2026-12-25). The stock adjustments have their register «التسويات المخزنية», their record with its
+  evidence and its four acts, and their place in the page of what awaits a decision, as the P5 re-detail's §9.2, §9.4
+  and §13.2 say, with the navigation row, the home page's tile and the count of those awaiting a decision. No route, key
+  or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *No screen begins an adjustment, or edits one.* The register has no button for a new one, and the record draws
+    nothing for the edit that the server already offers: both come with the editor, P5.W1c, which merges right after.
+    Until then the register is an empty list for whoever holds its key.
+  - *Nor does the record say anything of a signed copy,* which the server offers and answers too. Its paper comes with
+    P5.W6.
+  - *The branch's column asks the key of its own list:* the register's `.view`, and `.approve` for what awaits a
+    decision. The two may reach differently.
+  - *What the store holds now stands beside each line that takes stock out,* while the adjustment is a draft or waits. A
+    line is marked short by the rule the posting has: an item's lines are taken in their order, each after those before
+    it.
+  - *A refusal names a line by its item,* since the record numbers none.
+  - *A decision is never sent twice on one reading,* for the last approval moves stock and no act takes it back. After a
+    press that no answer came to, the confirm waits until the record is read again, also when the window was closed in
+    between.
+  - *A movement of an adjustment now opens it,* for whoever the API says may open it. The numbers of the other
+    documents stay text until their records have their pages.
+  - *The sentence on a missing approval chain names the branch too* (§9.4 of the re-detail, corrected there). It is
+    every document's: a store that names no department is approved by its branch's chain.
+  - *Lifted:* `DocumentAttachments.tsx`, from the purchase request's card of files, whose drawing does not change. The
+    request keeps a thin card of its own over it.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+    What was submitted or posted meanwhile stays as the API keeps it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

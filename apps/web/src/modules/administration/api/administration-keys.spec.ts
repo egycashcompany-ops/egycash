@@ -44,6 +44,9 @@ import {
   purchaseOrdersAwaitingDecisionKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
   stockBalanceListKey,
   stockMovementListKey,
   supplierListKey,
@@ -97,6 +100,7 @@ import {
   rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
+import { STOCK_ADJUSTMENT_SUBTREES } from './stock-adjustments-queries';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -239,6 +243,22 @@ describe('the module’s query keys', () => {
       }
       expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(false);
     }
+    // An adjustment's signal reaches its register, its record and what awaits a decision, which is a page
+    // of neither the register nor another document's; the stock's does not, for no list of adjustments
+    // says what a store holds (P5.W1b).
+    const ofAdjustments = [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+    ];
+    expect(new Set(ofAdjustments.map((key) => JSON.stringify(key))).size).toBe(3);
+    for (const elsewhere of [awaitingDecisionKey, purchaseOrdersAwaitingDecisionKey]) {
+      expect(stockAdjustmentsAwaitingDecisionKey({ page: 1 })).not.toEqual(elsewhere({ page: 1 }));
+    }
+    for (const key of ofAdjustments) {
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(true);
+      expect(reachedBy('administration.stock', key), JSON.stringify(key)).toBe(false);
+    }
     // The policy's own signal reaches the one read both its cards draw (P3.W3).
     expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);
     // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.
@@ -277,6 +297,12 @@ describe('the module’s query keys', () => {
     expect(PROCUREMENT_POLICY_SUBTREES).toEqual([
       administrationKeys.procurementPolicy,
       administrationKeys.rfqs,
+    ]);
+    // What settles an adjustment moves its stock, which the stock's lists show (P5.W1b).
+    expect(STOCK_ADJUSTMENT_SUBTREES).toEqual([
+      administrationKeys.stockAdjustments,
+      administrationKeys.stock,
+      ['executive', 'decisions'],
     ]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],

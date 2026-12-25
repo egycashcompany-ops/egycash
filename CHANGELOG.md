@@ -271,6 +271,24 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). No screen writes an adjustment yet: its
+  form is the next part, so until then the register stays empty. And **nothing can be submitted before an
+  approval chain for stock adjustments is set** on `/system/approvals`.
+  - «التسويات المخزنية» is in the menu and on the module's home page: each adjustment with its status, its
+    store, how many lines it has, who wrote it and when. It is searched by its number, and filtered by status,
+    by store or by the days it was written on.
+  - An adjustment's page shows its lines, each with its kind, its quantity and its reason, the steps of its
+    approval with the earlier rounds, and its files. While it is a draft or waits, a line that takes stock out
+    shows what the store holds of the item now, and is marked when that is not enough.
+  - It is submitted, approved or rejected, returned for amendment and cancelled from that page. An act that is
+    held back says why beside it. Before an approval is pressed, the window says that the last one changes the
+    store's balances, and that the adjustment can never be edited after it.
+  - «المستندات المؤيدة», PDF or images, are attached to a draft there. The page says when a write-off still
+    needs one.
+  - Whoever may approve adjustments opens those awaiting a decision from the register, or from their count on
+    the home page.
+  - In «حركة المخزون» the number of an adjustment opens it, for whoever may read it.
 - **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures
   come from the documents that move stock, whose screens come next, so the lists stay empty until the first

@@ -20840,6 +20840,7 @@ const en: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
   'administration.home.awaitingDecision': 'Requests within your reach to decide',
   'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
+  'administration.home.adjustmentsAwaitingDecision': 'Adjustments within your reach to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -21680,6 +21681,155 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.lineReasons.expired': 'Expired',
   'administration.stockAdjustments.lineReasons.lost': 'Lost',
   'administration.stockAdjustments.lineReasons.other': 'Other',
+  // The stock adjustments (P5.W1b): their register, the record with its acts' dialogs and its
+  // evidence, and what a refusal says (administration-module-phase-5.md §9.4).
+  'administration.nav.stockAdjustments': 'Stock adjustments',
+  'administration.home.cards.stockAdjustments':
+    'What corrects a warehouse’s balances: additions, deductions and write-offs, and their approval.',
+  'administration.stockAdjustments.searchPlaceholder': 'Adjustment number',
+  'administration.stockAdjustments.unnumbered': 'Draft',
+  'administration.stockAdjustments.noNumber': 'No number',
+  'administration.stockAdjustments.status.draft': 'Draft',
+  'administration.stockAdjustments.status.pendingApproval': 'Awaiting approval',
+  'administration.stockAdjustments.status.posted': 'Posted',
+  'administration.stockAdjustments.status.rejected': 'Rejected',
+  'administration.stockAdjustments.status.cancelled': 'Cancelled',
+  'administration.stockAdjustments.columns.number': 'Number',
+  'administration.stockAdjustments.columns.status': 'Status',
+  'administration.stockAdjustments.columns.warehouse': 'Warehouse',
+  'administration.stockAdjustments.columns.branch': 'Branch',
+  'administration.stockAdjustments.columns.lines': 'Lines',
+  'administration.stockAdjustments.columns.writtenBy': 'Written by',
+  'administration.stockAdjustments.columns.created': 'Created',
+  'administration.stockAdjustments.columns.waiting': 'Waiting since',
+  'administration.stockAdjustments.filters.from': 'Created from',
+  'administration.stockAdjustments.filters.to': 'Created to',
+  'administration.stockAdjustments.filters.toLabel': 'Created to',
+  'administration.stockAdjustments.empty.filtered': 'No stock adjustments match these filters.',
+  'administration.stockAdjustments.empty.none': 'No stock adjustments yet.',
+  'administration.stockAdjustments.awaiting.empty':
+    'No stock adjustment within your reach awaits a decision.',
+  'administration.stockAdjustments.sections.adjustment': 'Adjustment',
+  'administration.stockAdjustments.sections.lines': 'Lines',
+  'administration.stockAdjustments.noLines': 'This stock adjustment has no lines yet.',
+  'administration.stockAdjustments.returnedNotice': 'Returned for amendment',
+  'administration.stockAdjustments.unread':
+    'This stock adjustment could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.stockAdjustments.fields.warehouse': 'Warehouse',
+  'administration.stockAdjustments.fields.warehouseCode': 'Warehouse code',
+  'administration.stockAdjustments.fields.branch': 'Branch',
+  'administration.stockAdjustments.fields.writtenBy': 'Written by',
+  'administration.stockAdjustments.fields.businessDate': 'Adjustment date',
+  'administration.stockAdjustments.fields.createdAt': 'Created on',
+  'administration.stockAdjustments.fields.notes': 'Notes',
+  'administration.stockAdjustments.fields.submittedAt': 'Submitted on',
+  'administration.stockAdjustments.fields.submittedBy': 'Submitted by',
+  'administration.stockAdjustments.fields.postedAt': 'Posted on',
+  'administration.stockAdjustments.fields.rejectedAt': 'Rejected on',
+  'administration.stockAdjustments.fields.decidedBy': 'Decided by',
+  'administration.stockAdjustments.fields.rejectionReason': 'Reason for rejection',
+  'administration.stockAdjustments.fields.returnedAt': 'Returned on',
+  'administration.stockAdjustments.fields.returnedBy': 'Returned by',
+  'administration.stockAdjustments.fields.returnReason': 'Reason for return',
+  'administration.stockAdjustments.fields.cancelledAt': 'Cancelled on',
+  'administration.stockAdjustments.fields.cancelledBy': 'Cancelled by',
+  'administration.stockAdjustments.fields.cancelReason': 'Reason for cancellation',
+  'administration.stockAdjustments.lines.kind': 'Kind',
+  'administration.stockAdjustments.lines.itemCode': 'Item code',
+  'administration.stockAdjustments.lines.item': 'Item',
+  'administration.stockAdjustments.lines.unit': 'Unit',
+  'administration.stockAdjustments.lines.qty': 'Quantity',
+  'administration.stockAdjustments.lines.reasonCode': 'Reason',
+  'administration.stockAdjustments.lines.notes': 'Notes',
+  'administration.stockAdjustments.lines.onHandNow': 'On hand now: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
+  'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
+  'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
+  'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
+  'administration.stockAdjustments.acts.return': 'Return for amendment',
+  'administration.stockAdjustments.acts.cancel': 'Cancel stock adjustment',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'Your permission for this act does not reach this stock adjustment — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'You wrote or submitted this stock adjustment, or already decided another of its steps in this round.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'You stand on no approval step this stock adjustment waits on.',
+  'administration.stockAdjustments.dialogs.submit.title': 'Submit the stock adjustment',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'The stock adjustment goes for approval; it cannot be edited after that unless it is returned for amendment.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'This submission is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'The server did not confirm your submission. Another user submitted this adjustment.',
+  'administration.stockAdjustments.dialogs.decide.title': 'Decide on the stock adjustment',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'Its last approval posts it: the warehouse’s balances change, and it can never be edited after that.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'A rejected stock adjustment cannot be reopened, and the warehouse’s balances do not change.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'Nothing was posted. Return it for amendment, or reject it.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'The stock adjustment could not be read again, so no decision can be sent on it now. Close this window, then press “Retry” on the page.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'A decision is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.return.title': 'Return for amendment',
+  'administration.stockAdjustments.dialogs.return.body':
+    'It goes back to a draft and keeps its number, and its approval starts over when it is submitted again.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'This return is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'Cancel the stock adjustment',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'A cancelled stock adjustment stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this adjustment.',
+  'administration.stockAdjustments.outcomes.submitted': 'Stock adjustment submitted',
+  'administration.stockAdjustments.outcomes.posted': 'Stock adjustment posted',
+  'administration.stockAdjustments.outcomes.cancelled': 'Stock adjustment cancelled',
+  'administration.stockAdjustments.outcomes.gone': 'You can no longer open this stock adjustment.',
+  'administration.stockAdjustments.refusals.stale':
+    'This stock adjustment changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'This stock adjustment changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.stockAdjustments.refusals.moved':
+    'This stock adjustment changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'This warehouse is retired, so it takes no stock adjustment.',
+  'administration.stockAdjustments.refusals.noLines': 'Add at least one line before submitting.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'This item is not kept in stock — choose a stocked one.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'Write the reason in words — “Other” needs them before submitting.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'A write-off needs a supporting document — attach one on this page, then submit.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'Its unit has changed since the adjustment was written, so the quantity no longer holds.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'The department named on this warehouse no longer lies in its branch — have another named on the warehouse, then submit again.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'The department this stock adjustment was submitted under no longer lies in its branch, so it can be neither decided nor returned for amendment — it has to be cancelled and written again.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'No active approval chain covers this stock adjustment — ask an administrator to set one on the “Approval chains” page, for the kind of request “Stock adjustments”.',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'Nobody holds any step of “Stock adjustments” — ask an administrator to give the permission “Approve stock adjustments” to whoever is to decide them.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'Nobody can decide the step this adjustment would wait on: whoever wrote or submitted it may not. Ask an administrator to give “Approve stock adjustments” to another person at that step, or have somebody who does not decide it write and submit it.',
+  'administration.stockAdjustments.attachments.title': 'Supporting documents',
+  'administration.stockAdjustments.attachments.none':
+    'No files were attached to this stock adjustment.',
+  'administration.stockAdjustments.attachments.needed':
+    'A write-off needs a supporting document: attach at least one file before submitting.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'A write-off needs a supporting document, and none of these files can be opened: attach another before submitting.',
+  'administration.stockAdjustments.attachments.full':
+    'The stock adjustment holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'What the file is — such as a photo of the damage or the minutes that record the loss.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'The file leaves this adjustment’s documents. It stays in the system’s records.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'The server did not confirm this — check the supporting documents on this page.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -42664,6 +42814,7 @@ const ar: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
+  'administration.home.adjustmentsAwaitingDecision': 'تسويات مخزنية بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -43470,6 +43621,153 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.lineReasons.expired': 'انتهاء صلاحية',
   'administration.stockAdjustments.lineReasons.lost': 'فقد',
   'administration.stockAdjustments.lineReasons.other': 'أخرى',
+  // التسويات المخزنية (P5.W1b): السجل، وصفحة التسوية وإجراءاتها ومستنداتها، وما يقال عند الرفض.
+  'administration.nav.stockAdjustments': 'التسويات المخزنية',
+  'administration.home.cards.stockAdjustments':
+    'تصحيح أرصدة المخازن بالزيادة أو النقص، وإثبات الهالك، واعتماد ذلك.',
+  'administration.stockAdjustments.searchPlaceholder': 'رقم التسوية',
+  'administration.stockAdjustments.unnumbered': 'مسودة',
+  'administration.stockAdjustments.noNumber': 'بلا رقم',
+  'administration.stockAdjustments.status.draft': 'مسودة',
+  'administration.stockAdjustments.status.pendingApproval': 'بانتظار الاعتماد',
+  'administration.stockAdjustments.status.posted': 'مُرحَّلة',
+  'administration.stockAdjustments.status.rejected': 'مرفوضة',
+  'administration.stockAdjustments.status.cancelled': 'ملغاة',
+  'administration.stockAdjustments.columns.number': 'الرقم',
+  'administration.stockAdjustments.columns.status': 'الحالة',
+  'administration.stockAdjustments.columns.warehouse': 'المخزن',
+  'administration.stockAdjustments.columns.branch': 'الفرع',
+  'administration.stockAdjustments.columns.lines': 'البنود',
+  'administration.stockAdjustments.columns.writtenBy': 'كتبها',
+  'administration.stockAdjustments.columns.created': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.columns.waiting': 'بدء الانتظار',
+  'administration.stockAdjustments.filters.from': 'تاريخ الإنشاء من',
+  'administration.stockAdjustments.filters.to': 'إلى',
+  'administration.stockAdjustments.filters.toLabel': 'تاريخ الإنشاء إلى',
+  'administration.stockAdjustments.empty.filtered': 'لا توجد تسويات مخزنية مطابقة لعوامل التصفية.',
+  'administration.stockAdjustments.empty.none': 'لا توجد تسويات مخزنية بعد.',
+  'administration.stockAdjustments.awaiting.empty': 'لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.',
+  'administration.stockAdjustments.sections.adjustment': 'بيانات التسوية',
+  'administration.stockAdjustments.sections.lines': 'البنود',
+  'administration.stockAdjustments.noLines': 'لا توجد بنود في هذه التسوية بعد.',
+  'administration.stockAdjustments.returnedNotice': 'أُعيدت التسوية للتعديل',
+  'administration.stockAdjustments.unread':
+    'تعذّرت قراءة التسوية من جديد — تعرضها الصفحة كما كانت عند آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.stockAdjustments.fields.warehouse': 'المخزن',
+  'administration.stockAdjustments.fields.warehouseCode': 'كود المخزن',
+  'administration.stockAdjustments.fields.branch': 'الفرع',
+  'administration.stockAdjustments.fields.writtenBy': 'كتبها',
+  'administration.stockAdjustments.fields.businessDate': 'تاريخ التسوية',
+  'administration.stockAdjustments.fields.createdAt': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.fields.notes': 'ملاحظات',
+  'administration.stockAdjustments.fields.submittedAt': 'تاريخ التقديم',
+  'administration.stockAdjustments.fields.submittedBy': 'قدّمها',
+  'administration.stockAdjustments.fields.postedAt': 'تاريخ الترحيل',
+  'administration.stockAdjustments.fields.rejectedAt': 'تاريخ الرفض',
+  'administration.stockAdjustments.fields.decidedBy': 'صاحب القرار',
+  'administration.stockAdjustments.fields.rejectionReason': 'سبب الرفض',
+  'administration.stockAdjustments.fields.returnedAt': 'تاريخ الإعادة',
+  'administration.stockAdjustments.fields.returnedBy': 'أعادها',
+  'administration.stockAdjustments.fields.returnReason': 'سبب الإعادة',
+  'administration.stockAdjustments.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.stockAdjustments.fields.cancelledBy': 'ألغاها',
+  'administration.stockAdjustments.fields.cancelReason': 'سبب الإلغاء',
+  'administration.stockAdjustments.lines.kind': 'النوع',
+  'administration.stockAdjustments.lines.itemCode': 'كود الصنف',
+  'administration.stockAdjustments.lines.item': 'الصنف',
+  'administration.stockAdjustments.lines.unit': 'الوحدة',
+  'administration.stockAdjustments.lines.qty': 'الكمية',
+  'administration.stockAdjustments.lines.reasonCode': 'السبب',
+  'administration.stockAdjustments.lines.notes': 'ملاحظات',
+  'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
+  'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
+  'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
+  'administration.stockAdjustments.acts.decide': 'البت في التسوية',
+  'administration.stockAdjustments.acts.return': 'إعادة للتعديل',
+  'administration.stockAdjustments.acts.cancel': 'إلغاء التسوية',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذه التسوية — إلى فرع مخزنها، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'أنت من كتب هذه التسوية أو قدّمها، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليها في هذه الجولة.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'لست على خطوة تنتظرها هذه التسوية في مسار الموافقة.',
+  'administration.stockAdjustments.dialogs.submit.title': 'تقديم التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'تُقدَّم التسوية للاعتماد، ولا يمكن تعديلها بعد ذلك إلا إذا أُعيدت للتعديل.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'هذا التقديم مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'لم يؤكد الخادم تقديمك هذه التسوية، وقد قدّمها مستخدم آخر.',
+  'administration.stockAdjustments.dialogs.decide.title': 'البت في التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'آخر اعتماد يرحّل التسوية: تتغير أرصدة المخزن، ولا يمكن تعديلها بعد ذلك أبدًا.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح التسوية المرفوضة، ولا تتغير أرصدة المخزن.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'لم يُرحَّل شيء. أعد التسوية للتعديل أو ارفضها.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'تعذّرت قراءة التسوية من جديد، فلا يمكن إرسال قرار عليها الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.return.title': 'إعادة التسوية للتعديل',
+  'administration.stockAdjustments.dialogs.return.body':
+    'تعود التسوية مسودةً وتحتفظ برقمها، ثم تبدأ الموافقة عليها من جديد عند إعادة تقديمها.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'إلغاء التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'تبقى التسوية الملغاة ظاهرة في السجل برقمها إن كان لها رقم، ولا يمكن إعادة فتحها.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذه التسوية، وقد ألغاها مستخدم آخر.',
+  'administration.stockAdjustments.outcomes.submitted': 'قُدِّمت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.posted': 'رُحِّلت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.cancelled': 'أُلغيت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.gone': 'لم يعد بإمكانك فتح هذه التسوية.',
+  'administration.stockAdjustments.refusals.stale':
+    'تغيّرت التسوية بعد فتحها — تعرض الصفحة الآن وضعها الحالي. راجعها ثم أعد المحاولة.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'تغيّرت التسوية بعد فتحها، وتعذّرت قراءتها من جديد — لا تزال الصفحة تعرضها كما كانت، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءتها من جديد.',
+  'administration.stockAdjustments.refusals.moved':
+    'تغيّرت التسوية بعد فتحها ولم تعد تسمح بهذا الإجراء — تعرض الصفحة الآن حالتها.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'هذا المخزن موقوف، فلا تُكتب له تسوية مخزنية.',
+  'administration.stockAdjustments.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'هذا الصنف غير مخزني — اختر صنفًا مخزنيًا.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'اكتب توضيح السبب — يلزم مع «أخرى» قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'يلزم للهالك مستند مؤيد — أرفقه في هذه الصفحة ثم قدّم التسوية.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'تغيَّرت وحدته بعد كتابة التسوية، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'الإدارة المحددة لهذا المخزن لم تعد تتبع فرعه — اطلب تحديد إدارة أخرى للمخزن، ثم أعد تقديم التسوية.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'الإدارة التي قُدِّمت التسوية على أساسها لم تعد تتبع فرعها، فلا يمكن البت في التسوية ولا إعادتها للتعديل — يلزم إلغاؤها وكتابتها من جديد.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل هذه التسوية — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «التسويات المخزنية».',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'لا يشغل أحد أي خطوة في مسار الموافقة «التسويات المخزنية» — اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لمن يتولى البت فيها.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'لا يوجد من يبت في الخطوة التي ستنتظرها هذه التسوية، إذ لا يجوز ذلك لمن كتبها أو قدّمها. اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لشخص آخر في هذه الخطوة، أو ليكتبها ويقدّمها من لا يبت فيها.',
+  'administration.stockAdjustments.attachments.title': 'المستندات المؤيدة',
+  'administration.stockAdjustments.attachments.none': 'لم تُرفق بهذه التسوية أي ملفات.',
+  'administration.stockAdjustments.attachments.needed':
+    'يلزم للهالك مستند مؤيد: أرفق ملفًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'يلزم للهالك مستند مؤيد، ولا يمكن فتح أي من هذه الملفات: أرفق غيرها قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.full':
+    'تضم التسوية عشرين ملفًا، وهو أقصى ما تتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'ما هذا الملف — مثل صورة التلف أو محضر إثبات الفقد.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'يُزال الملف من مستندات هذه التسوية، ويبقى محفوظًا في سجلات النظام.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع المستندات المؤيدة في هذه الصفحة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

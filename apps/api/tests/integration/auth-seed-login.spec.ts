@@ -70,7 +70,8 @@ let app: Express;
 // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
 // 186 → 187: its register of contracts, «العقود» (§12.2).
 // 187 → 188: Administrative Affairs' «المخزون» (P5.W1a).
-const SEEDED_APPLICATIONS = 188;
+// 188 → 189: its «التسويات المخزنية» (P5.W1b).
+const SEEDED_APPLICATIONS = 189;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -357,8 +358,8 @@ describe('seed → password login (regression)', () => {
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
     // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W), its purchase requests (P2.W1), its
-    // requests for quotation (P3.W1), its purchase orders (P4.W1), its stock (P5.W1a) and its
-    // procurement policy (P3.W3).
+    // requests for quotation (P3.W1), its purchase orders (P4.W1), its stock (P5.W1a), its stock
+    // adjustments (P5.W1b) and its procurement policy (P3.W3).
     expect(routes).toContain('/administration');
     expect(routes).toContain('/administration/warehouses');
     expect(routes).toContain('/administration/suppliers');
@@ -366,6 +367,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/administration/rfqs');
     expect(routes).toContain('/administration/purchase-orders');
     expect(routes).toContain('/administration/stock');
+    expect(routes).toContain('/administration/stock-adjustments');
     expect(routes).toContain('/administration/procurement-policy');
     // Compliance and Risks' one page.
     expect(routes).toContain('/compliance/files');
@@ -388,16 +390,16 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/executive/follow-ups');
     expect(routes).toContain('/executive/brief');
     // 6 (Senior management) + 38 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
-    //   + 22 (ATM) + 10 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
+    //   + 22 (ATM) + 11 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration) + 4 (Marketing and Contracts)
-    //   = 188 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 189 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 22 since its crew board, «القادة والأخصائيون»
     //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 38 since the
     //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات», «استعلام عن أشخاص» and «الحسابات والبصمة», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W), its purchase-request register (P2.W1), its RFQ
-    //   register (P3.W1), its procurement policy (P3.W3), its purchase-order register (P4.W1) and its
-    //   stock (P5.W1a); Operations 19 since «الشحنات المسلَّمة» (Round 33 B); Security Administration
+    //   register (P3.W1), its procurement policy (P3.W3), its purchase-order register (P4.W1), its
+    //   stock (P5.W1a) and its stock adjustments (P5.W1b); Operations 19 since «الشحنات المسلَّمة» (Round 33 B); Security Administration
     //   11 since «عهدة السلاح» (SEC-7). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note

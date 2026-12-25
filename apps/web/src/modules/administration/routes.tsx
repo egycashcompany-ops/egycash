@@ -5,8 +5,9 @@
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
-// procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision
-// and P5.W1a the stock and its movements, each route behind the key its endpoint takes:
+// procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
+// P5.W1a the stock and its movements and P5.W1b the stock adjustments, with those awaiting a decision,
+// each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -46,6 +47,11 @@
 //   /administration/stock                        administrationStock.view              P5.W1a
 //   /administration/stock/movements              administrationStock.view              P5.W1a
 //                                                (from the stock, an item's record)
+//   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
+//   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
+//                                                (from the register, the home's count) P5.W1b
+//   /administration/stock-adjustments/:id        administrationStockAdjustment.view    P5.W1b
+//                                                or .approve (from the register, a movement)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
@@ -77,6 +83,8 @@ import { QuotationEditorPage } from './pages/QuotationEditorPage';
 import { RfqDetailPage } from './pages/RfqDetailPage';
 import { RfqEditorPage } from './pages/RfqEditorPage';
 import { RfqsPage } from './pages/RfqsPage';
+import { StockAdjustmentDetailPage } from './pages/StockAdjustmentDetailPage';
+import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
 import { StockMovementsPage } from './pages/StockMovementsPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
@@ -304,6 +312,37 @@ export default function AdministrationRoutes(): JSX.Element {
           element={
             <RequirePermission permission="administrationStock.view">
               <StockMovementsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-adjustments"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.view">
+              <StockAdjustmentsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `awaiting-decision` before `:id`, which would swallow it. */}
+        <Route
+          path="stock-adjustments/awaiting-decision"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.approve">
+              <AwaitingDecisionPage of="adjustment" />
+            </RequirePermission>
+          }
+        />
+        {/* Whoever approves adjustments opens what they decide, as an order's approver does. */}
+        <Route
+          path="stock-adjustments/:id"
+          element={
+            <RequirePermission
+              anyOf={[
+                'administrationStockAdjustment.view',
+                'administrationStockAdjustment.approve',
+              ]}
+            >
+              <StockAdjustmentDetailPage />
             </RequirePermission>
           }
         />

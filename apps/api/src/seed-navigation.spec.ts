@@ -118,7 +118,8 @@ describe('the seeded navigation catalog', () => {
     // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
     // 186 → 187: its register of contracts, «العقود», after «العملاء» (§12.2).
     // 187 → 188: Administrative Affairs' stock, «المخزون» (P5.W1a).
-    expect(rows).toHaveLength(188);
+    // 188 → 189: its stock adjustments, «التسويات المخزنية» (P5.W1b).
+    expect(rows).toHaveLength(189);
   });
 
   /**

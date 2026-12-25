@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
@@ -37,7 +37,6 @@ import { type StockMovementsPage as MovementsPage } from '../api/stock-api';
 import { useStockMovements } from '../api/stock-queries';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
-import { STOCK_DOCUMENT_PATHS } from '../lib/stock-view';
 import { ar, headings, item, renderScreen, rowOf, text, warehouse } from '../screen-fixtures';
 import { movementRow, movementsPage } from '../stock-fixtures';
 import { StockMovementsPage } from './StockMovementsPage';
@@ -222,9 +221,8 @@ describe('the movements of the stock', () => {
     expect(headings(html)).toEqual(TEN);
     const cells = rowOf(html, 'ADJ-2026-000001');
     expect(text(cells[0] ?? '')).toBe(formatBusinessDateTime('2026-12-18T09:00:00.000Z', 'ar'));
-    expect(cells[1]).toMatch(
-      /<span class="[^"]*font-mono[^"]*" dir="ltr">ADJ-2026-000001<\/span>/u,
-    );
+    expect(cells[1]).toMatch(/^<a [^>]*dir="ltr"[^>]*>ADJ-2026-000001<\/a>$/u);
+    expect(cells[1]).toContain('font-mono');
     expect(text(cells[2] ?? '')).toBe(ar(`${P}.kind.adjustmentIn`));
     expect(cells[3]).toMatch(/<span class="[^"]*font-mono[^"]*" dir="ltr">ITM-00001<\/span>/u);
     expect(cells[4]).toBe('ورق تصوير');
@@ -302,14 +300,7 @@ describe('a unit’s cost', () => {
 });
 
 describe('a document’s number', () => {
-  const PAGES = STOCK_DOCUMENT_PATHS as Partial<Record<string, string>>;
-  const shipped = { ...PAGES };
-  afterEach(() => {
-    for (const kind of Object.keys(PAGES)) if (!(kind in shipped)) delete PAGES[kind];
-  });
-
   it('is a link to its record where it opens and its kind has a page, else text', () => {
-    PAGES.stockAdjustment = '/administration/stock-adjustments';
     const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT])]]);
     const cell = (number: string): string => rowOf(html, number)[1] ?? '';
     expect(cell('ADJ-2026-000001')).toContain('href="/administration/stock-adjustments/adj-1"');

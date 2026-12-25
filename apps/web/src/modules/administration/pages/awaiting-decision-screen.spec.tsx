@@ -4,7 +4,9 @@
 // it; the list asked with a page and nothing else, in the server's order — no filter, no sort, no
 // search; a row opening its record, never a decision here; the plain empty sentence; a failed read.
 // The purchase orders' (P4 plan §9.4; P4.W3) is the same page of the other document, with its own
-// columns: the supplier, the total, the buyer, and since when it waits, in Cairo's days.
+// columns: the supplier, the total, the buyer, and since when it waits, in Cairo's days. The stock
+// adjustments' (P5 plan §9.4; P5.W1b) is the third, with its store and its writer, and asks for its own
+// list and no other's.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +14,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type MeDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { formatMoney, formatRelativeTime } from '../../../shared/lib/format';
-import { awaitingDecisionKey, purchaseOrdersAwaitingDecisionKey } from '../api/administration-keys';
+import {
+  awaitingDecisionKey,
+  purchaseOrdersAwaitingDecisionKey,
+  stockAdjustmentsAwaitingDecisionKey,
+} from '../api/administration-keys';
 import {
   ar,
   headings,
@@ -24,6 +30,7 @@ import {
 } from '../screen-fixtures';
 import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
+import { adjustmentAwaiting } from '../stock-fixtures';
 import { AwaitingDecisionPage } from './AwaitingDecisionPage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -144,6 +151,7 @@ describe('what awaits a decision', () => {
     expect(SOURCE).toContain('onRowClick={(row) => navigate(`${register.path}/${row.id}`)}');
     expect(SOURCE).toContain("path: '/administration/purchase-requests',");
     expect(SOURCE).toContain("path: '/administration/purchase-orders',");
+    expect(SOURCE).toContain("path: '/administration/stock-adjustments',");
     expect(SOURCE).not.toContain('RowActions');
     expect(SOURCE).not.toContain('Dialog');
   });
@@ -315,5 +323,157 @@ describe('the purchase orders that await a decision (P4.W3)', () => {
     const failed = orders([], { failing: [purchaseOrdersAwaitingDecisionKey(FIRST_PAGE)] });
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
+  });
+});
+
+describe('the stock adjustments that await a decision (P5.W1b)', () => {
+  const A = 'administration.stockAdjustments';
+  const A_VIEW = 'administrationStockAdjustment.view';
+  const A_APPROVE = 'administrationStockAdjustment.approve';
+  const PATH = '/administration/stock-adjustments/awaiting-decision';
+  const LIST = stockAdjustmentsAwaitingDecisionKey(FIRST_PAGE);
+  const KEEPER = [
+    directoryKey('u-keeper'),
+    {
+      userId: 'u-keeper',
+      displayName: { ar: 'سامح منير', en: 'Sameh Mounir' },
+      avatarFileId: null,
+      jobTitle: null,
+      department: null,
+      branch: null,
+      active: true,
+      workEmail: null,
+    },
+  ] as const;
+  /** The first submitted waits on a later step since yesterday, longer than the one after it waits. */
+  const FIRST = adjustmentAwaiting({ waitingSince: '2026-12-19T10:00:00.000Z' });
+  const SECOND = adjustmentAwaiting({
+    id: 'adj-2',
+    number: 'ADJ-2026-000002',
+    createdByUserId: null,
+    lineCount: 12,
+    waitingSince: '2026-12-17T10:00:00.000Z',
+  });
+
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T09:00:00.000Z'));
+  });
+  afterAll(() => void vi.useRealTimers());
+
+  const adjustments = (
+    rows = [FIRST, SECOND],
+    {
+      keys = [A_APPROVE],
+      me = {},
+      path = PATH,
+      seed = [[LIST, pageOf(rows)], KEEPER],
+      failing = [],
+    }: {
+      keys?: string[];
+      me?: Partial<MeDto>;
+      path?: string;
+      seed?: readonly (readonly [readonly unknown[], unknown])[];
+      failing?: readonly (readonly unknown[])[];
+    } = {},
+  ): string =>
+    renderScreen({
+      element: <AwaitingDecisionPage of="adjustment" />,
+      route: PATH,
+      path,
+      keys,
+      seed,
+      failing,
+      me,
+    });
+  const column = (key: string): string => ar(`${A}.columns.${key}`);
+
+  it('asks for the adjustments, and never lists another document’s', () => {
+    const others = [
+      [awaitingDecisionKey(FIRST_PAGE), pageOf([OLDER, WAITING])],
+      [purchaseOrdersAwaitingDecisionKey(FIRST_PAGE), pageOf([orderAwaiting()])],
+    ] as const;
+    const html = adjustments([], { seed: [...others, [LIST, pageOf([FIRST])]] });
+    expect(html).toContain('ADJ-2026-000001');
+    expect(html).not.toMatch(/P[RO]-2026-/u);
+    // Nor in place of its own while that is out.
+    expect(adjustments([], { seed: others })).not.toMatch(/P[RO]-2026-/u);
+  });
+
+  it('is titled as the others, under its own register — that crumb a link only for a `.view` holder', () => {
+    const html = adjustments();
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.awaiting.title`)}</h1>`, 'u'));
+    expect(html).toContain(ar('administration.nav.stockAdjustments'));
+    for (const other of ['purchaseRequests', 'purchaseOrders'])
+      expect(html, other).not.toContain(ar(`administration.nav.${other}`));
+    expect(html).not.toContain('href="/administration/stock-adjustments"');
+    // The stock's own key opens the balances, never this register.
+    expect(adjustments(undefined, { keys: [A_APPROVE, 'administrationStock.view'] })).not.toContain(
+      'href="/administration/stock-adjustments"',
+    );
+    expect(adjustments(undefined, { keys: [A_APPROVE, A_VIEW] })).toContain(
+      'href="/administration/stock-adjustments"',
+    );
+  });
+
+  it('shows its columns in order, and the branch to whoever approves more than one branch’s', () => {
+    const five = ['number', 'warehouse', 'writtenBy', 'lines', 'waiting'].map(column);
+    const six = [...five.slice(0, 2), column('branch'), ...five.slice(2)];
+    // The company's approver, who holds no `.view` of the adjustments.
+    expect(headings(adjustments())).toEqual(six);
+    expect(withBranchChosen(() => headings(adjustments()))).toEqual(five);
+    const oneBranch = {
+      permissions: {
+        [A_APPROVE]: 'branch',
+        [A_VIEW]: 'organization',
+        'administrationPurchaseOrder.approve': 'organization',
+      },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as Partial<MeDto>;
+    expect(headings(adjustments(undefined, { me: oneBranch }))).toEqual(five);
+  });
+
+  it('shows in each cell what it is, in its own direction, and keeps the server’s order', () => {
+    const html = adjustments();
+    const first = rowOf(html, 'ADJ-2026-000001');
+    expect(first[0]).toBe(
+      '<span class="whitespace-nowrap font-mono text-xs" dir="ltr">ADJ-2026-000001</span>',
+    );
+    expect(first[1]).toContain('<span class="block">مخزن القاهرة الرئيسي</span>');
+    expect(first[1]).toMatch(/<span dir="ltr" class="[^"]*font-mono[^"]*">CAI-01<\/span>/u);
+    expect(text(first[2] ?? '')).toBe('فرع القاهرة');
+    expect(first[3]).toBe('<span dir="auto">سامح منير</span>');
+    expect(text(first[4] ?? '')).toBe('3');
+    expect(text(first[5] ?? '')).toBe(formatRelativeTime(-1, 'day', 'ar'));
+    const second = rowOf(html, 'ADJ-2026-000002');
+    expect([3, 4, 5].map((cell) => text(second[cell] ?? ''))).toEqual([
+      '—',
+      '12',
+      formatRelativeTime(-3, 'day', 'ar'),
+    ]);
+    expect(html.indexOf('ADJ-2026-000001')).toBeLessThan(html.indexOf('ADJ-2026-000002'));
+    const unsaid = adjustments([adjustmentAwaiting({ number: null, waitingSince: null })]);
+    const cells = rowOf(unsaid, 'CAI-01');
+    expect([0, 5].map((cell) => text(cells[cell] ?? ''))).toEqual(['—', '—']);
+  });
+
+  it('pages by its address, and says when there is none, or when it could not be read', () => {
+    const second = adjustments([], {
+      path: `${PATH}?page=2`,
+      seed: [
+        [stockAdjustmentsAwaitingDecisionKey({ page: 2, pageSize: 25 }), pageOf([SECOND], 30)],
+        [LIST, pageOf([FIRST], 30)],
+      ],
+    });
+    expect(second).toContain('ADJ-2026-000002');
+    expect(second).not.toContain('ADJ-2026-000001');
+    const none = text(adjustments([]));
+    expect(none).toContain(ar(`${A}.awaiting.empty`));
+    expect(none).not.toContain(ar(`${P}.awaiting.empty`));
+    const failed = adjustments([], { seed: [], failing: [LIST] });
+    expect(failed).toContain(ar('common.error.title'));
+    expect(failed).toContain(ar('common.retry'));
+    expect(text(failed)).not.toContain(ar(`${A}.awaiting.empty`));
   });
 });

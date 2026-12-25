@@ -1,6 +1,7 @@
-// What an act on a purchase request or an RFQ re-reads once it is answered, or is not: its reader is told to
-// look at where the document stands, so the page has to show that (after P4.W4). Each hook is run over a real
-// QueryClient, with its call to the server alone standing in. An order's acts are `administration-keys.spec.ts`'s.
+// What an act on a purchase request, an RFQ or a stock adjustment re-reads once it is answered, or is not:
+// its reader is told to look at where the document stands, so the page has to show that (after P4.W4). Each
+// hook is run over a real QueryClient, with its call to the server alone standing in. An order's acts are
+// `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,9 +13,12 @@ import * as requestsApi from './purchase-requests-api';
 import * as requests from './purchase-requests-queries';
 import * as rfqsApi from './rfqs-api';
 import * as rfqs from './rfqs-queries';
+import * as adjustmentsApi from './stock-adjustments-api';
+import * as adjustments from './stock-adjustments-queries';
 
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
+vi.mock('./stock-adjustments-api');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -22,6 +26,12 @@ beforeEach(() => {
 
 const REQUESTS = [administrationKeys.purchaseRequests];
 const RFQS = [administrationKeys.rfqs, administrationKeys.purchaseRequests];
+/** The approval that settles one moves its stock, and one at the company's rung waits on management. */
+const ADJUSTMENTS = [
+  administrationKeys.stockAdjustments,
+  administrationKeys.stock,
+  ['executive', 'decisions'],
+];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -50,6 +60,42 @@ const ACTS: Case[] = [
   ['cancel it', rfqs.useCancelRfq, rfqsApi.cancelRfq, RFQS],
   ['replace a quotation’s file', rfqs.useReplaceQuotationFile, rfqsApi.replaceQuotationFile, RFQS],
   ['withdraw a quotation', rfqs.useWithdrawQuotation, rfqsApi.withdrawQuotation, RFQS],
+  [
+    'submit an adjustment',
+    adjustments.useSubmitStockAdjustment,
+    adjustmentsApi.submitStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'decide on it',
+    adjustments.useDecideStockAdjustment,
+    adjustmentsApi.decideStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'return it',
+    adjustments.useReturnStockAdjustment,
+    adjustmentsApi.returnStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'cancel the adjustment',
+    adjustments.useCancelStockAdjustment,
+    adjustmentsApi.cancelStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'add its evidence',
+    adjustments.useAddStockAdjustmentAttachment,
+    adjustmentsApi.addStockAdjustmentAttachment,
+    ADJUSTMENTS,
+  ],
+  [
+    'remove its evidence',
+    adjustments.useRemoveStockAdjustmentAttachment,
+    adjustmentsApi.removeStockAdjustmentAttachment,
+    ADJUSTMENTS,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -73,16 +119,21 @@ const after = async (useAct: () => Act, send: Send, error?: Error): Promise<unkn
   return spy.mock.calls.map(([filters]) => filters?.queryKey);
 };
 
-describe('an act on a request or an RFQ', () => {
+/** A write that met no answer: lost on its way back, or never sent by a browser with no network. */
+const unanswered = async (onLine: boolean): Promise<Error> => {
+  vi.stubGlobal('navigator', { onLine });
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  const error = await api('/x', { method: 'POST' }).catch((thrown: Error) => thrown);
+  vi.unstubAllGlobals();
+  return error as Error;
+};
+
+describe('an act on a request, an RFQ or a stock adjustment', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
-      vi.stubGlobal('navigator', { onLine: true });
-      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
-      const lost = await api('/x', { method: 'POST' }).catch((error: Error) => error);
-      vi.unstubAllGlobals();
       expect(await after(useAct, send)).toEqual(all);
-      expect(await after(useAct, send, lost as Error)).toEqual(all);
+      expect(await after(useAct, send, await unanswered(true))).toEqual(all);
       expect(await after(useAct, send, new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(all);
       expect(await after(useAct, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409))).toEqual(
         all,
@@ -91,4 +142,57 @@ describe('an act on a request or an RFQ', () => {
       expect(await after(useAct, send, new ApiError(ErrorCodes.FORBIDDEN, 'x', 403))).toEqual([]);
     },
   );
+});
+
+describe('an adjustment’s act refused, by what says that its record is out of date (P5.W1b)', () => {
+  const {
+    ADMINISTRATION_APPROVAL_NOT_PENDING,
+    ADMINISTRATION_INSUFFICIENT_STOCK,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    FORBIDDEN,
+    NOT_FOUND,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  const moved = [
+    STALE_DOCUMENT,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_APPROVAL_NOT_PENDING,
+  ];
+  // Beside those three, what each may be refused for with no version moved. A draft is judged by what it
+  // holds, and a decision by what the store does; the stock's other refusals show on no part of the record.
+  const DRAFT = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const DECISION = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_INSUFFICIENT_STOCK];
+  const JUDGED: readonly string[] = [...new Set([...DRAFT, ...DECISION])];
+  it.each([
+    { name: 'the submission', of: 'submit an adjustment', judged: DRAFT },
+    { name: 'the decision', of: 'decide on it', judged: DECISION },
+    { name: 'the return', of: 'return it', judged: DECISION },
+    { name: 'the cancel', of: 'cancel the adjustment', judged: [] },
+    // One taken off already has raised the version, so a file no longer there is never a 404 here.
+    { name: 'a file attached', of: 'add its evidence', judged: [] },
+    { name: 'a file taken off', of: 'remove its evidence', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send] = ACTS.find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [...moved, ...judged]) {
+      expect(await refused(code), code).toEqual(ADJUSTMENTS);
+    }
+    for (const code of [
+      ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
+      ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+      ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
+      ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+      FORBIDDEN,
+      NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+  });
 });

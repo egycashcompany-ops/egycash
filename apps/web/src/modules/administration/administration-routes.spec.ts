@@ -71,7 +71,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’ and the stock’s — no act as a route, and an editor route only for the four documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s and the stock adjustments’ — no act as a route, and an editor route only for the four documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -99,6 +99,9 @@ describe('the Administrative Affairs routes', () => {
         'purchase-orders/:id/edit',
         'stock',
         'stock/movements',
+        'stock-adjustments',
+        'stock-adjustments/awaiting-decision',
+        'stock-adjustments/:id',
       ].sort(),
     );
     // A request, an RFQ, a quotation or an order of up to a hundred lines is edited on a page (design
@@ -212,6 +215,15 @@ describe('the Administrative Affairs routes', () => {
     // The balances and the movements are two reads under one key (P5.W1a).
     expect(guardOf('stock')).toEqual(['administrationStock.view']);
     expect(guardOf('stock/movements')).toEqual(['administrationStock.view']);
+    // The adjustments' three, as the orders' are (P5.W1b).
+    expect(guardOf('stock-adjustments')).toEqual(['administrationStockAdjustment.view']);
+    expect(guardOf('stock-adjustments/awaiting-decision')).toEqual([
+      'administrationStockAdjustment.approve',
+    ]);
+    expect(guardOf('stock-adjustments/:id')).toEqual([
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ]);
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -256,7 +268,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s ten rows — the procurement policy last (P3.W3)', () => {
+  it('finds the module’s eleven rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -267,6 +279,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs',
       '/administration/purchase-orders',
       '/administration/stock',
+      '/administration/stock-adjustments',
       '/administration/procurement-policy',
     ]);
   });
@@ -302,6 +315,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs': 'administration.nav.rfqs',
       '/administration/purchase-orders': 'administration.nav.purchaseOrders',
       '/administration/stock': 'administration.nav.stock',
+      '/administration/stock-adjustments': 'administration.nav.stockAdjustments',
       '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
     for (const row of NAV_ROWS) {
@@ -338,15 +352,16 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors, the three work lists and the movements, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors, the four work lists and the movements, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
       .filter((route) => !tiled.has(route));
     // The purchase-request register has its tile from P2.W2. What awaits a decision has none
     // (OD-62 A ships one row): the register's action and the home's count open it, and so the
-    // orders' (P4.W3). What is still to be bought has none either: the requests' register and the
-    // RFQs' open it (P3.W1). The stock's movements open from the balances' header (P5.W1a).
+    // orders' (P4.W3) and the stock adjustments' (P5.W1b). What is still to be bought has none either:
+    // the requests' register and the RFQs' open it (P3.W1). The stock's movements open from the
+    // balances' header (P5.W1a).
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
@@ -364,6 +379,8 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/purchase-orders/:id',
       '/administration/purchase-orders/:id/edit',
       '/administration/stock/movements',
+      '/administration/stock-adjustments/awaiting-decision',
+      '/administration/stock-adjustments/:id',
     ]);
   });
 });

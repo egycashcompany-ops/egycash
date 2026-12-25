@@ -51,6 +51,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
   ['modules/administration/pages/RfqsPage.tsx', []],
+  ['modules/administration/pages/StockAdjustmentsPage.tsx', []],
   // The item is what a balance's row asked about, and the days open on the last thirty every time.
   ['modules/administration/pages/StockMovementsPage.tsx', ['item', 'from', 'to']],
   // An item is what one link asked about.
@@ -402,6 +403,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ],
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
+  ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/marketing/pages/AnnexDetailPage.tsx'],

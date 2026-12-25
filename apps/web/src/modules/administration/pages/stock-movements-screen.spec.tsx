@@ -47,6 +47,20 @@ vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
 });
+/** What the period's two boxes hold unfinished, the start's first, and what each was set to since. */
+const boxes = vi.hoisted(() => ({ typed: [] as (string | null)[], set: [] as (string | null)[] }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  let drawn = 0;
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (!/\n\s+at DayBox /u.test(new Error().stack ?? '')) return actual.useState(initial);
+      const at = drawn++ % 2;
+      return [boxes.typed[at] ?? initial, (next: string | null) => void (boxes.set[at] = next)];
+    },
+  };
+});
 vi.mock('../api/stock-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof StockQueriesModule>();
   return { ...actual, useStockMovements: vi.fn(actual.useStockMovements) };
@@ -106,6 +120,8 @@ beforeAll(() => {
 afterAll(() => void vi.useRealTimers());
 beforeEach(() => {
   goTo.mockClear();
+  boxes.typed = [];
+  boxes.set = [];
   for (const watched of [Input, MultiSelect, Pagination, ReferencePicker, SearchInput, StatStrip])
     vi.mocked<(props: never) => unknown>(watched).mockClear();
 });
@@ -212,7 +228,9 @@ describe('the movements of the stock', () => {
     expect(html).toContain('href="/administration"');
     expect(SOURCE).toContain('<PageContainer fullHeight>');
     expect(SOURCE).toContain('<div className={BOARD_FRAME}>');
-    expect(SOURCE).toContain('<div className={BOARD_TABLE_FILL_LOW}>');
+    // The higher floor under one item's totals, which would leave the lower one a single row.
+    expect(html).toContain('lg:min-h-[8rem]');
+    expect(render('?item=i-1')).toContain('lg:min-h-[14rem]');
     expect(SOURCE).toContain('stickyHead');
     expect(SOURCE).not.toContain('actions=');
   });
@@ -334,18 +352,39 @@ describe('the period', () => {
     expect(goTo).not.toHaveBeenCalled();
   });
 
-  it('writes a day that is not its own into the address, and takes one off that is, or is emptied', () => {
+  it('writes a day that is not its own into the address, and takes one off that is, or is left empty', () => {
     render('?q=ADJ&from=2026-12-01&to=2026-12-10&page=3');
-    const type = (name: 'from' | 'to', value: string): string => {
-      day(name)?.onChange?.({ target: { value } } as never);
+    const after = (name: 'from' | 'to', act: 'onBlur' | 'onChange', value: string): string => {
+      day(name)?.[act]?.({ target: { value } } as never);
       return String(goTo.mock.lastCall?.[0]);
     };
-    expect(type('from', '2026-12-05')).toBe('q=ADJ&from=2026-12-05&to=2026-12-10');
-    expect(type('from', '')).toBe('q=ADJ&to=2026-12-10');
-    expect(type('from', OPENS_ON.from)).toBe('q=ADJ&to=2026-12-10');
-    expect(type('to', '2026-12-12')).toBe('q=ADJ&from=2026-12-01&to=2026-12-12');
-    expect(type('to', '')).toBe('q=ADJ&from=2026-12-01');
-    expect(type('to', OPENS_ON.to)).toBe('q=ADJ&from=2026-12-01');
+    expect(after('from', 'onChange', '2026-12-05')).toBe('q=ADJ&from=2026-12-05&to=2026-12-10');
+    expect(after('from', 'onBlur', '')).toBe('q=ADJ&to=2026-12-10');
+    expect(after('from', 'onChange', OPENS_ON.from)).toBe('q=ADJ&to=2026-12-10');
+    expect(after('to', 'onChange', '2026-12-12')).toBe('q=ADJ&from=2026-12-01&to=2026-12-12');
+    expect(after('to', 'onBlur', '')).toBe('q=ADJ&from=2026-12-01');
+    expect(after('to', 'onChange', OPENS_ON.to)).toBe('q=ADJ&from=2026-12-01');
+  });
+
+  it('keeps a date being typed in its box until its year is whole, and until the box is left', () => {
+    render();
+    // What a browser gives of 1 December 2025, key by key: nothing, then the years 2, 20 and 202.
+    for (const unfinished of ['', '0002-12-01', '0020-12-01', '0202-12-01']) {
+      day('from')?.onChange?.({ target: { value: unfinished } } as never);
+      expect(boxes.set[0], unfinished).toBe(unfinished);
+    }
+    expect(goTo).not.toHaveBeenCalled();
+    day('from')?.onChange?.({ target: { value: '2025-12-01' } } as never);
+    expect(String(goTo.mock.lastCall?.[0])).toBe('from=2025-12-01');
+    // Drawn again meanwhile, the box holds what was typed, and the other its own day.
+    boxes.typed = [''];
+    render();
+    expect([day('from')?.value, day('to')?.value]).toEqual(['', OPENS_ON.to]);
+    // Left with a year unfinished, it goes back to the day the list is of, and the address stands.
+    goTo.mockClear();
+    day('from')?.onBlur?.({ target: { value: '0202-12-01' } } as never);
+    expect(boxes.set[0]).toBeNull();
+    expect(goTo).not.toHaveBeenCalled();
   });
 
   it('reads each day alone, one that is no day as its own', () => {
@@ -411,6 +450,14 @@ describe('one item’s totals', () => {
     expect(render()).not.toContain('data-stock-totals');
     render('?warehouse=w-1', [[listKey({ warehouseId: 'w-1' }), movementsPage([IN])]]);
     expect(StatStrip).not.toHaveBeenCalled();
+  });
+
+  it('keep the unit with no row to give it, from the item’s own record', () => {
+    const none = [[OF_ITEM, movementsPage([], {}, 0)] as const];
+    render('?item=i-1', [...none, [itemKey('i-1'), item()]], [VIEW, ITEMS]);
+    expect(cells().map(({ value }) => value)).toEqual(Array(6).fill('0 قطعة'));
+    render('?item=i-1', none);
+    expect(cells().map(({ value }) => value)).toEqual(Array(6).fill('0'));
   });
 
   it('leave a kind the filter left out unsaid, which is not 0', () => {
@@ -555,7 +602,7 @@ describe('the store’s and the item’s filters', () => {
     expect(row(true)).not.toContain(mark);
   });
 
-  it('are named by a row, else by their own records, asked only of a list that holds none', () => {
+  it('are named by a row, else by their own records, asked for only without a row', () => {
     const labels = (): (string | undefined)[] => [
       picker('warehouse')?.valueLabel,
       picker('item')?.valueLabel,
@@ -568,10 +615,15 @@ describe('the store’s and the item’s filters', () => {
     expect(labels()).toEqual(['مخزن القاهرة الرئيسي', 'ورق تصوير']);
     render(at, [[BOTH, movementsPage([])], ...records], MAY);
     expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
-    // An empty page kept of another address says nothing of this one, and until one says it, no name is
-    // said, and the filter is said still.
+    // So they are over an empty page kept from before, and while a refused period keeps any from being read.
     kept(movementsPage([]));
     render(at, records, MAY);
+    expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
+    render(`${at}&from=2026-12-10&to=2026-12-01`, records, MAY);
+    expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
+    // Until one says it, no name is said, and the filter is said still.
+    kept(movementsPage([IN]));
+    render('?warehouse=w-2&item=i-2', records, MAY);
     expect(labels()).toEqual([ar(`${P}.filters.warehouse`), ar(`${P}.filters.item`)]);
     // A pick is kept in both languages, with the id it was picked for: back to another item names it.
     expect(SOURCE).toContain('const pickedName = picked.id === itemId ? picked.name : null;');
@@ -601,16 +653,31 @@ describe('the store’s and the item’s filters', () => {
 });
 
 describe('an empty list and a failed read', () => {
-  it('says that the period holds none, whatever else was asked, with no pager under it', () => {
-    for (const [query, asked] of [
-      ['', {}],
-      ['?q=ADJ', { search: 'ADJ' }],
+  it('says that the period holds none, or none that matches the filters, with no pager under it', () => {
+    for (const [query, asked, sentence] of [
+      ['', {}, 'empty'],
+      ['?from=2026-12-01', { from: '2026-12-01' }, 'empty'],
+      ['?q=ADJ', { search: 'ADJ' }, 'emptyFiltered'],
+      ['?warehouse=w-1', { warehouseId: 'w-1' }, 'emptyFiltered'],
+      ['?item=i-1', { itemId: 'i-1' }, 'emptyFiltered'],
+      ['?kind=writeOff', { kinds: 'writeOff' }, 'emptyFiltered'],
     ] as const) {
-      expect(text(render(query, [[listKey(asked), movementsPage([])]]))).toContain(
-        ar(`${M}.empty`),
-      );
+      const html = text(render(query, [[listKey(asked), movementsPage([])]]));
+      const said = ['empty', 'emptyFiltered'].filter((one) => html.includes(ar(`${M}.${one}`)));
+      expect(said, query).toEqual([sentence]);
     }
     expect(Pagination).not.toHaveBeenCalled();
+  });
+
+  it('says neither over an empty page kept from before, while the next is read', () => {
+    kept(movementsPage([]));
+    const html = render('?q=ADJ', []);
+    expect(html).toContain('animate-pulse');
+    for (const one of ['empty', 'emptyFiltered'])
+      expect(text(html), one).not.toContain(ar(`${M}.${one}`));
+    // A page with rows stays on the screen.
+    kept(movementsPage([IN]));
+    expect(render('?q=ADJ', [])).toContain('ADJ-2026-000001');
   });
 
   it('says a failed read in the table, with a retry, and never that the period holds none', () => {

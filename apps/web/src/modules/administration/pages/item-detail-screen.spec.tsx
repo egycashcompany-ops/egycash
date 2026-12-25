@@ -81,6 +81,8 @@ describe('the item’s record', () => {
   it('is a plain page that grows down, titled with the item, under the module, the register and its code', () => {
     expect(SOURCE).toContain('<PageContainer>');
     expect(SOURCE).not.toContain('fullHeight');
+    // One column that may shrink on a phone, or the stock's table would push every card off the screen.
+    expect(SOURCE).toContain('"grid grid-cols-1 gap-4 lg:grid-cols-3"');
     const html = render();
     expect(html).toMatch(/<h1[^>]*>حبر HP 85A<\/h1>/u);
     expect(html).toContain('href="/administration"');

@@ -34,7 +34,11 @@ import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Badge } from '../../../shared/ui/Badge';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
+import {
+  BOARD_FRAME,
+  BOARD_TABLE_FILL,
+  BOARD_TABLE_FILL_LOW,
+} from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
@@ -75,6 +79,47 @@ const REMEMBERED_FILTERS = ['q', 'warehouse', 'kind', 'size'] as const;
 const DEFAULT_PAGE_SIZE = 25;
 
 const P = 'administration.stock';
+
+/**
+ * One end of the period. A browser gives a date still being typed as '', or as a day of the year 2, 20
+ * and 202, and the address would answer each with another day under the reader's hands: so the box keeps
+ * what is typed until it is left, and hands over a day once its year is whole, or '' when left empty.
+ */
+const DayBox = ({
+  label,
+  value,
+  onPick,
+  ...bounds
+}: {
+  label: string;
+  value: string;
+  min?: string;
+  max?: string;
+  onPick: (day: string) => void;
+}): JSX.Element => {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <label className="flex items-center gap-1.5 text-sm text-slate-500">
+      <span className="hidden whitespace-nowrap sm:inline">{label}</span>
+      <Input
+        type="date"
+        dir="ltr"
+        aria-label={label}
+        value={typed ?? value}
+        {...bounds}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          if (e.target.value >= '1000') onPick(e.target.value);
+        }}
+        onBlur={(e) => {
+          setTyped(null);
+          if (e.target.value === '') onPick('');
+        }}
+        className="w-auto"
+      />
+    </label>
+  );
+};
 
 export const StockMovementsPage = (): JSX.Element => {
   const t = useT();
@@ -129,9 +174,10 @@ export const StockMovementsPage = (): JSX.Element => {
     problem === null,
   );
   // `data` stays the answer before this one while the next is out, and while a refused period keeps it
-  // from being asked: its rows still name what the address holds, and are not drawn under a refusal.
+  // from being asked: its rows still name what the address holds, and are not drawn under a refusal. One
+  // with no row leaves the names to the records, and cannot say that this address finds none.
   const rows = data?.items ?? [];
-  const noRow = data !== undefined && !isPlaceholderData && rows.length === 0;
+  const noRow = rows.length === 0 && (data !== undefined || problem !== null);
 
   const store = useWarehouseFilter({
     id: warehouseId,
@@ -148,12 +194,12 @@ export const StockMovementsPage = (): JSX.Element => {
   });
   const pickedName = picked.id === itemId ? picked.name : null;
   const ofItem = rows.find((movement) => movement.itemId === itemId);
-  const item = useAdministrationItem(noRow && pickedName === null && maySearchItems ? itemId : '');
+  const item = useAdministrationItem(noRow && maySearchItems ? itemId : '');
   const itemName = pickedName ?? ofItem?.itemName ?? item.data?.name;
   const itemLabel = itemName === undefined ? t(`${P}.filters.item`) : localized(itemName, locale);
 
-  /** A total is said in the item's own unit, where a row gives it. */
-  const unitName = ofItem?.unitName ?? null;
+  /** A total is said in the item's own unit, by a row of it, else by its record. */
+  const unitName = ofItem?.unitName ?? item.data?.unitName ?? null;
   const total = (qty: number): string =>
     unitName === null
       ? formatNumber(qty, locale)
@@ -397,36 +443,18 @@ export const StockMovementsPage = (): JSX.Element => {
           />
           {/* A day the period opens on anyway is not written, so a link to this list keeps moving
               with the calendar. */}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t(`${P}.movements.filters.from`)}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.movements.filters.from`)}
-              value={from}
-              max={to}
-              onChange={(e) =>
-                patch({ from: e.target.value === opensOn.from ? null : e.target.value })
-              }
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t(`${P}.movements.filters.to`)}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.movements.filters.to`)}
-              value={to}
-              min={from}
-              onChange={(e) => patch({ to: e.target.value === opensOn.to ? null : e.target.value })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t(`${P}.movements.filters.from`)}
+            value={from}
+            max={to}
+            onPick={(day) => patch({ from: day === opensOn.from ? null : day })}
+          />
+          <DayBox
+            label={t(`${P}.movements.filters.to`)}
+            value={to}
+            min={from}
+            onPick={(day) => patch({ to: day === opensOn.to ? null : day })}
+          />
         </FilterBar>
 
         {itemId !== '' && problem === null && (
@@ -445,16 +473,21 @@ export const StockMovementsPage = (): JSX.Element => {
         )}
 
         {problem === null ? (
-          // The lower floor, as the purchase orders' register: the bar takes two lines at 1280.
-          <div className={BOARD_TABLE_FILL_LOW}>
+          // The lower floor, as the purchase orders' register: the bar takes two lines at 1280. Under
+          // one item's totals it would leave a single row, so the frame scrolls there instead.
+          <div className={itemId === '' ? BOARD_TABLE_FILL_LOW : BOARD_TABLE_FILL}>
             <DataTable
               columns={columns}
               rows={rows}
               rowKey={(movement) => movement.id}
-              loading={isLoading}
+              loading={isLoading || (isPlaceholderData && noRow)}
               error={isError ? error : undefined}
               onRetry={() => void refetch()}
-              empty={t(`${P}.movements.empty`)}
+              empty={t(
+                [search, warehouseId, itemId, kind].some((value) => value !== '')
+                  ? `${P}.movements.emptyFiltered`
+                  : `${P}.movements.empty`,
+              )}
               stickyHead
             />
           </div>

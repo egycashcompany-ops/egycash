@@ -279,10 +279,11 @@ its entry here in the same PR.
     its minimum and the day it last moved. It is searched by the item's code or name, and filtered by
     store, by category, or by what is at or under its minimum or has run out. With either of these two,
     whoever sees purchase orders sees what is on its way.
-  - The page says that the balance does not take off what was issued on paper.
+  - The page says that what was issued on paper is not taken off the balance until a stock adjustment
+    records it.
   - «حركة المخزون», from its header or from a row, lists what came in and went out: when, by which
-    document, by whom and why. It opens on the last 30 days. For one item it adds up what each kind of
-    movement came to.
+    document, by whom and why. It opens on the last 30 days, or, from a row that last moved before them,
+    on that day and what followed. For one item it adds up what each kind of movement came to.
   - An item's page shows what each store holds of it, to whoever may read the stock, under the same
     sentence on what was issued on paper.
   - When stock of an item has moved, the refusal to change whether it is a stock item is said beside that

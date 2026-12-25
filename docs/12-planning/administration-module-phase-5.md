@@ -1242,7 +1242,7 @@ whose movements count in `in` like any other:
 
 ### 7.14 Low stock and what is on order
 
-`GET /stock-balances?level=` over rows that have moved (§6.2): `low` «تحت الحد الأدنى» when the item's `minQty` is set
+`GET /stock-balances?level=` over rows that have moved (§6.2): `low` «بلغ الحد الأدنى» when the item's `minQty` is set
 and `onHandQty ≤ minQty`; `out` when `onHandQty = 0`, with a minimum or without. The minimum is the item's, compared
 with each store's row by itself (OD-09). An item that a store never held is not listed: nothing says the store should
 have it. With a level, neither is a retired item or a retired store, since neither takes any more (added 2026-12-25,
@@ -1524,8 +1524,8 @@ share:**
 
 | Page | Columns | Filters | When empty |
 |---|---|---|---|
-| Stock balances «المخزون», P5.W1a | item code «كود الصنف», item «الصنف», store, unit «الوحدة», on hand «الرصيد», minimum «الحد الأدنى», last movement «آخر حركة»; under a level, on order «قيد التوريد» for whoever sees orders | the item's code or name, store, category; one item as a chip, from a link (corrected 2026-12-25); level «المستوى»: all «كل الأرصدة», below the minimum «تحت الحد الأدنى», out of stock «نفد الرصيد» | «لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.»; filtered, «لا توجد أرصدة مطابقة لعوامل التصفية.»; under "low", «لا يوجد صنف تحت حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد.» |
-| Movements «حركة المخزون», P5.W1a | date «التاريخ», document «المستند», kind «الحركة», item code, item, store, in «وارد», out «صادر», by «بواسطة», reason «السبب», unit cost «تكلفة الوحدة قبل الضريبة»; newest first | store, item, kind, the document's number, from and to (required; opens on the last 30 days) | «لا توجد حركات في هذه الفترة.» |
+| Stock balances «المخزون», P5.W1a | item code «كود الصنف», item «الصنف», store, unit «الوحدة», on hand «الرصيد», minimum «الحد الأدنى», last movement «آخر حركة»; under a level, on order «قيد التوريد» for whoever sees orders | the item's code or name, store, category; one item as a chip, from the address (corrected 2026-12-25); level «المستوى»: all «كل الأرصدة», at or below the minimum «بلغ الحد الأدنى» (corrected 2026-12-25: this said «تحت الحد الأدنى», which an item at its minimum is not), out of stock «نفد الرصيد» | «لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.»; filtered, «لا توجد أرصدة مطابقة لعوامل التصفية.»; under "low", «لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.» |
+| Movements «حركة المخزون», P5.W1a | date «التاريخ», document «المستند», kind «الحركة», item code, item, store, in «وارد», out «صادر», by «بواسطة», reason «السبب», unit cost «تكلفة الوحدة قبل الضريبة»; newest first | store, item, kind, the document's number, from and to (required; opens on the last 30 days) | «لا توجد حركات في هذه الفترة.»; filtered, «لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.» |
 | Item card «كارت صنف», P5.W6 | date, document, kind, the other side «الطرف الآخر» (the supplier, or an adjustment's reason), in, out, balance «الرصيد»; the first row is the opening «رصيد أول المدة», the last the closing «رصيد آخر المدة» | the item, asked first; one store or «كل المخازن ضمن نطاقك»; the range | «لم يتحرك هذا الصنف في المخزن خلال هذه الفترة.», between the opening and the closing |
 | Warehouse card «كارت مخزن», P5.W6 | one row an item: code, item, unit, opening «أول المدة», in, out, closing «آخر المدة» | the store, asked first; category; the range | — |
 | Adjustments «التسويات المخزنية», P5.W1b | number, status, store, branch, lines «البنود», written by «كتبها», created | status, store, days of creation, search | — |
@@ -1538,8 +1538,9 @@ share:**
 **Stock,** after IT's store (`apps/web/src/modules/it/pages/ConsumablesPage.tsx`).
 
 - *Low* is said in colour and in words, as IT's is (`ConsumablesPage.tsx:289-300`). *Above the filters, until P6 ships*
-  (corrected 2026-12-25, P5.W1a: this said under the title): «لا يخصم الرصيد ما صُرف من المخزن على الورق.» ("The balance
-  does not take off what was issued on paper", P5Q-9).
+  (corrected 2026-12-25, P5.W1a: this said under the title, and not that an adjustment may record it): «لا يُخصم من
+  الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.» ("What was issued on paper is not taken off the balance
+  until a stock adjustment records it", P5Q-9).
 - *A row opens* the item's movements in that store, on days that hold the last of them (added 2026-12-25, P5.W1a), and
   from P5.W6 its card. *The header opens* «حركة المخزون», «الأرصدة الافتتاحية» (P5.W2), and from P5.W6 «كارت مخزن» and,
   for whoever holds the key at organization scope, «مطابقة الأرصدة».

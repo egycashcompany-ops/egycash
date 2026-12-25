@@ -20374,7 +20374,7 @@ const en: Record<string, string> = {
   'administration.items.levelsCaption': 'In whole units of the item’s unit',
   'administration.items.sections.stock': 'Stock in warehouses',
   'administration.items.stock.empty':
-    'No movement of this item yet in a warehouse within your reach.',
+    'No movement of this item yet in a warehouse within your reach and the branch chosen in the top bar.',
   'administration.catalogs.tab.unit': 'Units of measure',
   'administration.catalogs.tab.category': 'Item categories',
   'administration.catalogs.columns.actions': 'Actions',
@@ -21620,7 +21620,8 @@ const en: Record<string, string> = {
   'administration.nav.stock': 'Stock',
   'administration.home.cards.stock':
     'What each warehouse holds of each item, and every movement in and out.',
-  'administration.stock.issuedOnPaper': 'The balance does not take off what was issued on paper.',
+  'administration.stock.issuedOnPaper':
+    'What was issued on paper is not taken off the balance until a stock adjustment records it.',
   'administration.stock.searchPlaceholder': 'Item code or name',
   'administration.stock.columns.itemCode': 'Item code',
   'administration.stock.columns.item': 'Item',
@@ -21630,23 +21631,23 @@ const en: Record<string, string> = {
   'administration.stock.columns.minQty': 'Minimum',
   'administration.stock.columns.lastMovement': 'Last movement',
   'administration.stock.columns.onOrder': 'On order',
-  'administration.stock.belowMin': 'At its minimum',
+  'administration.stock.belowMin': 'At or below the minimum',
   'administration.stock.filters.level': 'Level',
-  'administration.stock.filters.warehouse': 'One warehouse',
+  'administration.stock.filters.warehouse': 'A chosen warehouse',
   'administration.stock.filters.warehousePlaceholder': 'Warehouse code or name',
   'administration.stock.filters.warehouseNone':
     'No warehouse matches within your reach and the branch chosen in the top bar.',
-  'administration.stock.filters.item': 'One item',
+  'administration.stock.filters.item': 'A chosen item',
   'administration.stock.filters.itemIs': 'Item:',
   'administration.stock.filters.itemNoAccess': 'Filtering by item needs the right to view items.',
   'administration.stock.level.all': 'All balances',
-  'administration.stock.level.low': 'Below the minimum',
+  'administration.stock.level.low': 'At or below the minimum',
   'administration.stock.level.out': 'Out of stock',
   'administration.stock.empty.none':
     'No balances yet — an item enters a warehouse by a goods receipt, an opening balance or a stock adjustment.',
   'administration.stock.empty.filtered': 'No balances match these filters.',
   'administration.stock.empty.low':
-    'No item is below its minimum. An item with no minimum, or one that has not entered a warehouse yet, is not listed here.',
+    'No item is at or below its minimum. Not listed here: an item with no minimum, one that has not entered a warehouse yet, and one that is retired or in a retired warehouse.',
   'administration.stock.kind.openingBalance': 'Opening balance',
   'administration.stock.kind.goodsReceipt': 'Receipt',
   'administration.stock.kind.supplierReturn': 'Supplier return',
@@ -21667,8 +21668,9 @@ const en: Record<string, string> = {
   'administration.stock.movements.columns.reason': 'Reason',
   'administration.stock.movements.columns.unitCost': 'Unit cost before tax',
   'administration.stock.movements.empty': 'No movements in this period.',
+  'administration.stock.movements.emptyFiltered': 'No movements match these filters in this period.',
   'administration.stock.movements.rangeOrder':
-    'The start date is after the end date — choose a “From” on or before the “To”.',
+    'The start date is after the end date — choose a start date on or before the end date.',
   'administration.stock.movements.rangeTooLong':
     'The period is longer than {{max}} days — narrow it.',
   'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
@@ -42212,7 +42214,8 @@ const ar: Record<string, string> = {
   'administration.items.sections.levels': 'حدود المخزون',
   'administration.items.levelsCaption': 'بوحدات صحيحة من وحدة الصنف',
   'administration.items.sections.stock': 'الرصيد في المخازن',
-  'administration.items.stock.empty': 'لا توجد حركة لهذا الصنف بعد في أي مخزن ضمن نطاقك.',
+  'administration.items.stock.empty':
+    'لا توجد حركة لهذا الصنف بعد في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
   'administration.catalogs.tab.unit': 'وحدات القياس',
   'administration.catalogs.tab.category': 'تصنيفات الأصناف',
   'administration.catalogs.columns.actions': 'الإجراءات',
@@ -43411,7 +43414,8 @@ const ar: Record<string, string> = {
   // المخزون (P5.W1a): أرصدة المخازن وحركتها، وأسباب التسوية التي تظهر في الحركة.
   'administration.nav.stock': 'المخزون',
   'administration.home.cards.stock': 'رصيد كل صنف في كل مخزن، وكل حركة واردة أو صادرة.',
-  'administration.stock.issuedOnPaper': 'لا يخصم الرصيد ما صُرف من المخزن على الورق.',
+  'administration.stock.issuedOnPaper':
+    'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
   'administration.stock.searchPlaceholder': 'كود الصنف أو اسمه',
   'administration.stock.columns.itemCode': 'كود الصنف',
   'administration.stock.columns.item': 'الصنف',
@@ -43423,21 +43427,21 @@ const ar: Record<string, string> = {
   'administration.stock.columns.onOrder': 'قيد التوريد',
   'administration.stock.belowMin': 'بلغ الحد الأدنى',
   'administration.stock.filters.level': 'المستوى',
-  'administration.stock.filters.warehouse': 'مخزن واحد',
+  'administration.stock.filters.warehouse': 'مخزن محدَّد',
   'administration.stock.filters.warehousePlaceholder': 'كود المخزن أو اسمه',
   'administration.stock.filters.warehouseNone':
     'لا يوجد مخزن مطابق ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
-  'administration.stock.filters.item': 'صنف واحد',
+  'administration.stock.filters.item': 'صنف محدَّد',
   'administration.stock.filters.itemIs': 'الصنف:',
   'administration.stock.filters.itemNoAccess': 'تتطلب التصفية بالصنف صلاحية عرض الأصناف.',
   'administration.stock.level.all': 'كل الأرصدة',
-  'administration.stock.level.low': 'تحت الحد الأدنى',
+  'administration.stock.level.low': 'بلغ الحد الأدنى',
   'administration.stock.level.out': 'نفد الرصيد',
   'administration.stock.empty.none':
     'لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.',
   'administration.stock.empty.filtered': 'لا توجد أرصدة مطابقة لعوامل التصفية.',
   'administration.stock.empty.low':
-    'لا يوجد صنف تحت حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد.',
+    'لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.',
   'administration.stock.kind.openingBalance': 'رصيد افتتاحي',
   'administration.stock.kind.goodsReceipt': 'توريد',
   'administration.stock.kind.supplierReturn': 'مرتجع مشتريات',
@@ -43458,9 +43462,10 @@ const ar: Record<string, string> = {
   'administration.stock.movements.columns.reason': 'السبب',
   'administration.stock.movements.columns.unitCost': 'تكلفة الوحدة قبل الضريبة',
   'administration.stock.movements.empty': 'لا توجد حركات في هذه الفترة.',
+  'administration.stock.movements.emptyFiltered': 'لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.',
   'administration.stock.movements.rangeOrder':
-    'تاريخ البداية بعد تاريخ النهاية — اختر تاريخ «من» يسبق تاريخ «إلى» أو يساويه.',
-  'administration.stock.movements.rangeTooLong': 'المدة أطول من {{max}} يومًا — ضيِّق المدة.',
+    'تاريخ البداية بعد تاريخ النهاية — اجعل تاريخ البداية سابقًا لتاريخ النهاية أو مساويًا له.',
+  'administration.stock.movements.rangeTooLong': 'الفترة أطول من {{max}} يومًا — ضيِّق الفترة.',
   'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
   'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
   'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',

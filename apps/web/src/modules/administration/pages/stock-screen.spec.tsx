@@ -484,18 +484,20 @@ describe('the store and the item an address holds', () => {
     expect(chipOf(unread, 'item')).toBe(ar(`${P}.filters.item`));
   });
 
-  it('are not named by a page kept from another address, nor their records asked before the list', () => {
+  it('are not named by a row kept from another address, nor their records asked for beside one', () => {
     const other = `${PATH}?warehouse=w-2&item=i-9`;
     const seed: Seed = [
       [warehouseKey('w-2'), warehouse({ id: 'w-2' })],
       [itemKey('i-9'), item({ id: 'i-9' })],
     ];
-    for (const kept of [[PAPER], []]) {
-      list.over = { data: pageOf(kept), isPlaceholderData: true };
-      const html = render(other, seed, [VIEW, STORES, ITEMS]);
-      expect(label()).toBe(ar(`${P}.filters.warehouse`));
-      expect(chipOf(html, 'item')).toBe(ar(`${P}.filters.item`));
-    }
+    list.over = { data: pageOf([PAPER]), isPlaceholderData: true };
+    const html = render(other, seed, [VIEW, STORES, ITEMS]);
+    expect(label()).toBe(ar(`${P}.filters.warehouse`));
+    expect(chipOf(html, 'item')).toBe(ar(`${P}.filters.item`));
+    // An empty one leaves them to their records, so a name read once is not lost with each filter.
+    list.over = { data: pageOf([]), isPlaceholderData: true };
+    render(other, seed, [VIEW, STORES, ITEMS]);
+    expect(label()).toBe('مخزن القاهرة الرئيسي');
   });
 
   it('give a store a chip of its own where the reader may not search the warehouses', () => {
@@ -554,6 +556,18 @@ describe('a row, an empty list and a failed read', () => {
     }
     // No pager under a list of none.
     expect(Pagination).not.toHaveBeenCalled();
+  });
+
+  it('says none of them over an empty page kept from before, while the next is read', () => {
+    list.over = { data: pageOf([]), isLoading: false, isPlaceholderData: true };
+    const html = render(`${PATH}?level=low`, []);
+    expect(table().loading).toBe(true);
+    for (const one of ['none', 'filtered', 'low'])
+      expect(text(html), one).not.toContain(ar(`${P}.empty.${one}`));
+    // A page with rows stays on the screen.
+    list.over = { data: pageOf([PAPER]), isLoading: false, isPlaceholderData: true };
+    render(`${PATH}?level=low`, []);
+    expect(table().loading).toBe(false);
   });
 
   it('says a failed read in the table, with a retry, and never that the stock is empty', () => {

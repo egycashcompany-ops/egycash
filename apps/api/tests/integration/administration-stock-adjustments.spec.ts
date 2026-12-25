@@ -63,6 +63,7 @@ interface Person {
 let world: AdministrationWorld;
 let wh: WarehouseWorld;
 let piece: AdministrationCatalogItemDto;
+let box: AdministrationCatalogItemDto;
 let category: AdministrationItemCategoryDto;
 /** Two keepers of branch A, one of B, whoever reads and writes for the company, and a reader of it. */
 let keeper: Person;
@@ -217,6 +218,7 @@ beforeAll(async () => {
   world = await bootAdministration('stock-adjustments');
   wh = await bootWarehouseWorld(world);
   piece = await made('/catalog-items', { kind: 'unit', name: { ar: 'قطعة', en: 'Piece' } });
+  box = await made('/catalog-items', { kind: 'unit', name: { ar: 'علبة', en: 'Box' } });
   category = await made('/item-categories', { name: { ar: 'قرطاسية', en: 'Stationery' } });
   const inA = { branchId: world.branchAId };
   // The first also holds the platform's file keys, to try its routes on the evidence.
@@ -362,27 +364,41 @@ describe('a draft', () => {
     const created = await draft(cairo, [line(pen), line(paper)], keeper, { notes: 'أولى' });
     const [first] = created.lines;
     const renamed = { ar: 'قلم جاف أحمر', en: 'Red pen' };
-    await change('/items', pen, { name: renamed });
+    // Nothing of it moved, so its unit may still change (OD-28 A), and a draft must follow it.
+    await change('/items', pen, { name: renamed, unitId: box.id });
     await change('/warehouses', cairo, { name: { ar: 'مخزن الدور الأول', en: 'First floor' } });
+    await AdministrationStockAdjustmentModel.updateOne(
+      { _id: created.id },
+      { $set: { 'branch.name': { ar: 'اسم قديم', en: 'Old name' } } },
+    ).exec();
 
     // A colleague of the same branch (OD-10 A): lines left out are kept, their names alone refreshed.
     const noted = answered<Detail>(
-      await as(colleague).patch(`/stock-adjustments/${created.id}`, { version: 0, notes: null }),
+      await as(colleague).patch(`/stock-adjustments/${created.id}`, { version: 0, notes: 'ثانية' }),
     );
-    expect(noted).toMatchObject({ version: 1, notes: null, createdByUserId: keeper.id });
+    expect(noted).toMatchObject({ version: 1, notes: 'ثانية', createdByUserId: keeper.id });
     expect(noted.warehouse.name.ar).toBe('مخزن الدور الأول');
-    expect(noted.lines.map(({ lineId, itemName }) => [lineId, itemName.ar])).toEqual([
-      [first?.lineId, renamed.ar],
-      [created.lines[1]?.lineId, paper.name.ar],
+    expect(noted.branchName.ar).toBe('فرع أ');
+    expect(
+      noted.lines.map(({ lineId, itemName, unitId, unitName }) => [
+        lineId,
+        itemName.ar,
+        unitId,
+        unitName?.ar,
+      ]),
+    ).toEqual([
+      [first?.lineId, renamed.ar, box.id, box.name.ar],
+      [created.lines[1]?.lineId, paper.name.ar, piece.id, piece.name.ar],
     ]);
 
-    // Lines sent are the whole list: one kept by its id, one gone, one new.
+    // Lines sent are the whole list: one kept by its id, one gone, one new. The note is not sent.
     const edited = answered<Detail>(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, {
         version: 1,
         lines: [line(pen, { lineId: first?.lineId, qty: 5 }), line(pen, { reasonCode: 'lost' })],
       }),
     );
+    expect(edited.notes).toBe('ثانية');
     expect(edited.lines.map(({ qty, reasonCode }) => [qty, reasonCode])).toEqual([
       [5, 'damaged'],
       [3, 'lost'],
@@ -390,8 +406,12 @@ describe('a draft', () => {
     expect(edited.lines[0]?.lineId).toBe(first?.lineId);
     expect(edited.lines[1]?.lineId).not.toBe(created.lines[1]?.lineId);
 
+    // The version comes before the lines: what a stale form names may be what somebody took off.
     refused(
-      await as(keeper).patch(`/stock-adjustments/${created.id}`, { version: 1, notes: 'x' }),
+      await as(keeper).patch(`/stock-adjustments/${created.id}`, {
+        version: 1,
+        lines: [line({ id: String(new Types.ObjectId()) })],
+      }),
       409,
       'STALE_DOCUMENT',
     );
@@ -408,8 +428,17 @@ describe('a draft', () => {
       'ADMINISTRATION_TRANSITION_BLOCKED',
       ['lines.1.lineId:duplicateLine', 'lines.2.lineId:unknownLine'],
     );
-    // The save that changed no fact said nothing; the two that did said what.
-    answered(await as(keeper).patch(`/stock-adjustments/${created.id}`, { version: 2 }));
+    // The save that changed no fact said nothing; the three that did said what.
+    const same = answered<Detail>(
+      await as(keeper).patch(`/stock-adjustments/${created.id}`, { version: 2 }),
+    );
+    const cleared = answered<Detail>(
+      await as(keeper).patch(`/stock-adjustments/${created.id}`, {
+        version: same.version,
+        notes: null,
+      }),
+    );
+    expect(cleared.notes).toBeNull();
     expect(
       (await trail(created.id)).map(({ action, changes }) => [
         action,
@@ -419,6 +448,7 @@ describe('a draft', () => {
       ['create', ...((await trail(created.id))[0]?.changes ?? []).map(({ field }) => field)],
       ['update', 'notes'],
       ['update', 'lines'],
+      ['update', 'notes'],
     ]);
   });
 
@@ -791,7 +821,11 @@ describe('what its form offers', () => {
     );
 
   it('the stores in use where the writer’s key files a document, with no key to the stores', async () => {
-    const [cairo, giza] = [await store(), await store({ branchId: world.branchBId })];
+    // Made second, and first by its code.
+    const [cairo, giza] = [
+      await store(),
+      await store({ branchId: world.branchBId, code: 'AA-0001' }),
+    ];
     const retired = await change('/warehouses', await store(), { isActive: false });
     const ids = async (who: Person, branch?: string) =>
       (await writable(who, branch))
@@ -799,7 +833,7 @@ describe('what its form offers', () => {
         .filter((id) => [cairo.id, giza.id, retired.id].includes(id));
     expect(await ids(keeper)).toEqual([cairo.id]);
     expect(await ids(elsewhere)).toEqual([giza.id]);
-    expect(await ids(company)).toEqual([cairo.id, giza.id]);
+    expect(await ids(company)).toEqual([giza.id, cairo.id]);
     expect(await ids(company, world.branchBId)).toEqual([giza.id]);
     expect((await writable(keeper)).find(({ warehouseId }) => warehouseId === cairo.id)).toEqual({
       warehouseId: cairo.id,

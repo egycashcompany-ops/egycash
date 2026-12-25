@@ -2,9 +2,10 @@
 // searches the server, and the browser never holds the item master to filter it. The module's
 // second `ReferencePicker` user, after the keeper box.
 //
-// WHAT IT OFFERS: the active items only (`isActive: true`), since a new line may name no retired
-// one. A line already naming an item keeps its chip from the line's own snapshot, retired or not —
-// the caller passes `valueLabel`, so no item is read by id here.
+// WHAT IT OFFERS: the active items only (`isActive: true`), since a purchase request's new line may
+// name no retired one. A stock adjustment's may (P5 plan §4.4), which this box does not offer yet. A
+// line already naming an item keeps its chip from the line's own snapshot, retired or not — the caller
+// passes `valueLabel`, so no item is read by id here.
 //
 // WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits — `administrationItem.view`,
 // or the key that writes a purchase request (P2 plan §4.1) or a stock adjustment (P5 plan §4.1) — so a

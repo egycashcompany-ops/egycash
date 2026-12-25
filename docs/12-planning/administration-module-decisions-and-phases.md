@@ -6424,6 +6424,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files §13 did not give this slice,* added there: `shared/evidence.ts`, the one category; the warehouse's snapshots
     and repository, which name the store a document is filed on and the stores in use; `stock-balance.data.ts`, what is on
     hand of several items; and `shared/file-link.ts`, where the shape of a listed file now lives for every document.
+  - *A file refused because the draft ended while it was sent* is answered as the ended draft, a 422, and no longer as a
+    missing key, a 403. The purchase request's files gain it too, since the list is one now.
   - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
     stock; their files stay in Files, and the two keys leave the managed roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

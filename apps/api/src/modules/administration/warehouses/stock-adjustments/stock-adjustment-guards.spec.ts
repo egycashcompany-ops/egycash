@@ -101,6 +101,10 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       'if (!ADJ_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);',
     );
     expect(body(repository, 'private async linkWrite')).toContain('...this.writeConditions(),');
+    // The list's bound rides in the write that links (design §11.4).
+    expect(body(repository, 'async pushAttachment')).toContain(
+      '{ [LAST_SLOT]: { $exists: false } },',
+    );
   });
 
   it('each act is loaded, and a status moved, from the set its act starts from', () => {

@@ -217,6 +217,18 @@ describe('linking a file', () => {
     expect(mocks.softDelete).not.toHaveBeenCalled();
   });
 
+  it('an upload Files refuses is answered from the draft judged again: ended since, or Files’ own word', async () => {
+    const refusal = new ForbiddenError();
+    mocks.upload.mockRejectedValue(refusal);
+    await expect(link(), 'still a draft').rejects.toBe(refusal);
+    // A colleague's cancel landed after the first judgement, so the authorizer refused the bytes.
+    host.loadForWrite.mockResolvedValueOnce({ doc: paper(), scope: SCOPE });
+    host.loadForWrite.mockRejectedValueOnce(ended());
+    expect(await codeOf(link())).toBe(ENDED);
+    expect(host.push, 'nothing linked').not.toHaveBeenCalled();
+    expect(mocks.softDelete, 'nothing to take back').not.toHaveBeenCalled();
+  });
+
   it('a link write that throws takes the upload back, and its own error is the answer', async () => {
     const stepdown = new Error('not primary');
     host.push.mockRejectedValue(stepdown);

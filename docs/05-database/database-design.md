@@ -934,7 +934,7 @@ prefixed `administration_` and their indexes are built at boot
   keeperName|null, …, + base fields }
 ```
 - What puts a store's figures right. A draft moves nothing: its lines become movements with its last approval,
-  and nothing changes afterwards. Until P5.3b nothing is submitted, so an adjustment is a draft or cancelled.
+  and never change afterwards. Until P5.3b nothing is submitted, so an adjustment is a draft or cancelled.
 - `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope
   field. `departmentId` is the store's, kept for the Unit its approval is read by.
 - An item may stand on several lines, so a line's `_id` is what an edit keeps it by. The attachments change

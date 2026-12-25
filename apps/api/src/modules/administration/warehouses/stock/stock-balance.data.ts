@@ -106,8 +106,9 @@ export const moveBalance = async (
 
 /**
  * What a store holds of each of `itemIds`, by item, for a document of that store to show beside its
- * lines (P5 plan §6.12): its reader may open it, so nobody's reach is asked here. An item that never
- * moved there is absent. A figure to look at; a posting is guarded by the row itself.
+ * lines (P5 plan §6.12): its reader may open it, so nobody's reach is asked here. An item with no
+ * row there is absent, and one whose row never moved is 0. A figure to look at; a posting is guarded by
+ * the row itself.
  */
 export const onHandOf = async (
   warehouseId: Types.ObjectId,

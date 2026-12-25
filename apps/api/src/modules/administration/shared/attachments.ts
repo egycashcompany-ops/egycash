@@ -19,7 +19,13 @@ import { fileService, type FileDoc, type UploadedBinary } from '../../../platfor
 import { AppError, NotFoundError, StaleDocumentError } from '../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
 import { type AdministrationAttachmentSub } from './file-link';
-import { linkedContent, resolveCategoryId, storeIn, type LinkedFileContent } from './file-store';
+import {
+  linkedContent,
+  resolveCategoryId,
+  storedOrJudgedAgain,
+  storeIn,
+  type LinkedFileContent,
+} from './file-store';
 import { assertCurrentVersion } from './master-data';
 
 /** A draft whose list changes, and the scope that found it: its link write's filter. */
@@ -86,9 +92,10 @@ export class DraftAttachments<
   constructor(private readonly host: AttachmentHost<D>) {}
 
   /**
-   * Link one file. A link write that misses, or throws, withdraws the upload under the document's own
-   * write rule: one that ended the draft between the two has the withdrawal refused, and the file stays
-   * unlinked. Nothing lists it, since the record and its scan states read the links.
+   * Link one file. A link write that misses, or throws, takes the upload back, as far as the document's
+   * own authorizer allows. Once the draft has ended a stock adjustment lets go of a file it does not
+   * name; a purchase request refuses, and the file stays unlinked. Nothing lists it, since the record
+   * and its scan states read the links.
    */
   async add(
     ctx: AuthContext,
@@ -102,7 +109,10 @@ export class DraftAttachments<
     const documentId = String(doc._id);
 
     await this.host.ready();
-    const file = await this.upload(ctx, documentId, input.label, binary);
+    const file = await storedOrJudgedAgain(
+      () => this.upload(ctx, documentId, input.label, binary),
+      () => this.host.loadForWrite(ctx, id),
+    );
     const entry: AdministrationAttachmentSub = {
       attachmentId: new Types.ObjectId(),
       fileId: new Types.ObjectId(String(file._id)),

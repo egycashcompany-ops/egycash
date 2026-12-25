@@ -1961,6 +1961,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P3's three working defaults (P3 re-detail §16, criterion 15) | kept as built: an award stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other work; a close with no offer left to award tells nobody | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
+| Delivery (Status, §18), the start of Phase 5 | P5 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, P3's criterion 15 and P4's criterion 17 (the owner's acceptance on staging) still owed | 2026-12-24 | «أه كمل» |
 
 ---
 
@@ -6277,6 +6278,81 @@ Repository-wide findings outside this module are listed for the owner in
     the contention run on staging, and 15; and Phase 1's 9. The order register's file waits for Excel too (criterion
     13): one of 942 rows opened in LibreOffice 24.2 with its Arabic, its amounts as numbers and its days as dates.
   - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
+- **P5 re-detailed** (2026-12-25). Phase 5, goods receipts, supplier returns, opening balances, stock adjustments and
+  the stock ledger behind them, is re-detailed in [administration-module-phase-5.md](administration-module-phase-5.md),
+  as §18 and §21 ask, under the owner's adoption of every recommended default (§16.12) and their word to start it, «أه
+  كمل». Its drift check read `main` at `98809ba34`. It plans nineteen code pull requests, P5.1 to P5.12, with P5.3 in
+  two parts, and P5.W1 to P5.W6, after a decision record of the ledger, ADR-050, which is merged before the first of
+  them. It raised nine business questions, P5Q-1 to P5Q-9; each is built as a working default, its own recommendation.
+  The owner is told of all nine as the re-detail merges and again at the close, and no store starts before three of them
+  are answered: whether stock adjustments ship in this phase (§18.1 A11, which §16.12 never logged), how goods that came
+  before it are received, and when a store starts. The last slice, P5.12, holds that in code: until it is merged no
+  ready-made role can start a store. The details the adopted defaults leave open are settled in its §1.2, each with the
+  rejected reading, its reason and the cost of changing it later; four depart from the adopted words or from §6.5:
+  nobody is sent a digest of what is below its minimum (OD-61 A), a cancelled adjustment is not printed (OD-58 (i)), the
+  affairs manager's role gets the opening balance's key too (OD-78 A), and whoever writes an opening sees its costs
+  (OD-73 A).
+  - *The design review*, Full preset, on 2026-12-24 and 2026-12-25, had two rounds and a second run of its last stage:
+    122 findings, no Blocker; one was dropped, since it asked for this entry and the row of §16.12, and every other that
+    was valid is fixed, none contested or left open (the re-detail's §18).
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.3 or §1.5: an entry
+    error on an order that was ended short leaves it closed and gives the quantity back to the requests; a quantity
+    given back to a closed request does not reopen it, and its requester is told that a new one is needed; a document's
+    store is chosen once; a create carries no key against a second press; what corrects a posted document ships before
+    what posts it; the two keys that start a store join the ready-made roles in a slice of their own; low stock is a
+    filter of the stock list, not a report; the lists' files are taken from the lists' own routes; no nightly check runs
+    before P9; and the daily sweeps of the three documents that wait on a chain share one body.
+  - *Corrections to the frozen text.* P5 reads these as shown, and the re-detail cites them as C1 to C32; the design
+    files are not edited:
+    - C1: §4.3.2, §4.3.3, §5.7 and §18.2 write the events of a posted receipt and return reliably; they are in-process,
+      as §8.2's catalog says, since nothing listens, so PC-1 is not needed.
+    - C2: §5.6, §8.2 and §10.2 let a remainder cancel that leaves nothing to come close the order; it is refused, and
+      names the cancel or the short-close.
+    - C3: §5.12 tests `notReceived` first; "nothing is to come on any line" is tested before it.
+    - C4: P4's plan puts "nothing was ever received" in the cancel's own write; it is asked of the receipts inside the
+      act's transaction.
+    - C5: §5.4's race-free close needs every request an order still held something of to be written, one that gets
+      nothing back too.
+    - C6 and C7: §13.4, §14.5 and §18.3 make low stock a report, and take the lists' files from `/reports`; it is the
+      stock list filtered, and each list's file has its own route.
+    - C8: §11.2 and §11.4 give a receipt's files two categories; each document has one.
+    - C9: §2.6 gives an opening a `source` and prints its as-of date; it has neither, since OD-68 B loads no file and an
+      opening has no paper.
+    - C10: §4.3.2 and §7.10 show a unit price on the keeper's list to whoever may see the order; it shows none.
+    - C11: §2.4.2's `MOVEMENT_LEGS` holds fourteen kinds; the code's holds the six P5 writes.
+    - C12: §2.4.1, §2.4.3, §2.4.4 and §4.3.2 give a movement `counterpartWarehouseId`, a balance `inTransitQty`, and a
+      frozen row its refusal; P7 adds all three.
+    - C13: §2.4.4 ensures the balance rows by an upsert; those that exist are read, and only the missing are inserted.
+    - C14: §9.3 signals a request only when a receipt closes it; each request of the order is signaled whenever the
+      order's status changes.
+    - C15: §6.6's pair for an opening has no id; it is `OB1`.
+    - C16: §2.5's and §2.6's fields and indexes gain or lose the ones the re-detail's §6 names, each with its reader.
+    - C17: §4.3.7 lets the engine's audit row stay for a decision that never landed; the module writes that row itself,
+      after its commit.
+    - C18: §2.1, §2.6 and §15.3.3 keep `signatories` on a store's paper; each name is a field beside its id, and the
+      named keeper's employee id brings the documents into HR's census.
+    - C19: §20's ADR-039 is ADR-050.
+    - C20: §18.2's `go_live_runs` is not built (OD-68 B).
+    - C21: §18.1 A3 ships notices with each approval type; those of adjustments ship in P5.11, before a chain is set.
+    - C22: §2.4.4's `{ have, asked }` is a detail's `field`, `code` and `message`, as the API's details are.
+    - C23: §14.9's cap of 50,000 rows and the receiving list's required range are left out, as on the orders' file.
+    - C24: §11.4 rules out an authorizer that knows the status; the four documents have one, as P4's order has.
+    - C25: §3.6's graph gains the arrow from `warehouses/stock` to the orders, for what is on order.
+    - C26: §11.2 and §15.3.6 split `administration-signed-papers`; OD-77 A keeps both kinds for ever, so it is not
+      split.
+    - C27: §17's RK-33 answers a slow posting with a series per branch; the legs go in one `bulkWrite` first.
+    - C28: P4's plan makes a request's remainder cancel one write; it is a transaction, since it may close the request.
+    - C29: §2.4.8 puts right a balance that disagrees with its movements by an adjustment; an adjustment moves both
+      alike, so an operator's command does it, once the owner approves.
+    - C30: §4.3.2 and §7.10 read an order's receipts under the order's `.view`; `.approve` reads them too, as it reads
+      the order.
+    - C31: §4.3.2 says that an adjustment never corrects a receipt; it does where nothing else can, for goods that came
+      on an order since ended short.
+    - C32: P4's plan has a receipts' refusal take the place of the tick «لم يصل من المورد شيء مما سيُلغى.»; the tick
+      stays, since goods with no receipt yet are known to the reader alone.
+  - *Pins that moved.* §16.12's one new row moves every later line of this file by one, and this entry moves what
+    follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
+    file.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -1,4 +1,4 @@
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { collectionReady } from '../../shared/collection-ready';
 import { floorFrom, highestCodePipeline, ITEM_CODE_SERIES } from '../../shared/document-number';
@@ -7,6 +7,12 @@ import { AdministrationItemModel, type AdministrationItemDoc } from './item.mode
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
 const others = (exceptId: string | undefined): QueryFilter<AdministrationItemDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
+
+/** What a posting reads of an item (`item-posting-facts.ts`). */
+type ItemPostingRow = Pick<
+  AdministrationItemDoc,
+  '_id' | 'unitId' | 'stockTracked' | 'isActive' | 'minQty'
+>;
 
 class AdministrationItemRepository extends BaseRepository<AdministrationItemDoc> {
   /** Awaited before every write: `ux_name_key` and `ux_barcode` are what two racing writes meet. */
@@ -44,6 +50,31 @@ class AdministrationItemRepository extends BaseRepository<AdministrationItemDoc>
       .aggregate<{ top?: unknown }>(highestCodePipeline(ITEM_CODE_SERIES))
       .exec();
     return floorFrom(ITEM_CODE_SERIES, rows);
+  }
+
+  /** What a posting asks of the items it names, on its own session, retired ones included. */
+  async postingFacts(ids: readonly string[], session: ClientSession): Promise<ItemPostingRow[]> {
+    return this.model
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .select('unitId stockTracked isActive minQty')
+      .session(session)
+      .lean<ItemPostingRow[]>()
+      .exec();
+  }
+
+  /**
+   * The version of each of `ids` raised by one, in the posting that moved it for the first time.
+   * Nothing else of the item changes, so it keeps the instant and the hand of its last edit.
+   */
+  async markFirstMoved(ids: readonly string[], session: ClientSession): Promise<void> {
+    if (ids.length === 0) return;
+    await this.model
+      .updateMany(
+        { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } },
+        { $inc: { __v: 1 } },
+        { session, timestamps: false },
+      )
+      .exec();
   }
 }
 

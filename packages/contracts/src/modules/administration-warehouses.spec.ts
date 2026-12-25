@@ -7,10 +7,21 @@ import { describe, expect, it } from 'vitest';
 import { ErrorCodes } from '../errors/index.js';
 import {
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
+  ADMINISTRATION_MOVEMENT_LEGS,
+  ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_STOCK_BUCKETS,
+  ADMINISTRATION_STOCK_DIRECTIONS,
+  ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  ADMINISTRATION_STOCK_LEG_PROBLEMS,
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   CreateAdministrationWarehouseSchema,
   ListAdministrationWarehousesQuerySchema,
+  POSTING_CONTENT_EDITABLE,
+  POSTING_HOLDS_WAREHOUSE,
+  POSTING_IS_POSTED,
   UpdateAdministrationWarehouseSchema,
+  directionOf,
 } from './administration-warehouses.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
@@ -177,5 +188,85 @@ describe('the refusals the screens word (§5.15)', () => {
     ] as const) {
       expect(ErrorCodes[code]).toBe(code);
     }
+  });
+});
+
+// P5.1 — the ledger's words (administration-module-phase-5.md §5; design §5.16 spec 14's contract half).
+describe('what moves stock (P5 plan §5, design §2.4.2)', () => {
+  it('is six kinds, each with one leg on hand: what comes in and what goes out', () => {
+    const legs = ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => [
+      kind,
+      ADMINISTRATION_MOVEMENT_LEGS[kind],
+    ]);
+    const onHand = (direction: 'in' | 'out') => [{ bucket: 'onHand', direction }];
+    expect(legs).toEqual([
+      ['openingBalance', onHand('in')],
+      ['goodsReceipt', onHand('in')],
+      ['supplierReturn', onHand('out')],
+      ['adjustmentIn', onHand('in')],
+      ['adjustmentOut', onHand('out')],
+      ['writeOff', onHand('out')],
+    ]);
+    expect(Object.keys(ADMINISTRATION_MOVEMENT_LEGS)).toEqual([
+      ...ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+    ]);
+  });
+
+  it('takes its direction from the table, over every kind and bucket, and refuses a pair it lacks', () => {
+    for (const kind of ADMINISTRATION_STOCK_MOVEMENT_KINDS) {
+      for (const bucket of ADMINISTRATION_STOCK_BUCKETS) {
+        const direction = directionOf(kind, bucket);
+        expect(ADMINISTRATION_STOCK_DIRECTIONS, kind).toContain(direction);
+        expect(ADMINISTRATION_MOVEMENT_LEGS[kind]).toContainEqual({ bucket, direction });
+      }
+    }
+    expect(() => directionOf('writeOff', 'inTransit' as never)).toThrow(RangeError);
+  });
+
+  it('comes from four documents, named as their entity types', () => {
+    expect(ADMINISTRATION_STOCK_DOCUMENT_KINDS).toEqual([
+      'goodsReceipt',
+      'supplierReturn',
+      'openingBalance',
+      'stockAdjustment',
+    ]);
+  });
+
+  it('is refused for five reasons, by a code of the module’s for each but the item no store keeps', () => {
+    expect(ADMINISTRATION_STOCK_LEG_PROBLEMS).toEqual([
+      'insufficientStock',
+      'alreadyMoved',
+      'inactive',
+      'unitChanged',
+      'notStocked',
+    ]);
+    for (const code of [
+      'ADMINISTRATION_INSUFFICIENT_STOCK',
+      'ADMINISTRATION_OPENING_BALANCE_NOT_FIRST',
+      'ADMINISTRATION_ITEM_INACTIVE',
+      'ADMINISTRATION_WAREHOUSE_INACTIVE',
+      'ADMINISTRATION_ITEM_UNIT_CHANGED',
+      'ADMINISTRATION_STOCK_ROW_NOT_READY',
+    ] as const) {
+      expect(ErrorCodes[code]).toBe(code);
+    }
+  });
+});
+
+describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
+  const answers = (set: Readonly<Record<string, boolean>>) =>
+    ADMINISTRATION_POSTING_STATUSES.filter((status) => set[status]);
+
+  it('is a draft, posted or cancelled, and each guard set answers for every one of them', () => {
+    expect(ADMINISTRATION_POSTING_STATUSES).toEqual(['draft', 'posted', 'cancelled']);
+    for (const set of [POSTING_CONTENT_EDITABLE, POSTING_IS_POSTED, POSTING_HOLDS_WAREHOUSE]) {
+      expect(Object.keys(set)).toEqual([...ADMINISTRATION_POSTING_STATUSES]);
+    }
+  });
+
+  it('changes as a draft alone, is of record once posted, and holds its store until then', () => {
+    expect(answers(POSTING_CONTENT_EDITABLE)).toEqual(['draft']);
+    expect(answers(POSTING_IS_POSTED)).toEqual(['posted']);
+    expect(answers(POSTING_HOLDS_WAREHOUSE)).toEqual(['draft']);
   });
 });

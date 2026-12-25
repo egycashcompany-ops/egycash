@@ -863,11 +863,13 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
-## 4D. Administrative Affairs — purchase orders
+## 4D. Administrative Affairs — purchase orders and the stock ledger
 
 Module `administration` ([design](../12-planning/administration-module-design.md) §2.5; the fields one
-by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its collections are prefixed
-`administration_` and their indexes are built at boot
+by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6 and
+[Phase 5](../12-planning/administration-module-phase-5.md) §6;
+[ADR-050](../03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md)). Its collections are
+prefixed `administration_` and their indexes are built at boot
 (`modules/administration/administration-indexes.ts`), in every environment.
 
 ### administration_purchase_orders
@@ -887,6 +889,36 @@ by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its c
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
   award's.
+
+### administration_stock_movements  *(append-only)*
+```
+{ warehouseId, itemId, branchId,
+  kind: openingBalance|goodsReceipt|supplierReturn|adjustmentIn|adjustmentOut|writeOff,
+  bucket: 'onHand', direction: in|out, qty,
+  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment, docId, docNumber, lineId },
+  at, moveSeq, byUserId, reasonCode|null, reason|null, unitCostMinor|null, currency|null, + base fields }
+```
+- One row for each quantity that came into a store or went out of it, written by the posting of a document
+  and never changed or deleted. `qty` is a whole number from 1, in the item's unit; `direction` follows
+  from the kind and the bucket.
+- `at` is the instant of the posting. `moveSeq` is the movement's place among those of its store and item,
+  from 1: the order of a store's card, since the clocks of two servers may disagree.
+- `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
+  what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
+  list; `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a
+  second posting is refused by its document's own status.
+
+### administration_stock_balances  *(the ledger's projection)*
+```
+{ warehouseId, itemId, branchId, onHandQty, lastMovementAt|null, moveSeq, createdAt, updatedAt }
+```
+- What a store holds of an item: the sum of its movements, moved in the transaction that writes them and
+  never edited, so it has no version and no base fields. A quantity going out is subtracted only while the
+  row holds that much, so `onHandQty` is never below 0.
+- `lastMovementAt: null`: the row was made before its first use and has never moved, so it still takes an
+  opening balance.
+- `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
+  an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
 
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 

@@ -34,7 +34,42 @@ describe('the collection', () => {
 });
 
 describe('ensure', () => {
+  /** What the read before the write finds: the counter at `seq`, or none. */
+  const standing = (seq: number | null) =>
+    vi
+      .spyOn(counter.model, 'findOne')
+      .mockReturnValue(query(seq === null ? null : { key: 'k', seq }) as never);
+
+  it('writes nothing when the counter stands at its floor or above (C13)', async () => {
+    const updateOne = vi.spyOn(counter.model, 'updateOne').mockReturnValue(query({}) as never);
+    const read = standing(41);
+    for (const floor of [undefined, -3, 0, 40, 41, 41.7]) await counter.ensure('k', floor);
+    expect(read).toHaveBeenCalledTimes(6);
+    expect(read).toHaveBeenCalledWith({ key: 'k' });
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it('writes when the counter is missing, or one below its floor', async () => {
+    const updateOne = vi.spyOn(counter.model, 'updateOne').mockReturnValue(query({}) as never);
+    standing(null);
+    await counter.ensure('k');
+    expect(updateOne).toHaveBeenLastCalledWith(
+      { key: 'k' },
+      { $max: { seq: 0 } },
+      { upsert: true },
+    );
+    standing(41);
+    await counter.ensure('k', 42);
+    expect(updateOne).toHaveBeenLastCalledWith(
+      { key: 'k' },
+      { $max: { seq: 42 } },
+      { upsert: true },
+    );
+    expect(updateOne).toHaveBeenCalledTimes(2);
+  });
+
   it('upserts with $max, so the counter is raised to the floor and never lowered', async () => {
+    standing(null);
     const updateOne = vi.spyOn(counter.model, 'updateOne').mockReturnValue(query({}) as never);
     await counter.ensure('item:global', 41.7);
     expect(updateOne).toHaveBeenCalledWith(
@@ -51,6 +86,7 @@ describe('ensure', () => {
   });
 
   it("swallows a racing twin's duplicate key and rethrows anything else", async () => {
+    standing(null);
     const duplicate = Object.assign(new Error('E11000'), { code: 11000 });
     const dupQuery = { exec: async () => Promise.reject(duplicate) };
     vi.spyOn(counter.model, 'updateOne').mockReturnValue(dupQuery as never);

@@ -30,6 +30,10 @@
 // parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
 // for one. So their reads name the parent and take no selector, and no other feature calls them. The
 // fail-closed rule still stands in the repository, for the day somebody hands it one.
+//
+// The ledger (P5.1) carries its store's branch and nobody's key: no service writes through its
+// repository and no act loads one of its rows. The same fail-closed rule stands in it, for the lists
+// and cards that read it (P5 plan §7.1).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +46,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * `branch`, options `{ branchField: 'branchId' }`: a branch record, read fail-closed (§7.2);
  * `document`: a document of a department copy, read over its branch, its copy and its requester;
  * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2);
- * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7).
+ * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7);
+ * `ledger`: the stock movements, read fail-closed by their stores' branch and never written again
+ * (P5 plan §6.1).
  */
 const REPOSITORIES = [
   {
@@ -107,6 +113,13 @@ const REPOSITORIES = [
     collection: 'administration_purchase_orders',
     model: 'AdministrationPurchaseOrderModel',
     kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/stock/stock-movement.repository.ts',
+    collection: 'administration_stock_movements',
+    model: 'AdministrationStockMovementModel',
+    kind: 'ledger',
     options: "{ branchField: 'branchId' }",
   },
   {
@@ -268,6 +281,29 @@ describe('branch records are read fail-closed (§7.2)', () => {
     expect(update.length, 'the scan found the edit').toBeGreaterThan(100);
     expect(update.slice(0, update.indexOf('\n  }\n'))).not.toMatch(/set\.branchId|branchId: new/);
     expect(service.match(/branchId: new Types\.ObjectId\(branchId\)/g)).toHaveLength(1);
+  });
+});
+
+describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
+  const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
+
+  it('is one, and has no service: the posting alone writes it (`stock-guards.spec.ts`)', () => {
+    expect(others).toEqual([]);
+    expect(sources().filter((file) => file.startsWith('warehouses/stock/'))).toEqual(
+      expect.not.arrayContaining([expect.stringMatching(/\.(service|controller|routes)\.ts$/)]),
+    );
+  });
+
+  it('answers every scoped read with the shared fail-closed rule, and narrows by nothing else', () => {
+    const source = read(ledger?.file ?? '');
+    expect(source).toContain('protected override scopeFilter(');
+    expect(source).toContain('return branchScopeMatch(selector)');
+    expect(source).toContain(
+      "import { branchScopeMatch } from '../../../../shared/base/branch-scope';",
+    );
+    for (const option of ['departmentField', 'sectionField', 'ownerUserField', 'hasAssignees']) {
+      expect(source, option).not.toContain(option);
+    }
   });
 });
 

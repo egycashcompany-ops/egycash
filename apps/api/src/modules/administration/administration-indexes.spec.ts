@@ -148,14 +148,16 @@ const declaredCollections = (): Set<string> => {
 
 /**
  * The unique indexes that are NOT partial: a generated code is never reused, so not even a deleted
- * row frees it (§2.1), the counter's key is bookkeeping, never soft-deleted, and there is only ever
- * one procurement policy (P3 plan §6.4).
+ * row frees it (§2.1), the counter's key is bookkeeping, never soft-deleted, there is only ever one
+ * procurement policy (P3 plan §6.4), and a balance is one row per store and item, for good (P5 plan
+ * §6.2).
  */
 const WHOLE_COLLECTION_UNIQUES = new Set([
   'AdministrationItem.ux_code',
   'AdministrationSupplier.ux_code',
   'AdministrationCounter.ux_counter_key',
   'AdministrationProcurementPolicy.ux_key',
+  'AdministrationStockBalance.ux_warehouse_item',
 ]);
 
 /**
@@ -225,7 +227,7 @@ describe('the model list the seed syncs covers the whole module', () => {
     }
   });
 
-  it('…but a generated code, the counter’s key and the one policy are unique across every row ever written', () => {
+  it('…but a generated code, the counter’s key, the one policy and a balance’s pair are unique across every row ever written', () => {
     const found: string[] = [];
     for (const model of administrationModels) {
       for (const [, options] of model.schema.indexes()) {
@@ -334,6 +336,28 @@ describe('the model list the seed syncs covers the whole module', () => {
       ux_rfq_supplier: { rfqId: 1, supplierId: 1 },
       ux_quotation_file: { 'quotationFile.fileId': 1 },
       ix_rfq_status: { rfqId: 1, status: 1 },
+    });
+  });
+
+  it('the ledger’s cards and lists, and its balances, have their indexes (P5 plan §6.1, §6.2)', () => {
+    const indexesOf = (modelName: string) =>
+      Object.fromEntries(
+        (
+          administrationModels.find((model) => model.modelName === modelName)?.schema.indexes() ??
+          []
+        ).map(([fields, options]) => [String(options?.name), fields]),
+      );
+    expect(indexesOf('AdministrationStockMovement')).toEqual({
+      ix_warehouse_item_seq: { warehouseId: 1, itemId: 1, moveSeq: 1 },
+      ix_warehouse_item_at: { warehouseId: 1, itemId: 1, at: 1, _id: 1 },
+      ix_item_at: { itemId: 1, at: 1 },
+      ix_branch_at: { branchId: 1, at: -1 },
+      ix_source: { 'source.docType': 1, 'source.docId': 1 },
+    });
+    expect(indexesOf('AdministrationStockBalance')).toEqual({
+      ux_warehouse_item: { warehouseId: 1, itemId: 1 },
+      ix_item: { itemId: 1 },
+      ix_branch_item: { branchId: 1, itemId: 1 },
     });
   });
 
@@ -480,11 +504,14 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(read(repository)).toContain(`readonly ensureCollection = collectionReady(${model});`);
   });
 
+  /** The ledger's: no service writes through it. Its wait is asked below. */
+  const LEDGER = join('warehouses', 'stock', 'stock-movement.repository.ts');
+
   /** Each service over one of the module's repositories — a read-only service (people) has none. */
   const writingServices = (): string[] =>
-    files('.repository.ts').map((repository) =>
-      repository.replace('.repository.ts', '.service.ts'),
-    );
+    files('.repository.ts')
+      .filter((repository) => repository !== LEDGER)
+      .map((repository) => repository.replace('.repository.ts', '.service.ts'));
 
   it('finds the read-only services and only them outside that list', () => {
     const others = files('.service.ts').filter((service) => !writingServices().includes(service));
@@ -551,6 +578,27 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       expect(waits).toBeGreaterThan(0);
       expect(waits).toBeLessThan(body.indexOf('this.writeAndGiveBack('));
     }
+  });
+
+  it('the ledger’s two collections are waited for before a posting’s transaction, through `stockReady` (P5 plan §7.6)', () => {
+    const stock = join('warehouses', 'stock');
+    const posting = read(join(stock, 'stock-posting.ts'));
+    const ready = /export const stockReady = async[\s\S]*?\n};/.exec(posting)?.[0] ?? '';
+    expect(ready).toContain('await balancesReady();');
+    expect(ready).toContain('await movements.ensureCollection();');
+    // The posting itself waits for nothing: inside its caller's transaction no index can be built.
+    const post = posting.slice(posting.indexOf('export const postStockLegs'));
+    expect(post.length, 'the scan found the posting').toBeGreaterThan(100);
+    expect(post).not.toMatch(/Ready\(|ensureCollection/);
+    // The balances have a data file and no repository. The one that makes a row waits on its own too.
+    const data = read(join(stock, 'stock-balance.data.ts'));
+    expect(data).toContain(
+      'export const balancesReady = collectionReady(AdministrationStockBalanceModel);',
+    );
+    const ensure = data.slice(data.indexOf('export const ensureStockRows'));
+    const wait = ensure.indexOf('await balancesReady();');
+    expect(wait).toBeGreaterThan(0);
+    expect(ensure.indexOf('AdministrationStockBalanceModel.')).toBeGreaterThan(wait);
   });
 
   it('a signed copy waits for its document’s collection before a byte is stored (P3.6; P4.1)', () => {

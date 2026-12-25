@@ -346,6 +346,8 @@ export const administrationModule: ModuleManifest = {
     'administration_rfqs',
     'administration_quotations',
     'administration_purchase_orders',
+    'administration_stock_movements',
+    'administration_stock_balances',
     'administration_counters',
   ],
   eventSubscriptions: [],

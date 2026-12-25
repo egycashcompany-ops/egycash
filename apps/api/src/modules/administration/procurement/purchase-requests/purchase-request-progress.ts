@@ -16,7 +16,7 @@ import { PR_SOURCEABLE } from '@ecms/contracts';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { InternalError, StaleDocumentError } from '../../../../shared/errors';
 import { statusesWhere } from '../../shared/lifecycle';
-import { everyLineHasRoom, type LineMove } from '../../shared/line-moves';
+import { everyLineHasRoom, everyLineHolds, type LineMove } from '../../shared/line-moves';
 import { orderStatusOf } from './purchase-request-lifecycle';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
 import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
@@ -66,15 +66,6 @@ const movesByRequest = (
     ]);
 };
 
-/** That each line still holds at least what is given back. */
-const everyLineHolds = (
-  moves: readonly LineMove[],
-): QueryFilter<AdministrationPurchaseRequestDoc> => ({
-  $and: moves.map(({ lineId, qty }) => ({
-    lines: { $elemMatch: { _id: lineId, orderedQty: { $gte: qty } } },
-  })),
-});
-
 /** One request moved, and its physical status after it; null when the condition did not hold. */
 const move = async (
   id: string,
@@ -122,7 +113,8 @@ export const giveBackPurchaseRequestLines = async (
   const returned: MovedPurchaseRequest[] = [];
   for (const [id, moves] of movesByRequest(quantities)) {
     const down = moves.map(({ lineId, qty }) => ({ lineId, qty: -qty }));
-    const request = await move(id, everyLineHolds(moves), down, session);
+    const condition = everyLineHolds(moves, 'orderedQty');
+    const request = await move(id, condition, down, session);
     if (request === null) {
       throw new InternalError(
         new Error(`purchase request ${id} does not hold what an order gives back`),

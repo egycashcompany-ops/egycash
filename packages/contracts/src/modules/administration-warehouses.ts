@@ -1,5 +1,6 @@
 // Administrative Affairs — warehouses (docs/12-planning/administration-module-design.md §2.3.5,
-// §19.3, §19.4): the stores of each branch, «المخازن» (P1a.3).
+// §19.3, §19.4): the stores of each branch, «المخازن» (P1a.3), and the words of the stock ledger they
+// keep (P5.1).
 //
 // A warehouse is a branch record: it belongs to one branch, set when it is created and never
 // moved, because from P5 the stock ledger copies the branch onto every row and never re-files one —
@@ -148,3 +149,120 @@ export interface AdministrationWarehouseBranchOptionDto {
   canView: boolean;
   canCreate: boolean;
 }
+
+// ── The stock ledger (docs/12-planning/administration-module-phase-5.md §5, §6.1, §7.6; ADR-050) ──
+//
+// What a store holds is what its movements say. A movement is never edited or deleted, its quantity is
+// always positive, and which way it went follows from its kind and its bucket, never from a caller.
+
+/**
+ * What can move stock (design §2.4.2). Closed: issues, transfers and counts join with their phases.
+ * «رصيد افتتاحي», «توريد», «مرتجع مشتريات», «تسوية بالزيادة», «تسوية بالنقص», «هالك».
+ */
+export const ADMINISTRATION_STOCK_MOVEMENT_KINDS = [
+  'openingBalance',
+  'goodsReceipt',
+  'supplierReturn',
+  'adjustmentIn',
+  'adjustmentOut',
+  'writeOff',
+] as const;
+export type AdministrationStockMovementKind = (typeof ADMINISTRATION_STOCK_MOVEMENT_KINDS)[number];
+
+/** Which figure of a store's a movement moves: what is on hand. Goods in transit join in P7. */
+export const ADMINISTRATION_STOCK_BUCKETS = ['onHand'] as const;
+export type AdministrationStockBucket = (typeof ADMINISTRATION_STOCK_BUCKETS)[number];
+
+export const ADMINISTRATION_STOCK_DIRECTIONS = ['in', 'out'] as const;
+export type AdministrationStockDirection = (typeof ADMINISTRATION_STOCK_DIRECTIONS)[number];
+
+/** One movement that a kind writes: the figure it moves, and which way. */
+export interface AdministrationMovementLeg {
+  bucket: AdministrationStockBucket;
+  direction: AdministrationStockDirection;
+}
+
+/** What each kind writes, one leg each in P5. A kind without a row does not compile. */
+export const ADMINISTRATION_MOVEMENT_LEGS: Readonly<
+  Record<AdministrationStockMovementKind, readonly AdministrationMovementLeg[]>
+> = {
+  openingBalance: [{ bucket: 'onHand', direction: 'in' }],
+  goodsReceipt: [{ bucket: 'onHand', direction: 'in' }],
+  supplierReturn: [{ bucket: 'onHand', direction: 'out' }],
+  adjustmentIn: [{ bucket: 'onHand', direction: 'in' }],
+  adjustmentOut: [{ bucket: 'onHand', direction: 'out' }],
+  writeOff: [{ bucket: 'onHand', direction: 'out' }],
+};
+
+/**
+ * Which way `kind` moves `bucket`: the one source of a movement's direction, for the server that
+ * writes it and the screen that labels it. Throws on a pair the table lacks, which is a bug in the
+ * caller and would be stored for ever.
+ */
+export const directionOf = (
+  kind: AdministrationStockMovementKind,
+  bucket: AdministrationStockBucket,
+): AdministrationStockDirection => {
+  const leg = ADMINISTRATION_MOVEMENT_LEGS[kind].find((one) => one.bucket === bucket);
+  if (leg === undefined) throw new RangeError(`a ${kind} moves nothing of ${bucket}`);
+  return leg.direction;
+};
+
+/**
+ * The documents whose posting moves stock, by the entity type that a movement's source names: «إذن
+ * استلام», «مرتجع مشتريات», «رصيد افتتاحي», «تسوية مخزنية». All at once, as the kinds are; each
+ * document ships with its slice.
+ */
+export const ADMINISTRATION_STOCK_DOCUMENT_KINDS = [
+  'goodsReceipt',
+  'supplierReturn',
+  'openingBalance',
+  'stockAdjustment',
+] as const;
+export type AdministrationStockDocumentKind = (typeof ADMINISTRATION_STOCK_DOCUMENT_KINDS)[number];
+
+/**
+ * Why a line may not move stock now, or its store: the detail `code` of the six refusals of a posting
+ * (`ADMINISTRATION_INSUFFICIENT_STOCK` and those beside it), and 'notStocked', which
+ * `ADMINISTRATION_TRANSITION_BLOCKED` carries for a line of an item that no store keeps.
+ */
+export const ADMINISTRATION_STOCK_LEG_PROBLEMS = [
+  'insufficientStock',
+  'alreadyMoved',
+  'inactive',
+  'unitChanged',
+  'notStocked',
+] as const;
+export type AdministrationStockLegProblem = (typeof ADMINISTRATION_STOCK_LEG_PROBLEMS)[number];
+
+/**
+ * Where a goods receipt, a supplier return or an opening balance stands (phase-5 §7.2). Nothing
+ * leaves `posted`: a mistake is corrected by a later document (ADR-050 decision 5). An adjustment
+ * waits for an approval, so it has statuses of its own.
+ */
+export const ADMINISTRATION_POSTING_STATUSES = ['draft', 'posted', 'cancelled'] as const;
+export type AdministrationPostingStatus = (typeof ADMINISTRATION_POSTING_STATUSES)[number];
+
+/** Which statuses answer yes, for every status: one added later does not compile until it does. */
+export type AdministrationPostingGuardSet = Readonly<Record<AdministrationPostingStatus, boolean>>;
+
+/** Whose lines, notes and files may change, and what may be posted or cancelled. */
+export const POSTING_CONTENT_EDITABLE: AdministrationPostingGuardSet = {
+  draft: true,
+  posted: false,
+  cancelled: false,
+};
+
+/** What moved its goods: what a return may cite, and whose paper is of record. */
+export const POSTING_IS_POSTED: AdministrationPostingGuardSet = {
+  draft: false,
+  posted: true,
+  cancelled: false,
+};
+
+/** What keeps its store from retiring (`openDocument`, OD-70 B): a posted one moved what it had to. */
+export const POSTING_HOLDS_WAREHOUSE: AdministrationPostingGuardSet = {
+  draft: true,
+  posted: false,
+  cancelled: false,
+};

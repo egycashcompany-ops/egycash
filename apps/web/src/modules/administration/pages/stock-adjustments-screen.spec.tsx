@@ -435,7 +435,7 @@ describe('the store’s filter', () => {
     expect(LinkChip).not.toHaveBeenCalled();
   });
 
-  it('is named by a row, else by its own record, asked only of a list that holds none', () => {
+  it('is named by a row, else by its own record, asked for only without a row', () => {
     const record = [
       warehouseKey('w-1'),
       warehouse({ name: { ar: 'مخزن بلا تسويات', en: 'X' } }),
@@ -447,8 +447,10 @@ describe('the store’s filter', () => {
     // Another store's row is not this one's name.
     expect(named([CANCELLED, POSTED])).toBe('مخزن القاهرة الرئيسي');
     expect(named([])).toBe('مخزن بلا تسويات');
-    // An empty page kept of another address does not say that this one holds none.
+    // So it is over an empty page kept from before; the rows of one name another store.
     list.over = { data: pageOf([]), isPlaceholderData: true };
+    expect(named([])).toBe('مخزن بلا تسويات');
+    list.over = { data: pageOf([CANCELLED]), isPlaceholderData: true };
     expect(named([])).toBe(ar('administration.stock.filters.warehouse'));
   });
 
@@ -494,6 +496,18 @@ describe('a row, an empty register and a failed read', () => {
       expect(text(html), query).toContain(ar(`${P}.empty.filtered`));
       expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters, query).toBe(true);
     }
+  });
+
+  it('says neither over an empty page kept from before, while the next is read', () => {
+    list.over = { data: pageOf([]), isLoading: false, isPlaceholderData: true };
+    const html = text(render(`${PATH}?status=draft`, []));
+    expect(table().loading).toBe(true);
+    for (const one of ['none', 'filtered'])
+      expect(html, one).not.toContain(ar(`${P}.empty.${one}`));
+    // A page with rows stays on the screen.
+    list.over = { data: pageOf([DRAFT]), isLoading: false, isPlaceholderData: true };
+    render(`${PATH}?status=draft`, []);
+    expect(table().loading).toBe(false);
   });
 
   it('says a failed read in the table, with a retry, and never that the register is empty', () => {

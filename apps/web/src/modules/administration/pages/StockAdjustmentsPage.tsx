@@ -12,7 +12,6 @@
 //
 // NO «NEW» YET: an adjustment is written on a page of its own, and that page brings its button (P5.W1c).
 // The header's one button opens those awaiting a decision, for whoever may decide them.
-import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
@@ -82,29 +81,24 @@ export const StockAdjustmentsPage = (): JSX.Element => {
   };
   const hasActiveFilters = [search, status, warehouseId, from, to].some((value) => value !== '');
 
-  /** The filters by the server's own names. */
-  const params = useMemo(
-    () => ({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(status === '' ? {} : { status }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(from === '' ? {} : { from }),
-      ...(to === '' ? {} : { to }),
-    }),
-    [page, pageSize, search, status, warehouseId, from, to],
-  );
-  const { data, isLoading, isPlaceholderData, isError, error, refetch } =
-    useStockAdjustments(params);
+  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useStockAdjustments({
+    page,
+    pageSize,
+    ...(search === '' ? {} : { search }),
+    ...(status === '' ? {} : { status }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(from === '' ? {} : { from }),
+    ...(to === '' ? {} : { to }),
+  });
 
-  // The page before stays while the next one loads: it may name the store by a row of its own, and
-  // cannot say that this address finds none.
+  // The page before stays while the next one loads. A row of it still names the store; one with no row
+  // leaves the name to the store's record, and cannot say that this address finds none.
   const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
   const store = useWarehouseFilter({
     id: warehouseId,
     ofRow: rows.find(({ warehouse }) => warehouse.warehouseId === warehouseId)?.warehouse.name,
-    noRow: data !== undefined && !isPlaceholderData && rows.length === 0,
+    noRow,
   });
 
   const columns: Column<AdministrationStockAdjustmentDto>[] = [
@@ -270,7 +264,7 @@ export const StockAdjustmentsPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(adjustment) => adjustment.id}
-            loading={isLoading}
+            loading={isLoading || (isPlaceholderData && noRow)}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(adjustment) =>

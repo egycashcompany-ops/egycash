@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
@@ -21,10 +22,15 @@ import type * as StatStripModule from '../../../shared/ui/StatStrip';
 import type * as FormModule from '../../../shared/ui/form';
 import type * as StockQueriesModule from '../api/stock-queries';
 import type * as ReferencePickerModule from '../components/ReferencePicker';
-import { ADMINISTRATION_STOCK_MOVEMENT_KINDS, ErrorCodes } from '@ecms/contracts';
+import {
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ErrorCodes,
+  type AdministrationStockMovementDto,
+} from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
 import { formatBusinessDateTime, formatMoney } from '../../../shared/lib/format';
+import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
@@ -47,23 +53,35 @@ vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
 });
-/** What the period's two boxes hold unfinished, the start's first, and what each was set to since. */
-const boxes = vi.hoisted(() => ({ typed: [] as (string | null)[], set: [] as (string | null)[] }));
+/**
+ * What is kept from one drawing to the next: the two picks, the store's and then the item's, and what the
+ * period's two boxes hold unfinished, the start's first. `at` counts the picks a drawing asked for.
+ */
+const held = vi.hoisted(() => ({ at: 0, picks: [] as unknown[], typed: [] as (string | null)[] }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
-  let drawn = 0;
+  let boxes = 0;
   return {
     ...actual,
     useState: (initial: unknown) => {
-      if (!/\n\s+at DayBox /u.test(new Error().stack ?? '')) return actual.useState(initial);
-      const at = drawn++ % 2;
-      return [boxes.typed[at] ?? initial, (next: string | null) => void (boxes.set[at] = next)];
+      if (/\n\s+at DayBox /u.test(new Error().stack ?? '')) {
+        const box = boxes++ % 2;
+        return [held.typed[box] ?? initial, (next: string | null) => void (held.typed[box] = next)];
+      }
+      // The picks are the two states of the page that start as an object.
+      if (typeof initial !== 'object' || initial === null) return actual.useState(initial);
+      const pick = held.at++;
+      return [held.picks[pick] ?? initial, (next: unknown) => void (held.picks[pick] = next)];
     },
   };
 });
 vi.mock('../api/stock-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof StockQueriesModule>();
   return { ...actual, useStockMovements: vi.fn(actual.useStockMovements) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
 });
 vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
   const actual = await importOriginal<typeof FilterBarModule>();
@@ -120,8 +138,7 @@ beforeAll(() => {
 afterAll(() => void vi.useRealTimers());
 beforeEach(() => {
   goTo.mockClear();
-  boxes.typed = [];
-  boxes.set = [];
+  Object.assign(held, { picks: [], typed: [] });
   for (const watched of [Input, MultiSelect, Pagination, ReferencePicker, SearchInput, StatStrip])
     vi.mocked<(props: never) => unknown>(watched).mockClear();
 });
@@ -167,8 +184,9 @@ const render = (
   seed: Seed = [[listKey(), movementsPage([IN, OUT])], KEEPER],
   keys: string[] = [VIEW],
   failing: readonly (readonly unknown[])[] = [],
-): string =>
-  renderScreen({
+): string => {
+  held.at = 0;
+  return renderScreen({
     element: <StockMovementsPage />,
     route: PATH,
     path: `${PATH}${query}`,
@@ -177,6 +195,9 @@ const render = (
     failing,
     failure: new ApiError(ErrorCodes.INTERNAL, 'x', 500),
   });
+};
+const table = (): DataTableProps<AdministrationStockMovementDto> =>
+  vi.mocked(DataTable).mock.lastCall?.[0] as DataTableProps<AdministrationStockMovementDto>;
 
 /** What the page keeps while the next answer is out, or while nothing may be asked. */
 const kept = (data: MovementsPage): void => {
@@ -244,6 +265,9 @@ describe('the movements of the stock', () => {
       /<span class="[^"]*font-mono[^"]*" dir="ltr">ADJ-2026-000001<\/span>/u,
     );
     expect(text(cells[2] ?? '')).toBe(ar(`${P}.kind.adjustmentIn`));
+    // Each kind in its own colour: in is green, a loss red.
+    expect(cells[2]).toContain('bg-emerald-100');
+    expect(rowOf(html, 'ADJ-2026-000002')[2]).toContain('bg-red-100');
     expect(cells[3]).toMatch(/<span class="[^"]*font-mono[^"]*" dir="ltr">ITM-00001<\/span>/u);
     expect(cells[4]).toBe('ورق تصوير');
     expect(cells[5]).toContain('<span class="block min-w-36">مخزن القاهرة الرئيسي</span>');
@@ -299,6 +323,8 @@ describe('the movements of the stock', () => {
   it('keep no running balance, and open nothing by a row', () => {
     expect(headings(render())).not.toContain(ar(`${P}.columns.onHand`));
     expect(SOURCE).not.toContain('onRowClick');
+    // The lines of one document are rows of their own.
+    expect(table().rowKey(IN)).not.toBe(table().rowKey({ ...IN, id: 'mv-9' }));
     expect(SOURCE).not.toMatch(/sortable|onSortChange|sortBy/u);
   });
 });
@@ -371,19 +397,19 @@ describe('the period', () => {
     // What a browser gives of 1 December 2025, key by key: nothing, then the years 2, 20 and 202.
     for (const unfinished of ['', '0002-12-01', '0020-12-01', '0202-12-01']) {
       day('from')?.onChange?.({ target: { value: unfinished } } as never);
-      expect(boxes.set[0], unfinished).toBe(unfinished);
+      expect(held.typed[0], unfinished).toBe(unfinished);
     }
     expect(goTo).not.toHaveBeenCalled();
     day('from')?.onChange?.({ target: { value: '2025-12-01' } } as never);
     expect(String(goTo.mock.lastCall?.[0])).toBe('from=2025-12-01');
     // Drawn again meanwhile, the box holds what was typed, and the other its own day.
-    boxes.typed = [''];
+    held.typed = [''];
     render();
     expect([day('from')?.value, day('to')?.value]).toEqual(['', OPENS_ON.to]);
     // Left with a year unfinished, it goes back to the day the list is of, and the address stands.
     goTo.mockClear();
     day('from')?.onBlur?.({ target: { value: '0202-12-01' } } as never);
-    expect(boxes.set[0]).toBeNull();
+    expect(held.typed[0]).toBeNull();
     expect(goTo).not.toHaveBeenCalled();
   });
 
@@ -589,7 +615,10 @@ describe('the store’s and the item’s filters', () => {
     expect(picker('warehouse')?.useSearch).toBe(useWarehouseFilterSearch);
     expect(picker('item')).toMatchObject({ value: 'i-1', allowed: true, inBar: true });
     expect(picker('item')?.useSearch).toBe(useStockedItemSearch);
-    expect(picker('item')?.texts.noResults).toBe('administration.items.picker.noStocked');
+    expect(picker('item')?.texts).toMatchObject({
+      placeholder: `${P}.searchPlaceholder`,
+      noResults: 'administration.items.picker.noStocked',
+    });
     const row = (isActive: boolean): string =>
       renderScreen({
         element: <>{picker('item')?.renderRow(item({ isActive }))}</>,
@@ -621,13 +650,28 @@ describe('the store’s and the item’s filters', () => {
     expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
     render(`${at}&from=2026-12-10&to=2026-12-01`, records, MAY);
     expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
-    // Until one says it, no name is said, and the filter is said still.
-    kept(movementsPage([IN]));
-    render('?warehouse=w-2&item=i-2', records, MAY);
+    // The rows of another address name nothing of this one, and a refused period keeps them for as long as
+    // it stands: until something says it, no name is said, and the filter is said still.
+    for (const query of ['', '&from=2026-12-10&to=2026-12-01']) {
+      kept(movementsPage([IN]));
+      render(`?warehouse=w-2&item=i-9${query}`, [], MAY);
+      expect(labels(), query).toEqual([ar(`${P}.filters.warehouse`), ar(`${P}.filters.item`)]);
+    }
+  });
+
+  it('are named by a pick before a row of it is read, and by the address again after going back', () => {
+    const labels = (): (string | undefined)[] => [
+      picker('warehouse')?.valueLabel,
+      picker('item')?.valueLabel,
+    ];
+    render('', [], MAY);
+    const store = { ar: 'مخزن الإسكندرية', en: 'Alexandria store' };
+    picker('warehouse')?.onChange('w-9', 'x', warehouse({ id: 'w-9', name: store }));
+    picker('item')?.onChange('i-9', 'x', item({ id: 'i-9' }));
+    render('?warehouse=w-9&item=i-9', [], MAY);
+    expect(labels()).toEqual(['مخزن الإسكندرية', 'حبر HP 85A']);
+    render(at, [], MAY);
     expect(labels()).toEqual([ar(`${P}.filters.warehouse`), ar(`${P}.filters.item`)]);
-    // A pick is kept in both languages, with the id it was picked for: back to another item names it.
-    expect(SOURCE).toContain('const pickedName = picked.id === itemId ? picked.name : null;');
-    expect(SOURCE).toContain('setPicked({ id, name: row?.name ?? null });');
   });
 
   it('are chips of their own for whoever may not search, each taken off alone', () => {
@@ -642,7 +686,11 @@ describe('the store’s and the item’s filters', () => {
     ]);
     expect(html).not.toContain(ar(`${P}.filters.itemNoAccess`));
     // No row to name it: narrowed all the same, and it says so.
-    const none = render(at, [[BOTH, movementsPage([])]]);
+    // Its record is there to be read, and is not asked for without the items' key.
+    const none = render(at, [
+      [BOTH, movementsPage([])],
+      [itemKey('i-1'), item()],
+    ]);
     expect(chip(none, 'item')).toBe(ar(`${P}.filters.item`));
     expect(html).toContain(`aria-label="${ar('administration.items.picker.clearPick')}"`);
     expect(html).toContain(`aria-label="${ar('administration.warehouses.picker.clearPick')}"`);
@@ -683,7 +731,15 @@ describe('an empty list and a failed read', () => {
   it('says a failed read in the table, with a retry, and never that the period holds none', () => {
     const failed = render('?item=i-1', [], [VIEW], [listKey({ itemId: 'i-1' })]);
     expect(failed).toContain(ar('common.retry'));
-    expect(SOURCE).toContain('onRetry={() => void refetch()}');
+    const refetch = vi.fn();
+    vi.mocked(useStockMovements).mockReturnValueOnce({
+      isError: true,
+      error: new ApiError(ErrorCodes.INTERNAL, 'x', 500),
+      refetch,
+    } as unknown as ReturnType<typeof useStockMovements>);
+    render();
+    table().onRetry?.();
+    expect(refetch).toHaveBeenCalledOnce();
     // A total that was not read is a dash, never 0.
     const totals = vi.mocked(StatStrip).mock.lastCall?.[0].items ?? [];
     expect(totals.map(({ value, loading }) => value ?? loading)).toEqual(Array(6).fill(false));

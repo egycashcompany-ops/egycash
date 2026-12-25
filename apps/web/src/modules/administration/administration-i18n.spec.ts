@@ -414,6 +414,33 @@ describe('the sentence of a policy that takes no more bands', () => {
   });
 });
 
+describe('the stock’s words that would mislead by another', () => {
+  // Every other spec reads a word by its key, so two swapped would pass them all (P5.W1a).
+  it.each([
+    ['stock.movements.columns.in', 'وارد', 'In'],
+    ['stock.movements.columns.out', 'صادر', 'Out'],
+    ['stock.movements.filters.from', 'من تاريخ', 'From'],
+    ['stock.movements.filters.to', 'إلى تاريخ', 'To'],
+    ['stock.kind.adjustmentIn', 'تسوية بالزيادة', 'Adjustment in'],
+    ['stock.kind.adjustmentOut', 'تسوية بالنقص', 'Adjustment out'],
+    ['stock.kind.goodsReceipt', 'توريد', 'Receipt'],
+    ['stock.kind.supplierReturn', 'مرتجع مشتريات', 'Supplier return'],
+    ['stock.level.low', 'بلغ الحد الأدنى', 'At or below minimum'],
+    ['stock.belowMin', 'بلغ الحد الأدنى', 'At or below minimum'],
+    ['stock.level.out', 'نفد الرصيد', 'Out of stock'],
+    ['stock.columns.onHand', 'الرصيد', 'On hand'],
+    ['stock.columns.minQty', 'الحد الأدنى', 'Minimum'],
+    [
+      'stock.issuedOnPaper',
+      'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
+      'What was issued on paper is not taken off the balance until a stock adjustment records it.',
+    ],
+  ])('%s', (key, arabic, english) => {
+    expect(translate('ar', `administration.${key}`)).toBe(arabic);
+    expect(translate('en', `administration.${key}`)).toBe(english);
+  });
+});
+
 describe('every literal key the module’s screens use exists in both locales', () => {
   const keys = usedKeys();
 

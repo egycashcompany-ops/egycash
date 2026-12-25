@@ -1,6 +1,7 @@
 // The chip of a list's filter bar (P4.W1; shared since P5.W1a), proven against what it renders: what it
 // names, on its mark and in its words; a document's number after them, whole and left to right; and the
 // button that takes it off, named for a reader who does not see its glyph.
+import { type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { text } from '../screen-fixtures';
@@ -35,5 +36,15 @@ describe('the chip of what an address asks', () => {
     expect(drawn()).toMatch(
       /<button type="button" aria-label="إزالة المخزن المختار" title="إزالة المخزن المختار"/u,
     );
+  });
+
+  it('is taken off when its button is pressed', () => {
+    const onClear = vi.fn();
+    // No hook in it, so it is called for what it draws, and its button for what a press does.
+    const chip = LinkChip({ of: 'item', label: 'x', clearLabel: 'y', onClear }) as ReactElement<{
+      children: ReactElement<{ onClick?: () => void }>[];
+    }>;
+    chip.props.children.find((part) => part.type === 'button')?.props.onClick?.();
+    expect(onClear).toHaveBeenCalledOnce();
   });
 });

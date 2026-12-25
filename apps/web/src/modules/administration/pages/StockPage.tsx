@@ -18,7 +18,6 @@
 // remembered. A store an address
 // holds is such a chip too for whoever may not search the warehouses. The category's filter needs the
 // categories' read, which the stock's key does not open, so a reader without it sees no such filter.
-import { useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
@@ -81,7 +80,7 @@ export const OnHand = ({
         {formatNumber(row.onHandQty, locale)}
       </span>
       {row.belowMin && (
-        <Badge size="sm" tone="warning">
+        <Badge size="sm" tone="warning" className="whitespace-nowrap">
           {t(`${P}.belowMin`)}
         </Badge>
       )}
@@ -135,19 +134,15 @@ export const StockPage = (): JSX.Element => {
     (value) => value !== '',
   );
 
-  const params = useMemo(
-    () => ({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(categoryId === '' ? {} : { categoryId }),
-      ...(itemId === '' ? {} : { itemId }),
-      ...(level === '' ? {} : { level }),
-    }),
-    [page, pageSize, search, warehouseId, categoryId, itemId, level],
-  );
-  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useStockBalances(params);
+  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useStockBalances({
+    page,
+    pageSize,
+    ...(search === '' ? {} : { search }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(categoryId === '' ? {} : { categoryId }),
+    ...(itemId === '' ? {} : { itemId }),
+    ...(level === '' ? {} : { level }),
+  });
 
   // The page before stays while the next one loads. Its rows still name what the address holds; one with
   // no row leaves the names to the records, and cannot say that this address finds none.

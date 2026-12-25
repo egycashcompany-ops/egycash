@@ -64,6 +64,19 @@ const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
+/** The store last picked, kept from one drawing to the next. */
+const state = vi.hoisted(() => ({ picked: null as unknown }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    // The store's pick is the one state here that starts as an object.
+    useState: (initial: unknown) =>
+      typeof initial === 'object' && initial !== null
+        ? [state.picked ?? initial, (next: unknown) => (state.picked = next)]
+        : actual.useState(initial),
+  };
+});
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return {
@@ -204,6 +217,7 @@ const SEVEN = ['itemCode', 'item', 'warehouse', 'unit', 'onHand', 'minQty', 'las
 
 beforeEach(() => {
   list.over = {};
+  state.picked = null;
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -348,7 +362,8 @@ describe('its filters', () => {
       vi.mocked(Select).mock.lastCall?.[0].value,
     ]).toEqual(['ورق', STORE_ID, CATEGORY_ID, 'low']);
 
-    render(`${PATH}?level=nonsense`, []);
+    // Nor a page or a size that is no number, which the server would refuse.
+    render(`${PATH}?level=nonsense&page=0&size=x`, []);
     expect(lastAsked()).toEqual(FIRST_PAGE);
     expect(vi.mocked(Select).mock.lastCall?.[0].value).toBe('');
     expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters).toBe(false);
@@ -415,6 +430,7 @@ describe('its filters', () => {
     const categories = vi.mocked(CatalogSelect).mock.lastCall?.[0];
     const levels = vi.mocked(Select).mock.lastCall?.[0];
     const chip = vi.mocked(LinkChip).mock.lastCall?.[0];
+    expect(chip?.clearLabel).toBe(ar('administration.items.picker.clearPick'));
     const pages = vi.mocked(Pagination).mock.lastCall?.[0];
     const without = (key: string): string =>
       held
@@ -470,7 +486,13 @@ describe('the store and the item an address holds', () => {
     expect(chipOf(html, 'item')).toBe(`${ar(`${P}.filters.itemIs`)} ITM-00001`);
     expect(chipOf(render(), 'item')).toBeNull();
     // A pick is told to the box before the address moves, so its name is there with no row to say it.
-    expect(SOURCE).toMatch(/store\.pick\(id, row\);\s+patch\(\{ warehouse: id \|\| null \}\);/u);
+    const picked = warehouse({
+      id: 'w-9',
+      name: { ar: 'مخزن الإسكندرية', en: 'Alexandria store' },
+    });
+    vi.mocked(ReferencePicker).mock.lastCall?.[0].onChange('w-9', 'x', picked);
+    render(`${PATH}?warehouse=w-9`, [], [VIEW, STORES, ITEMS]);
+    expect(label()).toBe('مخزن الإسكندرية');
   });
 
   it('are named by their own records with no row to say it, each under its own key', () => {
@@ -498,6 +520,10 @@ describe('the store and the item an address holds', () => {
     list.over = { data: pageOf([]), isPlaceholderData: true };
     render(other, seed, [VIEW, STORES, ITEMS]);
     expect(label()).toBe('مخزن القاهرة الرئيسي');
+    // The first read is out: no row of it is known to be missing yet.
+    list.over = {};
+    render(other, seed, [VIEW, STORES, ITEMS]);
+    expect(label()).toBe(ar(`${P}.filters.warehouse`));
   });
 
   it('give a store a chip of its own where the reader may not search the warehouses', () => {

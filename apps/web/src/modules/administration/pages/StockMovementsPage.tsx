@@ -17,7 +17,7 @@
 // it, and a column of dashes would tell them that there is something they are not shown.
 //
 // A ROW OPENS NOTHING, as a movement has no record: its document's number is the link, where it opens.
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
@@ -156,19 +156,16 @@ export const StockMovementsPage = (): JSX.Element => {
     to !== opensOn.to;
 
   /** The filters by the server's own names, the period always among them. */
-  const params = useMemo(
-    () => ({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(itemId === '' ? {} : { itemId }),
-      ...(kind === '' ? {} : { kinds: kind }),
-      from,
-      to,
-    }),
-    [page, pageSize, search, warehouseId, itemId, kind, from, to],
-  );
+  const params = {
+    page,
+    pageSize,
+    ...(search === '' ? {} : { search }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(itemId === '' ? {} : { itemId }),
+    ...(kind === '' ? {} : { kinds: kind }),
+    from,
+    to,
+  };
   const { data, isLoading, isPlaceholderData, isError, error, refetch } = useStockMovements(
     params,
     problem === null,

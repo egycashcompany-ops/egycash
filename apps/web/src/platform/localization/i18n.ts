@@ -21631,7 +21631,7 @@ const en: Record<string, string> = {
   'administration.stock.columns.minQty': 'Minimum',
   'administration.stock.columns.lastMovement': 'Last movement',
   'administration.stock.columns.onOrder': 'On order',
-  'administration.stock.belowMin': 'At or below the minimum',
+  'administration.stock.belowMin': 'At or below minimum',
   'administration.stock.filters.level': 'Level',
   'administration.stock.filters.warehouse': 'A chosen warehouse',
   'administration.stock.filters.warehousePlaceholder': 'Warehouse code or name',
@@ -21641,7 +21641,7 @@ const en: Record<string, string> = {
   'administration.stock.filters.itemIs': 'Item:',
   'administration.stock.filters.itemNoAccess': 'Filtering by item needs the right to view items.',
   'administration.stock.level.all': 'All balances',
-  'administration.stock.level.low': 'At or below the minimum',
+  'administration.stock.level.low': 'At or below minimum',
   'administration.stock.level.out': 'Out of stock',
   'administration.stock.empty.none':
     'No balances yet — an item enters a warehouse by a goods receipt, an opening balance or a stock adjustment.',

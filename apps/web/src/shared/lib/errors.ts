@@ -254,6 +254,20 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This cannot be done as the document stands — a rule of the document refuses it.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
       'This item’s unit cannot change: a purchase request, a request for quotation or a purchase order already names it in that unit.',
+    // What a posting refuses of a store's stock (P5.1): said of any document that moves it, each a
+    // receipt, a return, an opening balance or an adjustment. The screens name the lines.
+    ADMINISTRATION_INSUFFICIENT_STOCK:
+      'This takes more of an item than the warehouse holds, so nothing was posted.',
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST:
+      'An opening balance is an item’s first movement in a warehouse, and an item here has already moved in this one — put its stock right with an adjustment.',
+    ADMINISTRATION_ITEM_INACTIVE:
+      'An item on this document has been retired, so none of it can come into the warehouse — bring the item back first.',
+    ADMINISTRATION_WAREHOUSE_INACTIVE:
+      'This warehouse has been retired, so nothing can move in it — bring it back first.',
+    ADMINISTRATION_ITEM_UNIT_CHANGED:
+      'An item’s unit has changed since this document was written, so the quantity written no longer holds and nothing was posted — check the item’s unit and quantity before posting again.',
+    ADMINISTRATION_STOCK_ROW_NOT_READY:
+      'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
     // order's chain is its value band's, and more than its writer may not decide it (P4.5).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
@@ -500,6 +514,18 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
       'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو طلب عروض أسعار أو أمر شراء يذكره بهذه الوحدة.',
+    ADMINISTRATION_INSUFFICIENT_STOCK:
+      'الكمية المطلوب خصمها من أحد الأصناف أكبر من رصيده في المخزن، فلم يُرحَّل شيء.',
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST:
+      'الرصيد الافتتاحي هو أول حركة للصنف في المخزن، وفي هذا المستند صنف سبقت له حركة في هذا المخزن — صحِّح رصيده بتسوية مخزنية.',
+    ADMINISTRATION_ITEM_INACTIVE:
+      'في هذا المستند صنف أُوقف، فلا يدخل منه شيء إلى المخزن — أعد تفعيل الصنف أولًا.',
+    ADMINISTRATION_WAREHOUSE_INACTIVE:
+      'هذا المخزن موقوف، فلا تُسجَّل فيه أي حركة — أعد تفعيله أولًا.',
+    ADMINISTRATION_ITEM_UNIT_CHANGED:
+      'تغيَّرت وحدة أحد الأصناف بعد كتابة هذا المستند، فلم تعد الكمية المكتوبة صحيحة، ولم يُرحَّل شيء — راجع وحدة الصنف وكميته قبل إعادة الترحيل.',
+    ADMINISTRATION_STOCK_ROW_NOT_READY:
+      'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:

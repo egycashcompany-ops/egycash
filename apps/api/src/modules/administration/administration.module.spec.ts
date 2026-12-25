@@ -137,6 +137,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_purchase_requests',
       'administration_quotations',
       'administration_rfqs',
+      'administration_stock_balances',
+      'administration_stock_movements',
       'administration_suppliers',
       'administration_warehouses',
     ]);

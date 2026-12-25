@@ -1,4 +1,4 @@
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -8,6 +8,9 @@ import { AdministrationWarehouseModel, type AdministrationWarehouseDoc } from '.
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
 const others = (exceptId: string | undefined): QueryFilter<AdministrationWarehouseDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
+
+/** What a posting reads of a warehouse (`warehouse-posting-facts.ts`). */
+type WarehousePostingRow = Pick<AdministrationWarehouseDoc, '_id' | 'branchId' | 'isActive'>;
 
 class AdministrationWarehouseRepository extends BaseRepository<AdministrationWarehouseDoc> {
   /** Awaited before every write: `ux_code` and `ux_branch_name_key` are what racing writes meet. */
@@ -47,6 +50,19 @@ class AdministrationWarehouseRepository extends BaseRepository<AdministrationWar
     exceptId?: string,
   ): Promise<AdministrationWarehouseDoc | null> {
     return this.findOne({ branchId: new Types.ObjectId(branchId), nameKey, ...others(exceptId) });
+  }
+
+  /** What a posting asks of the warehouses it moves stock in, retired ones included. */
+  async postingFacts(
+    ids: readonly string[],
+    session: ClientSession | null,
+  ): Promise<WarehousePostingRow[]> {
+    return this.model
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .select('branchId isActive')
+      .session(session)
+      .lean<WarehousePostingRow[]>()
+      .exec();
   }
 }
 

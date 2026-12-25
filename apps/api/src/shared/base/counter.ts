@@ -31,6 +31,9 @@ export interface Counter {
   readonly model: Model<CounterDoc>;
   /**
    * Make sure the counter exists and stands at least at `floor` — create-if-missing, never lowered.
+   * It reads first, and writes only when there is something to raise: a write on a counter that
+   * stands high enough would still move its `updatedAt`, and so wait behind every transaction that
+   * is taking a number from it (administration-module-phase-5.md §1.5 C13).
    * Safe on every boot and before every save; a racing twin's duplicate key is the same outcome.
    * Call it OUTSIDE a transaction, and only once the unique index exists, so two processes can never
    * insert two counters for one key.
@@ -76,12 +79,11 @@ export const defineCounter = (modelName: string, collection: string): Counter =>
     model: CounterModel,
 
     async ensure(key, floor = 0) {
+      const least = Math.max(0, Math.trunc(floor));
+      const counter = await CounterModel.findOne({ key }).lean<CounterDoc>().exec();
+      if (counter !== null && counter.seq >= least) return;
       try {
-        await CounterModel.updateOne(
-          { key },
-          { $max: { seq: Math.max(0, Math.trunc(floor)) } },
-          { upsert: true },
-        ).exec();
+        await CounterModel.updateOne({ key }, { $max: { seq: least } }, { upsert: true }).exec();
       } catch (error) {
         if (!isDuplicateKey(error)) throw error;
       }

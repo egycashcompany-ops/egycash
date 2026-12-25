@@ -271,6 +271,18 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the stock ledger.** P5.1 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §6.1, §6.2, §7.6), after ADR-050. Nothing on any
+  screen changes yet: no document moves stock before the next parts of the phase.
+  - Each quantity that comes into a store or goes out of it is one movement, which is never changed or
+    deleted. What a store holds is the sum of its movements, and both are written together or not at all.
+  - A store never gives out more than it holds, also when two people do so at the same moment. An opening
+    balance is taken once, as the item's first movement in the store.
+  - A retired store takes no movement. A retired item takes no receipt and no opening balance; what is
+    left of it still goes out, or is put right by an adjustment.
+  - The counters behind the documents' numbers are no longer written to when there is nothing to raise.
+    Marketing and Security keep counters of their own on the same code, so theirs change in the same
+    way, and every number stays as it was.
 - **Administrative Affairs: a purchase order is printed, issued to its supplier and kept with the copy
   they signed.** P4.W4 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8, §9.4).
   - «طباعة أمر الشراء», on the order's page, opens the paper «أمر شراء» on the letterhead: the

@@ -6353,6 +6353,33 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins that moved.* §16.12's one new row moves every later line of this file by one, and this entry moves what
     follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
     file.
+- **P5.1 built** (2026-12-25). The stock ledger, as the P5 re-detail's §6.1, §6.2 and §7.6 and ADR-050 say: the
+  movements, the balances, the one function that writes both, the lint block and the specs that keep its door, the
+  first movement's mark on an item, and what the four documents share (the machine of a document that posts once, the
+  counters of a document's lines, a counter's `ensure` that writes only when there is something to raise). No route, no
+  key and no screen: nothing posts before P5.3b. Where the code had to choose, or does other than the re-detail says:
+  - *A refusal is explained inside the transaction,* not after it was undone (§7.6, corrected there). The rows are read
+    on the posting's own session, and what the posting had moved so far is taken off them first. So every short line,
+    and every item that had moved already, is judged from the stock as it stood before the document, and a short line is
+    named with what the lines before it left, as `shortLines` will answer for an adjustment before it is posted. No
+    second read can find another stock.
+  - *A line that hands over what its kind does not keep is stopped as a bug of ours:* a cost on a return, an adjustment
+    or a write-off, a reason on a receipt or an opening, or a cost without its currency (§6.1; ADR-050 decision 9). A
+    movement cannot be put right after.
+  - *A line of a unit that changed is refused too when it moves nothing,* as a receipt's of a service: its receipt would
+    keep the old unit's word. The store alone is not asked for such a line (§7.6, step 2).
+  - *The two owners' functions answer rows that are missing by leaving them out;* the ledger answers 404. Neither can
+    happen from a screen, since items and stores are never deleted.
+  - *An item that first moves in two stores by one posting is raised once,* since all items are written in one write. An
+    edit needs only that the version moved.
+  - *`shortLines` is not exported from the folder yet:* the adjustment that asks it comes with P5.3b.
+  - *The races between a posting and an edit of its item,* of its unit and of whether it is stocked, are held here at
+    the ledger, with the edit made through its route between the rows and the transaction. The documents' own hooks come
+    with each of them (§12.2).
+  - *A file §13 does not give this slice:* `procurement/purchase-requests/purchase-request-progress.ts`, whose private
+    `everyLineHolds` is now the shared one of `shared/line-moves.ts`, with the same filter.
+  - *Rollback* (RK-30): revert the change. The two collections stay, empty, and nothing reads them. Once a document has
+    posted, the ledger is not reverted (§15).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

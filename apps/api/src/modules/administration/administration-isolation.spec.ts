@@ -194,6 +194,24 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'procurement/rfqs']);
   });
 
+  it('`stock` imports the store and the item it asks of, and no document: each document imports it (P5 plan §7.6, §12.3)', () => {
+    const STOCK = 'warehouses/stock';
+    const imported = internal
+      .filter((entry) => entry.from === STOCK && entry.to !== STOCK)
+      .map((entry) => entry.to);
+    expect([...new Set(imported)].sort()).toEqual([
+      'catalog/items',
+      'shared',
+      'warehouses/warehouses',
+    ]);
+    // Nor do those two import it back: they answer what a posting asks, and know nothing of one.
+    const back = internal.filter(
+      (entry) =>
+        ['catalog/items', 'warehouses/warehouses'].includes(entry.from) && entry.to === STOCK,
+    );
+    expect(back.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

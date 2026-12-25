@@ -9,7 +9,8 @@
 // department and its copies, and employees planted as HR stores them, one at work and one who left.
 // `approvedRequest` (P3.2) is a purchase request past its chain, for whoever cites one; `awardedRfq`
 // (P4.4) an RFQ with its award made, for whoever orders from it; and `orderedClaims` what the orders
-// and the purchase requests each say was ordered, which a suite that moves either holds equal.
+// and the purchase requests each say was ordered, which a suite that moves either holds equal; so
+// does `stockBooks` (P5.1) for what the ledger and the balances each say a store holds.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
@@ -34,6 +35,8 @@ import { AdministrationPurchaseOrderModel } from '../../../src/modules/administr
 import { orderStatusOf } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request-lifecycle';
 import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../../src/modules/administration/procurement/rfqs/rfq.model';
+import { AdministrationStockBalanceModel } from '../../../src/modules/administration/warehouses/stock/stock-balance.model';
+import { AdministrationStockMovementModel } from '../../../src/modules/administration/warehouses/stock/stock-movement.model';
 import { rbacService } from '../../../src/platform/rbac';
 import { userService } from '../../../src/platform/users';
 import { settingsService } from '../../../src/platform/settings';
@@ -492,6 +495,59 @@ export const orderedClaims = async (): Promise<{
     reached: by(({ lines }) => orderStatusOf(lines)),
     told: by(({ orderStatus }) => orderStatus),
   };
+};
+
+/** One row of stock as its movements or its balance tell it. */
+interface StockRow {
+  onHandQty: number;
+  /** The place of every movement, in order: 1, 2, 3… with none missing and none twice. */
+  sequence: number[];
+  lastMovementAt: string | null;
+  branchId: string;
+}
+
+/**
+ * By store and item, what the ledger's movements add up to and what the balance says is there (P5
+ * plan §7.15, check 1). Equal after every case, whatever it was about. A row made before its first
+ * use and never moved is in neither.
+ */
+export const stockBooks = async (): Promise<{
+  moved: Record<string, StockRow>;
+  stands: Record<string, StockRow>;
+}> => {
+  const [movements, balances] = await Promise.all([
+    AdministrationStockMovementModel.find().sort({ moveSeq: 1 }).lean().exec(),
+    AdministrationStockBalanceModel.find().lean().exec(),
+  ]);
+  const moved: Record<string, StockRow> = {};
+  for (const { warehouseId, itemId, branchId, direction, qty, moveSeq, at } of movements) {
+    const key = `${String(warehouseId)}:${String(itemId)}`;
+    const row = (moved[key] ??= {
+      onHandQty: 0,
+      sequence: [],
+      lastMovementAt: null,
+      branchId: String(branchId),
+    });
+    row.onHandQty += direction === 'in' ? qty : -qty;
+    row.sequence.push(moveSeq);
+    if (row.lastMovementAt === null || at.toISOString() > row.lastMovementAt) {
+      row.lastMovementAt = at.toISOString();
+    }
+  }
+  const stands = Object.fromEntries(
+    balances
+      .filter((row) => row.moveSeq !== 0 || row.onHandQty !== 0 || row.lastMovementAt !== null)
+      .map((row): [string, StockRow] => [
+        `${String(row.warehouseId)}:${String(row.itemId)}`,
+        {
+          onHandQty: row.onHandQty,
+          sequence: Array.from({ length: row.moveSeq }, (_, i) => i + 1),
+          lastMovementAt: row.lastMovementAt?.toISOString() ?? null,
+          branchId: String(row.branchId),
+        },
+      ]),
+  );
+  return { moved, stands };
 };
 
 // ── Warehouses (P1a.3) ──────────────────────────────────────────────────────

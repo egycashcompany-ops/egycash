@@ -1044,7 +1044,9 @@ export const ErrorCodes = {
    * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
-   * come), or 'lines' with 'nothingLeft'. Later acts add theirs as they ship.
+   * come), or 'lines' with 'nothingLeft'. On the posting of an opening balance or of an adjustment,
+   * 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). Later acts add theirs as they
+   * ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1098,6 +1100,48 @@ export const ErrorCodes = {
    * 'purchaseRequestLine', 'rfqLine' (P3.2) or 'purchaseOrderLine' (P4.4).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
+
+  // ── Administrative Affairs: what a posting refuses of a store's stock
+  // (docs/12-planning/administration-module-phase-5.md §4.4, §7.6; ADR-050). Each leaves nothing
+  // written, the document's number included. Those about a line name it by its place in the document,
+  // with every other line that fails the same test; `ADMINISTRATION_WAREHOUSE_INACTIVE` names the
+  // store, and `ADMINISTRATION_STOCK_ROW_NOT_READY` has no details. `code` is one of
+  // `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+  /**
+   * 422 — a line takes more than the store holds (OD-53 A: stock never goes below nought). One detail
+   * per line that is short, `field` 'lines.<i>.qty', `code` 'insufficientStock', `message` what is on
+   * hand at its turn: a line that fits is taken off before the next one of the same item is asked.
+   */
+  ADMINISTRATION_INSUFFICIENT_STOCK: 'ADMINISTRATION_INSUFFICIENT_STOCK',
+  /**
+   * 422 — an opening balance on an item that has already moved in that store: it is accepted as the
+   * item's first movement there and never after (ADR-050 decision 6). One detail per line, `field`
+   * 'lines.<i>.itemId', `code` 'alreadyMoved'. Old stock found later enters by an adjustment.
+   */
+  ADMINISTRATION_OPENING_BALANCE_NOT_FIRST: 'ADMINISTRATION_OPENING_BALANCE_NOT_FIRST',
+  /**
+   * 422 — a receipt or an opening of an item retired since its document was written (OD-70 A). A
+   * return and an adjustment take one: what is left of it still has to go back or be put right. One
+   * detail per line, `field` 'lines.<i>.itemId', `code` 'inactive'.
+   */
+  ADMINISTRATION_ITEM_INACTIVE: 'ADMINISTRATION_ITEM_INACTIVE',
+  /**
+   * 422 — a document that moves stock in a store retired since it was written (OD-70 B), whatever it
+   * moves. One detail, `field` 'warehouseId', `code` 'inactive'.
+   */
+  ADMINISTRATION_WAREHOUSE_INACTIVE: 'ADMINISTRATION_WAREHOUSE_INACTIVE',
+  /**
+   * 409 — an item's unit is no longer the one its line was written in, so the quantity would mean
+   * something else (design §2.3.4). One detail per line, `field` 'lines.<i>.itemId', `code`
+   * 'unitChanged'. A saved opening or adjustment takes the new unit when it is saved again; a
+   * receipt's comes from its order.
+   */
+  ADMINISTRATION_ITEM_UNIT_CHANGED: 'ADMINISTRATION_ITEM_UNIT_CHANGED',
+  /**
+   * 409 — the row that a store and an item are counted on is not there yet. Every posting makes the
+   * rows it needs before it begins, so the next press finds it. No details.
+   */
+  ADMINISTRATION_STOCK_ROW_NOT_READY: 'ADMINISTRATION_STOCK_ROW_NOT_READY',
 
   // ── Compliance and Risks: the files page (docs/12-planning/compliance-files-design.md §8)
   /**

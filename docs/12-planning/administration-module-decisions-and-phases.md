@@ -6380,6 +6380,23 @@ Repository-wide findings outside this module are listed for the owner in
     `everyLineHolds` is now the shared one of `shared/line-moves.ts`, with the same filter.
   - *Rollback* (RK-30): revert the change. The two collections stay, empty, and nothing reads them. Once a document has
     posted, the ledger is not reverted (§15).
+- **P5.2 built** (2026-12-25). What the stores hold, read, as the P5 re-detail's §4.1, §6.12, §7.5, §7.14 and §9.1 say:
+  the key `administrationStock.view` with its page and its four roles; the balances with their two levels and what is on
+  order; the movements with the totals of one item; the topic `administration.stock` and the one function that signals
+  it; "holds stock" for a store that retires, asked after every document that names it; and, once an item has moved, its
+  unit and whether it is a stock item no longer change. The lists are empty until P5.3b posts. Where the code had to
+  choose, or does other than the re-detail says:
+  - *A unit's topic and its writes read the stock again too* (§10, corrected there): a row of the stock names the unit,
+    as an item's row does.
+  - *A pair that nothing is coming for reads 0 with a level,* and null for a reader who sees no order: the first says
+    that nothing is on its way, the second that they are not told.
+  - *Whether a movement's document opens* is judged from four pairs of keys, of which three documents' are not declared
+    yet. `administration.module.spec.ts` lists those, so each slice that declares one takes it off the list.
+  - *The two reads run on a real database only* (§12.1, corrected there): a mocked aggregation would prove its own
+    words. The unit specs hold whose scope each is given and what a reader is not told.
+  - *Rollback* (RK-30): revert the change. Nothing is written by it but `ix_delivery_receipt`, which stays, and the key
+    in four managed roles, which the next boot takes back. Once a store holds stock this slice is not reverted: it keeps
+    such a store from retiring (§15).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

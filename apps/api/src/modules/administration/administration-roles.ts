@@ -18,9 +18,9 @@
 // (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
 // (P4.7); and the stock's view the storekeeper's, the Affairs manager's, the master-data
 // administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
-// orders and not what the stores hold. The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
-// given). `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
-// renamed by hand.
+// orders and not what the stores hold. The titles are the design's candidates: OD-67's fallback, A (B,
+// the owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role,
+// so a title changed later is renamed by hand.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.

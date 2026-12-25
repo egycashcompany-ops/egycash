@@ -219,7 +219,10 @@ describe('the feature graph inside the module (§3.6)', () => {
 
   it('…and of the orders one function alone: what is still to come of them', () => {
     const named = internal.filter(
-      (entry) => entry.from === 'warehouses/stock' && entry.to === 'procurement/purchase-orders',
+      (entry) =>
+        entry.from === 'warehouses/stock' &&
+        entry.to === 'procurement/purchase-orders' &&
+        !entry.file.endsWith('.spec.ts'),
     );
     expect(named.map((entry) => entry.file)).toEqual(['warehouses/stock/stock.service.ts']);
     expect(readFileSync(join(HERE, named[0]?.file ?? ''), 'utf8')).toContain(

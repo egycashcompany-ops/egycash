@@ -1155,6 +1155,21 @@ describe('the stock routes (P5 plan §4.1)', () => {
     }
   });
 
+  it('open a movement’s document by its own keys, each named here until its slice declares it', () => {
+    const service = read('warehouses/stock/stock.service.ts');
+    const table = /STOCK_DOCUMENT_READ_KEYS[\s\S]*?= \{([\s\S]*?)\n\};/.exec(service)?.[1] ?? '';
+    const asked = [...table.matchAll(/'(administration\w+\.\w+)'/g)].map((m) => m[1] ?? '');
+    const declared = administrationPermissions.map((p) => p.key as string);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((key) => !declared.includes(key))).toEqual([
+      // P5.6, P5.7 and P5.3a: until then no movement of theirs exists, and nobody holds the key.
+      'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ]);
+  });
+
   it('register what the ledger answers the items and the warehouses as its index loads (design §3.6)', () => {
     const index = read('warehouses/stock/index.ts');
     for (const file of ['holds', 'item-lock']) expect(index).toContain(`import './stock-${file}';`);

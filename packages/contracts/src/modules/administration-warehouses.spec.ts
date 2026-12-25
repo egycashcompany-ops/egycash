@@ -9,19 +9,24 @@ import {
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_BUCKETS,
   ADMINISTRATION_STOCK_DIRECTIONS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   CreateAdministrationWarehouseSchema,
+  ListAdministrationStockBalancesQuerySchema,
+  ListAdministrationStockMovementsQuerySchema,
   ListAdministrationWarehousesQuerySchema,
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
   UpdateAdministrationWarehouseSchema,
   directionOf,
+  isBelowMin,
 } from './administration-warehouses.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
@@ -249,6 +254,89 @@ describe('what moves stock (P5 plan §5, design §2.4.2)', () => {
       'ADMINISTRATION_STOCK_ROW_NOT_READY',
     ] as const) {
       expect(ErrorCodes[code]).toBe(code);
+    }
+  });
+});
+
+describe('reading the stock (P5 plan §4.1, §7.14)', () => {
+  it('an item is low at its minimum or under it, and never without one', () => {
+    expect(ADMINISTRATION_STOCK_BALANCE_LEVELS).toEqual(['low', 'out']);
+    expect(isBelowMin(5, 5)).toBe(true);
+    expect(isBelowMin(0, 5)).toBe(true);
+    expect(isBelowMin(6, 5)).toBe(false);
+    expect(isBelowMin(0, 0)).toBe(true);
+    expect(isBelowMin(0, null)).toBe(false);
+  });
+
+  it('the balances take stores, an item, a category, a level and words, a page at a time', () => {
+    const query = ListAdministrationStockBalancesQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(
+      query.parse({
+        page: '2',
+        pageSize: '100',
+        warehouseId: `${oid(1)},${oid(2)}`,
+        itemId: oid(3),
+        categoryId: oid(4),
+        level: 'low',
+        search: '  قلم ',
+      }),
+    ).toEqual({
+      page: 2,
+      pageSize: 100,
+      warehouseId: [oid(1), oid(2)],
+      itemId: oid(3),
+      categoryId: oid(4),
+      level: 'low',
+      search: 'قلم',
+    });
+    const many = Array.from({ length: 51 }, (_, n) => oid(n)).join(',');
+    for (const refused of [
+      { pageSize: '101' },
+      { warehouseId: many },
+      { warehouseId: 'x' },
+      { itemId: `${oid(1)},${oid(2)}` },
+      { level: 'high' },
+      { search: 'x'.repeat(201) },
+      // Always by the item's code and then the store's.
+      { sortBy: 'onHandQty' },
+      { branchId: oid(1) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('the movements need their days, both ends in, a year of them at most', () => {
+    const query = ListAdministrationStockMovementsQuerySchema;
+    const days = { from: '2026-03-01', to: '2026-03-01' };
+    expect(query.parse(days)).toEqual({ page: 1, pageSize: 25, ...days });
+    expect(
+      query.parse({ ...days, kinds: 'writeOff,goodsReceipt', warehouseId: oid(1), itemId: oid(2) }),
+    ).toMatchObject({ kinds: ['writeOff', 'goodsReceipt'], warehouseId: oid(1), itemId: oid(2) });
+
+    // 366: a whole leap year, its first day to its last.
+    expect(ADMINISTRATION_STOCK_RANGE_MAX_DAYS).toBe(366);
+    expect(query.safeParse({ from: '2028-01-01', to: '2028-12-31' }).success).toBe(true);
+    const problems = (range: Record<string, string>) =>
+      query.safeParse(range).error?.issues.map(({ path, message }) => [path.join('.'), message]);
+    expect(problems({ from: '2028-01-01', to: '2029-01-01' })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+    expect(problems({ from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+    // A day that is not one is said of itself, and of nothing else.
+    expect(problems({ from: '2026-02-30', to: '2026-03-01' })).toEqual([
+      ['from', 'must be a real YYYY-MM-DD date'],
+    ]);
+    for (const refused of [
+      {},
+      { from: '2026-03-01' },
+      { ...days, kinds: 'issue' },
+      { ...days, warehouseId: `${oid(1)},${oid(2)}` },
+      { ...days, sortDir: 'asc' },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });
 });

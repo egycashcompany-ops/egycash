@@ -33,6 +33,7 @@ const row = (key: string, on: string, over: Partial<ItFpLeaverRowDto>): ItFpLeav
     group: 'unknown',
     blockers: [],
     tags: [],
+    removal: null,
     ...over,
   }) as ItFpLeaverRowDto;
 
@@ -44,6 +45,7 @@ const rows = [
 ];
 const check = {
   rows,
+  checkedAt: '2026-12-24T09:00:00.000Z',
   machines: [
     machine('a1', 'A', { people: 100, leavers: 1, unknown: 10 }),
     machine('a2', 'A', { people: 50, leavers: 1, recentExits: 2, unknown: 5 }),

@@ -1365,6 +1365,41 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
+  2026-12-24: about 500 people on two machines;
+  [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server
+  within a minute, a machine does one person at a time, and the branch program gave up on whatever had
+  waited two minutes.
+  - Each machine now has at most 10 people in progress, or 3 while its branch server is on 1.1.3 or
+    older. The rest wait in ECMS, where nobody expires; a command is timed from when it was handed over.
+  - A branch or a machine that goes away pauses its own queue, which goes on by itself afterwards. The
+    rules are read again as each command is handed over, not only when it is made.
+  - The page shows each machine's progress and a rough time left, and keeps them after a refresh. It has
+    «إيقاف» (those not started stay, those in progress finish) and «إعادة محاولة كل ما فشل», which first
+    says how many will go. A stop is remembered: somebody in progress whose request comes to nothing, or
+    whose branch comes back more than fifteen minutes later, is not asked for again.
+  - A machine's list that arrives with nobody on it is not read as everybody gone: ECMS keeps the last
+    list, asks for a new one, and goes on asking the machine about each person.
+  - Saved fingerprints cannot be deleted by hand while nobody knows whether the person is still on the
+    machine. Whoever was taken off with no answer can be put back, also after a skip or a second try.
+  - Reasons are in the page's language, with the original text under «التفاصيل». «version 0.4 or later»
+    is gone: the connector was running.
+- **A leaver who still scans is no longer offered for removal when HR has no link for their fingerprint**
+  (2026-12-24). «No scan in the last 14 days» read only the scans HR had placed. Somebody matched by
+  their code alone, or whose link was taken off, has theirs in the unmatched list, so the check, the
+  buttons and the automatic mode took them for absent. Both are read now, their own code on every
+  machine included.
+- **Somebody put back on a fingerprint machine can be removed again** (owner, 2026-12-24). Their last
+  finished removal was read as where they stand now, so the row stayed locked and said «تم الحذف».
+  - Only a removal waiting or in progress locks a row. The row says «أُعيد إلى الجهاز», and the next
+    removal is a new one with its own backup. Those already stuck are free with no change to the data.
+  - The automatic mode leaves whoever an admin put back, until they are removed by hand or «إلغاء
+    الاستثناء» is pressed. This includes somebody put back because they were rehired, when they leave
+    again.
+  - The history can be searched by ID, name or code, past the newest five hundred.
+  - Undoing the skip of an automatic removal that was already in its queue lets it go on. It used to
+    stay planned for good, with no date.
+
 - **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
   owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The
   browsers of Xiaomi, OPPO/realme and vivo, and a page opened inside another app, could not register a

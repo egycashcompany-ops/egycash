@@ -29,7 +29,7 @@ export const scheduleText = (s: ItFpSchedule | null | undefined, t: T): string =
 };
 
 /** A length of time in words: «45 seconds», «3 minutes», «2 hours». */
-const duration = (seconds: number, t: T, locale: Locale): string => {
+export const duration = (seconds: number, t: T, locale: Locale): string => {
   const s = Math.abs(seconds);
   if (s < 90) return t('it.fp.dur.s', { n: formatNumber(Math.round(s), locale) });
   if (s < 90 * 60) return t('it.fp.dur.m', { n: formatNumber(Math.round(s / 60), locale) });

@@ -16,9 +16,12 @@ import {
   type ItFpAgentReport,
   type ItFpPeopleQuery,
   type ItFpSearchPeopleQuery,
+  type ItFpRemovalsLiveQuery,
   type ItFpRemovalsQuery,
   type RemoveItFpLeavers,
+  type RetryItFpRemovals,
   type SkipItFpRemoval,
+  type StopItFpRemovals,
   type UpdateItFpLeaverPolicy,
   type UpdateItFpSchedule,
 } from '@ecms/contracts';
@@ -157,6 +160,12 @@ export const getRemovals = async (req: Request, res: Response): Promise<void> =>
   ok(res, await leavers.removals(query, viewScope(req)));
 };
 
+/** How far each machine is, and what changed since the page last asked. */
+export const getRemovalsLive = async (req: Request, res: Response): Promise<void> => {
+  const { query } = validated<never, ItFpRemovalsLiveQuery>(req);
+  ok(res, await leavers.live(query, viewScope(req)));
+};
+
 /** The automatic mode as it stands. Read on `view`; only `manage` may change it. */
 export const getLeaverPolicy = async (_req: Request, res: Response): Promise<void> => {
   ok(res, await leavers.policy());
@@ -186,6 +195,18 @@ export const runLeaversDryRun = async (req: Request, res: Response): Promise<voi
 export const removeLeavers = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<RemoveItFpLeavers>(req);
   created(res, await leavers.remove(authContext(req), body, manageScope(req)));
+};
+
+/** «Retry all failed»: with `preview` it only says how many would go, and why the others would not. */
+export const retryFailedRemovals = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<RetryItFpRemovals>(req);
+  ok(res, await leavers.retryFailed(authContext(req), body, manageScope(req)));
+};
+
+/** «Stop»: people whose turn has not come stay on their machine; the ones in progress finish. */
+export const stopRemovals = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<StopItFpRemovals>(req);
+  ok(res, await leavers.stop(authContext(req), body, manageScope(req)));
 };
 
 export const retryRemoval = async (req: Request, res: Response): Promise<void> => {

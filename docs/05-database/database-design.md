@@ -643,6 +643,18 @@ device's live rows first and the unmapped ones last, and so name the person an i
 rather than the one it is mapped to now; `tests/integration/it-fingerprint-leavers.spec.ts` guards
 the result.
 
+### it_fp_removals — people taken off a fingerprint machine
+
+One document per removal, kept as history; the rules are in
+[IT — Taking leavers off the fingerprint machines](../12-planning/it-fingerprint-removals.md).
+
+- `ux_open_removal` `{machineKey, userId}`, unique while the removal is open: a finished one never
+  refuses the next.
+- `ix_machine_queue` `{machineKey, status, queuedAt, _id}`: who is next on a machine.
+- `ix_person_newest` `{machineKey, userId, createdAt: -1}`: one person's removals on a machine.
+- `ix_machine_finished` `{machineKey, finishedAt: -1}`: a machine's progress and its time left.
+- `ix_updated` `{updatedAt}`: what changed since the page last asked.
+
 ## 4. Employee management — key schemas
 
 ### hr_employees — the list indexes

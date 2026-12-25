@@ -369,7 +369,7 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
+ * rather than assumed. The sixteen that carry one are selects that edit a record, report windows
  * with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
@@ -543,7 +543,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // agreed with each other and with the wrong thing. No note on the entry: the controls live in
   // `components/fp-leavers.tsx`, so the detector does not flag the page, and this file's own rule
   // calls a note it would not flag a stale look.
-  ['modules/it/pages/FingerprintLeaversPage.tsx'],
+  [
+    'modules/it/pages/FingerprintLeaversPage.tsx',
+    'a check read afresh on every visit: its filters and its person search narrow that one reading, and start empty with it',
+  ],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],

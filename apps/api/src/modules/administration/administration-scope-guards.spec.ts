@@ -21,10 +21,12 @@
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //
-// A branch's documents (the RFQ, P3.2; the purchase order, P4.4; the stock adjustment, P5.3a) are read
-// with the warehouses' fail-closed rule: no department and no owner narrows them, so a department grant
-// reads its branch's and `own` nothing (P3 plan §6.7). The order names its creator's department copy and
-// the adjustment its store's, for whom a chain's unit rung asks, and neither narrows a read by it.
+// A branch's documents (the RFQ, P3.2; the purchase order, P4.4; the stock adjustment, P5.3a; the opening
+// balance, P5.4) are read with the warehouses' fail-closed rule: no department and no owner narrows them,
+// so a department grant reads its branch's and `own` nothing (P3 plan §6.7). The order names its
+// creator's department copy and the adjustment its store's, for whom a chain's unit rung asks, and
+// neither narrows a read by it. The opening is written by a key that counts at the company's level alone
+// (OD-69 A), and is still read by its store's branch.
 //
 // A document's children (the quotation, P3.4) have no reach of their own. Their branch is their
 // parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
@@ -112,6 +114,13 @@ const REPOSITORIES = [
     file: 'procurement/purchase-orders/purchase-order.repository.ts',
     collection: 'administration_purchase_orders',
     model: 'AdministrationPurchaseOrderModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/opening-balances/opening-balance.repository.ts',
+    collection: 'administration_opening_balances',
+    model: 'AdministrationOpeningBalanceModel',
     kind: 'branchDocument',
     options: "{ branchField: 'branchId' }",
   },
@@ -401,15 +410,32 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   const RFQ = 'procurement/rfqs/rfq.repository.ts';
   const ORDER = 'procurement/purchase-orders/purchase-order.repository.ts';
   const ADJUSTMENT = 'warehouses/stock-adjustments/stock-adjustment.repository.ts';
+  const OPENING = 'warehouses/opening-balances/opening-balance.repository.ts';
   /**
-   * What each document's service does, in its order: its loads by id with the selector of each, the
-   * key of each act that writes one it loaded, and how many of its writes move a status.
+   * How a document's create and its acts are authorized (P5 plan §12.3): by their key's reach over the
+   * branch, or by a key that counts at the company's level alone, where it reaches every branch.
+   */
+  const REACH = {
+    createKey: 'CREATE',
+    create: 'if (!keyReachesBranch(ctx, CREATE, branchId)) {',
+    act: 'if (!keyReachesBranch(ctx, key, String(before.branchId))) {',
+  } as const;
+  const COMPANY = {
+    createKey: 'OPEN',
+    create: 'assertAdministrationOrgAuthority(ctx, OPEN);',
+    act: 'assertAdministrationOrgAuthority(ctx, key);',
+  } as const;
+  /**
+   * What each document's service does, in its order: how it is authorized, its loads by id with the
+   * selector of each, the key of each act that writes one it loaded, and how many of its writes move a
+   * status.
    */
   const ACTS = {
     // The reads' under `.view`, the comparison's file under the export key (P3.7); then what an act
     // loads, and what a missed write reads again, under the key the act names — the edit key's, from
     // P3.3 the create key's too, for the issue, and from P3.6 the award's.
     [RFQ]: {
+      authorized: REACH,
       loads: [
         'id, scopeSelector(ctx, VIEW)',
         'id, scopeSelector(ctx, EXPORT)',
@@ -426,6 +452,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     // read by its id alone tells management's page whom to send a note to, and its answer never reaches
     // the caller (P4.8).
     [ORDER]: {
+      authorized: REACH,
       loads: [
         'id, scopeSelector(ctx, key)',
         'id',
@@ -444,21 +471,36 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     // `.approve`, then the override's; and its edit, its submission and its cancel under the one key
     // that wrote it (P5 plan §7.3).
     [ADJUSTMENT]: {
+      authorized: REACH,
       loads: ['id, scopeSelector(ctx, key)', 'id, scope', 'id, scope', 'id, scope'],
       acts: ['CREATE', 'CREATE', 'CREATE'],
       // The submission's runs in the transaction that takes its number (P5.3b).
       moves: 2,
     },
+    // The record under `.view` alone; its edit, its posting and its cancel under the one key that wrote
+    // it (P5 plan §7.2).
+    [OPENING]: {
+      authorized: COMPANY,
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['OPEN', 'OPEN', 'OPEN'],
+      // The posting's runs in the transaction that moves its stock.
+      moves: 2,
+    },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
 
-  it('there are three — the RFQ, which stores no department, the purchase order and the stock adjustment', () => {
+  it('there are four — the purchase order and the stock adjustment, and the RFQ and the opening balance, which store no department', () => {
     expect(documents.map((row) => row.collection)).toEqual([
       'administration_rfqs',
       'administration_purchase_orders',
+      'administration_opening_balances',
       'administration_stock_adjustments',
     ]);
-    expect(read(RFQ.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
+    for (const file of [RFQ, OPENING]) {
+      expect(read(file.replace('.repository.ts', '.model.ts')), file).not.toContain(
+        'departmentId:',
+      );
+    }
   });
 
   it.each(documents)('$file answers every scoped read with the shared fail-closed rule', (row) => {
@@ -487,9 +529,10 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const acts = [...service.matchAll(/this\.loadFor\((\w+), /g)].map((m) => m[1]);
       expect(acts).toEqual(expected.acts);
       expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
-      // Every write asks the key's reach over the branch, and carries its version and its scope.
-      expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
-      expect(service).toContain('if (!keyReachesBranch(ctx, key, String(before.branchId))) {');
+      // Every write asks what its key reaches, and carries its version and its scope.
+      const { createKey, create, act } = expected.authorized;
+      expect(service).toContain(create);
+      expect(service).toContain(act);
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
@@ -504,7 +547,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       }
       // The create files under the top bar's choice, or not at all.
       expect(service).toContain(
-        "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",
+        `narrowToBranch(scopeSelector(ctx, ${createKey}), branchId, 'branchId');`,
       );
     },
   );
@@ -559,6 +602,23 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(body.length, 'the scan found the edit').toBeGreaterThan(100);
     expect(body).not.toMatch(
       /\b(?:warehouseId|branchId|departmentId):|set\.(?:warehouse|branch|dep)/,
+    );
+  });
+
+  it('an opening’s evidence is held to the act’s scope too, and its key to the company’s level (P5.4)', () => {
+    const files = read(OPENING.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(OPEN, POSTING_CONTENT_EDITABLE, id, {}, ctx);');
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's for the whole company.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toMatch(
+      /if \(scopeOf\(ctx, OPEN\) !== 'organization'\) return false;\s*const doc = await repository\.findById\(entityId, scopeSelector\(ctx, OPEN\)\);/,
     );
   });
 

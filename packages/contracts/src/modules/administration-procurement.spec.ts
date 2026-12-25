@@ -892,6 +892,7 @@ describe('the purchase request register’s query (P2.2)', () => {
     for (const query of [
       { from: '2026-13-01' },
       { to: 'yesterday' },
+      { to: '9999-12-31' },
       { orderStatus: 'notOrdered,ordered' },
     ]) {
       expect(
@@ -2200,6 +2201,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       { status: 'evaluating' },
       { supplierId: 'x' },
       { from: '2026-02-30' },
+      { to: '9999-12-31' },
       { sortBy: 'number' },
       { branchId: oid(1) },
       { pageSize: '101' },

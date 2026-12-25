@@ -277,6 +277,9 @@ describe('the yearly document series (OD-57 A, OD-58 A)', () => {
     const PO_2026 = documentNumberSeries('purchaseOrder', 2026);
     expect(numberFloorFrom(PO_2026, [{ top: 'PO-2026-000007' }]), 'its own kind').toBe(7);
     expect(numberFloorFrom(PO_2026, [{ top: 'PR-2026-000042' }]), 'another kind').toBe(0);
+    const OB_2026 = documentNumberSeries('openingBalance', 2026);
+    expect(numberFloorFrom(OB_2026, [{ top: 'OB-2026-000003' }]), 'its own kind').toBe(3);
+    expect(numberFloorFrom(OB_2026, [{ top: 'ADJ-2026-000042' }]), 'another kind').toBe(0);
     expect(numberFloorFrom(PR_2026, [{ top: 'PR-2026-000000' }]), 'no number a counter gives').toBe(
       0,
     );

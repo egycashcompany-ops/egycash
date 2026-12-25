@@ -262,6 +262,7 @@ describe('the module’s query keys', () => {
       purchaseOrders: ['administration', 'purchaseOrders'],
       stock: ['administration', 'stock'],
       stockAdjustments: ['administration', 'stockAdjustments'],
+      openingBalances: ['administration', 'openingBalances'],
     });
   });
 });

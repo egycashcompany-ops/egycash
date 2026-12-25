@@ -8,9 +8,9 @@
 // passes `valueLabel`, so no item is read by id here.
 //
 // WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits — `administrationItem.view`,
-// or the key that writes a purchase request (P2 plan §4.1) or a stock adjustment (P5 plan §4.1) — so a
-// department focal point with no item key still picks. Without any of them the box says so, rather
-// than searching into a 403 the reader could not interpret.
+// or the key that writes a purchase request (P2 plan §4.1), a stock adjustment or an opening balance
+// (P5 plan §4.1) — so a department focal point with no item key still picks. Without any of them the
+// box says so, rather than searching into a 403 the reader could not interpret.
 //
 // A NON-STOCK ITEM (OD-14 C) carries a mark in its row, and the pick hands the caller the row, so a
 // fresh line can show the unit and that mark before it is saved.
@@ -31,6 +31,7 @@ export const ITEM_PICKER_GRANTS = [
   'administrationItem.view',
   'administrationPurchaseRequest.create',
   'administrationStockAdjustment.create',
+  'administrationStock.openBalance',
 ] as const;
 
 /** The label a pick carries to the line's chip — «ورق تصوير (ITM-00012)», in the reader's words. */

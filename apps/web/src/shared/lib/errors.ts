@@ -256,8 +256,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This item’s unit cannot change: a purchase request, a request for quotation or a purchase order already names it in that unit, or stock of it has moved.',
     ADMINISTRATION_ITEM_KIND_LOCKED:
       'Stock of this item has moved, so it cannot change between a stock item and a non-stock one.',
-    // What a posting refuses of a store's stock (P5.1): said of any document that moves it, each a
-    // receipt, a return, an opening balance or an adjustment. The screens name the lines.
+    // What a posting refuses of a store's stock (P5.1), and an opening balance's save of an item that
+    // has moved (P5.4): said of any document that moves it, each a receipt, a return, an opening balance
+    // or an adjustment. The screens name the lines.
     ADMINISTRATION_INSUFFICIENT_STOCK:
       'This takes more of an item than the warehouse holds, so nothing was posted.',
     ADMINISTRATION_OPENING_BALANCE_NOT_FIRST:
@@ -281,7 +282,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // The decision's refusals (P2.4): a rejection's reason, and the separation of duties.
     ADMINISTRATION_REASON_REQUIRED: 'This needs a reason — write why, then try again.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'You cannot take part in this decision: you raised or submitted this document, have already decided another of its approval steps in this round, or chose the offer this purchase order was written from.',
+      'You cannot do this on this document: you raised or submitted it, have already decided another of its approval steps in this round, chose the offer this purchase order was written from, or wrote or edited the opening balance to be posted.',
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
@@ -538,7 +539,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لست على مستوى اعتماد ينتظره هذا المستند، ولا تمتد إليه صلاحية التجاوز لديك.',
     ADMINISTRATION_REASON_REQUIRED: 'يتطلب هذا الإجراء ذكر سببه — اكتب السبب ثم أعد المحاولة.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'لا يجوز لك المشاركة في هذا القرار: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه.',
+      'لا يجوز لك اتخاذ هذا الإجراء: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه، أو من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
       'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',

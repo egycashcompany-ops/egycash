@@ -24,6 +24,7 @@
 // their key and their page (P5 plan §9.1), over the ledger of P5.1. P5.3a adds the stock adjustments,
 // as drafts: two of their three keys, their page, their router and their evidence's authorizer; and
 // P5.3b their decision, with the third key, the type its chains are written for, and the first posting.
+// P5.4 adds the opening balances: the stock's second key, their router and their evidence's authorizer.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -55,6 +56,10 @@ import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
 } from './procurement/suppliers';
+import {
+  buildAdministrationOpeningBalancesRouter,
+  openingBalanceFileAuthorizer,
+} from './warehouses/opening-balances/index';
 import {
   buildAdministrationStockBalancesRouter,
   buildAdministrationStockMovementsRouter,
@@ -222,9 +227,11 @@ const purchaseOrderPermissions = declarePermissions(
   'administration.purchase-orders',
 );
 
-// The stock (P5 plan §9.1; design §6.2): `view` reads what each store holds and the movements that made
-// it so, fail-closed by the store's branch (§7.2). Nothing is written under it: a document's own key
-// posts what moves. Worded for what it reads, since the page is named «المخزون» and the stores «المخازن».
+// The stock (P5 plan §9.1; design §6.2): `view` reads what each store holds, the movements that made it
+// so and the openings it began with, fail-closed by the store's branch (§7.2), and is worded for what it
+// reads, since the page is named «المخزون» and the stores «المخازن»; `openBalance` writes an opening,
+// posts one that somebody else prepared and cancels one, and counts at the company's level alone (OD-69 A).
+// Every other document that moves stock is posted under a key of its own.
 const stockPermissions = declarePermissions(
   'administration',
   'administrationStock',
@@ -234,6 +241,13 @@ const stockPermissions = declarePermissions(
     {
       action: 'view',
       name: { en: 'View stock balances and movements', ar: 'عرض أرصدة المخزون وحركته' },
+    },
+    {
+      action: 'openBalance',
+      name: {
+        en: 'Record and post opening balances',
+        ar: 'تسجيل الأرصدة الافتتاحية وترحيلها',
+      },
     },
   ],
   'administration.stock',
@@ -408,6 +422,10 @@ export const administrationModule: ModuleManifest = {
       router: buildAdministrationStockMovementsRouter(),
     },
     {
+      prefix: '/administration/opening-balances',
+      router: buildAdministrationOpeningBalancesRouter(),
+    },
+    {
       prefix: '/administration/stock-adjustments',
       router: buildAdministrationStockAdjustmentsRouter(),
     },
@@ -431,6 +449,7 @@ export const administrationModule: ModuleManifest = {
     'administration_purchase_orders',
     'administration_stock_movements',
     'administration_stock_balances',
+    'administration_opening_balances',
     'administration_stock_adjustments',
     'administration_counters',
   ],
@@ -478,15 +497,16 @@ export const administrationModule: ModuleManifest = {
   // A supplier's papers are filed under `administration/supplier` (§11.3), a purchase request's
   // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), a quotation's under its RFQ,
   // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, a
-  // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), and an
+  // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), an
   // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
-  // P5.3a, P5.3b).
+  // P5.3a, P5.3b), and an opening's evidence under `administration/openingBalance` (P5.4).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,
     rfqFileAuthorizer,
     purchaseOrderFileAuthorizer,
     stockAdjustmentFileAuthorizer,
+    openingBalanceFileAuthorizer,
   ],
   seed: seedAdministration,
 };

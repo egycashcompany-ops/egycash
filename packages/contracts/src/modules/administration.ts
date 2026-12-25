@@ -13,7 +13,7 @@
 // (`common/fold-name.ts`), so there is one fold for every module (PC-13).
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
-import { PaginationQuerySchema, objectId } from '../common/index.js';
+import { PaginationQuerySchema, isYmd, objectId } from '../common/index.js';
 
 /** Each master that takes a generated code: the item (P1a.2) and the supplier (P1b.1). */
 export const ADMINISTRATION_MASTER_KINDS = ['item', 'supplier'] as const;
@@ -88,6 +88,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'rfq',
   'purchaseOrder',
   'stockAdjustment',
+  'openingBalance',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -97,6 +98,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   rfq: 'RFQ',
   purchaseOrder: 'PO',
   stockAdjustment: 'ADJ',
+  openingBalance: 'OB',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -200,10 +202,11 @@ export interface AdministrationPersonDto {
 
 /**
  * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers, a
- * purchase request's files, a stock adjustment's evidence (P5.3), a receipt's later. It bounds the
- * record's size and keeps one list inside a single read of its files' scan states (§11.5); the write
- * that would add one more is refused (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the
- * bound so two racing adds cannot both pass it.
+ * purchase request's files, the evidence of a stock adjustment (P5.3) and of an opening balance
+ * (P5.4), a receipt's later. It bounds the record's size and keeps one list inside a single read of its
+ * files' scan states (§11.5); the write that would add one more is refused
+ * (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the bound so two racing adds cannot both
+ * pass it.
  */
 export const ADMINISTRATION_MAX_LIST_ATTACHMENTS = 20;
 
@@ -232,7 +235,8 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
 
 /**
  * The file category of what a document that puts stock right rests on: a write-off's photograph, a
- * handover note. A supplier return's and an opening balance's join it with their slices of P5.
+ * handover note, the counted sheet of an opening balance (P5.4). A supplier return's joins it with
+ * its slice of P5.
  */
 export const ADMINISTRATION_EVIDENCE_FILE_CATEGORY = 'administration-evidence';
 
@@ -250,6 +254,16 @@ export const ADMINISTRATION_EVIDENCE_MAX_MB = 10;
  * first document to keep it; a count is the one exception (§2.6).
  */
 export const ADMINISTRATION_MAX_DOCUMENT_LINES = 100;
+
+/**
+ * A Cairo calendar date, 'YYYY-MM-DD', but 9999-12-31: a filter reads up to the start of the day after
+ * its last one, and after that one no four-digit year is left.
+ */
+export const AdministrationDaySchema = z
+  .string()
+  .refine((value) => isYmd(value) && value < '9999-12-31', {
+    message: 'must be a real YYYY-MM-DD date',
+  });
 
 /**
  * One act a document's record offers its reader (design §5.1.4), recruitment's `WorkflowActionDto`
@@ -307,14 +321,15 @@ export type AdministrationApprovalUnitProblem =
   (typeof ADMINISTRATION_APPROVAL_UNIT_PROBLEMS)[number];
 
 /**
- * Which separation-of-duties pair keeps the caller off a decision or a return
+ * Which separation-of-duties pair keeps the caller off a decision, a return or a posting
  * (`ADMINISTRATION_SEPARATION_OF_DUTIES`' detail `code`, field 'actor'; design §6.6, OD-21 B): A1,
  * the document's requester, creator or submitter, on every decision and every return; B1, the
  * decider of another rung of the current round, on every decision; B3, whoever chose the offer that a
- * purchase order buys, on every decision of it (P4.5a). They bind override holders and delegates too.
- * A document's later pairs (A2, A3, B2, B4) join with the phases that check them.
+ * purchase order buys, on every decision of it (P4.5a); OB1, whoever wrote or edited an opening
+ * balance, on its posting (P5.4). They bind override holders and delegates too. A document's later
+ * pairs (A2, A3, B2, B4) join with the phases that check them.
  */
-export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3'] as const;
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3', 'OB1'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 

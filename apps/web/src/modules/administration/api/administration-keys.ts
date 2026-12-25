@@ -41,6 +41,8 @@ export const administrationKeys = {
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
   /** The stock adjustments' register and each one's record (P5.3a; its screens are P5.W1's). */
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
+  /** The opening balances' register and each one's record (P5.4; its screens are P5.W2's). */
+  openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

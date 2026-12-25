@@ -408,6 +408,17 @@ describe('errorMessage', () => {
     expect(said(apart, 'ar')).toContain('من اختار العرض الذي كُتب أمر الشراء على أساسه');
   });
 
+  // P5.4 — an opening balance is posted by somebody who neither wrote nor edited it, and no approver
+  // decides one: the sentence names that rule, and speaks of the act and not of a decision.
+  it('words the separation of duties for whoever posts an opening balance, not for an approver alone', () => {
+    const said = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 'x', 403), locale);
+    expect(said('en')).toContain('wrote or edited the opening balance to be posted');
+    expect(said('en')).not.toContain('decision');
+    expect(said('ar')).toContain('من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله');
+    expect(said('ar')).not.toContain('القرار');
+  });
+
   // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the
   // post's or the comment's writer, within 30 minutes) and who removes one (whoever added it or a
   // manager while the task is open, a manager only once it is closed). Its poster, refused on a

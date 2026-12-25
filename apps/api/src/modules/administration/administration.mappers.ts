@@ -13,6 +13,8 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationOpeningBalanceDetailDto,
+  type AdministrationOpeningBalanceDto,
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
@@ -100,6 +102,8 @@ import {
 import { type AdministrationAttachmentSub } from './shared/file-link';
 import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
+import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
+import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file.
@@ -1014,6 +1018,69 @@ export const toAdministrationStockMovementDto = (
     currency: showsCosts ? doc.currency : null,
   };
 };
+
+// ── Opening balances (P5 plan §6.12) ────────────────────────────────────────
+
+/** A row of the openings' register, its store as the opening last copied it. */
+export const toAdministrationOpeningBalanceDto = (
+  doc: AdministrationOpeningBalanceDoc,
+): AdministrationOpeningBalanceDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  asOfDate: iso(doc.asOfDate).slice(0, 10),
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its lines, whoever prepared it, its evidence with its scan states, every act's
+ * stamp, and `actions`, the server's answer for this reader of what they may do now. A cost is null for
+ * a reader it is held back from, whom `showsCosts` tells.
+ */
+export const toAdministrationOpeningBalanceDetailDto = (
+  doc: AdministrationOpeningBalanceDoc,
+  {
+    showsCosts,
+    preparers,
+    scanStates,
+  }: OpeningBalanceRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationOpeningBalanceDetailDto => ({
+  ...toAdministrationOpeningBalanceDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  currency: doc.currency,
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    unitCost: showsCosts && line.unitCostMinor !== null ? fromMinorUnits(line.unitCostMinor) : null,
+    notes: line.notes,
+  })),
+  showsCosts,
+  preparedBy: preparers,
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
 
 // ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────
 

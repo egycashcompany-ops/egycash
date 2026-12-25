@@ -22,13 +22,7 @@ import {
   zod3Datetime,
   zod3Number,
 } from '../common/zod-compat.js';
-import {
-  PaginationQuerySchema,
-  booleanQuery,
-  isYmd,
-  listQuery,
-  objectId,
-} from '../common/index.js';
+import { PaginationQuerySchema, booleanQuery, listQuery, objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 import {
   DecideApprovalSchema,
@@ -41,6 +35,7 @@ import {
   ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_SIGNATORY_ROLES,
+  AdministrationDaySchema,
   type AdministrationAvailableActionDto,
   type AdministrationSignatoryDto,
 } from './administration.js';
@@ -495,11 +490,8 @@ const requestQty = zod3Number().check(integer()).min(1).max(MAX_REQUEST_QTY);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
 const requestText = z.string().trim().check(utf16Max(2000));
 const lineNotes = z.string().trim().check(utf16Max(500));
-/**
- * A Cairo calendar date, 'YYYY-MM-DD'. A past one is allowed: a returned draft may carry one, and
- * the design sets no rule against it.
- */
-const ymd = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
+/** A past date is allowed: a returned draft may carry one, and the design sets no rule against it. */
+const ymd = AdministrationDaySchema;
 
 export const AdministrationPurchaseRequestLineSchema = z
   .object({ itemId: objectId(), qty: requestQty, notes: lineNotes.optional() })

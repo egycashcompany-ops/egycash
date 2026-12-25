@@ -271,6 +271,20 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
+  system began to count it, «رصيد افتتاحي». It has no screen yet.
+  - An opening balance is written on one store, as a draft: the day the stock was counted, and how much there was
+    of each item. It takes up to 20 files, PDF or images, the counted sheet among them.
+  - Somebody else posts it: whoever wrote it or edited it never does. Its quantities enter the store at that
+    moment, all of them or nothing, whatever day they were counted. It takes its number then,
+    «OB-2026-000001», and never changes again.
+  - An item enters a store this way once, and only before anything else of it has moved there. A store may take
+    several, each of other items. Stock found later is put right by a stock adjustment.
+  - What a unit cost may be left out when nobody knows it. It is shown to whoever may write opening balances and
+    to whoever sees the purchase orders of the whole company, and to nobody else.
+  - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
+    no role has it yet. Two people need it: one writes, the other posts.
 - **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.2 to §4.4, §7.3, §7.6). It has no screen yet, and
   **nothing can be submitted before an approval chain for stock adjustments is set** on

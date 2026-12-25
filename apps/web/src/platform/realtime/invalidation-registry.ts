@@ -800,6 +800,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // A stock adjustment moves its own screens. What its posting does to the stock arrives on the stock's
   // own signal (P5 plan §10).
   'administration.stockAdjustment': [['administration', 'stockAdjustments']],
+  // An opening balance, the same.
+  'administration.openingBalance': [['administration', 'openingBalances']],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

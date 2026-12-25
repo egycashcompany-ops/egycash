@@ -1,7 +1,13 @@
 // The ledger's one door (P5 plan §7.6; ADR-050 decision 2). A document that moves stock waits for the
-// ledger and makes its rows before its transaction, and posts its lines inside it. Nothing else of this
-// folder is imported from outside it: the lint block over the module says so, and `stock-door.spec.ts`
-// that it does.
+// ledger and makes its rows before its transaction, posts its lines inside it, and signals the branches
+// it moved after it. The rest is the two lists (P5.2): their routers, which the manifest mounts, and
+// their rows, which the mappers name. Nothing else of this folder is imported from outside it: the lint
+// block over the module says so, and `stock-door.spec.ts` that it does.
+// Imported for what they register: a store with stock in it is held, and an item that has moved keeps
+// its unit and its kind.
+import './stock-holds';
+import './stock-item-lock';
+
 export { ensureStockRows, type StockPair } from './stock-balance.data';
 export {
   postStockLegs,
@@ -11,3 +17,11 @@ export {
   type StockPosted,
   type StockSource,
 } from './stock-posting';
+export { signalStock } from './stock-signals';
+export {
+  buildAdministrationStockBalancesRouter,
+  buildAdministrationStockMovementsRouter,
+} from './stock.routes';
+export { type StockBalanceRow } from './stock-reads';
+export { type StockBalanceLabels, type StockMovementLabels } from './stock.service';
+export { type AdministrationStockMovementDoc } from './stock-movement.model';

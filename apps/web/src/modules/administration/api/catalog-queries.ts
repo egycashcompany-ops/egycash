@@ -145,8 +145,12 @@ export const useRereadItem = (): ((id: string) => Promise<AdministrationItemDto>
 
 // ── Catalog writes ──────────────────────────────────────────────────────────
 
-/** A unit is named on every item row and record, so its writes reach `items` too. */
-export const CATALOG_SUBTREES = [administrationKeys.catalogs, administrationKeys.items] as const;
+/** A unit is named on every item row and record, and on every row of the stock (P5.2). */
+export const CATALOG_SUBTREES = [
+  administrationKeys.catalogs,
+  administrationKeys.items,
+  administrationKeys.stock,
+] as const;
 
 /** A category is named on the supplier screens too (P1b.W); no supplier names a unit. */
 export const CATEGORY_SUBTREES = [
@@ -155,8 +159,8 @@ export const CATEGORY_SUBTREES = [
   administrationKeys.suppliers,
 ] as const;
 
-/** An item is shown on the item screens only. */
-export const ITEM_SUBTREES = [administrationKeys.items] as const;
+/** An item is named in the stock's lists too, which show its minimum (P5.2). */
+export const ITEM_SUBTREES = [administrationKeys.items, administrationKeys.stock] as const;
 
 export const useCreateUnit = () =>
   useAdministrationWrite(

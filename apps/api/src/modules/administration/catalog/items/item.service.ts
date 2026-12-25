@@ -53,6 +53,7 @@ import {
 import { auditItemCreated, auditItemEdited } from './item-audit';
 import {
   isStatusChangeOnly,
+  kindLockRefusal,
   referenceRefusal,
   stockLevelsRefusal,
   subcategoryRefusal,
@@ -232,8 +233,15 @@ class AdministrationItemService {
       isCategoryNamed: categoryId !== String(before.categoryId),
     };
     await this.assertReferences(references);
-    // A line written in the old unit would mean another quantity in the new one (§2.3.4).
-    if (references.isUnitNamed) refuseIf(unitLockRefusal(await itemUnitLocks(itemId)));
+    // A line written in the old unit would mean another quantity in the new one (§2.3.4), and once
+    // something of the item has moved, whether stores keep it is settled (D3 of 2026-11-29).
+    const changesKind =
+      input.stockTracked !== undefined && input.stockTracked !== (before.stockTracked ?? true);
+    if (references.isUnitNamed || changesKind) {
+      const locks = await itemUnitLocks(itemId);
+      if (references.isUnitNamed) refuseIf(unitLockRefusal(locks));
+      if (changesKind) refuseIf(kindLockRefusal(locks));
+    }
     // Every edit, the category kept as much as one named anew: an item its category's first
     // subcategory left above the level is re-filed by its next edit (OD-06 (i)) — except one that
     // only retires or brings it back, which a new level must never block (§22, P1a.2 built).
@@ -254,8 +262,7 @@ class AdministrationItemService {
     if (input.maxQty !== undefined) set.maxQty = input.maxQty;
     if (input.description !== undefined) set.description = input.description;
     if (input.notes !== undefined) set.notes = input.notes;
-    // No rule reads the kind before P5 (OD-14 C); from P5 a change is refused once a stock movement
-    // names the item, the owner's answer of 2026-11-29 for P5 to build (design §22, P2.1 built).
+    // Changed only while nothing of the item has moved — asked above.
     if (input.stockTracked !== undefined) set.stockTracked = input.stockTracked;
     // A deactivation is this field (§5.3); an item has no rule against it (OD-70 A).
     if (input.isActive !== undefined) set.isActive = input.isActive;

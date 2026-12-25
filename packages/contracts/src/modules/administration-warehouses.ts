@@ -16,7 +16,15 @@
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { type LocalizedString } from '../common/localized.js';
-import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
+import {
+  PaginationQuerySchema,
+  booleanQuery,
+  daysBetweenYmd,
+  isYmd,
+  listQuery,
+  objectId,
+  type PageMeta,
+} from '../common/index.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
 import { type AdministrationPersonDto } from './administration.js';
 
@@ -30,8 +38,8 @@ export type AdministrationWarehouseType = z.infer<typeof AdministrationWarehouse
 
 /**
  * Why a warehouse may not retire (`ADMINISTRATION_DEACTIVATION_BLOCKED`'s detail `code`, OD-70 B):
- * stock on hand or in transit, or a document not yet ended that names it. Purchase orders answer
- * from P4.4, and the stock from P5.
+ * stock on hand, or a document not yet ended that names it. Purchase orders answer from P4.4, and
+ * the stock from P5.2; the documents that move stock join with their slices.
  */
 export const ADMINISTRATION_DEACTIVATION_PROBLEMS = ['holdsStock', 'openDocument'] as const;
 export type AdministrationDeactivationProblem =
@@ -234,6 +242,146 @@ export const ADMINISTRATION_STOCK_LEG_PROBLEMS = [
   'notStocked',
 ] as const;
 export type AdministrationStockLegProblem = (typeof ADMINISTRATION_STOCK_LEG_PROBLEMS)[number];
+
+// ── What the stock lists read (phase-5 §4.1, §6.12, §7.14) ──
+
+/**
+ * What the balances are filtered to: «تحت الحد الأدنى», on hand at or under the item's own minimum, so
+ * an item with none is never in it; «نفد الرصيد», nothing on hand, with a minimum or without.
+ */
+export const ADMINISTRATION_STOCK_BALANCE_LEVELS = ['low', 'out'] as const;
+export type AdministrationStockBalanceLevel = (typeof ADMINISTRATION_STOCK_BALANCE_LEVELS)[number];
+
+/** Whether a store holds an item at or under its minimum: what 'low' lists, and what a row marks. */
+export const isBelowMin = (onHandQty: number, minQty: number | null): boolean =>
+  minQty !== null && onHandQty <= minQty;
+
+/** The most days a list or a card of the stock reads at once, both ends included. */
+export const ADMINISTRATION_STOCK_RANGE_MAX_DAYS = 366;
+
+const cairoDay = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
+const stockSearch = z.string().trim().check(utf16Max(200)).optional();
+
+/** `from` to `to`, both included: in order, and no longer than the stock's pages read. */
+const checkStockRange = (
+  { from, to }: { from: string; to: string },
+  issues: z.RefinementCtx,
+): void => {
+  // Zod runs this beside a day's own refusal, which says enough.
+  if (!isYmd(from) || !isYmd(to)) return;
+  const days = daysBetweenYmd(from, to) + 1;
+  if (days < 1) {
+    issues.addIssue({ code: 'custom', path: ['to'], message: 'must not be before `from`' });
+  } else if (days > ADMINISTRATION_STOCK_RANGE_MAX_DAYS) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['to'],
+      message: `at most ${String(ADMINISTRATION_STOCK_RANGE_MAX_DAYS)} days are read at once`,
+    });
+  }
+};
+
+/**
+ * The balances' query: `warehouseId` is a comma list, `categoryId` takes its subcategories in, and
+ * `search` is any part of the item's code or name. A store outside the reader's reach finds nothing.
+ */
+export const ListAdministrationStockBalancesQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    warehouseId: listQuery(objectId()),
+    itemId: objectId().optional(),
+    categoryId: objectId().optional(),
+    level: z.enum(ADMINISTRATION_STOCK_BALANCE_LEVELS).optional(),
+    search: stockSearch,
+  })
+  .strict();
+export type ListAdministrationStockBalancesQuery = z.infer<
+  typeof ListAdministrationStockBalancesQuerySchema
+>;
+
+/** What one store holds of one item that has ever moved in it. */
+export interface AdministrationStockBalanceDto {
+  warehouseId: string;
+  warehouseCode: string;
+  warehouseName: LocalizedString;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  onHandQty: number;
+  /** The item's own, the same for every store (OD-09); null when none is set. */
+  minQty: number | null;
+  belowMin: boolean;
+  lastMovementAt: string;
+  /**
+   * «قيد التوريد»: what issued orders are still to bring to this store, of the orders the reader may
+   * see. Null without a `level`, and for a reader who sees no order.
+   */
+  onOrderQty: number | null;
+}
+
+/**
+ * The movements' query, newest first: `kinds` is a comma list, `search` the start of a document's
+ * number, `from` and `to` Cairo days, both included.
+ */
+export const ListAdministrationStockMovementsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    warehouseId: objectId().optional(),
+    itemId: objectId().optional(),
+    kinds: listQuery(z.enum(ADMINISTRATION_STOCK_MOVEMENT_KINDS)),
+    search: stockSearch,
+    from: cairoDay,
+    to: cairoDay,
+  })
+  .strict()
+  .superRefine(checkStockRange);
+export type ListAdministrationStockMovementsQuery = z.infer<
+  typeof ListAdministrationStockMovementsQuerySchema
+>;
+
+/** One movement, its store and its item as they are called now: null for one that is no longer there. */
+export interface AdministrationStockMovementDto {
+  id: string;
+  at: string;
+  warehouseId: string;
+  warehouseCode: string | null;
+  warehouseName: LocalizedString | null;
+  itemId: string;
+  itemCode: string | null;
+  itemName: LocalizedString | null;
+  unitName: LocalizedString | null;
+  kind: AdministrationStockMovementKind;
+  direction: AdministrationStockDirection;
+  qty: number;
+  document: {
+    kind: AdministrationStockDocumentKind;
+    id: string;
+    number: string;
+    /** Whether the reader may open it: their key of that document reaches the store. */
+    opens: boolean;
+  };
+  byUserId: string;
+  /** Of a return, an adjustment or a write-off: the reason's code, and what was written beside it. */
+  reasonCode: string | null;
+  reason: string | null;
+  /**
+   * In pounds, before tax; null together where the movement carries none, and for a reader who does
+   * not see the whole company's orders (OD-73 A).
+   */
+  unitCost: number | null;
+  currency: string | null;
+}
+
+/** The movements' `meta`: the page, and what the filters find of each kind. */
+export interface AdministrationStockMovementsMeta extends PageMeta {
+  /** Null unless `itemId` names one item: the quantities of two units do not add up. */
+  totals: Partial<Record<AdministrationStockMovementKind, number>> | null;
+}
 
 /**
  * Where a goods receipt, a supplier return or an opening balance stands (phase-5 §7.2). Nothing

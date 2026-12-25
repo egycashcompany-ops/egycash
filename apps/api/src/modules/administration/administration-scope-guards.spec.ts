@@ -287,11 +287,39 @@ describe('branch records are read fail-closed (§7.2)', () => {
 describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
   const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
 
-  it('is one, and has no service: the posting alone writes it (`stock-guards.spec.ts`)', () => {
+  it('is one, and no key writes it: its service only reads, under the key its routes ask', () => {
     expect(others).toEqual([]);
-    expect(sources().filter((file) => file.startsWith('warehouses/stock/'))).toEqual(
-      expect.not.arrayContaining([expect.stringMatching(/\.(service|controller|routes)\.ts$/)]),
-    );
+    // The posting alone writes it (`stock-guards.spec.ts`), called by the documents.
+    const service = read('warehouses/stock/stock.service.ts');
+    expect(service).toContain("const VIEW = 'administrationStock.view';");
+    expect([...service.matchAll(/scopeSelector\(([^)]*)\)/g)].map(([, asked]) => asked)).toEqual([
+      'ctx, VIEW',
+      'ctx, VIEW',
+    ]);
+  });
+
+  it('is read for a person in one file, each read of it under the scope it is handed (P5.2)', () => {
+    // The balances have no repository to answer a scope for them, so each read says it itself.
+    const reads = read('warehouses/stock/stock-reads.ts');
+    const exported = [
+      ...reads.matchAll(/export const (\w+) = [\s\S]*?\n(?:\};|  [^\n]*;|  \}\);)\n/g),
+    ];
+    expect(exported.map(([, name]) => name)).toEqual([
+      'listStockBalances',
+      'listStockMovements',
+      'stockMovementTotals',
+    ]);
+    for (const [body, name] of exported) expect(body, name).toContain('scope: ScopeSelector');
+    // First of the balances' stages, before any join; and the ledger's own rule for its two reads.
+    expect(reads).toMatch(/return \[\s*\{\s*\$match: \{\s*\$and: \[\s*branchScopeMatch\(scope\),/);
+    expect(reads.match(/\.aggregate</g)).toHaveLength(1);
+    expect(reads).toContain('...balanceStages(filters, scope),');
+    expect(reads.match(/movements\.(\w+)\(/g)).toEqual([
+      'movements.list(',
+      'movements.totalsByKind(',
+    ]);
+    expect(reads).toMatch(/sortableFields: \['at'\],\s*scope,\s*\}\)/);
+    expect(reads).toContain('movements.totalsByKind(movementFilter(filters), scope)');
   });
 
   it('answers every scoped read with the shared fail-closed rule, and narrows by nothing else', () => {

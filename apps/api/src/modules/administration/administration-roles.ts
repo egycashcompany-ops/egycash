@@ -16,7 +16,9 @@
 // order's approve the Affairs manager's (P4.2), as every approve key, its view theirs and the
 // auditor's too, its drafting the officer's and the manager's, and its close the manager's alone
 // (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
-// (P4.7). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
+// (P4.7); and the stock's view the storekeeper's, the Affairs manager's, the master-data
+// administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
+// orders and not what the stores hold. The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
 // given). `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
 // renamed by hand.
 //
@@ -60,12 +62,14 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
   {
     key: 'administration-storekeeper',
     name: { en: 'Storekeeper', ar: 'أمين المخزن' },
-    // Assigned in the branch of the keeper's warehouses, which its scope reads fail-closed; items
-    // and suppliers are read whole whatever the scope.
+    // Assigned in the branch of the keeper's warehouses, which its scope reads fail-closed, their
+    // stock included; items and suppliers are read whole whatever the scope. No order key, ever: that
+    // is what keeps prices from a keeper (P5 plan §9.3).
     permissionKeys: [
       'administrationWarehouse.view',
       'administrationItem.view',
       'administrationSupplier.view',
+      'administrationStock.view',
     ],
   },
   {
@@ -111,6 +115,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.view',
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.approve',
+      'administrationStock.view',
     ],
   },
   {
@@ -132,6 +137,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       // Never beside an award key: whoever sets the quotation minimums does not choose the supplier
       // they judge (OD-21; P3 plan §9.3).
       'administrationProcurementPolicy.manage',
+      'administrationStock.view',
     ],
   },
   {
@@ -147,6 +153,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.export',
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.export',
+      'administrationStock.view',
     ],
   },
 ];

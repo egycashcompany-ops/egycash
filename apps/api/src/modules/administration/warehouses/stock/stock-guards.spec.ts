@@ -168,6 +168,7 @@ describe('one function moves a balance (decision 2)', () => {
       `${STOCK}/stock-balance.model.ts`,
       `${STOCK}/stock-movement.model.ts`,
       `${STOCK}/stock-movement.repository.ts`,
+      `${STOCK}/stock-reads.ts`,
     ]);
     // Nor by their collections, which a raw driver call would name.
     expect(naming(/administration_stock_(movements|balances)/)).toEqual([

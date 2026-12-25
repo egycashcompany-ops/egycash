@@ -501,10 +501,10 @@ describe('retiring a warehouse (OD-70 B)', () => {
   });
 
   it('asks what holds it on a retirement — a hold refuses it, 422 ADMINISTRATION_DEACTIVATION_BLOCKED', async () => {
-    // Phase 1 registers no checker; this one answers for its own store alone, so no other case
-    // meets it.
+    // The orders and the ledger register their own; this one answers for its own store alone, so no
+    // other case meets it.
     const held = await warehouse();
-    registerWarehouseHoldChecker((id) => Promise.resolve(id === held.id ? 'holdsStock' : null));
+    registerWarehouseHoldChecker('holdsStock', (id) => Promise.resolve(id === held.id));
 
     const off = await as(wh.orgToken).patch(`/warehouses/${held.id}`, {
       isActive: false,

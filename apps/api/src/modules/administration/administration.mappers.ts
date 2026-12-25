@@ -4,6 +4,7 @@
 import {
   cairoYmd,
   fromMinorUnits,
+  isBelowMin,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationApprovalRoundDto,
@@ -37,6 +38,8 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
+  type AdministrationStockBalanceDto,
+  type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
@@ -93,6 +96,13 @@ import {
   waitBeganAt,
   type AdministrationApprovalRoundSub,
 } from './shared/approval-trail';
+// `import type`: the ledger's index loads the lists' controller, which loads this file.
+import type {
+  AdministrationStockMovementDoc,
+  StockBalanceLabels,
+  StockBalanceRow,
+  StockMovementLabels,
+} from './warehouses/stock/index';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
 import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
@@ -943,3 +953,61 @@ export const toAdministrationPurchaseOrderAwardDto = ({
     })),
   })),
 });
+
+// ── The stock (P5 plan §6.12) ───────────────────────────────────────────────
+
+/** What one store holds of one item, both named as they are now. */
+export const toAdministrationStockBalanceDto = (
+  row: StockBalanceRow,
+  { units, onOrder }: StockBalanceLabels,
+): AdministrationStockBalanceDto => {
+  const minQty = row.item.minQty ?? null;
+  return {
+    warehouseId: String(row.warehouseId),
+    warehouseCode: row.warehouse.code,
+    warehouseName: row.warehouse.name,
+    itemId: String(row.itemId),
+    itemCode: row.item.code,
+    itemName: row.item.name,
+    unitName: units.get(String(row.item.unitId)) ?? null,
+    onHandQty: row.onHandQty,
+    minQty,
+    belowMin: isBelowMin(row.onHandQty, minQty),
+    lastMovementAt: iso(row.lastMovementAt),
+    onOrderQty: onOrder(row),
+  };
+};
+
+/** A movement as its list shows it: its cost held back from whoever may not see it. */
+export const toAdministrationStockMovementDto = (
+  doc: AdministrationStockMovementDoc,
+  { stores, items, opens, showsCosts }: StockMovementLabels,
+): AdministrationStockMovementDto => {
+  const store = stores.get(String(doc.warehouseId))?.snap;
+  const item = items.get(String(doc.itemId))?.snap;
+  return {
+    id: String(doc._id),
+    at: iso(doc.at),
+    warehouseId: String(doc.warehouseId),
+    warehouseCode: store?.code ?? null,
+    warehouseName: store?.name ?? null,
+    itemId: String(doc.itemId),
+    itemCode: item?.itemCode ?? null,
+    itemName: item?.itemName ?? null,
+    unitName: item?.unitName ?? null,
+    kind: doc.kind,
+    direction: doc.direction,
+    qty: doc.qty,
+    document: {
+      kind: doc.source.docType,
+      id: String(doc.source.docId),
+      number: doc.source.docNumber,
+      opens: opens(doc),
+    },
+    byUserId: String(doc.byUserId),
+    reasonCode: doc.reasonCode,
+    reason: doc.reason,
+    unitCost: showsCosts && doc.unitCostMinor !== null ? fromMinorUnits(doc.unitCostMinor) : null,
+    currency: showsCosts ? doc.currency : null,
+  };
+};

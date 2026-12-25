@@ -731,22 +731,31 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
 
   // ── Administrative Affairs ─────────────────────────────────────────────────
   // An item moves the item screens; a unit or a category moves the catalogs screen and every item
-  // screen that names one (administration-module-design-integration.md §9.4); `stock` joins in P5.
+  // screen that names one (administration-module-design-integration.md §9.4). An item and a unit move the
+  // stock's lists too, which show the item's name, its minimum and its unit (P5.2).
   // A category also moves the supplier screens, whose rows and records name the categories each
   // supplier supplies (P1b.W); no supplier names a unit.
-  'administration.item': [['administration', 'items']],
+  'administration.item': [
+    ['administration', 'items'],
+    ['administration', 'stock'],
+  ],
   'administration.catalogItem': [
     ['administration', 'catalogs'],
     ['administration', 'items'],
+    ['administration', 'stock'],
   ],
   'administration.itemCategory': [
     ['administration', 'catalogs'],
     ['administration', 'items'],
     ['administration', 'suppliers'],
   ],
-  // A warehouse moves the warehouse register and the home's count. The branch options are their
-  // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
-  'administration.warehouse': [['administration', 'warehouses']],
+  // A warehouse moves the warehouse register and the home's count, and the stock's lists, which name
+  // it (P5.2). The branch options are their own subtree (`warehouseBranchOptions`): no warehouse write
+  // changes what a key reaches.
+  'administration.warehouse': [
+    ['administration', 'warehouses'],
+    ['administration', 'stock'],
+  ],
   // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
   // its papers included (§9.4) — the RFQs that invite it (P3.2), and the orders written to it (P4.4).
   'administration.supplier': [
@@ -784,6 +793,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'rfqs'],
     ['executive', 'decisions'],
   ],
+  // What the stores hold moves the stock's lists (P5 plan §10.1).
+  'administration.stock': [['administration', 'stock']],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

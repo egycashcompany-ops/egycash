@@ -1,7 +1,8 @@
 // The balances' data access (P5 plan §7.6), in place of a repository, since the row carries no version
 // and no delete stamp (`stock-balance.model.ts`). Two writes, and no third: a row is made at zero before
-// its first use, outside any transaction, and moved by one leg of a posting, inside it.
-import { type ClientSession, type Types, type UpdateQuery } from 'mongoose';
+// its first use, outside any transaction, and moved by one leg of a posting, inside it. What a
+// person reads of it is in `stock-reads.ts`, under their scope.
+import { Types, type ClientSession, type UpdateQuery } from 'mongoose';
 import { NotFoundError } from '../../../../shared/errors';
 import { collectionReady } from '../../shared/collection-ready';
 import { warehousePostingFactsOf } from '../warehouses/index';
@@ -101,6 +102,16 @@ export const moveBalance = async (
   )
     .lean<AdministrationStockBalanceDoc>()
     .exec();
+};
+
+/** Whether a store still holds something of any item, whoever asks (OD-70 B). */
+export const holdsStock = async (warehouseId: string): Promise<boolean> => {
+  if (!Types.ObjectId.isValid(warehouseId)) return false;
+  const row = await AdministrationStockBalanceModel.exists({
+    warehouseId: new Types.ObjectId(warehouseId),
+    onHandQty: { $gt: 0 },
+  }).exec();
+  return row !== null;
 };
 
 /** The rows of `pairs` that stand, by `pairKey`, as the transaction sees them, its own writes included. */

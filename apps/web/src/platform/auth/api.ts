@@ -19,10 +19,9 @@ import {
   refreshAtBootstrap,
   setAccessToken,
   setIdleMinutes,
-  unansweredAs,
 } from '../../shared/lib/api-client';
-import { askApi } from '../offline/connectivity';
 import { hasPendingSignOut, signInTurn } from './pending-sign-out';
+import { resendUnanswered } from './sign-in-resend';
 
 // Every answer that opens a session sets the refresh cookie, so each sign-in below is sent in its
 // turn with a sign-out still owed from an offline sign-out, and drops it (`pending-sign-out.ts`).
@@ -49,35 +48,29 @@ export const dropBootstrapToken = (): void => {
 };
 
 /**
- * Send a sign-in, and once more if it met no answer and the api then answers its probe.
- *
- * A sign-in page is left open: opened at home and used at work, or behind another app. The phone has
- * changed network meanwhile, so the first request goes out on a connection that no longer exists
- * and fails at once, while the next one opens its own and goes through. Seen in the
- * morning rush of 2026-12-24: the page said the server could not be reached, and a second tap,
- * seconds later, signed in.
- *
- * Only for a sign-in whose repeat harms nothing if the first did arrive and only its answer was
- * lost: a password opens another session, a passkey's spent challenge is refused as expired. Never
- * for the steps that take a code (`totpChallengeRequest`, `completePortalChallenge`): a backup code
- * or the portal's is spent by the first, and its repeat would tell the person the code was wrong. A
- * refusal is an answer, and is never sent again. With the api silent the first failure stands
- * (ADR-044, decision 5).
+ * An answer that came as its attempt was withdrawn (`sign-in-resend.ts`) signs nobody in: its token
+ * is not kept, and it ends as the cut request would have.
  */
-const resendUnanswered = async <R>(send: () => Promise<R>): Promise<R> => {
-  try {
-    return await send();
-  } catch (error) {
-    if (unansweredAs(error) === null || !(await askApi())) throw error;
-    return await send();
-  }
+const unlessWithdrawn = (signal: AbortSignal | undefined): void => {
+  if (signal?.aborted === true) throw new DOMException('The sign-in was withdrawn.', 'AbortError');
 };
 
-/** Login by ANY enabled identifier — username, employee code, or email (auth design 4.3). */
-export const loginRequest = async (identifier: string, password: string): Promise<LoginResponse> => {
-  const response = await signInTurn(() =>
-    resendUnanswered(() => post<LoginResponse>('/auth/login', { identifier, password })),
+/**
+ * Login by ANY enabled identifier — username, employee code, or email (auth design 4.3). `signal` is
+ * the tap's (`signInAttempts`). Each send takes its own turn, so one that goes out as the network
+ * returns waits for a sign-out left pending meanwhile, whose completion the same return starts.
+ */
+export const loginRequest = async (
+  identifier: string,
+  password: string,
+  signal?: AbortSignal,
+): Promise<LoginResponse> => {
+  const response = await resendUnanswered(
+    () =>
+      signInTurn(() => post<LoginResponse>('/auth/login', { identifier, password }, { signal })),
+    signal,
   );
+  unlessWithdrawn(signal);
   if (!response.totpRequired) {
     setAccessToken(response.accessToken);
     setIdleMinutes(response.idleMinutes);
@@ -147,16 +140,24 @@ export const completePortalChallenge = async (
 // browser library — `passkeys.ts` does, and only it calls the device.
 
 /** A sign-in challenge. Names no account; the sign-in page fetches one before the tap. */
-export const passkeyAuthenticationOptionsRequest = (): Promise<PasskeyAuthenticationOptionsDto> =>
-  post('/auth/passkeys/authentication/options', {});
+export const passkeyAuthenticationOptionsRequest = (
+  signal?: AbortSignal,
+): Promise<PasskeyAuthenticationOptionsDto> =>
+  post('/auth/passkeys/authentication/options', {}, { signal });
 
 /** The device's signed answer → a session, exactly as a password sign-in gives one. */
-export const passkeyAuthenticationVerifyRequest = async (response: unknown): Promise<LoginResponse> => {
-  const result = await signInTurn(() =>
-    resendUnanswered(() =>
-      post<LoginResponse>('/auth/passkeys/authentication/verify', { response }),
-    ),
+export const passkeyAuthenticationVerifyRequest = async (
+  response: unknown,
+  signal?: AbortSignal,
+): Promise<LoginResponse> => {
+  const result = await resendUnanswered(
+    () =>
+      signInTurn(() =>
+        post<LoginResponse>('/auth/passkeys/authentication/verify', { response }, { signal }),
+      ),
+    signal,
   );
+  unlessWithdrawn(signal);
   if (!result.totpRequired) {
     setAccessToken(result.accessToken);
     setIdleMinutes(result.idleMinutes);

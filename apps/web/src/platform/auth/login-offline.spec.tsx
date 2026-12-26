@@ -101,7 +101,7 @@ describe('the order the page acts in, read as source', () => {
     expect(source).toContain(
       'onSignedIn: (response, prfFirst) => void finish(response.me, prfFirst)',
     );
-    expect(source).toContain('await finish(response.me, null, async () => {');
+    expect(source).toMatch(/await finish\(\s*response\.me,\s*null,\s*async \(\) => \{/);
   });
 
   it('a password sign-in’s passkey offer comes only after the copy let the account in', () => {
@@ -110,14 +110,32 @@ describe('the order the page acts in, read as source', () => {
     expect(finish.indexOf("kind: 'switchAccount'")).toBeLessThan(finish.indexOf('await offer()'));
     // The offer is `finish`'s to show, never shown before it.
     const password = body('signedInWithPassword');
-    expect(password.indexOf('await finish(response.me, null, async () => {')).toBeLessThan(
-      password.indexOf('shouldOfferPasskey'),
-    );
+    const finishing = password.search(/await finish\(\s*response\.me,\s*null,\s*async \(\) => \{/);
+    expect(finishing).toBeGreaterThan(-1);
+    expect(finishing).toBeLessThan(password.indexOf('shouldOfferPasskey'));
     expect(password.indexOf("kind: 'passkeyOffer'")).toBeGreaterThan(
       password.indexOf('await finish('),
     );
     // Its «done» comes in: the copy was asked about already.
     expect(source).toContain('onDone={() => enter(step.me)}');
+  });
+
+  it('a page left, or a sign-in withdrawn, between the answer and the app takes nobody in', () => {
+    const finish = body('finish');
+    // Asked after each wait: the copy's read, then the offer's request.
+    const [afterCopy, afterOffer] = [...finish.matchAll(/if \(overtaken\(\)\) return;/g)].map(
+      (match) => match.index,
+    );
+    expect(afterCopy).toBeGreaterThan(finish.indexOf('await copyAtSignIn'));
+    expect(afterCopy).toBeLessThan(finish.indexOf("kind: 'switchAccount'"));
+    expect(afterOffer).toBeGreaterThan(finish.indexOf('await offer()'));
+    expect(afterOffer).toBeLessThan(finish.indexOf('enter(me)'));
+    expect(finish).toContain('!here.current || signal?.aborted === true');
+    const password = body('signedInWithPassword');
+    expect(password).toContain('attempt?.signal,');
+    expect(password.indexOf('attempt?.signal.aborted === true')).toBeLessThan(
+      password.indexOf("kind: 'passkeyOffer'"),
+    );
   });
 
   it('the passkey asks for the copy’s PRF result only through `prf`', () => {

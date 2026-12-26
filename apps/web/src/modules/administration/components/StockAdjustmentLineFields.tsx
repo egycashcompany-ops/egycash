@@ -81,12 +81,18 @@ export const StockAdjustmentLineFields = ({
     const none = t(`${P}.lines.onHandNone`);
     return inUnit === undefined ? none : `${inUnit} — ${none}`;
   })();
-  const { was } = line;
-  const rewritten = ((): string | undefined => {
-    if (was === null) return undefined;
-    return was.unitName === null || unit === ''
-      ? t(`${P}.refusals.unitChanged`)
-      : t(`${P}.lines.qtyWas`, { qty: was.qty, unit: localized(was.unitName, locale), now: unit });
+  /** What stood in the box in another unit, while it is still to be written in the item's. */
+  const rewrite = ((): string | undefined => {
+    const { was } = line;
+    if (was === null || line.itemId === '' || line.qty.trim() !== '') return undefined;
+    if (was.unitName === null || unit === '') return t(`${P}.refusals.unitChanged`);
+    const qty = qtyOk(was.qty) ? formatNumber(Number(was.qty), locale) : was.qty;
+    return t(`${P}.lines.qtyWas`, { qty, unit: localized(was.unitName, locale), now: unit });
+  })();
+  const qtyError = ((): string | undefined => {
+    if (line.qty.trim() !== '' && !qtyOk(line.qty)) return t(`${REQUEST}.errors.wholeQty`);
+    // «حقل مطلوب» would take the sentence's place, the only one that says what stood there.
+    return isMissing('qty') ? rewrite : undefined;
   })();
   const removes = t(`${REQUEST}.editor.removeLine`, { n });
   return (
@@ -149,10 +155,8 @@ export const StockAdjustmentLineFields = ({
           label={t(`${P}.lines.qty`)}
           required
           missing={isMissing('qty')}
-          error={
-            line.qty.trim() !== '' && !qtyOk(line.qty) ? t(`${REQUEST}.errors.wholeQty`) : undefined
-          }
-          warning={left === undefined ? rewritten : figure('moreThanOnHand', left)}
+          error={qtyError}
+          warning={left === undefined ? rewrite : figure('moreThanOnHand', left)}
           hint={hint}
         >
           <Input

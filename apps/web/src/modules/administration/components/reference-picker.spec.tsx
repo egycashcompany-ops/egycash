@@ -197,7 +197,11 @@ describe('the reference picker', () => {
     expect(html).toMatch(new RegExp(`role="alert"[^>]*><p>${ar('common.error.title')}</p>`, 'u'));
     expect(html).toContain(ar('common.retry'));
     expect(html).not.toContain(ar(TEXTS.noResults));
-    expect(PICKER).toContain('onClick={() => void results.refetch?.()}');
+    // In a bar the button, gone while the read is out, would take the focus that closes the list with it.
+    expect(PICKER).toMatch(
+      /onClick=\{\(\) => \{\s+if \(inBar\) root\.current\?\.querySelector\('input'\)\?\.focus\(\);\s+void results\.refetch\?\.\(\);\s+\}\}/u,
+    );
+    expect(PICKER).toContain('ref={root}');
     // Asked again, it waits as a first read does; and rows read before a failure stay.
     expect(markup(picker({ answer: { ...failed, isFetching: true } }))).toContain('animate-spin');
     const kept = markup(picker({ answer: { ...failed, data: { items: ROWS } } }));

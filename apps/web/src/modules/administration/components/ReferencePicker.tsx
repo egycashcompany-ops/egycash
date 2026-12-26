@@ -30,7 +30,7 @@
 // beside it stay where they are: the pick stands in the search's place, and the results float over the
 // table while the box has the focus, as `MultiSelect`'s menu does. Left, or closed with Escape, it is
 // emptied: text that filters nothing would look like a filter that is on.
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
 import { Button } from '../../../shared/ui/Button';
@@ -93,6 +93,7 @@ export const ReferencePicker = <Row,>({
   const t = useT();
   const [search, setSearch] = useState('');
   const [focused, setFocused] = useState(false);
+  const root = useRef<HTMLDivElement | null>(null);
   const typed = search.trim() !== '';
   const results = useSearch(search, allowed && typed);
   const rows = results.data?.items ?? [];
@@ -107,6 +108,7 @@ export const ReferencePicker = <Row,>({
 
   return (
     <div
+      ref={root}
       {...(inBar
         ? {
             className: 'relative',
@@ -188,7 +190,15 @@ export const ReferencePicker = <Row,>({
               className="flex items-center justify-between gap-3 p-4 text-sm text-red-600 dark:text-red-400"
             >
               <p>{t('common.error.title')}</p>
-              <Button size="sm" variant="secondary" onClick={() => void results.refetch?.()}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  // The button goes while the read is out, and in a bar the list closes by the focus alone.
+                  if (inBar) root.current?.querySelector('input')?.focus();
+                  void results.refetch?.();
+                }}
+              >
                 {t('common.retry')}
               </Button>
             </div>

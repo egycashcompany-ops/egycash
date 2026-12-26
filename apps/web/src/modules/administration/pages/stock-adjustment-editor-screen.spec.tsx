@@ -456,6 +456,8 @@ describe('the page', () => {
     const moved = editing(adjustmentPending());
     expect(moved).toContain('جرد جديد</textarea>');
     expect(alertOf(moved)).toBe(ar(`${E}.movedOn`, { status: ar(`${P}.status.pendingApproval`) }));
+    // The trail over the title names it as it is now: it has a number since.
+    expect(moved).toContain(`>${adjustmentPending().number ?? ''}</`);
     // Its record opens in a tab of its own: what was typed is still here to be read.
     expect(moved).toMatch(
       new RegExp(
@@ -653,27 +655,39 @@ describe('a line', () => {
 
 describe('an item counted in another unit since', () => {
   const CARTON = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Carton' } };
-  const was = (qty: string, unit: string): string =>
-    ar(`${P}.lines.qtyWas`, { qty, unit, now: 'كرتونة' });
+  const was = (qty: number, unit: string, now = 'كرتونة'): string =>
+    ar(`${P}.lines.qtyWas`, { qty: digits(qty), unit, now });
 
   it('has its quantity asked for again on a stored line, which says what it was', async () => {
     const recounted = adjustmentDraft({
       lines: [
-        { ...lineIn, unitNow: CARTON },
+        { ...lineIn, qty: 1200, unitNow: CARTON },
         { ...lineOut, unitName: null, unitNow: CARTON },
       ],
     });
     const html = editing(recounted);
     expect([box(QTY(1)).value, box(QTY(2)).value]).toEqual(['', '']);
-    expect(underQty(html, 1)).toEqual(['amber', was('5', 'رزمة')]);
+    expect(underQty(html, 1)).toEqual(['amber', was(1200, 'رزمة')]);
     // The unit it was in cannot be read: said without it.
     expect(underQty(html, 2)).toEqual(['amber', ar(`${P}.refusals.unitChanged`)]);
     await pressSave();
     expect(update).not.toHaveBeenCalled();
-    expect(missing(editing(recounted))).toContain(QTY(1));
+    const asked = editing(recounted);
+    expect(missing(asked)).toContain(QTY(1));
+    // It is still said what stood there, where «حقل مطلوب» would be.
+    expect(underQty(asked, 1)).toEqual(['red', was(1200, 'رزمة')]);
     type(QTY(1), '5');
     type(QTY(2), '1');
-    editing(recounted);
+    // Written, it is asked for no more, and what is on hand is said again.
+    const both = editing(recounted);
+    expect(underQty(both, 1)).toEqual([
+      'slate',
+      ar(`${REQUEST}.editor.qtyHint`, { unit: 'كرتونة' }),
+    ]);
+    expect(underQty(both, 2)).toEqual([
+      'slate',
+      ar(`${P}.lines.onHandNow`, { qty: digits(3), unit: 'كرتونة' }),
+    ]);
     update.mockResolvedValue(recounted);
     await pressSave();
     expect(update.mock.lastCall?.[1].lines).toEqual([
@@ -696,7 +710,12 @@ describe('an item counted in another unit since', () => {
     pickItem(1, { ...PENS, ...CARTON });
     const again = creating();
     expect(cardOf(again, 'new-1')).not.toContain(ar(`${E}.pickAgain`));
-    expect(underQty(again, 1)).toEqual(['amber', was('2', 'علبة')]);
+    expect(underQty(again, 1)).toEqual(['amber', was(2, 'علبة')]);
+    // Of no item, no unit is said, and none has changed.
+    (itemBox(1).onChange as (id: string, label: string, item: null) => void)('', '', null);
+    const none = creating();
+    expect(itemBox(1).value).toBe('');
+    expect(underQty(none, 1)).toBeNull();
   });
 });
 
@@ -968,10 +987,14 @@ describe('Save', () => {
       expect(success).toHaveBeenCalledOnce();
     }
     expect(page.navigate).not.toHaveBeenCalled();
-    // Refused, or not answered, it is said in a toast of the page's name: no form is there to say it.
-    for (const [error, said] of [
-      [refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]), `${P}.refusals.notStocked`],
-      [crashed, `${E}.recordUnknown`],
+    // Refused, or not answered, it is said in a toast, whose title says that it was not done or is not
+    // known to be: no form is there to say it.
+    const toastOf = (title: string, act: string): string =>
+      ar(`${REQUEST}.refusals.${title}`, { act: ar(`${E}.${act}`) });
+    const refusal = refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]);
+    for (const [error, title, said] of [
+      [refusal, 'notDoneTitle', `${P}.refusals.notStocked`],
+      [crashed, 'unconfirmedTitle', `${E}.recordUnknown`],
     ] as const) {
       page.held = {};
       page.added.current = 0;
@@ -982,17 +1005,17 @@ describe('Save', () => {
       page.here.current = false;
       await settled();
       expect(failed).toHaveBeenLastCalledWith(
-        ar(`${E}.newTitle`),
+        toastOf(title, 'newTitle'),
         expect.stringContaining(ar(said)),
       );
       expect(alertOf(creating())).toBeNull();
     }
     // An edit too: refused at once, or as stale, whether the draft can be read again by then or not.
-    const refusal = refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]);
-    for (const [error, reread, said] of [
-      [refusal, null, ar(`${P}.refusals.notStocked`)],
-      [stale, true, errorMessage(stale, 'ar')],
-      [stale, false, errorMessage(stale, 'ar')],
+    for (const [error, reread, title, said] of [
+      [refusal, null, 'notDoneTitle', `${P}.refusals.notStocked`],
+      [crashed, null, 'unconfirmedTitle', `${REQUEST}.refusals.unconfirmed`],
+      [stale, true, 'notDoneTitle', `${REQUEST}.refusals.movedBefore`],
+      [stale, false, 'notDoneTitle', `${REQUEST}.refusals.movedBefore`],
     ] as const) {
       let again: () => void = () => undefined;
       page.held = {};
@@ -1015,8 +1038,8 @@ describe('Save', () => {
       again();
       await vi.waitFor(() => expect(failed).toHaveBeenCalled());
       expect(failed).toHaveBeenCalledExactlyOnceWith(
-        ar(`${E}.editTitle`),
-        expect.stringContaining(said),
+        toastOf(title, 'editTitle'),
+        expect.stringContaining(ar(said)),
       );
     }
     expect(page.navigate).not.toHaveBeenCalled();

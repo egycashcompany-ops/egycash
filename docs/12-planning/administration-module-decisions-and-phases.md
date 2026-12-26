@@ -6549,8 +6549,8 @@ Repository-wide findings outside this module are listed for the owner in
     other's reason, a pair that the server refuses without naming a box.
   - *A quantity stands in the unit it was written in.* Each line sends that unit (§4.4). Where the item is counted in
     another, changed since the draft was saved or picked anew, the box is empty and says what was written; so is one
-    that two saves would lay beside the other's unit. An item refused for its unit is picked again, and the save's
-    answer reads the items anew for that.
+    that two saves would lay beside the other's unit. An item refused for its unit is picked again, and what the item's
+    box found before is dropped for that, so the old unit is not offered while the items are read anew.
   - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
     It is said until the reader changes what it names; a line taken off takes its refusal with it.
   - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other

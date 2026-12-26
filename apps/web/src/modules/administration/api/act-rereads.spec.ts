@@ -208,6 +208,28 @@ describe('an adjustment’s act refused, by what says that its record is out of 
   });
 });
 
+describe('an adjustment’s save refused for a unit that changed since', () => {
+  it('forgets what the items’ boxes found, for the item is picked again; no other refusal does', async () => {
+    for (const [useSave, send] of [
+      [adjustments.useCreateStockAdjustment, adjustmentsApi.createStockAdjustment],
+      [adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment],
+    ] as const) {
+      const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+      await after(useSave, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409));
+      expect(forgotten).not.toHaveBeenCalled();
+      await after(
+        useSave,
+        send,
+        new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED, 'x', 409),
+      );
+      expect(forgotten.mock.calls).toEqual([
+        [{ queryKey: administrationKeys.items, type: 'inactive' }],
+      ]);
+      forgotten.mockRestore();
+    }
+  });
+});
+
 describe('an adjustment’s edit (P5.W1c)', () => {
   const edit = (error?: Error): Promise<unknown[]> =>
     after(adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment, error);

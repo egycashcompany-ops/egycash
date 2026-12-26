@@ -230,17 +230,12 @@ const EditorForm = ({
           : wordAt(ofItem),
     };
   };
-  /** A refusal in words of its own, with no form beside them. */
-  const alone = (error: unknown): string =>
-    base === null && maybeStored(error)
-      ? t(`${E}.recordUnknown`)
-      : adjustmentRefusalAlert(error, locale, t);
   /** A new adjustment that may be saved already: the drafts show it. */
   const lost = base === null && failure !== null && maybeStored(failure);
   const alert = ((): string | null => {
     if (whyNot !== null) return whyNot.whole;
     if (failure === null || (refused.length > 0 && words.length === 0)) return null;
-    if (lost) return alone(failure);
+    if (lost) return t(`${E}.recordUnknown`);
     // A stale save says the form was rebased only once it was; a re-read that failed says that.
     if (isStaleRefusal(failure)) return t(rereadFailed ? `${E}.staleUnread` : `${E}.stale`);
     return adjustmentRefusalAlert(failure, locale, t, {
@@ -281,10 +276,24 @@ const EditorForm = ({
     if (!here.current) return;
     navigate(answered === undefined ? '/administration' : `${REGISTER}/${answered.id}`);
   };
-  /** Why a save was refused: said on the page, or in a toast of its name once the reader left it. */
+  /** Why a save was refused: said on the page, or once the reader left it as any late refusal is. */
   const refuse = (error: unknown): false => {
-    if (here.current) setFailure(error);
-    else toast.error(t(`${E}.${base === null ? 'newTitle' : 'editTitle'}`), alone(error));
+    if (here.current) {
+      setFailure(error);
+      return false;
+    }
+    const isNew = base === null;
+    const unknown = maybeStored(error);
+    const words = ((): string => {
+      if (unknown) return t(isNew ? `${E}.recordUnknown` : `${REQUEST}.refusals.unconfirmed`);
+      if (isStaleRefusal(error)) return t(`${REQUEST}.refusals.movedBefore`);
+      return adjustmentRefusalAlert(error, locale, t);
+    })();
+    const act = t(`${E}.${isNew ? 'newTitle' : 'editTitle'}`);
+    toast.error(
+      t(`${REQUEST}.refusals.${unknown ? 'unconfirmedTitle' : 'notDoneTitle'}`, { act }),
+      words,
+    );
     return false;
   };
   /** The two saves, each answering whether it was taken. */
@@ -339,9 +348,9 @@ const EditorForm = ({
           { label: t('administration.nav.stockAdjustments'), to: REGISTER },
           {
             label:
-              base === null
+              current === null
                 ? t(`${REQUEST}.editor.newCrumb`)
-                : (base.number ?? t(stockAdjustmentUnnumberedKey(base.status))),
+                : (current.number ?? t(stockAdjustmentUnnumberedKey(current.status))),
           },
         ]}
       />

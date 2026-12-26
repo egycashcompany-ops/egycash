@@ -121,7 +121,8 @@ export const passkeyAssertion = async (
 /** The server half: the signed answer → a session. Its refusals are the person's to see. */
 export const verifyPasskeyAssertion = (
   response: AuthenticationResponseJSON,
-): Promise<LoginResponse> => passkeyAuthenticationVerifyRequest(response);
+  signal?: AbortSignal,
+): Promise<LoginResponse> => passkeyAuthenticationVerifyRequest(response, signal);
 
 /** Add this device: the device's prompt makes the key, the server keeps its public half. */
 export const addPasskey = async (

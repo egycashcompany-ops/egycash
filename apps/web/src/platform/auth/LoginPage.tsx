@@ -12,7 +12,7 @@
 //     is wiped and its report sent at once, and only then is the new account signed in; cancelled,
 //     the new session is logged out and the copy stays;
 //   · NOT ONLINE, the page offers «فتح النسخة المحفوظة» (`openCopy`): the unlock screen.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import { type LoginResponse, type MeDto } from '@ecms/contracts';
@@ -39,6 +39,8 @@ import {
   usePasskeySignIn,
   type PasskeyPrf,
 } from './PasskeySignIn';
+import { useSignInAttempts, type SignInAttempt } from './sign-in-resend';
+import { SlowSignInNotice } from './SlowSignInNotice';
 import { cancelAccountSwitch } from './useSignOut';
 
 interface Enrollment {
@@ -122,6 +124,14 @@ export const LoginPage = (): JSX.Element => {
   // goes (a check may have wiped it): whether there is one, and a fingerprint copy's `prf`.
   const [copyHere, setCopyHere] = useState(false);
   const [prf, setPrf] = useState<PasskeyPrf | null>(null);
+  // Whether the page is still on screen, for what a sign-in still does after its answer.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -150,19 +160,25 @@ export const LoginPage = (): JSX.Element => {
    * person first, and nothing of `me` is shown, nor offered (the passkey offer), until they confirm
    * it. With this account's, the one touch's PRF result (`prfFirst`, the bound passkey's only)
    * releases the copy key first. `offer` is a password sign-in's passkey offer: asked only once the
-   * copy here lets the account in, it answers whether it took the page over.
+   * copy here lets the account in, it answers whether it took the page over. The copy and the offer
+   * are asked about on the network the sign-in came over: the person may have left the page by then,
+   * or signed in the other way (`signal`), and is not taken from where they are.
    */
   const finish = async (
     me: MeDto,
     prfFirst: ArrayBuffer | null = null,
     offer: () => Promise<boolean> = async () => false,
+    signal?: AbortSignal,
   ): Promise<void> => {
+    const overtaken = (): boolean => !here.current || signal?.aborted === true;
     const found = await copyAtSignIn(me, prfFirst);
+    if (overtaken()) return;
     if (found.kind === 'other') {
       setStep({ kind: 'switchAccount', me });
       return;
     }
     if (await offer()) return;
+    if (overtaken()) return;
     enter(me);
   };
 
@@ -213,9 +229,15 @@ export const LoginPage = (): JSX.Element => {
   // Fingerprint / face sign-in (ADR-035): the button below the form, and the passkey offered in
   // the identifier field's autofill. A passkey is the whole sign-in — no TOTP step follows. With a
   // fingerprint copy on this phone it also asks for the copy's PRF result (the one touch, §3.4).
+  const passwordAttempts = useSignInAttempts();
   const passkey = usePasskeySignIn({
     autofill: true,
     prf,
+    onStart: () => {
+      passwordAttempts.withdraw();
+      setBusy(false);
+      setError(null);
+    },
     onSignedIn: (response, prfFirst) => void finish(response.me, prfFirst),
     onFailure: (failure) => setError(t(failure.key, failure.params)),
   });
@@ -226,16 +248,24 @@ export const LoginPage = (): JSX.Element => {
    */
   const signedInWithPassword = async (
     response: Extract<LoginResponse, { totpRequired: false }>,
+    attempt?: SignInAttempt,
   ): Promise<void> => {
-    await finish(response.me, null, async () => {
-      if (!(await shouldOfferPasskey(response, passkey.support))) return false;
-      setStep({
-        kind: 'passkeyOffer',
-        me: response.me,
-        proof: { password },
-      });
-      return true;
-    });
+    await finish(
+      response.me,
+      null,
+      async () => {
+        const asked = shouldOfferPasskey(response, passkey.support);
+        if (!(await (attempt?.waitOn(asked) ?? asked))) return false;
+        if (!here.current || attempt?.signal.aborted === true) return false;
+        setStep({
+          kind: 'passkeyOffer',
+          me: response.me,
+          proof: { password },
+        });
+        return true;
+      },
+      attempt?.signal,
+    );
   };
 
   // Pressed with a box empty, the form says which one. The server would refuse it as a request it
@@ -250,12 +280,16 @@ export const LoginPage = (): JSX.Element => {
   ]);
 
   const submitCredentials = async (): Promise<void> => {
+    // One sign-in at a time: a fingerprint still being tried is given up for the password.
+    passkey.withdraw();
+    const attempt = passwordAttempts.begin();
+    const { signal, waitOn } = attempt;
     setBusy(true);
     setError(null);
     try {
-      const response = await loginRequest(identifier.trim(), password);
+      const response = await waitOn(loginRequest(identifier.trim(), password, signal));
       if (!response.totpRequired) {
-        await signedInWithPassword(response);
+        await signedInWithPassword(response, attempt);
         return;
       }
       let enroll: Enrollment | null = null;
@@ -264,6 +298,8 @@ export const LoginPage = (): JSX.Element => {
       }
       setStep({ kind: 'totp', challengeToken: response.challengeToken, enroll });
     } catch (e) {
+      // Withdrawn: the page was left, or the person signed in with a passkey instead.
+      if (signal.aborted) return;
       // The server names each of these — an unregistered identifier, a wrong password, a locked
       // account, a suspended one, too many attempts — and the browser names a dead connection.
       // `loginFailure` is where each becomes its own sentence; one generic line for all of them
@@ -271,7 +307,8 @@ export const LoginPage = (): JSX.Element => {
       const failure = loginFailure(e, navigator.onLine);
       setError(t(failure.key, failure.params));
     } finally {
-      setBusy(false);
+      // Withdrawn, the page is already free, or busy with what took its place.
+      if (!signal.aborted) setBusy(false);
     }
   };
 
@@ -384,6 +421,8 @@ export const LoginPage = (): JSX.Element => {
               </div>
             )}
 
+            <SlowSignInNotice slow={passwordAttempts.slow || passkey.slow} className="mb-5" />
+
             {onCredentials ? (
               <Form onSubmit={required.guard(submitCredentials)}>
                 <Field
@@ -421,7 +460,7 @@ export const LoginPage = (): JSX.Element => {
                 <Button type="submit" loading={busy} className="mt-2 w-full">
                   {t('platform.auth.login.submit')}
                 </Button>
-                <PasskeySignInButton state={passkey} />
+                <PasskeySignInButton state={passkey} disabled={busy} />
                 {/* Not online, with a copy on this phone: its unlock screen (offline-mode design
                     §3.1). Online, the sign-in above is the way in, and its passkey the one touch. */}
                 {copyHere && connectivity !== 'online' && (

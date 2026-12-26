@@ -45,7 +45,8 @@ import {
   verifyPasskeyAssertion,
   type PasskeyAssertion,
 } from './passkeys';
-import { boundPrfFirst, rearmsForPrf, type PasskeyPrf } from './PasskeySignIn';
+import { boundPrfFirst, rearmsForPrf, refusesPasskeys, type PasskeyPrf } from './PasskeySignIn';
+import { SlowSignInNotice } from './SlowSignInNotice';
 import { passkeyUserHandle } from '../offline/prf';
 import { fakeCredentialsGet, fakePasskeyCredential } from '../offline/test-fakes';
 import { LoginPage } from './LoginPage';
@@ -242,6 +243,109 @@ describe('the sign-in screens before the browser has answered', () => {
     const markup = render(node);
     expect(markup).not.toContain(translate('en', 'platform.auth.passkey.signIn'));
     expect(markup).toContain('autoComplete="username webauthn"');
+  });
+});
+
+describe('whether there is a fingerprint button', () => {
+  it('only the server’s refusal says no: anything else is asked again', () => {
+    expect(refusesPasskeys(new ApiError('AUTH_PASSKEYS_DISABLED', 'off', 403))).toBe(true);
+    for (const saysNothing of [
+      new TypeError('Failed to fetch'),
+      new SyntaxError('Unexpected token <'),
+      new ApiError('RATE_LIMITED', 'wait', 429),
+      new ApiError('INTERNAL', 'down', 503),
+    ]) {
+      expect(refusesPasskeys(saysNothing), String(saysNothing)).toBe(false);
+    }
+  });
+});
+
+describe('a sign-in taking long says so', () => {
+  it('in words, over the form, only while it does', () => {
+    const markup = render(<SlowSignInNotice slow />);
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain(translate('en', 'platform.auth.login.slow'));
+    expect(translate('ar', 'platform.auth.login.slow')).not.toBe('platform.auth.login.slow');
+    expect(render(<SlowSignInNotice slow={false} />)).toBe('');
+  });
+
+  it.each([
+    ['the staff sign-in', './LoginPage.tsx'],
+    ['the gold portal’s', '../../modules/gold/portal/PortalLoginPage.tsx'],
+    ['the sheet over an open copy', '../offline/SignInAgainSheet.tsx'],
+  ])('on %s, where a new passkey attempt also takes the last failure away', (_name, file) => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    expect(source).toContain('<SlowSignInNotice slow=');
+    expect(source).toMatch(/onStart: \(\) => (\{[^}]*setError\(null\);\s*\}|setFailure\(null\))/);
+  });
+});
+
+describe('the attempts of a sign-in screen, read as source', () => {
+  const HOOK = readFileSync(new URL('./PasskeySignIn.tsx', import.meta.url), 'utf8');
+
+  it.each([
+    ['the staff sign-in', './LoginPage.tsx'],
+    ['the gold portal’s', '../../modules/gold/portal/PortalLoginPage.tsx'],
+  ])('%s: a password takes the fingerprint’s place, and the other way round', (_name, file) => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    const submit = source.slice(source.indexOf('passkey.withdraw();'));
+    expect(submit).toMatch(
+      /^passkey\.withdraw\(\);\s*const attempt = passwordAttempts\.begin\(\);\s*const \{ signal, waitOn \} = attempt;/,
+    );
+    expect(submit).toContain('waitOn(loginRequest(identifier.trim(), password, signal))');
+    expect(submit).toContain('if (signal.aborted) return;');
+    // The answer in hand, the passkey offer is still to be asked about: the attempt goes with it.
+    expect(submit).toContain('await signedInWithPassword(response, attempt);');
+    expect(submit).toContain('if (!signal.aborted) setBusy(false);');
+    expect(source).toMatch(
+      /onStart: \(\) => \{\s*passwordAttempts\.withdraw\(\);\s*setBusy\(false\);/,
+    );
+    expect(source).toContain('<PasskeySignInButton state={passkey} disabled={busy} />');
+  });
+
+  it('no prompt opens for a tap withdrawn while its challenge was on the way', () => {
+    const tap = HOOK.slice(HOOK.indexOf('const signIn = (): void => {'));
+    const asked = tap.indexOf('passkeyAuthenticationOptionsRequest(signal)');
+    const checked = tap.indexOf('if (signal.aborted) return;');
+    expect(asked).toBeGreaterThan(-1);
+    expect(checked).toBeGreaterThan(asked);
+    expect(tap.indexOf('await passkeyAssertion(')).toBeGreaterThan(checked);
+  });
+
+  it('a page opened with no network asks again whether there is a button, when it is back', () => {
+    const start = HOOK.slice(HOOK.indexOf('const start = async'));
+    const unanswered = start.indexOf("asked === 'noAnswer') return;");
+    expect(unanswered).toBeGreaterThan(-1);
+    expect(unanswered).toBeLessThan(start.indexOf('settled = true;'));
+    expect(HOOK).toMatch(
+      /connectivity\.subscribe\(\(\) => \{\s*if \(isOnline\(\)\) keepFresh\(\);/,
+    );
+    expect(HOOK).toMatch(/if \(!settled\) \{\s*void start\(\);/);
+  });
+
+  it('a tap is kept trying, and told of, at its challenge and at its answer', () => {
+    expect(HOOK).toMatch(
+      /await waitOn\(\s*resendUnanswered\(\(\) => passkeyAuthenticationOptionsRequest\(signal\), signal\),?\s*\)/,
+    );
+    // The button's and the username field's.
+    expect(
+      HOOK.match(/await waitOn\(verifyPasskeyAssertion\(answer\.response, signal\)\)/g),
+    ).toHaveLength(2);
+  });
+
+  it('leaving the screen withdraws what it still tries', () => {
+    const attempts = readFileSync(new URL('./sign-in-resend.ts', import.meta.url), 'utf8');
+    expect(attempts).toContain('useEffect(() => () => attempts.withdraw(), [attempts]);');
+  });
+
+  it('an attempt lets go of the button only while it is the one under way', () => {
+    const letGo = HOOK.slice(HOOK.indexOf('const letGo = useRef('));
+    expect(letGo).toMatch(
+      /^const letGo = useRef\(\(signal: AbortSignal\): void => \{\s*if \(signal\.aborted\) return;/,
+    );
+    expect(HOOK.match(/letGo\.current\(signal\);/g)).toHaveLength(2);
+    // Nowhere else, but where the attempt is withdrawn for a password.
+    expect(HOOK.match(/setBusy\(false\)/g)).toHaveLength(2 + 1);
   });
 });
 
@@ -529,7 +633,7 @@ describe('the one touch: the PRF result never leaves the phone', () => {
     });
 
     it('posts the answer with `prf` stripped, and hands the callback only the bound result', () => {
-      expect(source.match(/verifyPasskeyAssertion\(answer\.response\)/g)).toHaveLength(2);
+      expect(source.match(/verifyPasskeyAssertion\(answer\.response, signal\)/g)).toHaveLength(2);
       expect(source).not.toMatch(/verifyPasskeyAssertion\(answer\)/);
       expect(source.match(/const prfFirst = boundPrfFirst\(answer, asked\);/g)).toHaveLength(2);
     });

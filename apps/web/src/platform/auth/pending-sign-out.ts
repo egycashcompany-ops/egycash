@@ -34,6 +34,7 @@
 import { type LoginResponse } from '@ecms/contracts';
 import { ApiError, post, renewWithoutPresence, setAccessToken } from '../../shared/lib/api-client';
 import { connectivity, isOnline } from '../offline/connectivity';
+import { NOBODY_WAITS_AFTER_MS } from './sign-in-resend';
 
 export const PENDING_SIGN_OUT_KEY = 'ecms.pendingSignOut';
 
@@ -172,6 +173,9 @@ const complete = async (): Promise<PendingSignOutOutcome> => {
   // Re-read in the turn: another tab may have completed it, or a sign-in dropped it, meanwhile.
   if (!hasPendingSignOut()) return 'none';
   const renewal = await renewWithoutPresence();
+  // A sign-in that was already out when this began has opened its session meanwhile, and dropped what
+  // was owed: the cookie is that session's now, and not to be closed.
+  if (!hasPendingSignOut()) return 'none';
   if (renewal === 'unavailable') return 'unavailable';
   if (renewal === 'renewed') {
     try {
@@ -220,7 +224,11 @@ export const completePendingSignOut = (): Promise<PendingSignOutOutcome> => {
  * With nothing pending it is sent at once: a completion runs only while one is left.
  */
 export const signInTurn = async <R extends LoginResponse>(send: () => Promise<R>): Promise<R> => {
+  const asked = Date.now();
   const signIn = async (): Promise<R> => {
+    // The wait for the turn has no limit, and a phone can sleep through it. Hours later nobody is
+    // waiting to be signed in: it ends as a sign-in that never reached the server.
+    if (Date.now() - asked > NOBODY_WAITS_AFTER_MS) throw new TypeError('The turn came too late.');
     const response = await send();
     if (!response.totpRequired) {
       dropPendingSignOut();

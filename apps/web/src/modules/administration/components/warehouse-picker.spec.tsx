@@ -90,10 +90,13 @@ const drawn = (
   {
     keys = [WAREHOUSE_PICKER_GRANT],
     found = [],
+    failing = [],
     error = false,
   }: {
     keys?: readonly string[];
     found?: readonly (readonly [string, Paginated<AdministrationWarehouseDto>])[];
+    /** The searches that could not be read. */
+    failing?: readonly string[];
     error?: boolean;
   } = {},
 ): string =>
@@ -113,6 +116,7 @@ const drawn = (
       warehouseListKey({ picker: search, isActive: true }),
       page,
     ]),
+    failing: failing.map((search) => warehouseListKey({ picker: search, isActive: true })),
   });
 
 beforeEach(() => {
@@ -138,6 +142,14 @@ describe('the warehouse box', () => {
       /api\.listWarehouses\(\{\s*search,\s*isActive: true,\s*page: 1,\s*pageSize: api\.WAREHOUSE_PICKER_ROWS,?\s*\}\),/u,
     );
     expect(QUERIES).toContain("enabled: enabled && search.trim() !== '',");
+  });
+
+  it('says a search that could not be read, with a retry, and never that nothing matches', () => {
+    state.typed = 'مخزن';
+    const html = drawn(null, { failing: ['مخزن'] });
+    expect(html).toContain(ar('common.error.title'));
+    expect(html).toContain(ar('common.retry'));
+    expect(html).not.toContain(ar(`${P}.noResults`));
   });
 
   it('draws each row with its name, its branch where it is known, and its code whole', () => {
@@ -194,7 +206,12 @@ describe('the store of a stock document', () => {
     {
       keys = [CREATE],
       stores = [CAIRO, OLD_ISMAILIA],
-    }: { keys?: readonly string[]; stores?: AdministrationWritableWarehouseDto[] | null } = {},
+      failed = false,
+    }: {
+      keys?: readonly string[];
+      stores?: AdministrationWritableWarehouseDto[] | null;
+      failed?: boolean;
+    } = {},
   ): string => {
     state.typed = typed;
     return renderScreen({
@@ -203,6 +220,7 @@ describe('the store of a stock document', () => {
       path: '/',
       keys,
       seed: stores === null ? [] : [[writableWarehousesKey('stockAdjustment'), stores]],
+      failing: failed ? [writableWarehousesKey('stockAdjustment')] : [],
     });
   };
   /** The codes of the rows drawn, for a text typed. */
@@ -229,6 +247,11 @@ describe('the store of a stock document', () => {
     expect(chosen('أسوان')).toContain(ar(`${P}.noResults`));
     // Until the list is read, nothing is called missing.
     expect(chosen('مخزن', { stores: null })).not.toContain(ar(`${P}.noResults`));
+    // Nor when it could not be read: that is said, with a retry.
+    const unread = chosen('مخزن', { stores: null, failed: true });
+    expect(unread).not.toContain(ar(`${P}.noResults`));
+    expect(unread).toContain(ar('common.error.title'));
+    expect(unread).toContain(ar('common.retry'));
   });
 
   it('draws and hands each as an order’s line names it, with nothing of its own beside', () => {

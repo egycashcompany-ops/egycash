@@ -139,7 +139,7 @@ describe('the unit a quantity is written in', () => {
     expect(line).toMatchObject({
       ...CARTON,
       qty: '',
-      was: { qty: '5', unitName: PAPER.unitName },
+      was: { qty: '5', unitId: PAPER.unitId, unitName: PAPER.unitName },
     });
     expect(adjustmentLineRequired(line!).qty).toBe(false);
     // Even the same figure is a change once it is written: 5 cartons are not 5 reams.
@@ -161,7 +161,19 @@ describe('the unit a quantity is written in', () => {
       itemName: box.name,
       ...CARTON,
       qty: '',
-      was: { qty: '5', unitName: PAPER.unitName },
+      was: { qty: '5', unitId: PAPER.unitId, unitName: PAPER.unitName },
+    });
+    // Picked by a slip: the right one picked again has its quantity back, and so has a stored line that
+    // is given an item of the unit it was written in.
+    expect({ ...other, ...itemChange(other, alike) }).toMatchObject({
+      unitId: PAPER.unitId,
+      qty: '5',
+      was: null,
+    });
+    expect(itemChange(line!, alike)).toMatchObject({ qty: '5', was: null });
+    expect(itemChange({ ...other, qty: '2' }, alike)).toMatchObject({
+      qty: '',
+      was: { qty: '2', ...CARTON },
     });
     // Cleared first and picked then, it is asked for all the same; and nothing is said of an empty box.
     const cleared = { ...paper, ...itemChange(paper, null) };
@@ -406,11 +418,14 @@ describe('a stale save’s rebase', () => {
     expect(again).toMatchObject({
       ...CARTON,
       qty: '',
-      was: { qty: '50', unitName: PAPER.unitName },
+      was: { qty: '50', unitId: PAPER.unitId, unitName: PAPER.unitName },
     });
     // Left alone here, it says what the draft held.
     const [left] = rebased([paper, pens], [{ ...PAPER, unitNow: CARTON }, PENS]);
-    expect(left).toMatchObject({ qty: '', was: { qty: '5', unitName: PAPER.unitName } });
+    expect(left).toMatchObject({
+      qty: '',
+      was: { qty: '5', unitId: PAPER.unitId, unitName: PAPER.unitName },
+    });
     // Written anew there already, in the new unit: theirs, though the figure is the same.
     const [theirs] = rebased([paper, pens], [{ ...PAPER, ...CARTON }, PENS]);
     expect(theirs).toMatchObject({ ...CARTON, qty: '5', was: null });
@@ -473,6 +488,19 @@ describe('a stale save’s rebase', () => {
         adjustmentFormFrom({ ...after, lines: [PAPER, PENS, { ...asMine, qty: 30 }] }),
       );
       expect(again.lines[2]).toMatchObject({ key: mine.key, lineId: asMine.lineId, qty: '30' });
+    });
+
+    it('knows its new line though the item is counted in another unit since', () => {
+      const recounted = { ...asMine, unitNow: CARTON };
+      const once = rebased([paper, pens, mine], [PAPER, PENS, recounted], [[paper, pens, mine]]);
+      expect(once).toHaveLength(3);
+      expect(once[2]).toMatchObject({
+        key: mine.key,
+        lineId: asMine.lineId,
+        ...CARTON,
+        qty: '',
+        was: { qty: '4', unitId: mine.unitId },
+      });
     });
 
     it('lays on it what was changed since, leaves it off when it was taken off, and counts two alike as two', () => {

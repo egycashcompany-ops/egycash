@@ -307,8 +307,7 @@ its entry here in the same PR.
   - A box that searches for a warehouse, an item or a supplier says so when it cannot be read, with a button
     that asks again, instead of saying that nothing matches.
 - **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
-  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). No screen writes an adjustment yet: its
-  form is the next part, so until then the register stays empty. And **nothing can be submitted before an
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). **Nothing can be submitted before an
   approval chain for stock adjustments is set** on `/system/approvals`.
   - «التسويات المخزنية» is in the menu and on the module's home page: each adjustment with its status, its
     store, how many lines it has, who wrote it and when. It is searched by its number, and filtered by status,

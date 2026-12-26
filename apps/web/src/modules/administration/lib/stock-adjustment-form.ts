@@ -49,7 +49,7 @@ export interface AdjustmentLineForm {
   unitName: LocalizedString | null;
   qty: string;
   /** The quantity as it was written in a unit that is not its item's, until the line is saved. */
-  was: { qty: string; unitName: LocalizedString | null } | null;
+  was: { qty: string; unitId: string; unitName: LocalizedString | null } | null;
   reasonCode: AdministrationStockAdjustmentReason | '';
   /** The words of `other`. */
   reason: string;
@@ -77,7 +77,11 @@ const lineFormOf = (line: AdministrationStockAdjustmentLineDto): AdjustmentLineF
   itemName: line.itemName,
   ...(line.unitNow === null
     ? { unitId: line.unitId, unitName: line.unitName, qty: String(line.qty), was: null }
-    : { ...line.unitNow, qty: '', was: { qty: String(line.qty), unitName: line.unitName } }),
+    : {
+        ...line.unitNow,
+        qty: '',
+        was: { qty: String(line.qty), unitId: line.unitId, unitName: line.unitName },
+      }),
   reasonCode: line.reasonCode,
   reason: line.reason ?? '',
   notes: line.notes ?? '',
@@ -119,14 +123,19 @@ export const withKind = (
   return { ...line, kind, reasonCode: fits ? reasonCode : '' };
 };
 
-/** One quantity for an item counted in `unitId`: written in another unit, it is asked for again. */
+/**
+ * One quantity for an item counted in `unitId`: written in another unit, it is asked for again, and it
+ * comes back with its own unit, as when the item is picked again after a slip.
+ */
 const qtyIn = (
   unitId: string,
-  line: AdjustmentLineForm,
-): Pick<AdjustmentLineForm, 'qty' | 'was'> =>
-  [unitId, ''].includes(line.unitId) || line.qty.trim() === ''
-    ? { qty: line.qty, was: line.was }
-    : { qty: '', was: { qty: line.qty.trim(), unitName: line.unitName } };
+  { qty, was, ...line }: AdjustmentLineForm,
+): Pick<AdjustmentLineForm, 'qty' | 'was'> => {
+  if (qty.trim() === '') return was?.unitId === unitId ? { qty: was.qty, was: null } : { qty, was };
+  return [unitId, ''].includes(line.unitId)
+    ? { qty, was }
+    : { qty: '', was: { qty: qty.trim(), unitId: line.unitId, unitName: line.unitName } };
+};
 
 /** What a pick changes on a line, or the clearing of one, which leaves the quantity and its unit there. */
 export const itemChange = (
@@ -169,7 +178,7 @@ export const sentLine = (line: AdjustmentLineForm): AdministrationStockAdjustmen
   return {
     ...(line.lineId === null ? {} : { lineId: line.lineId }),
     itemId: line.itemId,
-    ...(line.unitId === '' ? {} : { unitId: line.unitId }),
+    unitId: line.unitId,
     kind: line.kind as AdministrationStockAdjustmentKind,
     qty: Number(line.qty.trim()),
     reasonCode: line.reasonCode as AdministrationStockAdjustmentReason,
@@ -240,8 +249,11 @@ const mergedLines = (
   const said = (line: AdjustmentLineForm): string =>
     JSON.stringify(sentLine({ ...line, lineId: null }));
   const sentAs = (line: AdjustmentLineForm): AdjustmentLineForm | undefined => {
+    // As it was written: an item counted in another unit since has its box empty here.
+    const { was } = line;
+    const written = said(was === null ? line : { ...line, qty: was.qty, unitId: was.unitId });
     const sent = unanswered.find(
-      (one) => one.lineId === null && !stored.has(one.key) && said(one) === said(line),
+      (one) => one.lineId === null && !stored.has(one.key) && said(one) === written,
     );
     if (sent !== undefined) stored.add(sent.key);
     return sent;

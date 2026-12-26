@@ -1516,9 +1516,9 @@ share:**
   (`lib/purchase-order-view.ts:70-83`).
 - *Editors* follow `pages/PurchaseOrderEditorPage.tsx`: Save stays enabled and names what is missing, a refusal is said
   above the form and beside the line it names, a stale save merges on the record as it now is, and an unanswered create
-  says that the draft may exist and opens the register in a new tab, on its drafts alone, or the filters it remembers
-  could hide the one looked for (added 2026-12-26, P5.W1c). Lines are cards one under another, as P2's editor draws
-  them, so they fit a phone.
+  says that the draft may exist and links to the register, in a new tab, on its drafts alone, or the filters it
+  remembers could hide the one looked for (added 2026-12-26, P5.W1c). Lines are cards one under another, as P2's editor
+  draws them, so they fit a phone.
 - *Records* are one column on a phone. An act held back stands disabled with its reason in words beside it. **A
   posting's dialog** says what will move and that a posted document is never edited; when no answer comes, it closes on
   the record read again and offers no second press before that (`lib/refusals.ts:160`, `maybeStored`).
@@ -1572,7 +1572,8 @@ share:**
   figure, else the stock's under `administrationStock.view`, and nothing where neither is known. Where the stock answers
   no row the line says that none shows, not 0; the draft's own figure says 0 of an item the store never held. A line
   that takes out more is marked, and saved all the same. A quantity written in a unit that is not the item's, changed
-  since or picked anew, is asked for again, and the line says what it was (§4.4) (added 2026-12-26, P5.W1c).
+  since or picked anew, is asked for again, and the line says what it was (§4.4); an item picked by a slip gives the
+  quantity back when the first is picked again (added 2026-12-26, P5.W1c).
 - *Record:* lines, the trail with its earlier rounds, evidence «المستندات المؤيدة», and from P5.W6 the paper and its
   signed copy. The evidence card says before the press that a write-off needs a file (OD-76 A).
 - *Decide, return, cancel* are the orders' dialogs. **An approval that finds too little on hand** is refused by line,

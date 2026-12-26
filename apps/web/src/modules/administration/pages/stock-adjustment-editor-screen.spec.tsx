@@ -473,6 +473,7 @@ describe('the page', () => {
       adjustmentDraft({ version: 2, availableActions: [act('edit', CREATE, 'outOfReach')] }),
     );
     expect(alertOf(away)).toBe(ar(`${P}.reasons.outOfReach`));
+    expect(away).toContain(`>${ar(`${E}.record`)}</a>`);
     // Offered again, as a branch in reach again: it is as it was.
     const again = editing();
     expect([alertOf(again), heldBy(again)]).toEqual([null, null]);
@@ -986,6 +987,39 @@ describe('Save', () => {
       );
       expect(alertOf(creating())).toBeNull();
     }
+    // An edit too: refused at once, or as stale, whether the draft can be read again by then or not.
+    const refusal = refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]);
+    for (const [error, reread, said] of [
+      [refusal, null, ar(`${P}.refusals.notStocked`)],
+      [stale, true, errorMessage(stale, 'ar')],
+      [stale, false, errorMessage(stale, 'ar')],
+    ] as const) {
+      let again: () => void = () => undefined;
+      page.held = {};
+      page.here.current = true;
+      failed.mockClear();
+      update.mockReset().mockRejectedValue(error);
+      read.mockReset().mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            again = () => (reread === true ? resolve(DRAFT) : reject(crashed));
+          }),
+      );
+      editing();
+      type(QTY(1), '6');
+      editing();
+      page.submit?.();
+      // Left while the save is out, or while the draft is being read again.
+      if (reread !== null) await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      page.here.current = false;
+      again();
+      await vi.waitFor(() => expect(failed).toHaveBeenCalled());
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${E}.editTitle`),
+        expect.stringContaining(said),
+      );
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
     expect(SOURCE).toMatch(
       /here\.current = true;\s+return \(\) => \{\s+here\.current = false;\s+\};\s+\}, \[\]\);/u,
     );
@@ -1289,6 +1323,20 @@ describe('a save judged against a draft that has moved on', () => {
       'entryCorrection',
     ]);
     expect(box(QTY(2)).value).toBe('3');
+  });
+
+  it('keeps what was typed when the draft has left the drafts, and names what it became', async () => {
+    for (const status of ['pendingApproval', 'cancelled', 'posted'] as const) {
+      page.held = {};
+      const gone: Detail = { ...adjustmentPending(), status, version: 5 };
+      read.mockReset().mockResolvedValue(gone);
+      refusedAsStale();
+      const said = ar(`${E}.movedOn`, { status: ar(`${P}.status.${status}`) });
+      // The page's own reading is the draft still: what is said came with the form's re-read.
+      await vi.waitFor(() => expect(alertOf(editing())).toBe(said));
+      expect(box(QTY(1)).value).toBe('6');
+      expect(save()).toMatchObject({ disabled: true, title: ar(`${E}.notEditable`) });
+    }
   });
 
   it('says nothing until the re-read has answered, and keeps what was typed while it was out', async () => {

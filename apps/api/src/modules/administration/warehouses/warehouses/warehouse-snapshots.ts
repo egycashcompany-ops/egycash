@@ -3,6 +3,8 @@
 import { type LocalizedString } from '@ecms/contracts';
 import { type Types } from 'mongoose';
 import { branchRepository } from '../../../../platform/organization';
+import { NotFoundError } from '../../../../shared/errors';
+import { type AdministrationWarehouseDoc } from './warehouse.model';
 import { administrationWarehouseRepository as repository } from './warehouse.repository';
 
 /** The warehouse as a document's line and its paper name it. */
@@ -15,6 +17,12 @@ export interface AdministrationWarehouseSnap {
    */
   branchName: LocalizedString | null;
 }
+
+/** The one builder of that copy, `branchName` as it reads now. */
+const snapOf = (
+  { code, name }: Pick<AdministrationWarehouseDoc, 'code' | 'name'>,
+  branchName: LocalizedString | null,
+): AdministrationWarehouseSnap => ({ code, name: { ar: name.ar, en: name.en }, branchName });
 
 export interface NamedWarehouse {
   warehouseId: Types.ObjectId;
@@ -50,12 +58,33 @@ export const warehouseSnapsOf = async (
         warehouseId: warehouse._id,
         branchId: warehouse.branchId,
         isActive: warehouse.isActive,
-        snap: {
-          code: warehouse.code,
-          name: { ar: warehouse.name.ar, en: warehouse.name.en },
-          branchName: names.get(String(warehouse.branchId)) ?? null,
-        },
+        snap: snapOf(warehouse, names.get(String(warehouse.branchId)) ?? null),
       },
     ]),
   );
+};
+
+/** A store as a document that moves its stock is filed on it (P5 plan §6.7). */
+export interface FiledWarehouse extends NamedWarehouse {
+  /** Its branch, which the document is a record of. */
+  branch: { code: string; name: LocalizedString };
+  /** Reference-only: for the Unit of an approval. Null where the store names no department. */
+  departmentId: Types.ObjectId | null;
+}
+
+/** The store `warehouseId` names, whoever asks and whether it is in use or not; null when none is. */
+export const warehouseToFileOn = async (warehouseId: string): Promise<FiledWarehouse | null> => {
+  const [warehouse] = await repository.findByIdsSystem([warehouseId]);
+  if (warehouse === undefined) return null;
+  const [branch] = await branchRepository.findByIdsSystem([String(warehouse.branchId)]);
+  if (branch === undefined) throw new NotFoundError('branch not found');
+  const branchName = { ar: branch.name.ar, en: branch.name.en };
+  return {
+    warehouseId: warehouse._id,
+    branchId: warehouse.branchId,
+    branch: { code: branch.code, name: branchName },
+    departmentId: warehouse.departmentId,
+    isActive: warehouse.isActive,
+    snap: snapOf(warehouse, branchName),
+  };
 };

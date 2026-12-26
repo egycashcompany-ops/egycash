@@ -268,7 +268,7 @@ describe('the yearly document series (OD-57 A, OD-58 A)', () => {
       numberFloorFrom(documentNumberSeries('purchaseRequest', 2025), [{ top: 'PR-2025-000900' }]),
     ).toBe(900);
     expect(numberFloorFrom(PR_2026, [{ top: 'ITM-00042' }]), 'a master code').toBe(0);
-    // Three kinds exist since P4.5b, so another kind's number of the same year is a real one.
+    // Another kind's number of the same year is a real one.
     expect(numberFloorFrom(PR_2026, [{ top: 'RFQ-2026-000042' }]), 'another kind').toBe(0);
     expect(
       numberFloorFrom(documentNumberSeries('rfq', 2026), [{ top: 'RFQ-2026-000042' }]),

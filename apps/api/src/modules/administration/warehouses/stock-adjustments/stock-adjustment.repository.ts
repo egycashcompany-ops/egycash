@@ -1,0 +1,170 @@
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
+import {
+  ADJ_APPROVAL_PENDING,
+  ADJ_CANCELLABLE,
+  ADJ_CONTENT_EDITABLE,
+  ADMINISTRATION_MAX_LIST_ATTACHMENTS,
+  type AdministrationStockAdjustmentGuardSet,
+} from '@ecms/contracts';
+import { branchScopeMatch } from '../../../../shared/base/branch-scope';
+import { type ScopeSelector } from '../../../../shared/types';
+import { ApprovalHostRepository } from '../../shared/approval-host';
+import { collectionReady } from '../../shared/collection-ready';
+import {
+  highestNumberPipeline,
+  numberFloorFrom,
+  type DocumentNumberSeries,
+} from '../../shared/document-number';
+import { type AdministrationAttachmentSub } from '../../shared/file-link';
+import { statusesWhere } from '../../shared/lifecycle';
+import { invalidTransition } from './stock-adjustment-rules';
+import {
+  AdministrationStockAdjustmentModel,
+  type AdministrationStockAdjustmentDoc,
+} from './stock-adjustment.model';
+
+/** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
+const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
+
+class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<AdministrationStockAdjustmentDoc> {
+  protected readonly awaitingDecision = statusesWhere(ADJ_APPROVAL_PENDING);
+
+  /** Awaited before every write: `ux_number` is what two submissions taking one number would meet. */
+  readonly ensureCollection = collectionReady(AdministrationStockAdjustmentModel);
+
+  constructor() {
+    super(AdministrationStockAdjustmentModel, { branchField: 'branchId' }); // its store's branch's document (§7.2)
+  }
+
+  /**
+   * Every scoped read and write through the shared fail-closed rule (design §7.2), as an order's: a
+   * department- or section-scoped grant is narrowed to its branch, never widened to the company, and
+   * `own` reads nothing. A read without a selector is the system's own and is not narrowed.
+   */
+  protected override scopeFilter(
+    selector: ScopeSelector | undefined,
+  ): QueryFilter<AdministrationStockAdjustmentDoc> {
+    if (selector === undefined) return {};
+    // The shared rule answers a plain filter over `branchId`; this collection's field is that name.
+    return branchScopeMatch(selector) as QueryFilter<AdministrationStockAdjustmentDoc>;
+  }
+
+  /** Content moves only while the adjustment is a draft: it rides in the same atomic write as an edit. */
+  protected override writeConditions(): QueryFilter<AdministrationStockAdjustmentDoc> {
+    return { status: { $in: statusesWhere(ADJ_CONTENT_EDITABLE) } };
+  }
+
+  /** A write the draft condition excluded: the real reason, before a stale version is reported. */
+  protected override assertWritable(current: AdministrationStockAdjustmentDoc): void {
+    if (!ADJ_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
+  }
+
+  /**
+   * An act that moves the status (design §5.1.3, C): ONE write whose filter holds the version the act
+   * was judged at and the guard set it starts from, so an act that lands first makes it miss. Null when
+   * it matched nothing; the caller re-reads to say why.
+   */
+  async moveStatus(
+    id: string,
+    read: { version: number; from: AdministrationStockAdjustmentGuardSet },
+    set: Partial<AdministrationStockAdjustmentDoc>,
+    by: string,
+    scope: ScopeSelector,
+    session?: ClientSession,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: read.version,
+          status: { $in: statusesWhere(read.from) },
+        }),
+        { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { returnDocument: 'after', session: session ?? null },
+      )
+      .lean<AdministrationStockAdjustmentDoc>()
+      .exec();
+  }
+
+  /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
+  async highestNumber(series: DocumentNumberSeries): Promise<number> {
+    const rows = await this.model
+      .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
+      .exec();
+    return numberFloorFrom(series, rows);
+  }
+
+  /** Whether an adjustment not yet ended is a store's (OD-70 B): a retirement waits for it. */
+  async namesWarehouse(warehouseId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(warehouseId)) return false;
+    return this.exists({
+      warehouseId: new Types.ObjectId(warehouseId),
+      status: { $in: statusesWhere(ADJ_CANCELLABLE) },
+    });
+  }
+
+  // ── Its evidence (P5 plan §4.3) ─────────────────────────────────────────────
+
+  /** Link one file, while the list has room for it. Null when it matched nothing. */
+  async pushAttachment(
+    id: string,
+    version: number,
+    entry: AdministrationAttachmentSub,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.linkWrite(
+      id,
+      version,
+      { [LAST_SLOT]: { $exists: false } },
+      { $push: { attachments: entry } },
+      by,
+      scope,
+    );
+  }
+
+  /** Unlink one file. Null when it matched nothing. */
+  async pullAttachment(
+    id: string,
+    version: number,
+    attachmentId: Types.ObjectId,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.linkWrite(
+      id,
+      version,
+      { 'attachments.attachmentId': attachmentId },
+      { $pull: { attachments: { attachmentId } } },
+      by,
+      scope,
+    );
+  }
+
+  /** A link write is an edit of the draft: held to its version and its status, and it raises the first. */
+  private async linkWrite(
+    id: string,
+    version: number,
+    condition: QueryFilter<AdministrationStockAdjustmentDoc>,
+    change: UpdateQuery<AdministrationStockAdjustmentDoc>,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: version,
+          ...condition,
+          ...this.writeConditions(),
+        }),
+        { ...change, $set: { updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationStockAdjustmentDoc>()
+      .exec();
+  }
+}
+
+export const administrationStockAdjustmentRepository =
+  new AdministrationStockAdjustmentRepository();

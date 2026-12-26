@@ -285,13 +285,15 @@ export type UpdateAdministrationItem = z.infer<typeof UpdateAdministrationItemSc
 /**
  * `search` reads the code, both names, the folded Arabic name and the barcode, so a scan finds
  * its item (§19.4). `categoryId` reads a category with its subcategories: the register's filter is
- * picked from the top level down, and a top-level category holds its subcategories' items. There
- * is no `stockTracked` filter: no screen asks for one in P2.
+ * picked from the top level down, and a top-level category holds its subcategories' items.
+ * `stockTracked` asks for the items the stores keep, or for the others: a document that moves stock
+ * offers the first alone (phase-5 §4.1). An item written before the field was added is a stock item.
  */
 export const ListAdministrationItemsQuerySchema = PaginationQuerySchema.extend({
   search: z.string().trim().check(utf16Max(200)).optional(),
   categoryId: objectId().optional(),
   unitId: objectId().optional(),
   isActive: booleanQuery().optional(),
+  stockTracked: booleanQuery().optional(),
 }).strict();
 export type ListAdministrationItemsQuery = z.infer<typeof ListAdministrationItemsQuerySchema>;

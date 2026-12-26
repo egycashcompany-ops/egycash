@@ -1,4 +1,5 @@
-import { type ClientSession, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
+import { type AdministrationStockMovementKind } from '@ecms/contracts';
 import { type BaseDocFields } from '../../../../shared/base/base.model';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
@@ -38,6 +39,26 @@ class AdministrationStockMovementRepository extends BaseRepository<Administratio
   /** Whoever tried is a bug of ours, never something a reader did. */
   protected override assertWritable(): void {
     throw new InternalError(new Error('a stock movement is never changed or deleted'));
+  }
+
+  /** Whether anything of an item ever moved, in any store, whoever asks: `ix_item_at` finds it. */
+  async namesItem(itemId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(itemId)) return false;
+    return this.exists({ itemId: new Types.ObjectId(itemId) });
+  }
+
+  /** How much moved by each kind, over the movements `filter` finds within `scope`: a list's totals. */
+  async totalsByKind(
+    filter: QueryFilter<AdministrationStockMovementDoc>,
+    scope: ScopeSelector,
+  ): Promise<Partial<Record<AdministrationStockMovementKind, number>>> {
+    const rows = await this.model
+      .aggregate<{ _id: AdministrationStockMovementKind; qty: number }>([
+        { $match: this.baseFilter(scope, filter) },
+        { $group: { _id: '$kind', qty: { $sum: '$qty' } } },
+      ])
+      .exec();
+    return Object.fromEntries(rows.map(({ _id, qty }) => [_id, qty]));
   }
 
   /**

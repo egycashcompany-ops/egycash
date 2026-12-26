@@ -3,7 +3,9 @@
 // in, and nothing the server owns alone — `nameKey` above all — leaves it.
 import {
   cairoYmd,
+  directionOf,
   fromMinorUnits,
+  isBelowMin,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationApprovalRoundDto,
@@ -37,6 +39,10 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
+  type AdministrationStockAdjustmentDetailDto,
+  type AdministrationStockAdjustmentDto,
+  type AdministrationStockBalanceDto,
+  type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
@@ -66,10 +72,7 @@ import {
   type AdministrationPurchaseOrderLineSub,
 } from './procurement/purchase-orders/purchase-order.model';
 import type { PurchaseOrderRecord } from './procurement/purchase-orders/purchase-order.service';
-import {
-  type AdministrationPurchaseRequestAttachmentSub,
-  type AdministrationPurchaseRequestDoc,
-} from './procurement/purchase-requests/purchase-request.model';
+import { type AdministrationPurchaseRequestDoc } from './procurement/purchase-requests/purchase-request.model';
 import { isExpired } from './procurement/quotations/quotation-lifecycle';
 import {
   type AdministrationQuotationDoc,
@@ -93,6 +96,17 @@ import {
   waitBeganAt,
   type AdministrationApprovalRoundSub,
 } from './shared/approval-trail';
+import { type AdministrationAttachmentSub } from './shared/file-link';
+// `import type`: each service loads what loads this file.
+import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
+import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
+// `import type`: the ledger's index loads the lists' controller, which loads this file.
+import type {
+  AdministrationStockMovementDoc,
+  StockBalanceLabels,
+  StockBalanceRow,
+  StockMovementLabels,
+} from './warehouses/stock/index';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
 import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
@@ -356,12 +370,12 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
 });
 
 /**
- * One file on a request's list, its scan state read at read time (null for a file gone or
- * archived, or one this reader may not open; design §11.5). The file id stays on the server: a
- * file is read through the request's own route, by `attachmentId`.
+ * One file on a draft's list, its scan state read at read time (null for a file gone or archived, or
+ * one this reader may not open; design §11.5). The file id stays on the server: a file is read through
+ * its document's own route, by `attachmentId`.
  */
-const toPurchaseRequestAttachmentDto = (
-  entry: AdministrationPurchaseRequestAttachmentSub,
+const toAttachmentDto = (
+  entry: AdministrationAttachmentSub,
   scanStates: ReadonlyMap<string, ScanStatus | null>,
 ): AdministrationPurchaseRequestAttachmentDto => ({
   attachmentId: String(entry.attachmentId),
@@ -425,7 +439,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
     notes: line.notes,
     stockTracked: line.stockTracked ?? null,
   })),
-  attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
   approvalTrail: trail,
   approvalRounds: approvalRoundsOf(doc),
   submittedBy: idOrNull(doc.submittedBy),
@@ -942,4 +956,122 @@ export const toAdministrationPurchaseOrderAwardDto = ({
       })),
     })),
   })),
+});
+
+// ── The stock (P5 plan §6.12) ───────────────────────────────────────────────
+
+/** What one store holds of one item, both named as they are now. */
+export const toAdministrationStockBalanceDto = (
+  row: StockBalanceRow,
+  { units, onOrder }: StockBalanceLabels,
+): AdministrationStockBalanceDto => ({
+  warehouseId: String(row.warehouseId),
+  warehouseCode: row.warehouse.code,
+  warehouseName: row.warehouse.name,
+  itemId: String(row.itemId),
+  itemCode: row.item.code,
+  itemName: row.item.name,
+  unitName: units.get(String(row.item.unitId)) ?? null,
+  onHandQty: row.onHandQty,
+  minQty: row.item.minQty,
+  belowMin: isBelowMin(row.onHandQty, row.item.minQty),
+  lastMovementAt: iso(row.lastMovementAt),
+  onOrderQty: onOrder(row),
+});
+
+/** A movement as its list shows it: its cost held back from whoever may not see it. */
+export const toAdministrationStockMovementDto = (
+  doc: AdministrationStockMovementDoc,
+  { stores, items, opens, showsCosts }: StockMovementLabels,
+): AdministrationStockMovementDto => {
+  const store = stores.get(String(doc.warehouseId))?.snap;
+  const item = items.get(String(doc.itemId))?.snap;
+  return {
+    id: String(doc._id),
+    at: iso(doc.at),
+    warehouseId: String(doc.warehouseId),
+    warehouseCode: store?.code ?? null,
+    warehouseName: store?.name ?? null,
+    itemId: String(doc.itemId),
+    itemCode: item?.itemCode ?? null,
+    itemName: item?.itemName ?? null,
+    unitName: item?.unitName ?? null,
+    kind: doc.kind,
+    direction: doc.direction,
+    qty: doc.qty,
+    document: {
+      kind: doc.source.docType,
+      id: String(doc.source.docId),
+      number: doc.source.docNumber,
+      opens: opens(doc),
+    },
+    byUserId: String(doc.byUserId),
+    reasonCode: doc.reasonCode,
+    reason: doc.reason,
+    unitCost: showsCosts && doc.unitCostMinor !== null ? fromMinorUnits(doc.unitCostMinor) : null,
+    currency: showsCosts ? doc.currency : null,
+  };
+};
+
+// ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────
+
+/** A row of the adjustments' register, its store as the adjustment last copied it. */
+export const toAdministrationStockAdjustmentDto = (
+  doc: AdministrationStockAdjustmentDoc,
+): AdministrationStockAdjustmentDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  lineCount: doc.lines.length,
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its lines, each that takes stock out with what the store holds of its item until
+ * the adjustment ends, its evidence with its scan states, how a cancelled one ended, and `actions`, the
+ * server's answer for this reader of what they may do now.
+ */
+export const toAdministrationStockAdjustmentDetailDto = (
+  doc: AdministrationStockAdjustmentDoc,
+  {
+    onHand,
+    scanStates,
+  }: StockAdjustmentRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationStockAdjustmentDetailDto => ({
+  ...toAdministrationStockAdjustmentDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    kind: line.kind,
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    onHandQty:
+      onHand !== null && directionOf(line.kind, 'onHand') === 'out'
+        ? (onHand.get(String(line.itemId)) ?? 0)
+        : null,
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  availableActions: actions,
 });

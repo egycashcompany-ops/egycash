@@ -104,16 +104,25 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(CATALOG_CLIENT).toContain('patch<AdministrationItemDto>(`/administration/items/${id}`');
   });
 
-  it('warehouses: list, the branch options before `/:id`, one, create, update — no delete', () => {
+  it('warehouses: list, the branch options and the writable stores before `/:id`, one, create, update — no delete', () => {
     const routes = read('warehouses/warehouses/warehouse.routes.ts');
     expect(declared(routes)).toEqual(
-      new Set(['get /', 'get /branch-options', 'get /:id', 'post /', 'patch /:id']),
+      new Set([
+        'get /',
+        'get /branch-options',
+        'get /writable',
+        'get /:id',
+        'post /',
+        'patch /:id',
+      ]),
     );
     // A literal segment registered after '/:id' would be swallowed by the id matcher — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/branch-options')).toBeGreaterThan(-1);
-    expect(registered('/branch-options')).toBeLessThan(registered('/:id'));
+    for (const path of ['/branch-options', '/writable']) {
+      expect(registered(path), path).toBeGreaterThan(-1);
+      expect(registered(path), path).toBeLessThan(registered('/:id'));
+    }
     expect(WAREHOUSE_CLIENT).toContain('`/administration/warehouses${buildQuery(params)}`');
     expect(WAREHOUSE_CLIENT).toContain("'/administration/warehouses/branch-options'");
     expect(WAREHOUSE_CLIENT).toContain(

@@ -1,15 +1,16 @@
-// The item box of a purchase request's line (P2 plan §9.4; design §13.6 D; ADR-019 rule 5): it
+// The item box of a document's line (P2 plan §9.4; design §13.6 D; ADR-019 rule 5): it
 // searches the server, and the browser never holds the item master to filter it. The module's
 // second `ReferencePicker` user, after the keeper box.
 //
-// WHAT IT OFFERS: the active items only (`isActive: true`), since a new line may name no retired
-// one. A line already naming an item keeps its chip from the line's own snapshot, retired or not —
-// the caller passes `valueLabel`, so no item is read by id here.
+// WHAT IT OFFERS: the active items only (`isActive: true`), since a purchase request's new line may
+// name no retired one. A stock adjustment's may (P5 plan §4.4), which this box does not offer yet. A
+// line already naming an item keeps its chip from the line's own snapshot, retired or not — the caller
+// passes `valueLabel`, so no item is read by id here.
 //
-// WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits —
-// `administrationItem.view` or `administrationPurchaseRequest.create` (P2 plan §4.1) — so a
-// department focal point with no item key still picks. Without either the box says so, rather than
-// searching into a 403 the reader could not interpret.
+// WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits — `administrationItem.view`,
+// or the key that writes a purchase request (P2 plan §4.1) or a stock adjustment (P5 plan §4.1) — so a
+// department focal point with no item key still picks. Without any of them the box says so, rather
+// than searching into a 403 the reader could not interpret.
 //
 // A NON-STOCK ITEM (OD-14 C) carries a mark in its row, and the pick hands the caller the row, so a
 // fresh line can show the unit and that mark before it is saved.
@@ -29,6 +30,7 @@ import { ReferencePicker } from './ReferencePicker';
 export const ITEM_PICKER_GRANTS = [
   'administrationItem.view',
   'administrationPurchaseRequest.create',
+  'administrationStockAdjustment.create',
 ] as const;
 
 /** The label a pick carries to the line's chip — «ورق تصوير (ITM-00012)», in the reader's words. */

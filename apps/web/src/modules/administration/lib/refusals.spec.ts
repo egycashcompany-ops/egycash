@@ -173,7 +173,7 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
   });
 
-  it('an item’s unit that a purchase request, an RFQ or a purchase order already names in it', () => {
+  it('an item’s unit that a purchase request, an RFQ or a purchase order already names in it, or that stock has moved in', () => {
     for (const code of ADMINISTRATION_ITEM_UNIT_LOCKS) {
       expect(
         refusalFieldKeys(
@@ -181,14 +181,17 @@ describe('a refusal lands on the box it names', () => {
         ),
       ).toEqual({ unitId: 'administration.refusals.unitLocked' });
     }
-    // Beside the box and in the alert, in either language: all three documents hold the unit (P3.W1, P4.4).
+    // Beside the box and in the alert, in either language: all three documents hold the unit (P3.W1,
+    // P4.4), and a movement does (P5.2).
     const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
     const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');
     for (const words of [box('ar'), errorMessage(locked, 'ar')]) {
       expect(words).toContain('طلب شراء أو طلب عروض أسعار أو أمر شراء');
+      expect(words).toContain('حركة في المخزون');
     }
     for (const words of [box('en'), errorMessage(locked, 'en')]) {
       expect(words).toMatch(/a purchase request, a request for quotation or a purchase order/iu);
+      expect(words).toContain('stock of it has moved');
     }
     // A lock the contracts do not name is left to the alert's sentence.
     expect(

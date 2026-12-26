@@ -97,8 +97,10 @@ describe('the item box', () => {
     expect(ITEM_PICKER_GRANTS).toEqual([
       'administrationItem.view',
       'administrationPurchaseRequest.create',
+      'administrationStockAdjustment.create',
     ]);
-    for (const keys of [['administrationPurchaseRequest.create'], ['administrationItem.view']]) {
+    for (const key of ITEM_PICKER_GRANTS) {
+      const keys = [key];
       expect(markup(picker(), { keys })).toContain(
         `placeholder="${ar('administration.items.picker.placeholder')}"`,
       );

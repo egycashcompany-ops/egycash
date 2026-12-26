@@ -1,12 +1,14 @@
 // Warehouses (design §19.3): `administrationWarehouse.view` reads the register, one warehouse and
 // the branch options; `.create` and `.edit` write, each where the key reaches the warehouse's
-// branch — checked in the service, since the gate here knows the key and not the branch. There is
+// branch — checked in the service, since the gate here knows the key and not the branch. Whoever
+// writes a document that moves stock reads the stores they may write it on (P5 plan §4.1). There is
 // no delete: `isActive: false` is the deactivation (§5.3).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   CreateAdministrationWarehouseSchema,
   ListAdministrationWarehousesQuerySchema,
+  ListAdministrationWritableWarehousesQuerySchema,
   UpdateAdministrationWarehouseSchema,
   objectId,
 } from '@ecms/contracts';
@@ -18,6 +20,7 @@ import {
   getAdministrationWarehouse,
   listAdministrationWarehouseBranchOptions,
   listAdministrationWarehouses,
+  listAdministrationWritableWarehouses,
   updateAdministrationWarehouse,
 } from './warehouse.controller';
 
@@ -43,6 +46,14 @@ export const buildAdministrationWarehousesRouter = (): Router => {
     authorize('administrationWarehouse.view'),
     validate({ query: NoQuerySchema }),
     asyncHandler(listAdministrationWarehouseBranchOptions),
+  );
+  // Before '/:id' too. The stores a document of a store's own may be written on, for whoever writes it.
+  router.get(
+    '/writable',
+    authenticate,
+    authorize('administrationStockAdjustment.create'),
+    validate({ query: ListAdministrationWritableWarehousesQuerySchema }),
+    asyncHandler(listAdministrationWritableWarehouses),
   );
   // A retired warehouse answers too: a form holding a stored warehouse id still shows its name.
   router.get(

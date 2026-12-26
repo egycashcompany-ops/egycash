@@ -24,6 +24,9 @@ import {
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_MASTER_KINDS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
+  ADMINISTRATION_EVIDENCE_FILE_CATEGORY,
+  ADMINISTRATION_EVIDENCE_MAX_MB,
+  ADMINISTRATION_EVIDENCE_MIMES,
   ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   ADMINISTRATION_PERSON_STATUSES,
   ADMINISTRATION_REQUEST_ATTACHMENTS_FILE_CATEGORY,
@@ -124,11 +127,17 @@ describe('the master codes', () => {
 
 describe('the yearly document numbers', () => {
   it('numbers a purchase request «PR-2026-000001»: its year, then six digits (OD-58 A)', () => {
-    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest', 'rfq', 'purchaseOrder']);
+    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual([
+      'purchaseRequest',
+      'rfq',
+      'purchaseOrder',
+      'stockAdjustment',
+    ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
       rfq: 'RFQ',
       purchaseOrder: 'PO',
+      stockAdjustment: 'ADJ',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -153,6 +162,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('purchaseOrder', 2026, 1)).toBe('PO-2026-000001');
     expect(parseAdministrationNumber('PO-2026-000001')).toEqual({
       kind: 'purchaseOrder',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a stock adjustment «ADJ-2026-000001», and reads it as one (P5.3a)', () => {
+    expect(formatAdministrationNumber('stockAdjustment', 2026, 1)).toBe('ADJ-2026-000001');
+    expect(parseAdministrationNumber('ADJ-2026-000001')).toEqual({
+      kind: 'stockAdjustment',
       year: 2026,
       seq: 1,
     });
@@ -304,6 +322,17 @@ describe('the request attachments’ category (P2.6)', () => {
     ]);
     expect(ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB).toBe(10);
   });
+
+  it('keeps the evidence of what puts stock right in a category of its own, under the same rules (P5.3a)', () => {
+    expect(ADMINISTRATION_EVIDENCE_FILE_CATEGORY).toBe('administration-evidence');
+    expect([...ADMINISTRATION_EVIDENCE_MIMES]).toEqual([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    expect(ADMINISTRATION_EVIDENCE_MAX_MB).toBe(10);
+  });
 });
 
 describe('what every document shares (P2.2)', () => {
@@ -311,13 +340,14 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names the locks a document line puts on an item’s unit so far: a purchase request’s, an RFQ’s and an order’s', () => {
-    // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit;
-    // the receipt, issue and count lines join with their phases.
+  it('names what locks an item’s unit: the line of a purchase request, an RFQ or an order, and a stock movement', () => {
+    // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit. The
+    // documents that move stock are answered for by the movement each of them writes (P5.2).
     expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual([
       'purchaseRequestLine',
       'rfqLine',
       'purchaseOrderLine',
+      'stockMovement',
     ]);
   });
 });

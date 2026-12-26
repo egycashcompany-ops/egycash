@@ -139,6 +139,7 @@ import {
   PO_ISSUABLE,
   PO_LOCKS_ITEM_UNIT,
   PO_PRINTS_RECORD,
+  PO_RECEIVABLE,
   PO_REMAINDER_CANCELLABLE,
   PO_SIGNED_COPY_WITHDRAWABLE,
   PO_TAKES_SIGNED_COPY,
@@ -1895,6 +1896,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       PO_CANCELLABLE,
       ['draft', 'pendingApproval', 'approved', 'issued'],
     ],
+    ['whose goods are still received (P5.2)', PO_RECEIVABLE, ['issued']],
     [
       'of which a part may be cancelled: every order whose quantities were approved, until it ends (OD-26 A)',
       PO_REMAINDER_CANCELLABLE,

@@ -888,7 +888,8 @@ prefixed `administration_` and their indexes are built at boot
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
-  award's.
+  award's; `{ 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 }` what is still to come to a
+  branch's stores.
 
 ### administration_stock_movements  *(append-only)*
 ```
@@ -905,8 +906,9 @@ prefixed `administration_` and their indexes are built at boot
   from 1: the order of a store's card, since the clocks of two servers may disagree.
 - `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
   what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
-  list; `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a
-  second posting is refused by its document's own status.
+  list, and `{ at: -1, _id: -1 }` the same for a reader of every branch;
+  `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a second
+  posting is refused by its document's own status.
 
 ### administration_stock_balances  *(the ledger's projection)*
 ```
@@ -919,6 +921,27 @@ prefixed `administration_` and their indexes are built at boot
   opening balance.
 - `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
   an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
+
+### administration_stock_adjustments
+```
+{ number: 'ADJ-YYYY-NNNNNN'|null, businessDate|null, status: draft|pendingApproval|posted|rejected|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), departmentId|null (reference only), notes|null,
+  lines: [{ _id, kind: adjustmentIn|adjustmentOut|writeOff, itemId, itemCode, itemName, unitId, unitName|null,
+            qty, reasonCode, reason|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, approvalRequestType|null, approvalWorkflowId|null, approvalChainShape, approvalSteps,
+  approvalRounds, submittedAt|null, submittedBy|null, submittedByName|null, keeperEmployeeId|null,
+  keeperName|null, …, + base fields }
+```
+- What puts a store's figures right. A draft moves nothing: its lines become movements with its last approval,
+  and never change afterwards. Until P5.3b nothing is submitted, so an adjustment is a draft or cancelled.
+- `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope
+  field. `departmentId` is the store's, kept for the Unit its approval is read by.
+- An item may stand on several lines, so a line's `_id` is what an edit keeps it by. The attachments change
+  while it is a draft and never afterwards.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the first
+  submission. `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }`
+  what was posted in a store.
 
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 

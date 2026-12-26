@@ -6380,6 +6380,54 @@ Repository-wide findings outside this module are listed for the owner in
     `everyLineHolds` is now the shared one of `shared/line-moves.ts`, with the same filter.
   - *Rollback* (RK-30): revert the change. The two collections stay, empty, and nothing reads them. Once a document has
     posted, the ledger is not reverted (§15).
+- **P5.2 built** (2026-12-25). What the stores hold, read, as the P5 re-detail's §4.1, §6.12, §7.5, §7.14 and §9.1 say:
+  the key `administrationStock.view` with its page and its four roles; the balances with their two levels and what is on
+  order; the movements with the totals of one item; the topic `administration.stock` and the one function that signals
+  it; "holds stock" for a store that retires, asked after every document that names it; and, once an item has moved, its
+  unit and whether it is a stock item no longer change. The lists are empty until P5.3b posts. Where the code had to
+  choose, or does other than the re-detail says:
+  - *A unit's topic and its writes read the stock again too, and so do an order's* (§10, corrected there): a row of the
+    stock names the unit, as an item's row does, and says what orders are still to bring.
+  - *The two levels leave out a retired item and a retired store* (§7.14, corrected there): they are read for what to buy
+    again, and neither takes any more. The list without a level still shows them.
+  - *A pair that nothing is coming for reads 0 with a level,* and null for a reader whose key of the orders reaches no
+    branch: the first says that nothing is on its way on the orders they see, the second that they are not told.
+  - *The movements have an index of their own time,* `ix_at` (§6.10, corrected there): the list is bounded by its days,
+    and no other index of the ledger bounds them for a reader of the whole company.
+  - *Whether a movement's document opens* is judged from the keys that open each of the four documents, of which three
+    documents' are not declared yet. `administration.module.spec.ts` lists those, so each slice that declares one takes
+    it off the list.
+  - *The two reads run on a real database only* (§12.1, corrected there): a mocked aggregation would prove its own
+    words. The unit specs hold whose scope each is given and what a reader is not told.
+  - *Files §13 does not give this slice:* `purchase-orders/purchase-order-to-come.ts`, what is on order under the
+    reader's own scope; `shared/branch-scope.ts`, `purchase-order-readers.ts` and `purchase-order.service.ts`, whose
+    test of the branches a reader's key finds is now shared; `stock-balance.data.ts` and `stock-movement.repository.ts`,
+    what the holds, the locks and the totals ask of the ledger.
+  - *Rollback* (RK-30): revert the change. Nothing is written by it but two indexes, `ix_delivery_receipt` and `ix_at`,
+    which stay, and the key in four managed roles, which the next boot takes back. Once a store holds stock this slice
+    is not reverted: it keeps such a store from retiring (§15).
+- **P5.3a built** (2026-12-25). The stock adjustment as a draft, as the P5 re-detail's §4.1 to §4.4, §6.7, §7.3 and §9.1
+  say: written on one store, changed, given its evidence and cancelled; its register and its record, which says beside
+  each line that takes stock out what the store holds now; the keys `administrationStockAdjustment.view` and `.create`,
+  their page and three roles; the stores a writer may file on, and the item list filtered to stock items; the topic; the
+  store it holds from retiring; and the list of a draft's files, moved from the purchase request to
+  `shared/attachments.ts`, over a host that each document gives. Nothing is submitted and nothing moves stock before
+  P5.3b. Where the code had to choose, or does other than the re-detail says:
+  - *The collection has every field of §6.7 at once,* the approval's, the posting's and the signed copy's among them, so
+    P5.3b adds no field to a document already written.
+  - *After draft nobody writes a file of it.* The signed copy is P5.3b's, and so is the rest of §4.3's rule for it: an
+    upload once the document has a paper, and a signed copy that may not be taken from a draft still naming it.
+  - *An edit asks the store again,* as a create does (§4.4), and copies its name afresh. The department waits for the
+    submission (§6.7).
+  - *A department's grant writes on no store.* It reads its branch, and no write check takes it to reach one (OD-10,
+    *department* (i)): its create is a 403, its record offers every act `outOfReach`, and its list of stores is empty.
+  - *Files §13 did not give this slice,* added there: `shared/evidence.ts`, the one category; the warehouse's snapshots
+    and repository, which name the store a document is filed on and the stores in use; `stock-balance.data.ts`, what is on
+    hand of several items; and `shared/file-link.ts`, where the shape of a listed file now lives for every document.
+  - *A file refused because the draft ended while it was sent* is answered as the ended draft, a 422, and no longer as a
+    missing key, a 403. The purchase request's files gain it too, since the list is one now.
+  - *Rollback* (RK-30): revert the change. The drafts stay in a collection that nothing reads, and hold no number and no
+    stock; their files stay in Files, and the two keys leave the managed roles at the next boot.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -12,10 +12,11 @@ import {
   checkOutOpensAt,
   derivePunchCard,
   locationOf,
+  locationStepsAfter,
   punchKindOf,
   retapHoldOf,
-  showsPreciseSteps,
   workDayText,
+  type LocationSteps,
   type PunchCardInput,
   type PunchCardView,
   type PunchLocation,
@@ -505,33 +506,46 @@ describe('the location — the button lives only when it is good', () => {
   });
 });
 
-describe('the steps to a precise location — there while they are needed', () => {
-  /** What the card shows after each state in turn. */
-  const through = (...states: PunchLocation['state'][]): boolean[] => {
-    let shown = false;
-    return states.map((state) => (shown = showsPreciseSteps(shown, state)));
+describe('the steps under the location — there while they are needed', () => {
+  /** What the card offers after each state in turn. */
+  const through = (...states: PunchLocation['state'][]): (LocationSteps | null)[] => {
+    let offered: LocationSteps | null = null;
+    return states.map((state) => (offered = locationStepsAfter(offered, state)));
   };
 
-  it('come with a position that is too rough, and with nothing else', () => {
-    expect(through('imprecise')).toEqual([true]);
-    for (const state of ['needsPermission', 'locating', 'denied', 'unavailable', 'ok'] as const) {
-      expect(through(state)).toEqual([false]);
+  it('come with a location that is blocked or too rough, and with nothing else', () => {
+    expect(through('denied')).toEqual(['allow']);
+    expect(through('imprecise')).toEqual(['precise']);
+    for (const state of ['needsPermission', 'locating', 'unavailable', 'ok'] as const) {
+      expect(through(state)).toEqual([null]);
     }
   });
 
-  it('stay while the next position is looked for, and when none comes', () => {
-    expect(through('imprecise', 'locating', 'unavailable', 'locating', 'imprecise')).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-    ]);
+  it.each([
+    ['denied', 'allow'],
+    ['imprecise', 'precise'],
+  ] as const)(
+    'stay while the next position is looked for, and when none comes — %s',
+    (state, steps) => {
+      expect(through(state, 'locating', 'unavailable', 'locating', state)).toEqual([
+        steps,
+        steps,
+        steps,
+        steps,
+        steps,
+      ]);
+    },
+  );
+
+  it('go once the position is good or can be asked for, and do not come back by waiting', () => {
+    expect(through('imprecise', 'ok', 'locating')).toEqual(['precise', null, null]);
+    expect(through('denied', 'ok', 'locating')).toEqual(['allow', null, null]);
+    expect(through('denied', 'needsPermission', 'locating')).toEqual(['allow', null, null]);
   });
 
-  it('go once the position is good, or the location is blocked, and do not come back by waiting', () => {
-    expect(through('imprecise', 'ok', 'locating')).toEqual([true, false, false]);
-    expect(through('imprecise', 'denied', 'locating')).toEqual([true, false, false]);
+  it('are the ones for what is wrong now', () => {
+    expect(through('imprecise', 'denied', 'locating')).toEqual(['precise', 'allow', 'allow']);
+    expect(through('denied', 'locating', 'imprecise')).toEqual(['allow', 'allow', 'precise']);
   });
 });
 

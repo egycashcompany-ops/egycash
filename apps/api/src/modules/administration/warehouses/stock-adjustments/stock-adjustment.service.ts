@@ -47,7 +47,7 @@ import {
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
-import { itemCopyOf, itemSnapsOf, unitChangedRefusal } from '../../catalog/items/index';
+import { itemCopyOf, itemSnapsOf, unitChangedRefusal, unitsNowOf } from '../../catalog/items/index';
 import { administrationPeopleService } from '../../people/index';
 import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
 import {
@@ -236,13 +236,7 @@ class AdministrationStockAdjustmentService {
       taken.length === 0 ? new Map<string, number>() : onHandOf(doc.warehouseId, taken),
       itemSnapsOf(doc.lines.map(({ itemId }) => String(itemId))),
     ]);
-    const units = new Map(
-      [...items].map(([id, { item, snap }]) => [
-        id,
-        { unitId: String(item.unitId), unitName: snap.unitName },
-      ]),
-    );
-    return { onHand, units };
+    return { onHand, units: unitsNowOf(items) };
   }
 
   /**

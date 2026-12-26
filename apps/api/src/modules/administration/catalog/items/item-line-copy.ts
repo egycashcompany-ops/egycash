@@ -2,7 +2,7 @@
 // An item's unit is free to change until something locks it, so a draft may hold a figure counted in one
 // that the item no longer has. The figure is never carried over to the new unit unasked: 40 pieces would
 // be 40 boxes. Pure.
-import { ErrorCodes, type LocalizedString } from '@ecms/contracts';
+import { ErrorCodes, type AdministrationLineUnitDto, type LocalizedString } from '@ecms/contracts';
 import type { Types } from 'mongoose';
 import { AppError } from '../../../../shared/errors';
 import type { AdministrationItemSnap } from './item.service';
@@ -16,7 +16,7 @@ export interface ItemLineCopy {
 }
 
 /** An item as it stands, with the snapshot of it (`itemSnapsOf`). */
-interface NamedItem {
+export interface NamedItem {
   item: { _id: Types.ObjectId; unitId: Types.ObjectId };
   snap: Pick<AdministrationItemSnap, 'itemCode' | 'itemName' | 'unitName'>;
 }
@@ -37,6 +37,17 @@ export const itemCopyOf = (
     ? { ...called, unitId: stored.unitId, unitName: stored.unitName }
     : null;
 };
+
+/** The unit each of these items is counted in now, by the item's id: what a record says a line has lost. */
+export const unitsNowOf = (
+  items: ReadonlyMap<string, NamedItem>,
+): ReadonlyMap<string, AdministrationLineUnitDto> =>
+  new Map(
+    [...items].map(([id, { item, snap }]) => [
+      id,
+      { unitId: String(item.unitId), unitName: snap.unitName },
+    ]),
+  );
 
 /**
  * 409 `ADMINISTRATION_ITEM_UNIT_CHANGED`, or null: the lines, by their places in the body, whose quantity

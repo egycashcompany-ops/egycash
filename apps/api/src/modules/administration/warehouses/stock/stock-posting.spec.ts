@@ -36,7 +36,8 @@ vi.mock('./stock-balance.model', () => ({
   AdministrationStockBalanceModel: { findOneAndUpdate: mocks.move, find: mocks.find },
 }));
 
-const { postStockLegs, shortLines, stockShortageRefusal } = await import('./stock-posting');
+const { alreadyMovedRefusal, postStockLegs, shortLines, stockShortageRefusal } =
+  await import('./stock-posting');
 type Leg = Parameters<typeof postStockLegs>[0][number];
 
 const session = { id: 'the caller’s' } as unknown as ClientSession;
@@ -559,6 +560,50 @@ describe('what a document is short of, asked before its transaction (P5 plan §4
     expect(await stockShortageRefusal([leg(0, { kind: 'adjustmentIn' })])).toBeNull();
     expect((await stockShortageRefusal([leg(0, { kind: 'writeOff' })]))?.details).toEqual(
       lines([0], 'qty', 'insufficientStock', '0'),
+    );
+  });
+});
+
+describe('what of an opening has moved already, asked when its draft is saved (P5 plan §4.4)', () => {
+  const opening = (index: number, itemId: Types.ObjectId) =>
+    leg(index, { kind: 'openingBalance', itemId });
+
+  it('is refused as the posting itself would refuse it, every such line at once, and writes nothing', async () => {
+    const STAPLER = new Types.ObjectId('3'.repeat(24));
+    item(STAPLER);
+    stand(STORE, STAPLER, 0);
+    const document = [opening(0, PAPER), opening(1, STAPLER), opening(2, PEN)];
+    const told = await alreadyMovedRefusal(document);
+    expect(told).toBeInstanceOf(AppError);
+    expect(mocks.move).not.toHaveBeenCalled();
+    const { code, httpStatus, details, message } = told as AppError;
+    expect({ code, httpStatus, details }).toEqual({
+      code: ErrorCodes.ADMINISTRATION_OPENING_BALANCE_NOT_FIRST,
+      httpStatus: 422,
+      details: lines([0, 2], 'itemId', 'alreadyMoved', message),
+    });
+    expect(await refusalOf(document)).toEqual({ code, httpStatus, details });
+  });
+
+  it('is null for an item that never moved there, its row made or not, and for one that moved in another store', async () => {
+    stand(STORE, PEN, 0);
+    rows.delete(`${String(STORE)}:${String(PAPER)}`);
+    expect(await alreadyMovedRefusal([opening(0, PEN), opening(1, PAPER)])).toBeNull();
+    // Both stand in the other store, and have moved there.
+    expect(onHand(OTHER_STORE, PEN)).toBe(10);
+    expect(await alreadyMovedRefusal([])).toBeNull();
+  });
+
+  it('goes by the movement and not by the figure: what all went out has moved', async () => {
+    rows.set(`${String(STORE)}:${String(PEN)}`, {
+      warehouseId: STORE,
+      itemId: PEN,
+      onHandQty: 0,
+      lastMovementAt: AT,
+      moveSeq: 2,
+    });
+    expect((await alreadyMovedRefusal([opening(0, PEN)]))?.details).toEqual(
+      lines([0], 'itemId', 'alreadyMoved'),
     );
   });
 });

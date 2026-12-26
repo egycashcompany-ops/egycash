@@ -7,7 +7,7 @@
 // warehouse it was saved with, retired or not, by what the order says of it.
 //
 // A STOCK DOCUMENT'S STORE IS ONE ITS WRITER MAY WRITE IN (`writableFor`, P5 plan §4.1), which the
-// document's own create key answers: its holder may have no key on the register. Those stores come in one
+// document's own key answers: its holder may have no key on the register. Those stores come in one
 // answer, and the box narrows it.
 //
 // A LIST'S FILTER FINDS THE RETIRED ONES TOO, each marked, since what moved in one stays. Several lists
@@ -40,7 +40,10 @@ export const WAREHOUSE_PICKER_GRANT = 'administrationWarehouse.view';
 /** The key `GET /administration/warehouses/writable` takes for each document. */
 export const WRITABLE_WAREHOUSE_GRANTS: Readonly<
   Record<AdministrationWritableWarehouseDocument, string>
-> = { stockAdjustment: 'administrationStockAdjustment.create' };
+> = {
+  stockAdjustment: 'administrationStockAdjustment.create',
+  openingBalance: 'administrationStock.openBalance',
+};
 
 const P = 'administration.warehouses.picker';
 

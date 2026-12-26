@@ -189,8 +189,16 @@ const refusal = (
       })),
   });
 
-const NOT_FIRST = [ErrorCodes.ADMINISTRATION_OPENING_BALANCE_NOT_FIRST, 422] as const;
 const SHORT = [ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK, 422] as const;
+
+/** The lines of an opening whose items have already moved in their store (ADR-050 decision 6). */
+const notFirstRefusal = (lines: readonly RefusedLine[]): AppError =>
+  refusal(
+    [ErrorCodes.ADMINISTRATION_OPENING_BALANCE_NOT_FIRST, 422],
+    'an opening balance is accepted only as the item’s first movement in the warehouse',
+    ['itemId', 'alreadyMoved'],
+    lines,
+  );
 
 /** What a line's item keeps it from: each test over every line, so a refusal names all that fail it. */
 const itemRefusal = (
@@ -296,6 +304,19 @@ export const stockShortageRefusal = async (
   return short.length === 0 ? null : shortRefusal(short);
 };
 
+/**
+ * The lines whose items have moved in their store already, refused as an opening's posting would refuse
+ * them, or null. Asked when a draft is saved, since what is refused so stays refused (P5 plan §4.4). A
+ * row that a posting made and never moved is no movement.
+ */
+export const alreadyMovedRefusal = async (
+  lines: readonly Pick<StockLeg, 'index' | 'warehouseId' | 'itemId'>[],
+): Promise<AppError | null> => {
+  const rows = await balancesOf(lines, null);
+  const moved = lines.filter((line) => (rows.get(keyOf(line))?.lastMovementAt ?? null) !== null);
+  return moved.length === 0 ? null : notFirstRefusal(moved);
+};
+
 /** How far the legs already written moved each row: what a refusal adds back to see it as it was. */
 type Written = ReadonlyMap<string, number>;
 
@@ -325,12 +346,7 @@ const explainMiss = async (
       (STOCK_KIND_RULES[leg.kind].onlyFirst &&
         !written.has(keyOf(leg)) &&
         (rows.get(keyOf(leg))?.lastMovementAt ?? null) !== null);
-    return refusal(
-      NOT_FIRST,
-      'an opening balance is accepted only as the item’s first movement in the warehouse',
-      ['itemId', 'alreadyMoved'],
-      legs.filter(moved),
-    );
+    return notFirstRefusal(legs.filter(moved));
   }
   const before = [...rows].map(
     ([key, { onHandQty }]) => [key, onHandQty - (written.get(key) ?? 0)] as const,

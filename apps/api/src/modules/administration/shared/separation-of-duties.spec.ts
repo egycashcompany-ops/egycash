@@ -1,8 +1,8 @@
-// The separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set and
-// everybody the pairs keep off an act, which a submission takes off the live rung's holders, whom each
-// pair names, and their refusal over
-// every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an order.
-// Moved with the functions from the purchase request's rules (P4.1).
+// The separation-of-duties pairs (OD-21 B; design §6.6): pair A1's set and everybody the pairs of a chain
+// keep off an act, which a submission takes off the live rung's holders, whom each pair names, and their
+// refusal over every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an
+// order. Moved with the functions from the purchase request's rules (P4.1). And OB1's refusal of a
+// posting, which no chain asks (P5.4).
 import { ErrorCodes } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../shared/errors';
@@ -10,6 +10,7 @@ import {
   barredFrom,
   pairA1Of,
   pairBarring,
+  postingPairRefusal,
   separationOfDutiesRefusal,
   type ChainAct,
 } from './separation-of-duties';
@@ -179,5 +180,40 @@ describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
     // A return empties `approvalSteps` into `approvalRounds`, which the pairs do not read.
     const next = { ...request([]), approvalRounds: [{ steps: [entry(APPROVER)] }] };
     expect(separationOfDutiesRefusal(next, APPROVER, decide)).toBeNull();
+  });
+});
+
+describe('the refusal of a posting by a second person (P5 plan §7.12; P5.4)', () => {
+  const prepared = [REQUESTER, { toString: () => COLLEAGUE }];
+
+  it('OB1 refuses whoever wrote the opening and whoever edited it, holding any key: 403 actor · OB1', () => {
+    for (const userId of [REQUESTER, COLLEAGUE]) {
+      const refusal = postingPairRefusal('OB1', prepared, userId);
+      expect(answer(refusal), userId).toEqual({
+        code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+        status: 403,
+        details: ['actor:OB1'],
+      });
+      expect(refusal?.message).toBe('whoever wrote or edited an opening balance never posts it');
+    }
+  });
+
+  it('…and nobody else, a place that names nobody among them', () => {
+    expect(postingPairRefusal('OB1', prepared, APPROVER)).toBeNull();
+    expect(postingPairRefusal('OB1', [], REQUESTER)).toBeNull();
+    expect(postingPairRefusal('OB1', [null, undefined], 'null')).toBeNull();
+  });
+
+  it('is asked of no decision and no return: a document on a chain names nobody by it', () => {
+    const odd = {
+      createdBy: null,
+      submittedBy: null,
+      approvalSteps: [],
+      preparedByUserIds: prepared,
+    };
+    for (const act of ['decide', 'return'] as const) {
+      expect(pairBarring(odd, REQUESTER, act), act).toBeNull();
+      expect(barredFrom(odd, act), act).toEqual([]);
+    }
   });
 });

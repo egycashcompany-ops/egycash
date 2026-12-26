@@ -6566,6 +6566,40 @@ Repository-wide findings outside this module are listed for the owner in
     every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
   - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
     from their record.
+- **P5.4 built** (2026-12-25). The opening balance of a store, as the P5 re-detail's §4.1 to §4.4, §6.6, §7.2, §7.7,
+  §7.12 and §9.1 say: written on one store as it was counted, changed, given its evidence and cancelled; posted by
+  somebody who neither wrote nor edited it (OB1), which takes its number and moves its stock in one transaction; its
+  register and its record; the key `administrationStock.openBalance`, which counts at organization scope alone (OD-69 A)
+  and is in no ready-made role until P5.12; its topic; the store its draft holds from retiring; and the stores and the
+  items it is written of, opened to its key. P5Q-2, P5Q-8 and P5Q-9 are built on what the re-detail recommends, and wait
+  for the owner's word. Where the code had to choose, or does other than the re-detail says:
+  - *The list of who prepared it is written whole* by the edit's versioned write (§6.6, corrected there), and not by
+    `$addToSet`: the write matches only the version that the list was read at. An edit that changes nothing the trail
+    compares still makes its editor one of them; a file added or taken off does not.
+  - *The posting asks no rule of an item or a store itself* (§7.7, corrected there). A retired item or store, an item no
+    longer stocked, a unit that changed and an item that has moved are the ledger's to refuse, inside the transaction,
+    in its own codes. The save asks what it may at once, and says `NOT_FIRST` in the ledger's own words.
+  - *The status is written before the lines,* so of one draft posted twice the later is told that it is posted, and not
+    that its items have moved.
+  - *The key is asked before the store.* Whoever holds it for less than the company is refused with a 403 on any store,
+    on file or not, and is offered none by `/warehouses/writable`.
+  - *Whoever writes a draft may cancel it,* for no pair names a cancel.
+  - *Each line sent names the unit it was counted in,* by the rule of an adjustment's (§4.4, corrected there): the item's
+    own, or the one its line is stored in. Where an item's unit has changed since, the posting refuses the opening until
+    that line is sent in the new one: nobody approves an opening, and nothing undoes one. The record says the item's unit
+    beside such a line. An edit that sends no lines keeps them, and refreshes the items' names.
+  - *The trail names a line's unit,* as an adjustment's does since P5.3b: a save that changes the unit alone leaves its
+    row and its signal.
+  - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
+    the record tells none.
+  - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,
+    has five digits in its year, and the request ended in a 500. The contract refuses it now, as it does a day that is
+    not one. A date that a document stores, as a quotation's last day, may still be it.
+  - *Files §13 did not give this slice,* added there: `opening-balance-warehouse-hold.ts`, and the ledger's
+    `stock-posting.ts` and `index.ts`. Its integration cases are two files of their own (§12.2, corrected there).
+  - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
+    and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
+    Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

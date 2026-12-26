@@ -4,8 +4,8 @@
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
-//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4) and the stock
-//      adjustment's (P5.3a), raised to its highest number;
+//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
+//      adjustment's (P5.3a) and the opening balance's (P5.4), raised to its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
 //      the suppliers' quotations (P3.4), the signed papers (P3.6) and the evidence of what puts stock
 //      right (P5.3a), before any upload asks for one;
@@ -42,6 +42,7 @@ import {
 } from './procurement/suppliers';
 import { ensureEvidenceCategory } from './shared/evidence';
 import { ensureSignedPapersCategory } from './shared/signed-papers';
+import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
 import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
 
 /**
@@ -394,6 +395,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the stock-adjustment number counter was not ensured',
+    );
+  }
+  try {
+    await ensureOpeningBalanceNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the opening-balance number counter was not ensured',
     );
   }
   try {

@@ -324,6 +324,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'administration.stock': { permission: 'administrationStock.view' },
   // Stock adjustments (P5 plan §10.1), by their stores' branches, as an order's.
   'administration.stockAdjustment': { permission: 'administrationStockAdjustment.view' },
+  // Opening balances (P5 plan §10.1), read under the stock's own key and signalled by their stores'
+  // branches too.
+  'administration.openingBalance': { permission: 'administrationStock.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

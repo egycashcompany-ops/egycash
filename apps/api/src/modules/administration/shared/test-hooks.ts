@@ -11,7 +11,8 @@
 // copy's link are one conditional write each, as is an adjustment's decision that posts nothing; and an
 // order's submission, decision, return, cancel and the cancel of what is left of it, an RFQ's award and
 // cancel, a quotation's recording and withdrawal and its file's replacement, an adjustment's submission
-// and the decision that posts it stop before they open theirs (P3 plan §1.4 item 13).
+// and the decision that posts it, and an opening balance's posting stop before they open theirs (P3 plan
+// §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -35,7 +36,8 @@ export type AdministrationHookPoint =
   | 'stockAdjustment.decide.beforeWrite'
   | 'stockAdjustment.return.beforeWrite'
   | 'stockAdjustment.signedCopy.beforeWrite'
-  | 'stockAdjustment.cancel.beforeWrite';
+  | 'stockAdjustment.cancel.beforeWrite'
+  | 'openingBalance.post.beforeWrite';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

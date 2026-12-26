@@ -41,6 +41,7 @@ import {
   ADMINISTRATION_APPROVAL_UNIT_PROBLEMS,
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_SIGNATORY_ROLES,
+  AdministrationDaySchema,
   type AdministrationAvailableActionDto,
   type AdministrationSignatoryDto,
 } from './administration.js';
@@ -734,8 +735,8 @@ export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySche
   orderStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
   requesterUserId: objectId().optional(),
-  from: ymd.optional(),
-  to: ymd.optional(),
+  from: AdministrationDaySchema.optional(),
+  to: AdministrationDaySchema.optional(),
 }).strict();
 export type ListAdministrationPurchaseRequestsQuery = z.infer<
   typeof ListAdministrationPurchaseRequestsQuerySchema
@@ -2576,8 +2577,8 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
     supplierId: objectId().optional(),
     rfqId: objectId().optional(),
     purchaseRequestId: objectId().optional(),
-    from: ymd.optional(),
-    to: ymd.optional(),
+    from: AdministrationDaySchema.optional(),
+    to: AdministrationDaySchema.optional(),
     search: z.string().trim().check(utf16Max(200)).optional(),
   })
   .strict();

@@ -922,6 +922,29 @@ prefixed `administration_` and their indexes are built at boot
 - `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
   an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
 
+### administration_opening_balances
+```
+{ number: 'OB-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), asOfDate, currency, notes|null,
+  lines: [{ _id, itemId, itemCode, itemName, unitId, unitName|null, qty, unitCostMinor|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  preparedByUserIds, postedAt|null, postedByUserId|null, cancelledAt|null, cancelledByUserId|null,
+  + base fields }
+```
+- What a store held before its ledger began, as it was counted. A draft moves nothing: its lines become movements
+  in the transaction of its posting, which takes the number, for good, and whose instant is `postedAt` and every
+  movement's `at`. They never change afterwards.
+- `asOfDate` is the Cairo day of the count, at UTC midnight and today at the latest. No movement is dated by it.
+- `preparedByUserIds` is its writer, then whoever edited it, each once: none of them posts it.
+- `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope field.
+- An item stands on one line, and only as its first movement in the store: the ledger refuses any other. A store
+  may take several openings, each of other items, so no index is unique over the store.
+- `unitCostMinor` is what one unit cost before tax, in piasters; null when nobody knows it, and its movement then
+  names no currency either.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store.
+
 ### administration_stock_adjustments
 ```
 { number: 'ADJ-YYYY-NNNNNN'|null, businessDate|null, status: draft|pendingApproval|posted|rejected|cancelled,

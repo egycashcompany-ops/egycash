@@ -24,7 +24,7 @@ const emptyFilter = (): GroupSelection['filter'] => ({
   managerIds: [],
 });
 
-const employed = { status: { $in: [...EMPLOYED_STATUSES] } };
+const employed = { status: { $in: [...EMPLOYED_STATUSES] }, origin: { $ne: 'external' } };
 const ids = (values: readonly string[]): Types.ObjectId[] =>
   values.map((value) => new Types.ObjectId(value));
 

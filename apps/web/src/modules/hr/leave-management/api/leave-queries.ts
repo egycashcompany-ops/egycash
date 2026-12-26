@@ -154,6 +154,8 @@ export const useDecideLeaveRequest = () => {
         : api.rejectLeaveRequest(vars.id, vars.body),
     // Refused too: somebody moved the request since the page was opened, so it is read again.
     onSettled: invalidate,
+    // Said in the dialog, in place of the toast.
+    onError: () => undefined,
   });
 };
 
@@ -195,6 +197,8 @@ export const useCancelLeaveRequest = () => {
     mutationFn: (vars: { id: string; body: CancelLeaveRequest }) =>
       api.cancelLeaveRequest(vars.id, vars.body),
     onSettled: invalidate,
+    // Said in the dialog, in place of the toast.
+    onError: () => undefined,
   });
 };
 
@@ -204,6 +208,8 @@ export const useReturnLeaveRequest = () => {
     mutationFn: (vars: { id: string; body: ReturnLeaveRequest }) =>
       api.returnLeaveRequest(vars.id, vars.body),
     onSuccess: invalidate,
+    // Said in the dialog, in place of the toast; the page is read again when the dialog closes.
+    onError: () => undefined,
   });
 };
 
@@ -212,6 +218,8 @@ export const useAttachToLeaveRequest = () => {
   return useMutation({
     mutationFn: (vars: { id: string; file: File }) => api.attachToLeaveRequest(vars.id, vars.file),
     onSuccess: invalidate,
+    // Said on the request's page, and by the form that files a request with its document.
+    onError: () => undefined,
   });
 };
 

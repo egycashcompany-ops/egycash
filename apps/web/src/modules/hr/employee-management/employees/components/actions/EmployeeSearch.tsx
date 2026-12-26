@@ -1,8 +1,17 @@
-// One employee found by name or code — the manager a personnel action names.
+// One employee found by name or code — the manager a personnel action names. It offers whom the server
+// accepts as one: somebody serving, so not suspended, and nobody of the outside people («موظفين
+// خارجيين»), who are registered for custody only.
 import { useState } from 'react';
+import { EMPLOYEE_ORIGINS, SERVING_STATUSES } from '@ecms/contracts';
 import { useT } from '../../../../../../platform/localization/useT';
 import { SearchInput } from '../../../../../../shared/ui/SearchInput';
 import { useEmployees } from '../../api/employee-queries';
+
+const MANAGERS = {
+  status: [...SERVING_STATUSES],
+  origin: EMPLOYEE_ORIGINS.filter((origin) => origin !== 'external'),
+  pageSize: 8,
+};
 
 /** The employee chosen, with what the dialog shows of them. */
 export interface PickedEmployee {
@@ -26,7 +35,7 @@ export const EmployeeSearch = ({
   const t = useT();
   const [term, setTerm] = useState('');
   const searching = term.trim().length >= 2;
-  const found = useEmployees({ search: term.trim(), employed: true, pageSize: 8 }, searching);
+  const found = useEmployees({ search: term.trim(), ...MANAGERS }, searching);
   if (value !== null) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">

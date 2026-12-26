@@ -72,15 +72,15 @@ export const listLeaveRequests = async (req: Request, res: Response): Promise<vo
 
 /** The request's page, for whoever may open it: whole, or what its substitute is sent. */
 const requestPage = async (ctx: AuthContext, id: string): Promise<LeaveRequestDto> => {
-  const { request, viewer } = await leaveRequestService.openFor(
+  const { request, viewer, trail } = await leaveRequestService.openFor(
     ctx,
     id,
     callerFlags(ctx),
     leaveViewScope(ctx),
   );
-  if (viewer.as === 'substitute') return toSubstituteLeaveRequestDto(request, viewer);
-  // The one read that pays for the chain, because it is the one with buttons on it.
-  return toLeaveRequestDto(request, await leaveRequestService.trailFor(request, ctx), viewer);
+  return viewer.as === 'substitute'
+    ? toSubstituteLeaveRequestDto(request, viewer)
+    : toLeaveRequestDto(request, trail, viewer);
 };
 
 export const getLeaveRequest = async (req: Request, res: Response): Promise<void> => {

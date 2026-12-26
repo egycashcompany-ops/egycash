@@ -73,6 +73,9 @@ const OpenDialog = ({
         `${t('performance.cycle.opened')} · ${numeral(result.created)}/${numeral(result.matched)}` +
           (result.unassigned > 0
             ? ` · ${t('performance.cycle.unassigned')}: ${numeral(result.unassigned)}`
+            : '') +
+          (result.withoutLogin > 0
+            ? ` · ${t('performance.cycle.withoutLogin')}: ${numeral(result.withoutLogin)}`
             : ''),
       );
       onClose();

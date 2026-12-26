@@ -124,11 +124,16 @@ export interface EmployeePlace {
   branchId: string;
 }
 
-/** The company with one employee placed elsewhere — or, for null, gone. */
+/**
+ * The company with one employee placed elsewhere — or, for null, gone. Their own personal line was about
+ * the place they leave (E-8): it ends as the action ends it, the file's manager with it where it is the
+ * same person, unless the action names `manager` for them.
+ */
 export const withEmployeeAt = (
   company: ReportingCompany,
   employeeId: string,
   place: EmployeePlace | null,
+  manager: string | null = null,
 ): ReportingSnapshot => {
   const { boxes, people } = company.snapshot;
   if (place === null) return { boxes, people: people.filter((person) => person.id !== employeeId) };
@@ -144,6 +149,10 @@ export const withEmployeeAt = (
             sectionCatalogId: entries?.sectionCatalogId ?? null,
             hasSection: place.sectionId !== null,
             branchId: place.branchId,
+            personalManagerId: manager,
+            fileManagerId:
+              manager ??
+              (person.fileManagerId === person.personalManagerId ? null : person.fileManagerId),
           }
         : person,
     ),

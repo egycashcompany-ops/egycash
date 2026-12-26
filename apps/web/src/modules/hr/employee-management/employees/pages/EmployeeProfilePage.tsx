@@ -335,7 +335,7 @@ export const EmployeeProfilePage = (): JSX.Element => {
         ]}
         actions={
           <div className="flex items-center gap-2">
-            <ActionsMenu employee={e} />
+            <ActionsMenu key={e.id} employee={e} />
             <EmployeeStatusBadge status={e.status} />
           </div>
         }

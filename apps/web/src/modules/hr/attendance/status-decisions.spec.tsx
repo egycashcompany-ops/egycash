@@ -6,7 +6,8 @@
 // «تحديد الموقف» per row, the empty state, and the groups filter only for a reader with two groups.
 // The dialog: every outcome a row offers with none chosen, «إجازة» only inside the window, the
 // reason required and Save off until the form is complete. And the source: the page and the dialog
-// call the officer's four endpoints and nothing else — an officer holds no other key.
+// call the officer's four endpoints and nothing else but the keyless list of corrections waiting for the
+// reader — an officer holds no other key.
 //
 // Expected words come from the catalog itself (`translate`).
 import { readFileSync } from 'node:fs';
@@ -461,14 +462,16 @@ describe('the page and the dialog call only the officer’s endpoints', () => {
   };
   // React's, the router's, the store's and the catalog's — none of them reads the server.
   const PLAIN_HOOKS = ['useState', 'useEffect', 'useSearchParams', 'useT', 'useAppSelector'];
+  // `/regularizations/pending-decisions` authenticates only: it answers by who the reader manages.
+  const KEYLESS_HOOKS = ['usePendingRegularizations'];
 
-  it('uses no hook but the four officer hooks and the plain ones', () => {
+  it('uses no hook but the four officer hooks, the keyless one and the plain ones', () => {
     for (const [file, source] of [
       ['StatusDecisionsPage.tsx', PAGE],
       ['StatusDecisionDialog.tsx', DIALOG],
     ] as const) {
       const called = new Set([...source.matchAll(/\b(use[A-Z]\w*)\s*[(<]/g)].map((m) => m[1]));
-      const allowed = [...Object.keys(OFFICER_HOOKS), ...PLAIN_HOOKS];
+      const allowed = [...Object.keys(OFFICER_HOOKS), ...KEYLESS_HOOKS, ...PLAIN_HOOKS];
       expect(
         [...called].filter((hook) => !allowed.includes(hook ?? '')),
         file,

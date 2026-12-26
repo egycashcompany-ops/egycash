@@ -15,10 +15,16 @@ const person = (name: string) => ({
   jobTitle: { ar: 'فني', en: 'Technician' },
   branch: { ar: 'القاهرة', en: 'Cairo' },
 });
+const NOBODY = { count: 0, named: [] };
+const some = (...names: string[]) => ({ count: names.length, named: names.map(person) });
 const reports = (over: Partial<ManagerReportsDto> = {}): ManagerReportsDto => ({
-  sole: ['أ', 'ب', 'ج'].map(person),
+  asked: ['أ', 'ب', 'ج'].map(person),
+  keptCount: 0,
   sharedCount: 0,
   otherHolders: [person('د')],
+  ifVacant: { managers: NOBODY, receivers: NOBODY, toHrCount: 3 },
+  elsewhereCount: 0,
+  isInUse: true,
   ...over,
 });
 const panel = (over: Partial<Parameters<typeof ReportsPanel>[0]> = {}): string => {
@@ -52,7 +58,7 @@ const asked = (
   asks = true,
 ): { problem: string | null; html: string } => {
   const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
-  const queryKey = ['hr', 'employees', 'manager-reports', 'm'];
+  const queryKey = ['hr', 'employees', 'manager-reports', 'm', null];
   if (state !== null) {
     client
       .getQueryCache()
@@ -65,7 +71,7 @@ const asked = (
   });
   let problem: string | null = null;
   const Dialog = (): JSX.Element | null => {
-    const question = useReportsQuestion('m', { asks });
+    const question = useReportsQuestion('m', { asks, move: null });
     problem = question.problem;
     return question.panel;
   };
@@ -86,8 +92,15 @@ describe('before the answer', () => {
   });
 
   it('asks nothing when nobody does, or when the action moves nobody', () => {
-    expect(asked({ data: reports({ sole: [] }) })).toEqual({ problem: null, html: '' });
+    expect(asked({ data: reports({ asked: [] }) })).toEqual({ problem: null, html: '' });
     expect(asked(null, false)).toEqual({ problem: null, html: '' });
+  });
+
+  it('says who loses a manager in another branch, and holds nothing back for it', () => {
+    const { problem, html } = asked({ data: reports({ asked: [], elsewhereCount: 5 }) });
+    expect(problem).toBeNull();
+    expect(html).toContain('فيبقى 5 موظفين في فروع أخرى بدون مدير مباشر. وتصل الطلبات عندئذ');
+    expect(html).not.toContain('type="radio"');
   });
 
   it('says that the read failed, offers it again, and leaves the refusal to the server', () => {
@@ -114,7 +127,7 @@ describe('the answer', () => {
 describe('the question', () => {
   it('says how many, names them, and chooses nothing by itself', () => {
     const html = panel();
-    expect(html).toContain('يتبع هذا الموظف 3 موظفين. ما الذي يحدث لتبعيتهم؟');
+    expect(html).toContain('بهذا الإجراء يبقى 3 موظفين بدون مديرهم المباشر.');
     expect(html).toContain('فني · القاهرة');
     expect(html.match(/type="radio"/g)).toHaveLength(4);
     expect(html).not.toContain('checked=""');
@@ -131,6 +144,39 @@ describe('the question', () => {
     const html = panel({ reports: reports({ otherHolders: [] }) });
     expect(html).toContain('لا يوجد شاغل آخر لهذا المسمى الآن.');
     expect(html.match(/disabled=""/g)).toHaveLength(1);
+  });
+
+  it('names who answers for them if the job is left vacant, whoever that is', () => {
+    const vacant = (ifVacant: Partial<ManagerReportsDto['ifVacant']>): string =>
+      panel({
+        reports: reports({
+          ifVacant: { managers: NOBODY, receivers: NOBODY, toHrCount: 0, ...ifVacant },
+        }),
+      });
+    expect(panel()).toContain('تصل طلباتهم إلى الموارد البشرية حتى يُعيَّن شاغل جديد.');
+    expect(vacant({ receivers: some('هـ') })).toContain(
+      'تصل طلباتهم إلى هـ حتى يُعيَّن شاغل جديد.',
+    );
+    // The one other branch that holds the job takes them: not «the job above».
+    const taken = vacant({ managers: some('و'), receivers: some('ز', 'ح'), toHrCount: 1 });
+    expect(taken).toContain(
+      'يصبح مديرهم المباشر حسب الشجرة: و. وتصل طلبات الباقين إلى ز أو ح. وتصل طلبات الباقين إلى الموارد البشرية.',
+    );
+  });
+
+  it('says nothing of where requests go by the lines while they are not in use', () => {
+    const off = { isInUse: false, elsewhereCount: 5 };
+    const vacant = { managers: NOBODY, receivers: some('هـ'), toHrCount: 0 };
+    const html = panel({ reports: reports({ ...off, ifVacant: vacant }) });
+    expect(html).not.toContain('هـ');
+    expect(html).toContain('يبقون بدون مدير مباشر على الشجرة حتى يُعيَّن شاغل جديد. لم يبدأ العمل');
+    expect(asked({ data: reports({ ...off, asked: [] }) }).html).not.toContain('المستوى الأعلى');
+  });
+
+  it('says who stays with the manager in the new place', () => {
+    expect(panel({ reports: reports({ keptCount: 3 }) })).toContain(
+      'ويبقى معه في موقعه الجديد 3 موظفين آخرين.',
+    );
   });
 
   it('says the people another manager shares stay with that manager', () => {

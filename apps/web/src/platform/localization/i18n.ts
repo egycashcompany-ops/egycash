@@ -832,6 +832,7 @@ const en: Record<string, string> = {
   'notifications.title': 'Notifications',
   'notifications.empty': 'You have no notifications',
   'notifications.seeAll': 'See all notifications',
+  'notifications.open': 'Open',
   'notifications.markRead': 'Mark as read',
   'notifications.markAllRead': 'Mark all as read',
   'notifications.archive': 'Archive',
@@ -2544,6 +2545,11 @@ const en: Record<string, string> = {
   'leave.step.officer': 'Status officer',
   'leave.decision.approved': 'approved',
   'leave.decision.rejected': 'rejected',
+  'leave.decided.approved': 'Leave approved',
+  'leave.decided.rejected': 'Leave rejected',
+  'leave.decided.passedOn': 'Your approval was recorded',
+  'leave.decided.toHr': 'The request was sent to HR for approval.',
+  'leave.decided.toNextStep': 'The request went to the next approval step.',
   'leave.confirm.approve': 'Approve this request?',
   'leave.confirm.reject': 'Reject this request?',
   'leave.confirm.cancel': 'Cancel this request?',
@@ -3708,6 +3714,7 @@ const en: Record<string, string> = {
   'attendance.queue.tab.queue': 'Awaiting my decision',
   'attendance.queue.tab.all': 'All requests',
   'attendance.queue.empty': 'Nothing awaits your decision',
+  'attendance.queue.shortcutWaiting': 'Corrections awaiting your decision ({{n}})',
   'attendance.queue.emptyAll': 'No regularization requests',
   // The post-freeze corrections tab (P-HR-08).
   'attendance.queue.tab.postFreeze': 'After the freeze',
@@ -3729,6 +3736,9 @@ const en: Record<string, string> = {
   'attendance.reg.submit': 'Submit',
   'attendance.reg.approve': 'Approve',
   'attendance.reg.reject': 'Reject',
+  'attendance.reg.decided.pendingHr': 'Approved, and sent to HR',
+  'attendance.reg.decided.approved': 'Correction approved',
+  'attendance.reg.decided.rejected': 'Correction rejected',
   'attendance.reg.direct': 'Direct',
   'attendance.reg.postFreeze': 'After freeze',
   'attendance.reg.postFreezeHint':
@@ -3833,6 +3843,7 @@ const en: Record<string, string> = {
   'performance.cycle.openWarning':
     'This writes one review for every employee in scope. The scope cannot be changed afterwards.',
   'performance.cycle.unassigned': 'Without an evaluator',
+  'performance.cycle.withoutLogin': 'Evaluator has no login',
   'performance.cycle.close': 'Close the cycle',
   'performance.cycle.closed': 'Cycle closed',
   'performance.cycle.closeWarning':
@@ -3928,6 +3939,9 @@ const en: Record<string, string> = {
   'performance.mine.title': 'My performance',
   'performance.mine.subtitle': 'Your finalized reviews. A review appears here once it is closed.',
   'performance.mine.none': 'No finalized review yet.',
+  'performance.mine.own': 'Your finalized reviews',
+  'performance.mine.toWrite': 'Reviews waiting for you to write',
+  'performance.mine.write': 'Write the review',
 
   'performance.review.assessment': 'Assessment',
   'performance.review.strengths': 'What went well',
@@ -4600,14 +4614,16 @@ const en: Record<string, string> = {
   'employees.reporting.handledBy': 'Requests go to: {{names}}',
   'employees.reporting.handledByHr': 'Requests go to HR',
   'employees.reporting.or': 'or',
-  'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
-  'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
+  'employees.reports.question.one':
+    'This leaves one employee without their direct manager. What happens to them?',
+  'employees.reports.question.two':
+    'This leaves two employees without their direct manager. What happens to them?',
   'employees.reports.question.few':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.many':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.other':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.show': 'Show the employees',
   'employees.reports.shared.one':
     'One more shares this manager with another, and stays with the other manager.',
@@ -4619,17 +4635,41 @@ const en: Record<string, string> = {
     '{{n}} more share this manager with another, and stay with the other manager.',
   'employees.reports.shared.other':
     '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.kept.one': 'One more employee stays with this manager in the new place.',
+  'employees.reports.kept.two': 'Two more employees stay with this manager in the new place.',
+  'employees.reports.kept.few': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.many': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.other': '{{n}} more employees stay with this manager in the new place.',
   'employees.reports.follow': 'They move with this employee',
-  'employees.reports.followBody':
-    'This employee stays their direct manager in the new job. Nobody else’s manager changes.',
+  'employees.reports.followBody': 'This employee stays their direct manager in the new job.',
   'employees.reports.sameJob': 'They stay with the job, under another holder',
   'employees.reports.sameJobBody': 'Choose another employee with the same job title.',
   'employees.reports.sameJobNone': 'Nobody else holds this job title now.',
   'employees.reports.other': 'They go to an employee with another job title',
   'employees.reports.otherBody': 'Choose the employee by name or code.',
   'employees.reports.vacant': 'They stay with the job, vacant',
-  'employees.reports.vacantBody':
-    'Their requests go to the job above it until somebody new is appointed.',
+  'employees.reports.elsewhereUp':
+    'Their requests then go to the level above, or to HR when nobody above can decide them.',
+  'employees.reports.vacant.nobody':
+    'They have no direct manager on the chart until somebody new is appointed.',
+  'employees.reports.vacant.byFile':
+    'The reporting lines are not in use yet: requests go to the manager on each employee’s file, or to HR where the file names nobody.',
+  'employees.reports.vacant.managers': 'On the chart their direct manager is then {{names}}.',
+  'employees.reports.vacant.receivers':
+    'Their requests go to {{names}} until somebody new is appointed.',
+  'employees.reports.vacant.hr': 'Their requests go to HR until somebody new is appointed.',
+  'employees.reports.vacant.restReceivers': 'The requests of the rest go to {{names}}.',
+  'employees.reports.vacant.restHr': 'The requests of the rest go to HR.',
+  'employees.reports.elsewhere.one':
+    'The job will then be held in more than one branch, so one employee in another branch is left without a direct manager.',
+  'employees.reports.elsewhere.two':
+    'The job will then be held in more than one branch, so two employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.few':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.many':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.other':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
   'employees.reports.search': 'Search by name or code',
   'employees.reports.required': 'Choose what happens to this employee’s direct reports.',
   'employees.reports.loading': 'Checking who reports to this employee. Try again in a moment.',
@@ -5191,14 +5231,24 @@ const en: Record<string, string> = {
   'organization.chart.reporting.start': 'Start using the reporting lines',
   'organization.chart.reporting.startTitle': 'Start using the reporting lines?',
   'organization.chart.reporting.startBody':
-    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, requests still waiting for a decision included. Groups of status and leave officers stay as they are.',
-  'organization.chart.reporting.startGaps':
-    'The requests of an employee without a direct manager go to HR.',
+    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, for new requests and for those now waiting for a manager. Requests already with HR stay with HR. Groups of status and leave officers stay as they are.',
+  'organization.chart.reporting.vacantUp':
+    'Where the job above is vacant, requests go to the level above it.',
+  'organization.chart.reporting.toHr.one':
+    'One employee has nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.two':
+    'Two employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
   'organization.chart.reporting.started': 'The reporting lines are in use',
   'organization.chart.reporting.stop': 'Stop using the reporting lines',
   'organization.chart.reporting.stopTitle': 'Stop using the reporting lines?',
   'organization.chart.reporting.stopBody':
-    'Requests go back to the manager on each employee’s file, and managers no longer settle absences by the chart. The lines set here stay as they are.',
+    'Requests go back to the manager on each employee’s file. Where the file names nobody, HR decides them, those now waiting for a manager included. Managers no longer settle absences by the chart. The lines set here stay as they are.',
   'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
@@ -23157,6 +23207,7 @@ const ar: Record<string, string> = {
   'notifications.title': 'الإشعارات',
   'notifications.empty': 'لا توجد لديك إشعارات',
   'notifications.seeAll': 'عرض كل الإشعارات',
+  'notifications.open': 'فتح',
   'notifications.markRead': 'تعليم كمقروء',
   'notifications.markAllRead': 'تعليم الكل كمقروء',
   'notifications.archive': 'أرشفة',
@@ -24847,6 +24898,11 @@ const ar: Record<string, string> = {
   'leave.step.officer': 'مسؤول المواقف',
   'leave.decision.approved': 'اعتمد',
   'leave.decision.rejected': 'رفض',
+  'leave.decided.approved': 'تم اعتماد الإجازة',
+  'leave.decided.rejected': 'تم رفض الإجازة',
+  'leave.decided.passedOn': 'تم تسجيل موافقتك',
+  'leave.decided.toHr': 'أُرسل الطلب إلى الموارد البشرية لاعتماده.',
+  'leave.decided.toNextStep': 'انتقل الطلب إلى خطوة الموافقة التالية.',
   'leave.confirm.approve': 'اعتماد هذا الطلب؟',
   'leave.confirm.reject': 'رفض هذا الطلب؟',
   'leave.confirm.cancel': 'إلغاء هذا الطلب؟',
@@ -25970,6 +26026,7 @@ const ar: Record<string, string> = {
   'attendance.queue.tab.queue': 'بانتظار قراري',
   'attendance.queue.tab.all': 'كل الطلبات',
   'attendance.queue.empty': 'لا شيء بانتظار قرارك',
+  'attendance.queue.shortcutWaiting': 'طلبات تصحيح بصمة بانتظار قرارك ({{n}})',
   'attendance.queue.emptyAll': 'لا توجد طلبات تسوية',
   // تبويب التصحيحات بعد التجميد (P-HR-08).
   'attendance.queue.tab.postFreeze': 'بعد التجميد',
@@ -25990,6 +26047,9 @@ const ar: Record<string, string> = {
   'attendance.reg.submit': 'إرسال',
   'attendance.reg.approve': 'اعتماد',
   'attendance.reg.reject': 'رفض',
+  'attendance.reg.decided.pendingHr': 'تمت الموافقة، وأُرسل الطلب إلى الموارد البشرية',
+  'attendance.reg.decided.approved': 'تم اعتماد التصحيح',
+  'attendance.reg.decided.rejected': 'تم رفض التصحيح',
   'attendance.reg.direct': 'مباشر',
   'attendance.reg.postFreeze': 'بعد التجميد',
   'attendance.reg.postFreezeHint': 'لم يتغيّر اليوم المجمّد — يمضي التصحيح كتسوية لاحقة',
@@ -26080,6 +26140,7 @@ const ar: Record<string, string> = {
   'performance.cycle.openWarning':
     'سيُنشأ سجل مراجعة لكل موظف داخل النطاق، ولا يمكن تغيير النطاق بعد الفتح.',
   'performance.cycle.unassigned': 'بلا مُقيِّم',
+  'performance.cycle.withoutLogin': 'مُقيِّمها بلا حساب دخول',
   'performance.cycle.close': 'إغلاق الدورة',
   'performance.cycle.closed': 'أُغلقت الدورة',
   'performance.cycle.closeWarning':
@@ -26173,6 +26234,9 @@ const ar: Record<string, string> = {
   'performance.mine.title': 'أدائي',
   'performance.mine.subtitle': 'مراجعاتك المعتمدة. تظهر المراجعة هنا بعد اعتمادها.',
   'performance.mine.none': 'لا توجد مراجعة معتمدة بعد.',
+  'performance.mine.own': 'مراجعاتك المعتمدة',
+  'performance.mine.toWrite': 'تقييمات تنتظر كتابتك',
+  'performance.mine.write': 'كتابة التقييم',
 
   'performance.review.assessment': 'التقييم',
   'performance.review.strengths': 'ما سار جيدًا',
@@ -26863,27 +26927,55 @@ const ar: Record<string, string> = {
   'employees.reporting.handledBy': 'يستقبل طلباته: {{names}}',
   'employees.reporting.handledByHr': 'تستقبل الموارد البشرية طلباته',
   'employees.reporting.or': 'أو',
-  'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
-  'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
-  'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.many': 'يتبع هذا الموظف {{n}} موظفًا. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.other': 'يتبع هذا الموظف {{n}} موظف. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.one':
+    'بهذا الإجراء يبقى موظف واحد بدون مديره المباشر. ما الذي يحدث لتبعيته؟',
+  'employees.reports.question.two':
+    'بهذا الإجراء يبقى موظفان بدون مديرهما المباشر. ما الذي يحدث لتبعيتهما؟',
+  'employees.reports.question.few':
+    'بهذا الإجراء يبقى {{n}} موظفين بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.many':
+    'بهذا الإجراء يبقى {{n}} موظفًا بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.other':
+    'بهذا الإجراء يبقى {{n}} موظف بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
   'employees.reports.show': 'عرض الموظفين',
   'employees.reports.shared.one': 'ويشاركه مدير آخر في موظف واحد، ويبقى مع المدير الآخر.',
   'employees.reports.shared.two': 'ويشاركه مدير آخر في موظفَين، ويبقيان مع المدير الآخر.',
   'employees.reports.shared.few': 'ويشاركه مدير آخر في {{n}} موظفين، ويبقون مع المدير الآخر.',
   'employees.reports.shared.many': 'ويشاركه مدير آخر في {{n}} موظفًا، ويبقون مع المدير الآخر.',
   'employees.reports.shared.other': 'ويشاركه مدير آخر في {{n}} موظف، ويبقون مع المدير الآخر.',
+  'employees.reports.kept.one': 'ويبقى معه في موقعه الجديد موظف واحد آخر.',
+  'employees.reports.kept.two': 'ويبقى معه في موقعه الجديد موظفان آخران.',
+  'employees.reports.kept.few': 'ويبقى معه في موقعه الجديد {{n}} موظفين آخرين.',
+  'employees.reports.kept.many': 'ويبقى معه في موقعه الجديد {{n}} موظفًا آخر.',
+  'employees.reports.kept.other': 'ويبقى معه في موقعه الجديد {{n}} موظف آخر.',
   'employees.reports.follow': 'تنتقل معه',
-  'employees.reports.followBody':
-    'يبقى مديرهم المباشر على مسماه الجديد، ولا تتغير تبعية بقية شاغلي المسميات.',
+  'employees.reports.followBody': 'يبقى مديرهم المباشر على مسماه الجديد.',
   'employees.reports.sameJob': 'تبقى للمسمى، لشاغل آخر له',
   'employees.reports.sameJobBody': 'اختر موظفًا آخر على المسمى نفسه.',
   'employees.reports.sameJobNone': 'لا يوجد شاغل آخر لهذا المسمى الآن.',
   'employees.reports.other': 'تنتقل إلى موظف بمسمى آخر',
   'employees.reports.otherBody': 'اختر الموظف بالاسم أو الكود.',
   'employees.reports.vacant': 'تبقى للمسمى شاغرًا',
-  'employees.reports.vacantBody': 'تصل طلباتهم إلى المسمى الأعلى منه حتى يُعيَّن شاغل جديد.',
+  'employees.reports.elsewhereUp':
+    'وتصل الطلبات عندئذ إلى المستوى الأعلى، أو إلى الموارد البشرية إذا لم يوجد في المستويات الأعلى من يبتّ فيها.',
+  'employees.reports.vacant.nobody': 'يبقون بدون مدير مباشر على الشجرة حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.byFile':
+    'لم يبدأ العمل بالتبعية بعد: تُرسل الطلبات إلى المدير المسجل في ملف كل موظف، أو إلى الموارد البشرية إذا لم يكن في الملف مدير.',
+  'employees.reports.vacant.managers': 'يصبح مديرهم المباشر حسب الشجرة: {{names}}.',
+  'employees.reports.vacant.receivers': 'تصل طلباتهم إلى {{names}} حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.hr': 'تصل طلباتهم إلى الموارد البشرية حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.restReceivers': 'وتصل طلبات الباقين إلى {{names}}.',
+  'employees.reports.vacant.restHr': 'وتصل طلبات الباقين إلى الموارد البشرية.',
+  'employees.reports.elsewhere.one':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظف واحد في فرع آخر بدون مدير مباشر.',
+  'employees.reports.elsewhere.two':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظفان في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.few':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفين في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.many':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفًا في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.other':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظف في فروع أخرى بدون مدير مباشر.',
   'employees.reports.search': 'ابحث بالاسم أو الكود',
   'employees.reports.required': 'اختر ما الذي يحدث لتبعية الموظفين التابعين لهذا الموظف.',
   'employees.reports.loading': 'يجري التحقق من الموظفين التابعين لهذا الموظف. أعد المحاولة بعد لحظات.',
@@ -27428,14 +27520,24 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.start': 'بدء العمل بالتبعية',
   'organization.chart.reporting.startTitle': 'بدء العمل بالتبعية؟',
   'organization.chart.reporting.startBody':
-    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا، ويشمل الطلبات التي لم يُبتّ فيها. تبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
-  'organization.chart.reporting.startGaps':
-    'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.',
+    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا على الطلبات الجديدة وعلى ما ينتظر مديرًا الآن. أما الطلبات التي وصلت إلى الموارد البشرية فتبقى لديها. وتبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
+  'organization.chart.reporting.vacantUp':
+    'إذا كان المسمى الأعلى شاغرًا، تصل الطلبات إلى المستوى الذي فوقه.',
+  'organization.chart.reporting.toHr.one':
+    'موظف واحد لا يوجد فوقه من يبتّ في طلباته، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.two':
+    'موظفان لا يوجد فوقهما من يبتّ في طلباتهما، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} موظفين لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} موظفًا لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} موظف لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
   'organization.chart.reporting.started': 'بدأ العمل بالتبعية',
   'organization.chart.reporting.stop': 'إيقاف العمل بالتبعية',
   'organization.chart.reporting.stopTitle': 'إيقاف العمل بالتبعية؟',
   'organization.chart.reporting.stopBody':
-    'تعود الطلبات إلى المدير المسجل في ملف كل موظف، ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
+    'تعود الطلبات إلى المدير المسجل في ملف كل موظف. من لا مدير في ملفه تتولى الموارد البشرية طلباته، ومنها ما ينتظر مديرًا الآن. ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
   'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',

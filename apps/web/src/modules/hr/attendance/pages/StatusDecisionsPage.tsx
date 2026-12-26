@@ -7,7 +7,7 @@
 // chart and is in no such group. A settled day leaves the list for everybody who could settle it; one
 // older than the direct window says, before anything is sent, that its outcome will wait for HR.
 //
-// FOUR ENDPOINTS ONLY. An officer holds `attendance.decideAsStatusOfficer` and nothing else, so the
+// FIVE ENDPOINTS ONLY. An officer holds `attendance.decideAsStatusOfficer` and nothing else, so the
 // sheet, the branch options, employee photos and the leave catalog would all answer 403: the
 // groups filter comes from `my-groups`, and the dialog's leave types from the officer's own route.
 //
@@ -30,10 +30,15 @@ import { readList, writeList } from '../../../../shared/lib/list-param';
 import { SEARCH_FITS_TEXT } from '../../recruitment/job-offers/components/OfferFilters';
 import { formatDate, localized } from '../../../../shared/lib/format';
 import { AttendanceDayStatusBadge } from '../components/AttendanceStatusBadge';
+import { CorrectionsShortcut } from '../components/CorrectionsShortcut';
 import { StatusDecisionDialog } from '../components/StatusDecisionDialog';
 import { cairoTime } from '../components/minutes';
 import { cairoToday } from '../components/period';
-import { useMyStatusOfficerDays, useMyStatusOfficerGroups } from '../api/attendance-queries';
+import {
+  useMyStatusOfficerDays,
+  useMyStatusOfficerGroups,
+  usePendingRegularizations,
+} from '../api/attendance-queries';
 
 export const STATUS_DECISIONS_PAGE_SIZE = 25;
 
@@ -112,6 +117,9 @@ export const StatusDecisionsPage = (): JSX.Element => {
       ? groupIdsInUrl
       : groupIdsInUrl.filter((id) => myGroups.some((g) => g.id === id));
   const days = useMyStatusOfficerDays(statusDaysParams({ day, groupIds, q, page }));
+
+  // Their people's punch corrections, decided by relationship as they are; needs no key either.
+  const corrections = usePendingRegularizations();
 
   const [deciding, setDeciding] = useState<StatusOfficerDayDto | null>(null);
 
@@ -242,6 +250,8 @@ export const StatusDecisionsPage = (): JSX.Element => {
           { label: t('attendance.statusDecisions.title') },
         ]}
       />
+      {/* Whoever settles these days by the org chart decides the same people's punch corrections. */}
+      <CorrectionsShortcut waiting={corrections.data?.length ?? 0} />
 
       <div className="space-y-4">
         {/* The shared filter bar the other HR queues use: the search as wide as its hint, each

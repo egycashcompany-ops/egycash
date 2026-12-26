@@ -10,9 +10,13 @@ import {
 } from './reporting-tree';
 import {
   answersInACircle,
+  boxIdOf,
+  lostElsewhere,
   managerReports,
+  movedAway,
   settleReports,
   standingOf,
+  withSettled,
   type ReportsChoice,
 } from './reports-decision';
 
@@ -81,19 +85,7 @@ const managersAfter = (
 ): Record<string, readonly string[]> | 'loop' => {
   const lines = settleReports(after, mover, reports, choice);
   if (lines === 'loop') return 'loop';
-  const tree = resolveReporting({
-    ...after,
-    people: after.people.map((entry) => {
-      const line = lines.find((row) => row.employeeId === entry.id);
-      return line === undefined
-        ? entry
-        : {
-            ...entry,
-            personalManagerId: line.personalManagerId,
-            ...(line.fileManagerId === undefined ? {} : { fileManagerId: line.fileManagerId }),
-          };
-    }),
-  });
+  const tree = resolveReporting(withSettled(after, lines));
   return Object.fromEntries(reports.map((id) => [id, tree.answerFor(id)?.direct ?? []]));
 };
 const TEAM = ['t1', 't2', 't3'];
@@ -101,12 +93,12 @@ const TEAM = ['t1', 't2', 't3'];
 describe('whom a manager’s move concerns', () => {
   it('is the people with no other direct manager; a colleague keeps the ones they share', () => {
     const alone = resolveReporting(company());
-    expect(managerReports(alone, 'head')).toEqual({ sole: TEAM, sharedCount: 0 });
+    expect(managerReports(alone, 'head')).toEqual({ sole: TEAM, shared: [] });
     const shared = resolveReporting(
       company({ t3: { personalManagerId: 'head' } }, [person('head2', 'head')]),
     );
-    expect(managerReports(shared, 'head')).toEqual({ sole: ['t3'], sharedCount: 2 });
-    expect(managerReports(alone, 't1')).toEqual({ sole: [], sharedCount: 0 });
+    expect(managerReports(shared, 'head')).toEqual({ sole: ['t3'], shared: ['t1', 't2'] });
+    expect(managerReports(alone, 't1')).toEqual({ sole: [], shared: [] });
   });
 
   it('counts the holder of another job they answer to as a colleague', () => {
@@ -116,10 +108,88 @@ describe('whom a manager’s move concerns', () => {
         entry.id === 'b-tech' ? { ...entry, line: to('b-head', 'b-itm') } : entry,
       ),
     };
-    expect(managerReports(resolveReporting(both), 'head')).toEqual({ sole: [], sharedCount: 3 });
+    expect(managerReports(resolveReporting(both), 'head')).toEqual({ sole: [], shared: TEAM });
     // With the head gone they answer to the IT manager alone.
     const left = resolveReporting(without(both, 'head'));
-    expect(managerReports(left, 'itm')).toEqual({ sole: TEAM, sharedCount: 0 });
+    expect(managerReports(left, 'itm')).toEqual({ sole: TEAM, shared: [] });
+  });
+});
+
+describe('whom a move leaves without their manager', () => {
+  /** The move of one person, everything else as it was. */
+  const moving = (
+    before: ReportingSnapshot,
+    moverId: string,
+    to: Partial<ReportingPerson> | null,
+  ) => {
+    const tree = resolveReporting(before);
+    const after =
+      to === null
+        ? without(before, moverId)
+        : {
+            ...before,
+            people: before.people.map((entry) =>
+              entry.id === moverId ? { ...entry, ...to } : entry,
+            ),
+          };
+    return {
+      ...movedAway(after, moverId, managerReports(tree, moverId), boxIdOf(tree, moverId)),
+      elsewhere: lostElsewhere(tree, after, moverId),
+    };
+  };
+  const alexTech = person('t4', 'tech', { branchId: 'alex' });
+
+  it('is all of them when the manager leaves or takes another job', () => {
+    const gone = { asked: TEAM, kept: [], elsewhere: [] };
+    expect(moving(company(), 'head', null)).toEqual(gone);
+    expect(moving(company(), 'head', { jobTitleId: 'lead' })).toEqual(gone);
+  });
+
+  it('is not those who answer to them again in the new branch', () => {
+    // One head serves both branches; after the transfer the people in Alexandria have their own.
+    expect(moving(company({}, [alexTech]), 'head', { branchId: 'alex' })).toEqual({
+      asked: TEAM,
+      kept: ['t4'],
+      elsewhere: [],
+    });
+  });
+
+  it('is not a team given by name to whoever then takes its job', () => {
+    // The deputy had the head's people by name and two of their own; then the head's job.
+    const deputy = company(
+      {
+        head: { jobTitleId: 'lead' },
+        t1: { personalManagerId: 'head' },
+        t2: { personalManagerId: 'head' },
+      },
+      [person('own', 'gm', { personalManagerId: 'head' })],
+    );
+    expect(moving(deputy, 'head', { jobTitleId: 'head' })).toEqual({
+      asked: ['own'],
+      kept: ['t1', 't2'],
+      elsewhere: [],
+    });
+  });
+
+  it('is also those a colleague answered for only while one branch held the job', () => {
+    const twoHeads = company({}, [person('head2', 'head'), alexTech]);
+    // Both in Cairo, for everybody. One goes to Tanta: Cairo keeps its own, Alexandria has nobody.
+    expect(moving(twoHeads, 'head', { branchId: 'tanta' })).toEqual({
+      asked: ['t4'],
+      kept: [],
+      elsewhere: [],
+    });
+    expect(moving(twoHeads, 'head', null)).toEqual({ asked: [], kept: [], elsewhere: [] });
+  });
+
+  it('counts the people other managers lose when the job comes to a second branch', () => {
+    const tanta = company({}, [alexTech, person('t5', 'tech', { branchId: 'tanta' })]);
+    // Somebody in Tanta becomes a head there: Alexandria no longer has the one in Cairo.
+    expect(moving(tanta, 't5', { jobTitleId: 'head' })).toEqual({
+      asked: [],
+      kept: [],
+      elsewhere: ['t4'],
+    });
   });
 });
 

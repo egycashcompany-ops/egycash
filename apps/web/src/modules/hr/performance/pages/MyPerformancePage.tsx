@@ -13,6 +13,9 @@
 // person — «improving», «declining» — made by arithmetic rather than by anybody who watched them
 // work. It is the same claim D8 refuses inside a single review, and it does not become true by
 // being drawn across several.
+//
+// ABOVE THEM, what the reader has to write about OTHERS when a round names them as an evaluator
+// (`ReviewsToWrite`): the other thing here that belongs to the person and not to a key.
 import { type Locale, type PerformanceReviewDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
@@ -22,6 +25,7 @@ import { Pagination } from '../../../../shared/ui/Pagination';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import { formatDate } from '../../../../shared/lib/format';
 import { useMyPerformanceReviews } from '../api/performance-queries';
+import { ReviewsToWrite } from '../components/ReviewsToWrite';
 import { useSearchParams } from 'react-router-dom';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
@@ -37,7 +41,7 @@ const ReviewCard = ({
   const t = useT();
   const numeral = useReaderNumeral();
   return (
-    <Card>
+    <Card className="p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
           {locale === 'ar' ? review.cycleName.ar : review.cycleName.en}
@@ -96,6 +100,11 @@ export const MyPerformancePage = (): JSX.Element => {
         title={t('performance.mine.title')}
       />
 
+      <ReviewsToWrite />
+
+      <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
+        {t('performance.mine.own')}
+      </h2>
       {isLoading && (
         <div className="grid place-items-center py-12">
           <Spinner />
@@ -103,7 +112,7 @@ export const MyPerformancePage = (): JSX.Element => {
       )}
 
       {!isLoading && reviews.length === 0 && (
-        <Card>
+        <Card className="p-4">
           {/* «None yet» rather than «none»: a round in progress has no finalized review, and the
               wording must not read as «nobody has assessed you». */}
           <p className="text-sm text-slate-600 dark:text-slate-300">{t('performance.mine.none')}</p>

@@ -2,6 +2,9 @@
 // tab fed by `/pending-decisions` (my direct reports' MANAGER step, plus the HR step within my
 // scope), and an "all" tab fed by the scoped list. Approving at the manager step advances to
 // pendingHr, never to approved; the server enforces that, and no button here can bypass it.
+//
+// THE WORKLIST IS ANYBODY'S, as Leave's is: a direct manager decides by relationship and holds no key.
+// Every other tab asks a question of the company, and is shown to whoever holds the key its read asks for.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { type AttendanceRegularizationStatus } from '@ecms/contracts';
@@ -37,6 +40,15 @@ const REMEMBERED_FILTERS = ['status', 'from', 'to'] as const;
 const TABS = ['queue', 'all', 'postFreeze', 'decisions', 'changes'] as const;
 type Tab = (typeof TABS)[number];
 
+/** The key each tab's own read asks for; the worklist asks for none. */
+const TAB_KEY: Record<Tab, string | null> = {
+  queue: null,
+  all: 'attendance.decideRegularization',
+  postFreeze: 'attendance.decideRegularization',
+  decisions: 'attendance.decideApprove',
+  changes: 'attendance.decideApprove',
+};
+
 const isTab = (value: string | null): value is Tab => TABS.includes(value as Tab);
 
 const STATUSES: AttendanceRegularizationStatus[] = [
@@ -59,7 +71,11 @@ export const RegularizationQueuePage = (): JSX.Element => {
   // reader would return to a tab wearing another tab's narrowing, with no control to clear it.
   const [sp, setSp] = useSearchParams();
   const tabParam = sp.get('tab');
-  const tab: Tab = isTab(tabParam) ? tabParam : 'queue';
+  const tabs = TABS.filter((key) => {
+    const permission = TAB_KEY[key];
+    return permission === null || can(permission);
+  });
+  const tab: Tab = isTab(tabParam) && tabs.includes(tabParam) ? tabParam : 'queue';
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS, '', tab);
   const patch = (updates: Record<string, string | null>, resetPage = true): void => {
     const next = new URLSearchParams(sp);
@@ -88,7 +104,7 @@ export const RegularizationQueuePage = (): JSX.Element => {
   const pending = usePendingRegularizations();
   const all = useRegularizations(
     { page, pageSize: 25, ...(statuses.length === 0 ? {} : { status: statuses }) },
-    tab === 'all' && can('attendance.decideRegularization'),
+    tab === 'all',
   );
   /**
    * The post-freeze corrections (P-HR-08).
@@ -99,7 +115,7 @@ export const RegularizationQueuePage = (): JSX.Element => {
    */
   const corrections = useRegularizations(
     { page, pageSize: 25, postFreeze: 'true' },
-    tab === 'postFreeze' && can('attendance.decideRegularization'),
+    tab === 'postFreeze',
   );
   /**
    * Manager day decisions awaiting HR (stage 3) — the OLD-DAY path. A manager decided a day far
@@ -109,7 +125,7 @@ export const RegularizationQueuePage = (): JSX.Element => {
    */
   const decisions = useAttendanceDecisions(
     { page, pageSize: 25, status: ['pendingHr'] },
-    tab === 'decisions' && can('attendance.decideApprove'),
+    tab === 'decisions',
   );
 
   /**
@@ -124,11 +140,11 @@ export const RegularizationQueuePage = (): JSX.Element => {
   const changesWindow = { from: changesFrom, to: changesTo };
   const changes = useAttendanceDecisions(
     { page, pageSize: 25, ...changesWindow },
-    tab === 'changes' && can('attendance.decideApprove'),
+    tab === 'changes',
   );
   const signals = useAttendanceDecisionSignals(
     changesWindow,
-    tab === 'changes' && can('attendance.decideApprove'),
+    tab === 'changes',
   );
 
   const runChangesExport = (): void => {
@@ -149,27 +165,30 @@ export const RegularizationQueuePage = (): JSX.Element => {
         ]}
       />
 
-      <div
-        className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800"
-        role="tablist"
-      >
-        {TABS.map((key) => (
-          <button
-            key={key}
-            role="tab"
-            type="button"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={`rounded-t-lg px-4 py-2 text-sm ${
-              tab === key
-                ? 'border-b-2 border-brand-600 font-semibold text-brand-700 dark:text-brand-300'
-                : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
-            }`}
-          >
-            {t(`attendance.queue.tab.${key}`)}
-          </button>
-        ))}
-      </div>
+      {/* One tab is no choice: a manager sees the list alone. */}
+      {tabs.length > 1 && (
+        <div
+          className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800"
+          role="tablist"
+        >
+          {tabs.map((key) => (
+            <button
+              key={key}
+              role="tab"
+              type="button"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`rounded-t-lg px-4 py-2 text-sm ${
+                tab === key
+                  ? 'border-b-2 border-brand-600 font-semibold text-brand-700 dark:text-brand-300'
+                  : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              {t(`attendance.queue.tab.${key}`)}
+            </button>
+          ))}
+        </div>
+      )}
 
       {tab === 'queue' ? (
         <RegularizationsTable

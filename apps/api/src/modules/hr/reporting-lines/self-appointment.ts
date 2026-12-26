@@ -28,15 +28,23 @@ export const newlyUnder = (
   return [...new Set(under(after))].filter((id) => !had.has(id));
 };
 
-/** Judge a change of the company's lines; answers with the company as the change would leave it. */
+/**
+ * Judge a change of the company's lines; answers with the company as the change would leave it.
+ * Somebody the author has in `otherwise`, the company without this one choice, is not given by it.
+ */
 export const judgeAuthorOf = (
   company: ReportingCompany,
   after: ReportingSnapshot,
   by: string,
+  otherwise?: ReportingSnapshot,
 ): ReportingTree => {
   const tree = resolveReporting(after);
   const author = company.employeeOfLogin(by);
-  if (author !== null && newlyUnder(author, resolveReporting(company.snapshot), tree).length > 0) {
+  const gainedOver = (before: ReportingSnapshot): string[] =>
+    author === null ? [] : newlyUnder(author, resolveReporting(before), tree);
+  const gained = gainedOver(company.snapshot);
+  const byThis = otherwise === undefined ? gained : gainedOver(otherwise);
+  if (gained.some((id) => byThis.includes(id))) {
     throw new AppError(
       ErrorCodes.REPORTING_SELF_APPOINTMENT,
       403,

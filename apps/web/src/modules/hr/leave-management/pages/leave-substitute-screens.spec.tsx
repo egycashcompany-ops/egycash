@@ -16,6 +16,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '../../../../platform/localization/i18n';
 import { ApiError } from '../../../../shared/lib/api-client';
+import { errorMessage } from '../../../../shared/lib/errors';
 import { localeSlice } from '../../../../store/localeSlice';
 import { SubstitutePicker } from '../components/SubstitutePicker';
 import { ApprovalsInboxPage } from './ApprovalsInboxPage';
@@ -49,6 +50,8 @@ const answers = vi.hoisted(() => ({
   asks: { data: [] as LeaveRequestDto[] | undefined, isError: false },
   /** Why the substitute's last action was refused. */
   refusal: null as unknown,
+  /** Why the last decision was refused. */
+  notDecided: null as unknown,
 }));
 const mutation = vi.hoisted(() => ({
   mutate: () => undefined,
@@ -77,7 +80,7 @@ vi.mock('../api/leave-queries', () => {
     useAssignLeaveSubstitute: () => mutation,
     useAttachToLeaveRequest: () => mutation,
     useCancelLeaveRequest: () => mutation,
-    useDecideLeaveRequest: () => mutation,
+    useDecideLeaveRequest: () => ({ ...mutation, error: answers.notDecided }),
     useReturnLeaveRequest: () => mutation,
   };
 });
@@ -129,7 +132,13 @@ const request = (
     cancelReason: null,
     recordedBy: null,
     substitute,
-    viewer: { as: 'reader', mayAnswerSubstitute: false, mayAssignSubstitute: false, ...viewer },
+    viewer: {
+      as: 'reader',
+      mayDecide: false,
+      mayAnswerSubstitute: false,
+      mayAssignSubstitute: false,
+      ...viewer,
+    },
     createdAt: '2026-12-10T08:00:00.000Z',
     version: 0,
   }) as unknown as LeaveRequestDto;
@@ -138,6 +147,7 @@ beforeEach(() => {
   answers.request = undefined;
   answers.asks = { data: [], isError: false };
   answers.refusal = null;
+  answers.notDecided = null;
   seed.act = null;
 });
 
@@ -189,6 +199,25 @@ describe('the request’s page', () => {
     const stale = said(new ApiError('STALE_DOCUMENT', 'modified by someone else', 409));
     expect(stale).toContain('role="alert"');
     expect(stale).not.toContain('modified by someone else');
+  });
+
+  it('offers the decision by the server’s answer, and to no other reader of a pending request', () => {
+    const [approve, reject] = [ar('leave.actions.approve'), ar('leave.actions.reject')];
+    const decider = page(null, { mayDecide: true });
+    expect(decider).toContain(`>${approve}<`);
+    expect(decider).toContain(`>${reject}<`);
+    const reader = page(null, {});
+    expect(reader).not.toContain(`>${approve}<`);
+    expect(reader).not.toContain(`>${reject}<`);
+  });
+
+  it('says a refused decision once, in the dialog', () => {
+    seed.act = 'approve';
+    answers.notDecided = new ApiError('FORBIDDEN', 'this step requires leave.approve', 403);
+    const html = page(null, { mayDecide: true });
+    expect(html.split(errorMessage(answers.notDecided, 'ar')).length - 1).toBe(1);
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain('this step requires leave.approve');
   });
 
   it('says nothing about a substitute where HR asks for none', () => {

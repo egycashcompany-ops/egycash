@@ -475,6 +475,12 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // worklist polls instead (attendance-status-officers-design.md §6).
   'hr.attendanceStatusDecisions':
     'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
+  // Two more references a notice names what it is about by, with nothing audited under them. A hire or a
+  // probation told to a direct manager is read in the inbox; the reviews an evaluator has to write are on
+  // «أدائي», whose list is under the reviews' own key and is read again when the page is opened.
+  'hr.employeeNews': 'a notification reference with no page — nothing is audited under it',
+  'hr.performanceReviewsToWrite':
+    'a notification reference to the evaluator’s own list — nothing is audited under it; the page reads it when opened',
   // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
   // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
   // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).

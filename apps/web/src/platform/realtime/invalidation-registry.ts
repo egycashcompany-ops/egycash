@@ -936,7 +936,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],
-  'platform.setting': [['platform', 'settings']],
+  // The org chart too: the reporting lines' switch is a setting, and the chart says whether it is on.
+  'platform.setting': [
+    ['platform', 'settings'],
+    ['organization', 'org-chart'],
+  ],
   'platform.messagingConfig': [['platform', 'messaging']],
   'platform.scheduledTask': [['platform', 'scheduled-tasks']],
   'platform.notificationTemplate': [['platform', 'notification-templates']],

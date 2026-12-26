@@ -198,15 +198,6 @@ export const toAttendanceDayDto = (doc: AttendanceDayDoc): AttendanceDayDto => (
 });
 
 /**
- * DOES THE LIVE DERIVATION ANSWER OVER THIS ROW? While working times are switched off, yes, for any
- * day payroll has not frozen: a row written while they were in force still carries its lateness and
- * its shortfall, and waiting for a recompute to reach it would leave «متأخر» on the screens for
- * weeks. A frozen row is what was paid on and is shown as it stands.
- */
-const readsLive = (stored: AttendanceDayDoc | null, workingTimes: boolean): boolean =>
-  !workingTimes && (stored === null || stored.frozenAt === null);
-
-/**
  * The stored statuses no scan decides: a leave, the calendar, a manager's verdict, an absence
  * already concluded. `statusesOn` takes these as they stand and reads every other one live.
  */
@@ -219,6 +210,32 @@ const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
   'substituteDay',
   'mission',
 ];
+
+/**
+ * DOES THE LIVE DERIVATION ANSWER OVER THIS ROW? Never over one payroll has frozen: that is what was
+ * paid on. Otherwise when the row and the switch disagree, since waiting for a recompute to reach it
+ * would leave the wrong answer on the screens for weeks:
+ *
+ *   - working times are OFF: the row may still carry the lateness and shortfall it was given while
+ *     they were in force;
+ *   - working times are ON and the row was measured against nothing (no required minutes) although
+ *     hours are due that date: it was written while they were off, and its zero shortfall would read
+ *     as a completed shift. A row that WAS measured stands, whatever the hours have become since.
+ */
+const readsLive = (
+  stored: Pick<AttendanceDayDoc, 'status' | 'frozenAt' | 'requiredMinutes'> | null,
+  workingTimes: boolean,
+  hoursDue: boolean,
+): boolean => {
+  if (stored !== null && stored.frozenAt !== null) return false;
+  if (!workingTimes) return true;
+  return (
+    stored !== null &&
+    hoursDue &&
+    stored.requiredMinutes === null &&
+    !DECIDED_WITHOUT_SCANS.includes(stored.status)
+  );
+};
 
 /** A stored row as a recompute would now write it: the derivation's answer, the row's identity. */
 const withDerived = (dto: AttendanceDayDto, derived: DerivedDay): AttendanceDayDto => ({
@@ -394,7 +411,7 @@ class DayRecordService {
       if (assembled === null) continue;
       const stored = storedByDate.get(dateOnlyIso(d)) ?? null;
       const derived = deriveDay(assembled.input);
-      const live = readsLive(stored, inputs.workingTimes);
+      const live = readsLive(stored, inputs.workingTimes, assembled.expectation !== null);
       const resolved = resolveDayStatus({
         stored: stored === null ? null : stored.status,
         derived: derived === null ? null : derived.status,
@@ -672,10 +689,9 @@ class DayRecordService {
    */
   /**
    * The status of one date's STORED rows, for the modules that ask through the platform directory
-   * (Operations' «حضور الطاقم», the crew boards): somebody with no row is not in the answer. While
-   * working times are off a row the scans decide, not closed by payroll, is read live, as the sheet
-   * reads it: one derived against hours says «متأخر», or «حضر فقط» of a night whose check-out it
-   * gave to the next date, where the sheet says «حاضر».
+   * (Operations' «حضور الطاقم», the crew boards): somebody with no row is not in the answer. A row
+   * the scans decide is read live wherever the sheet reads it live (`readsLive`), so the two never
+   * disagree about a day written before the working times were switched on or off.
    */
   async statusesOn(
     employeeIds: readonly string[],
@@ -687,14 +703,18 @@ class DayRecordService {
       workDate,
       isDeleted: false,
     })
-      .select({ employeeId: 1, status: 1, frozenAt: 1 })
-      .lean<Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt'>[]>()
+      .select({ employeeId: 1, status: 1, frozenAt: 1, requiredMinutes: 1 })
+      .lean<
+        Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt' | 'requiredMinutes'>[]
+      >()
       .exec();
     const statuses = new Map(rows.map((row) => [String(row.employeeId), row.status]));
+    const workingTimes = await workingTimesEnabled();
     const scanned = rows.filter(
-      (row) => row.frozenAt === null && !DECIDED_WITHOUT_SCANS.includes(row.status),
+      (row) =>
+        !DECIDED_WITHOUT_SCANS.includes(row.status) && readsLive(row, workingTimes, true),
     );
-    if (scanned.length === 0 || (await workingTimesEnabled())) return statuses;
+    if (scanned.length === 0) return statuses;
     const employees = await employeeRepository.findByIdsSystem(
       scanned.map((row) => String(row.employeeId)),
     );
@@ -820,7 +840,7 @@ class DayRecordService {
 
       const day = dayByEmployee.get(employeeId) ?? null;
       const derived = deriveDay(assembled.input);
-      const live = readsLive(day, inputs.workingTimes);
+      const live = readsLive(day, inputs.workingTimes, expectation !== null);
       const resolved = resolveDayStatus({
         stored: day === null ? null : day.status,
         derived: derived === null ? null : derived.status,

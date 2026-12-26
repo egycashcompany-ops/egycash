@@ -1511,6 +1511,10 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Switching working times on measures the previous days at once** (2026-12-27). A day worked while
+  «احتساب الحضور وفق مواعيد العمل» was off kept its empty figures after it was switched on, so a late arrival
+  read «تأخر وأكمل الوردية» with hours still missing. The daily sheet, the employee's record, the reports and the
+  crew list now measure it. A day payroll closed, and one already measured, stay as they are.
 - **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
   الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
   most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.

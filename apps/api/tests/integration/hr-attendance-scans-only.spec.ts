@@ -876,4 +876,42 @@ describe('the switch', () => {
     await recompute(emp, DAY);
     expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', lateMinutes: 0 });
   });
+
+  it('measures the days worked while it was off at once, before anything recomputes them', async () => {
+    const short = await employee();
+    const full = await employee({ shift: false });
+    await scan(
+      short,
+      { on: DAY, time: '11:00', direction: 'in' },
+      { on: DAY, time: '17:00', direction: 'out' },
+    );
+    await scan(
+      full,
+      { on: DAY, time: '11:00', direction: 'in' },
+      { on: DAY, time: '20:00', direction: 'out' },
+    );
+    expect(await storedDay(short, DAY)).toMatchObject({ status: 'present', lateMinutes: 0 });
+    await workingTimes(true);
+    try {
+      expect(await sheetRow(short, DAY)).toMatchObject({
+        status: 'late',
+        arrivedLateMinutes: 120,
+        completedShift: false,
+        figures: { shortfallMinutes: 120 },
+      });
+      expect(await sheetRow(full, DAY)).toMatchObject({
+        status: 'present',
+        arrivedLateMinutes: 120,
+        completedShift: true,
+      });
+      expect(await summaryOf(short, DAY)).toMatchObject({
+        lateDays: 1,
+        lateDoneDays: 0,
+        shortfallMinutesTotal: 120,
+      });
+      expect((await getDirectoryAttendanceDay([short.id], DAY)).get(short.id)?.status).toBe('late');
+    } finally {
+      await workingTimes(false);
+    }
+  });
 });

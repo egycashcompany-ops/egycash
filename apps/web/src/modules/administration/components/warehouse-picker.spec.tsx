@@ -29,6 +29,7 @@ import { writableStore } from '../stock-fixtures';
 import { ReferencePicker } from './ReferencePicker';
 import {
   WAREHOUSE_PICKER_GRANT,
+  WRITABLE_WAREHOUSE_GRANTS,
   WarehousePicker,
   useWarehouseFilter,
   warehousePickerLabel,
@@ -232,6 +233,12 @@ describe('the store of a stock document', () => {
     const closed = chosen('', { keys: [WAREHOUSE_PICKER_GRANT] });
     expect(closed).toContain(ar(`${P}.noAccess`));
     expect(closed).not.toContain('placeholder=');
+    // An opening balance's has its own, and neither key opens the other's box.
+    expect(WRITABLE_WAREHOUSE_GRANTS).toEqual({
+      stockAdjustment: CREATE,
+      openingBalance: 'administrationStock.openBalance',
+    });
+    expect(chosen('', { keys: [WRITABLE_WAREHOUSE_GRANTS.openingBalance] })).toBe(closed);
     // The order's box is not opened by it.
     expect(drawn(null, { keys: [CREATE] })).toContain(ar(`${P}.noAccess`));
   });

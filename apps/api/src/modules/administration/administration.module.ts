@@ -22,7 +22,8 @@
 // four keys beside the approval key P4.2 declared for the bands' chains, and their router (P4 plan
 // §9.1): drafts written from an RFQ's award, changed and cancelled. P5.2 adds the stock's two lists,
 // their key and their page (P5 plan §9.1), over the ledger of P5.1. P5.3a adds the stock adjustments,
-// as drafts: two of their three keys, their page, their router and their evidence's authorizer.
+// as drafts: two of their three keys, their page, their router and their evidence's authorizer; and
+// P5.3b their decision, with the third key, the type its chains are written for, and the first posting.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -238,10 +239,11 @@ const stockPermissions = declarePermissions(
   'administration.stock',
 );
 
-// Stock adjustments (P5 plan §9.1; design §6.2): `view` reads the register, a record and its evidence,
+// Stock adjustments (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
 // fail-closed by the store's branch (§7.2); `create` writes a draft on a store of its reach, and
-// changes and cancels one, whoever began it (OD-10 A), and picks its items and its store without the
-// keys of the masters. The key that decides them joins with their approval (P5.3b).
+// changes, submits and cancels one, whoever began it (OD-10 A), files the copy that was signed, and
+// picks its items and its store without the keys of the masters; `approve` is the one its chain's rungs
+// name, held at the rung's level, and reads the record it decides. The last approval moves the stock.
 const stockAdjustmentPermissions = declarePermissions(
   'administration',
   'administrationStockAdjustment',
@@ -255,6 +257,10 @@ const stockAdjustmentPermissions = declarePermissions(
         en: 'Create, submit and cancel stock adjustments',
         ar: 'إنشاء التسويات المخزنية وتقديمها وإلغاؤها',
       },
+    },
+    {
+      action: 'approve',
+      name: { en: 'Approve stock adjustments', ar: 'اعتماد التسويات المخزنية' },
     },
   ],
   'administration.stock-adjustments',
@@ -473,7 +479,8 @@ export const administrationModule: ModuleManifest = {
   // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), a quotation's under its RFQ,
   // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, a
   // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), and an
-  // adjustment's evidence under `administration/stockAdjustment` (P5 plan §4.3, P5.3a).
+  // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
+  // P5.3a, P5.3b).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,

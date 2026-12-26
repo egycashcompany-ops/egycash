@@ -8,12 +8,14 @@
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
-// and notice; from P4.5 a purchase order's four events.
+// and notice; from P4.5 a purchase order's four events; from P5.3b a stock adjustment's four, and an
+// item's, taken down to its minimum.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
 } from './administration-procurement.js';
+import { ADMINISTRATION_STOCK_DOCUMENT_KINDS } from './administration-warehouses.js';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
@@ -35,6 +37,7 @@ import {
   ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
+  AdministrationItemBelowMinPayloadV1,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
@@ -49,6 +52,10 @@ import {
   AdministrationRfqAwardedPayloadV1,
   AdministrationRfqIssuedPayloadV1,
   AdministrationSettingKeys,
+  AdministrationStockAdjustmentCancelledPayloadV1,
+  AdministrationStockAdjustmentPostedPayloadV1,
+  AdministrationStockAdjustmentRejectedPayloadV1,
+  AdministrationStockAdjustmentSubmittedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
   formatAdministrationMasterCode,
@@ -364,7 +371,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events, an RFQ’s three and an order’s five — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events, an RFQ’s three, an order’s five, a stock adjustment’s four and an item’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -383,6 +390,12 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P4.6.
       PurchaseOrderIssued: 'administration.purchaseOrder.issued',
       PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+      // P5.3b.
+      StockAdjustmentSubmitted: 'administration.stockAdjustment.submitted',
+      StockAdjustmentPosted: 'administration.stockAdjustment.posted',
+      StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+      StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+      ItemBelowMin: 'administration.item.belowMin',
     });
   });
 
@@ -664,5 +677,69 @@ describe('a purchase order’s submission, approval, rejection, issue and cancel
     expect([...schema.shape.receiptStatus.options]).toEqual([
       ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
     ]);
+  });
+});
+
+describe('a stock adjustment’s events, and an item down to its minimum (P5.3b; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const keysOf = (shape: object): string[] => Object.keys(shape).sort();
+
+  it.each([
+    ['submitted', AdministrationStockAdjustmentSubmittedPayloadV1],
+    ['posted', AdministrationStockAdjustmentPostedPayloadV1],
+    ['rejected', AdministrationStockAdjustmentRejectedPayloadV1],
+    ['cancelled', AdministrationStockAdjustmentCancelledPayloadV1],
+  ] as const)(
+    'the event of one %s names it, its store and its branch — no item, no reason',
+    (_act, schema) => {
+      const payload = {
+        stockAdjustmentId: oid(1),
+        number: 'ADJ-2026-000001',
+        branchId: oid(2),
+        lineCount: 3,
+        warehouseId: oid(3),
+      };
+      expect(schema.parse(payload)).toEqual(payload);
+      expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+      for (const wrong of [
+        // A draft that was never submitted has no number, and nothing that happens to it is an event.
+        { ...payload, number: null },
+        { ...payload, warehouseId: 'المخزن الرئيسي' },
+        { ...payload, lineCount: 1.5 },
+      ]) {
+        expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+      }
+    },
+  );
+
+  it('one event a posting names the store, the document and each item it took down to its minimum', () => {
+    const payload = {
+      warehouseId: oid(1),
+      warehouseCode: 'CAI-01',
+      branchId: oid(2),
+      docType: 'stockAdjustment',
+      docId: oid(3),
+      number: 'ADJ-2026-000001',
+      items: [
+        { itemId: oid(4), itemCode: 'ITM-000004', onHandQty: 5, minQty: 5 },
+        { itemId: oid(5), itemCode: 'ITM-000005', onHandQty: 0, minQty: 2 },
+      ],
+    };
+    const schema = AdministrationItemBelowMinPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    expect(keysOf(schema.shape.items.element.shape)).toEqual(
+      keysOf({ itemId: '', itemCode: '', onHandQty: 0, minQty: 0 }),
+    );
+    for (const wrong of [
+      { ...payload, docType: 'purchaseOrder' },
+      { ...payload, number: null },
+      { ...payload, items: [{ ...payload.items[0], onHandQty: -1 }] },
+      { ...payload, items: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    // The stores' contracts' list, which this file cannot import.
+    expect([...schema.shape.docType.options]).toEqual([...ADMINISTRATION_STOCK_DOCUMENT_KINDS]);
   });
 });

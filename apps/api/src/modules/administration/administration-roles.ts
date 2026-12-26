@@ -19,7 +19,8 @@
 // (P4.7); the stock's view the storekeeper's, the Affairs manager's, the master-data
 // administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
 // orders and not what the stores hold; and the stock adjustment's view and drafting the storekeeper's,
-// its view the Affairs manager's and the auditor's too (P5.3a). The titles are the design's candidates: OD-67's fallback, A (B,
+// its view the Affairs manager's and the auditor's too (P5.3a), and its approve the Affairs manager's
+// (P5.3b), as every approve key. The titles are the design's candidates: OD-67's fallback, A (B,
 // the owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role,
 // so a title changed later is renamed by hand.
 //
@@ -120,6 +121,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.approve',
       'administrationStock.view',
       'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
     ],
   },
   {

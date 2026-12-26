@@ -13,6 +13,7 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationLineUnitDto,
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
@@ -39,6 +40,7 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
+  type AdministrationStockAdjustmentAwaitingDecisionDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
   type AdministrationStockBalanceDto,
@@ -97,6 +99,7 @@ import {
   type AdministrationApprovalRoundSub,
 } from './shared/approval-trail';
 import { type AdministrationAttachmentSub } from './shared/file-link';
+import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
@@ -1036,17 +1039,42 @@ export const toAdministrationStockAdjustmentDto = (
   version: doc.__v,
 });
 
+/** A row of what awaits a decision: the register's, with since when it waits. */
+export const toAdministrationStockAdjustmentAwaitingDecisionDto = (
+  doc: AdministrationStockAdjustmentDoc,
+): AdministrationStockAdjustmentAwaitingDecisionDto => ({
+  ...toAdministrationStockAdjustmentDto(doc),
+  waitingSince: isoOrNull(waitBeganAt(doc)),
+});
+
+/** The unit an item is counted in now, where a line of it is written in another; null where it is not. */
+const unitSince = (
+  line: { itemId: unknown; unitId: unknown },
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null,
+): AdministrationLineUnitDto | null => {
+  const now = units?.get(String(line.itemId));
+  return now === undefined || now.unitId === String(line.unitId) ? null : now;
+};
+
 /**
- * The record: the row, its lines, each that takes stock out with what the store holds of its item until
- * the adjustment ends, its evidence with its scan states, how a cancelled one ended, and `actions`, the
- * server's answer for this reader of what they may do now.
+ * The record: the row, its lines, each until the adjustment ends with the unit its item is counted in now,
+ * where the line's is another, and with what the store holds of it, where the line takes stock out, its
+ * evidence and its signed copy with their scan states, the current round's `trail` as the engine read it
+ * for this reader, the rounds a return archived as stored, every act's stamp, and `actions`, the server's
+ * answer for this reader of what they may do now.
  */
 export const toAdministrationStockAdjustmentDetailDto = (
   doc: AdministrationStockAdjustmentDoc,
   {
     onHand,
+    units,
     scanStates,
-  }: StockAdjustmentRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+    signedCopyScan,
+  }: StockAdjustmentRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
+  trail: ApprovalTrailDto | null,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationStockAdjustmentDetailDto => ({
   ...toAdministrationStockAdjustmentDto(doc),
@@ -1064,12 +1092,26 @@ export const toAdministrationStockAdjustmentDetailDto = (
     reasonCode: line.reasonCode,
     reason: line.reason,
     notes: line.notes,
+    unitNow: unitSince(line, units),
     onHandQty:
       onHand !== null && directionOf(line.kind, 'onHand') === 'out'
         ? (onHand.get(String(line.itemId)) ?? 0)
         : null,
   })),
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  approvalTrail: trail,
+  approvalRounds: approvalRoundsOf(doc),
+  submittedAt: isoOrNull(doc.submittedAt),
+  submittedBy: idOrNull(doc.submittedBy),
+  postedAt: isoOrNull(doc.postedAt),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  rejectedAt: isoOrNull(doc.rejectedAt),
+  rejectedByUserId: idOrNull(doc.rejectedByUserId),
+  returnedAt: isoOrNull(doc.returnedAt),
+  returnedByUserId: idOrNull(doc.returnedByUserId),
+  returnReason: doc.returnReason,
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  signedCopyStale: signedCopyIsStale(doc),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,

@@ -8,14 +8,21 @@ import {
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
-import { ApprovalHostRepository } from '../../shared/approval-host';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
-import { type AdministrationAttachmentSub } from '../../shared/file-link';
+import {
+  type AdministrationAttachmentSub,
+  type AdministrationFileLinkSub,
+} from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { invalidTransition } from './stock-adjustment-rules';
 import {
@@ -86,6 +93,38 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
       .exec();
   }
 
+  /**
+   * A decision's entries, and what the rung that settles sets. The session is the posting's alone: a
+   * rejection, and a rung that does not settle, write this one document and nothing else.
+   */
+  async appendDecision(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationStockAdjustmentDoc>;
+      entries: readonly AdministrationApprovalEntrySub[];
+    },
+    by: string,
+    scope: ScopeSelector,
+    session?: ClientSession,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.appendToRound(id, read, change, by, scope, session);
+  }
+
+  /** A return's write: the round archived, and the draft it leaves. */
+  async archiveRound(
+    id: string,
+    read: ChainRead,
+    change: {
+      set: Partial<AdministrationStockAdjustmentDoc>;
+      round: AdministrationApprovalRoundSub;
+    },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.archiveAndSet(id, read, change, by, scope);
+  }
+
   /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
   async highestNumber(series: DocumentNumberSeries): Promise<number> {
     const rows = await this.model
@@ -103,9 +142,20 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
     });
   }
 
-  // ── Its evidence (P5 plan §4.3) ─────────────────────────────────────────────
+  // ── Its files (P5 plan §4.3) ─────────────────────────────────────────────────
 
-  /** Link one file, while the list has room for it. Null when it matched nothing. */
+  /** The signed copy filed, replaced, or with null withdrawn. Null when it matched nothing. */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationStockAdjustmentGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationStockAdjustmentDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
+  }
+
+  /** Link one file of the evidence, while the list has room for it. Null when it matched nothing. */
   async pushAttachment(
     id: string,
     version: number,
@@ -123,7 +173,7 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
     );
   }
 
-  /** Unlink one file. Null when it matched nothing. */
+  /** Unlink one of them. Null when it matched nothing. */
   async pullAttachment(
     id: string,
     version: number,

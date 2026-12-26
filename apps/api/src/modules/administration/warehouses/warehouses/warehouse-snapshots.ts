@@ -70,6 +70,8 @@ export interface FiledWarehouse extends NamedWarehouse {
   branch: { code: string; name: LocalizedString };
   /** Reference-only: for the Unit of an approval. Null where the store names no department. */
   departmentId: Types.ObjectId | null;
+  /** Its keeper, whom a document names once it leaves draft (P5 plan §6.9). */
+  responsibleEmployeeId: Types.ObjectId | null;
 }
 
 /** The store `warehouseId` names, whoever asks and whether it is in use or not; null when none is. */
@@ -84,6 +86,7 @@ export const warehouseToFileOn = async (warehouseId: string): Promise<FiledWareh
     branchId: warehouse.branchId,
     branch: { code: branch.code, name: branchName },
     departmentId: warehouse.departmentId,
+    responsibleEmployeeId: warehouse.responsibleEmployeeId,
     isActive: warehouse.isActive,
     snap: snapOf(warehouse, branchName),
   };

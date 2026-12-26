@@ -36,7 +36,7 @@ vi.mock('./stock-balance.model', () => ({
   AdministrationStockBalanceModel: { findOneAndUpdate: mocks.move, find: mocks.find },
 }));
 
-const { postStockLegs, shortLines } = await import('./stock-posting');
+const { postStockLegs, shortLines, stockShortageRefusal } = await import('./stock-posting');
 type Leg = Parameters<typeof postStockLegs>[0][number];
 
 const session = { id: 'the caller’s' } as unknown as ClientSession;
@@ -124,8 +124,11 @@ beforeEach(() => {
     }),
   }));
   mocks.find.mockImplementation(() => ({
-    session: (one: ClientSession) => ({
-      lean: () => ({ exec: async () => (one === session ? [...rows.values()] : []) }),
+    session: (one: ClientSession | null) => ({
+      // The caller's transaction, or none: what is asked before one opens.
+      lean: () => ({
+        exec: async () => (one === session || one === null ? [...rows.values()] : []),
+      }),
     }),
   }));
 });
@@ -519,6 +522,43 @@ describe('shortLines', () => {
     const first = { ...ask(0, 'writeOff', 9), itemId: PAPER };
     expect(shortLines([first, ask(1, 'writeOff', 9)], new Map()).map((line) => line.index)).toEqual(
       [0, 1],
+    );
+  });
+});
+
+describe('what a document is short of, asked before its transaction (P5 plan §4.2)', () => {
+  it('is refused as the posting itself would refuse it, every short line at once, and writes nothing', async () => {
+    const document = [
+      leg(0, { kind: 'adjustmentOut', qty: 11 }),
+      leg(1, { kind: 'adjustmentIn', itemId: PAPER, qty: 1 }),
+      leg(2, { kind: 'writeOff', itemId: PAPER, qty: 12 }),
+    ];
+    const told = await stockShortageRefusal(document);
+    expect(told).toBeInstanceOf(AppError);
+    expect(mocks.move).not.toHaveBeenCalled();
+    const { code, httpStatus, details } = told as AppError;
+    expect({ code, httpStatus, details }).toEqual({
+      code: ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
+      httpStatus: 422,
+      details: [
+        ...lines([0], 'qty', 'insufficientStock', '10'),
+        ...lines([2], 'qty', 'insufficientStock', '11'),
+      ],
+    });
+    expect(await refusalOf(document)).toEqual({ code, httpStatus, details });
+  });
+
+  it('is null when every line is met, by the lines before it too, and an item it never held is short', async () => {
+    expect(
+      await stockShortageRefusal([
+        leg(0, { kind: 'adjustmentIn', qty: 2 }),
+        leg(1, { kind: 'writeOff', qty: 12 }),
+      ]),
+    ).toBeNull();
+    rows.clear();
+    expect(await stockShortageRefusal([leg(0, { kind: 'adjustmentIn' })])).toBeNull();
+    expect((await stockShortageRefusal([leg(0, { kind: 'writeOff' })]))?.details).toEqual(
+      lines([0], 'qty', 'insufficientStock', '0'),
     );
   });
 });

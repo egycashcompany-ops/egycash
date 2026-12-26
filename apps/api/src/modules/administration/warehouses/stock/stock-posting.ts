@@ -275,6 +275,27 @@ export const shortLines = (
   return short.sort((one, other) => one.index - other.index);
 };
 
+const shortRefusal = (short: readonly ShortLine[]): AppError =>
+  refusal(
+    SHORT,
+    'the warehouse does not hold this much of the item',
+    ['qty', 'insufficientStock'],
+    short.map(({ index, onHandQty }) => ({ index, message: String(onHandQty) })),
+  );
+
+/**
+ * The lines that ask more than is there now, refused as their posting would refuse them, or null. Asked
+ * before a document's transaction, so that an approver is told before anything is decided; it binds
+ * nobody, since the write is the guard.
+ */
+export const stockShortageRefusal = async (
+  legs: readonly ShortLineAsk[],
+): Promise<AppError | null> => {
+  const rows = await balancesOf(legs, null);
+  const short = shortLines(legs, new Map([...rows].map(([key, row]) => [key, row.onHandQty])));
+  return short.length === 0 ? null : shortRefusal(short);
+};
+
 /** How far the legs already written moved each row: what a refusal adds back to see it as it was. */
 type Written = ReadonlyMap<string, number>;
 
@@ -319,12 +340,7 @@ const explainMiss = async (
     // The write asked for the store, the item and the quantity, and all three are there.
     return new InternalError(new Error(`stock row ${keyOf(missed)} refused a leg it can meet`));
   }
-  return refusal(
-    SHORT,
-    'the warehouse does not hold this much of the item',
-    ['qty', 'insufficientStock'],
-    short.map(({ index, onHandQty }) => ({ index, message: String(onHandQty) })),
-  );
+  return shortRefusal(short);
 };
 
 /** What each row held before the posting's first leg of it, and after its last. */

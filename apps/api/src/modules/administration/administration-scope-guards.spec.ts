@@ -440,12 +440,14 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
       moves: 3,
     },
-    // The record under `.view`; every act of a draft, its edit and its cancel, under the one key that
-    // wrote it (P5 plan §7.3).
+    // The record under `.view`, then `.approve`; what a decision or a return is asked of under
+    // `.approve`, then the override's; and its edit, its submission and its cancel under the one key
+    // that wrote it (P5 plan §7.3).
     [ADJUSTMENT]: {
-      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
-      acts: ['CREATE', 'CREATE'],
-      moves: 1,
+      loads: ['id, scopeSelector(ctx, key)', 'id, scope', 'id, scope', 'id, scope'],
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The submission's runs in the transaction that takes its number (P5.3b).
+      moves: 2,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
@@ -558,6 +560,32 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(body).not.toMatch(
       /\b(?:warehouseId|branchId|departmentId):|set\.(?:warehouse|branch|dep)/,
     );
+  });
+
+  it('an adjustment’s decision, its return and its signed copy are held to the act’s scope too (P5.3b)', () => {
+    const service = read(ADJUSTMENT.replace('.repository.ts', '.service.ts'));
+    for (const write of ['appendDecision', 'archiveRound']) {
+      const sent = [
+        ...service.matchAll(new RegExp(`repository\\.${write}\\(([\\s\\S]*?)\\);`, 'g')),
+      ];
+      expect(sent, write).toHaveLength(1);
+      expect(sent[0]?.[1], write).toMatch(/version: input\.version[\s\S]*|^\s*id,\s*read,/);
+      expect(sent[0]?.[1], write).toMatch(/ctx\.userId,\s*scope,\s*(session,\s*)?$/);
+    }
+    expect(service).toContain(
+      'const read = { version: input.version, entries: before.approvalSteps.length };',
+    );
+    // A rung may be held below the branch: the engine says whose it is, and neither key is asked to
+    // write to the branch.
+    const onChain = service.slice(service.indexOf('  private async loadOnChain('));
+    const body = onChain.slice(0, onChain.indexOf('\n  }\n'));
+    expect(body).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
+    expect(body).not.toContain('keyReachesBranch');
+    const files = read(ADJUSTMENT.replace('.repository.ts', '-files.ts'));
+    expect(files).toMatch(
+      /await service\.loadFor\(\s*CREATE,\s*ADJ_TAKES_SIGNED_COPY,\s*id,\s*input,\s*ctx,\s*\)/,
+    );
+    expect(files).toContain('repository.linkSignedCopy(String(doc._id), read, link, by, scope)');
   });
 
   it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {

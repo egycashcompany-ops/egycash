@@ -360,7 +360,8 @@ export interface AdministrationSignatoryDto {
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
-// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6).
+// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
+// four and an item gone down to its minimum come together, with the first posting (P5.3b).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -375,6 +376,11 @@ export const AdministrationEvents = {
   PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
   PurchaseOrderIssued: 'administration.purchaseOrder.issued',
   PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  StockAdjustmentSubmitted: 'administration.stockAdjustment.submitted',
+  StockAdjustmentPosted: 'administration.stockAdjustment.posted',
+  StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+  StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  ItemBelowMin: 'administration.item.belowMin',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -550,6 +556,68 @@ export const AdministrationPurchaseOrderCancelledPayloadV1 = z.object({
 export type AdministrationPurchaseOrderCancelledPayload = z.infer<
   typeof AdministrationPurchaseOrderCancelledPayloadV1
 >;
+
+/** What every event of a stock adjustment says of it: ids, its number and its line count. */
+const stockAdjustmentFacts = {
+  stockAdjustmentId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+};
+
+/**
+ * A stock adjustment left draft for its chain (phase-5 §10.3). One submitted again after a return says
+ * so again.
+ */
+export const AdministrationStockAdjustmentSubmittedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentSubmittedPayload = z.infer<
+  typeof AdministrationStockAdjustmentSubmittedPayloadV1
+>;
+
+/**
+ * A stock adjustment's chain settled it: posted, its last approval having moved the stock, or rejected,
+ * which moved nothing. A rung that does not settle is no event, nor is a return.
+ */
+export const AdministrationStockAdjustmentPostedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentPostedPayload = z.infer<
+  typeof AdministrationStockAdjustmentPostedPayloadV1
+>;
+export const AdministrationStockAdjustmentRejectedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentRejectedPayload = z.infer<
+  typeof AdministrationStockAdjustmentRejectedPayloadV1
+>;
+
+/** A stock adjustment cancelled while it awaited its decision. A draft's cancel is no event. */
+export const AdministrationStockAdjustmentCancelledPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentCancelledPayload = z.infer<
+  typeof AdministrationStockAdjustmentCancelledPayloadV1
+>;
+
+/**
+ * A posting took items out of a store, from above their minimum to it or below (OD-09; phase-5 §10.3):
+ * one event a posting, naming the store, the document and each such item with what is left of it.
+ *
+ * The document's kind is spelled out for the reason the request's order status is, above; the
+ * contracts' spec holds the two lists equal.
+ */
+export const AdministrationItemBelowMinPayloadV1 = z.object({
+  warehouseId: objectId(),
+  warehouseCode: z.string(),
+  branchId: objectId(),
+  docType: z.enum(['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment']),
+  docId: objectId(),
+  number: z.string(),
+  items: z.array(
+    z.object({
+      itemId: objectId(),
+      itemCode: z.string(),
+      onHandQty: zod3Number().check(integer()).min(0),
+      minQty: zod3Number().check(integer()).min(0),
+    }),
+  ),
+});
+export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationItemBelowMinPayloadV1>;
 
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 

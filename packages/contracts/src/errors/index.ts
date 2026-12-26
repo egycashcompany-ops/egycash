@@ -965,8 +965,8 @@ export const ErrorCodes = {
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
    * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
-   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create
-   * or draft edit, 'warehouseId'; its items may be retired ones.
+   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
+   * draft edit or submission, 'warehouseId'; its items may be retired ones.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -1049,8 +1049,11 @@ export const ErrorCodes = {
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
    * come), or 'lines' with 'nothingLeft'. On a stock adjustment's create or draft edit, one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there. On the posting of an opening
-   * balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
+   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
+   * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
+   * request's. On the posting of an opening balance or of an adjustment, 'lines.<i>.itemId' with
+   * 'notStocked' (an item that no store keeps).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1064,8 +1067,9 @@ export const ErrorCodes = {
    * administrator writes a chain, and for 'unstaffed' gives a rung to someone; for
    * 'noEligibleApprover' an administrator gives that rung to a second person or removes it from the
    * department's chain, or another focal point of the department raises the request (P2 plan §8.2
-   * step 4). A purchase order's `message` is its band's approval number, which the procurement
-   * policy's page and the platform's page of chains name that chain by (P4 plan §6.4).
+   * step 4), or the stock adjustment is written and submitted by somebody who does not decide it. A
+   * purchase order's `message` is its band's approval number, which the procurement policy's page and
+   * the platform's page of chains name that chain by (P4 plan §6.4).
    */
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: 'ADMINISTRATION_APPROVAL_CHAIN_MISSING',
   /**
@@ -1146,8 +1150,8 @@ export const ErrorCodes = {
   /**
    * 409 — an item's unit is no longer the one its line was written in, so the quantity would mean
    * something else (design §2.3.4). One detail per line, `field` 'lines.<i>.itemId', `code`
-   * 'unitChanged'. A saved opening or adjustment takes the new unit when it is saved again; a
-   * receipt's comes from its order.
+   * 'unitChanged'. An opening's or an adjustment's line is written again in the new unit; a receipt's
+   * comes from its order. A save answers it too, of a line sent in a unit that is neither.
    */
   ADMINISTRATION_ITEM_UNIT_CHANGED: 'ADMINISTRATION_ITEM_UNIT_CHANGED',
   /**

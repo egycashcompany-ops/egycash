@@ -1,8 +1,9 @@
 // The adjustment's source-scan guards (design §5.16 specs 8, 9, 10 and 13; P5 plan §12.1), in the shape
 // of `purchase-order-guards.spec.ts`. Each holds a rule no type can: a status written from a second
 // place, a write that skips its version or its draft condition, a filter that spells statuses a guard set
-// already names, a store or a unit taken from an edit's body, or an act that answers in another order
-// than P5 plan §4.2's.
+// already names, a store or a unit taken from an edit's body, an act that answers in another order than
+// P5 plan §4.2's, stock asked of or moved before the approval that settles the chain, or anything told
+// from inside a transaction, whose callback may run twice.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +39,7 @@ const body = (source: string, signature: string): string => {
   return source.slice(start, source.indexOf('\n  }\n', start));
 };
 const method = (name: string): string => body(service, `async ${name}`);
+const post = body(service, 'private async post');
 
 const inOrder = (text: string, steps: string[]): void => {
   const order = steps.map((step) => [step, text.indexOf(step)] as const);
@@ -59,36 +61,103 @@ describe('spec 9: one writer of an adjustment’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the evidence’s links, and none is raw', () => {
+  it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
     const calls =
       /\brepository\.(create|updateById|moveStatus|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
-    const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
+    const links = /\brepository\.(pushAttachment|pullAttachment|linkSignedCopy)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the first; a link is added or taken off by the second.
+    // A status moves by the first, and the signed copy's link with it, which moves none; a draft's
+    // evidence is added or taken off by the second.
     expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
+    expect(body(repository, 'async linkSignedCopy')).toContain(
+      'return this.moveStatus(id, read, { signedCopy }, by, scope);',
+    );
     expect(service).not.toContain('AdministrationStockAdjustmentModel');
     // An adjustment is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does: a create and a cancel', () => {
-    const written = (act: string) =>
-      [...method(act).matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(2);
-    expect(written('create')).toEqual(['draft']);
-    expect(written('cancel')).toEqual(['cancelled']);
+  it('writes a status where an act of the table does, each once', () => {
+    const written = (text: string) => [...text.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
+    expect(written(service)).toHaveLength(6);
+    expect(written(method('create'))).toEqual(['draft']);
+    expect(written(method('submit'))).toEqual(['pendingApproval']);
+    // A rejection is the decision's own; `posted` is the posting's, which moves the stock with it.
+    expect(written(method('decide'))).toEqual(['rejected']);
+    expect(written(post)).toEqual(['posted']);
+    expect(written(method('returnForAmendment'))).toEqual(['draft']);
+    expect(written(method('cancel'))).toEqual(['cancelled']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
   });
+});
 
-  it('moves no stock from a draft: what it asks of the ledger is what is on hand', () => {
-    expect(service).toContain("import { onHandOf } from '../stock/index';");
+describe('the stock moves with the approval that settles the chain, and no earlier (ADR-050; P5 plan §7.6)', () => {
+  it('one method asks the ledger and moves it, and only a chain just settled reaches it', () => {
     const feature = sources().filter((file) => file.startsWith(FEATURE));
-    expect(feature.filter((file) => /postStockLegs|ensureStockRows/.test(read(file)))).toEqual([]);
+    for (const asks of [
+      'postStockLegs',
+      'ensureStockRows',
+      'stockReady',
+      'stockShortageRefusal',
+      'signalStock',
+      'announceItemsBelowMin',
+    ]) {
+      const call = new RegExp(`\\b${asks}\\(`, 'g');
+      expect(
+        feature.filter((file) => read(file).match(call) !== null),
+        asks,
+      ).toEqual([SERVICE]);
+      expect(service.match(call), asks).toHaveLength(1);
+      expect(post, asks).toMatch(call);
+    }
+    expect(service.match(/\bthis\.post\(/g)).toHaveLength(1);
+    // By the engine's answer, never by the caller's word: an `approved` may leave a rung to come.
+    expect(method('decide')).toMatch(
+      /if \(decision\.status === 'approved'\) \{\s*return this\.post\(/,
+    );
+  });
+
+  it('asks what is on hand, makes the rows, stops at its hook, then writes the decision and its legs together', () => {
+    inOrder(post, [
+      'stockLegsOf(before)',
+      'await stockShortageRefusal(legs)',
+      'await waits()',
+      'throw short',
+      'await stockReady()',
+      'await ensureStockRows(',
+      "runAdministrationHook('stockAdjustment.decide.beforeWrite')",
+      'unitOfWork(async (session)',
+      'const at = new Date()',
+      "append({ status: 'posted', postedAt: at, postedByUserId: by }, session)",
+      'postStockLegs(legs, source, { at, byUserId: by }, session)',
+      'auditStockAdjustmentDecided(',
+      'signalStock(branchId)',
+      'announceStockAdjustmentPosted(after)',
+      'announceItemsBelowMin(',
+    ]);
+  });
+
+  it('tells nobody anything, runs no hook and swallows nothing inside a transaction, which may run twice', () => {
+    const callbacks = [
+      ...service.matchAll(/unitOfWork\(async \(session\) => \{([\s\S]*?)\n {4}\}\)/g),
+    ];
+    expect(callbacks).toHaveLength(2);
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
+    for (const [, inside] of callbacks) {
+      expect(inside).not.toMatch(
+        /audit|announce|signal|\bemit|notify|runAdministrationHook|\bcatch\b/i,
+      );
+    }
+    // A miss throws there: a null given back would commit what was written before it.
+    expect(callbacks[0]?.[1]).toContain('if (after === null) throw await this.moveMiss(');
+    expect(method('decide')).toMatch(
+      /if \(after !== null\) return after;\s*throw await this\.moveMiss\(id, ADJ_APPROVAL_PENDING, scope, approvalNotPending\);/,
+    );
   });
 });
 
@@ -113,12 +182,22 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     );
     for (const [act, set] of [
       ['update', 'ADJ_CONTENT_EDITABLE'],
+      ['submit', 'ADJ_CONTENT_EDITABLE'],
       ['cancel', 'ADJ_CANCELLABLE'],
     ] as const) {
       expect(method(act), act).toContain(
         `const { before, scope } = await this.loadFor(CREATE, ${set}, id, input, ctx);`,
       );
     }
+    expect(method('submit')).toContain('{ version: input.version, from: ADJ_CONTENT_EDITABLE },');
+    expect(method('submit')).toContain('this.moveMiss(id, ADJ_CONTENT_EDITABLE, scope)');
+    // A decision and a return start from what waits, which the shared base's two writes ask of the set
+    // named below.
+    expect(body(service, 'private async loadOnChain')).toContain(
+      'if (!ADJ_APPROVAL_PENDING[before.status]) throw approvalNotPending(before.status);',
+    );
+    expect(body(repository, 'async appendDecision')).toContain('return this.appendToRound(id,');
+    expect(body(repository, 'async archiveRound')).toContain('return this.archiveAndSet(id,');
     expect(method('cancel')).toContain('{ version: input.version, from: ADJ_CANCELLABLE },');
     expect(method('cancel')).toContain(
       'if (after === null) throw await this.moveMiss(id, ADJ_CANCELLABLE, scope);',
@@ -141,12 +220,18 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
 });
 
 describe('what a body cannot say', () => {
-  it('the branch and the department are the store’s, and the unit the item’s own (OD-07)', () => {
+  it('the branch and the department are the store’s, and the unit the item’s own or the line’s (OD-07)', () => {
     const create = method('create');
     expect(create).toContain('const branchId = String(store.branchId);');
     expect(create).toContain('departmentId: store.departmentId,');
-    expect(service).toContain('unitId: item.unitId,');
-    expect(service).not.toMatch(/input\.(branchId|departmentId)|line\.unitId/);
+    // The unit a body names is one its writer was shown: `itemCopyOf` alone says whether it stands. A
+    // draft no line of which is sent keeps its own.
+    expect(service.match(/itemCopyOf\([^)]*\)/g)).toEqual([
+      'itemCopyOf(named, unitId, kept)',
+      'itemCopyOf(named, line.unitId, line)',
+    ]);
+    expect(service).toContain('...copy, qty,');
+    expect(service).not.toMatch(/input\.(branchId|departmentId)/);
   });
 
   it('an edit never changes the store, its branch, its department or the number', () => {
@@ -161,11 +246,15 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     expect(updates[0]).toMatch(
       /^id, set, \{\s*by: ctx\.userId,\s*version: input\.version,\s*scope,/,
     );
-    const moves = [...service.matchAll(/repository\.moveStatus\(([\s\S]*?)\n {4}\);/g)];
-    expect(moves).toHaveLength(1);
+    const moves = [...service.matchAll(/repository\.moveStatus\(([\s\S]*?)\n {4,6}\);/g)];
+    expect(moves).toHaveLength(2);
     for (const [, sent] of moves) {
-      expect(sent).toMatch(/^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,$/);
+      expect(sent).toMatch(
+        /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,(\s*session,)?$/,
+      );
     }
+    // The submission's in the transaction that takes its number; a cancel's alone.
+    expect(moves.map(([, sent]) => /\n\s*session,$/.test(sent ?? ''))).toEqual([true, false]);
     expect(body(repository, 'async moveStatus')).toContain('__v: read.version,');
     expect(body(repository, 'private async linkWrite')).toContain('__v: version,');
   });
@@ -183,8 +272,22 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'new NotFoundError(',
       'from[current.status]',
       'new StaleDocumentError()',
-      'invalidTransition(current.status)',
+      'ended(current.status)',
     ]);
+    expect(service).toContain('=> AppError = invalidTransition,');
+  });
+
+  it('a decision and a return are loaded under `.approve`, then the override, and neither asks a key to reach the branch', () => {
+    const load = body(service, 'private async loadOnChain');
+    expect(load).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
+    inOrder(load, [
+      'repository.findById(id, scope)',
+      'approvalNotPending(before.status)',
+      'assertCurrentVersion(before, version)',
+      'throw new NotFoundError(',
+    ]);
+    // A rung may be held at a level below the branch.
+    expect(load).not.toContain('keyReachesBranch');
   });
 
   it('a create answers the store, the key’s reach, the top bar, the store’s state, then its lines, then writes', () => {
@@ -221,6 +324,62 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     ]);
   });
 
+  it('a submission answers its rules, its store’s Unit, its chain, then takes its number and is told', () => {
+    inOrder(method('submit'), [
+      'this.loadFor(',
+      'this.toSubmit(before)',
+      'stockAdjustmentUnit({ branchId: before.branchId, departmentId })',
+      "barredFrom({ ...before, submittedBy: ctx.userId }, 'decide')",
+      'repository.ensureCollection()',
+      'ensureSeriesCounter(numbering.series)',
+      "runAdministrationHook('stockAdjustment.submit.beforeWrite')",
+      'unitOfWork(async (session)',
+      'nextNumber(key, session)',
+      'repository.moveStatus(',
+      'auditStockAdjustmentSubmitted(',
+      'announceStockAdjustmentSubmitted(',
+    ]);
+    const rules = body(service, 'private async toSubmit');
+    inOrder(rules, ['retiredStoreRefusal(store)', 'submissionRefusal(']);
+    // Whoever submits it need not hold the key that opens its files.
+    expect(rules).toContain('fileService.statesOf(fileIds)');
+    expect(rules).not.toContain('scanStates');
+  });
+
+  it('a decision answers the pairs, its reason, then the engine once, and writes what it answered', () => {
+    inOrder(method('decide'), [
+      'this.loadOnChain(',
+      "separationOfDutiesRefusal(before, ctx.userId, 'decide')",
+      'rejectionReasonRefusal(input)',
+      'stockAdjustmentSubject(before)',
+      'decideOnChain(',
+      'repository.ensureCollection()',
+      'storedEntriesOf(',
+      'repository.appendDecision(',
+      'this.post(',
+      "runAdministrationHook('stockAdjustment.decide.beforeWrite')",
+      'auditStockAdjustmentDecided(',
+      'announceStockAdjustmentRejected(',
+    ]);
+    expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
+  });
+
+  it('a return answers pair A1, then the reader’s place on the chain, then its write, and is no event', () => {
+    const act = method('returnForAmendment');
+    inOrder(act, [
+      'this.loadOnChain(',
+      "separationOfDutiesRefusal(before, ctx.userId, 'return')",
+      'trailOnChain(await stockAdjustmentSubject(before), ctx)',
+      'approvalNotYourStep()',
+      'repository.ensureCollection()',
+      "runAdministrationHook('stockAdjustment.return.beforeWrite')",
+      'repository.archiveRound(',
+      'this.moveMiss(',
+      'auditStockAdjustmentReturned(',
+    ]);
+    expect(act).not.toContain('announce');
+  });
+
   it('a cancel asks its reason after its load, and is audited after its write', () => {
     inOrder(method('cancel'), [
       'this.loadFor(',
@@ -230,6 +389,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditStockAdjustmentCancelled(',
+      // Nothing that happens to a draft is an event, one that was returned among them.
+      'if (ADJ_APPROVAL_PENDING[before.status]) await announceStockAdjustmentCancelled(after);',
     ]);
   });
 });

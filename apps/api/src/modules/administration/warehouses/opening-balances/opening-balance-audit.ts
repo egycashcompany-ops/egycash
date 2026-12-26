@@ -20,8 +20,8 @@ const countedOn = ({ asOfDate }: AdministrationOpeningBalanceDoc): string =>
 
 /**
  * The opening's facts as the trail compares them (design §10.1: lines summarized): each line as its item's
- * code, its quantity and what a unit cost, in piasters as an order's. The snapshots' names are left out:
- * they are the item's, the store's and the branch's.
+ * code, the unit it was counted in, by its id, its quantity and what a unit cost, in piasters as an order's.
+ * The snapshots' names are left out: they are the item's, the store's and the branch's.
  */
 export const openingBalanceSnapshot = (
   doc: AdministrationOpeningBalanceDoc,
@@ -32,8 +32,9 @@ export const openingBalanceSnapshot = (
   warehouse: doc.warehouse.code,
   asOfDate: countedOn(doc),
   notes: doc.notes,
-  lines: doc.lines.map(({ itemCode, qty, unitCostMinor, notes }) => ({
+  lines: doc.lines.map(({ itemCode, unitId, qty, unitCostMinor, notes }) => ({
     itemCode,
+    unitId: String(unitId),
     qty,
     unitCostMinor,
     notes,
@@ -69,7 +70,7 @@ export const auditOpeningBalanceCreated = async (
 
 /**
  * A draft edited: one `update` row and its signal — and nothing at all when the facts the trail compares
- * did not change (design §10.2), a save that only refreshed the snapshots.
+ * did not change (design §10.2), a save that only refreshed the names.
  */
 export const auditOpeningBalanceEdited = async (
   before: AdministrationOpeningBalanceDoc,

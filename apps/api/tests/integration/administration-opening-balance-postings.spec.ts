@@ -294,6 +294,7 @@ describe('from the count to the balance (P5 plan §7.7)', () => {
     ]);
 
     const rows = await trail(created);
+    const unitId = piece.id;
     expect(rows.map(({ action, actor }) => [action, String(actor.userId)])).toEqual([
       ['create', writer.id],
       ['update', writer.id],
@@ -306,12 +307,12 @@ describe('from the count to the balance (P5 plan §7.7)', () => {
         {
           field: 'lines',
           old: [
-            { itemCode: pen.code, qty: 40, unitCostMinor: 1250, notes: 'من الرف الأول' },
-            { itemCode: paper.code, qty: 3, unitCostMinor: null, notes: null },
+            { itemCode: pen.code, unitId, qty: 40, unitCostMinor: 1250, notes: 'من الرف الأول' },
+            { itemCode: paper.code, unitId, qty: 3, unitCostMinor: null, notes: null },
           ],
           new: [
-            { itemCode: toner.code, qty: 7, unitCostMinor: 0, notes: null },
-            { itemCode: pen.code, qty: 41, unitCostMinor: 1250, notes: null },
+            { itemCode: toner.code, unitId, qty: 7, unitCostMinor: 0, notes: null },
+            { itemCode: pen.code, unitId, qty: 41, unitCostMinor: 1250, notes: null },
           ],
         },
       ],
@@ -493,9 +494,16 @@ describe('a posting that the ledger refuses, or that cannot be written', () => {
       });
       expect(await onHand(cairo, pen)).toBe(0);
       if (why !== 'unitChanged') continue;
-      // Saved again it takes the unit, and posts, though not by whoever saved it.
-      const again = got(await edit(third, doc, {}));
+      // A save that says nothing of the lines leaves them in the old unit, and is refused as before.
+      const noted = got(await edit(third, doc, { notes: 'روجع' }));
+      refused(await post(poster, noted), status, code, [`lines.1.itemId:${why}`]);
+      // Lines sent again take the unit, the same figures too: the trail says so, and it posts.
+      const again = got(await edit(third, noted, { lines: [count(pen), count(paper)] }));
       expect(again.lines.map(({ unitId }) => unitId)).toEqual([piece.id, box.id]);
+      expect((await trail(doc)).slice(1).map(({ changes }) => changes)).toMatchObject([
+        [{ field: 'notes' }],
+        [{ field: 'lines', old: [{}, { unitId: piece.id }], new: [{}, { unitId: box.id }] }],
+      ]);
       expect(got(await post(poster, again)).status).toBe('posted');
     }
   });

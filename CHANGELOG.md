@@ -281,8 +281,11 @@ its entry here in the same PR.
     «OB-2026-000001», and never changes again.
   - An item enters a store this way once, and only before anything else of it has moved there. A store may take
     several, each of other items. Stock found later is put right by a stock adjustment.
-  - What a unit cost may be left out when nobody knows it. It is shown to whoever may write opening balances and
-    to whoever sees the purchase orders of the whole company, and to nobody else.
+  - What a unit cost may be left out when nobody knows it. An opening balance shows it only to whoever may write
+    them and to whoever sees the purchase orders of the whole company. The audit log keeps it in clear for whoever
+    may read that log, and a cost written on the counted sheet is seen by whoever may open the sheet.
+  - When an item's unit is changed after it was counted, the opening balance is refused until its quantities are
+    entered again: a count of pieces is never taken for one of boxes.
   - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
     no role has it yet. Two people need it: one writes, the other posts.
 - **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5

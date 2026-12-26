@@ -215,7 +215,7 @@ class AdministrationOpeningBalanceService {
 
   /**
    * A draft's edit, by anybody who holds the key, who from then on does not post it. The lines it sends
-   * are judged whole, as a create's; lines it leaves out are kept as they are, their items' copies alone
+   * are judged whole, as a create's; lines it leaves out are kept as they are, their items' names alone
    * refreshed. The store is the opening's for good, and its copy is refreshed too.
    */
   async update(
@@ -407,14 +407,20 @@ class AdministrationOpeningBalanceService {
     }));
   }
 
-  /** A draft's lines as they stand, each with its item as it is called and counted now. */
+  /**
+   * A draft's lines as they stand, each with its item as it is called now. The unit stays the one its
+   * quantity was counted in: where the item's has changed since, only lines sent again take the new one,
+   * and until then the posting refuses it (P5 plan §4.4).
+   */
   private async linesNow(
     stored: readonly AdministrationOpeningBalanceLineSub[],
   ): Promise<AdministrationOpeningBalanceLineSub[]> {
     const items = await itemSnapsOf(stored.map(({ itemId }) => String(itemId)));
     return stored.map((line) => {
       const named = items.get(String(line.itemId));
-      return named === undefined ? line : { ...line, ...itemCopyOf(named) };
+      if (named === undefined) return line;
+      const { unitId, unitName, ...called } = itemCopyOf(named);
+      return { ...line, ...called, ...(unitId.equals(line.unitId) ? { unitName } : {}) };
     });
   }
 }

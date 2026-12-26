@@ -210,7 +210,8 @@ describe('what a body cannot say', () => {
     expect(create).toContain('const branchId = String(store.branchId);');
     expect(create).toContain('currency: ADMINISTRATION_QUOTATION_CURRENCY,');
     expect(service).toContain('unitId: item.unitId,');
-    expect(service).not.toMatch(/input\.(branchId|currency)|line\.unitId/);
+    expect(service).not.toMatch(/input\.(branchId|currency)/);
+    expect(body(service, 'private async linesFrom')).not.toMatch(/unit(Id|Name)/);
   });
 
   it('an edit never changes the store, its branch, the currency or the number', () => {

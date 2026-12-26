@@ -466,7 +466,8 @@ export type AdministrationStockDocumentFileDto = AdministrationPurchaseRequestAt
 export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFileDto;
 
 /**
- * Why an act that the record lists is not enabled: the act's key does not reach the store's branch; a
+ * Why an act that the record lists is not enabled: the act's key does not reach the store's branch, or, on
+ * an opening balance, is held for less than the whole company (OD-69 A), whichever branch that is; a
  * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the document
  * waits on, and no override of theirs reaches it. One list for the four documents; each reason joins
  * with the act it holds back.

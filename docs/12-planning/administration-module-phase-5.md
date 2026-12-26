@@ -578,8 +578,10 @@ Where the status and code column says "the same", it is that one.
   draft has no number; any holder of `administrationGoodsReceipt.create` over that store may cancel it.
 - **What the body alone can show is a 400:** more accepted than delivered; a reason on a line of which nothing was
   refused; an adjustment's reason that is not of its line's kind (§5).
-- **A unit that changed** is refused at posting alone. A saved opening or adjustment takes the new unit when it is saved
-  again; a receipt's comes from its order, and waits until the unit is put back.
+- **A unit that changed** is refused at posting alone. A saved adjustment takes the new unit when it is saved again, and
+  an opening once its lines are sent again: a save of its notes alone would else turn 40 pieces into 40 boxes, with
+  nobody left to approve it (corrected 2026-12-26, P5.4). A receipt's comes from its order, and waits until the unit is
+  put back.
 - **`copyMoved`** is put right by whoever keeps the stores: another department is named on the store, and the draft is
   submitted again. An adjustment that already awaits its decision is cancelled and written anew, since a decision reads
   the department its submission stored (§7.3).
@@ -716,7 +718,8 @@ store.
 - **The adjustment's `businessDate` is the day of its first submission,** as an order's is (P4's plan §6.1): design §2.1
   gives the date and the number's year from one act.
 - **A line's item snapshot** is `{ itemId, itemCode, itemName, unitId, unitName }`, copied from the item at each save,
-  and on a receipt from the order's line, on a return from the receipt's. `unitId` is what the posting compares with the
+  and on a receipt from the order's line, on a return from the receipt's; the unit of an opening's line only when the
+  lines are sent (§4.4, corrected 2026-12-26). `unitId` is what the posting compares with the
   item's unit of that moment.
 
 ### 6.4 `administration_goods_receipts`
@@ -2254,7 +2257,7 @@ work add. A test file is one of §12.2's; "the lead" reads it in the pull reques
 | 2 | **The ledger is the balance.** After concurrent postings Σ movements = Σ balances, per store, item and bucket. The rows are made outside the transaction and change only inside it; the first use of one row by two postings leaves one row | `administration-stock`, and the invariant after every case of the files of §12.2 |
 | 3 | **Never below zero.** Two postings out of one row, together over what is there, end as one 200 and one 422, and no balance is negative at any time | `administration-stock-adjustments`, `administration-supplier-returns` |
 | 4 | **One door, one way.** Movements have no update and no delete path; no file outside `warehouses/stock` imports the ledger's models, but for `administration-indexes.ts`, which lists every model | `stock-guards.spec.ts`, `stock-door.spec.ts` |
-| 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` |
+| 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` for the ledger's own part, `administration-opening-balance-postings` for the rest |
 | 6 | **A receipt is one act.** It moves the order, the requests and the ledger in one transaction, or nothing. An order it closes has one audit row more; each branch whose stock moved is signaled once; its movements, and an opening's, carry `unitCostMinor` and `currency` | `administration-goods-receipts` |
 | 7 | **Never more than ordered.** Receipts at once never pass a line's quantity to come; a receipt against its order's end either commits whole or is refused | the same, `administration-order-closing` |
 | 8 | **An order can always end.** In every state, with no receipt, a draft one or a posted one, the cancel, the short-close and the remainder's cancel agree. An order with something to come has an act that ends it, once no draft receipt is in the way; a cancel never ends an order on which a receipt was posted; each refusal names the act to use, or the draft | `administration-order-closing`; `purchase-order-rules.spec.ts` |

@@ -17,8 +17,8 @@ export const stockAdjustmentEntityRef = (id: string) => ({
 
 /**
  * The adjustment's facts as the trail compares them (design §10.1: lines summarized): each line as its
- * item's code, what it does to the stock, its quantity and its reason. The snapshots' names are left
- * out: they are the item's, the store's and the branch's.
+ * item's code, the unit it is counted in, by its id, what it does to the stock, its quantity and its
+ * reason. The snapshots' names are left out: they are the item's, the store's and the branch's.
  */
 export const stockAdjustmentSnapshot = (
   doc: AdministrationStockAdjustmentDoc,
@@ -28,8 +28,9 @@ export const stockAdjustmentSnapshot = (
   branchId: String(doc.branchId),
   warehouse: doc.warehouse.code,
   notes: doc.notes,
-  lines: doc.lines.map(({ itemCode, kind, qty, reasonCode, reason, notes }) => ({
+  lines: doc.lines.map(({ itemCode, unitId, kind, qty, reasonCode, reason, notes }) => ({
     itemCode,
+    unitId: String(unitId),
     kind,
     qty,
     reasonCode,

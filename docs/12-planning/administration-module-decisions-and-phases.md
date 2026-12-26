@@ -6477,13 +6477,17 @@ Repository-wide findings outside this module are listed for the owner in
   - *The key is asked before the store.* Whoever holds it for less than the company is refused with a 403 on any store,
     on file or not, and is offered none by `/warehouses/writable`.
   - *Whoever writes a draft may cancel it,* for no pair names a cancel.
-  - *An edit that sends no lines keeps their quantities and costs,* and refreshes what is copied of each item, its unit
-    included. The re-detail says that the new unit is taken, and nothing of a figure typed in the old one.
+  - *An edit that sends no lines keeps their quantities, their costs and the unit they were counted in,* and refreshes
+    the items' names. Where an item's unit has changed since, the posting refuses the opening until its lines are sent
+    again (§4.4, corrected there): nobody approves an opening, and nothing undoes one. So the editor of P5.W2 sends its
+    lines with every save. An adjustment still takes the new unit with any save, since its approvers read it after.
+  - *The trail names a line's unit,* on an opening and, from here on, on an adjustment: a save that changes the unit
+    alone leaves its row and its signal.
   - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
     the record tells none.
   - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,
     has five digits in its year, and the request ended in a 500. The contract refuses it now, as it does a day that is
-    not one.
+    not one. A date that a document stores, as a quotation's last day, may still be it.
   - *Files §13 did not give this slice,* added there: `opening-balance-warehouse-hold.ts`, and the ledger's
     `stock-posting.ts` and `index.ts`. Its integration cases are two files of their own (§12.2, corrected there).
   - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,

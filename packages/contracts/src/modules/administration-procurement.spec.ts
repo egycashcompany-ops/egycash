@@ -1588,6 +1588,8 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
       expect(records(over), JSON.stringify(over).slice(0, 120)).toBe(false);
     }
     expect(records({ lines: [{ ...line, leadTimeDays: 365 }] })).toBe(true);
+    // The last day there is, for an offer with no end: only a list's last day may not be it.
+    expect(records({ validUntil: '9999-12-31' })).toBe(true);
   });
 
   it('may offer the whole of the largest line an RFQ can ask for: every source it cites, each at its most', () => {

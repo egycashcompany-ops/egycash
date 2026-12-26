@@ -29,19 +29,27 @@ const {
 const OPENING = '64a0000000000000000000d9';
 const BRANCH = '64a0000000000000000000b1';
 
+const PIECE = '64a0000000000000000000e1';
+
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
   itemId: new Types.ObjectId(),
   itemCode: 'ITM-00001',
   itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
-  unitId: new Types.ObjectId(),
+  unitId: new Types.ObjectId(PIECE),
   unitName: null,
   qty: 40,
   unitCostMinor: 18_550,
   notes: null,
   ...over,
 });
-const LINE_FACTS = { itemCode: 'ITM-00001', qty: 40, unitCostMinor: 18_550, notes: null };
+const LINE_FACTS = {
+  itemCode: 'ITM-00001',
+  unitId: PIECE,
+  qty: 40,
+  unitCostMinor: 18_550,
+  notes: null,
+};
 /** The fields an opening's trail reads; the model's other fields never reach it. */
 const opening = (over: object = {}): AdministrationOpeningBalanceDoc =>
   ({

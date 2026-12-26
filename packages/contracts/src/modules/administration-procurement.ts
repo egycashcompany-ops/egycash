@@ -22,7 +22,13 @@ import {
   zod3Datetime,
   zod3Number,
 } from '../common/zod-compat.js';
-import { PaginationQuerySchema, booleanQuery, listQuery, objectId } from '../common/index.js';
+import {
+  PaginationQuerySchema,
+  booleanQuery,
+  isYmd,
+  listQuery,
+  objectId,
+} from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 import {
   DecideApprovalSchema,
@@ -490,8 +496,11 @@ const requestQty = zod3Number().check(integer()).min(1).max(MAX_REQUEST_QTY);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
 const requestText = z.string().trim().check(utf16Max(2000));
 const lineNotes = z.string().trim().check(utf16Max(500));
-/** A past date is allowed: a returned draft may carry one, and the design sets no rule against it. */
-const ymd = AdministrationDaySchema;
+/**
+ * A Cairo calendar date, 'YYYY-MM-DD'. A past one is allowed: a returned draft may carry one, and
+ * the design sets no rule against it.
+ */
+const ymd = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
 
 export const AdministrationPurchaseRequestLineSchema = z
   .object({ itemId: objectId(), qty: requestQty, notes: lineNotes.optional() })
@@ -726,8 +735,8 @@ export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySche
   orderStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
   requesterUserId: objectId().optional(),
-  from: ymd.optional(),
-  to: ymd.optional(),
+  from: AdministrationDaySchema.optional(),
+  to: AdministrationDaySchema.optional(),
 }).strict();
 export type ListAdministrationPurchaseRequestsQuery = z.infer<
   typeof ListAdministrationPurchaseRequestsQuerySchema
@@ -2568,8 +2577,8 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
     supplierId: objectId().optional(),
     rfqId: objectId().optional(),
     purchaseRequestId: objectId().optional(),
-    from: ymd.optional(),
-    to: ymd.optional(),
+    from: AdministrationDaySchema.optional(),
+    to: AdministrationDaySchema.optional(),
     search: z.string().trim().check(utf16Max(200)).optional(),
   })
   .strict();

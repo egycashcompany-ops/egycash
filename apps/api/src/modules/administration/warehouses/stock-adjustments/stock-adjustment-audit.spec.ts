@@ -33,13 +33,15 @@ const {
 const ADJUSTMENT = '64a0000000000000000000d9';
 const BRANCH = '64a0000000000000000000b1';
 
+const PIECE = '64a0000000000000000000e1';
+
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
   kind: 'writeOff',
   itemId: new Types.ObjectId(),
   itemCode: 'ITM-00001',
   itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
-  unitId: new Types.ObjectId(),
+  unitId: new Types.ObjectId(PIECE),
   unitName: null,
   qty: 3,
   reasonCode: 'damaged',
@@ -49,6 +51,7 @@ const line = (over: object = {}) => ({
 });
 const LINE_FACTS = {
   itemCode: 'ITM-00001',
+  unitId: PIECE,
   kind: 'writeOff',
   qty: 3,
   reasonCode: 'damaged',
@@ -136,6 +139,16 @@ describe('the rows', () => {
 
     await auditStockAdjustmentEdited(before, adjustment({ lines: [line({ qty: 4 })] }));
     oneRow('update', [{ field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, qty: 4 }] }]);
+    // Three of another unit are not the three that were written.
+    const box = '64a0000000000000000000e2';
+    vi.clearAllMocks();
+    await auditStockAdjustmentEdited(
+      before,
+      adjustment({ lines: [line({ unitId: new Types.ObjectId(box) })] }),
+    );
+    oneRow('update', [
+      { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, unitId: box }] },
+    ]);
   });
 
   it('a cancel says the status it left, and why', async () => {

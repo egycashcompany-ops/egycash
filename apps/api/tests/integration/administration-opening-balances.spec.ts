@@ -519,10 +519,9 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
       warehouse: { name: { ar: 'مخزن الدور الأول' } },
       branchName: { ar: 'فرع أ' },
     });
-    expect(noted.lines).toEqual([
-      { ...first, itemName: renamed, unitId: box.id, unitName: box.name },
-      second,
-    ]);
+    // The four were counted in pieces, and stay so: nobody has said how many boxes they are.
+    expect(noted.lines).toEqual([{ ...first, itemName: renamed }, second]);
+    expect(first?.unitId).toBe(piece.id);
 
     // Lines sent are the whole list: an item sent again keeps its line, in whatever letters its id comes.
     const relined = got(
@@ -533,7 +532,15 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
     expect(relined.notes).toBe('ثانية');
     expect(relined.lines).toMatchObject([
       { itemId: toner.id, qty: 1, unitId: piece.id },
-      { lineId: first?.lineId, itemId: pen.id, qty: 6, unitCost: null, notes: null },
+      {
+        lineId: first?.lineId,
+        itemId: pen.id,
+        qty: 6,
+        unitId: box.id,
+        unitName: box.name,
+        unitCost: null,
+        notes: null,
+      },
     ]);
     expect([first?.lineId, second?.lineId]).not.toContain(relined.lines[0]?.lineId);
     const yesterday = addDaysYmd(today(), -1);

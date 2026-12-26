@@ -42,6 +42,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useAppointments,
@@ -58,7 +59,6 @@ import { ConfirmDeleteDialog } from '../components/ConfirmDeleteDialog';
 import { FollowUpDialog, type FollowUpDraft } from '../components/FollowUpDialog';
 import { appointmentTime } from '../lib/appointment-time';
 import { patched, readPage } from '../lib/url-params';
-import { useBackToLastPage } from '../lib/use-back-to-last-page';
 
 /** Which follow-ups, and whose; the day opens on today every time. */
 const REMEMBERED_FILTERS = ['view', 'department'] as const;

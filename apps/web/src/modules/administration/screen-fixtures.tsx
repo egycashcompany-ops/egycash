@@ -56,9 +56,8 @@ export const pageOf = <T,>(items: T[], totalItems = items.length): Paginated<T> 
 
 /**
  * The screen's markup, rendered at `path` under `route`, for a reader holding `keys`, with the
- * cache seeded by `seed` — `fetching` keys being read again, and `failing` keys answering as failed
- * reads, each keeping what it was
- * seeded with, as a re-read that fails does.
+ * cache seeded by `seed` — `failing` keys answering as failed reads, each keeping what it was seeded
+ * with, as a re-read that fails does, and `fetching` keys being read again, a failed one too.
  */
 export const renderScreen = ({
   element,
@@ -90,9 +89,6 @@ export const renderScreen = ({
     },
   });
   for (const [key, value] of seed) qc.setQueryData(key, value);
-  for (const key of fetching) {
-    qc.getQueryCache().build(qc, { queryKey: key }).setState({ fetchStatus: 'fetching' });
-  }
   for (const key of failing) {
     // A read that failed, as TanStack Query keeps one: an error and status `error`, over the data
     // it held if it held any.
@@ -101,6 +97,9 @@ export const renderScreen = ({
       error: failure,
       fetchStatus: 'idle',
     });
+  }
+  for (const key of fetching) {
+    qc.getQueryCache().build(qc, { queryKey: key }).setState({ fetchStatus: 'fetching' });
   }
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },

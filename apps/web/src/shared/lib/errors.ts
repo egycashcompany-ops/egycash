@@ -272,7 +272,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
     // order's chain is its value band's, and more than its writer may not decide it (P4.5); an
-    // adjustment's its store's department's, or its branch's (P5.3b).
+    // adjustment's its store's department's, else its branch's, else the company's (P5.3b).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
       'Nobody can approve this document now: no approval chain applies to its department, its branch or its value band, or nobody who may decide it holds the step it would wait on.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:

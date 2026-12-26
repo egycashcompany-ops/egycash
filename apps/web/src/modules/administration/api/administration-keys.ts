@@ -12,7 +12,8 @@
 // and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
 // record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
 // whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
-// (P5.3a): each one keeps its store's and its items' names as its last save copied them.
+// (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
+// as its last save did.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 

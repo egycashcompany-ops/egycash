@@ -82,7 +82,7 @@ export const seesSeveralBranches = (
 };
 
 /**
- * How many days an order has waited, by the calendar in Cairo: one submitted last night has waited since
+ * How many days a document has waited, by the calendar in Cairo: one submitted last night has waited since
  * yesterday, whatever the hours between.
  */
 export const waitedDays = (since: string, now: Date): number =>

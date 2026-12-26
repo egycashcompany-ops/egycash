@@ -9,7 +9,7 @@
 // draft lacks at once, so nothing is checked before the press.
 //
 // THE LAST APPROVAL MOVES STOCK, and no act takes it back. So the decision says first what will move, and
-// it alone of the four is never sent twice on one reading: after a press no answer came to, its confirm
+// it alone of the four, once a press got no answer, is not sent again on the same reading: its confirm
 // waits until the record is read again, over a close too; and while that reading has failed it stays shut,
 // saying how to read it again. One that is refused because the store holds too little changed nothing, and
 // tells the approver what is left to do: return the adjustment, or reject it.

@@ -16,6 +16,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translate } from '../../platform/localization/i18n';
+import { resolveNavIcon } from '../../platform/navigation/app-icon';
 import { ADMINISTRATION_SHORTCUTS } from './pages/AdministrationHomePage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -55,17 +56,19 @@ interface NavRow {
   en: string;
   ar: string;
   route: string;
+  icon: string;
   permission: string;
 }
 const NAV_ROWS: NavRow[] = [
   ...catalogBlock().matchAll(
-    /\{\s*en: '([^']+)',\s*ar: '([^']+)',\s*route: '([^']+)',\s*icon: '[^']+',\s*permission: '([^']+)',\s*\}/g,
+    /\{\s*en: '([^']+)',\s*ar: '([^']+)',\s*route: '([^']+)',\s*icon: '([^']+)',\s*permission: '([^']+)',\s*\}/g,
   ),
 ].map((m) => ({
   en: m[1] as string,
   ar: m[2] as string,
   route: m[3] as string,
-  permission: m[4] as string,
+  icon: m[4] as string,
+  permission: m[5] as string,
 }));
 
 describe('the Administrative Affairs routes', () => {
@@ -292,6 +295,24 @@ describe('the pages that no guard tells apart', () => {
   });
 });
 
+describe('a document’s register, its record and what awaits a decision on it', () => {
+  it('are each drawn at their own address, and the list of the document that the address names', () => {
+    const drawnAt = (path: string): string | undefined =>
+      /<(\w+Page(?: of="\w+")?)\s*\/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
+    for (const [path, register, record, of] of [
+      ['purchase-requests', 'PurchaseRequestsPage', 'PurchaseRequestDetailPage', 'request'],
+      ['purchase-orders', 'PurchaseOrdersPage', 'PurchaseOrderDetailPage', 'order'],
+      ['stock-adjustments', 'StockAdjustmentsPage', 'StockAdjustmentDetailPage', 'adjustment'],
+    ] as const) {
+      expect([path, `${path}/:id`, `${path}/awaiting-decision`].map(drawnAt), path).toEqual([
+        register,
+        record,
+        `AwaitingDecisionPage of="${of}"`,
+      ]);
+    }
+  });
+});
+
 describe('the mount', () => {
   it('is lazy, inside RequireAuth, above the platform’s `/` and the catch-all', () => {
     expect(APP).toContain(
@@ -384,10 +405,13 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
   });
 
   it.each(ADMINISTRATION_SHORTCUTS.map((card) => ({ card })))(
-    'shows the $card.to tile on the key its route guard asks, under a sidebar row on that key',
+    'shows the $card.to tile on the key its route guard asks, under a sidebar row on that key and in its glyph',
     ({ card }) => {
       expect(guardOf(card.to.replace('/administration/', ''))).toEqual([card.permission]);
-      expect(NAV_ROWS.find((row) => row.route === card.to)?.permission).toBe(card.permission);
+      const row = NAV_ROWS.find(({ route }) => route === card.to);
+      expect(row?.permission).toBe(card.permission);
+      // A name that nothing registers draws the neutral glyph, and says nothing.
+      expect(resolveNavIcon(row?.icon, () => null)).toBe(card.icon);
       expect(card.titleKey).toMatch(/^administration\.nav\./u);
     },
   );

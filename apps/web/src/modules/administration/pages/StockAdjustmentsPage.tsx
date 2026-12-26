@@ -17,6 +17,7 @@ import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   type AdministrationStockAdjustmentDto,
   type AdministrationStockAdjustmentStatus,
+  isYmd,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -27,7 +28,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
-import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
@@ -36,6 +36,7 @@ import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useStockAdjustments } from '../api/stock-adjustments-queries';
+import { DayBox } from '../components/DayBox';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { StockAdjustmentStatusBadge } from '../components/StockAdjustmentStatusBadge';
@@ -54,6 +55,9 @@ const P = 'administration.stockAdjustments';
 const isStatus = (value: string): value is AdministrationStockAdjustmentStatus =>
   (ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES as readonly string[]).includes(value);
 
+/** A day the address holds, or '' for what no calendar has: the server would refuse the whole list for it. */
+const readDay = (value: string | null): string => (value !== null && isYmd(value) ? value : '');
+
 export const StockAdjustmentsPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
@@ -66,8 +70,8 @@ export const StockAdjustmentsPage = (): JSX.Element => {
   const search = sp.get('q') ?? '';
   const status = (sp.get('status') ?? '').split(',').filter(isStatus).join(',');
   const warehouseId = sp.get('warehouse') ?? '';
-  const from = sp.get('from') ?? '';
-  const to = sp.get('to') ?? '';
+  const from = readDay(sp.get('from'));
+  const to = readDay(sp.get('to'));
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
@@ -250,30 +254,19 @@ export const StockAdjustmentsPage = (): JSX.Element => {
               onClear={() => patch({ warehouse: null })}
             />
           )}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.from`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.from`)}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.to`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.toLabel`)}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t(`${P}.filters.from`)}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t(`${P}.filters.to`)}
+            name={t(`${P}.filters.toLabel`)}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
         </FilterBar>
 
         {/* The lower floor, as the orders' register: a filtered bar takes a second line at 1280. */}

@@ -124,11 +124,11 @@ const onClose = vi.fn();
 const drawn = (
   which: Which,
   adjustment: Detail = ON[which],
-  { unread = false, rereading = false, open = true } = {},
+  { unread = false, rereading = false, open = true, marks = false } = {},
 ): string => {
   const Dialog = DIALOG[which];
-  // The refused press, and the opening it was made in.
-  state.own = FAILURE[which] + 2;
+  // The refused press, and the opening it was made in; then, where asked, what the confirm marked.
+  state.own = FAILURE[which] + (marks ? 4 : 2);
   state.asked = 0;
   state.effects = [];
   return renderScreen({
@@ -224,6 +224,9 @@ describe('what each act of an adjustment says', () => {
     expect(sum).toContain(`${ar(`${P}.fields.warehouse`)}مخزن القاهرة الرئيسي`);
     expect(sum).toContain(`${ar(`${P}.columns.lines`)}${formatNumber(3, 'ar')}`);
     expect(alertBox(html)).toBeNull();
+    expect(frame.mock.lastCall?.[0].saveLabel).toBe(
+      ar('administration.purchaseOrders.dialogs.submit.confirm'),
+    );
     // It asks for nothing.
     expect(held('submit')).toBe(false);
   });
@@ -259,6 +262,17 @@ describe('what each act of an adjustment says', () => {
     });
   });
 
+  it('marks the box of a reason that is missing once the confirm is pressed', () => {
+    for (const which of ['return', 'cancel'] as const) {
+      const marked = (): boolean =>
+        drawn(which, ON[which], { marks: true }).includes('data-field-missing="true"');
+      expect(marked(), which).toBe(false);
+      frame.mock.lastCall?.[0].required.guard(() => undefined)();
+      expect(marked(), which).toBe(true);
+      state.held = [];
+    }
+  });
+
   it('is nothing while it is closed', () => {
     for (const which of ACTS) {
       expect(text(drawn(which, ON[which], { open: false })), which).toBe('');
@@ -282,6 +296,19 @@ describe('what each act sends', () => {
     await pressed('cancel', adjustmentDraft());
     expect(SENT.cancel).toHaveBeenLastCalledWith('adj-1', { version: 1 });
     expect(onClose).toHaveBeenCalledTimes(4);
+  });
+
+  it('is the version the page shows by the next press, not the one that was refused', async () => {
+    for (const which of ACTS) {
+      type(which, 'سبب');
+      await refusedWith(which, stale);
+      SENT[which].mockClear().mockResolvedValue(done(which));
+      await pressed(which, { ...ON[which], version: 9 });
+      expect(SENT[which], which).toHaveBeenCalledOnce();
+      expect(SENT[which].mock.lastCall?.[1], which).toMatchObject({ version: 9 });
+      vi.clearAllMocks();
+      state.held = [];
+    }
   });
 
   it('is told once it lands, and on a 204 also that the adjustment is out of reach', async () => {
@@ -424,6 +451,21 @@ describe('any of the three that was refused', () => {
     }
   });
 
+  it('stays while its own act is offered, and goes once only the others are', () => {
+    for (const which of ACTS) {
+      const offers = (mine: boolean): Detail => ({
+        ...ON[which],
+        version: 9,
+        availableActions: ON[which].availableActions.filter(({ key }) => (key === which) === mine),
+      });
+      state.held[FAILURE[which]] = { error: forbidden, adjustment: ON[which] };
+      expect(settled(which, offers(true)), which).toBe(0);
+      expect(settled(which, offers(false)), which).toBe(1);
+      vi.clearAllMocks();
+      state.held = [];
+    }
+  });
+
   it('is told by a toast once its dialog is gone, by the act, the number and the same words', async () => {
     const numbered = { ...ON, submit: adjustmentReturned() };
     for (const which of ACTS) {
@@ -495,6 +537,24 @@ describe('any of the three that no answer came to', () => {
       vi.clearAllMocks();
       state.held = [];
     }
+  });
+
+  it('is not told as this reader’s own return where another returned it', async () => {
+    type('return', 'سبب');
+    await refusedWith('return', lost);
+    expect(settled('return', done('return', 'u-9'))).toBe(1);
+    expect(told).not.toHaveBeenCalled();
+    expect(failed.mock.calls).toEqual([
+      [ar(`${REQUEST}.refusals.movedTitle`), ar(`${P}.refusals.moved`)],
+    ]);
+  });
+
+  it('leaves no words behind once the return they were typed for has landed', () => {
+    type('return', 'سبب');
+    // The second press was found stale: the first is what landed, so nothing is to be sent again.
+    state.held[FAILURE.return] = { error: stale, adjustment: ON.return };
+    settled('return', done('return'), false);
+    expect(state.held[0]).toBe('');
   });
 
   it('is not told by the day of an earlier round: a returned draft keeps the one it was sent on', async () => {

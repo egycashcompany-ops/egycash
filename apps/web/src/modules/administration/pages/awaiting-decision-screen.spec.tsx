@@ -11,9 +11,17 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as AdjustmentsQueriesModule from '../api/stock-adjustments-queries';
 import { type MeDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { formatMoney, formatRelativeTime } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
+import { DataTable } from '../../../shared/ui/DataTable';
+import { Pagination } from '../../../shared/ui/Pagination';
 import {
   awaitingDecisionKey,
   purchaseOrdersAwaitingDecisionKey,
@@ -32,6 +40,42 @@ import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import { adjustmentAwaiting } from '../stock-fixtures';
 import { AwaitingDecisionPage } from './AwaitingDecisionPage';
+
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
+const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
+/** What the adjustments' list answers in place of what the cache holds: a retry watched. */
+const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], goTo],
+  };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
+});
+vi.mock('../api/stock-adjustments-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof AdjustmentsQueriesModule>();
+  return {
+    ...actual,
+    useStockAdjustmentsAwaitingDecision: (
+      params: Parameters<typeof actual.useStockAdjustmentsAwaitingDecision>[0],
+    ) => ({ ...actual.useStockAdjustmentsAwaitingDecision(params), ...list.over }),
+  };
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'AwaitingDecisionPage.tsx'), 'utf8');
@@ -475,5 +519,90 @@ describe('the stock adjustments that await a decision (P5.W1b)', () => {
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
     expect(text(failed)).not.toContain(ar(`${A}.awaiting.empty`));
+  });
+});
+
+describe('any of the three lists', () => {
+  const LISTS = {
+    request: {
+      path: '/administration/purchase-requests',
+      key: APPROVE,
+      listKey: awaitingDecisionKey,
+      row: WAITING,
+    },
+    order: {
+      path: '/administration/purchase-orders',
+      key: 'administrationPurchaseOrder.approve',
+      listKey: purchaseOrdersAwaitingDecisionKey,
+      row: orderAwaiting(),
+    },
+    adjustment: {
+      path: '/administration/stock-adjustments',
+      key: 'administrationStockAdjustment.approve',
+      listKey: stockAdjustmentsAwaitingDecisionKey,
+      row: adjustmentAwaiting(),
+    },
+  } as const;
+  const drawn = (of: keyof typeof LISTS, rows: unknown[] = [LISTS[of].row], total = 200): void => {
+    const { path, key, listKey } = LISTS[of];
+    renderScreen({
+      element: <AwaitingDecisionPage of={of} />,
+      route: `${path}/awaiting-decision`,
+      path: `${path}/awaiting-decision?page=2&size=50`,
+      keys: [key],
+      seed: [[listKey({ page: 2, pageSize: 50 }), pageOf(rows, total)]],
+    });
+  };
+  const address = (): string | undefined => goTo.mock.lastCall?.[0].toString();
+
+  it.each(['request', 'order', 'adjustment'] as const)(
+    'opens a row’s own record, and turns its pages in the address — %s',
+    (of) => {
+      drawn(of);
+      const { path, row } = LISTS[of];
+      vi.mocked(DataTable).mock.lastCall?.[0].onRowClick?.(row);
+      expect(navigate).toHaveBeenLastCalledWith(`${path}/${row.id}`);
+      const pager = vi.mocked(Pagination).mock.lastCall?.[0];
+      pager?.onPageChange(3);
+      expect(address()).toBe('page=3&size=50');
+      // Another size starts over: the page it was on may not be there.
+      pager?.onPageSizeChange?.(100);
+      expect(address()).toBe('size=100');
+    },
+  );
+
+  it.each(['request', 'order', 'adjustment'] as const)(
+    'goes back to the last page there is once its last row is decided — %s',
+    (of) => {
+      drawn(of, [], 50);
+      const emptied = vi.mocked(useBackToLastPage).mock.lastCall?.[0];
+      expect(emptied).toMatchObject({ page: 2, rows: 0, totalPages: 2, settled: true });
+      // Replaced, or Back would lead to the emptied page again.
+      emptied?.onPage(1);
+      expect(address()).toBe('size=50');
+      expect(goTo.mock.lastCall?.[1]).toEqual({ replace: true });
+      emptied?.onPage(3);
+      expect(address()).toBe('page=3&size=50');
+      drawn(of);
+      expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0]).toMatchObject({ page: 2, rows: 1 });
+    },
+  );
+
+  it('stays where the page shown is the one before it, or was not read', () => {
+    for (const over of [{ isPlaceholderData: true }, { isError: true }, { data: undefined }]) {
+      list.over = over;
+      drawn('adjustment', []);
+      expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0].settled).toBe(false);
+    }
+    list.over = {};
+  });
+
+  it('is read again by the retry', () => {
+    const refetch = vi.fn();
+    list.over = { refetch };
+    drawn('adjustment');
+    list.over = {};
+    vi.mocked(DataTable).mock.lastCall?.[0].onRetry?.();
+    expect(refetch).toHaveBeenCalledOnce();
   });
 });

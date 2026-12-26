@@ -12,11 +12,13 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/stock-adjustments-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
+import type * as ErrorModule from '../components/RecordErrorState';
 import type * as DialogsModule from '../components/StockAdjustmentActionDialogs';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
@@ -31,11 +33,13 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { stockAdjustmentKey } from '../api/administration-keys';
 import * as adjustmentsApi from '../api/stock-adjustments-api';
 import { useStockAdjustment } from '../api/stock-adjustments-queries';
 import { DocumentAttachments } from '../components/DocumentAttachments';
+import { RecordErrorState } from '../components/RecordErrorState';
 import {
   CancelStockAdjustmentDialog,
   DecideStockAdjustmentDialog,
@@ -43,6 +47,7 @@ import {
   SubmitStockAdjustmentDialog,
 } from '../components/StockAdjustmentActionDialogs';
 import { formatYmd } from '../lib/purchase-request-view';
+import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { returnedRound } from '../purchase-order-fixtures';
 import { act } from '../purchase-request-fixtures';
 import { signedCopy } from '../rfq-fixtures';
@@ -118,6 +123,10 @@ vi.mock('../components/StockAdjustmentActionDialogs', async (importOriginal) => 
 vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
+});
+vi.mock('../components/RecordErrorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof ErrorModule>();
+  return { ...actual, RecordErrorState: vi.fn(actual.RecordErrorState) };
 });
 vi.mock('../api/stock-adjustments-api', async (importOriginal) => ({
   ...(await importOriginal<typeof adjustmentsApi>()),
@@ -264,10 +273,17 @@ describe('the adjustment’s record', () => {
     expect(headerOf(returned)).toContain(ar(`${P}.status.draft`));
   });
 
-  it('says each status in its own word, beside its title', () => {
+  it('says each status in its own word and its own colour, beside its title', () => {
     for (const status of ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES) {
       const html = render(adjustmentDetail({ status }));
-      expect(headerOf(html), status).toContain(ar(`${P}.status.${status}`));
+      expect(headerOf(html), status).toContain(
+        renderToStaticMarkup(
+          <StatusBadge
+            tone={STOCK_ADJUSTMENT_STATUS_TONE[status]}
+            label={ar(`${P}.status.${status}`)}
+          />,
+        ),
+      );
     }
   });
 
@@ -276,8 +292,12 @@ describe('the adjustment’s record', () => {
     expect(SOURCE).toContain('<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">');
   });
 
-  it('says in the shared panel that it could not be read, or is out of reach', () => {
+  it('says in the shared panel that it could not be read, with a retry, or is out of reach', async () => {
+    const read = vi.mocked(adjustmentsApi.getStockAdjustment);
+    read.mockResolvedValue(adjustmentDetail());
     expect(render(null)).toContain(ar('common.retry'));
+    vi.mocked(RecordErrorState).mock.lastCall?.[0].onRetry();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('adj-1'));
     expect(render(null)).not.toContain('<h1');
     for (const status of [403, 404]) {
       const gone = render(adjustmentDetail(), [VIEW], { failure: new ApiError('X', 'x', status) });
@@ -301,6 +321,13 @@ describe('the adjustment’s record', () => {
     expect(html).toContain(ar(`${P}.unread`));
     press('children', ar('common.retry'));
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('adj-1'));
+    // Pressed, it shows that it is reading until that answers.
+    for (const rereading of [false, true]) {
+      render(adjustmentDetail(), [VIEW], { failure: new Error('boom'), rereading });
+      expect(page.buttons.find((one) => one.children === ar('common.retry'))?.loading).toBe(
+        rereading,
+      );
+    }
     expect(render()).not.toContain('data-adjustment-unread');
   });
 });
@@ -530,6 +557,15 @@ describe('what it says of the adjustment', () => {
       at === 0 ? { ...step, outcome: 'rejected' as const, comment: 'لا يوجد ما يثبت التلف' } : step,
     );
     expect(stamps(render(rejected({ ...trail, steps })))).toEqual(why('لا يوجد ما يثبت التلف'));
+    // The words of the step that rejected it, and never of one that approved it before.
+    const later = trail.steps.map((step, at) =>
+      at === 0
+        ? { ...step, outcome: 'approved' as const, comment: 'موافق' }
+        : { ...step, outcome: 'rejected' as const, comment: 'لا يوجد ما يثبت التلف' },
+    );
+    expect(stamps(render(rejected({ ...trail, steps: later })))).toEqual(
+      why('لا يوجد ما يثبت التلف'),
+    );
     // Its department moved since, and the reason went with the chain: the rejection stands without it.
     expect(stamps(render(rejected(null)))).toEqual(why('—'));
     expect(stamps(render(adjustmentReturned()))).toEqual([

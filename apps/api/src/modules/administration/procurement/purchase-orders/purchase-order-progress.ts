@@ -99,6 +99,17 @@ export const releasedSourcesOf = (
     );
   });
 
+/** The purchase requests an order buys for, each once, those it holds nothing of any more among them. */
+export const citedRequestIds = (
+  lines: readonly { sources: readonly { purchaseRequestId: unknown }[] }[],
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ sources }) =>
+      sources.map(({ purchaseRequestId }) => String(purchaseRequestId)),
+    ),
+  ),
+];
+
 /** An order as its award counts it. */
 export interface OrderOfAward {
   status: AdministrationPurchaseOrderStatus;

@@ -294,6 +294,20 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: how a purchase order ends once its goods come.** P5.5 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). It has no screen yet, and
+  **nothing changes until goods receipts exist**, in a slice after this one: «أمر شراء» and «طلب شراء» work as they
+  do today.
+  - A purchase order will close by itself when all that is still ordered on it has come.
+  - When only part of an order comes, whoever may cancel orders ends it with what came, «إنهاء أمر الشراء», and
+    always with a reason. What never came goes back to its purchase requests, to be ordered again.
+  - Once a goods receipt was posted on an order it is ended and no longer cancelled, for its goods are in a store.
+    Before that it is cancelled, as today. A goods receipt still in draft holds either one back until it is posted
+    or cancelled.
+  - A cancel of part of an order never takes the last of what is still to come: the answer says which of the two
+    ends the order.
+  - A purchase request will close by itself when nothing of it is left to buy and no open order still holds any of
+    it. A closed request is not opened again: what comes back to it is counted as cancelled.
 - **Administrative Affairs: leaving a form while it is being saved.** Whoever leaves the form of a purchase
   request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
   and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.

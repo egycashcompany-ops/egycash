@@ -21612,6 +21612,8 @@ const en: Record<string, string> = {
     'You stand on no approval step this purchase order waits on.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'One unit is left on this order — cancel the order itself.',
+  'administration.purchaseOrders.reasons.draftReceipt':
+    'A draft goods receipt stands on this order: post it or cancel it first.',
   'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
   'administration.purchaseOrders.dialogs.submit.body':
     'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
@@ -21697,6 +21699,10 @@ const en: Record<string, string> = {
     'Nothing is left on this line to cancel.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'This leaves nothing on the order — cancel the order itself.',
+  'administration.purchaseOrders.refusals.receiptPosted':
+    'A goods receipt was posted on this order: end the order instead.',
+  'administration.purchaseOrders.refusals.receiptDraft':
+    'A draft goods receipt stands on this order ({{receipt}}): post it or cancel it first.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'This line is on the purchase order twice — keep it once.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -43764,6 +43770,8 @@ const ar: Record<string, string> = {
     'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.reasons.draftReceipt':
+    'على أمر الشراء مسودة إذن استلام — رحِّلها أو ألغِها أولًا.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
   'administration.purchaseOrders.dialogs.submit.body':
     'يُقدَّم أمر الشراء للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
@@ -43845,6 +43853,10 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.refusals.receiptPosted':
+    'رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء».',
+  'administration.purchaseOrders.refusals.receiptDraft':
+    'على أمر الشراء مسودة إذن استلام ({{receipt}}) — رحِّلها أو ألغِها أولًا.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
   'administration.purchaseOrders.refusals.duplicateSource':

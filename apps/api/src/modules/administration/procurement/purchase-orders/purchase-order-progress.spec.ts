@@ -1,9 +1,11 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
-// cancelled newest first, what an order gives back as it ends or as part of it is cancelled, the live orders of an award counted by
-// offer and by request, whether they hold more of an offer than it has, the order needs are met in, and
-// how a new draft is shared out. Pure: no database.
+// cancelled newest first, what an order gives back as it ends or as part of it is cancelled, the
+// requests it cites (P5 plan §7.11), the live orders of an award counted by offer and by request,
+// whether they hold more of an offer than it has, the order needs are met in, and how a new draft is
+// shared out. Pure: no database.
 import { describe, expect, it } from 'vitest';
 import {
+  citedRequestIds,
   defaultSplit,
   heldBySource,
   heldSourcesOf,
@@ -74,6 +76,21 @@ describe('what an order gives back as it ends (P4 plan §7.5)', () => {
     for (const status of ['draft', 'rejected', 'cancelled'] as const) {
       expect(given(status), status).toEqual([]);
     }
+  });
+});
+
+describe('the requests an order cites (P5 plan §7.11)', () => {
+  it('are each once, those whose quantity was all cancelled among them', () => {
+    const cites = (...ids: string[]) => ({
+      cancelledQty: 5,
+      sources: ids.map((id) => ({ purchaseRequestId: { toString: () => id }, qty: 1 })),
+    });
+    expect(citedRequestIds([cites('one', 'two'), cites('two'), cites('three', 'one')])).toEqual([
+      'one',
+      'two',
+      'three',
+    ]);
+    expect(citedRequestIds([cites()])).toEqual([]);
   });
 });
 

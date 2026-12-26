@@ -206,6 +206,8 @@ describe('coverage', () => {
       'administration.purchaseRequest.rejected',
       // P2.5: the cancel of a request that left draft.
       'administration.purchaseRequest.cancelled',
+      // P5.5: its close, by whichever act settles the last of it.
+      'administration.purchaseRequest.closed',
       // P3.3: the RFQ's issue, and its cancel once issued; P3.6: its award between them.
       'administration.rfq.issued',
       'administration.rfq.awarded',
@@ -217,6 +219,8 @@ describe('coverage', () => {
       'administration.purchaseOrder.rejected',
       'administration.purchaseOrder.issued',
       'administration.purchaseOrder.cancelled',
+      // P5.5: its close, short or by its last goods receipt.
+      'administration.purchaseOrder.closed',
       // P5.3b: an adjustment's submission, its chain settled, its cancel once submitted; and an item
       // that a posting took down to its minimum.
       'administration.stockAdjustment.submitted',

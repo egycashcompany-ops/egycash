@@ -292,11 +292,13 @@ import {
   AdministrationItemBelowMinPayloadV1,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderClosedPayloadV1,
   AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestClosedPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationRfqAwardedPayloadV1,
@@ -1657,7 +1659,8 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 // a purchase request's submission first (P2.3), its approval and rejection with the decision that
 // settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3), and
 // its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), its submission (P4.5b)
-// and its issue (P4.6); a stock adjustment's four, and an item gone down to its minimum (P5.3b).
+// and its issue (P4.6); a stock adjustment's four, and an item gone down to its minimum (P5.3b); the
+// close of an order and of a request (P5.5).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1665,6 +1668,7 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
   [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
   [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
+  [AdministrationEvents.PurchaseRequestClosed]: AdministrationPurchaseRequestClosedPayloadV1,
   [AdministrationEvents.RfqIssued]: AdministrationRfqIssuedPayloadV1,
   [AdministrationEvents.RfqAwarded]: AdministrationRfqAwardedPayloadV1,
   [AdministrationEvents.RfqCancelled]: AdministrationRfqCancelledPayloadV1,
@@ -1673,6 +1677,7 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseOrderRejected]: AdministrationPurchaseOrderRejectedPayloadV1,
   [AdministrationEvents.PurchaseOrderIssued]: AdministrationPurchaseOrderIssuedPayloadV1,
   [AdministrationEvents.PurchaseOrderCancelled]: AdministrationPurchaseOrderCancelledPayloadV1,
+  [AdministrationEvents.PurchaseOrderClosed]: AdministrationPurchaseOrderClosedPayloadV1,
   [AdministrationEvents.StockAdjustmentSubmitted]: AdministrationStockAdjustmentSubmittedPayloadV1,
   [AdministrationEvents.StockAdjustmentPosted]: AdministrationStockAdjustmentPostedPayloadV1,
   [AdministrationEvents.StockAdjustmentRejected]: AdministrationStockAdjustmentRejectedPayloadV1,

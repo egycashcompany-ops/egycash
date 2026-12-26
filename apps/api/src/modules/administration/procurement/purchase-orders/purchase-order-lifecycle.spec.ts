@@ -2,7 +2,7 @@
 // plan §7.2, §12.1) — no database, no request, no clock. The whole table ships in P4.4, so every
 // later slice reads one table, and an edit that quietly opens a path (a rejected order reopened, an
 // issued one edited) fails here rather than in an audit.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -15,6 +15,7 @@ import {
   PO_HOLDS_WAREHOUSE,
   PO_ISSUABLE,
   PO_PRINTS_RECORD,
+  PO_RECEIVABLE,
   PO_SIGNED_COPY_WITHDRAWABLE,
   PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderStatus,
@@ -168,6 +169,24 @@ describe('the table (design §5.6)', () => {
     ]);
   });
 
+  it('stamps who and when of each act; the two rows of a goods receipt are asked by nobody, and the reopening clears', () => {
+    expect(TABLE.map((row) => `${row.action} → ${row.to}: ${row.stamps ?? 'none'}`)).toEqual([
+      'create → draft: none',
+      'submit → pendingApproval: submitted',
+      'decide → approved: approved',
+      'decide → rejected: rejected',
+      'return → draft: returned',
+      'issue → issued: issued',
+      'receive → closed: closed',
+      'shortClose → closed: closed',
+      'cancel → cancelled: cancelled',
+      'cancel → cancelled: cancelled',
+      'cancel → cancelled: cancelled',
+      'cancel → cancelled: cancelled',
+      'reopen → issued: none',
+    ]);
+  });
+
   it('spec 8: the guard sets agree with the table: what holds a quantity left the draft and did not end empty', () => {
     // An order holds from its submission until it gives back: by a rejection, a return or a cancel.
     for (const { action, from, to } of TABLE) {
@@ -186,26 +205,57 @@ describe('the table (design §5.6)', () => {
   });
 });
 
-// P5 brings the receipts, and finds this failing: the rows get their writers, and the cancel of an
-// issued order the condition that design §5.6 gives it, that nothing of it was ever received.
-describe('what waits for P5’s receipts (P4 plan §7.2)', () => {
+// Read over the whole feature, so a third writer of a received quantity or of a close fails here.
+describe('what goods receipts do to an order (P5 plan §7.4)', () => {
+  const FEATURE = readdirSync(HERE).filter((file) => /(?<!\.spec)\.ts$/.test(file));
+  const [RECEIVING, SERVICE] = ['purchase-order-receiving.ts', 'purchase-order.service.ts'];
   const of = (file: string): string => readFileSync(join(HERE, file), 'utf8');
+  /** What `pattern` finds in each file of the feature, after the file's name. */
+  const found = (pattern: RegExp): string[] =>
+    FEATURE.flatMap((file) =>
+      [...of(file).matchAll(pattern)].map(([text]) => `${file}: ${text.trim()}`),
+    ).sort();
 
-  it('rows 7, 8 and 13, the full receipt, the short-close and the reopening, have no act and no route', () => {
-    const waiting = ['receive', 'shortClose', 'reopen'];
-    expect([6, 7, 12].map((row) => TABLE[row]?.action)).toEqual(waiting);
-    expect(waiting.filter((act) => PURCHASE_ORDER_ACTS.some(({ key }) => key === act))).toEqual([]);
-    const paths = [...of('purchase-order.routes.ts').matchAll(/^ {4}'(\/[^']*)',$/gm)];
+  it('row 8, the short-close, is the record’s `close`, with one route; rows 7 and 13 are no act and no route', () => {
+    expect([6, 7, 12].map((row) => TABLE[row]?.action)).toEqual([
+      'receive',
+      'shortClose',
+      'reopen',
+    ]);
+    const keys: string[] = PURCHASE_ORDER_ACTS.map(({ key }) => key);
+    expect(keys).toContain('close');
+    for (const system of ['receive', 'shortClose', 'reopen']) expect(keys).not.toContain(system);
+    const paths = [...of('purchase-order.routes.ts').matchAll(/^ {4}'(\/[^']*)',$/gm)].map(
+      ([, path = '']) => path,
+    );
     expect(paths.length, 'the scan read the routes').toBeGreaterThan(10);
-    expect(paths.filter(([, path = '']) => /receiv|receipt|close|reopen/i.test(path))).toEqual([]);
+    expect(paths.filter((path) => /receiv|receipt|close|reopen/i.test(path))).toEqual([
+      '/:id/close',
+    ]);
   });
 
-  it('nothing writes `closed`, nor that anything of an order arrived', () => {
-    const files = ['purchase-order.service.ts', 'purchase-order.repository.ts'].map(of);
-    for (const file of files) expect(file).not.toMatch(/\bstatus: 'closed'/);
-    // A new line's nought is the one quantity received that is ever written.
-    expect(files.flatMap((file) => file.match(/receivedQty['"]?\]?: .+/g) ?? [])).toEqual([
-      'receivedQty: 0,',
+  it('an order closes short in the service and by its last receipt inside a posting, which alone issues it again', () => {
+    expect(FEATURE, 'the scan read the feature').toContain(SERVICE);
+    expect(found(/\bstatus: '(?:closed|issued)'/g)).toEqual([
+      `${RECEIVING}: status: 'closed'`,
+      `${RECEIVING}: status: 'issued'`,
+      `${SERVICE}: status: 'closed'`,
+      `${SERVICE}: status: 'issued'`,
+    ]);
+  });
+
+  it('what arrived of a line has one writer, beside a new line’s nought', () => {
+    expect(found(/\brepository\.(?:moveReceived|storeReceipt)\(/g)).toEqual([
+      `${RECEIVING}: repository.moveReceived(`,
+      `${RECEIVING}: repository.moveReceived(`,
+      `${RECEIVING}: repository.storeReceipt(`,
+      `${RECEIVING}: repository.storeReceipt(`,
+    ]);
+    // Every value given to the field, its types and its schema apart.
+    expect(found(/receivedQty['"\]]*: (?!number;|\{ type)[^,;}\n]*/g)).toEqual([
+      `${RECEIVING}: receivedQty: -1`,
+      `${RECEIVING}: receivedQty: -1`,
+      `${SERVICE}: receivedQty: 0`,
     ]);
   });
 });
@@ -225,13 +275,21 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       issue: statusesWhere(PO_ISSUABLE),
       signedCopy: statusesWhere(PO_TAKES_SIGNED_COPY),
       cancel: statusesWhere(PO_CANCELLABLE),
+      close: statusesWhere(PO_RECEIVABLE),
       cancelRemainder: ['approved', 'issued'],
     });
     // An edit, a print, a signed copy and the cancel of a remainder move no status; each other act
     // starts where its rows do.
-    for (const action of ['submit', 'decide', 'return', 'issue', 'cancel'] as const) {
+    for (const [act, action] of [
+      ['submit', 'submit'],
+      ['decide', 'decide'],
+      ['return', 'return'],
+      ['issue', 'issue'],
+      ['cancel', 'cancel'],
+      ['close', 'shortClose'],
+    ] as const) {
       const rows = TABLE.filter((row) => row.action === action).map((row) => row.from);
-      expect([...new Set(rows)], action).toEqual(from[action]);
+      expect([...new Set(rows)], act).toEqual(from[act]);
     }
   });
 
@@ -240,7 +298,7 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
     expect(statusesWhere(PO_SIGNED_COPY_WITHDRAWABLE)).toEqual(['issued']);
   });
 
-  it('run under the keys the plan gives them: the buyer edits, submits, prints and issues, and only who closes cancels (OD-28 A)', () => {
+  it('run under the keys the plan gives them: the buyer edits, submits, prints and issues, and only who closes cancels or ends it (OD-28 A)', () => {
     expect(PURCHASE_ORDER_ACT_KEYS).toEqual({
       edit: 'administrationPurchaseOrder.edit',
       submit: 'administrationPurchaseOrder.create',
@@ -250,6 +308,7 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       issue: 'administrationPurchaseOrder.issue',
       signedCopy: 'administrationPurchaseOrder.issue',
       cancel: 'administrationPurchaseOrder.close',
+      close: 'administrationPurchaseOrder.close',
       cancelRemainder: 'administrationPurchaseOrder.close',
     });
     const declared = declaredKeys();
@@ -261,7 +320,8 @@ describe('the acts the record offers (P4 plan §4.4)', () => {
       draft: ['edit', 'submit', 'print', 'cancel'],
       pendingApproval: ['decide', 'return', 'print', 'cancel'],
       approved: ['print', 'issue', 'cancel', 'cancelRemainder'],
-      issued: ['print', 'signedCopy', 'cancel', 'cancelRemainder'],
+      // The record offers one of the cancel and the close, by what was received (`purchaseOrderActions`).
+      issued: ['print', 'signedCopy', 'cancel', 'close', 'cancelRemainder'],
       closed: ['print', 'signedCopy'],
       rejected: [],
       cancelled: ['print'],

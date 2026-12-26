@@ -2,8 +2,8 @@
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P2.3:
 // the submission; P2.4: the approval and the rejection, each with the status it reached; P2.5: the
-// cancel, with its status and its order status. The bus is mocked; the catalog is the contracts'
-// own.
+// cancel, with its status and its order status; P5.5: the close, with the same. The bus is mocked; the
+// catalog is the contracts' own.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import {
   AdministrationEvents,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestClosedPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   eventCatalogEntry,
@@ -25,6 +26,7 @@ vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 const {
   announcePurchaseRequestApproved,
   announcePurchaseRequestCancelled,
+  announcePurchaseRequestClosed,
   announcePurchaseRequestRejected,
   announcePurchaseRequestSubmitted,
 } = await import('./purchase-request-events');
@@ -163,19 +165,34 @@ describe.each([
   },
 );
 
-describe('administration.purchaseRequest.cancelled (design §5.4 rows 7 and 8; P2.5)', () => {
-  const cancelled = {
+describe.each([
+  [
+    'cancelled (design §5.4 rows 7 and 8; P2.5)',
+    'PurchaseRequestCancelled',
+    announcePurchaseRequestCancelled,
+    AdministrationPurchaseRequestCancelledPayloadV1,
+    { status: 'cancelled', orderStatus: 'notOrdered' },
+  ],
+  [
+    'closed (design §5.4 row 9; P5 plan §10.3)',
+    'PurchaseRequestClosed',
+    announcePurchaseRequestClosed,
+    AdministrationPurchaseRequestClosedPayloadV1,
+    { status: 'closed', orderStatus: 'fullyOrdered' },
+  ],
+] as const)('administration.purchaseRequest.%s', (_name, member, announce, schema, ended) => {
+  const doc = {
     ...submitted,
-    status: 'cancelled',
-    orderStatus: 'notOrdered',
+    ...ended,
     cancelReason: 'اشتُري خارجيًا',
+    remainderCancelReason: 'اكتفينا بما اشتري',
   } as unknown as AdministrationPurchaseRequestDoc;
 
-  it('names the cancel, and its payload — the submission’s facts, the status and the order status — parses against its schema', async () => {
-    await announcePurchaseRequestCancelled(cancelled);
+  it('names the end, and its payload — the submission’s facts, the status and the order status — parses against its schema', async () => {
+    await announce(doc);
     const { name, payload } = emitted();
-    expect(name).toBe(AdministrationEvents.PurchaseRequestCancelled);
-    expect(AdministrationPurchaseRequestCancelledPayloadV1.parse(payload)).toEqual({
+    expect(name).toBe(AdministrationEvents[member]);
+    expect(schema.parse(payload)).toEqual({
       purchaseRequestId: String(ID),
       number: 'PR-2026-000001',
       branchId: String(BRANCH),
@@ -183,29 +200,26 @@ describe('administration.purchaseRequest.cancelled (design §5.4 rows 7 and 8; P
       departmentId: String(DEPARTMENT),
       requesterUserId: String(USER),
       requesterEmployeeId: String(EMPLOYEE),
-      status: 'cancelled',
-      orderStatus: 'notOrdered',
+      ...ended,
     });
   });
 
   it('carries exactly the catalog’s keys — no name, no reason, no free text', async () => {
-    await announcePurchaseRequestCancelled(cancelled);
+    await announce(doc);
     const { payload } = emitted();
-    expect(Object.keys(payload).sort()).toEqual(
-      catalogKeys(AdministrationEvents.PurchaseRequestCancelled),
-    );
-    expect(JSON.stringify(payload)).not.toContain('اشتُري خارجيًا');
-    expect(JSON.stringify(payload)).not.toContain('منسق الإدارة');
+    expect(Object.keys(payload).sort()).toEqual(catalogKeys(AdministrationEvents[member]));
+    for (const kept of ['اشتُري خارجيًا', 'اكتفينا', 'منسق الإدارة']) {
+      expect(JSON.stringify(payload)).not.toContain(kept);
+    }
   });
 
   it('is emitted as a literal, one key per line, so the publisher scan reads every key', () => {
     const source = readFileSync(join(HERE, 'purchase-request-events.ts'), 'utf8');
-    const literal =
-      /emit\(AdministrationEvents\.PurchaseRequestCancelled, \{\n([\s\S]*?)\n {2}\}\);/.exec(
-        source,
-      );
+    const literal = new RegExp(
+      `emit\\(AdministrationEvents\\.${member}, \\{\\n([\\s\\S]*?)\\n {2}\\}\\);`,
+    ).exec(source);
     expect(literal, 'the emit is a literal').not.toBeNull();
     const keys = (literal?.[1] ?? '').split('\n').map((line) => /^\s+([A-Za-z]+):/.exec(line)?.[1]);
-    expect(keys.sort()).toEqual(catalogKeys(AdministrationEvents.PurchaseRequestCancelled));
+    expect(keys.sort()).toEqual(catalogKeys(AdministrationEvents[member]));
   });
 });

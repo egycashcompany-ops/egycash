@@ -2,12 +2,12 @@
 // `create` row of the order's facts, its lines summarized and its money in minor units; an `update`
 // row of what an edit changed, and nothing at all — no row, no signal — for a save that changed none;
 // a `statusChange` row of a submission, with what it claimed; an `approvalDecision` row of a decision,
-// a `statusChange` row of a return and a `cancel` row, each with its reason and with what went back to
-// the requests; a `statusChange` row of an issue, an `administrationPrint` row of a print of record,
-// and an `update` row of the signed copy; and after each row one `update` signal carrying the order's branch, which a branch
-// buyer's room hears and the audit row alone never reaches, and one for each request that was written,
-// on its own branch, and for the RFQ a submission touched, on its. The RFQ's posture: the platform's
-// audit and realtime mocked.
+// a `statusChange` row of a return and a `cancel` row, a short-close's among them, each with its reason
+// and with what went back to the requests; a `statusChange` row of an issue, an `administrationPrint`
+// row of a print of record, and an `update` row of the signed copy; and after each row one `update`
+// signal carrying the order's branch, which a branch buyer's room hears and the audit row alone never
+// reaches, and one for each request that was written, on its own branch, and for the RFQ a submission
+// touched, on its. The RFQ's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,7 @@ const {
   auditPurchaseOrderPrinted,
   auditPurchaseOrderRemainderCancelled,
   auditPurchaseOrderReturned,
+  auditPurchaseOrderShortClosed,
   auditPurchaseOrderSignedCopy,
   auditPurchaseOrderSubmitted,
   purchaseOrderEntityRef,
@@ -297,6 +298,42 @@ describe('one row and one signal per act', () => {
     expect(signals()).toEqual([SIGNAL]);
     expect(mocks.signalRequest.mock.calls).toEqual(BOTH);
     expect(mocks.signalRfq).not.toHaveBeenCalled();
+  });
+
+  it('a short-close: the same row, which says that it ended the order, and signals no request (P5 plan §10.2)', async () => {
+    await auditPurchaseOrderShortClosed(
+      order({ status: 'issued' }),
+      order({ status: 'closed', closeReason: 'توقف المورد' }),
+      {
+        reason: 'توقف المورد',
+        cuts: [
+          { lineId: PR_LINE, itemCode: 'ITM-00001', deliveryWarehouse: 'WH-01', qty: 5 },
+          { lineId: PR_LINE, itemCode: 'ITM-00002', deliveryWarehouse: null, qty: 1 },
+        ] as never,
+      },
+      MOVED.held,
+    );
+    expect(rows()).toEqual([
+      [
+        'cancel',
+        ['scope', null, 'remainder'],
+        ['shortClosed', null, true],
+        ['status', 'issued', 'closed'],
+        [
+          'lines',
+          null,
+          [
+            { itemCode: 'ITM-00001', deliveryWarehouse: 'WH-01', qty: 5 },
+            { itemCode: 'ITM-00002', deliveryWarehouse: null, qty: 1 },
+          ],
+        ],
+        ['reason', null, 'توقف المورد'],
+        ['givenBack', null, TOLD],
+      ],
+    ]);
+    expect(signals()).toEqual([SIGNAL]);
+    // Its act signals every request the order cites, and not those alone that something went back to.
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
   });
 
   it('a submission: a `statusChange` row of its number, its band’s type, its totals and what it claimed', async () => {

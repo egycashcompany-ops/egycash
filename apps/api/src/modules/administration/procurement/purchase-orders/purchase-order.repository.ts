@@ -31,11 +31,24 @@ import {
   type AdministrationPurchaseOrderDoc,
 } from './purchase-order.model';
 
-/** What a citation is read from: the order's number, status and branch, its award, and its sources. */
+/** What a citation is read from: the order's number, how far it is, its branch, award and sources. */
 export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
-  '_id' | 'number' | 'status' | 'branchId' | 'rfqId' | 'lines'
+  '_id' | 'number' | 'status' | 'receiptStatus' | 'branchId' | 'rfqId' | 'lines'
 >;
+
+/** What a cancel of what is left sets: its own stamps, or the order's end when it takes all of it. */
+export type PurchaseOrderRemainderSet =
+  | Pick<
+      AdministrationPurchaseOrderDoc,
+      'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
+    >
+  | Required<
+      Pick<
+        AdministrationPurchaseOrderDoc,
+        'status' | 'receiptStatus' | 'closedAt' | 'closedByUserId' | 'closeReason'
+      >
+    >;
 
 /** The stores and the items a page of the stock asks about. */
 export interface PurchaseOrderToComeOf {
@@ -162,20 +175,15 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
   }
 
   /**
-   * A cancel of what is left (OD-26 A; P4 plan §4.2): the chosen lines' `cancelledQty` raised, each
-   * within what neither arrived nor was cancelled, on the version it was judged at. The status and the
-   * totals stay, as the order was approved. Null when it matched nothing.
+   * A cancel of what is left (OD-26 A; P4 plan §4.2), or of all of it as the order ends short (P5 plan
+   * §7.10): the chosen lines' `cancelledQty` raised, each within what neither arrived nor was cancelled,
+   * on the version it was judged at. The totals stay, as the order was approved. Null when it matched
+   * nothing.
    */
   async cancelRemainderWrite(
     id: string,
     read: { version: number; from: AdministrationPurchaseOrderGuardSet },
-    change: {
-      set: Pick<
-        AdministrationPurchaseOrderDoc,
-        'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
-      >;
-      cuts: readonly LineMove[];
-    },
+    change: { set: PurchaseOrderRemainderSet; cuts: readonly LineMove[] },
     by: string,
     scope: ScopeSelector,
     session: ClientSession,
@@ -197,6 +205,56 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       )
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
+  }
+
+  // ── What goods receipts move (P5 plan §7.8, §7.9), for `purchase-order-receiving.ts` alone ──
+
+  /** The order as a posting's own transaction reads it, unscoped: whoever posts need not reach it. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * The lines' `receivedQty` moved, up by a receipt or down by what goes back, and the version raised
+   * once: `condition` is the act's guard, and there is no scope. Null when it matched nothing.
+   */
+  async moveReceived(
+    id: string,
+    condition: QueryFilter<AdministrationPurchaseOrderDoc>,
+    counter: Parameters<typeof counterMoves>[0],
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    const { inc, arrayFilters } = counterMoves(counter, moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, { _id: new Types.ObjectId(id), ...condition }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * What its lines now say has arrived of the order, right after they moved, and the order's end or its
+   * reopening with it. The version was raised with the lines.
+   */
+  async storeReceipt(
+    id: string,
+    set: Pick<AdministrationPurchaseOrderDoc, 'receiptStatus'> &
+      Partial<Pick<AdministrationPurchaseOrderDoc, 'status' | 'closedAt'>>,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.model.updateOne({ _id: new Types.ObjectId(id) }, { $set: set }, { session }).exec();
   }
 
   /** A decision's entries, and what the rung that settles sets (P4 plan §4.2). */
@@ -279,9 +337,13 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
 
   /**
    * Every order citing one of these purchase requests, in any status, newest first and unscoped: the
-   * queue and the request's cancel ask for the company, not for a reader. Served by `ix_pr`.
+   * queue and the request's cancel ask for the company, not for a reader, and so does whatever would
+   * close the request, in its own transaction. Served by `ix_pr`.
    */
-  async citing(purchaseRequestIds: readonly string[]): Promise<PurchaseOrderCitationRow[]> {
+  async citing(
+    purchaseRequestIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<PurchaseOrderCitationRow[]> {
     return this.model
       .find(
         this.baseFilter(undefined, {
@@ -290,7 +352,8 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
           },
         }),
       )
-      .select({ number: 1, status: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .select({ number: 1, status: 1, receiptStatus: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .session(session ?? null)
       .sort({ _id: -1 })
       .lean<PurchaseOrderCitationRow[]>()
       .exec();

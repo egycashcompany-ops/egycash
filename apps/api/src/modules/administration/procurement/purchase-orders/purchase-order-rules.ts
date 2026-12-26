@@ -2,20 +2,27 @@
 // it from, which award it may be written from, what its lines may take of that award and of the
 // requests behind it, which warehouse, item and supplier it may name, what its money may be and when
 // it stands above the quotation's, what it must hold to be submitted and who signs it, what prints of
-// it, when its cancel needs a reason, what of it may be cancelled in part, and what its record offers
-// each reader. No database and no clock: the service reads the facts, and these decide.
+// it, when its cancel needs a reason, what of it may be cancelled in part, what has arrived of it and
+// what a goods receipt may add, which act ends it, and what its record offers each reader. No database
+// and no clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
   PO_APPROVAL_PENDING,
   PO_CONTENT_EDITABLE,
   PO_PRINTS_RECORD,
+  PO_RECEIVABLE,
   orderTotals,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationAvailableActionDto,
+  type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderActionReason,
+  type AdministrationPurchaseOrderCancelProblem,
+  type AdministrationPurchaseOrderCloseProblem,
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
+  type AdministrationPurchaseOrderReceiptStatus,
+  type AdministrationPurchaseOrderReceiveProblem,
   type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseOrderSubmitProblem,
@@ -33,6 +40,7 @@ import {
   PURCHASE_ORDER_ACT_KEYS,
   PURCHASE_ORDER_TRANSITIONS,
 } from './purchase-order-lifecycle';
+import type { PurchaseOrderReceipts } from './purchase-order-receipts';
 
 /**
  * 422 `ADMINISTRATION_INVALID_TRANSITION`: the act is not defined from the order's status. Ranked
@@ -59,18 +67,23 @@ export interface OrderProblem {
     | AdministrationPurchaseOrderDraftProblem
     | AdministrationPurchaseOrderSubmitProblem
     | AdministrationPurchaseOrderPrintProblem
-    | AdministrationPurchaseOrderRemainderProblem;
-  /** What is left to the whole order, on a limit it passes; the act's own message elsewhere. */
+    | AdministrationPurchaseOrderRemainderProblem
+    | AdministrationPurchaseOrderCancelProblem
+    | AdministrationPurchaseOrderCloseProblem
+    | AdministrationPurchaseOrderReceiveProblem;
+  /** What is left, on a limit that is passed: to the whole order, or of the one line it names. */
   left?: number;
+  /** What the detail says in place of the act's own message: a document, or the act to take instead. */
+  message?: string;
 }
 
 /** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, one detail per failed rule. */
 const blocked = (message: string, problems: readonly OrderProblem[]): AppError =>
   new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
-    details: problems.map(({ field, code, left }) => ({
+    details: problems.map(({ field, code, left, message: said }) => ({
       field,
       code,
-      message: left === undefined ? message : String(left),
+      message: said ?? (left === undefined ? message : String(left)),
     })),
   });
 
@@ -424,39 +437,70 @@ export const cancelReasonRefusal = (
   });
 };
 
-/** What a cancel of a remainder is judged on, of each line. */
-interface RemainderLine {
-  _id: unknown;
+/** How far a line has come: what was ordered, what arrived, and what was cancelled of it. */
+interface LineProgress {
   qty: number;
   receivedQty: number;
   cancelledQty: number;
 }
 
+/** The same, of the line a cancel of a remainder names. */
+interface RemainderLine extends LineProgress {
+  _id: unknown;
+}
+
 /** What is still to come of a line: ordered, and neither received nor cancelled. */
-const toCome = ({ qty, receivedQty, cancelledQty }: Omit<RemainderLine, '_id'>): number =>
+const toCome = ({ qty, receivedQty, cancelledQty }: LineProgress): number =>
   qty - receivedQty - cancelledQty;
 
-/** What an order would still have ordered with `cut` more of it cancelled. */
-const leftOrdered = (lines: readonly Omit<RemainderLine, '_id'>[], cut: number): number =>
-  lines.reduce((sum, { qty, cancelledQty }) => sum + qty - cancelledQty, 0) - cut;
+const allToCome = (lines: readonly LineProgress[]): number =>
+  lines.reduce((sum, line) => sum + toCome(line), 0);
 
-/** Whether part of an order may be cancelled: something is still to come, and something would stay. */
-export const hasRemainder = (lines: readonly Omit<RemainderLine, '_id'>[]): boolean =>
-  lines.some((line) => toCome(line) > 0) && leftOrdered(lines, 1) > 0;
+/**
+ * What has arrived of an order (design §5.12; P5 plan §7.4). That nothing is to come is asked first: an
+ * order that ended short may have received nothing at all, and expects nothing more.
+ */
+export const receiptStatusOf = (
+  lines: readonly LineProgress[],
+): AdministrationPurchaseOrderReceiptStatus => {
+  if (lines.every((line) => toCome(line) <= 0)) return 'fullyReceived';
+  return lines.every(({ receivedQty }) => receivedQty === 0) ? 'notReceived' : 'partiallyReceived';
+};
+
+/** Whether an order ended short: a reason was given, where one that a goods receipt closed has none. */
+export const endedShort = ({ closeReason }: { closeReason?: string | null }): boolean =>
+  (closeReason ?? null) !== null;
+
+/** Whether part of an order may be cancelled: more than one unit is to come, so something would stay. */
+export const hasRemainder = (lines: readonly LineProgress[]): boolean => allToCome(lines) > 1;
 
 /** The quantities a cancel of a remainder names, by the order's line. */
 export const remainderCuts = (
   sent: readonly { lineId: string; qty: number }[],
 ): Map<string, number> => new Map(sent.map(({ lineId, qty }) => [lineId.toLowerCase(), qty]));
 
+/** All that is still to come of an order, by its line: what ending it short cancels. */
+export const cutsToEnd = (lines: readonly RemainderLine[]): Map<string, number> =>
+  new Map(
+    lines.flatMap((line) => (toCome(line) > 0 ? [[String(line._id), toCome(line)] as const] : [])),
+  );
+
+/** Whether these cuts would leave nothing to come: the order then ends, by an act that says so. */
+export const leavesNothingToCome = (
+  lines: readonly LineProgress[],
+  sent: readonly { qty: number }[],
+): boolean => allToCome(lines) - quantityOf(sent) <= 0;
+
 /**
  * Why what is left of an order may not be cancelled as sent (OD-26 A; P4 plan §4.4), or null: every
  * line that is not the order's, is sent twice, or is cut by more than is still to come of it, in one
- * answer; then, of cuts that all fit, that they would leave nothing on order, for that is the cancel.
+ * answer; then, of cuts that all fit, that they would leave nothing to come, with `endsBy`, the act that
+ * ends the order: its cancel or, once a goods receipt was posted on it, its short-close.
  */
 export const remainderRefusal = (
   lines: readonly RemainderLine[],
   sent: readonly { lineId: string; qty: number }[],
+  endsBy: 'cancel' | 'close',
 ): AppError | null => {
   const byId = new Map(lines.map((line) => [String(line._id), line]));
   const seen = new Set<string>();
@@ -471,8 +515,8 @@ export const remainderRefusal = (
       ? [{ field: `${at}.qty`, code: 'qtyTooLarge', left: toCome(line) }]
       : [];
   });
-  if (problems.length === 0 && leftOrdered(lines, quantityOf(sent)) <= 0) {
-    problems.push({ field: 'lines', code: 'nothingLeft' });
+  if (problems.length === 0 && leavesNothingToCome(lines, sent)) {
+    problems.push({ field: 'lines', code: 'nothingLeft', message: endsBy });
   }
   return problems.length === 0
     ? null
@@ -480,14 +524,93 @@ export const remainderRefusal = (
 };
 
 /**
+ * Why an issued order may not be ended by this act (P5 plan §4.4, §7.10), or null: the cancel is for one
+ * on which no goods receipt was ever posted, the short-close for the others, and neither while a draft
+ * stands on it, which is posted or cancelled first.
+ */
+export const endRefusal = (
+  act: 'cancel' | 'close',
+  { posted, drafts }: PurchaseOrderReceipts,
+): AppError | null => {
+  const problems: OrderProblem[] = drafts.map(({ warehouseCode, writtenBy, day }) => ({
+    field: 'receipts',
+    code: 'draft',
+    message: `${warehouseCode} · ${writtenBy} · ${day}`,
+  }));
+  if (act === 'cancel' && posted !== null) {
+    problems.unshift({ field: 'receipts', code: 'posted', message: posted });
+  }
+  if (act === 'close' && posted === null) problems.unshift({ field: 'receipts', code: 'none' });
+  return problems.length === 0
+    ? null
+    : blocked(`the goods receipts of this purchase order do not allow its ${act}`, problems);
+};
+
+/** An order as a goods receipt is judged against it. */
+interface ReceivingOrder {
+  status: AdministrationPurchaseOrderStatus;
+  lines: readonly (RemainderLine & { deliveryWarehouseId: unknown })[];
+}
+
+/**
+ * Why an order does not take what a receipt accepted into its store (P5 plan §4.4), or null: it is not
+ * issued, or there is none; else every line that is not the order's, is named twice, goes to another
+ * store, or accepts more than is still to come of it, in one answer. A line is named by its place in
+ * the receipt.
+ */
+export const receivingRefusal = (
+  order: ReceivingOrder | null,
+  received: {
+    warehouseId: string;
+    lines: readonly { index: number; poLineId: string; acceptedQty: number }[];
+  },
+): AppError | null => {
+  if (order === null || !PO_RECEIVABLE[order.status]) {
+    return blocked('goods are received only on an issued purchase order', [
+      { field: 'purchaseOrderId', code: 'notReceivable' },
+    ]);
+  }
+  const byId = new Map(order.lines.map((line) => [String(line._id), line]));
+  const warehouse = received.warehouseId.toLowerCase();
+  const seen = new Set<string>();
+  const problems = received.lines.flatMap(({ index, poLineId, acceptedQty }): OrderProblem[] => {
+    const id = poLineId.toLowerCase();
+    const line = byId.get(id);
+    const at = `lines.${String(index)}`;
+    if (line === undefined) return [{ field: `${at}.poLineId`, code: 'unknownLine' }];
+    if (seen.has(id)) return [{ field: `${at}.poLineId`, code: 'duplicateLine' }];
+    seen.add(id);
+    if (String(line.deliveryWarehouseId) !== warehouse) {
+      return [{ field: `${at}.poLineId`, code: 'otherWarehouse' }];
+    }
+    return acceptedQty > toCome(line)
+      ? [{ field: `${at}.acceptedQty`, code: 'qtyTooLarge', left: toCome(line) }]
+      : [];
+  });
+  return problems.length === 0
+    ? null
+    : blocked('this purchase order does not take the goods receipt as it stands', problems);
+};
+
+/** Whether the act ends an issued order that has, or never had, a goods receipt posted on it. */
+const endsAnother = (
+  act: AdministrationPurchaseOrderAction,
+  status: AdministrationPurchaseOrderStatus,
+  { posted }: PurchaseOrderReceipts,
+): boolean =>
+  (act === 'cancel' && PO_RECEIVABLE[status] && posted !== null) ||
+  (act === 'close' && posted === null);
+
+/**
  * What the record offers this reader now (P4 plan §4.4): each act its status allows and whose key
  * they hold, disabled with `outOfReach` when that key does not write to the order's branch. A decision
  * and a return ask instead that the key read the order, since a rung may be held below the branch. A
- * print is offered only of an order that has a paper; and the cancel of a remainder is disabled with
- * `nothingLeft` once one unit is all that is left, which the cancel takes.
+ * print is offered only of an order that has a paper. Of the two acts that end an issued order one is
+ * offered, disabled with `draftReceipt` while a draft goods receipt stands on it; and the cancel of a
+ * remainder is disabled with `nothingLeft` once one unit is all that is to come, which that act takes.
  */
 export const purchaseOrderActions = (
-  document: PairFacts & PrintFacts & { lines: readonly Omit<RemainderLine, '_id'>[] },
+  document: PairFacts & PrintFacts & { lines: readonly LineProgress[] },
   facts: {
     userId: string;
     holds: (key: string) => boolean;
@@ -495,6 +618,8 @@ export const purchaseOrderActions = (
     loads: (key: string) => boolean;
     /** The reader's place on the chain; null while the order holds no pin. */
     place: ViewerPlace | null;
+    /** What stands on an issued order, for whoever may end it. */
+    receipts: PurchaseOrderReceipts;
   },
 ): AdministrationAvailableActionDto[] =>
   availableActions(PURCHASE_ORDER_ACTS, document.status, (act) => {
@@ -503,11 +628,12 @@ export const purchaseOrderActions = (
       return judgeChainAct(act, { document, approve: key, ...facts });
     }
     if (!facts.holds(key) || (act === 'print' && printsAs(document) === null)) return null;
+    if (endsAnother(act, document.status, facts.receipts)) return null;
+    const drafted = (act === 'cancel' || act === 'close') && facts.receipts.drafts.length > 0;
     const whole = act === 'cancelRemainder' && !hasRemainder(document.lines);
-    const reason: AdministrationPurchaseOrderActionReason | null = !facts.reaches(key)
-      ? 'outOfReach'
-      : whole
-        ? 'nothingLeft'
-        : null;
+    let reason: AdministrationPurchaseOrderActionReason | null = null;
+    if (!facts.reaches(key)) reason = 'outOfReach';
+    else if (drafted) reason = 'draftReceipt';
+    else if (whole) reason = 'nothingLeft';
     return { permission: key, enabled: reason === null, reason };
   });

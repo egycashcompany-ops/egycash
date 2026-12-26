@@ -1,7 +1,9 @@
 // "Which orders buy for this purchase request?" (P4 plan §6.7, §7.7, §12.1): the registry with no
 // registrant, with one and with one that fails; and what each question keeps of the answer — the
 // orders a reader may open, the ones that hold a line, and what became of a line an award chose an
-// offer for. What an order answers is its own feature's (`purchase-order-citations.spec.ts`).
+// offer for. And "which of these does an order still claim?" (P5 plan §7.11), which is asked in a
+// transaction. What an order answers is its own feature's (`purchase-order-citations.spec.ts`).
+import type { ClientSession } from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../../../../shared/types';
 import {
@@ -22,6 +24,7 @@ const citation = (over: Partial<PurchaseOrderCitation> = {}): PurchaseOrderCitat
   orderId: 'order-1',
   number: 'PO-2026-000001',
   status: 'issued',
+  receiptStatus: 'partiallyReceived',
   rfqId: RFQ,
   heldQty: 5,
   opens: true,
@@ -57,18 +60,69 @@ describe('the registry', () => {
   });
 });
 
+describe('the registry of open claims', () => {
+  const session = { id: 's' } as unknown as ClientSession;
+  const OTHER = '64a0000000000000000000f2';
+  const fresh = async () => {
+    vi.resetModules();
+    return import('./purchase-request-orders');
+  };
+
+  it('answers none while no feature has registered', async () => {
+    const { openClaimsOf } = await fresh();
+    expect([...(await openClaimsOf([REQUEST], session))]).toEqual([]);
+  });
+
+  it('hands every registrant the requests and the caller’s session, one after another, and joins what they claim', async () => {
+    const { openClaimsOf, registerPurchaseOrderClaimReader } = await fresh();
+    let reading = 0;
+    const claims = (ids: string[]) =>
+      vi.fn(async () => {
+        reading += 1;
+        // Two reads of one session at a time fail in a transaction.
+        expect(reading).toBe(1);
+        await Promise.resolve();
+        reading -= 1;
+        return new Set(ids);
+      });
+    const [first, second] = [claims([REQUEST]), claims([OTHER, REQUEST])];
+    registerPurchaseOrderClaimReader(first);
+    registerPurchaseOrderClaimReader(second);
+    expect([...(await openClaimsOf([REQUEST, OTHER], session))]).toEqual([REQUEST, OTHER]);
+    for (const asked of [first, second]) {
+      expect(asked).toHaveBeenCalledExactlyOnceWith([REQUEST, OTHER], session);
+    }
+  });
+
+  it('fails when a registrant fails: no request is closed on an unread claim', async () => {
+    const { openClaimsOf, registerPurchaseOrderClaimReader } = await fresh();
+    registerPurchaseOrderClaimReader(() => Promise.reject(new Error('the read failed')));
+    await expect(openClaimsOf([REQUEST], session)).rejects.toThrow('the read failed');
+  });
+});
+
 describe('the orders a reader is shown', () => {
-  it('are the ones they may open, each once, by number and status and never a price (OD-73 A)', () => {
+  it('are the ones they may open, each once, by number, status and what has arrived, and never a price (OD-73 A)', () => {
     expect(
       openOrdersOf([
-        citation({ orderId: 'order-2', number: null, status: 'draft' }),
+        citation({
+          orderId: 'order-2',
+          number: null,
+          status: 'draft',
+          receiptStatus: 'notReceived',
+        }),
         citation(),
         citation({ prLineId: 'another line' }),
         citation({ orderId: 'order-3', opens: false }),
       ]),
     ).toEqual([
-      { id: 'order-2', number: null, status: 'draft' },
-      { id: 'order-1', number: 'PO-2026-000001', status: 'issued' },
+      { id: 'order-2', number: null, status: 'draft', receiptStatus: 'notReceived' },
+      {
+        id: 'order-1',
+        number: 'PO-2026-000001',
+        status: 'issued',
+        receiptStatus: 'partiallyReceived',
+      },
     ]);
   });
 });

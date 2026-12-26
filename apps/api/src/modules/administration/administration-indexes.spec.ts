@@ -616,10 +616,9 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     // first write may build no collection. So the caller waits before it opens one.
     const feature = join('procurement', 'purchase-requests');
     const progress = read(join(feature, 'purchase-request-progress.ts'));
-    expect([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)).toEqual([
-      'moveOrdered',
-      'storeOrderStatus',
-    ]);
+    expect([
+      ...new Set([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)),
+    ]).toEqual(['storeOrderStatus', 'moveOrdered']);
     expect(progress).not.toContain('ensureCollection');
     expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
       '\n  readonly ready = repository.ensureCollection;\n',
@@ -635,11 +634,22 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       'cancel',
       'cancelRemainder',
     ]);
-    for (const body of acts) {
+    // The short-close settles its requests instead, in a transaction of its own (P5 plan §7.10).
+    const settling = orders
+      .split('\n  async ')
+      .filter((body) => body.includes('await settlePurchaseRequests('));
+    expect(settling.map((body) => body.slice(0, body.indexOf('(')))).toEqual(['close']);
+    for (const body of [...acts, ...settling]) {
       const waits = body.indexOf('await administrationPurchaseRequestService.ready();');
       expect(waits).toBeGreaterThan(0);
-      expect(waits).toBeLessThan(body.indexOf('this.writeAndGiveBack('));
+      expect(waits).toBeLessThan(body.search(/this\.writeAndGiveBack\(|unitOfWork\(/));
     }
+  });
+
+  it('what a goods receipt moves of an order waits in the receipt: the order’s share of it opens no transaction and builds no index (P5 plan §7.8)', () => {
+    const receiving = read(join('procurement', 'purchase-orders', 'purchase-order-receiving.ts'));
+    expect(receiving).toMatch(/\brepository\.moveReceived\(/);
+    expect(receiving).not.toMatch(/ensureCollection|\.ready\(|unitOfWork\(|startSession/);
   });
 
   it('the ledger’s two collections are waited for before a posting’s transaction, through `stockReady` (P5 plan §7.6)', () => {

@@ -296,12 +296,12 @@ export type ListAdministrationSuppliersQuery = z.infer<
 //
 // A department's focal point raises a request for items (OD-16 A); it is numbered when it first
 // leaves draft (OD-58 A), approved on the platform engine at the requester's Unit (OD-17 A), and
-// returned, rejected, cancelled or, from P5, closed. Every line names an item (OD-14 C: a service
-// or an uncataloged good is a non-stock item), so a line has no free text. No schema takes the
+// returned, rejected, cancelled or closed. Every line names an item (OD-14 C: a service or an
+// uncataloged good is a non-stock item), so a line has no free text. No schema takes the
 // requester: it is always the caller (design §7.3), and the branch and department are the
 // requester's department copy, never a body field (design §7.5).
 
-/** The six statuses of design §5.4, in its order; `closed` is reached only from P5. */
+/** The six statuses of design §5.4, in its order. */
 export const ADMINISTRATION_PURCHASE_REQUEST_STATUSES = [
   'draft',
   'pendingApproval',
@@ -948,8 +948,10 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
   remainderCancelledAt: string | null;
   remainderCancelledByUserId: string | null;
   remainderCancelReason: string | null;
+  /** When it closed: all of it ordered or cancelled, and every order of it at its end. */
+  closedAt: string | null;
   /** The orders that cite the request, newest first: those this reader may open (P4.4). */
-  orders: AdministrationPurchaseOrderRefDto[];
+  orders: AdministrationPurchaseRequestOrderDto[];
   availableActions: AdministrationAvailableActionDto[];
 }
 
@@ -2074,7 +2076,7 @@ export type AdministrationRfqSignedCopyDto = AdministrationQuotationFileDto;
 // the submission claims it. The order belongs to the branch of whoever drafts it, takes its number at
 // its first submission and is never deleted.
 
-/** The seven statuses of design §5.6, in its order. Nothing writes `closed` before P5's receipts. */
+/** The seven statuses of design §5.6, in its order. */
 export const ADMINISTRATION_PURCHASE_ORDER_STATUSES = [
   'draft',
   'pendingApproval',
@@ -2087,7 +2089,10 @@ export const ADMINISTRATION_PURCHASE_ORDER_STATUSES = [
 export type AdministrationPurchaseOrderStatus =
   (typeof ADMINISTRATION_PURCHASE_ORDER_STATUSES)[number];
 
-/** What has arrived of an order (design §5.12): `notReceived` until P5 posts receipts. */
+/**
+ * What has arrived of an order (design §5.12; phase-5 §7.4). `fullyReceived` is an order of which
+ * nothing is to come, so one ended short reads it too, whatever arrived.
+ */
 export const ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES = [
   'notReceived',
   'partiallyReceived',
@@ -2229,6 +2234,20 @@ export const PO_RECEIVABLE: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/**
+ * Whose hold on a purchase request is not settled yet (design §4.2.2; phase-5 §7.11): while one of
+ * these holds some of it, the request does not close.
+ */
+export const PO_CLAIM_OPEN: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: true,
+  approved: true,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /** Which orders lock the unit of the items they name: every one that still says its quantities. */
 export const PO_LOCKS_ITEM_UNIT: AdministrationPurchaseOrderGuardSet = {
   draft: true,
@@ -2250,6 +2269,7 @@ export const ADMINISTRATION_PURCHASE_ORDER_ACTIONS = [
   'issue',
   'signedCopy',
   'cancel',
+  'close',
   'cancelRemainder',
 ] as const;
 export type AdministrationPurchaseOrderAction =
@@ -2258,14 +2278,16 @@ export type AdministrationPurchaseOrderAction =
 /**
  * Why a listed act is not enabled: the act's key does not reach the order's branch; a
  * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the order waits
- * on, and no override of theirs reaches it; or, of a cancel of a remainder, one unit is all that is
- * left on order, which the cancel takes.
+ * on, and no override of theirs reaches it; of a cancel of a remainder, one unit is all that is still
+ * to come, which the act that ends the order takes; or, of that act, a draft goods receipt stands on
+ * the order, to be posted or cancelled first.
  */
 export const ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
   'nothingLeft',
+  'draftReceipt',
 ] as const;
 export type AdministrationPurchaseOrderActionReason =
   (typeof ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS)[number];
@@ -2326,7 +2348,8 @@ export type AdministrationPurchaseOrderPrintProblem =
  * Why the cancel of what is left of an order is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail
  * `code` on it, phase-4 §4.4): 'lines.<i>.lineId' with 'unknownLine' or 'duplicateLine';
  * 'lines.<i>.qty' with 'qtyTooLarge' (more than is still to come of the line, which `message` gives);
- * or 'lines' with 'nothingLeft' (it would leave nothing on order: the act is the cancel).
+ * or 'lines' with 'nothingLeft' (it would leave nothing to come: `message` is the record's act that
+ * ends the order, 'cancel' or, once a goods receipt was posted on it, 'close').
  */
 export const ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS = [
   'unknownLine',
@@ -2336,6 +2359,41 @@ export const ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS = [
 ] as const;
 export type AdministrationPurchaseOrderRemainderProblem =
   (typeof ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS)[number];
+
+/**
+ * Why an issued order is not cancelled (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its
+ * cancel, phase-5 §4.4): 'receipts' with 'posted', a goods receipt was posted on it, whose number is
+ * the `message` (the act is the close); or with 'draft', one detail a draft, whose `message` is its
+ * store's code, whoever wrote it and the day.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS = ['posted', 'draft'] as const;
+export type AdministrationPurchaseOrderCancelProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS)[number];
+
+/**
+ * Why an order is not ended short (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its close,
+ * phase-5 §4.4): 'receipts' with 'none', no goods receipt was ever posted on it (the act is the
+ * cancel); or with 'draft', as the cancel's.
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS = ['none', 'draft'] as const;
+export type AdministrationPurchaseOrderCloseProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS)[number];
+
+/**
+ * Why an order does not take what a goods receipt says of it (`ADMINISTRATION_TRANSITION_BLOCKED`'s
+ * detail `code`, phase-5 §4.4): 'purchaseOrderId' with 'notReceivable', it is not issued;
+ * 'lines.<i>.poLineId' with 'unknownLine', 'duplicateLine' or 'otherWarehouse', a line that goes to
+ * another store; or 'lines.<i>.acceptedQty' with 'qtyTooLarge' (`message` what is to come of the line).
+ */
+export const ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS = [
+  'notReceivable',
+  'unknownLine',
+  'duplicateLine',
+  'otherWarehouse',
+  'qtyTooLarge',
+] as const;
+export type AdministrationPurchaseOrderReceiveProblem =
+  (typeof ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS)[number];
 
 /** The most purchase-request lines one order cites, over all its lines (phase-4 §5). */
 export const ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES = 100;
@@ -2547,7 +2605,7 @@ export type AdministrationPurchaseOrderRemainder = z.infer<
 /**
  * The cancel of what is left of an order, or of a part of it (OD-26 A; phase-4 §4.2): the version it
  * was read at, always a reason, and the lines with how much of each. Unlike a request's, it names its
- * lines always, since all of what is left is the cancel.
+ * lines always, since all of what is left is the act that ends the order.
  */
 export const CancelAdministrationPurchaseOrderRemainderSchema = z
   .object({
@@ -2564,9 +2622,20 @@ export type CancelAdministrationPurchaseOrderRemainder = z.infer<
 >;
 
 /**
- * The register's query (phase-4 §4.1), newest first: `status` is a comma list, `from` and `to` are
- * Cairo days of the order's creation, both included, and `search` is the start of a number or any
- * part of the supplier's name, without regard to case.
+ * The short-close of an issued order (OD-28 A; phase-5 §4.1), once a goods receipt was posted on it:
+ * the version it was read at, and always a reason. All that is still to come is cancelled.
+ */
+export const CloseAdministrationPurchaseOrderSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason })
+  .strict();
+export type CloseAdministrationPurchaseOrder = z.infer<
+  typeof CloseAdministrationPurchaseOrderSchema
+>;
+
+/**
+ * The register's query (phase-4 §4.1), newest first: `status` and `receiptStatus` are comma lists,
+ * `from` and `to` are Cairo days of the order's creation, both included, and `search` is the start of
+ * a number or any part of the supplier's name, without regard to case.
  */
 export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema.pick({
   page: true,
@@ -2574,6 +2643,7 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
 })
   .extend({
     status: listQuery(z.enum(ADMINISTRATION_PURCHASE_ORDER_STATUSES)),
+    receiptStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES)),
     supplierId: objectId().optional(),
     rfqId: objectId().optional(),
     purchaseRequestId: objectId().optional(),
@@ -2614,6 +2684,11 @@ export interface AdministrationPurchaseOrderRefDto {
   /** Null on a draft that was never submitted. */
   number: string | null;
   status: AdministrationPurchaseOrderStatus;
+}
+
+/** An order as a purchase request names it: with what has arrived of the order (phase-5 §6.12). */
+export interface AdministrationPurchaseRequestOrderDto extends AdministrationPurchaseOrderRefDto {
+  receiptStatus: AdministrationPurchaseOrderReceiptStatus;
 }
 
 /** A register row (phase-4 §6.7), named by the order's own snapshots, its amounts in pounds. */
@@ -2771,6 +2846,17 @@ export interface AdministrationPurchaseOrderDetailDto extends AdministrationPurc
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** When it closed: by the goods receipt that completed it, or short. */
+  closedAt: string | null;
+  /** Who ended it short, and why; null together on one that a goods receipt closed. */
+  closedByUserId: string | null;
+  closedByName: LocalizedString | null;
+  closeReason: string | null;
+  /**
+   * While it is issued, the numbers of its purchase requests that have closed already: only an order
+   * that a correction reopened has any, and what is cancelled of their part cannot be ordered again.
+   */
+  closedRequests: string[];
   /** The latest cancel of what was left; the audit trail holds each one, with what it cut. */
   remainderCancelledAt: string | null;
   remainderCancelledByUserId: string | null;

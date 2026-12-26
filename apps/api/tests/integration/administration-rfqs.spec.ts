@@ -62,6 +62,7 @@ import { documentNumberAt } from '../../src/modules/administration/shared/docume
 import { administrationProcurementPolicyService } from '../../src/modules/administration/procurement/procurement-policy';
 import { AdministrationProcurementPolicyModel } from '../../src/modules/administration/procurement/procurement-policy/procurement-policy.model';
 import { administrationProcurementPolicyRepository } from '../../src/modules/administration/procurement/procurement-policy/procurement-policy.repository';
+import { registerPurchaseOrderClaimReader } from '../../src/modules/administration/procurement/purchase-requests';
 import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../src/modules/administration/procurement/rfqs/rfq.model';
 import { administrationRfqRepository } from '../../src/modules/administration/procurement/rfqs/rfq.repository';
@@ -2387,6 +2388,8 @@ describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', ()
       { _id: new Types.ObjectId(pr.id) },
       { $set: { 'lines.0.orderedQty': 6, orderStatus: 'partiallyOrdered' } },
     );
+    // And as one that still waits for its goods: with none, the last cancel would close the request.
+    registerPurchaseOrderClaimReader(() => Promise.resolve(new Set([pr.id])));
     const held = await draft(officer, { lines: [{ sources: [source(pr, 2)] }] });
     const cancelLeft = (version: number, lines?: { lineId: string | undefined; qty: number }[]) =>
       as(manager.token).post(`/purchase-requests/${pr.id}/cancel-remainder`, {

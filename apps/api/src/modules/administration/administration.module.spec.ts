@@ -28,7 +28,9 @@
 // `administration.purchaseOrderApprovals`; P5.3a: the stock adjustments' page and two of their three
 // keys, their router and collection, their topic, their evidence's authorizer, the keys three bundles
 // gain (P5 plan §9.1), the item reads opened to the key that writes one, and the stores it may name;
-// P5.3b: their third key, in the Affairs manager's bundle, their approval type, and seven more routes.
+// P5.3b: their third key, in the Affairs manager's bundle, their approval type, and seven more routes;
+// P5.4: the opening balances' key, which no bundle holds yet, their router and collection, their topic,
+// their evidence's authorizer, and the item reads and the writable stores opened to that key.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +48,7 @@ import {
 } from './procurement/purchase-requests/index';
 import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
+import { openingBalanceFileAuthorizer } from './warehouses/opening-balances/index';
 import { stockAdjustmentFileAuthorizer } from './warehouses/stock-adjustments/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -98,6 +101,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.edit',
       'administrationRfq.export',
       'administrationRfq.view',
+      'administrationStock.openBalance',
       'administrationStock.view',
       'administrationStockAdjustment.approve',
       'administrationStockAdjustment.create',
@@ -132,6 +136,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/catalog-items',
       '/administration/item-categories',
       '/administration/items',
+      '/administration/opening-balances',
       '/administration/people',
       '/administration/procurement-policy',
       '/administration/purchase-orders',
@@ -148,6 +153,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_counters',
       'administration_item_categories',
       'administration_items',
+      'administration_opening_balances',
       'administration_procurement_policies',
       'administration_purchase_orders',
       'administration_purchase_requests',
@@ -170,13 +176,14 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims five file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy (§11.3; P3.4, P4.6, P5.3a, P5.3b)', () => {
+  it('claims six file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
       rfqFileAuthorizer,
       purchaseOrderFileAuthorizer,
       stockAdjustmentFileAuthorizer,
+      openingBalanceFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
@@ -185,11 +192,13 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(rfqFileAuthorizer.entityType).toBe('rfq');
     expect(purchaseOrderFileAuthorizer.entityType).toBe('purchaseOrder');
     expect(stockAdjustmentFileAuthorizer.entityType).toBe('stockAdjustment');
-    // These two opt into the separate delete intent: the order for a copy it keeps once it closes
-    // (OD-59 (iii)), the adjustment for a file its decision rests on (P5 plan §4.3). Of the others a
-    // removal is asked as a write (§11.3).
+    expect(openingBalanceFileAuthorizer.entityType).toBe('openingBalance');
+    // These three opt into the separate delete intent: the order for a copy it keeps once it closes
+    // (OD-59 (iii)), the adjustment for a file its decision rests on and the opening for the sheet its
+    // figures do (P5 plan §4.3). Of the others a removal is asked as a write (§11.3).
     expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(stockAdjustmentFileAuthorizer.understandsDelete).toBe(true);
+    expect(openingBalanceFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
     expect(rfqFileAuthorizer.understandsDelete).toBeUndefined();
@@ -387,6 +396,27 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
+  it('names the stock’s keys and page as P5 plan §9.1 does, after the orders', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.stock')).toEqual({
+      id: 'administration.stock',
+      moduleId: 'administration',
+      name: { en: 'Stock', ar: 'المخزون' },
+      route: '/administration/stock',
+      sortOrder: 66,
+    });
+    const keys = administrationPermissions.filter((p) => p.resource === 'administrationStock');
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationStock.view': {
+        en: 'View stock balances and movements',
+        ar: 'عرض أرصدة المخزون وحركته',
+      },
+      'administrationStock.openBalance': {
+        en: 'Record and post opening balances',
+        ar: 'تسجيل الأرصدة الافتتاحية وترحيلها',
+      },
+    });
+  });
+
   it('names the stock adjustment’s keys and page as P5 plan §9.1 does, after the stock', () => {
     expect(administrationPages.find((p) => p.id === 'administration.stock-adjustments')).toEqual({
       id: 'administration.stock-adjustments',
@@ -565,6 +595,13 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administration-affairs-manager',
       'administration-auditor',
     ]);
+  });
+
+  it('starts no store in any bundle yet: the opening balances’ key waits for the owner’s word (P5.12; P5Q-8)', () => {
+    const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+      b.permissionKeys.includes('administrationStock.openBalance'),
+    );
+    expect(holders.map((b) => b.key)).toEqual([]);
   });
 
   it('gives a department’s focal point the request’s three draft keys, and nothing else (OD-16 A, P2.2)', () => {
@@ -835,6 +872,12 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies opening balances on the stock’s view key — branch records too, signalled with their branch (P5.4)', () => {
+    expect(REALTIME_TOPICS['administration.openingBalance']).toEqual({
+      permission: 'administrationStock.view',
+    });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -844,6 +887,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.catalogItem',
       'administration.item',
       'administration.itemCategory',
+      'administration.openingBalance',
       'administration.procurementPolicy',
       'administration.purchaseOrder',
       'administration.purchaseRequest',
@@ -883,15 +927,16 @@ describe('the catalog reads (§19.3)', () => {
   });
 });
 
-describe('the item reads open to whoever picks a document’s items (P2.2, P5.3a; design §13.6 D)', () => {
+describe('the item reads open to whoever picks a document’s items (P2.2, P5.3a, P5.4; design §13.6 D)', () => {
   const source = read('catalog/items/item.routes.ts');
 
-  it('reads the register and one item under the item key, or the create key of a request or a stock adjustment', () => {
+  it('reads the register and one item under the item key, or the key that writes a request, a stock adjustment or an opening balance', () => {
     const keys = /const ITEM_READ_KEYS = \[([\s\S]*?)\] as const;/.exec(source)?.[1] ?? '';
     expect([...keys.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([
       'administrationItem.view',
       'administrationPurchaseRequest.create',
       'administrationStockAdjustment.create',
+      'administrationStock.openBalance',
     ]);
     const reads = [...source.matchAll(/router\.get\(\s*'([^']+)',([\s\S]*?)\n {2}\);/g)];
     expect(reads.map((m) => m[1])).toEqual(['/', '/:id']);
@@ -1320,6 +1365,57 @@ describe('the stock-adjustment routes (P5 plan §4.1)', () => {
   });
 });
 
+describe('the opening-balance routes (P5 plan §4.1)', () => {
+  const source = read('warehouses/opening-balances/opening-balance.routes.ts');
+  const routes = [
+    ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
+  ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
+
+  it('serves nine, read under the stock’s key and written under the openings’, each with its schema, and deletes no opening', () => {
+    expect(
+      routes.map((r) =>
+        [
+          r.method.toUpperCase(),
+          r.path,
+          (/authorize(?:Any)?\(([^)]+)\)/.exec(r.body)?.[1] ?? '').replace(/['\s]/g, ''),
+          /(?:body|query): (\w+)/.exec(r.body)?.[1] ?? '',
+        ].join(' '),
+      ),
+    ).toEqual([
+      'GET / administrationStock.view ListAdministrationOpeningBalancesQuerySchema',
+      'GET /:id administrationStock.view ',
+      'POST / administrationStock.openBalance CreateAdministrationOpeningBalanceSchema',
+      'PATCH /:id administrationStock.openBalance UpdateAdministrationOpeningBalanceSchema',
+      'POST /:id/post administrationStock.openBalance PostAdministrationStockDocumentSchema',
+      'POST /:id/cancel administrationStock.openBalance CancelAdministrationStockDocumentSchema',
+      'POST /:id/attachments administrationStock.openBalance AddAdministrationStockDocumentFileSchema',
+      'GET /:id/attachments/:attachmentId administrationStock.view ',
+      // It takes a file's link off a draft: no opening is ever deleted.
+      'DELETE /:id/attachments/:attachmentId administrationStock.openBalance AdministrationStockDocumentFileVersionSchema',
+    ]);
+    // The key is asked before a byte of the file is read.
+    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
+      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
+    );
+    for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
+    for (const route of routes.filter((r) => r.path.includes(':'))) {
+      const params = route.path.includes(':attachmentId')
+        ? 'AttachmentParamSchema'
+        : 'IdParamSchema';
+      expect(route.body, route.path).toContain(`params: ${params}`);
+    }
+  });
+
+  it('registers its hold on a store as its index loads (design §3.6)', () => {
+    expect(read('warehouses/opening-balances/index.ts')).toContain(
+      "import './opening-balance-warehouse-hold';",
+    );
+    expect(read('warehouses/opening-balances/opening-balance-warehouse-hold.ts')).toMatch(
+      /registerWarehouseHoldChecker\('openDocument', \(warehouseId\) =>\s*repository\.namesWarehouse\(warehouseId\),/,
+    );
+  });
+});
+
 describe('the warehouse routes (§19.3)', () => {
   const source = read('warehouses/warehouses/warehouse.routes.ts');
   const routes = [
@@ -1340,8 +1436,10 @@ describe('the warehouse routes (§19.3)', () => {
     for (const path of ['/', '/branch-options', '/:id']) {
       expect(gate('get', path), path).toContain("authorize('administrationWarehouse.view')");
     }
-    // The stores a document may be written on, to whoever writes one (P5 plan §4.1).
-    expect(gate('get', '/writable')).toContain("authorize('administrationStockAdjustment.create')");
+    // The stores a document may be written on, to whoever writes one of either (P5 plan §4.1).
+    expect(gate('get', '/writable')).toContain(
+      "authorizeAny('administrationStockAdjustment.create', 'administrationStock.openBalance')",
+    );
     expect(gate('post', '/')).toContain("authorize('administrationWarehouse.create')");
     expect(gate('patch', '/:id')).toContain("authorize('administrationWarehouse.edit')");
   });

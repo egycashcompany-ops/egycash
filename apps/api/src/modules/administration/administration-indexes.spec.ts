@@ -168,6 +168,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationPurchaseRequest.ux_number',
   'AdministrationRfq.ux_number',
   'AdministrationPurchaseOrder.ux_number',
+  'AdministrationOpeningBalance.ux_number',
   'AdministrationStockAdjustment.ux_number',
 ]);
 
@@ -341,6 +342,22 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('an opening’s register and its store’s postings have their indexes, and a store may take several (P5 plan §6.6, §6.10)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationOpeningBalance')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    // None unique over its store: each opening of one is of other items (OD-63 A).
+    expect(indexes).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+    });
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -465,6 +482,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const orders = body.indexOf('await ensurePurchaseOrderNumberCounter();');
     // The year's stock-adjustment series (P5.3a): each submission raises it again first (P5.3b).
     const adjustments = body.indexOf('await ensureStockAdjustmentNumberCounter();');
+    // The year's opening-balance series (P5.4): each posting raises it again first.
+    const openings = body.indexOf('await ensureOpeningBalanceNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -488,7 +507,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(rfqs).toBeGreaterThan(requests);
     expect(orders).toBeGreaterThan(rfqs);
     expect(adjustments).toBeGreaterThan(orders);
-    expect(category).toBeGreaterThan(adjustments);
+    expect(openings).toBeGreaterThan(adjustments);
+    expect(category).toBeGreaterThan(openings);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -504,7 +524,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [requests, rfqs],
       [rfqs, orders],
       [orders, adjustments],
-      [adjustments, category],
+      [adjustments, openings],
+      [openings, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
@@ -687,6 +708,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
     const calls = {
       'procurement/purchase-requests/purchase-request-files.ts': list,
+      'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': [
         ...list,
         'ensureCollection',

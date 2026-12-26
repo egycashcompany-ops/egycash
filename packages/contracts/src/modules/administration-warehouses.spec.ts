@@ -12,6 +12,9 @@ import {
   ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
+  ADMINISTRATION_OPENING_BALANCE_ACTIONS,
+  ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
+  ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
@@ -33,9 +36,12 @@ import {
   AddAdministrationStockDocumentFileSchema,
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockAdjustmentSchema,
+  CancelAdministrationStockDocumentSchema,
+  CreateAdministrationOpeningBalanceSchema,
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
+  ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
@@ -45,8 +51,10 @@ import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
+  PostAdministrationStockDocumentSchema,
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
+  UpdateAdministrationOpeningBalanceSchema,
   UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationWarehouseSchema,
   adjustmentReasonFits,
@@ -354,6 +362,11 @@ describe('reading the stock (P5 plan §4.1, §7.14)', () => {
     expect(problems({ from: '2026-02-30', to: '2026-03-01' })).toEqual([
       ['from', 'must be a real YYYY-MM-DD date'],
     ]);
+    // The calendar's last has no day after it, up to whose start a period is read.
+    expect(query.safeParse({ from: '9999-12-01', to: '9999-12-30' }).success).toBe(true);
+    expect(problems({ from: '9999-12-01', to: '9999-12-31' })).toEqual([
+      ['to', 'must be a real YYYY-MM-DD date'],
+    ]);
     for (const refused of [
       {},
       { from: '2026-03-01' },
@@ -381,6 +394,25 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
     expect(answers(POSTING_CONTENT_EDITABLE)).toEqual(['draft']);
     expect(answers(POSTING_IS_POSTED)).toEqual(['posted']);
     expect(answers(POSTING_HOLDS_WAREHOUSE)).toEqual(['draft']);
+  });
+
+  it('is posted, and its draft cancelled, under a version and nothing else: the number, the instant and the end are the server’s', () => {
+    for (const [act, schema] of [
+      ['post', PostAdministrationStockDocumentSchema],
+      ['cancel', CancelAdministrationStockDocumentSchema],
+    ] as const) {
+      expect(schema.parse({ version: 3 }), act).toEqual({ version: 3 });
+      for (const refused of [
+        {},
+        { version: -1 },
+        { version: 1.5 },
+        { version: '3' },
+        { version: 3, reason: 'أُدخلت مرتين' },
+        { version: 3, postedAt: '2026-12-24' },
+      ]) {
+        expect(schema.safeParse(refused).success, `${act} ${JSON.stringify(refused)}`).toBe(false);
+      }
+    }
   });
 });
 
@@ -692,6 +724,7 @@ describe('reading the stock adjustments (P5 plan §4.1)', () => {
     for (const refused of [
       { status: 'approved' },
       { from: '2026-02-30' },
+      { to: '9999-12-31' },
       { sortBy: 'number' },
       { branchId: oid(2) },
     ]) {
@@ -700,10 +733,162 @@ describe('reading the stock adjustments (P5 plan §4.1)', () => {
   });
 
   it('asks for the stores a document may be written on, by the document', () => {
-    expect(ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS).toEqual(['stockAdjustment']);
+    expect(ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS).toEqual([
+      'stockAdjustment',
+      'openingBalance',
+    ]);
     const query = ListAdministrationWritableWarehousesQuerySchema;
-    expect(query.parse({ for: 'stockAdjustment' })).toEqual({ for: 'stockAdjustment' });
+    for (const document of ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS) {
+      expect(query.parse({ for: document })).toEqual({ for: document });
+    }
     for (const refused of [{}, { for: 'goodsReceipt' }, { for: 'stockAdjustment', page: 1 }]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+});
+
+describe('an opening balance (P5 plan §4.1, §6.6; P5.4)', () => {
+  const line = { itemId: oid(5), unitId: oid(6), qty: 40, unitCost: 185.5 };
+  const body = { warehouseId: oid(1), asOfDate: '2026-12-24', lines: [line] };
+  const create = CreateAdministrationOpeningBalanceSchema;
+  const update = UpdateAdministrationOpeningBalanceSchema;
+  const withLine = (extra: object) =>
+    create.safeParse({ ...body, lines: [{ ...line, ...extra }] }).success;
+
+  it('names its acts, and why its draft and its posting are refused', () => {
+    expect(ADMINISTRATION_OPENING_BALANCE_ACTIONS).toEqual(['edit', 'post', 'cancel']);
+    expect(ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS).toEqual([
+      'future',
+      'notStocked',
+      'duplicateItem',
+    ]);
+    // What its items and its store refuse is the ledger's, in the ledger's words.
+    expect(ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS).toEqual(['noLines']);
+  });
+
+  it('takes a store, the day it was counted, notes and lines, trimmed; a draft may hold no line yet', () => {
+    expect(create.parse(body)).toEqual(body);
+    expect(create.parse({ ...body, notes: null, lines: [] })).toEqual({
+      ...body,
+      notes: null,
+      lines: [],
+    });
+    expect(
+      create.parse({ ...body, notes: ' جرد أول المدة ', lines: [{ ...line, notes: ' الرف 2 ' }] }),
+    ).toEqual({ ...body, notes: 'جرد أول المدة', lines: [{ ...line, notes: 'الرف 2' }] });
+    for (const missing of ['warehouseId', 'asOfDate', 'lines']) {
+      const rest = Object.fromEntries(Object.entries(body).filter(([key]) => key !== missing));
+      expect(create.safeParse(rest).success, missing).toBe(false);
+    }
+    for (const asOfDate of ['2026-02-30', '2026-12-24T00:00:00.000Z', '']) {
+      expect(create.safeParse({ ...body, asOfDate }).success, asOfDate).toBe(false);
+    }
+  });
+
+  it('takes a cost in pounds and piasters, nothing for one that nobody knows, and never less than nothing', () => {
+    for (const [unitCost, taken] of [
+      [0, true],
+      [185.55, true],
+      [null, true],
+      [undefined, true],
+      [-1, false],
+      [1.005, false],
+      ['185.50', false],
+    ] as const) {
+      expect(withLine({ unitCost }), String(unitCost)).toBe(taken);
+    }
+  });
+
+  it('refuses what the server sets, and a quantity that is not a whole number from 1 to a million', () => {
+    for (const extra of [
+      { branchId: oid(2) },
+      { currency: 'EGP' },
+      { number: 'OB-2026-000001' },
+      { status: 'posted' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+    }
+    // A line is known by its item. It says which unit it was counted in, always; the server judges it.
+    expect(withLine({ lineId: oid(9) })).toBe(false);
+    for (const [extra, taken] of [
+      [{ unitId: oid(3) }, true],
+      [{ unitId: undefined }, false],
+      [{ unitId: 'box' }, false],
+      [{ unitId: null }, false],
+      [{ unitName: { ar: 'علبة', en: 'Box' } }, false],
+    ] as const) {
+      const lines = [{ ...line, ...extra }];
+      expect(create.safeParse({ ...body, lines }).success, JSON.stringify(extra)).toBe(taken);
+      expect(update.safeParse({ version: 0, lines }).success, JSON.stringify(extra)).toBe(taken);
+    }
+    for (const [qty, taken] of [
+      [0, false],
+      [1.5, false],
+      ['3', false],
+      [1, true],
+      [1_000_000, true],
+      [1_000_001, false],
+    ] as const) {
+      expect(withLine({ qty }), String(qty)).toBe(taken);
+    }
+  });
+
+  it('holds a hundred lines, and leaves an item named twice to the server, which says which line', () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...line, itemId: oid(i + 1) }));
+    expect(create.safeParse({ ...body, lines: lines(100) }).success).toBe(true);
+    expect(create.safeParse({ ...body, lines: lines(101) }).success).toBe(false);
+    expect(update.safeParse({ version: 0, lines: lines(101) }).success).toBe(false);
+    expect(create.safeParse({ ...body, lines: [line, line] }).success).toBe(true);
+    expect(withLine({ notes: 'أ'.repeat(500) })).toBe(true);
+    expect(withLine({ notes: 'أ'.repeat(501) })).toBe(false);
+  });
+
+  it('edits under a version: what is left out is kept, null clears the notes, and the store never changes', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    expect(
+      update.parse({ version: 4, asOfDate: '2026-12-23', notes: null, lines: [line] }),
+    ).toEqual({ version: 4, asOfDate: '2026-12-23', notes: null, lines: [line] });
+    for (const refused of [
+      { lines: [] },
+      { version: -1 },
+      { version: 4, asOfDate: null },
+      { version: 4, warehouseId: oid(1) },
+      { version: 4, currency: 'EGP' },
+      { version: 4, lines: [{ ...line, lineId: oid(9) }] },
+    ]) {
+      expect(update.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is listed by status, store, days of posting and number, newest first and in no other order', () => {
+    const query = ListAdministrationOpeningBalancesQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(
+      query.parse({
+        status: 'draft,posted',
+        warehouseId: oid(1),
+        from: '2026-01-01',
+        to: '2026-01-31',
+        search: ' ob-2026 ',
+      }),
+    ).toEqual({
+      status: ['draft', 'posted'],
+      warehouseId: oid(1),
+      from: '2026-01-01',
+      to: '2026-01-31',
+      search: 'ob-2026',
+      page: 1,
+      pageSize: 25,
+    });
+    for (const refused of [
+      { status: 'pendingApproval' },
+      { from: '2026-02-30' },
+      { to: '9999-12-31' },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+      { itemId: oid(5) },
+    ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });

@@ -139,12 +139,14 @@ describe('the yearly document numbers', () => {
       'rfq',
       'purchaseOrder',
       'stockAdjustment',
+      'openingBalance',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
       rfq: 'RFQ',
       purchaseOrder: 'PO',
       stockAdjustment: 'ADJ',
+      openingBalance: 'OB',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -178,6 +180,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('stockAdjustment', 2026, 1)).toBe('ADJ-2026-000001');
     expect(parseAdministrationNumber('ADJ-2026-000001')).toEqual({
       kind: 'stockAdjustment',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers an opening balance «OB-2026-000001», and reads it as one (P5.4)', () => {
+    expect(formatAdministrationNumber('openingBalance', 2026, 1)).toBe('OB-2026-000001');
+    expect(parseAdministrationNumber('OB-2026-000001')).toEqual({
+      kind: 'openingBalance',
       year: 2026,
       seq: 1,
     });
@@ -470,9 +481,9 @@ describe('the decision (P2.4)', () => {
     requesterEmployeeId: oid(5),
   };
 
-  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B)', () => {
+  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B); and OB1, off an opening balance’s posting (P5.4)', () => {
     // ADMINISTRATION_SEPARATION_OF_DUTIES's detail codes, on the field 'actor'.
-    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3']);
+    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3', 'OB1']);
   });
 
   it.each([

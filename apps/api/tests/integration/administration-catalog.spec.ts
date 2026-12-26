@@ -163,7 +163,8 @@ describe('the seed', () => {
       Object.fromEntries(roles.map((role) => [role.key, [...role.permissionKeys].sort()])),
     ).toEqual({
       // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
-      // the keeper writes, and the manager and the auditor read (P5 plan §9.1).
+      // the keeper writes, and the manager and the auditor read (P5 plan §9.1). P5.4's key, which posts
+      // an opening balance, is in no role until the owner says whose it is (P5.12; P5Q-8).
       'administration-storekeeper': [
         'administrationItem.view',
         'administrationStock.view',

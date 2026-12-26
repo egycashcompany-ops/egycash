@@ -289,6 +289,23 @@ its entry here in the same PR.
   request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
   and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.
   Pressing «حفظ» twice in a row no longer saves twice.
+- **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
+  system began to count it, «رصيد افتتاحي». It has no screen yet.
+  - An opening balance is written on one store, as a draft: the day the stock was counted, and how much there was
+    of each item. It takes up to 20 files, PDF or images, the counted sheet among them.
+  - Somebody else posts it: whoever wrote it or edited it never does. Its quantities enter the store at that
+    moment, all of them or nothing, whatever day they were counted. It takes its number then,
+    «OB-2026-000001», and never changes again.
+  - An item enters a store this way once, and only before anything else of it has moved there. A store may take
+    several, each of other items. Stock found later is put right by a stock adjustment.
+  - What a unit cost may be left out when nobody knows it. An opening balance shows it only to whoever may write
+    them and to whoever sees the purchase orders of the whole company. The audit log keeps it in clear for whoever
+    may read that log, and a cost written on the counted sheet is seen by whoever may open the sheet.
+  - When an item's unit is changed after it was counted, the opening balance is refused until its quantities are
+    entered again: a count of pieces is never taken for one of boxes.
+  - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
+    no role has it yet. Two people need it: one writes, the other posts.
 - **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
   its last approval on the screens. **Nothing can be submitted before an approval chain for stock
@@ -1485,6 +1502,19 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
+  الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
+  most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.
+  - A sign-in is now kept trying for twenty seconds, with a password or the fingerprint, and goes through on
+    the one tap when the network returns. After three seconds the page says it is still trying. Leaving the
+    page, or signing in the other way, ends it.
+  - The fingerprint on a page left open first asks the server for something new, and that request was never
+    repeated: the message came up though the server was there. It is repeated too.
+  - A page opened as the network dropped went without the fingerprint button for as long as it stayed open.
+    The button now comes when the network does.
+  - The message speaks of the phone's connection, not of the service. When the system is down and something
+    in front of it answers the sign-in, the page says that instead.
+  - On the gold portal, a sign-in that never reached the server no longer says to check the name and password.
 - **What an independent review found in the reporting lines, before they are put in use**
   ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
   presses it.

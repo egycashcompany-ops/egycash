@@ -14,6 +14,8 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationLineUnitDto,
+  type AdministrationOpeningBalanceDetailDto,
+  type AdministrationOpeningBalanceDto,
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
@@ -101,6 +103,8 @@ import {
 import { type AdministrationAttachmentSub } from './shared/file-link';
 import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
+import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
+import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file.
@@ -1016,6 +1020,81 @@ export const toAdministrationStockMovementDto = (
   };
 };
 
+// ── Opening balances (P5 plan §6.12) ────────────────────────────────────────
+
+/** A row of the openings' register, its store as the opening last copied it. */
+export const toAdministrationOpeningBalanceDto = (
+  doc: AdministrationOpeningBalanceDoc,
+): AdministrationOpeningBalanceDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  asOfDate: iso(doc.asOfDate).slice(0, 10),
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/** The unit an item is counted in now, where a line of it is written in another; null where it is not. */
+const unitSince = (
+  line: { itemId: unknown; unitId: unknown },
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null,
+): AdministrationLineUnitDto | null => {
+  const now = units?.get(String(line.itemId));
+  return now === undefined || now.unitId === String(line.unitId) ? null : now;
+};
+
+/**
+ * The record: the row, its lines, each of a draft with the unit its item is counted in now, where the
+ * line's is another, whoever prepared it, its evidence with its scan states, every act's stamp, and
+ * `actions`, the server's answer for this reader of what they may do now. A cost is null for a reader it
+ * is held back from, whom `showsCosts` tells.
+ */
+export const toAdministrationOpeningBalanceDetailDto = (
+  doc: AdministrationOpeningBalanceDoc,
+  {
+    showsCosts,
+    preparers,
+    units,
+    scanStates,
+  }: OpeningBalanceRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationOpeningBalanceDetailDto => ({
+  ...toAdministrationOpeningBalanceDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  currency: doc.currency,
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    unitCost: showsCosts && line.unitCostMinor !== null ? fromMinorUnits(line.unitCostMinor) : null,
+    notes: line.notes,
+    unitNow: unitSince(line, units),
+  })),
+  showsCosts,
+  preparedBy: preparers,
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
 // ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────
 
 /** A row of the adjustments' register, its store as the adjustment last copied it. */
@@ -1046,15 +1125,6 @@ export const toAdministrationStockAdjustmentAwaitingDecisionDto = (
   ...toAdministrationStockAdjustmentDto(doc),
   waitingSince: isoOrNull(waitBeganAt(doc)),
 });
-
-/** The unit an item is counted in now, where a line of it is written in another; null where it is not. */
-const unitSince = (
-  line: { itemId: unknown; unitId: unknown },
-  units: ReadonlyMap<string, AdministrationLineUnitDto> | null,
-): AdministrationLineUnitDto | null => {
-  const now = units?.get(String(line.itemId));
-  return now === undefined || now.unitId === String(line.unitId) ? null : now;
-};
 
 /**
  * The record: the row, its lines, each until the adjustment ends with the unit its item is counted in now,

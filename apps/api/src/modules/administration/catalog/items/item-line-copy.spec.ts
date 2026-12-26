@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { itemCopyOf, unitChangedRefusal } from './item-line-copy';
+import { itemCopyOf, unitChangedRefusal, unitsNowOf, type NamedItem } from './item-line-copy';
 
 const ITEM = new Types.ObjectId('64a0000000000000000000a1');
 const REAM = new Types.ObjectId('64a0000000000000000000e1');
@@ -49,6 +49,23 @@ describe('what a line copies of its item', () => {
       ...inBoxes,
       unitName: renamed,
     });
+  });
+});
+
+describe('the unit of each item now', () => {
+  it('is its own, with the unit’s name as it is, or none', () => {
+    const unnamed = { item: paper.item, snap: { ...paper.snap, unitName: null } };
+    expect([
+      ...unitsNowOf(
+        new Map<string, NamedItem>([
+          ['a', paper],
+          ['b', unnamed],
+        ]),
+      ),
+    ]).toEqual([
+      ['a', { unitId: String(BOX), unitName: box }],
+      ['b', { unitId: String(BOX), unitName: null }],
+    ]);
   });
 });
 

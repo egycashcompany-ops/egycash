@@ -22,6 +22,7 @@ import { AdministrationQuotationModel } from './procurement/quotations/quotation
 import { AdministrationRfqModel } from './procurement/rfqs/rfq.model';
 import { AdministrationSupplierModel } from './procurement/suppliers/supplier.model';
 import { AdministrationCounterModel } from './shared/counter.model';
+import { AdministrationOpeningBalanceModel } from './warehouses/opening-balances/opening-balance.model';
 import { AdministrationStockAdjustmentModel } from './warehouses/stock-adjustments/stock-adjustment.model';
 import { AdministrationStockBalanceModel } from './warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from './warehouses/stock/stock-movement.model';
@@ -40,6 +41,7 @@ export const administrationModels: Model<never>[] = [
   AdministrationPurchaseOrderModel,
   AdministrationStockMovementModel,
   AdministrationStockBalanceModel,
+  AdministrationOpeningBalanceModel,
   AdministrationStockAdjustmentModel,
   AdministrationCounterModel,
   // A list of differently typed models is what the shared sync takes: it reads only their schemas

@@ -34,6 +34,9 @@ import {
   shouldOfferPasskey,
   usePasskeySignIn,
 } from '../../../platform/auth/PasskeySignIn';
+import { loginFailure } from '../../../platform/auth/login-failure';
+import { useSignInAttempts, type SignInAttempt } from '../../../platform/auth/sign-in-resend';
+import { SlowSignInNotice } from '../../../platform/auth/SlowSignInNotice';
 import { Button, Field, Form, Input, PasswordInput } from '../../../shared/ui';
 import { AlertIcon } from '../../../shared/ui/icons';
 import { EgycashLogo } from '../../../shared/ui/EgycashLogo';
@@ -81,8 +84,14 @@ export const PortalLoginPage = (): JSX.Element => {
   };
 
   // Before the early return below: a hook may not be skipped on some renders.
+  const passwordAttempts = useSignInAttempts();
   const passkey = usePasskeySignIn({
     autofill: true,
+    onStart: () => {
+      passwordAttempts.withdraw();
+      setBusy(false);
+      setError(null);
+    },
     onSignedIn: (response) => finish(response.me),
     onFailure: (failure) => setError(t(failure.key, failure.params)),
   });
@@ -96,8 +105,12 @@ export const PortalLoginPage = (): JSX.Element => {
   /** A password sign-in went through: offer a passkey on a device that can hold one, or go in. */
   const signedInWithPassword = async (
     response: Extract<LoginResponse, { totpRequired: false }>,
+    { signal, waitOn }: SignInAttempt,
   ): Promise<void> => {
-    if (await shouldOfferPasskey(response, passkey.support)) {
+    const offer = await waitOn(shouldOfferPasskey(response, passkey.support));
+    // Left meanwhile, or signed in with a passkey: the person is not taken from where they are.
+    if (signal.aborted) return;
+    if (offer) {
       setStep({
         kind: 'passkeyOffer',
         me: response.me,
@@ -109,13 +122,17 @@ export const PortalLoginPage = (): JSX.Element => {
   };
 
   const submit = async (): Promise<void> => {
+    // One sign-in at a time: a fingerprint still being tried is given up for the password.
+    passkey.withdraw();
+    const attempt = passwordAttempts.begin();
+    const { signal, waitOn } = attempt;
     setBusy(true);
     setError(null);
     try {
       if (step.kind === 'credentials') {
-        const response = await loginRequest(identifier.trim(), password);
+        const response = await waitOn(loginRequest(identifier.trim(), password, signal));
         if (!response.totpRequired) {
-          await signedInWithPassword(response);
+          await signedInWithPassword(response, attempt);
           return;
         }
         setStep({ kind: 'totp', challengeToken: response.challengeToken });
@@ -123,15 +140,24 @@ export const PortalLoginPage = (): JSX.Element => {
       }
       if (step.kind !== 'totp') return;
       const response = await totpChallengeRequest(step.challengeToken, code);
-      if (!response.totpRequired) await signedInWithPassword(response);
+      if (!response.totpRequired) await signedInWithPassword(response, attempt);
     } catch (e) {
-      setError(
-        e instanceof ApiError && e.code === 'AUTH_ACCOUNT_NOT_ACTIVATED'
-          ? t('gold.portal.login.notActivated')
-          : t('gold.portal.login.failed'),
-      );
+      // Withdrawn: the page was left, or the person signed in with a passkey instead.
+      if (signal.aborted) return;
+      if (e instanceof ApiError && e.status < 500 && e.status !== 429) {
+        setError(
+          e.code === 'AUTH_ACCOUNT_NOT_ACTIVATED'
+            ? t('gold.portal.login.notActivated')
+            : t('gold.portal.login.failed'),
+        );
+        return;
+      }
+      // Nobody refused the name or the password: the connection dropped, or the system is down.
+      const failure = loginFailure(e, navigator.onLine);
+      setError(t(failure.key, failure.params));
     } finally {
-      setBusy(false);
+      // Withdrawn, the page is already free, or busy with what took its place.
+      if (!signal.aborted) setBusy(false);
     }
   };
 
@@ -232,6 +258,8 @@ export const PortalLoginPage = (): JSX.Element => {
               </div>
             )}
 
+            <SlowSignInNotice slow={passwordAttempts.slow || passkey.slow} className="mb-5" />
+
             {step.kind === 'passkeyOffer' ? (
               <PasskeyOffer me={step.me} proof={step.proof} onDone={() => finish(step.me)} />
             ) : (
@@ -277,7 +305,7 @@ export const PortalLoginPage = (): JSX.Element => {
                 >
                   {busy ? t('gold.portal.login.busy') : t('gold.portal.login.submit')}
                 </Button>
-                {onCredentials && <PasskeySignInButton state={passkey} />}
+                {onCredentials && <PasskeySignInButton state={passkey} disabled={busy} />}
               </Form>
             )}
 

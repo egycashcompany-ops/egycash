@@ -36,9 +36,11 @@ import {
 } from './administration-procurement.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
+  AdministrationDaySchema,
   type AdministrationAvailableActionDto,
   type AdministrationPersonDto,
 } from './administration.js';
+import { MoneyAmountSchema } from './hr-payroll-money.js';
 
 /**
  * The kinds of store (OD-10 A): a branch's main store, a branch store, a sub-store. A quarantine
@@ -276,7 +278,7 @@ export const isBelowMin = (onHandQty: number, minQty: number | null): boolean =>
 /** The most days a list or a card of the stock reads at once, both ends included. */
 export const ADMINISTRATION_STOCK_RANGE_MAX_DAYS = 366;
 
-const cairoDay = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
+const cairoDay = AdministrationDaySchema;
 const stockSearch = z.string().trim().check(utf16Max(200)).optional();
 
 /** `from` to `to`, both included: in order, and no longer than the stock's pages read. */
@@ -464,7 +466,8 @@ export type AdministrationStockDocumentFileDto = AdministrationPurchaseRequestAt
 export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFileDto;
 
 /**
- * Why an act that the record lists is not enabled: the act's key does not reach the store's branch; a
+ * Why an act that the record lists is not enabled: the act's key does not reach the store's branch, or, on
+ * an opening balance, is held for less than the whole company (OD-69 A), whichever branch that is; a
  * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the document
  * waits on, and no override of theirs reaches it. One list for the four documents; each reason joins
  * with the act it holds back.
@@ -477,8 +480,27 @@ export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = [
 export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
+/**
+ * A goods receipt, a supplier return or an opening balance posted, and a draft of one cancelled: the
+ * version it was read at, and nothing else (phase-5 §7.2). The number, its date and the instant are the
+ * server's, and a draft has told nobody, so its cancel gives no reason.
+ */
+export const PostAdministrationStockDocumentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type PostAdministrationStockDocument = z.infer<typeof PostAdministrationStockDocumentSchema>;
+export const CancelAdministrationStockDocumentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type CancelAdministrationStockDocument = z.infer<
+  typeof CancelAdministrationStockDocumentSchema
+>;
+
 /** The documents whose writer picks a store of their own reach (phase-5 §4.1). */
-export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = ['stockAdjustment'] as const;
+export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = [
+  'stockAdjustment',
+  'openingBalance',
+] as const;
 export type AdministrationWritableWarehouseDocument =
   (typeof ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS)[number];
 
@@ -877,5 +899,181 @@ export interface AdministrationStockAdjustmentDetailDto extends AdministrationSt
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+// ── The opening balance, «رصيد افتتاحي» (phase-5 §6.6, §7.2) ──
+//
+// What a store held before its ledger began, counted on one day: each item of it once, and only as the
+// item's first movement there. It is written as a draft and posted by somebody who neither wrote nor
+// edited it. A store may take several, each of other items (OD-63 A).
+
+/** The acts an opening's record may offer (phase-5 §4.4). */
+export const ADMINISTRATION_OPENING_BALANCE_ACTIONS = ['edit', 'post', 'cancel'] as const;
+export type AdministrationOpeningBalanceAction =
+  (typeof ADMINISTRATION_OPENING_BALANCE_ACTIONS)[number];
+
+/**
+ * Why a draft is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create or an edit):
+ * 'asOfDate' with 'future', a count dated after today; 'lines.<i>.itemId' with 'notStocked', an item
+ * that no store keeps, or 'duplicateItem', one that an earlier line names. `<i>` is the line's place in
+ * the body.
+ */
+export const ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS = [
+  'future',
+  'notStocked',
+  'duplicateItem',
+] as const;
+export type AdministrationOpeningBalanceDraftProblem =
+  (typeof ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is posted (the same code's detail `code`): 'lines' with 'noLines'.
+ * What its items and its store refuse is the ledger's, `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS = ['noLines'] as const;
+export type AdministrationOpeningBalancePostProblem =
+  (typeof ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS)[number];
+
+const unitCost = MoneyAmountSchema.refine((value) => value >= 0, {
+  message: 'a cost is zero or more',
+});
+
+/**
+ * One item as it was counted. No `lineId`: an item stands once, so an edit keeps its line by `itemId`.
+ * `unitId` chooses no unit: it says which one the item was counted in, as an adjustment's line does.
+ * `unitCost` is in pounds and before tax, as a receipt's price is (OD-29 B); null, or left out, when
+ * nobody knows it.
+ */
+export const AdministrationOpeningBalanceLineSchema = z
+  .object({
+    itemId: objectId(),
+    unitId: objectId(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    unitCost: unitCost.nullable().optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+export type AdministrationOpeningBalanceLine = z.infer<
+  typeof AdministrationOpeningBalanceLineSchema
+>;
+
+/**
+ * A draft, for good on the store it names. `asOfDate` is the Cairo day the stock was counted, and dates
+ * no movement (OD-74 A). No branch, currency, number or status: each is the server's. It may hold no line
+ * yet.
+ */
+export const CreateAdministrationOpeningBalanceSchema = z
+  .object({
+    warehouseId: objectId(),
+    asOfDate: cairoDay,
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationOpeningBalanceLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationOpeningBalance = z.infer<
+  typeof CreateAdministrationOpeningBalanceSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole
+ * list. The store never changes: a body that names one is refused rather than dropped.
+ */
+export const UpdateAdministrationOpeningBalanceSchema = z
+  .object({
+    asOfDate: cairoDay.optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationOpeningBalanceLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationOpeningBalance = z.infer<
+  typeof UpdateAdministrationOpeningBalanceSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * posting, both included, so a draft is in no list filtered by them, and `search` is the start of a
+ * number, without regard to case.
+ */
+export const ListAdministrationOpeningBalancesQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: stockSearch,
+  })
+  .strict();
+export type ListAdministrationOpeningBalancesQuery = z.infer<
+  typeof ListAdministrationOpeningBalancesQuerySchema
+>;
+
+/** A row of the register. It says no cost. */
+export interface AdministrationOpeningBalanceDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  /** The Cairo day the stock was counted, YYYY-MM-DD. */
+  asOfDate: string;
+  lineCount: number;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the last save copied it, and the unit it was counted in. */
+export interface AdministrationOpeningBalanceLineDto {
+  lineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  /** What one unit cost, in pounds. Null when nobody typed one, and wherever `showsCosts` is false. */
+  unitCost: number | null;
+  notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity, and what
+   * one of it cost, are written again before the opening is posted. Null where they agree, and once it
+   * has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+}
+
+/** One of those who wrote or edited an opening. */
+export interface AdministrationOpeningBalancePreparerDto {
+  userId: string;
+  /** Null once the account is gone. */
+  name: LocalizedString | null;
+}
+
+/** The record (phase-5 §6.12). */
+export interface AdministrationOpeningBalanceDetailDto extends AdministrationOpeningBalanceDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  currency: string;
+  notes: string | null;
+  lines: AdministrationOpeningBalanceLineDto[];
+  /** Whether this reader sees costs, which tells one that nobody typed from one held back (OD-73 A). */
+  showsCosts: boolean;
+  /** Whoever wrote or edited it, its writer first: none of them posts it (`OB1`). */
+  preparedBy: AdministrationOpeningBalancePreparerDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
 }

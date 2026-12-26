@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
+  Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
+  not the way there. A question mark in a circle, with its question, now opens the steps in place.
+  - They are the phone's own, Android's or the iPhone's, and cover both places that can block it: the
+    browser's answer for this site, and the phone's own permission.
+  - They stay open while the person goes to the settings and comes back.
+  - «كيف أفعّل الموقع الدقيق؟» wears the same sign.
 - **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
   والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
   - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its

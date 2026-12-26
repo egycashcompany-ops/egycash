@@ -536,6 +536,16 @@ describe('every literal key the module’s screens use exists in both locales', 
     });
   }
 
+  it('leaves the same blanks to fill in both — no sentence loses a figure or a name in one', () => {
+    const blanks = (locale: Locale, key: string): string[] =>
+      [...new Set(translate(locale, key).match(/\{\{\w+\}\}/gu) ?? [])].sort();
+    const asked = [...keys, ...VOCABULARIES.flatMap((vocabulary) => vocabulary.keys)];
+    expect(asked.filter((key) => blanks('ar', key).length > 0).length).toBeGreaterThan(50);
+    expect(asked.filter((key) => blanks('ar', key).join() !== blanks('en', key).join())).toEqual(
+      [],
+    );
+  });
+
   it('words the Arabic in Arabic — no Arabic label is the English one', () => {
     const same = keys.filter(
       (key) =>

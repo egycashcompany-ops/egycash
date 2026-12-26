@@ -32,6 +32,7 @@ import {
 } from '../stock-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import * as adjustmentsApi from '../api/stock-adjustments-api';
+import type * as AdjustmentQueries from '../api/stock-adjustments-queries';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { isolatedLabel } from './DocumentAttachments';
 import {
@@ -53,6 +54,8 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
   /** How many of the last drawing's effects are the dialog's own. */
   before: 0,
+  /** Whether a press is out, which a drawing with no DOM never learns by itself. */
+  out: false,
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
@@ -83,6 +86,18 @@ vi.mock('../api/stock-adjustments-api', async (importOriginal) => ({
   returnStockAdjustment: vi.fn(),
   cancelStockAdjustment: vi.fn(),
 }));
+
+vi.mock('../api/stock-adjustments-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof AdjustmentQueries>();
+  const out = <Result extends object>(mutation: Result): Result =>
+    state.out ? { ...mutation, isPending: true } : mutation;
+  return {
+    ...actual,
+    useSubmitStockAdjustment: () => out(actual.useSubmitStockAdjustment()),
+    useReturnStockAdjustment: () => out(actual.useReturnStockAdjustment()),
+    useCancelStockAdjustment: () => out(actual.useCancelStockAdjustment()),
+  };
+});
 
 type Detail = AdministrationStockAdjustmentDetailDto;
 type Which = 'submit' | 'return' | 'cancel';
@@ -322,6 +337,18 @@ describe('what each act sends', () => {
       expect(success, which).toHaveBeenLastCalledWith(ar(OUTCOME[which]), ar(`${P}.outcomes.gone`));
     }
   });
+});
+
+it('holds its dialog while a press is out, whichever it is', () => {
+  for (const which of ACTS) {
+    state.held = [];
+    drawn(which);
+    expect(waits(), which).toBe(false);
+    state.out = true;
+    drawn(which);
+    expect(waits(), which).toBe(true);
+    state.out = false;
+  }
 });
 
 describe('a refused submission', () => {

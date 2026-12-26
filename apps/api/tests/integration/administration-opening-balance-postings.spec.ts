@@ -176,6 +176,7 @@ describe('from the count to the balance (P5 plan §7.7)', () => {
           qty: 40,
           unitCost: 12.5,
           notes: 'من الرف الأول',
+          unitNow: null,
         },
         {
           lineId: created.lines[1]?.lineId,
@@ -188,6 +189,7 @@ describe('from the count to the balance (P5 plan §7.7)', () => {
           // Nobody typed one: null, and not nought.
           unitCost: null,
           notes: null,
+          unitNow: null,
         },
       ],
       showsCosts: true,
@@ -497,8 +499,13 @@ describe('a posting that the ledger refuses, or that cannot be written', () => {
       // A save that says nothing of the lines leaves them in the old unit, and is refused as before.
       const noted = got(await edit(third, doc, { notes: 'روجع' }));
       refused(await post(poster, noted), status, code, [`lines.1.itemId:${why}`]);
-      // Lines sent again take the unit, the same figures too: the trail says so, and it posts.
-      const again = got(await edit(third, noted, { lines: [count(pen), count(paper)] }));
+      // Nor does one that sends them as they were counted.
+      const same = got(await edit(third, noted, { lines: [count(pen), count(paper)] }));
+      expect(same.lines[1]).toMatchObject({ unitId: piece.id, unitNow: { unitId: box.id } });
+      refused(await post(poster, same), status, code, [`lines.1.itemId:${why}`]);
+      // Counted again in the new unit, of the same figure too: the trail says so, and it posts.
+      const inBoxes = count(paper, 5, { unitId: box.id });
+      const again = got(await edit(third, same, { lines: [count(pen), inBoxes] }));
       expect(again.lines.map(({ unitId }) => unitId)).toEqual([piece.id, box.id]);
       expect((await trail(doc)).slice(1).map(({ changes }) => changes)).toMatchObject([
         [{ field: 'notes' }],

@@ -16,6 +16,7 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
+  type AdministrationStockAdjustmentDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
@@ -23,6 +24,7 @@ import { createRealtimeInvalidator } from '../../../platform/realtime/invalidato
 import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
+import { adjustmentDraft } from '../stock-fixtures';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -44,11 +46,17 @@ import {
   purchaseOrdersAwaitingDecisionKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
+  stockBalanceListKey,
+  stockMovementListKey,
   supplierListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
   wholeCatalogKey,
+  writableWarehousesKey,
 } from './administration-keys';
 import {
   CATALOG_SUBTREES,
@@ -95,6 +103,8 @@ import {
   rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
+import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
+import * as adjustmentsApi from './stock-adjustments-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -110,6 +120,11 @@ vi.mock('./procurement-policy-api', async (importOriginal) => ({
 vi.mock('./purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
+}));
+
+vi.mock('./stock-adjustments-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof adjustmentsApi>()),
+  getStockAdjustment: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -149,6 +164,18 @@ describe('the module’s query keys', () => {
     expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
       true,
     );
+    // So do the searches of the stock's filters, over the retired too (P5.W1a). What each asks is in its
+    // key, so one word typed in two boxes never shares an answer.
+    const stocked = itemListKey({ picker: 'ورق', stockTracked: true });
+    const everyStore = warehouseListKey({ picker: 'ورق', all: true });
+    expect(reachedBy('administration.item', stocked)).toBe(true);
+    expect(reachedBy('administration.warehouse', everyStore)).toBe(true);
+    expect(stocked).not.toEqual(itemListKey({ picker: 'ورق', isActive: true }));
+    expect(everyStore).not.toEqual(warehouseListKey({ picker: 'ورق', isActive: true }));
+    // The stores a document's writer may choose: one opened or retired changes them (P5.W1c).
+    const writable = writableWarehousesKey('stockAdjustment');
+    expect(reachedBy('administration.warehouse', writable)).toBe(true);
+    expect(writable).not.toEqual(warehouseListKey({}));
     // A request's branch signal reaches its register and its record (P2.W1), the register's
     // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
     // unit or category write moves them: none changes a request's own snapshots.
@@ -212,6 +239,39 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
+    // The stock's two lists are read under one subtree, by the same page and store, and never share an
+    // answer. A posting's signal reaches both, as does what their rows name, and an adjustment's own
+    // does not: what it moved is told on the stock's (P5.W1a).
+    const page = { page: 1, warehouseId: 'w-1' };
+    expect(stockBalanceListKey(page)).not.toEqual(stockMovementListKey(page));
+    for (const key of [stockBalanceListKey(page), stockMovementListKey(page)]) {
+      for (const topic of [
+        'administration.stock',
+        'administration.item',
+        'administration.catalogItem',
+        'administration.warehouse',
+        'administration.purchaseOrder',
+      ]) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(false);
+    }
+    // An adjustment's signal reaches its register, its record and what awaits a decision, which is a page
+    // of neither the register nor another document's; the stock's does not, for no list of adjustments
+    // says what a store holds (P5.W1b).
+    const ofAdjustments = [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+    ];
+    expect(new Set(ofAdjustments.map((key) => JSON.stringify(key))).size).toBe(3);
+    for (const elsewhere of [awaitingDecisionKey, purchaseOrdersAwaitingDecisionKey]) {
+      expect(stockAdjustmentsAwaitingDecisionKey({ page: 1 })).not.toEqual(elsewhere({ page: 1 }));
+    }
+    for (const key of ofAdjustments) {
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(true);
+      expect(reachedBy('administration.stock', key), JSON.stringify(key)).toBe(false);
+    }
     // The policy's own signal reaches the one read both its cards draw (P3.W3).
     expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);
     // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.
@@ -250,6 +310,12 @@ describe('the module’s query keys', () => {
     expect(PROCUREMENT_POLICY_SUBTREES).toEqual([
       administrationKeys.procurementPolicy,
       administrationKeys.rfqs,
+    ]);
+    // What settles an adjustment moves its stock, which the stock's lists show (P5.W1b).
+    expect(STOCK_ADJUSTMENT_SUBTREES).toEqual([
+      administrationKeys.stockAdjustments,
+      administrationKeys.stock,
+      ['executive', 'decisions'],
     ]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
@@ -737,6 +803,33 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadPurchaseOrder(new QueryClient(), 'po-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a stock adjustment, whose editor merges over it (P5.W1c)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationStockAdjustmentDetailDto) => void)[] = [];
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadStockAdjustment(qc, 'adj-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: stockAdjustmentKey('adj-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(adjustmentDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(stockAdjustmentKey('adj-1'), { staleTime: Infinity });
+    vi.mocked(adjustmentsApi.getStockAdjustment).mockResolvedValue(adjustmentDraft({ version: 4 }));
+    await expect(rereadStockAdjustment(qc, 'adj-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadStockAdjustment(new QueryClient(), 'adj-1')).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

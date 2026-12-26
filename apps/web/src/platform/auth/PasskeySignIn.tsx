@@ -3,8 +3,9 @@
 // `usePasskeySignIn` does the device work for a sign-in screen. On mount it asks the browser what
 // it can do and fetches a challenge from the server BEFORE any tap — older iPhones drop the tap's
 // permission across a network call, and the server's answer also says whether passkeys are
-// switched on at all (no answer, no button). Where the browser supports it, the passkey is also
-// offered in the username field's autofill. Everything is withdrawn when the screen goes away.
+// switched on at all (no answer yet, no button yet: it is asked again until one comes). Where the
+// browser supports it, the passkey is also offered in the username field's autofill. Everything is
+// withdrawn when the screen goes away, a sign-in still being tried included (`signInAttempts`).
 //
 // THE ONE TOUCH (offline-mode design §3.4, slice S3a.4). While a fingerprint copy is on this phone
 // the sign-in page passes `prf` (the copy's PRF salt, its bound credential and its account's user
@@ -39,6 +40,8 @@ import {
 } from './api';
 import { type LoginFailure } from './login-failure';
 import { passkeyFailure } from './passkey-failure';
+import { resendUnanswered, useSignInAttempts, type SignInAttempt } from './sign-in-resend';
+import { connectivity, isOnline } from '../offline/connectivity';
 import { answerVerdict } from '../offline/prf';
 import {
   NO_PASSKEY_SUPPORT,
@@ -64,6 +67,8 @@ const OPTIONS_FRESH_MS = 4 * 60_000;
 const RENEW_AFTER_MS = 3 * 60_000;
 /** How often an open sign-in page checks whether its challenges need renewing. */
 const FRESHNESS_CHECK_MS = 30_000;
+/** A first question to the server out for longer than this no longer holds back another. */
+const ASK_AGAIN_AFTER_MS = 10_000;
 
 /** The field the autofill suggestion lives in. Gone (TOTP step, offer), there is nothing to arm. */
 const autofillField = (): Element | null =>
@@ -74,6 +79,13 @@ const endedQuietly = (error: unknown): boolean => {
   const { name, code } = (error ?? {}) as { name?: unknown; code?: unknown };
   return name === 'AbortError' || name === 'NotAllowedError' || code === 'ERROR_CEREMONY_ABORTED';
 };
+
+/**
+ * Whether the server has said that passkeys cannot be used here: a refusal of the challenge. No
+ * answer, a server fault or a rate limit says nothing of passkeys, and is asked again.
+ */
+export const refusesPasskeys = (error: unknown): boolean =>
+  error instanceof ApiError && error.status < 500 && error.status !== 429;
 
 type SignedIn = Extract<LoginResponse, { totpRequired: false }>;
 
@@ -148,7 +160,11 @@ export interface PasskeySignIn {
   /** What this browser can do — all «no» until detected AND the server said passkeys are on. */
   support: PasskeySupport;
   busy: boolean;
+  /** The sign-in under way is taking long: the network is slow, or it is being tried again. */
+  slow: boolean;
   signIn: () => void;
+  /** The person signs in another way: the passkey's attempt under way ends, its prompt included. */
+  withdraw: () => void;
 }
 
 /**
@@ -164,6 +180,7 @@ interface Mount {
 export const usePasskeySignIn = ({
   autofill,
   prf = null,
+  onStart,
   onSignedIn,
   onFailure,
 }: {
@@ -171,6 +188,11 @@ export const usePasskeySignIn = ({
   autofill: boolean;
   /** A fingerprint copy on this phone (§3.4): also ask for its PRF result. Read through a ref. */
   prf?: PasskeyPrf | null;
+  /**
+   * The person started a passkey sign-in, by the button or by picking one in the field: what the
+   * screen said of the attempt before it no longer holds.
+   */
+  onStart: () => void;
   /**
    * Signed in. `prfFirst` is the copy's PRF result, only for its bound credential; the callee
    * turns it into the KEK and drops it, and it is never posted.
@@ -180,8 +202,9 @@ export const usePasskeySignIn = ({
 }): PasskeySignIn => {
   const [support, setSupport] = useState<PasskeySupport>(NO_PASSKEY_SUPPORT);
   const [busy, setBusy] = useState(false);
-  const handlers = useRef({ onSignedIn, onFailure });
-  handlers.current = { onSignedIn, onFailure };
+  const { begin, withdraw: withdrawAttempt, slow } = useSignInAttempts();
+  const handlers = useRef({ onStart, onSignedIn, onFailure });
+  handlers.current = { onStart, onSignedIn, onFailure };
   // Read at the tap and at each arm, never captured: the copy's header arrives after the mount.
   const prfInput = useRef<PasskeyPrf | null>(prf);
   prfInput.current = prf;
@@ -189,6 +212,20 @@ export const usePasskeySignIn = ({
   // The button's prompt is open (or about to be). The autofill must not start then: starting it
   // would withdraw the person's Face ID sheet from under them.
   const modalActive = useRef(false);
+  // `busy` and `modalActive` are the attempt's under way: taken with it, and let go by it alone. One
+  // withdrawn ends later than the one that took its place began, and must not end that one's.
+  const take = useRef((modal: boolean): SignInAttempt => {
+    const attempt = begin();
+    modalActive.current = modal;
+    setBusy(true);
+    handlers.current.onStart();
+    return attempt;
+  });
+  const letGo = useRef((signal: AbortSignal): void => {
+    if (signal.aborted) return;
+    modalActive.current = false;
+    setBusy(false);
+  });
   // Per mount, not shared: under StrictMode the first mount's async work outlives its cleanup, and
   // a shared «mounted» flag set true again by the second mount would let it carry on.
   const mount = useRef<Mount>({
@@ -204,18 +241,25 @@ export const usePasskeySignIn = ({
     // The salt the live autofill request asked with (§3.4): a newer one re-arms it.
     let armedSalt: Uint8Array | undefined;
     let generation = 0;
+    // Until both the browser and the server have said whether there is a button.
+    let settled = false;
+    let askedAt: number | null = null;
     const alive = (): boolean => !disposed;
     /** The suggestion's field is focused, or the window handed to the device's own prompt. */
     const fieldInUse = (field: Element): boolean =>
       document.activeElement === field || !document.hasFocus();
 
-    const prefetch = async (): Promise<boolean> => {
+    /** `waiting`: somebody has just opened the page, and looks for the button. */
+    const prefetch = async (waiting?: AbortSignal): Promise<'held' | 'refused' | 'noAnswer'> => {
       try {
-        const options = await passkeyAuthenticationOptionsRequest();
+        const options = await resendUnanswered(
+          () => passkeyAuthenticationOptionsRequest(waiting),
+          waiting,
+        );
         if (!disposed) prefetched.current = { options, at: Date.now() };
-        return true;
-      } catch {
-        return false;
+        return 'held';
+      } catch (error) {
+        return refusesPasskeys(error) ? 'refused' : 'noAnswer';
       }
     };
 
@@ -226,7 +270,7 @@ export const usePasskeySignIn = ({
       const mine = (generation += 1);
       let options: PasskeyAuthenticationOptionsDto;
       try {
-        options = await passkeyAuthenticationOptionsRequest();
+        options = await resendUnanswered(() => passkeyAuthenticationOptionsRequest());
       } catch {
         return;
       }
@@ -250,18 +294,25 @@ export const usePasskeySignIn = ({
       if (mine === generation) armedAt = 0;
       // Kept only for the copy's bound credential; what is posted carries no `prf` either way.
       const prfFirst = boundPrfFirst(answer, asked);
+      if (disposed) {
+        zeroPrf(prfFirst);
+        return;
+      }
       // The person picked a passkey: from here on a refusal — a locked account, a rate limit, a
       // dropped connection — is theirs to see, and the suggestion is offered again.
+      const { signal, waitOn } = take.current(false);
       try {
-        const result = await verifyPasskeyAssertion(answer.response);
-        if (!disposed && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
+        const result = await waitOn(verifyPasskeyAssertion(answer.response, signal));
+        if (!signal.aborted && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
         else zeroPrf(prfFirst);
       } catch (error) {
         zeroPrf(prfFirst);
-        if (disposed) return;
+        if (signal.aborted) return;
         const failure = passkeyFailure(error, navigator.onLine);
         if (failure !== null) handlers.current.onFailure(failure);
         void armAutofill();
+      } finally {
+        letGo.current(signal);
       }
     };
 
@@ -273,11 +324,15 @@ export const usePasskeySignIn = ({
      * during a long prompt is answered «expired, try again» and re-armed.
      */
     const keepFresh = (): void => {
-      if (disposed || modalActive.current || !detected.webauthn) return;
+      if (disposed || modalActive.current || (settled && !detected.webauthn)) return;
       // A tab nobody is looking at renews nothing: with a ten-minute idle sign-out, sign-in pages
       // sit open in background tabs all day, and each one renewing would be ~40 requests an hour
       // for a page nobody can tap. Coming back to the tab (`visibilitychange`, `focus`) renews.
       if (document.visibilityState === 'hidden') return;
+      if (!settled) {
+        void start();
+        return;
+      }
       const field = autofillField();
       if (field === null) return;
       const now = Date.now();
@@ -323,20 +378,41 @@ export const usePasskeySignIn = ({
       },
     };
 
-    void (async () => {
-      const found = await detectPasskeySupport();
-      if (disposed || !found.webauthn) return;
-      // Switched off, the server unreachable, or this page not the address the server accepts
-      // answers from: no button rather than one that can only fail.
-      if (!(await prefetch()) || disposed) return;
-      const entry = prefetched.current;
-      if (entry === null || !pageMatchesRelyingParty(entry.options)) return;
-      detected = found;
-      setSupport(found);
-      void armAutofill();
-    })();
+    /**
+     * Find out whether there is a button. Switched off, or this page not the address the server
+     * accepts answers from: none, rather than one that can only fail. The server not reached says
+     * neither, and a page opened as the network dropped used to go without the button for as long
+     * as it stayed open: it is asked again at the next check, and when the network is back.
+     */
+    const start = async (waiting?: AbortSignal): Promise<void> => {
+      if (disposed || settled) return;
+      if (askedAt !== null && Date.now() - askedAt < ASK_AGAIN_AFTER_MS) return;
+      const mine = Date.now();
+      askedAt = mine;
+      try {
+        const found = await detectPasskeySupport();
+        if (disposed) return;
+        const asked = found.webauthn ? await prefetch(waiting) : 'refused';
+        // A later question may have been answered while this one hung.
+        if (disposed || settled || asked === 'noAnswer') return;
+        settled = true;
+        const entry = prefetched.current;
+        if (asked === 'refused' || entry === null || !pageMatchesRelyingParty(entry.options))
+          return;
+        detected = found;
+        setSupport(found);
+        void armAutofill();
+      } finally {
+        if (askedAt === mine) askedAt = null;
+      }
+    };
+    const opening = new AbortController();
+    void start(opening.signal);
 
     const timer = window.setInterval(keepFresh, FRESHNESS_CHECK_MS);
+    const stopHearing = connectivity.subscribe(() => {
+      if (isOnline()) keepFresh();
+    });
     // Background tabs run timers late, and a window that was elsewhere skipped its renewals:
     // coming back to it is when a stale challenge matters.
     const onVisible = (): void => {
@@ -346,7 +422,9 @@ export const usePasskeySignIn = ({
     window.addEventListener('focus', keepFresh);
     return () => {
       disposed = true;
+      opening.abort();
       window.clearInterval(timer);
+      stopHearing();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', keepFresh);
       cancelPasskeyPrompt();
@@ -363,15 +441,19 @@ export const usePasskeySignIn = ({
 
   const signIn = (): void => {
     const { alive, rearm } = mount.current;
-    modalActive.current = true;
-    setBusy(true);
+    const { signal, waitOn } = take.current(true);
     void (async () => {
       try {
         let entry = prefetched.current;
         prefetched.current = null;
         if (entry === null || Date.now() - entry.at > OPTIONS_FRESH_MS) {
-          entry = { options: await passkeyAuthenticationOptionsRequest(), at: Date.now() };
+          const options = await waitOn(
+            resendUnanswered(() => passkeyAuthenticationOptionsRequest(signal), signal),
+          );
+          entry = { options, at: Date.now() };
         }
+        // Withdrawn while it waited: no prompt opens over what the person does now.
+        if (signal.aborted) return;
         // With a fresh challenge there is no await between the tap and the device prompt. Starting
         // it withdraws the autofill request, which ends quietly. `prf` is read now, at the tap.
         const asked = prfInput.current;
@@ -380,37 +462,46 @@ export const usePasskeySignIn = ({
         const prfFirst = boundPrfFirst(answer, asked);
         let result: LoginResponse;
         try {
-          result = await verifyPasskeyAssertion(answer.response);
+          result = await waitOn(verifyPasskeyAssertion(answer.response, signal));
         } catch (error) {
           zeroPrf(prfFirst);
           throw error;
         }
-        if (alive() && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
+        if (!signal.aborted && !result.totpRequired) handlers.current.onSignedIn(result, prfFirst);
         else zeroPrf(prfFirst);
       } catch (error) {
-        if (!alive()) return;
+        if (signal.aborted) return;
         const failure = passkeyFailure(error, navigator.onLine);
         if (failure !== null) handlers.current.onFailure(failure);
       } finally {
-        modalActive.current = false;
-        if (alive()) {
-          setBusy(false);
-          // A new challenge for the next tap, and the suggestion back in the username field.
-          rearm();
-        }
+        letGo.current(signal);
+        // A new challenge for the next tap, and the suggestion back in the username field.
+        if (alive()) rearm();
       }
     })();
   };
 
-  return { support, busy, signIn };
+  const withdraw = (): void => {
+    const prompting = modalActive.current;
+    withdrawAttempt();
+    modalActive.current = false;
+    setBusy(false);
+    // The button's prompt only: the suggestion waiting in the username field stays.
+    if (prompting) cancelPasskeyPrompt();
+  };
+
+  return { support, busy, slow, signIn, withdraw };
 };
 
 /** «or», then the button — rendered only once the browser and the server both said yes. */
 export const PasskeySignInButton = ({
   state,
+  disabled = false,
   className,
 }: {
   state: PasskeySignIn;
+  /** A password sign-in is under way: two sign-ins at once would each take the page in. */
+  disabled?: boolean | undefined;
   className?: string;
 }): JSX.Element | null => {
   const t = useT();
@@ -427,6 +518,7 @@ export const PasskeySignInButton = ({
         variant="secondary"
         className="w-full justify-center"
         loading={state.busy}
+        disabled={disabled}
         leftIcon={<FingerprintIcon className="h-5 w-5" />}
         onClick={state.signIn}
       >

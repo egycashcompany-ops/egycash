@@ -9,6 +9,9 @@
 // finding the employee whose `userId` is the caller — one lookup, in the direction that survives
 // a login being created late or replaced.
 //
+// BEING NAMED IS THE WHOLE PERMISSION, as it is for whoever decides a leave request: the evaluator
+// lists and submits their own reviews with no key, and no key lets anybody else write one.
+//
 // ASSIGNMENT IS HERE BECAUSE OPENING CAN LEAVE IT NULL. A department with no manager produces rows
 // nobody is responsible for, and a round full of those with no way to fix them would be a phase
 // that opened something nobody can run.
@@ -23,7 +26,7 @@ import {
   type ReturnPerformanceReview,
   type SubmitPerformanceReview,
 } from '@ecms/contracts';
-import { BusinessRuleError, ValidationError } from '../../../../shared/errors';
+import { BusinessRuleError, ForbiddenError, ValidationError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
@@ -32,7 +35,9 @@ import { EXITED_REASON } from '../../shared/separation';
 import { employeeService } from '../../employee-management/employees/employee.service';
 import { employeeRepository } from '../../employee-management/employees/employee.repository';
 import { performanceCycleRepository, performanceReviewRepository } from '../performance.repository';
+import { type PerformanceCycleDoc } from '../cycles/performance-cycle.model';
 import { isOnScale } from '../cycles/cycle-rules';
+import { tellAssigned, tellReturned } from './evaluator-notices';
 import { canTransition, isAssignedEvaluator, mayEvaluate } from './review-rules';
 import { type PerformanceReviewDoc } from './performance-review.model';
 
@@ -134,6 +139,28 @@ class PerformanceReviewService {
   }
 
   /**
+   * What the caller has still to write, each with its round. One sent back is a draft again and is
+   * here with its reason. Nothing is asked of the caller's grants: the evaluator is the filter.
+   */
+  async listToWrite(
+    userId: string,
+  ): Promise<{ review: PerformanceReviewDoc; cycle: PerformanceCycleDoc }[]> {
+    const me = await this.callerEmployeeId(userId);
+    if (me === null) return [];
+    const drafts = await performanceReviewRepository.listDraftsByEvaluatorSystem(me);
+    const cycles = await performanceCycleRepository.findByIdsSystem(
+      drafts.map((review) => String(review.cycleId)),
+    );
+    const open = new Map(
+      cycles.flatMap((cycle) => (cycle.status === 'open' ? [[String(cycle._id), cycle]] : [])),
+    );
+    return drafts.flatMap((review) => {
+      const cycle = open.get(String(review.cycleId));
+      return cycle === undefined ? [] : [{ review, cycle }];
+    });
+  }
+
+  /**
    * Name the evaluator (D4), or replace the default with somebody else.
    *
    * DRAFT ONLY. Reassigning after an assessment has been written would attribute one person's words
@@ -185,6 +212,7 @@ class PerformanceReviewService {
       action: 'update',
       changes: diffChanges(snapshot(before), snapshot(updated)),
     });
+    if (String(before.evaluatorId) !== input.evaluatorId) await tellAssigned(updated);
     return updated;
   }
 
@@ -206,6 +234,9 @@ class PerformanceReviewService {
    * message would be wrong two thirds of the time: this is not your review to write, nobody
    * reviews themselves, and that is not a point on this round's scale.
    *
+   * WHOSE IT IS COMES FIRST. The row is read past any data scope, because an evaluator may hold none;
+   * so everybody else is refused before a word is said about the review, its state included.
+   *
    * THE SCALE COMES FROM THE CYCLE. `isOnScale` has sat in `cycle-rules.ts` since P2 waiting for
    * this call — the round is the authority on which judgements were on offer, and a schema cannot
    * know which round a review is in.
@@ -214,19 +245,18 @@ class PerformanceReviewService {
     ctx: AuthContext,
     id: string,
     input: SubmitPerformanceReview,
-    scope: ScopeSelector,
   ): Promise<PerformanceReviewDoc> {
-    const before = await performanceReviewRepository.getById(id, scope);
-    if (!canTransition(before.status, 'submitted')) {
-      throw new BusinessRuleError(`a ${before.status} review cannot be submitted`);
-    }
+    const before = await performanceReviewRepository.getById(id);
     const me = await this.callerEmployeeId(ctx.userId);
     const assigned = before.evaluatorId === null ? null : String(before.evaluatorId);
     if (!isAssignedEvaluator(assigned, me)) {
-      throw new BusinessRuleError('this review is assigned to somebody else');
+      throw new ForbiddenError('this review is assigned to somebody else');
     }
     if (me !== null && !mayEvaluate(String(before.employeeId), me)) {
       throw new BusinessRuleError('nobody reviews themselves');
+    }
+    if (!canTransition(before.status, 'submitted')) {
+      throw new BusinessRuleError(`a ${before.status} review cannot be submitted`);
     }
     const cycle = await performanceCycleRepository.getById(String(before.cycleId));
     if (!isOnScale(input.rating, { min: cycle.scaleMin, max: cycle.scaleMax })) {
@@ -248,7 +278,7 @@ class PerformanceReviewService {
         submittedAt: new Date(),
         submittedBy: new Types.ObjectId(ctx.userId),
       },
-      { by: ctx.userId, version: input.version, scope },
+      { by: ctx.userId, version: input.version },
     );
     await auditService.record({
       entityRef: entityRef(id),
@@ -287,6 +317,7 @@ class PerformanceReviewService {
       changes: diffChanges(snapshot(before), snapshot(updated)),
     });
     await emit(HrPerformanceReviewEvents.Returned, factOf(updated));
+    await tellReturned(updated);
     return updated;
   }
 

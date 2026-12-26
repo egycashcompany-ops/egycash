@@ -1,6 +1,6 @@
 // The rounds of approval a return archived (P2 plan §8.6), beside the chain that reads the current
-// one alone: on a purchase request's record and, since P4.W1, on a purchase order's. Its words name
-// neither document.
+// one alone: on the record of a purchase request, of a purchase order (P4.W1) and of a stock adjustment
+// (P5.W1b). Its words name no document.
 import { type AdministrationApprovalRoundDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';

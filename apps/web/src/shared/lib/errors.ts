@@ -30,6 +30,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
     REPORTING_SELF_APPOINTMENT:
       'This would make you the manager of other employees. Somebody else with this permission must set it.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'This employee cannot be chosen as a manager: they are suspended, or no longer work here.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -268,13 +270,14 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'This warehouse has been retired, so nothing can move in it — bring it back first.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'An item’s unit has changed since this document was written, so the quantity written no longer holds and nothing was posted — check the item’s unit and quantity before posting again.',
+      'An item’s unit has changed since its quantity was written, so the quantity no longer holds and nothing was saved or posted — write it again in the unit the item has now. If the document awaits approval, return it for amendment first.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
-    // order's chain is its value band's, and more than its writer may not decide it (P4.5).
+    // order's chain is its value band's, and more than its writer may not decide it (P4.5); an
+    // adjustment's its store's department's, else its branch's, else the company's (P5.3b).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'Nobody can approve this document now: no approval chain applies to its department or its value band, or nobody who may decide it holds the step it would wait on.',
+      'Nobody can approve this document now: no approval chain applies to its department, its branch or its value band, or nobody who may decide it holds the step it would wait on.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'This document is no longer awaiting a decision — reload it to see where it stands now.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
@@ -384,6 +387,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
     REPORTING_SELF_APPOINTMENT:
       'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'لا يمكن اختيار هذا الموظف مديرًا: هو موقوف عن العمل، أو لم يعد من العاملين بالشركة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
@@ -528,11 +533,11 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'هذا المخزن موقوف، فلا تُسجَّل فيه أي حركة — أعد تفعيله أولًا.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'تغيَّرت وحدة أحد الأصناف بعد كتابة هذا المستند، فلم تعد الكمية المكتوبة صحيحة، ولم يُرحَّل شيء — راجع وحدة الصنف وكميته قبل إعادة الترحيل.',
+      'تغيَّرت وحدة أحد الأصناف بعد كتابة كميته، فلم تعد الكمية صحيحة، ولم يُحفظ شيء ولم يُرحَّل — اكتبها من جديد بوحدة الصنف الحالية. وإن كان المستند بانتظار الاعتماد فأعِده للتعديل أولًا.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
+      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو فرعه أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'لم يعد هذا المستند بانتظار قرار — أعد تحميله لترى حالته الآن.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:

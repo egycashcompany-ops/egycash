@@ -18,6 +18,7 @@ import {
   LoadingState,
 } from '../../../../shared/ui';
 import { Field, Input, Textarea } from '../../../../shared/ui/form';
+import { toast } from '../../../../shared/ui/toast/toast-store';
 import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import {
   useAnswerLeaveSubstitute,
@@ -35,7 +36,7 @@ import { LeaveAttachments } from '../components/LeaveAttachments';
 import { LeaveStatusBadge } from '../components/LeaveStatusBadge';
 import { SubstitutePicker } from '../components/SubstitutePicker';
 import { typeLabel } from '../components/typeLabel';
-import { mayDecideOn, showsDeskCard, showsHandedToHr } from '../lib/leave-request-view';
+import { decidedToast, showsDeskCard, showsHandedToHr } from '../lib/leave-request-view';
 import { leaveRefusalText } from '../lib/leave-refusal';
 import {
   managerNamesSubstitute,
@@ -77,28 +78,14 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     return <PageContainer><ErrorState onRetry={() => void refetch()} /></PageContainer>;
   }
 
-  // The engine's own status counts as pending here: the page's «may I act» gates are about the
-  // request being open, and WHO may act is answered separately — by the chain while the request is
-  // on it (`pendingApproval`), and by the manager and HR rules otherwise: a request with no chain,
-  // one routed off a chain nobody staffs, and one the chain handed to HR's step.
+  // The request is open on either path. Who may decide it is the server's answer.
   const pending =
     request.status === 'pendingManager' ||
     request.status === 'pendingHr' ||
     request.status === 'pendingApproval';
   const needsDocument =
     types?.find((type) => type.id === request.typeId)?.requiresAttachment === true;
-  /**
-   * Whether to offer the decision at all.
-   *
-   * While the ENGINE runs a request the chain has already answered this, against the reader's own
-   * roles and delegations — so the screen offers exactly what the save would accept, instead of a
-   * button that turns into a 403. The trail's flags answer only while the request is on the chain:
-   * off it leave clears them, and a request the chain handed to HR's step is decided as any manager
-   * and HR request. There the two-desk rules decide, and they are enforced on the server against a
-   * relationship the screen cannot see; the button stays offered to anybody who can open a pending
-   * request, as it always was.
-   */
-  const mayDecide = mayDecideOn(request);
+  const mayDecide = request.viewer?.mayDecide === true;
   // The colleague named to cover answers, and does nothing else here.
   const asSubstitute = readsAsSubstitute(request);
   const { substitute } = request;
@@ -111,22 +98,16 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     doReturn.isPending ||
     answer.isPending ||
     assign.isPending;
-  const activeError =
-    (decide.isError ? decide.error : null) ??
-    (cancel.isError ? cancel.error : null) ??
-    (doReturn.isError ? doReturn.error : null) ??
-    (attach.isError ? attach.error : null);
-  // The substitute's two actions are refused in their dialog; the page is read again as it closes.
-  const substituteRefusal = answer.error ?? assign.error;
+  // The dialog says why its own action was refused, and the page is read again as it closes.
+  const refusal = decide.error ?? cancel.error ?? doReturn.error ?? answer.error ?? assign.error;
 
   const close = (): void => {
     setAct(null);
     setComment('');
     setReturnDate('');
     setSubstituteId('');
-    if (substituteRefusal !== null || candidates.isError) refresh();
-    answer.reset();
-    assign.reset();
+    if (refusal !== null || candidates.isError) refresh();
+    for (const action of [decide, cancel, doReturn, answer, assign]) action.reset();
   };
   const run = (): void => {
     if (act === 'approve' || act === 'reject') {
@@ -136,7 +117,13 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
           verdict: act,
           body: { ...(comment.trim() === '' ? {} : { comment: comment.trim() }), version: request.version },
         },
-        { onSuccess: close },
+        {
+          onSuccess: ({ status }) => {
+            const { title, detail } = decidedToast(status);
+            toast.success(t(title), detail === null ? undefined : t(detail));
+            close();
+          },
+        },
       );
     } else if (act === 'cancel') {
       cancel.mutate(
@@ -382,7 +369,11 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
         </div>
       </div>
 
-      {activeError !== null && <p className="mt-3 text-sm text-red-600">{leaveRefusalText(activeError, locale)}</p>}
+      {attach.error !== null && (
+        <p role="alert" className="mt-3 text-sm text-red-600">
+          {leaveRefusalText(attach.error, locale)}
+        </p>
+      )}
 
       <Dialog
         open={act !== null}
@@ -440,9 +431,9 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
             </Field>
           )}
-          {substituteRefusal !== null && (
+          {refusal !== null && (
             <p role="alert" className="text-sm text-red-600">
-              {leaveRefusalText(substituteRefusal, locale)}
+              {leaveRefusalText(refusal, locale)}
             </p>
           )}
         </div>

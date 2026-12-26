@@ -22,7 +22,11 @@ import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as FilesModule from '../components/PurchaseRequestAttachments';
 import type * as DialogsModule from '../components/PurchaseRequestActionDialogs';
-import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
+import {
+  ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
+  ErrorCodes,
+  type AdministrationPurchaseRequestDetailDto,
+} from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -40,13 +44,15 @@ import {
   requestLine,
 } from '../purchase-request-fixtures';
 import {
-  PurchaseRequestAttachments,
+  fileAllowed,
   fileRefusal,
   fileWriteGoneAfterRefusal,
-  isolatedLabel,
   mayChangeFiles,
   removalFocus,
-  requestFileAllowed,
+} from '../components/DocumentAttachments';
+import {
+  PurchaseRequestAttachments,
+  isolatedLabel,
 } from '../components/PurchaseRequestAttachments';
 import {
   CancelPurchaseRequestDialog,
@@ -131,7 +137,8 @@ const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8')
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
 const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
 const FRAME = readFileSync(join(HERE, '../../../shared/ui/FormDialog.tsx'), 'utf8');
-const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
+// The request's card is the module's card of a document's files since P5.W1b.
+const FILES = readFileSync(join(HERE, '../components/DocumentAttachments.tsx'), 'utf8');
 // The dialog that shows a file, one for the module's files since P3.W2.
 const VIEWER = readFileSync(join(HERE, '../../../shared/ui/StoredFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
@@ -1230,10 +1237,10 @@ describe('the request’s files', () => {
     // submission elsewhere) does not take an open dialog away.
     expect(FILES).not.toMatch(/\{mayChange && \(\s*<(AddFileDialog|RemoveFileDialog)/u);
     expect(FILES).toMatch(
-      /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+request=\{request\}/u,
+      /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+record=\{record\}/u,
     );
     expect(FILES).toMatch(
-      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(asked\) =>/u,
+      /<RemoveFileDialog\s+record=\{record\}\s+file=\{removing\}\s+onClose=\{\(asked\) =>/u,
     );
     // A refused press re-read the record (422 INVALID_TRANSITION, 409 STALE_DOCUMENT); once that
     // record lists no edit and no submit enabled — or, for a removal, no longer lists the file —
@@ -1273,10 +1280,10 @@ describe('the request’s files', () => {
     expect(fileWriteGoneAfterRefusal(false, refused, sent)).toBe(false);
     // What each then says, and of a press no answer came to, is `purchase-request-file-dialogs.spec.tsx`'s.
     expect(FILES).toMatch(
-      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(open, failure, request\),\s*failure,\s*onClose,\s*\);/u,
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(open, failure, record\),\s*failure,\s*words\.moved,\s*onClose,\s*\);/u,
     );
     expect(FILES).toMatch(
-      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*failure,\s*close,\s*\);/u,
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(file !== null, failure, record, file\?\.attachmentId\),\s*failure,\s*words\.moved,\s*close,\s*\);/u,
     );
     // Only what opens them is the record's to offer.
     expect(FILES).toContain('const offersAdd = mayChange && !full;');
@@ -1301,9 +1308,9 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
-      /toast\.success\(t\(`\$\{P\}\.removed`\)\);[^;]*if \(asked\.current === file\.attachmentId\) focus\.openerLeaves\(\);\s*close\(\);/u,
+      /say\(t\(`\$\{P\}\.removed`\), answered\);[^;]*if \(asked\.current === file\.attachmentId\) focus\.openerLeaves\(\);\s*close\(\);/u,
     );
-    expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
+    expect(FILES).toContain('addButton={() => removalFocus(cardRef.current, of)}');
     expect(FILES).toContain('<div ref={cardRef}>');
     const mine = cardOf(render({ ...DRAFT, attachments: [file] }, [VIEW, CREATE, EDIT]));
     expect(mine).toMatch(/<button [^>]*data-request-files-add=""[^>]*>/u);
@@ -1322,11 +1329,11 @@ describe('the request’s files', () => {
       querySelector: (selector: string) =>
         selector === '[data-request-files-add]' ? drawn : selector === 'h3' ? title : null,
     });
-    expect(removalFocus(card(add))).toBe(add);
+    expect(removalFocus(card(add), 'request')).toBe(add);
     expect(attributes.tabindex).toBeUndefined();
-    expect(removalFocus(card(null))).toBe(title);
+    expect(removalFocus(card(null), 'request')).toBe(title);
     expect(attributes.tabindex).toBe('-1');
-    expect(removalFocus(null)).toBeNull();
+    expect(removalFocus(null, 'request')).toBeNull();
     const handOn = FILES.slice(
       FILES.indexOf('const cardRef = useRef'),
       FILES.indexOf('}, [offersAdd]);'),
@@ -1334,28 +1341,26 @@ describe('the request’s files', () => {
     expect(handOn).toContain('if (!offersAdd || card === null) return;');
     expect(handOn).toContain("const heading = card.querySelector('h3');");
     expect(handOn).toContain('if (heading !== null && document.activeElement === heading) {');
-    expect(handOn).toContain(
-      "card.querySelector<HTMLElement>('[data-request-files-add]')?.focus();",
-    );
+    expect(handOn).toContain('card.querySelector<HTMLElement>(`[data-${of}-files-add]`)?.focus();');
     expect(FILES).toMatch(/const AddFileDialog = [\s\S]*?<AdministrationDialogFrame\n/u);
   });
 
   it('words a refused file write as the record’s acts do, never as a page to reload', () => {
-    const t = (key: string): string => `«${key}»`;
+    const words = { stale: '«stale»', staleUnread: '«staleUnread»', moved: '«moved»' };
     // A moved version: the record has already re-read, so the next press carries the new one.
     const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'stale', 409);
-    expect(fileRefusal(stale, false, 'ar', t)).toBe(`«${P}.refusals.stale»`);
+    expect(fileRefusal(stale, false, words, 'ar')).toBe(words.stale);
     // A request that moved on: it no longer allows this, and the page shows where it stands.
     const sent = new ApiError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 'sent', 422);
-    expect(fileRefusal(sent, false, 'en', t)).toBe(`«${P}.refusals.moved»`);
+    expect(fileRefusal(sent, false, words, 'en')).toBe(words.moved);
     // Neither is claimed of the page while the request could not be read again.
     for (const refusal of [stale, sent]) {
-      expect(fileRefusal(refusal, true, 'ar', t)).toBe(`«${P}.refusals.staleUnread»`);
+      expect(fileRefusal(refusal, true, words, 'ar')).toBe(words.staleUnread);
     }
     // Anything else through the shared table, in the reader's language.
     const full = new ApiError(ErrorCodes.ADMINISTRATION_ATTACHMENT_LIMIT, 'full', 422);
     for (const unread of [false, true]) {
-      expect(fileRefusal(full, unread, 'ar', t)).toBe(errorMessage(full, 'ar'));
+      expect(fileRefusal(full, unread, words, 'ar')).toBe(errorMessage(full, 'ar'));
     }
     // And so, of the page or not, is one that comes after its dialog was closed.
     expect(FILES.match(/errorMessage\(/gu)).toHaveLength(3);
@@ -1454,11 +1459,12 @@ describe('the request’s files', () => {
     expect(QUERIES).toContain(
       'return scanRecheckDelay(query.state.data?.attachments, now - wait.since);',
     );
-    expect(FILES.match(/version: request\.version\b/gu)).toHaveLength(2);
+    expect(FILES.match(/version: record\.version\b/gu)).toHaveLength(2);
     // A file of another type is refused before it is sent: the picker checks only its size.
-    expect(requestFileAllowed({ type: 'application/pdf' })).toBe(true);
-    expect(requestFileAllowed({ type: 'image/webp' })).toBe(true);
-    expect(requestFileAllowed({ type: 'application/vnd.ms-excel' })).toBe(false);
-    expect(FILES).toContain('if (picked !== null && !requestFileAllowed(picked)) {');
+    const mimes = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES;
+    expect(fileAllowed({ type: 'application/pdf' }, mimes)).toBe(true);
+    expect(fileAllowed({ type: 'image/webp' }, mimes)).toBe(true);
+    expect(fileAllowed({ type: 'application/vnd.ms-excel' }, mimes)).toBe(false);
+    expect(FILES).toContain('if (picked !== null && !fileAllowed(picked, takes.mimes)) {');
   });
 });

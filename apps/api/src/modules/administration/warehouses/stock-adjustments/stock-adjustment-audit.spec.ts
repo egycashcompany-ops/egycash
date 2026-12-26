@@ -178,6 +178,7 @@ describe('the rows', () => {
   const TYPE = 'administration.stockAdjustment';
   const POSTED_LINE = {
     itemCode: 'ITM-00001',
+    unitId: PIECE,
     kind: 'writeOff',
     qty: 3,
     reasonCode: 'damaged',

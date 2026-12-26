@@ -225,10 +225,22 @@ const isEnvelope = (body: unknown): boolean => {
 };
 
 /**
+ * An answer came, and it was not the api's. The network is there, then, and what is missing is the
+ * service behind it: the sign-in page words the two apart (`login-failure.ts`).
+ */
+export class AnotherServersAnswer extends TypeError {
+  override name = 'AnotherServersAnswer';
+
+  constructor() {
+    super('The answer is not the api’s envelope.');
+  }
+}
+
+/**
  * The answer that is not the api's envelope: no answer, as a gateway's HTML page is. A `TypeError`,
  * which reading it as the envelope always threw, so a read keeps its `NETWORK` wording.
  */
-const notTheEnvelope = (): TypeError => new TypeError('The answer is not the api’s envelope.');
+const notTheEnvelope = (): TypeError => new AnotherServersAnswer();
 
 /** The envelope of an answer (`readAnswer`); anything else is no answer (`notTheEnvelope`). */
 const readEnvelope = <B>(response: Response, method: string | undefined): Promise<B> =>
@@ -341,10 +353,16 @@ const outcomeOfFailure = (error: unknown): RenewOutcome =>
  * inactivity clock. A request that met an expired access token says `false`, so a badge polling an
  * abandoned screen renews the token without keeping the session alive.
  *
+ * A refusal that comes after a sign-in has set its own token is of the cookie that sign-in replaced:
+ * it says nothing of the session here now, so it is `unavailable`, and the token stays. The return of
+ * the network starts both at once (`platform/offline/reconnect.ts`, and a sign-in still being tried,
+ * `platform/auth/sign-in-resend.ts`), and the person who had just signed in was signed out.
+ *
  * It never rejects: whatever goes wrong is an outcome. `refreshOnce` relies on that to hand the
  * cross-tab lock back.
  */
 const rotateOnce = async (presence: boolean): Promise<RenewOutcome> => {
+  const held = accessToken;
   try {
     const data = await rawRequest<{ accessToken: string; idleMinutes?: number }>('/auth/refresh', {
       method: 'POST',
@@ -355,7 +373,9 @@ const rotateOnce = async (presence: boolean): Promise<RenewOutcome> => {
     return 'renewed';
   } catch (error) {
     const outcome = outcomeOfFailure(error);
-    if (outcome === 'signedOut') setAccessToken(null);
+    if (outcome !== 'signedOut') return outcome;
+    if (accessToken !== null && accessToken !== held) return 'unavailable';
+    setAccessToken(null);
     return outcome;
   }
 };
@@ -541,8 +561,12 @@ const withSilentRefresh = async <R>(path: string, run: () => Promise<R>): Promis
 export const api = <T>(path: string, init: RequestInit = {}): Promise<T> =>
   withSilentRefresh(path, () => rawRequest<T>(path, init));
 
-export const post = <T>(path: string, body: unknown): Promise<T> =>
-  api<T>(path, { method: 'POST', body: JSON.stringify(body) });
+/**
+ * `options.signal` cuts a request nobody waits for any more (a sign-in whose screen was left): a cut
+ * write may have been done all the same, so the caller must mean nothing by its end.
+ */
+export const post = <T>(path: string, body: unknown, options: ReadOptions = {}): Promise<T> =>
+  api<T>(path, { method: 'POST', body: JSON.stringify(body), ...signalInit(options) });
 
 /**
  * A POST whose answer carries its own `meta` beside `data` — an action that grew without changing

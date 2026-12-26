@@ -19,15 +19,15 @@ import { StatusBadge } from '../../../shared/ui/Badge';
 import { EditIcon, PlusIcon, TrashIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useDeleteGoldRepresentative, useGoldRepresentatives } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { RepresentativeDialog } from '../components/RepresentativeDialog';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { fmtDate } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { OwnerName } from '../components/OwnerMark';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
-const REMEMBERED_FILTERS = [
-  'q',
-] as const;
+const REMEMBERED_FILTERS = ['q'] as const;
 
 const PAGE_SIZE = 12;
 
@@ -108,7 +108,7 @@ export const GoldRepresentativesPage = (): JSX.Element => {
     {
       key: 'company',
       header: t('gold.representatives.company'),
-      render: (r) => r.companyName ?? '—',
+      render: (r) => <OwnerName companyId={r.companyId} name={r.companyName} />,
     },
     {
       key: 'nationalId',
@@ -178,6 +178,11 @@ export const GoldRepresentativesPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.representatives')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.representatives')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.representatives') },

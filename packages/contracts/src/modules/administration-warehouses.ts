@@ -261,7 +261,7 @@ export type AdministrationStockLegProblem = (typeof ADMINISTRATION_STOCK_LEG_PRO
 // ── What the stock lists read (phase-5 §4.1, §6.12, §7.14) ──
 
 /**
- * What the balances are filtered to, among the items and the stores still in use: «تحت الحد الأدنى», on
+ * What the balances are filtered to, among the items and the stores still in use: «بلغ الحد الأدنى», on
  * hand at or under the item's own minimum, so an item with none is never in it; «نفد الرصيد», nothing on
  * hand, with a minimum or without.
  */
@@ -649,12 +649,14 @@ export type AdministrationStockAdjustmentDraftProblem =
  * What a draft still lacks when it is submitted (the same code's detail `code`), beside 'notStocked'
  * above, which is asked again: 'lines' with 'noLines'; 'lines.<i>.reason' with 'required', the reason
  * `other` without its words; 'attachments' with 'evidenceMissing', a line written off and no file, or
- * none but files found infected or that Files no longer gives (OD-76 A).
+ * none but files found infected or that Files no longer gives (OD-76 A); 'lines.<i>.itemId' with
+ * 'unitChanged', a quantity that stands in a unit its item no longer has.
  */
 export const ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS = [
   'noLines',
   'required',
   'evidenceMissing',
+  'unitChanged',
 ] as const;
 export type AdministrationStockAdjustmentSubmitProblem =
   (typeof ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS)[number];
@@ -666,6 +668,7 @@ const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
 const adjustmentLine = z
   .object({
     itemId: objectId(),
+    unitId: objectId(),
     kind: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_KINDS),
     qty: zod3Number().check(integer()).min(1).max(1_000_000),
     reasonCode: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES),
@@ -688,8 +691,11 @@ const checkReasonFits = (
 };
 
 /**
- * One item put right one way, for one reason. No unit: it is the item's own. An item may stand on
- * several lines, since one document can put right what had several causes.
+ * One item put right one way, for one reason. An item may stand on several lines, since one document can
+ * put right what had several causes. `unitId` chooses no unit: it says which one the quantity was written
+ * in, the item's own or the one the line is stored in, and any other is refused
+ * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). It is never left out, for a figure with no unit is what turns 40
+ * pieces into 40 boxes.
  */
 export const AdministrationStockAdjustmentLineSchema = adjustmentLine.superRefine(checkReasonFits);
 export type AdministrationStockAdjustmentLine = z.infer<
@@ -706,7 +712,7 @@ export type AdministrationStockAdjustmentLineEdit = z.infer<
 >;
 
 /**
- * A draft, for good on the store it names. No branch, department, unit, number or status: each is the
+ * A draft, for good on the store it names. No branch, department, number or status: each is the
  * server's. It may hold no line yet.
  */
 export const CreateAdministrationStockAdjustmentSchema = z
@@ -828,7 +834,13 @@ export interface AdministrationStockAdjustmentAwaitingDecisionDto extends Admini
   waitingSince: string | null;
 }
 
-/** A line, its item as the last save copied it. */
+/** A unit of measure as a line names it. */
+export interface AdministrationLineUnitDto {
+  unitId: string;
+  unitName: LocalizedString | null;
+}
+
+/** A line, its item as the last save copied it, and the unit its quantity was written in. */
 export interface AdministrationStockAdjustmentLineDto {
   lineId: string;
   kind: AdministrationStockAdjustmentKind;
@@ -841,6 +853,12 @@ export interface AdministrationStockAdjustmentLineDto {
   reasonCode: AdministrationStockAdjustmentReason;
   reason: string | null;
   notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity is written
+   * again before the document is submitted, and until then nothing posts it. Null where they agree, and
+   * once the document has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
   /**
    * What the store holds of the item now, which the document's lines take from together. Null on a line
    * that takes nothing out, and once the document has ended.
@@ -922,13 +940,15 @@ const unitCost = MoneyAmountSchema.refine((value) => value >= 0, {
 });
 
 /**
- * One item as it was counted. No unit, which is the item's own, and no `lineId`: an item stands once, so
- * an edit keeps its line by `itemId`. `unitCost` is in pounds and before tax, as a receipt's price is
- * (OD-29 B); null, or left out, when nobody knows it.
+ * One item as it was counted. No `lineId`: an item stands once, so an edit keeps its line by `itemId`.
+ * `unitId` chooses no unit: it says which one the item was counted in, as an adjustment's line does.
+ * `unitCost` is in pounds and before tax, as a receipt's price is (OD-29 B); null, or left out, when
+ * nobody knows it.
  */
 export const AdministrationOpeningBalanceLineSchema = z
   .object({
     itemId: objectId(),
+    unitId: objectId(),
     qty: zod3Number().check(integer()).min(1).max(1_000_000),
     unitCost: unitCost.nullable().optional(),
     notes: lineNotes.optional(),
@@ -940,8 +960,8 @@ export type AdministrationOpeningBalanceLine = z.infer<
 
 /**
  * A draft, for good on the store it names. `asOfDate` is the Cairo day the stock was counted, and dates
- * no movement (OD-74 A). No branch, unit, currency, number or status: each is the server's. It may hold
- * no line yet.
+ * no movement (OD-74 A). No branch, currency, number or status: each is the server's. It may hold no line
+ * yet.
  */
 export const CreateAdministrationOpeningBalanceSchema = z
   .object({
@@ -1013,7 +1033,7 @@ export interface AdministrationOpeningBalanceDto {
   version: number;
 }
 
-/** A line, its item as the last save copied it. */
+/** A line, its item as the last save copied it, and the unit it was counted in. */
 export interface AdministrationOpeningBalanceLineDto {
   lineId: string;
   itemId: string;
@@ -1025,6 +1045,12 @@ export interface AdministrationOpeningBalanceLineDto {
   /** What one unit cost, in pounds. Null when nobody typed one, and wherever `showsCosts` is false. */
   unitCost: number | null;
   notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity, and what
+   * one of it cost, are written again before the opening is posted. Null where they agree, and once it
+   * has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
 }
 
 /** One of those who wrote or edited an opening. */

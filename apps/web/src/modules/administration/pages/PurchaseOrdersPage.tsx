@@ -35,11 +35,10 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
-import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { CloseIcon, DownloadIcon, InboxIcon } from '../../../shared/ui/icons';
+import { DownloadIcon, InboxIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -50,6 +49,8 @@ import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
 import { useAdministrationSupplier, useSupplierFilterSearch } from '../api/suppliers-queries';
+import { DayBox } from '../components/DayBox';
+import { LinkChip } from '../components/LinkChip';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { SUPPLIER_PICKER_GRANT } from '../components/SupplierPicker';
@@ -69,53 +70,14 @@ const P = 'administration.purchaseOrders';
 const isStatus = (value: string): value is AdministrationPurchaseOrderStatus =>
   (ADMINISTRATION_PURCHASE_ORDER_STATUSES as readonly string[]).includes(value);
 
-/** The buyer, by name: the row keeps the id alone, and the directory reads a page's names at once. */
+/**
+ * A person by name, such as an order's buyer or whoever wrote a stock adjustment: the row keeps the id
+ * alone, and the directory reads a page's names at once.
+ */
 export const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
   const name = nameOf(useDirectoryProfile(userId).data);
   return name === null ? <>—</> : <span dir="auto">{name}</span>;
 };
-
-/** What the link that opened the register asked for, and the way to stop asking. */
-const LinkChip = ({
-  of,
-  label,
-  number,
-  clearLabel,
-  onClear,
-}: {
-  of: 'request' | 'rfq' | 'supplier';
-  label: string;
-  /** The document's number after the label, kept whole where a phone breaks the line. */
-  number?: string;
-  clearLabel: string;
-  onClear: () => void;
-}): JSX.Element => (
-  <span
-    data-order-chip={of}
-    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-3 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
-  >
-    <span className="min-w-0">
-      {label}
-      {number !== undefined && (
-        <>
-          {' '}
-          <span dir="ltr" className="whitespace-nowrap">
-            {number}
-          </span>
-        </>
-      )}
-    </span>
-    <button
-      type="button"
-      onClick={onClear}
-      aria-label={clearLabel}
-      title={clearLabel}
-      className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
-    >
-      <CloseIcon className="h-3.5 w-3.5" />
-    </button>
-  </span>
-);
 
 export const PurchaseOrdersPage = (): JSX.Element => {
   const t = useT();
@@ -406,30 +368,19 @@ export const PurchaseOrdersPage = (): JSX.Element => {
               />
             </div>
           )}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.from`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.from`)}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.to`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.toLabel`)}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t(`${P}.filters.from`)}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t(`${P}.filters.to`)}
+            name={t(`${P}.filters.toLabel`)}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
           {rfqId !== '' && (
             <LinkChip
               of="rfq"

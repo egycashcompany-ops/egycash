@@ -6437,7 +6437,11 @@ Repository-wide findings outside this module are listed for the owner in
   re-detail says:
   - *A line that cannot post is refused at the submission already* (§4.4, corrected there): an item that is no longer a
     stock item, and a store retired since. Too little stock is no such reason: more may come while it waits, so it is
-    asked at the last approval alone. So is a unit that was changed since the draft was saved (§4.4).
+    asked at the last approval alone. A unit that was changed since the line was written is refused at both
+    (§4.4, corrected there), and the record says it beside the line while the adjustment waits.
+  - *A quantity stands in the unit its writer was shown* (§4.4, corrected there). A line that is kept keeps its unit
+    whatever the item's became, and each line sent names the unit it was written in; a form that was open while the unit
+    changed cannot turn 40 pieces into 40 boxes. `itemCopyOf` says which stands, for the opening's lines too.
   - *A last approval is told that the store is short only while the adjustment still waits.* When two approve at once,
     the first one's posting may be what took the stock, and the second is then told that it is posted.
   - *Evidence that Files no longer gives does not count* (§4.4, corrected there), as a file found infected does not.
@@ -6459,6 +6463,109 @@ Repository-wide findings outside this module are listed for the owner in
     is, and may still be cancelled by P5.3a's route; the chain set on `/system/approvals` stays, unused; the key leaves
     the managed role at the next boot. Once an adjustment is posted the ledger keeps what it moved, and the slice is
     changed forward and not reverted.
+- **P5.W1a built** (2026-12-25). What the stores hold and every movement have their pages, as the P5 re-detail's §9.2,
+  §9.4 and §13.2 say, with the navigation row «المخزون», the home page's tile, the card «الرصيد في المخازن» on an item's
+  page, and the refusal of a locked kind beside its box. No route, key or contract of the API changes. Where the code
+  had to choose, or does other than the re-detail says:
+  - *P5.W1 is built in three pull requests* (§3 of the re-detail, corrected there): the stock, which only reads; then
+    the adjustments' register, record and acts; then their editor. The phase then has twenty-one pull requests of code.
+    The acts come before the editor, so that no draft begins on a screen that no screen can submit or decide.
+  - *That the balance leaves out what was issued on paper* (P5Q-9) is said above the filters, not under the title: the
+    title of a page carries no second line in this module. It says also that a stock adjustment may record it, or the
+    sentence would deny a balance that one has put right. The card on an item's page says it too, since a balance is
+    read there without the stock's page (P5-R8).
+  - *The level is «بلغ الحد الأدنى»,* the word of a row's own mark and of IT's store: an item at its minimum is low, and
+    is not under it.
+  - *The item is searched for, not picked, over the balances:* the search box reads its code and its name, and one item
+    alone comes from the address, as a chip that can be taken off; no page writes one yet. The movements, whose search
+    box reads the document's number, pick theirs in a box.
+  - *A filter by store or by item finds retired ones too,* each marked, since what moved in one stays in the lists. The
+    pickers of a form still offer the active alone.
+  - *The movements keep neither their days nor their item for the next visit:* they open on the last 30 days, today
+    among them. A balance's row whose item has not moved in those days brings days of its own, from its last movement
+    on, or it would open on an empty list. A date typed at the keyboard changes the list once its year is whole.
+  - *A document's number is text until its record has a page,* even for a reader whose key opens it: the API says who
+    may open it, and the pages come with P5.W1b and the slices after it.
+  - *One item's totals stand over its movements,* a figure for each of the six kinds, over every page. Without an item
+    there are none, for the quantities of two items do not add up. They leave the table two rows on a window of 1280 by
+    720, and the frame then scrolls.
+  - *The card on an item's page is drawn for a stock item alone,* and under the stock's key alone: a service never
+    enters a store, and an empty card would say that it may. Its rows open the movements, as the stock's own do.
+  - *The box of an item's kind stays open* until Save is refused, as the unit's does: the form is not told of a
+    movement.
+  - *Lifted:* `LinkChip.tsx`, from the orders' register, whose drawing does not change. The store filter of a list's bar
+    is one hook in `WarehousePicker.tsx`, for the lists of P5.W1b and after.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P5.W1b built** (2026-12-25). The stock adjustments have their register «التسويات المخزنية», their record with its
+  evidence and its four acts, and their place in the page of what awaits a decision, as the P5 re-detail's §9.2, §9.4
+  and §13.2 say, with the navigation row, the home page's tile and the count of those awaiting a decision. No route, key
+  or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *No screen begins an adjustment, or edits one.* The register has no button for a new one, and the record draws
+    nothing for the edit that the server already offers: both come with the editor, P5.W1c, which merges right after.
+    Until then the register is an empty list for whoever holds its key.
+  - *Nor does the record say anything of a signed copy,* which the server offers and answers too. Its paper comes with
+    P5.W6.
+  - *The branch's column asks the key of its own list:* the register's `.view`, and `.approve` for what awaits a
+    decision. The two may reach differently.
+  - *What the store holds now stands beside each line that takes stock out,* while the adjustment is a draft or waits. A
+    line is marked short by the rule the posting has: an item's lines are taken in their order, each after those before
+    it.
+  - *A line whose item changed its unit since says so,* with the new one, under its unit on the record and under its
+    quantity where the last approval says what it moves: nothing posts it until it is written again (§4.4, as P5.3b
+    corrected it).
+  - *A refusal names a line by its item,* since the record numbers none.
+  - *A decision that no answer came to is not sent again on the same reading,* for the last approval moves stock and no
+    act takes it back: the confirm waits until the record is read again, also when the window was closed in between.
+  - *A movement of an adjustment now opens it,* for whoever the API says may open it. The numbers of the other
+    documents stay text until their records have their pages.
+  - *The sentence on a missing approval chain names the branch too* (§9.4 of the re-detail, corrected there). It is
+    every document's: the adjustments of a store that names no department are approved by its branch's chain, or by the
+    company's where the branch has none.
+  - *What awaits a decision goes back to the last page there is* once the last row of its last page is decided: it said
+    before that nothing waits, while the pages before it still held some. All three documents' lists do.
+  - *Lifted:* `DocumentAttachments.tsx`, from the purchase request's card of files, whose drawing does not change. The
+    request keeps a thin card of its own over it. `DayBox.tsx`, one day of a filter's period, from the movements, so
+    that a date typed at the keyboard changes the register once its year is whole there too, and the registers of the
+    requests and the orders, which read the server four times for one date, with it. And
+    `shared/lib/useBackToLastPage.ts`, from the executive pages, which work as before.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+    What was submitted or posted meanwhile stays as the API keeps it.
+- **P5.W1c built** (2026-12-26). An adjustment is written on screen, as the P5 re-detail's §9.4 and §13.2 say: one form
+  for a new one and for a stored draft, on two pages with no navigation row, opened by the register's button and by the
+  record's edit. With it the box that names a store offers those a writer may choose, and the item's box those that
+  stores keep. No route, key or contract of the API changes. Where the code had to choose, or does other than the
+  re-detail says:
+  - *Another store keeps the lines,* for a line belongs to none; only what is on hand is asked again. Once stored, a
+    draft keeps its store for good, so there it is text.
+  - *What is on hand is said only as far as it is known.* It is the draft's own figure for an item it already takes out,
+    else the stock's, under `administrationStock.view`. Where the stock answers no row the line says that none shows for
+    the reader, never 0: the answer is the same for an item that never moved there and for a store the reader's stock
+    key does not reach. A figure not read, or not to be read, is not mentioned.
+  - *Too little on hand stops no save.* The line is marked by the rule the record has, and the sentence says that the
+    last approval is refused while the stock stays as it is.
+  - *A save asks for the store, and for each line's kind, item, quantity and reason.* The words of «أخرى» and the file
+    of a write-off are asked for at the submission, as the server asks for them. The words box says so.
+  - *A kind, its reason and the words are one value when two saves meet.* Taken apart, one side's kind could meet the
+    other's reason, a pair that the server refuses without naming a box.
+  - *A quantity stands in the unit it was written in.* Each line sends that unit (§4.4). Where the item is counted in
+    another, changed since the draft was saved or picked anew, the box is empty and says what was written; so is one
+    that two saves would lay beside the other's unit. An item refused for its unit is picked again, and what the item's
+    box found before is dropped for that, so the old unit is not offered while the items are read anew.
+  - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
+    It is said until the reader changes what it names; a line taken off takes its refusal with it.
+  - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
+    editors rely on the button alone, which waits only once it is drawn again. A new adjustment whose save got no
+    answer may be sent again, after a warning that it may be there already, with a link to the drafts.
+  - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
+    of reach, while the form is open: Save is held back with a word over it, and the red box says the status it has now
+    or the reason, with a link to its record.
+  - *A save answered after the reader left* says what became of it and takes them nowhere. The module's four other
+    editors still take them to the record; theirs is a change of its own, with what is typed while a save is out, which
+    all five let go once it is taken.
+  - *A box that searches* (`ReferencePicker.tsx`) tells a search that could not be read from one that found nothing, on
+    every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
+  - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
+    from their record.
 - **P5.4 built** (2026-12-25). The opening balance of a store, as the P5 re-detail's §4.1 to §4.4, §6.6, §7.2, §7.7,
   §7.12 and §9.1 say: written on one store as it was counted, changed, given its evidence and cancelled; posted by
   somebody who neither wrote nor edited it (OB1), which takes its number and moves its stock in one transaction; its
@@ -6477,12 +6584,12 @@ Repository-wide findings outside this module are listed for the owner in
   - *The key is asked before the store.* Whoever holds it for less than the company is refused with a 403 on any store,
     on file or not, and is offered none by `/warehouses/writable`.
   - *Whoever writes a draft may cancel it,* for no pair names a cancel.
-  - *An edit that sends no lines keeps their quantities, their costs and the unit they were counted in,* and refreshes
-    the items' names. Where an item's unit has changed since, the posting refuses the opening until its lines are sent
-    again (§4.4, corrected there): nobody approves an opening, and nothing undoes one. So the editor of P5.W2 sends its
-    lines with every save. An adjustment still takes the new unit with any save, since its approvers read it after.
-  - *The trail names a line's unit,* on an opening and, from here on, on an adjustment: a save that changes the unit
-    alone leaves its row and its signal.
+  - *Each line sent names the unit it was counted in,* by the rule of an adjustment's (§4.4, corrected there): the item's
+    own, or the one its line is stored in. Where an item's unit has changed since, the posting refuses the opening until
+    that line is sent in the new one: nobody approves an opening, and nothing undoes one. The record says the item's unit
+    beside such a line. An edit that sends no lines keeps them, and refreshes the items' names.
+  - *The trail names a line's unit,* as an adjustment's does since P5.3b: a save that changes the unit alone leaves its
+    row and its signal.
   - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
     the record tells none.
   - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,

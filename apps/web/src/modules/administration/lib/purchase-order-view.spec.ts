@@ -115,6 +115,22 @@ describe('the branch of a row', () => {
     expect(seesSeveralBranches(approver, null)).toBe(false);
     expect(seesSeveralBranches(reader('organization', 'b-1'), null, APPROVE)).toBe(false);
   });
+
+  it('is judged so of a stock adjustment too, by its own two keys (P5.W1b)', () => {
+    const [view, approve] = [
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ];
+    const keeper = {
+      permissions: { [view]: 'branch', [approve]: 'organization' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as unknown as BranchReader;
+    expect(seesSeveralBranches(keeper, null, view)).toBe(false);
+    expect(seesSeveralBranches(keeper, null, approve)).toBe(true);
+    // Whoever reads the company's orders reads one branch's adjustments all the same.
+    expect(seesSeveralBranches(reader('organization', 'b-1'), null, view)).toBe(false);
+  });
 });
 
 describe('how long an order has waited', () => {

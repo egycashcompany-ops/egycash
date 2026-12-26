@@ -252,14 +252,32 @@ export const locationOf = (
   return { state: 'locating' };
 };
 
+/** What the card can explain under the location: how to allow it, or how to make it precise. */
+export type LocationSteps = 'allow' | 'precise';
+
 /**
- * Whether the card shows the steps to a precise location, given whether it showed them before. They
- * come with a position that is too rough, and stay while the next one is looked for or fails to
- * come: the watch starts again whenever a position grows old or the person returns from the phone's
- * settings, and steps that went away meanwhile would go from under the reader's eyes.
+ * Which steps the card offers, given the ones it offered before. They come with a location that is
+ * blocked or too rough, and stay while the next position is looked for or fails to come: the watch
+ * starts again whenever a position grows old or the person returns from the phone's settings, and
+ * steps that went away meanwhile would go from under the reader's eyes.
  */
-export const showsPreciseSteps = (before: boolean, state: PunchLocation['state']): boolean =>
-  state === 'imprecise' || (before && (state === 'locating' || state === 'unavailable'));
+export const locationStepsAfter = (
+  before: LocationSteps | null,
+  state: PunchLocation['state'],
+): LocationSteps | null => {
+  switch (state) {
+    case 'denied':
+      return 'allow';
+    case 'imprecise':
+      return 'precise';
+    case 'locating':
+    case 'unavailable':
+      return before;
+    case 'needsPermission':
+    case 'ok':
+      return null;
+  }
+};
 
 const problemOf = (
   refusal: MobilePunchRefusal | null,

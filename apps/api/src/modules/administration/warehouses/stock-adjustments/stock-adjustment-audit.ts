@@ -82,8 +82,9 @@ export const auditStockAdjustmentEdited = async (
 const linesOf = (doc: AdministrationStockAdjustmentDoc): AuditChange => ({
   field: 'lines',
   old: null,
-  new: doc.lines.map(({ itemCode, kind, qty, reasonCode, reason }) => ({
+  new: doc.lines.map(({ itemCode, unitId, kind, qty, reasonCode, reason }) => ({
     itemCode,
+    unitId: String(unitId),
     kind,
     qty,
     reasonCode,

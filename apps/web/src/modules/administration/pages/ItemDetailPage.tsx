@@ -3,13 +3,18 @@
 // register; its edit is the register's own form, opened here, never a route.
 //
 // The references arrive named on the item itself (`categoryName`, `categoryParentName`,
-// `unitName`, resolved by the server, retired ones included), so the page asks nothing more. An
-// item outside the reader's reach, or one that does not exist, is the API's 404, shown as the
-// shared error panel. No stock is shown: the item carries none (ADR-024); from P5 the record gains
-// its stock card.
+// `unitName`, resolved by the server, retired ones included), so the page asks nothing more of
+// them. An item outside the reader's reach, or one that does not exist, is the API's 404, shown as
+// the shared error panel. The item itself carries no stock (ADR-024): what each store in reach holds
+// of it is a card of its own, from the stock list's own read, for whoever may read the stock (P5.W1a).
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { type AdministrationItemDto, type Locale } from '@ecms/contracts';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  cairoYmd,
+  type AdministrationItemDto,
+  type AdministrationStockBalanceDto,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
@@ -17,12 +22,18 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Button } from '../../../shared/ui/Button';
 import { StatusBadge } from '../../../shared/ui/Badge';
+import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { Pagination } from '../../../shared/ui/Pagination';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useAdministrationItem } from '../api/catalog-queries';
+import { useStockBalances } from '../api/stock-queries';
 import { ItemFormDialog, itemCategoryLabel } from '../components/ItemFormDialog';
+import { formatYmd } from '../lib/purchase-request-view';
+import { stockMovementsPath } from '../lib/stock-view';
+import { IssuedOnPaperNote, OnHand } from './StockPage';
 
 /**
  * One label/value row. `value` is already formatted — this only lays it out. A code is set in mono
@@ -56,6 +67,79 @@ const Fact = ({
         )}
       </dd>
     </div>
+  );
+};
+
+/**
+ * A row for each store in reach that the item ever entered, as the stock's page draws it, under the same
+ * headers. A component of its own, so its read is asked only where the card is drawn. One page of the
+ * most the server gives is the rule; past it the pager comes, so no store is left out in silence.
+ */
+const ItemStock = ({ item }: { item: AdministrationItemDto }): JSX.Element => {
+  const t = useT();
+  const navigate = useNavigate();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, error, refetch } = useStockBalances({
+    itemId: item.id,
+    page,
+    pageSize: 100,
+  });
+  const columns: Column<AdministrationStockBalanceDto>[] = [
+    {
+      key: 'warehouse',
+      header: t('administration.stock.columns.warehouse'),
+      render: (row) => (
+        <>
+          <span className="block">{localized(row.warehouseName, locale)}</span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400">
+            <span dir="ltr" className="whitespace-nowrap font-mono">
+              {row.warehouseCode}
+            </span>
+          </span>
+        </>
+      ),
+    },
+    {
+      key: 'onHand',
+      header: t('administration.stock.columns.onHand'),
+      align: 'end',
+      render: (row) => <OnHand row={row} />,
+    },
+    {
+      key: 'lastMovement',
+      header: t('administration.stock.columns.lastMovement'),
+      render: (row) => (
+        <span className="whitespace-nowrap">
+          {formatYmd(cairoYmd(new Date(row.lastMovementAt)), locale)}
+        </span>
+      ),
+    },
+  ];
+  return (
+    <Card className="lg:col-span-3">
+      <CardHeader
+        title={t('administration.items.sections.stock')}
+        description={t('administration.items.levelsCaption')}
+      />
+      <CardBody className="space-y-3">
+        <IssuedOnPaperNote />
+        <DataTable
+          embedded
+          columns={columns}
+          rows={data?.items ?? []}
+          rowKey={(row) => row.warehouseId}
+          loading={isLoading}
+          error={isError ? error : undefined}
+          onRetry={() => void refetch()}
+          onRowClick={(row) => navigate(stockMovementsPath(row, cairoYmd(new Date())))}
+          empty={t('administration.items.stock.empty')}
+        />
+        {data !== undefined && data.meta.totalPages > 1 && (
+          <Pagination meta={data.meta} onPageChange={setPage} />
+        )}
+      </CardBody>
+    </Card>
   );
 };
 
@@ -111,7 +195,7 @@ export const ItemDetailPage = (): JSX.Element => {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title={t('administration.items.sections.identity')} />
           <CardBody>
@@ -178,6 +262,12 @@ export const ItemDetailPage = (): JSX.Element => {
             </dl>
           </CardBody>
         </Card>
+
+        {/* A non-stock item never enters a store, and its empty card would say that it may. By its id, so
+            the stores of the item opened before never stand under another. */}
+        {can('administrationStock.view') && item.stockTracked && (
+          <ItemStock key={item.id} item={item} />
+        )}
       </div>
 
       <ItemFormDialog open={editing !== null} onClose={() => setEditing(null)} item={editing} />

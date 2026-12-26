@@ -22,6 +22,9 @@ import {
   rfqKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
@@ -42,6 +45,7 @@ const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.t
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
+const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -348,7 +352,7 @@ describe('the purchase order’s realtime row', () => {
 });
 
 // P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
-// Its lists' screens come with P5.W1.
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a).
 describe('the stock’s realtime row', () => {
   const stock = [...administrationKeys.stock];
 
@@ -379,15 +383,38 @@ describe('the stock’s realtime row', () => {
   });
 });
 
-// P5.3a: the adjustments' topic; their screens come in P5.W1.
+// P5.3a: the adjustments' topic (P5 plan §10.1), read by their screens (P5.W1b). What an act re-reads
+// locally is wider than its topic, for a posting tells every other reader of the stock on the stock's own.
 describe('the stock adjustment’s realtime row', () => {
+  const adjustments = [...administrationKeys.stockAdjustments];
+
   it('refetches the adjustments alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
-    const adjustments = [...administrationKeys.stockAdjustments];
     expect(keysForTopic('administration.stockAdjustment')).toEqual([adjustments]);
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(adjustments)),
     );
     expect(reaching).toEqual(['administration.stockAdjustment']);
+  });
+
+  it('reaches the register, what awaits a decision and every record', () => {
+    for (const key of [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(adjustments);
+    }
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    for (const read of ['useStockAdjustmentsAwaitingDecision', 'useStockAdjustment']) {
+      const at = ADJUSTMENT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(
+        ADJUSTMENT_QUERIES.slice(at, ADJUSTMENT_QUERIES.indexOf('\n  });', at)),
+        read,
+      ).toContain('refetchOnWindowFocus: true');
+    }
   });
 });
 

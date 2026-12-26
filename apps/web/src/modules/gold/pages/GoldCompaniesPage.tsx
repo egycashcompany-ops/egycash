@@ -22,6 +22,7 @@ import { EditIcon, PlusIcon, TrashIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { useDeleteGoldCompany, useGoldCompanies } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { CompanyDialog } from '../components/CompanyDialog';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
@@ -30,10 +31,7 @@ import { fmtDate } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
-const REMEMBERED_FILTERS = [
-  'q',
-  'type',
-] as const;
+const REMEMBERED_FILTERS = ['q', 'type'] as const;
 
 const PAGE_SIZE = 12;
 
@@ -197,6 +195,11 @@ export const GoldCompaniesPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.companies')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.companies')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.companies') },

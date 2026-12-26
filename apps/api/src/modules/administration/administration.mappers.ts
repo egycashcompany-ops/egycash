@@ -13,6 +13,7 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationLineUnitDto,
   type AdministrationOpeningBalanceDetailDto,
   type AdministrationOpeningBalanceDto,
   type AdministrationPersonDto,
@@ -1061,16 +1062,27 @@ export const toAdministrationOpeningBalanceDto = (
   version: doc.__v,
 });
 
+/** The unit an item is counted in now, where a line of it is written in another; null where it is not. */
+const unitSince = (
+  line: { itemId: unknown; unitId: unknown },
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null,
+): AdministrationLineUnitDto | null => {
+  const now = units?.get(String(line.itemId));
+  return now === undefined || now.unitId === String(line.unitId) ? null : now;
+};
+
 /**
- * The record: the row, its lines, whoever prepared it, its evidence with its scan states, every act's
- * stamp, and `actions`, the server's answer for this reader of what they may do now. A cost is null for
- * a reader it is held back from, whom `showsCosts` tells.
+ * The record: the row, its lines, each of a draft with the unit its item is counted in now, where the
+ * line's is another, whoever prepared it, its evidence with its scan states, every act's stamp, and
+ * `actions`, the server's answer for this reader of what they may do now. A cost is null for a reader it
+ * is held back from, whom `showsCosts` tells.
  */
 export const toAdministrationOpeningBalanceDetailDto = (
   doc: AdministrationOpeningBalanceDoc,
   {
     showsCosts,
     preparers,
+    units,
     scanStates,
   }: OpeningBalanceRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
   actions: AdministrationAvailableActionDto[],
@@ -1089,6 +1101,7 @@ export const toAdministrationOpeningBalanceDetailDto = (
     qty: line.qty,
     unitCost: showsCosts && line.unitCostMinor !== null ? fromMinorUnits(line.unitCostMinor) : null,
     notes: line.notes,
+    unitNow: unitSince(line, units),
   })),
   showsCosts,
   preparedBy: preparers,
@@ -1131,15 +1144,17 @@ export const toAdministrationStockAdjustmentAwaitingDecisionDto = (
 });
 
 /**
- * The record: the row, its lines, each that takes stock out with what the store holds of its item until
- * the adjustment ends, its evidence and its signed copy with their scan states, the current round's
- * `trail` as the engine read it for this reader, the rounds a return archived as stored, every act's
- * stamp, and `actions`, the server's answer for this reader of what they may do now.
+ * The record: the row, its lines, each until the adjustment ends with the unit its item is counted in now,
+ * where the line's is another, and with what the store holds of it, where the line takes stock out, its
+ * evidence and its signed copy with their scan states, the current round's `trail` as the engine read it
+ * for this reader, the rounds a return archived as stored, every act's stamp, and `actions`, the server's
+ * answer for this reader of what they may do now.
  */
 export const toAdministrationStockAdjustmentDetailDto = (
   doc: AdministrationStockAdjustmentDoc,
   {
     onHand,
+    units,
     scanStates,
     signedCopyScan,
   }: StockAdjustmentRecord & {
@@ -1164,6 +1179,7 @@ export const toAdministrationStockAdjustmentDetailDto = (
     reasonCode: line.reasonCode,
     reason: line.reason,
     notes: line.notes,
+    unitNow: unitSince(line, units),
     onHandQty:
       onHand !== null && directionOf(line.kind, 'onHand') === 'out'
         ? (onHand.get(String(line.itemId)) ?? 0)

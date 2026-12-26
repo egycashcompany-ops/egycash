@@ -3,7 +3,8 @@
 // never a 403 — to anyone else; the active items only, eight for what was typed; each row the item's
 // name in the reader's language, a non-stock mark, and its code whole, left to right; a stored line
 // named from its own snapshot; the chip red while the line is refused; and a pick handing the row
-// to the line, so a fresh line can show its unit and its kind.
+// to the line, so a fresh line can show its unit and its kind. A stock adjustment's line is offered the
+// stocked items instead, a retired one marked (P5.W1c).
 //
 // The suite runs in node with no DOM, so nothing can be typed: React's `useState` is replaced by one
 // that starts an empty string as `state.typed`, as the reference picker's own spec does.
@@ -51,16 +52,25 @@ const CLEANING = item({
   stockTracked: false,
 });
 
+const CARBON = item({
+  id: 'i-carbon',
+  code: 'ITM-00099',
+  name: { ar: 'ورق كربون', en: 'Carbon paper' },
+});
+
 const markup = (
   node: ReactElement,
   {
     keys = ['administrationPurchaseRequest.create'],
     locale = 'ar',
     found = [],
+    stocked = [],
   }: {
     keys?: readonly string[];
     locale?: Locale;
+    /** What each search answered, of the active items and of the stocked ones. */
     found?: readonly (readonly [string, Paginated<AdministrationItemDto>])[];
+    stocked?: readonly (readonly [string, Paginated<AdministrationItemDto>])[];
   } = {},
 ): string => {
   const qc = new QueryClient({
@@ -68,6 +78,9 @@ const markup = (
   });
   for (const [search, page] of found) {
     qc.setQueryData(itemListKey({ picker: search, isActive: true }), page);
+  }
+  for (const [search, page] of stocked) {
+    qc.setQueryData(itemListKey({ picker: search, stockTracked: true }), page);
   }
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
@@ -144,6 +157,41 @@ describe('the item box', () => {
     expect(markup(picker(), { found: [['لا شيء', pageOf([])]] })).toContain(
       ar('administration.items.picker.noResults'),
     );
+  });
+
+  it('offers a stock adjustment the stocked items, by a search of their own, and marks a retired one', () => {
+    state.typed = 'ورق';
+    const stockedBox = <ItemPicker offers="stocked" value="" valueLabel="" onChange={() => null} />;
+    const retired = { ...CARBON, isActive: false };
+    // One word typed in two boxes: neither draws what the other was answered.
+    const answers = {
+      found: [['ورق', pageOf([PAPER, CLEANING])]],
+      stocked: [['ورق', pageOf([PAPER, retired])]],
+    } as const;
+    const mark = `>${ar('administration.status.inactive')}<`;
+    const offered = markup(stockedBox, answers);
+    expect(offered).toContain('>ورق تصوير<');
+    expect(offered).not.toContain('>خدمة نظافة<');
+    expect(offered.split(mark)).toHaveLength(2);
+    // Beside the retired item's name, before its code.
+    expect(offered.indexOf(mark)).toBeGreaterThan(offered.indexOf('>ورق كربون<'));
+    expect(offered.indexOf(mark)).toBeLessThan(offered.indexOf('>ITM-00099<'));
+    const active = markup(picker(), answers);
+    expect(active).toContain('>خدمة نظافة<');
+    expect(active).not.toContain('>ورق كربون<');
+    expect(active).not.toContain(mark);
+  });
+
+  it('says that no stocked item matches, not that no active one does', () => {
+    state.typed = 'لا شيء';
+    const none = markup(
+      <ItemPicker offers="stocked" value="" valueLabel="" onChange={() => null} />,
+      {
+        stocked: [['لا شيء', pageOf([])]],
+      },
+    );
+    expect(none).toContain(ar('administration.items.picker.noStocked'));
+    expect(none).not.toContain(ar('administration.items.picker.noResults'));
   });
 
   it('names a stored line from its own snapshot, and turns the chip red while the line is refused', () => {

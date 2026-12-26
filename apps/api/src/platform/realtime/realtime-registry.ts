@@ -455,6 +455,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // `hr.applicant` is the topic that fires.
   'hr.applicantOcr':
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
+  // One kind of paper per grant, and a topic has one permission: no single one fits. The screen that
+  // files a signed paper refreshes itself.
+  'gold.signedPaper': 'filed under four different grants; the filing screen refetches itself',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
   'hr.employeeExport': 'export artifact — no screen lists exports',
@@ -484,6 +487,12 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // worklist polls instead (attendance-status-officers-design.md §6).
   'hr.attendanceStatusDecisions':
     'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
+  // Two more references a notice names what it is about by, with nothing audited under them. A hire or a
+  // probation told to a direct manager is read in the inbox; the reviews an evaluator has to write are on
+  // «أدائي», whose list is under the reviews' own key and is read again when the page is opened.
+  'hr.employeeNews': 'a notification reference with no page — nothing is audited under it',
+  'hr.performanceReviewsToWrite':
+    'a notification reference to the evaluator’s own list — nothing is audited under it; the page reads it when opened',
   // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
   // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
   // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).

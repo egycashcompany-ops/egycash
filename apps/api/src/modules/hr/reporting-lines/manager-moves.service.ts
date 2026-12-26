@@ -16,6 +16,7 @@ import { type ManagerLeftFrom } from '../employee-management/employees/employee.
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { isServing } from '../shared/serving';
 import { namingPeople } from './reporting-people';
+import { linesActive } from './reporting.settings';
 import {
   loadReportingCompany,
   withEmployeeAt,
@@ -23,30 +24,34 @@ import {
   type EmployeePlace,
   type ReportingCompany,
 } from './reporting-snapshot';
-import { resolveReporting } from './reporting-tree';
+import { resolveReporting, type ReportingSnapshot } from './reporting-tree';
 import {
   answersInACircle,
+  boxIdOf,
+  lostElsewhere,
   managerReports,
+  movedAway,
   settleReports,
   standingOf,
+  withSettled,
+  type ManagerReports,
   type ReportsChoice,
   type SettledReport,
 } from './reports-decision';
 import { judgeAuthorOf } from './self-appointment';
 
-/** Who a manager's move concerns, read before it is made. */
+/** Who answers to a manager, read before the manager moves. */
 export interface ReportsToSettle {
   /** The manager's code: once they have left, the company read no longer holds them. */
   code: string;
-  /** Those who answer to them alone. */
-  reportIds: string[];
+  under: ManagerReports;
   /** Those whose own file names this manager: once they have left, their login names nobody. */
   namedOnFile: string[];
   /** Where the manager stood. */
   standing: string | null;
   /** The job they held and the branch they worked in; null off the chart. */
   seat: { placeId: string; branchId: string } | null;
-  /** Those of `reportIds` who answered to them because of that job, and not by name. */
+  /** Those who answered to them because of that job, and not by name. */
   byJob: string[];
 }
 
@@ -54,6 +59,16 @@ export interface ReportsToSettle {
 export interface ReportsSettled {
   count: number;
   outcome: string;
+}
+
+/** What placing an employee elsewhere does to the people under them. */
+interface Move {
+  /** The company once they have moved, before anything is said of their people. */
+  after: ReportingSnapshot;
+  asked: string[];
+  keptCount: number;
+  sharedCount: number;
+  elsewhereCount: number;
 }
 
 const selfAppointment = (): AppError =>
@@ -73,61 +88,114 @@ const inACircle = (): BusinessRuleError =>
 const assertCanManage = (company: ReportingCompany, managerId: string): void => {
   const manager = company.employees.get(managerId);
   if (manager === undefined || !isServing(manager.status)) {
-    throw new BusinessRuleError('the manager must be an employee at work');
+    throw new BusinessRuleError(
+      'the manager must be an employee at work',
+      ErrorCodes.REPORTING_MANAGER_NOT_SERVING,
+    );
   }
 };
 
+const moveOf = (
+  company: ReportingCompany,
+  employeeId: string,
+  place: EmployeePlace | null,
+  manager: string | null = null,
+): Move => {
+  const now = resolveReporting(company.snapshot);
+  const after = withEmployeeAt(company, employeeId, place, manager);
+  const stays =
+    place !== null &&
+    standingOf(after, resolveReporting(after), employeeId) ===
+      standingOf(company.snapshot, now, employeeId);
+  if (stays) return { after, asked: [], keptCount: 0, sharedCount: 0, elsewhereCount: 0 };
+  const under = managerReports(now, employeeId);
+  const { asked, kept } = movedAway(after, employeeId, under, boxIdOf(now, employeeId));
+  const isAsked = new Set(asked);
+  return {
+    after,
+    asked,
+    keptCount: kept.length,
+    sharedCount: under.shared.filter((id) => !isAsked.has(id)).length,
+    elsewhereCount: lostElsewhere(now, after, employeeId).length,
+  };
+};
+
+/** The company once a move is made and its people are left to the chart. */
+const leftToTheChart = ({ after, asked }: Move, employeeId: string): ReportingSnapshot => {
+  const lines = settleReports(after, employeeId, asked, { kind: 'vacant' });
+  return lines === 'loop' ? after : withSettled(after, lines);
+};
+
 class ManagerMovesService {
-  /** Whom losing or moving this employee concerns, and who else holds the same job. */
-  async reportsOf(employeeId: string, callerUserId: string): Promise<ManagerReportsDto> {
-    const company = await loadReportingCompany();
-    const { sole, sharedCount } = managerReports(resolveReporting(company.snapshot), employeeId);
-    const person = namingPeople(company).person;
+  /**
+   * Whom this move concerns, who else holds the same job, and who would answer for them were it left
+   * vacant. `place` is where the employee goes, null when they leave.
+   */
+  async reportsOf(
+    employeeId: string,
+    place: EmployeePlace | null,
+    callerUserId: string,
+  ): Promise<ManagerReportsDto> {
+    const [company, isInUse] = await Promise.all([loadReportingCompany(), linesActive()]);
+    const move = moveOf(company, employeeId, place);
+    const { asked, keptCount, sharedCount, elsewhereCount } = move;
+    const { person, people } = namingPeople(company);
+
+    const vacant = resolveReporting(leftToTheChart(move, employeeId));
+    const then = asked.flatMap((id) => vacant.answerFor(id) ?? []);
+    const unmanaged = then.filter(({ direct }) => direct.length === 0);
+    const each = (lists: readonly (readonly string[])[]): string[] => [...new Set(lists.flat())];
+
     const jobTitleId = String(company.employees.get(employeeId)?.employment.jobTitleId);
     const caller = company.employeeOfLogin(callerUserId);
-    const otherHolders = [...company.employees]
-      .filter(
-        ([id, employee]) =>
-          id !== employeeId &&
-          id !== caller &&
-          isServing(employee.status) &&
-          String(employee.employment.jobTitleId) === jobTitleId,
-      )
-      .map(([id]) => id);
+    // Names from every branch, for one question: not sent when it is not asked.
+    const otherHolders =
+      asked.length === 0
+        ? []
+        : [...company.employees]
+            .filter(
+              ([id, employee]) =>
+                id !== employeeId &&
+                id !== caller &&
+                isServing(employee.status) &&
+                String(employee.employment.jobTitleId) === jobTitleId,
+            )
+            .map(([id]) => id);
     return {
-      sole: sole.flatMap(person),
+      asked: asked.flatMap(person),
+      keptCount,
       sharedCount,
       otherHolders: otherHolders.flatMap(person),
+      ifVacant: {
+        managers: people(each(then.map(({ direct }) => direct))),
+        receivers: people(each(unmanaged.map(({ deciders }) => deciders))),
+        toHrCount: unmanaged.filter(({ deciders }) => deciders.length === 0).length,
+      },
+      elsewhereCount,
+      isInUse,
     };
   }
 
   /**
    * Refuse an action that leaves the employee's reports unanswered for, or an answer that cannot
-   * stand. `place` is where the action puts them, null when they leave.
+   * stand. `place` is where the action puts them, null when they leave, and `manager` whom it names as
+   * their own manager there.
    */
   async assertSettled(
     callerUserId: string,
     employeeId: string,
     place: EmployeePlace | null,
     choice: ReportsChoice | null,
+    manager: string | null = null,
   ): Promise<void> {
     const company = await loadReportingCompany();
-    const now = resolveReporting(company.snapshot);
-    const { sole } = managerReports(now, employeeId);
-    if (sole.length === 0) return;
-    const after = withEmployeeAt(company, employeeId, place);
-    if (
-      place !== null &&
-      standingOf(after, resolveReporting(after), employeeId) ===
-        standingOf(company.snapshot, now, employeeId)
-    ) {
-      return;
-    }
+    const { after, asked } = moveOf(company, employeeId, place, manager);
+    if (asked.length === 0) return;
     if (choice === null) {
       throw new BusinessRuleError(
-        `${String(sole.length)} employee(s) answer to this one alone — say what happens to them`,
+        `${String(asked.length)} employee(s) would be left without a manager — say what happens to them`,
         ErrorCodes.REPORTS_DECISION_REQUIRED,
-        [{ code: 'reports', message: String(sole.length) }],
+        [{ code: 'reports', message: String(asked.length) }],
       );
     }
     if (choice.kind === 'employee') {
@@ -137,42 +205,45 @@ class ManagerMovesService {
       if (company.employeeOfLogin(callerUserId) === choice.employeeId) throw selfAppointment();
       assertCanManage(company, choice.employeeId);
     }
-    if (settleReports(after, employeeId, sole, choice) === 'loop') throw inACircle();
+    const settled = settleReports(after, employeeId, asked, choice);
+    if (settled === 'loop') throw inACircle();
+    // A manager who cannot act passes the requests up, and so does ending the line of somebody who moves
+    // and could keep them: either can be to whoever records this. What the move brings them by itself,
+    // such as the requests climbing over the vacant job, no answer gave them.
+    judgeAuthorOf(company, withSettled(after, settled), callerUserId, after);
   }
 
   /** Read before the action changes the employee. Null when nobody answers to them. */
   async toSettle(employeeId: string): Promise<ReportsToSettle | null> {
     const { snapshot, employees } = await loadReportingCompany();
     const tree = resolveReporting(snapshot);
-    const { sole } = managerReports(tree, employeeId);
+    const under = managerReports(tree, employeeId);
     const namedOnFile = snapshot.people
       .filter((person) => person.fileManagerId === employeeId)
       .map((person) => person.id);
-    if (sole.length === 0 && namedOnFile.length === 0) return null;
-    const own = tree.boxOf(employeeId);
+    const reportIds = [...under.sole, ...under.shared];
+    if (reportIds.length === 0 && namedOnFile.length === 0) return null;
+    const placeId = boxIdOf(tree, employeeId);
     const branchId = snapshot.people.find((person) => person.id === employeeId)?.branchId;
     return {
       code: employees.get(employeeId)?.code ?? '',
-      reportIds: sole,
+      under,
       namedOnFile,
       standing: standingOf(snapshot, tree, employeeId),
-      seat:
-        own !== null && 'box' in own && branchId !== undefined
-          ? { placeId: own.box.id, branchId }
-          : null,
-      byJob: sole.filter((id) => tree.answerFor(id)?.source === 'chart'),
+      seat: placeId === null || branchId === undefined ? null : { placeId, branchId },
+      byJob: reportIds.filter((id) => tree.answerFor(id)?.source === 'chart'),
     };
   }
 
   /**
    * Write the answer, once the employee is saved in their new place or gone. Null when they stand
-   * where they stood (a transfer that changed neither their box nor their branch), or when nobody
-   * answered to them alone.
+   * where they stood (a transfer that changed neither their box nor their branch), or when nobody was
+   * left without a manager.
    */
   async settle(
     employeeId: string,
-    { code: managerCode, reportIds, namedOnFile, standing, seat, byJob }: ReportsToSettle,
-    asked: ReportsChoice | null,
+    { code: managerCode, under, namedOnFile, standing, seat, byJob }: ReportsToSettle,
+    choice: ReportsChoice | null,
     by: string,
   ): Promise<ReportsSettled | null> {
     const company = await loadReportingCompany();
@@ -184,12 +255,23 @@ class ManagerMovesService {
     if (!gone && standingOf(snapshot, resolveReporting(snapshot), employeeId) === standing) {
       return null;
     }
+    const { asked: reportIds, kept } = movedAway(
+      snapshot,
+      employeeId,
+      under,
+      seat?.placeId ?? null,
+    );
+    // Somebody else must be at work to be given people. A manager who moves keeps theirs while
+    // suspended too: their requests go up meanwhile, as they did before the move.
     const target =
-      asked?.kind === 'employee' ? asked.employeeId : asked?.kind === 'follow' ? employeeId : null;
-    const stands =
-      target !== null && isServing(company.employees.get(target)?.status ?? 'exited')
-        ? asked
-        : null;
+      choice?.kind === 'employee'
+        ? choice.employeeId
+        : choice?.kind === 'follow'
+          ? employeeId
+          : null;
+    const status = target === null ? undefined : company.employees.get(target)?.status;
+    const canStand = status !== undefined && (choice?.kind === 'follow' || isServing(status));
+    const stands = canStand ? choice : null;
     const planned = settleReports(snapshot, employeeId, reportIds, stands ?? { kind: 'vacant' });
     const settled =
       planned === 'loop'
@@ -201,6 +283,11 @@ class ManagerMovesService {
     // Somebody the chart gives to another manager was not asked about, but their file can still name
     // the one who left, and requests are sent by it: to a login that is closed now.
     const asking = new Set(reportIds);
+    // The new place gives these back by itself: a line naming the manager has nothing left to say.
+    const backByChart = kept.map((id): SettledReport => ({
+      employeeId: id,
+      personalManagerId: null,
+    }));
     const leftOnFile = !gone
       ? []
       : namedOnFile.flatMap((id): SettledReport[] => {
@@ -217,7 +304,7 @@ class ManagerMovesService {
         });
     const loginOf = (id: string | null): string | null =>
       id === null ? null : loginOfEmployee(company, id);
-    const changed = [...settled, ...leftOnFile].filter(
+    const changed = [...settled, ...backByChart, ...leftOnFile].filter(
       (line) =>
         line.fileManagerId !== undefined ||
         before.get(line.employeeId)?.personalManagerId !== line.personalManagerId,

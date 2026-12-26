@@ -11,7 +11,7 @@
 //     has what its live orders left of it, and a request's line what is still to buy of it. Both sum
 //     the whole order, since one offer may be split between warehouses. They only mark the lines: the
 //     submission judges them again.
-//   • THE BRANCH IS SHOWN to whoever reads more than one, by the reach of the key the register asks for
+//   • THE BRANCH IS SHOWN to whoever reads more than one, by the reach of the key the list asks for
 //     and the branch chosen in the top bar, as Fleet's boards do (`modules/fleet/lib/reader-branches.ts`).
 import {
   PO_COUNTS_AS_ORDERED,
@@ -60,19 +60,18 @@ export const purchaseOrderUnnumberedKey = (status: AdministrationPurchaseOrderSt
 export const purchaseOrderCancelNeedsReason = ({ number }: { number: string | null }): boolean =>
   number !== null;
 
-/** What the register needs of an account to say whose branches it reads. */
+/** What a list needs of an account to say whose branches it reads. */
 export type BranchReader = Pick<MeDto, 'permissions' | 'branchId' | 'branchIds'>;
 
 /**
- * Whether a list may hold the orders of more than one branch, so a row says which: the register, which
- * the `.view` grant scopes, or what awaits a decision, which `.approve` does.
+ * Whether a list may hold the documents of more than one branch, so a row says which: by the key the list
+ * is read under, a register's `.view` or, of what awaits a decision, `.approve`. The stock's adjustments
+ * ask it too (P5.W1b).
  */
 export const seesSeveralBranches = (
   me: BranchReader | null | undefined,
   activeBranch: string | null,
-  key:
-    | 'administrationPurchaseOrder.approve'
-    | 'administrationPurchaseOrder.view' = 'administrationPurchaseOrder.view',
+  key = 'administrationPurchaseOrder.view',
 ): boolean => {
   if (me == null) return false;
   if (me.permissions[key] === 'organization') {
@@ -83,7 +82,7 @@ export const seesSeveralBranches = (
 };
 
 /**
- * How many days an order has waited, by the calendar in Cairo: one submitted last night has waited since
+ * How many days a document has waited, by the calendar in Cairo: one submitted last night has waited since
  * yesterday, whatever the hours between.
  */
 export const waitedDays = (since: string, now: Date): number =>

@@ -30,6 +30,7 @@ import {
   useGoldBars,
   useUpdateGoldBar,
 } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { BranchTag } from '../components/BranchTag';
 import {
   barActionLabel,
@@ -41,15 +42,10 @@ import {
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtDateTime, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { OwnerName } from '../components/OwnerMark';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
-const REMEMBERED_FILTERS = [
-  'company',
-  'metal',
-  'purity',
-  'q',
-  'status',
-] as const;
+const REMEMBERED_FILTERS = ['company', 'metal', 'purity', 'q', 'status'] as const;
 
 const PAGE_SIZE = 12;
 
@@ -262,7 +258,11 @@ export const GoldBarsPage = (): JSX.Element => {
         </span>
       ),
     },
-    { key: 'company', header: t('gold.common.owner'), render: (b) => b.companyName ?? '—' },
+    {
+      key: 'company',
+      header: t('gold.common.owner'),
+      render: (b) => <OwnerName companyId={b.companyId} name={b.companyName} />,
+    },
     {
       key: 'metalType',
       // «المعدن» — the column is named after the metal its cells read (ذهب / فضة), as the old
@@ -331,6 +331,11 @@ export const GoldBarsPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.bars')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.bars')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.bars') },

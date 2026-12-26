@@ -40,6 +40,20 @@ export const ReportingSwitchDialog = ({
 }): JSX.Element => {
   const t = useT();
   const remaining = useRemaining(state, locale);
+  const { employeesWithoutManager, employeesToHr } = state;
+  // What is missing, and what becomes of those people's requests: a vacant job passes them up, and only
+  // where nobody above can act do they reach HR.
+  const gaps = [
+    ...(remaining === null ? [] : [remaining]),
+    ...(employeesWithoutManager > 0 ? [t('organization.chart.reporting.vacantUp')] : []),
+    ...(employeesToHr > 0
+      ? [
+          t(pluralKey('organization.chart.reporting.toHr', locale, employeesToHr), {
+            n: employeesToHr,
+          }),
+        ]
+      : []),
+  ];
   const act = state.active ? 'stop' : 'start';
   const close = pending ? () => undefined : onClose;
   return (
@@ -60,11 +74,8 @@ export const ReportingSwitchDialog = ({
     >
       <div className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
         <p>{t(`organization.chart.reporting.${act}Body`)}</p>
-        {!state.active && remaining !== null && (
-          <p className="text-amber-700 dark:text-amber-400">
-            {remaining}
-            {state.employeesWithoutManager > 0 && ` ${t('organization.chart.reporting.startGaps')}`}
-          </p>
+        {!state.active && gaps.length > 0 && (
+          <p className="text-amber-700 dark:text-amber-400">{gaps.join(' ')}</p>
         )}
       </div>
     </Dialog>

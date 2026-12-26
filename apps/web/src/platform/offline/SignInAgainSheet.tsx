@@ -25,6 +25,7 @@ import { useAppSelector } from '../../store';
 import { Button } from '../../shared/ui/Button';
 import { FingerprintIcon } from '../../shared/ui/icons';
 import { usePasskeySignIn } from '../auth/PasskeySignIn';
+import { SlowSignInNotice } from '../auth/SlowSignInNotice';
 import { useT } from '../localization/useT';
 import { reconnect, useSignInAgain } from './reconnect';
 import { useQueue } from './send-queue/queue';
@@ -43,6 +44,7 @@ export const SignInAgainSheetView = ({
   onLater,
   onSwitch,
   onKeep,
+  slow = false,
   queued = 0,
 }: {
   step: SignInAgainStep;
@@ -56,6 +58,8 @@ export const SignInAgainSheetView = ({
   onLater: () => void;
   onSwitch: () => void;
   onKeep: () => void;
+  /** The passkey sign-in under way is taking long. */
+  slow?: boolean | undefined;
   /** How many forms wait in the copy's send queue (S4). */
   queued?: number | undefined;
 }): JSX.Element => {
@@ -91,6 +95,7 @@ export const SignInAgainSheetView = ({
             {failure}
           </p>
         )}
+        {step === 'signIn' && <SlowSignInNotice slow={slow} />}
         {step === 'signIn' ? (
           <div className="flex flex-col gap-2">
             {passkey && (
@@ -145,6 +150,7 @@ const OpenSheet = (): JSX.Element => {
 
   const passkey = usePasskeySignIn({
     autofill: false,
+    onStart: () => setFailure(null),
     onSignedIn: (response) => {
       setFailure(null);
       void reconnect.afterSignIn(response.me).then((outcome) => {
@@ -177,6 +183,7 @@ const OpenSheet = (): JSX.Element => {
       step={other === null ? 'signIn' : 'switch'}
       passkey={passkey.support.webauthn}
       busy={passkey.busy || switching}
+      slow={passkey.slow}
       failure={failure}
       onPasskey={passkey.signIn}
       onPassword={() => {

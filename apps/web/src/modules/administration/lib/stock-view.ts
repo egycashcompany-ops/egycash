@@ -1,0 +1,177 @@
+// How the stock's screens read a balance and a movement (P5 plan §4.1, §9.4): pure, so a spec proves
+// each rule without a browser, after `lib/purchase-order-view.ts`.
+//
+//   • THE MOVEMENTS ARE ASKED FOR A RANGE, always: the server answers none without its two days. A visit
+//     opens on the last thirty, and a range the server would refuse is refused here first, by its own
+//     two rules, so the reader is told at once and in words.
+//   • A BALANCE'S ROW OPENS ITS MOVEMENTS. An item that last moved before those thirty days brings days
+//     of its own, or its row would open on an empty list.
+//   • A DOCUMENT IS A LINK only when the reader may open it and its kind has a page: the API says the
+//     first (`opens`), which is true of a kind whose screens are not built yet.
+import {
+  ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  ADMINISTRATION_STOCK_BALANCE_LEVELS,
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  addDaysYmd,
+  cairoYmd,
+  daysBetweenYmd,
+  isYmd,
+  type AdministrationStockBalanceDto,
+  type AdministrationStockBalanceLevel,
+  type AdministrationStockDocumentKind,
+  type AdministrationStockMovementDto,
+  type AdministrationStockMovementKind,
+  type AdministrationStockMovementsMeta,
+} from '@ecms/contracts';
+import { type Tone } from '../../../shared/ui/Badge';
+
+// ── Words and tones ─────────────────────────────────────────────────────────
+
+/** Each kind's pill, as IT's store reads them: in is green, out is blue, a return the brand's, a loss red. */
+export const STOCK_MOVEMENT_TONE: Readonly<Record<AdministrationStockMovementKind, Tone>> = {
+  openingBalance: 'neutral',
+  goodsReceipt: 'success',
+  supplierReturn: 'brand',
+  adjustmentIn: 'success',
+  adjustmentOut: 'info',
+  writeOff: 'danger',
+};
+
+/** An address may hold any word: one that is no level, or no kind, is left out. */
+export const isStockLevel = (value: string): value is AdministrationStockBalanceLevel =>
+  (ADMINISTRATION_STOCK_BALANCE_LEVELS as readonly string[]).includes(value);
+
+export const isMovementKind = (value: string): value is AdministrationStockMovementKind =>
+  (ADMINISTRATION_STOCK_MOVEMENT_KINDS as readonly string[]).includes(value);
+
+/**
+ * The words of a reason's code, or null for a code that has none yet: a supplier return's come with its
+ * screens, and until then a key must not be shown in their place.
+ */
+export const stockReasonKey = (code: string | null): string | null =>
+  (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly (string | null)[]).includes(code)
+    ? `administration.stockAdjustments.lineReasons.${String(code)}`
+    : null;
+
+// ── The balances ────────────────────────────────────────────────────────────
+
+/** Which sentence an empty list says, under `administration.stock.empty`. */
+export type StockEmpty = 'filtered' | 'low' | 'none';
+
+/**
+ * That no item is below its minimum stays true of one store, so a store chosen keeps that sentence;
+ * once the items are narrowed too, all it can say is that nothing matches.
+ */
+export const stockEmptyKey = ({
+  level,
+  search,
+  categoryId,
+  itemId,
+  warehouseId,
+}: {
+  level: AdministrationStockBalanceLevel | '';
+  search: string;
+  categoryId: string;
+  itemId: string;
+  warehouseId: string;
+}): StockEmpty => {
+  const ofItems = [search, categoryId, itemId].some((value) => value !== '');
+  if (level === 'low' && !ofItems) return 'low';
+  return ofItems || level !== '' || warehouseId !== '' ? 'filtered' : 'none';
+};
+
+// ── The movements' days ─────────────────────────────────────────────────────
+
+/** Cairo days, both included, as the endpoint reads them. */
+export interface StockRange {
+  from: string;
+  to: string;
+}
+
+/** How many days a visit opens on, today among them. */
+export const STOCK_RANGE_DEFAULT_DAYS = 30;
+
+export const defaultStockRange = (today: string): StockRange => ({
+  from: addDaysYmd(today, 1 - STOCK_RANGE_DEFAULT_DAYS),
+  to: today,
+});
+
+/**
+ * The range an address asks for, each day alone: whoever gave one has said half of what they want. A
+ * value that is no real day reads as absent.
+ */
+export const readStockRange = (
+  { from, to }: { from: string | null; to: string | null },
+  today: string,
+): StockRange => {
+  const fallback = defaultStockRange(today);
+  return {
+    from: from !== null && isYmd(from) ? from : fallback.from,
+    to: to !== null && isYmd(to) ? to : fallback.to,
+  };
+};
+
+export type StockRangeProblem = 'order' | 'tooLong';
+
+/** Why the server would refuse a range, by its own two rules, or null when it would not. */
+export const stockRangeProblem = ({ from, to }: StockRange): StockRangeProblem | null => {
+  if (from > to) return 'order';
+  return daysBetweenYmd(from, to) + 1 > ADMINISTRATION_STOCK_RANGE_MAX_DAYS ? 'tooLong' : null;
+};
+
+/**
+ * The movements of a balance, by its item and its store. One that last moved before the days a visit
+ * opens on brings its own: from that movement on, for as long as one read takes.
+ */
+export const stockMovementsPath = (
+  {
+    itemId,
+    warehouseId,
+    lastMovementAt,
+  }: Pick<AdministrationStockBalanceDto, 'itemId' | 'lastMovementAt' | 'warehouseId'>,
+  today: string,
+): string => {
+  const asked = new URLSearchParams({ item: itemId, warehouse: warehouseId });
+  const moved = cairoYmd(new Date(lastMovementAt));
+  if (moved < defaultStockRange(today).from) {
+    asked.set('from', moved);
+    const last = addDaysYmd(moved, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
+    if (last < today) asked.set('to', last);
+  }
+  return `/administration/stock/movements?${asked.toString()}`;
+};
+
+// ── A movement ──────────────────────────────────────────────────────────────
+
+/** Where each kind of document opens; a kind joins with its screens, the adjustments' first (P5.W1b). */
+export const STOCK_DOCUMENT_PATHS: Readonly<
+  Partial<Record<AdministrationStockDocumentKind, string>>
+> = { stockAdjustment: '/administration/stock-adjustments' };
+
+/** The record of the document that moved the stock, or null where its number is only text. */
+export const stockDocumentPath = ({
+  kind,
+  id,
+  opens,
+}: AdministrationStockMovementDto['document']): string | null => {
+  const register = STOCK_DOCUMENT_PATHS[kind];
+  return opens && register !== undefined ? `${register}/${id}` : null;
+};
+
+/**
+ * One item's totals, always the six kinds in one order, so the band keeps its cells while the filters
+ * change. A kind the filters asked for and found none of is 0; one they left out is unknown, as every
+ * kind is before the totals are read. No kind named asks for all.
+ */
+export const stockTotalCells = (
+  totals: AdministrationStockMovementsMeta['totals'] | undefined,
+  kinds: readonly AdministrationStockMovementKind[],
+): { kind: AdministrationStockMovementKind; qty: number | undefined }[] =>
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => ({
+    kind,
+    qty:
+      totals == null || (kinds.length > 0 && !kinds.includes(kind))
+        ? undefined
+        : (totals[kind] ?? 0),
+  }));

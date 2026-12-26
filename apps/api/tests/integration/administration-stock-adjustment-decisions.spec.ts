@@ -90,7 +90,7 @@ const SHORT = 'ADMINISTRATION_INSUFFICIENT_STOCK';
 
 let world: AdministrationWorld;
 let wh: WarehouseWorld;
-let box: { id: string };
+let box: { id: string; name: { ar: string; en: string } };
 let keeper: Person;
 let colleague: Person;
 let elsewhere: Person;
@@ -312,6 +312,7 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
     const empty = await draft(cairo, []);
     const short = await draft(cairo, [out(gone, 1), line(pen, { reasonCode: 'other' })]);
     await change('/items', gone, { stockTracked: false });
+    const inBoxes = await change('/items', pen, { unitId: box.id });
     const last = await lastNumber();
     await leaves(empty, async () => {
       refused(await submit(empty), 422, BLOCKED, ['lines:noLines']);
@@ -319,13 +320,16 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
     await leaves(short, async () => {
       refused(await submit(short), 422, BLOCKED, [
         'lines.0.itemId:notStocked',
+        'lines.1.itemId:unitChanged',
         'lines.1.reason:required',
         'attachments:evidenceMissing',
       ]);
     });
     expect(await lastNumber()).toBe(last);
     const complete = answered(
-      await edit(keeper, short, { lines: [line(pen, { reasonCode: 'other', reason: 'حريق' })] }),
+      await edit(keeper, short, {
+        lines: [line(inBoxes, { reasonCode: 'other', reason: 'حريق' })],
+      }),
     );
     expect((await submitted(complete)).status).toBe('pendingApproval');
   });
@@ -802,6 +806,11 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
     const [cairo, giza, pen, paper] = [await store(), await store(), await item(), await item()];
     const counted = await atLastRung(await draft(cairo, [into(pen, 5), into(paper, 5)]));
     await change('/items', paper, { unitId: box.id });
+    // Its approvers read it beside the line, while the adjustment waits.
+    expect((await record(counted, companyHead)).lines.map(({ unitNow }) => unitNow)).toEqual([
+      null,
+      { unitId: box.id, unitName: box.name },
+    ]);
     await leaves(counted, async () => {
       refused(
         await decide(companyHead, counted, 'approved'),

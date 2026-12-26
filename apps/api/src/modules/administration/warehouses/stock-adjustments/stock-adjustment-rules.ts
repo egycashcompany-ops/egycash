@@ -100,6 +100,8 @@ export interface SubmittedAdjustmentLine {
   reason: string | null;
   /** Whether a store keeps its item now: it may have stopped since the line was written. */
   stockTracked: boolean;
+  /** Whether its item is counted in another unit now than the quantity was written in. */
+  unitChanged: boolean;
 }
 
 /**
@@ -125,9 +127,10 @@ export const submissionRefusal = (
 ): AppError | null => {
   const problems: AdjustmentProblem[] = [];
   if (lines.length === 0) problems.push({ field: 'lines', code: 'noLines' });
-  lines.forEach(({ reasonCode, reason, stockTracked }, i) => {
+  lines.forEach(({ reasonCode, reason, stockTracked, unitChanged }, i) => {
     const at = `lines.${String(i)}`;
     if (!stockTracked) problems.push({ field: `${at}.itemId`, code: 'notStocked' });
+    if (unitChanged) problems.push({ field: `${at}.itemId`, code: 'unitChanged' });
     if (reasonCode === 'other' && reason === null) {
       problems.push({ field: `${at}.reason`, code: 'required' });
     }

@@ -3,9 +3,10 @@
 // `ConsumablesPage`, in the board frame (OD-83 B): on a computer the title, its action and the
 // filters keep their place, the pager keeps its place below, and only the rows scroll.
 //
-// No stock figure and no movement: an item carries none (ADR-024) — stock arrives with the ledger
-// (P5). A row opens its item's page; the row's own edit opens the form here, and stops the click so
-// it never also opens the page. An item is retired through its form, never deleted (§5.3).
+// No stock figure and no movement: an item carries none (ADR-024) — what each store holds is on the
+// stock's page and on the item's own (P5.W1a). A row opens its item's page; the row's own edit opens the
+// form here, and stops the click so it never also opens the page. An item is retired through its form,
+// never deleted (§5.3).
 //
 // Every filter narrows the SERVER's answer: the search reads the code, both names and the barcode
 // (a scan finds its item), and a top-level category reads its subcategories' items too (§19.4).

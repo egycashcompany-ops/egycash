@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Added
 
+- **The signed copy of a gold paper is kept in the system** (owner, 2026-12-13). The receiving receipt, the
+  delivery order, the ownership transfer order and the monthly control report each have an upload button; once
+  the photo or PDF is filed, the button becomes the stamp «موقّع» and opens it. Whoever prints a paper files its
+  copy. The control report's needs a new permission, «حفظ التقارير الموقّعة», which nobody is given by the update.
+- **A new look for the gold screens** (owner, 2026-12-13): the dashboard, bars, receiving, delivery, transfers,
+  owners, representatives, reports and portal accounts. Receiving, delivery and transfer are entered in short
+  steps that say what is still missing, and the dashboard gathers unconfirmed work behind «يحتاج انتباهك». The
+  vaults, the vault settings, the keys and the customer portal look as they did.
+- **A bank shows its own logo** beside its name on the gold screens when no logo was uploaded for it.
+- **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
+  Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
+  not the way there. A question mark in a circle, with its question, now opens the steps in place.
+  - They are the phone's own, Android's or the iPhone's, and cover both places that can block it: the
+    browser's answer for this site, and the phone's own permission.
+  - They stay open while the person goes to the settings and comes back.
+  - «كيف أفعّل الموقع الدقيق؟» wears the same sign.
 - **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
   والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
   - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its
@@ -98,6 +114,13 @@ its entry here in the same PR.
     when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
     say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
     and still forgive it, so no pay changes.
+  - Whoever checked in reads as present («حاضر» or «في الموعد») once the day is over too, with «بدون تسجيل
+    انصراف» beside it. It used to stand alone, so they did not look present. The PDFs say the same.
+  - Search looks among everybody, whatever status was pressed before it, and each word is any part of the code
+    or the name, in any order, in Arabic or Latin digits. One person found shows their own day where the
+    graph was, and a few people's graph no longer fills the page with one hill.
+  - Only as many times are written under the graph as fit, so a day people came all through stays readable,
+    and the row of filters stays inside the page.
   - The times under the graph name every hour people are due to start at, with the department, from «ساعات
     العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
     A department whose branches start at different hours is written with the branch.
@@ -302,6 +325,65 @@ its entry here in the same PR.
     entered again: a count of pieces is never taken for one of boxes.
   - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
     no role has it yet. Two people need it: one writes, the other posts.
+- **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
+  its last approval on the screens. **Nothing can be submitted before an approval chain for stock
+  adjustments is set** on `/system/approvals`.
+  - «تسوية مخزنية جديدة», in the register, opens the form for whoever may write one. It asks for the store,
+    among those they may write in. Once the draft is saved its store never changes.
+  - Each line asks for its kind first, «تسوية بالزيادة», «تسوية بالنقص» or «هالك», then for the item, how much
+    of it, and why, from the reasons of that kind. The items offered are those that stores keep, retired ones
+    among them.
+  - Beside a line that takes stock out stands what the store holds of the item now, for whoever may see it. A
+    line that takes more is marked and can still be saved: it is the last approval that is refused.
+  - A draft may be saved with its store alone. The words behind «أخرى», and the file of a write-off, are asked
+    for when it is submitted.
+  - «تعديل التسوية», on a draft's page, opens the same form. When someone else saved the draft meanwhile, the
+    form shows it as it now is with the reader's own changes kept, to be checked and saved again.
+  - When an item's unit has changed since a draft was written, the form asks for that line's quantity again
+    and says what it was: 40 pieces never become 40 boxes unnoticed.
+  - When no answer comes to the save of a new adjustment, the form says that it may have been saved, and links
+    to the drafts, in another tab, so that it is not written twice.
+  - A box that searches for a warehouse, an item or a supplier says so when it cannot be read, with a button
+    that asks again, instead of saying that nothing matches.
+- **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). **Nothing can be submitted before an
+  approval chain for stock adjustments is set** on `/system/approvals`.
+  - «التسويات المخزنية» is in the menu and on the module's home page: each adjustment with its status, its
+    store, how many lines it has, who wrote it and when. It is searched by its number, and filtered by status,
+    by store or by the days it was written on.
+  - An adjustment's page shows its lines, each with its kind, its quantity and its reason, the steps of its
+    approval with the earlier rounds, and its files. While it is a draft or waits, a line that takes stock out
+    shows what the store holds of the item now, and is marked when that is not enough. A line is marked too when
+    its item is no longer counted in the unit its quantity was written in.
+  - It is submitted, approved or rejected, returned for amendment and cancelled from that page. An act that is
+    held back says why beside it. Before an approval is pressed, the window says that the last one changes the
+    store's balances, and that the adjustment can never be edited after it.
+  - «المستندات المؤيدة», PDF or images, are attached to a draft there. The page says when a write-off still
+    needs one.
+  - Whoever may approve adjustments opens those awaiting a decision from the register, or from their count on
+    the home page. That list, and those of the purchase requests and orders, go back to the last page there
+    is once a page's last row is decided.
+  - In «حركة المخزون» the number of an adjustment opens it, for whoever may read it.
+  - In the registers of the purchase requests and the orders, a typed «تاريخ الإنشاء» changes the list once
+    it is complete, not at each digit of its year.
+- **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures
+  come from the documents that move stock, whose screens come next, so the lists stay empty until the first
+  of them is posted.
+  - «المخزون» is in the menu and on the module's home page: each item in each store, with what is on hand,
+    its minimum and the day it last moved. It is searched by the item's code or name, and filtered by
+    store, by category, or by what is at or under its minimum or has run out. With either of these two,
+    whoever sees purchase orders sees what is on its way.
+  - The page says that what was issued on paper is not taken off the balance until a stock adjustment
+    records it.
+  - «حركة المخزون», from its header or from a row, lists what came in and went out: when, by which
+    document, by whom and why. It opens on the last 30 days, or, from a row that last moved before them,
+    on that day and what followed. For one item it adds up what each kind of movement came to.
+  - An item's page shows what each store holds of it, to whoever may read the stock, under the same
+    sentence on what was issued on paper.
+  - When stock of an item has moved, the refusal to change whether it is a stock item is said beside that
+    box.
 - **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.2 to §4.4, §7.3, §7.6). It has no screen yet, and
   **nothing can be submitted before an approval chain for stock adjustments is set** on
@@ -311,6 +393,8 @@ its entry here in the same PR.
   - The last approval moves the stock, at that moment and all of it or nothing. When the store holds too little
     it is refused with every line that is short and what there is, and may be approved again later.
   - Whoever wrote or submitted an adjustment never approves it, and nobody approves two steps of it.
+  - When an item's unit changes after its quantity was written, the quantity stays in the unit it was written in,
+    and is neither submitted nor posted until it is written again in the new one.
   - An approver may return it for amendment, with a reason: it keeps its number, and every round stays on its
     record. Whoever may write in the store's branch may cancel it until it is posted.
   - Its signed copy is filed while it waits or once it is posted. One that is older than the last submission is
@@ -1436,6 +1520,50 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
+  الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
+  most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.
+  - A sign-in is now kept trying for twenty seconds, with a password or the fingerprint, and goes through on
+    the one tap when the network returns. After three seconds the page says it is still trying. Leaving the
+    page, or signing in the other way, ends it.
+  - The fingerprint on a page left open first asks the server for something new, and that request was never
+    repeated: the message came up though the server was there. It is repeated too.
+  - A page opened as the network dropped went without the fingerprint button for as long as it stayed open.
+    The button now comes when the network does.
+  - The message speaks of the phone's connection, not of the service. When the system is down and something
+    in front of it answers the sign-in, the page says that instead.
+  - On the gold portal, a sign-in that never reached the server no longer says to check the name and password.
+- **What an independent review found in the reporting lines, before they are put in use**
+  ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
+  presses it.
+  - **Punch corrections:** a direct manager can open «تسويات الحضور» and decide what waits for them, from the
+    notice, from «تحديد موقف الموظفين» or from «حضوري». Once they approve, HR is told. HR's own direct
+    correction no longer tells the manager that the employee asked for one.
+  - **Before it is turned on or off,** the question says that requests already with HR stay with HR, that a
+    vacant job passes requests up a level, and how many employees' requests would reach HR because nobody
+    above can decide them.
+  - **«ما الذي يحدث لتبعيتهم؟»** is asked about everybody the action would leave without a manager, for the
+    place chosen: people a second manager could no longer answer for are included, and people the new job gives
+    back to the same manager are not. «تبقى للمسمى شاغرًا» names who would answer for them, and the window says
+    how many people in other branches lose their manager by it. «تنتقل معه» stands for a suspended manager.
+  - Nobody can give a team to themselves through an employee who has no account.
+  - People given back to the org chart appear at once on their manager's «تحديد موقف الموظفين».
+  - Outside people («موظفون خارجيون») are no longer counted as managers or as anybody's employees.
+  - A form opened before a hand-over is refused instead of undoing it. An uploaded roster and a permanent
+    delete leave no file naming the manager who is gone. An action recorded for today is applied once.
+  - A manager is told of a hire or of a probation about to end as news; the probation's decision is asked of HR,
+    once for a deadline and once more the day before it, with the date written as a date.
+  - **Leave:** a request offers «اعتماد» and «رفض» only to whoever the step waits for, and says where it went
+    after a decision. A refusal is said once.
+  - **Notices:** a leave notice opens its request, and a row of the inbox opens what it is about, on a phone too.
+  - The windows of the personnel actions start empty each time. The search for a manager offers only people at
+    work, and a refusal of anybody else is worded in Arabic and English.
+  - A page given to somebody who is already signed in opens without signing in again.
+  - **Performance reviews:** whoever a review names as its evaluator lists and submits it from «أدائي», which «ملفي»
+    leads to, with no permission. They are told when a round opens, when a review is given to them and when one is sent back.
+    Opening a round also counts the reviews whose evaluator has no account, and HR reads what was written
+    before finalizing it. The permission «performanceReview.assess» is retired: being named is the permission.
 
 - **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
   owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The

@@ -97,11 +97,11 @@ apps/api/src/modules/gold/
 │   ├── labels.ts           page-at-a-time display-name resolution
 │   └── scope-clause.ts     the caller's data scope, for the aggregation-only reads
 ├── companies/ representatives/ floors/ vaults/ bars/
-└── receiving/ delivery/ transfers/ keys/ dashboard/ reports/
+└── receiving/ delivery/ transfers/ keys/ dashboard/ reports/ signed-papers/
 ```
 
 Collections, all `gold_`-prefixed: `companies`, `representatives`, `floors`, `vaults`, `drawers`,
-`bars`, `receiving_receipts`, `delivery_receipts`, `transfers`, `key_handovers`.
+`bars`, `receiving_receipts`, `delivery_receipts`, `transfers`, `key_handovers`, `signed_papers` (§10).
 
 ### Permissions
 
@@ -110,7 +110,7 @@ The gold `PERMISSION_CATALOG`, resource by resource, in ECMS's vocabulary. Its `
 
 | Resource | Grants |
 | --- | --- |
-| `goldReport` | `view` (the dashboard **and** the printed statements — one grant, as gold's `view_reports` was) |
+| `goldReport` | `view` (the dashboard **and** the printed statements — one grant, as gold's `view_reports` was) + `fileSigned` (§10) |
 | `goldVault` | `view` `create` `edit` `delete` (floors ride these) |
 | `goldBar` | `view` `edit` — no create/delete: a bar is born from a receipt and leaves through a delivery |
 | `goldReceiving` | `view` `create` `edit` `print` + `confirm` `revert` `import` |
@@ -413,3 +413,40 @@ only, every boot while any such row is left) logs what the choice turns on, as `
 
 Proven on mongod 7.0.24 and 8.0.4 by `tests/integration/gold-drawer-key-indexes.spec.ts`, and pinned
 without a database by `src/modules/gold/gold-indexes.spec.ts`.
+
+---
+
+## 10. Signed papers (the owner, 2026-12-13)
+
+A printed gold paper is signed by hand, and its signed copy is filed beside the record it belongs to:
+a photo (JPEG, PNG, WebP) or a PDF, up to 10 MB. The upload button turns into the stamp «موقّع», which
+opens the copy.
+
+`gold_signed_papers` holds one row per paper — `kind`, `ref`, the file's id and name, who filed it and
+when, and the paper's own branch. Files owns the bytes and keeps every replaced version. The index is
+`ix_kind_ref {kind,ref}`.
+
+| Kind | `ref` | Read | File | Withdraw |
+| --- | --- | --- | --- | --- |
+| `receiving` | the receipt's id | `goldReceiving.view` | `goldReceiving.print` | `goldReceiving.edit` |
+| `delivery` | the receipt's id | `goldDelivery.view` | `goldDelivery.print` | `goldDelivery.edit` |
+| `transfer` | the transfer's id | `goldTransfer.view` | `goldTransfer.print` | `goldTransfer.edit` |
+| `controlReport` | `<metal>-<year>-<month>` | `goldReport.view` | `goldReport.fileSigned` | `goldReport.fileSigned` |
+
+`goldReport.fileSigned` is new, and no existing role is given it by the update. The key slip and a drawer's audit
+minutes are signed too; they wait for the redesign of their own screens.
+
+---
+
+## 11. The two looks, and the banks' marks (2026-12-26)
+
+The dashboard, bars, receiving, delivery, transfers, owners, representatives, reports and portal
+accounts wear the new «paper» look: `gold-paper-theme.css`, laid over `gold-theme.css` where
+`GoldThemeScope` stamps `data-gold-look="paper"`. The vaults, their settings, the keys and the
+customer portal keep the navy look unchanged until the redesign of the first three is approved; their
+paths are `NAVY_SCREENS` in `GoldThemeScope.tsx`.
+
+An owner with no logo of its own uploaded, whose name is a bank's, shows that bank's mark
+(`lib/bank-logos.ts`, `public/bank-logos/`). There are 36, taken from the
+banks' own sites, their apps' store pages and Wikimedia. MIDBank's is missing: its site could not be
+read over a verified connection. They are the banks' trademarks, used only to tell owners apart.

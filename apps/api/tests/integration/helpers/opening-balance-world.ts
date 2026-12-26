@@ -76,12 +76,12 @@ export const today = (): string => cairoYmd(new Date());
 export const tomorrow = (): string => addDaysYmd(today(), 1);
 export const nowhere = () => ({ id: String(new Types.ObjectId()) });
 
-/** An item as it was counted. */
+/** An item as it was counted: in pieces, unless the case says that it was not. */
 export const count = (
   { id }: { id: string },
   qty = 5,
   over: Record<string, unknown> = {},
-): Record<string, unknown> => ({ itemId: id, qty, ...over });
+): Record<string, unknown> => ({ itemId: id, unitId: here.piece.id, qty, ...over });
 export const write = (
   who: Person,
   warehouse: { id: string },

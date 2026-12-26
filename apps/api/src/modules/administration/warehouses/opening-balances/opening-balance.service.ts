@@ -15,6 +15,7 @@ import {
   toMinorUnits,
   ymdToUtcDate,
   type AdministrationAvailableActionDto,
+  type AdministrationLineUnitDto,
   type AdministrationOpeningBalanceLine,
   type AdministrationOpeningBalancePreparerDto,
   type AdministrationPostingGuardSet,
@@ -36,7 +37,7 @@ import {
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
-import { itemSnapsOf } from '../../catalog/items/index';
+import { itemCopyOf, itemSnapsOf, unitChangedRefusal, unitsNowOf } from '../../catalog/items/index';
 import { grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
 import { nextNumber } from '../../shared/counter.model';
@@ -99,6 +100,8 @@ export const ensureOpeningBalanceNumberCounter = async (at = new Date()): Promis
 export interface OpeningBalanceRecord {
   showsCosts: boolean;
   preparers: AdministrationOpeningBalancePreparerDto[];
+  /** The unit each item is counted in now; null once the opening is posted or cancelled. */
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
 }
 
 class AdministrationOpeningBalanceService {
@@ -161,18 +164,25 @@ class AdministrationOpeningBalanceService {
 
   /**
    * What the record says beside it: whether this reader is shown what a unit cost, which whoever writes
-   * openings types and whoever sees the whole company's orders sees there (P5 plan §9.3; OD-73 A); and
-   * who has prepared it, by name.
+   * openings types and whoever sees the whole company's orders sees there (P5 plan §9.3; OD-73 A); who
+   * has prepared it, by name; and of a draft the unit each item is counted in, which may have changed
+   * since its line was written.
    */
   async recordOf(
-    { preparedByUserIds }: AdministrationOpeningBalanceDoc,
+    { preparedByUserIds, status, lines }: AdministrationOpeningBalanceDoc,
     ctx: AuthContext,
   ): Promise<OpeningBalanceRecord> {
     const ids = preparedByUserIds.map(String);
-    const people = await directoryProfileService.resolve(ids);
+    const [people, items] = await Promise.all([
+      directoryProfileService.resolve(ids),
+      POSTING_CONTENT_EDITABLE[status]
+        ? itemSnapsOf(lines.map(({ itemId }) => String(itemId)))
+        : null,
+    ]);
     return {
       showsCosts: [OPEN, PRICES].some((key) => scopeOf(ctx, key) === 'organization'),
       preparers: ids.map((userId) => ({ userId, name: people.get(userId)?.displayName ?? null })),
+      units: items === null ? null : unitsNowOf(items),
     };
   }
 
@@ -371,7 +381,8 @@ class AdministrationOpeningBalanceService {
 
   /**
    * What a create or an edit sends, judged together, and its lines, each with its item copied. An item
-   * stands once in an opening, so a line of `stored` whose item is sent again keeps its id.
+   * stands once in an opening, so a line of `stored` whose item is sent again keeps its id, and may keep
+   * its unit: an item stands in the unit its counter was shown (`itemCopyOf`).
    */
   private async linesFrom(
     { warehouseId }: Pick<FiledWarehouse, 'warehouseId'>,
@@ -397,47 +408,36 @@ class AdministrationOpeningBalanceService {
         wanted.map(({ index, named: { item } }) => ({ index, warehouseId, itemId: item._id })),
       ),
     );
-    const kept = new Map(stored.map(({ _id, itemId }) => [String(itemId), _id]));
-    return wanted.map(({ itemId, named, qty, unitCost, notes }) => ({
-      _id: kept.get(itemId) ?? new Types.ObjectId(),
-      ...itemCopyOf(named),
-      qty,
-      unitCostMinor: unitCost === undefined || unitCost === null ? null : toMinorUnits(unitCost),
-      notes: notes ?? null,
-    }));
+    const outdated: number[] = [];
+    const lines = wanted.map(({ index, itemId, unitId, named, qty, unitCost, notes }) => {
+      const kept = stored.find((line) => line.itemId.equals(itemId));
+      const copy = itemCopyOf(named, unitId, kept);
+      if (copy === null) {
+        outdated.push(index);
+        return null;
+      }
+      return {
+        _id: kept?._id ?? new Types.ObjectId(),
+        ...copy,
+        qty,
+        unitCostMinor: unitCost === undefined || unitCost === null ? null : toMinorUnits(unitCost),
+        notes: notes ?? null,
+      };
+    });
+    refuseIf(unitChangedRefusal(outdated));
+    return lines.filter((line) => line !== null);
   }
 
-  /**
-   * A draft's lines as they stand, each with its item as it is called now. The unit stays the one its
-   * quantity was counted in: where the item's has changed since, only lines sent again take the new one,
-   * and until then the posting refuses it (P5 plan §4.4).
-   */
+  /** A draft's lines as they stand, each with its item as it is called now, in the unit it was counted in. */
   private async linesNow(
     stored: readonly AdministrationOpeningBalanceLineSub[],
   ): Promise<AdministrationOpeningBalanceLineSub[]> {
     const items = await itemSnapsOf(stored.map(({ itemId }) => String(itemId)));
     return stored.map((line) => {
       const named = items.get(String(line.itemId));
-      if (named === undefined) return line;
-      const { unitId, unitName, ...called } = itemCopyOf(named);
-      return { ...line, ...called, ...(unitId.equals(line.unitId) ? { unitName } : {}) };
+      return named === undefined ? line : { ...line, ...itemCopyOf(named, line.unitId, line) };
     });
   }
 }
-
-/** What a line copies of its item; its unit is the item's own (OD-07). */
-const itemCopyOf = ({
-  item,
-  snap,
-}: NonNullable<ReturnType<Awaited<ReturnType<typeof itemSnapsOf>>['get']>>): Pick<
-  AdministrationOpeningBalanceLineSub,
-  'itemId' | 'itemCode' | 'itemName' | 'unitId' | 'unitName'
-> => ({
-  itemId: item._id,
-  itemCode: snap.itemCode,
-  itemName: snap.itemName,
-  unitId: item.unitId,
-  unitName: snap.unitName,
-});
 
 export const administrationOpeningBalanceService = new AdministrationOpeningBalanceService();

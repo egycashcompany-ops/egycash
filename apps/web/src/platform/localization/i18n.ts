@@ -832,6 +832,7 @@ const en: Record<string, string> = {
   'notifications.title': 'Notifications',
   'notifications.empty': 'You have no notifications',
   'notifications.seeAll': 'See all notifications',
+  'notifications.open': 'Open',
   'notifications.markRead': 'Mark as read',
   'notifications.markAllRead': 'Mark all as read',
   'notifications.archive': 'Archive',
@@ -2544,6 +2545,11 @@ const en: Record<string, string> = {
   'leave.step.officer': 'Status officer',
   'leave.decision.approved': 'approved',
   'leave.decision.rejected': 'rejected',
+  'leave.decided.approved': 'Leave approved',
+  'leave.decided.rejected': 'Leave rejected',
+  'leave.decided.passedOn': 'Your approval was recorded',
+  'leave.decided.toHr': 'The request was sent to HR for approval.',
+  'leave.decided.toNextStep': 'The request went to the next approval step.',
   'leave.confirm.approve': 'Approve this request?',
   'leave.confirm.reject': 'Reject this request?',
   'leave.confirm.cancel': 'Cancel this request?',
@@ -3385,6 +3391,23 @@ const en: Record<string, string> = {
     'Your location is too rough (±{{meters}} m). Turn on precise location.',
   'attendance.mobile.location.ok': 'Location found, accurate to {{meters}} m',
   'attendance.mobile.location.retry': 'Try again',
+  'attendance.mobile.allow.show': 'How to allow location access',
+  'attendance.mobile.allow.android.site':
+    'Open the browser you use the system in (such as Chrome), even if you open the system from its own icon. Press the three dots, then “Settings”, “Site settings” and “Location”.',
+  'attendance.mobile.allow.android.choose':
+    'Find this system’s address among the blocked sites, press it, then choose “Allow”.',
+  'attendance.mobile.allow.android.phone':
+    'Open the phone’s settings, then “Location”, and make sure it is on. Then open “App permissions”, choose the browser, and allow it while using the app.',
+  'attendance.mobile.allow.ios.services':
+    'Open “Settings”, then “Privacy & Security”, then “Location Services”, and make sure they are on.',
+  'attendance.mobile.allow.ios.browser':
+    'Choose the browser you open the system in, “Safari Websites” or “Chrome”, then choose “While Using the App”.',
+  'attendance.mobile.allow.ios.safari':
+    'If your browser is Safari, go back to “Settings” and open “Safari” (it may be under “Apps”), then “Location”, and choose “Ask”.',
+  'attendance.mobile.allow.reopen':
+    'Close the system and open it again. If you are asked about your location, choose “Allow”.',
+  'attendance.mobile.allow.still':
+    'The names of these settings can differ from one phone to another. If your location is still blocked, contact HR.',
   'attendance.mobile.precise.show': 'How to turn on precise location',
   'attendance.mobile.precise.android.appInfo':
     'Press and hold the icon of your browser (such as Chrome), even if you open the system from its own icon. Then choose “App info”.',
@@ -3708,6 +3731,7 @@ const en: Record<string, string> = {
   'attendance.queue.tab.queue': 'Awaiting my decision',
   'attendance.queue.tab.all': 'All requests',
   'attendance.queue.empty': 'Nothing awaits your decision',
+  'attendance.queue.shortcutWaiting': 'Corrections awaiting your decision ({{n}})',
   'attendance.queue.emptyAll': 'No regularization requests',
   // The post-freeze corrections tab (P-HR-08).
   'attendance.queue.tab.postFreeze': 'After the freeze',
@@ -3729,6 +3753,9 @@ const en: Record<string, string> = {
   'attendance.reg.submit': 'Submit',
   'attendance.reg.approve': 'Approve',
   'attendance.reg.reject': 'Reject',
+  'attendance.reg.decided.pendingHr': 'Approved, and sent to HR',
+  'attendance.reg.decided.approved': 'Correction approved',
+  'attendance.reg.decided.rejected': 'Correction rejected',
   'attendance.reg.direct': 'Direct',
   'attendance.reg.postFreeze': 'After freeze',
   'attendance.reg.postFreezeHint':
@@ -3833,6 +3860,7 @@ const en: Record<string, string> = {
   'performance.cycle.openWarning':
     'This writes one review for every employee in scope. The scope cannot be changed afterwards.',
   'performance.cycle.unassigned': 'Without an evaluator',
+  'performance.cycle.withoutLogin': 'Evaluator has no login',
   'performance.cycle.close': 'Close the cycle',
   'performance.cycle.closed': 'Cycle closed',
   'performance.cycle.closeWarning':
@@ -3928,6 +3956,9 @@ const en: Record<string, string> = {
   'performance.mine.title': 'My performance',
   'performance.mine.subtitle': 'Your finalized reviews. A review appears here once it is closed.',
   'performance.mine.none': 'No finalized review yet.',
+  'performance.mine.own': 'Your finalized reviews',
+  'performance.mine.toWrite': 'Reviews waiting for you to write',
+  'performance.mine.write': 'Write the review',
 
   'performance.review.assessment': 'Assessment',
   'performance.review.strengths': 'What went well',
@@ -4600,14 +4631,16 @@ const en: Record<string, string> = {
   'employees.reporting.handledBy': 'Requests go to: {{names}}',
   'employees.reporting.handledByHr': 'Requests go to HR',
   'employees.reporting.or': 'or',
-  'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
-  'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
+  'employees.reports.question.one':
+    'This leaves one employee without their direct manager. What happens to them?',
+  'employees.reports.question.two':
+    'This leaves two employees without their direct manager. What happens to them?',
   'employees.reports.question.few':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.many':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.other':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.show': 'Show the employees',
   'employees.reports.shared.one':
     'One more shares this manager with another, and stays with the other manager.',
@@ -4619,17 +4652,41 @@ const en: Record<string, string> = {
     '{{n}} more share this manager with another, and stay with the other manager.',
   'employees.reports.shared.other':
     '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.kept.one': 'One more employee stays with this manager in the new place.',
+  'employees.reports.kept.two': 'Two more employees stay with this manager in the new place.',
+  'employees.reports.kept.few': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.many': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.other': '{{n}} more employees stay with this manager in the new place.',
   'employees.reports.follow': 'They move with this employee',
-  'employees.reports.followBody':
-    'This employee stays their direct manager in the new job. Nobody else’s manager changes.',
+  'employees.reports.followBody': 'This employee stays their direct manager in the new job.',
   'employees.reports.sameJob': 'They stay with the job, under another holder',
   'employees.reports.sameJobBody': 'Choose another employee with the same job title.',
   'employees.reports.sameJobNone': 'Nobody else holds this job title now.',
   'employees.reports.other': 'They go to an employee with another job title',
   'employees.reports.otherBody': 'Choose the employee by name or code.',
   'employees.reports.vacant': 'They stay with the job, vacant',
-  'employees.reports.vacantBody':
-    'Their requests go to the job above it until somebody new is appointed.',
+  'employees.reports.elsewhereUp':
+    'Their requests then go to the level above, or to HR when nobody above can decide them.',
+  'employees.reports.vacant.nobody':
+    'They have no direct manager on the chart until somebody new is appointed.',
+  'employees.reports.vacant.byFile':
+    'The reporting lines are not in use yet: requests go to the manager on each employee’s file, or to HR where the file names nobody.',
+  'employees.reports.vacant.managers': 'On the chart their direct manager is then {{names}}.',
+  'employees.reports.vacant.receivers':
+    'Their requests go to {{names}} until somebody new is appointed.',
+  'employees.reports.vacant.hr': 'Their requests go to HR until somebody new is appointed.',
+  'employees.reports.vacant.restReceivers': 'The requests of the rest go to {{names}}.',
+  'employees.reports.vacant.restHr': 'The requests of the rest go to HR.',
+  'employees.reports.elsewhere.one':
+    'The job will then be held in more than one branch, so one employee in another branch is left without a direct manager.',
+  'employees.reports.elsewhere.two':
+    'The job will then be held in more than one branch, so two employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.few':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.many':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.other':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
   'employees.reports.search': 'Search by name or code',
   'employees.reports.required': 'Choose what happens to this employee’s direct reports.',
   'employees.reports.loading': 'Checking who reports to this employee. Try again in a moment.',
@@ -5191,14 +5248,24 @@ const en: Record<string, string> = {
   'organization.chart.reporting.start': 'Start using the reporting lines',
   'organization.chart.reporting.startTitle': 'Start using the reporting lines?',
   'organization.chart.reporting.startBody':
-    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, requests still waiting for a decision included. Groups of status and leave officers stay as they are.',
-  'organization.chart.reporting.startGaps':
-    'The requests of an employee without a direct manager go to HR.',
+    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, for new requests and for those now waiting for a manager. Requests already with HR stay with HR. Groups of status and leave officers stay as they are.',
+  'organization.chart.reporting.vacantUp':
+    'Where the job above is vacant, requests go to the level above it.',
+  'organization.chart.reporting.toHr.one':
+    'One employee has nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.two':
+    'Two employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
   'organization.chart.reporting.started': 'The reporting lines are in use',
   'organization.chart.reporting.stop': 'Stop using the reporting lines',
   'organization.chart.reporting.stopTitle': 'Stop using the reporting lines?',
   'organization.chart.reporting.stopBody':
-    'Requests go back to the manager on each employee’s file, and managers no longer settle absences by the chart. The lines set here stay as they are.',
+    'Requests go back to the manager on each employee’s file. Where the file names nobody, HR decides them, those now waiting for a manager included. Managers no longer settle absences by the chart. The lines set here stay as they are.',
   'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
@@ -20372,6 +20439,9 @@ const en: Record<string, string> = {
   'administration.items.sections.identity': 'Item',
   'administration.items.sections.levels': 'Stock levels',
   'administration.items.levelsCaption': 'In whole units of the item’s unit',
+  'administration.items.sections.stock': 'Stock in warehouses',
+  'administration.items.stock.empty':
+    'No movement of this item yet in a warehouse within your reach and the branch chosen in the top bar.',
   'administration.catalogs.tab.unit': 'Units of measure',
   'administration.catalogs.tab.category': 'Item categories',
   'administration.catalogs.columns.actions': 'Actions',
@@ -20483,6 +20553,8 @@ const en: Record<string, string> = {
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
     'A purchase request, a request for quotation or a purchase order already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
+  'administration.refusals.kindLocked':
+    'Stock of this item has moved, so it stays a stock item — tick this box again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -20787,6 +20859,7 @@ const en: Record<string, string> = {
     'Adding a line needs the right to raise purchase requests or to view items.',
   'administration.items.picker.clearPick': 'Clear the item',
   'administration.items.picker.nonStock': 'Non-stock',
+  'administration.items.picker.noStocked': 'No stocked item matches.',
   // The purchase requests' second web slice (P2.W2): the awaiting-decision list, the register's
   // grouped counts, the request's files, the home's tile and counts, and the item's kind.
   'administration.purchaseRequests.awaiting.title': 'Awaiting decision',
@@ -20834,6 +20907,7 @@ const en: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
   'administration.home.awaitingDecision': 'Requests within your reach to decide',
   'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
+  'administration.home.adjustmentsAwaitingDecision': 'Stock adjustments to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -21609,6 +21683,264 @@ const en: Record<string, string> = {
     'On the whole quotation: {{amount}} — enter this order’s own tax, or 0.',
   'administration.purchaseOrders.editor.draftKept':
     'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
+  // The stock (P5.W1a): what each warehouse holds, the movements that made it so, and the reasons an
+  // adjustment gives, which a movement repeats (administration-module-phase-5.md §9.4).
+  'administration.nav.stock': 'Stock',
+  'administration.home.cards.stock':
+    'What each warehouse holds of each item, and every movement in and out.',
+  'administration.stock.issuedOnPaper':
+    'What was issued on paper is not taken off the balance until a stock adjustment records it.',
+  'administration.stock.searchPlaceholder': 'Item code or name',
+  'administration.stock.columns.itemCode': 'Item code',
+  'administration.stock.columns.item': 'Item',
+  'administration.stock.columns.warehouse': 'Warehouse',
+  'administration.stock.columns.unit': 'Unit',
+  'administration.stock.columns.onHand': 'On hand',
+  'administration.stock.columns.minQty': 'Minimum',
+  'administration.stock.columns.lastMovement': 'Last movement',
+  'administration.stock.columns.onOrder': 'On order',
+  'administration.stock.belowMin': 'At or below minimum',
+  'administration.stock.filters.level': 'Level',
+  'administration.stock.filters.warehouse': 'A chosen warehouse',
+  'administration.stock.filters.warehousePlaceholder': 'Warehouse code or name',
+  'administration.stock.filters.warehouseNone':
+    'No warehouse matches within your reach and the branch chosen in the top bar.',
+  'administration.stock.filters.item': 'A chosen item',
+  'administration.stock.filters.itemIs': 'Item:',
+  'administration.stock.filters.itemNoAccess': 'Filtering by item needs the right to view items.',
+  'administration.stock.level.all': 'All balances',
+  'administration.stock.level.low': 'At or below minimum',
+  'administration.stock.level.out': 'Out of stock',
+  'administration.stock.empty.none':
+    'No balances yet — an item enters a warehouse by a goods receipt, an opening balance or a stock adjustment.',
+  'administration.stock.empty.filtered': 'No balances match these filters.',
+  'administration.stock.empty.low':
+    'No item is at or below its minimum. Not listed here: an item with no minimum, one that has not entered a warehouse yet, and one that is retired or in a retired warehouse.',
+  'administration.stock.kind.openingBalance': 'Opening balance',
+  'administration.stock.kind.goodsReceipt': 'Receipt',
+  'administration.stock.kind.supplierReturn': 'Supplier return',
+  'administration.stock.kind.adjustmentIn': 'Adjustment in',
+  'administration.stock.kind.adjustmentOut': 'Adjustment out',
+  'administration.stock.kind.writeOff': 'Write-off',
+  'administration.stock.movements.title': 'Stock movements',
+  'administration.stock.movements.allKinds': 'All movements',
+  'administration.stock.movements.searchPlaceholder': 'Document number',
+  'administration.stock.movements.filters.from': 'From',
+  'administration.stock.movements.filters.to': 'To',
+  'administration.stock.movements.columns.at': 'Date',
+  'administration.stock.movements.columns.document': 'Document',
+  'administration.stock.movements.columns.kind': 'Movement',
+  'administration.stock.movements.columns.in': 'In',
+  'administration.stock.movements.columns.out': 'Out',
+  'administration.stock.movements.columns.by': 'By',
+  'administration.stock.movements.columns.reason': 'Reason',
+  'administration.stock.movements.columns.unitCost': 'Unit cost before tax',
+  'administration.stock.movements.empty': 'No movements in this period.',
+  'administration.stock.movements.emptyFiltered': 'No movements match these filters in this period.',
+  'administration.stock.movements.rangeOrder':
+    'The start date is after the end date — choose a start date on or before the end date.',
+  'administration.stock.movements.rangeTooLong':
+    'The period is longer than {{max}} days — narrow it.',
+  'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'Late opening balance',
+  'administration.stockAdjustments.lineReasons.replacement': 'Replacement of returned goods',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'Entry correction',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'Issued on paper',
+  'administration.stockAdjustments.lineReasons.damaged': 'Damaged',
+  'administration.stockAdjustments.lineReasons.expired': 'Expired',
+  'administration.stockAdjustments.lineReasons.lost': 'Lost',
+  'administration.stockAdjustments.lineReasons.other': 'Other',
+  // The stock adjustments (P5.W1b): their register, the record with its acts' dialogs and its
+  // evidence, and what a refusal says; then the draft's editor (P5.W1c)
+  // (administration-module-phase-5.md §9.4).
+  'administration.nav.stockAdjustments': 'Stock adjustments',
+  'administration.home.cards.stockAdjustments':
+    'What corrects a warehouse’s balances: additions, deductions and write-offs, and their approval.',
+  'administration.stockAdjustments.create': 'New stock adjustment',
+  'administration.stockAdjustments.searchPlaceholder': 'Adjustment number',
+  'administration.stockAdjustments.unnumbered': 'Draft',
+  'administration.stockAdjustments.noNumber': 'No number',
+  'administration.stockAdjustments.status.draft': 'Draft',
+  'administration.stockAdjustments.status.pendingApproval': 'Awaiting approval',
+  'administration.stockAdjustments.status.posted': 'Posted',
+  'administration.stockAdjustments.status.rejected': 'Rejected',
+  'administration.stockAdjustments.status.cancelled': 'Cancelled',
+  'administration.stockAdjustments.columns.number': 'Number',
+  'administration.stockAdjustments.columns.status': 'Status',
+  'administration.stockAdjustments.columns.warehouse': 'Warehouse',
+  'administration.stockAdjustments.columns.branch': 'Branch',
+  'administration.stockAdjustments.columns.lines': 'Lines',
+  'administration.stockAdjustments.columns.writtenBy': 'Written by',
+  'administration.stockAdjustments.columns.created': 'Created',
+  'administration.stockAdjustments.columns.waiting': 'Waiting since',
+  'administration.stockAdjustments.filters.from': 'Created from',
+  'administration.stockAdjustments.filters.to': 'Created to',
+  'administration.stockAdjustments.filters.toLabel': 'Created to',
+  'administration.stockAdjustments.empty.filtered': 'No stock adjustments match these filters.',
+  'administration.stockAdjustments.empty.none': 'No stock adjustments yet.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'No stock adjustments yet — write one with «New stock adjustment».',
+  'administration.stockAdjustments.awaiting.empty':
+    'No stock adjustment within your reach awaits a decision.',
+  'administration.stockAdjustments.sections.adjustment': 'Adjustment',
+  'administration.stockAdjustments.sections.lines': 'Lines',
+  'administration.stockAdjustments.noLines': 'This stock adjustment has no lines yet.',
+  'administration.stockAdjustments.returnedNotice': 'Returned for amendment',
+  'administration.stockAdjustments.unread':
+    'This stock adjustment could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.stockAdjustments.fields.warehouse': 'Warehouse',
+  'administration.stockAdjustments.fields.warehouseCode': 'Warehouse code',
+  'administration.stockAdjustments.fields.branch': 'Branch',
+  'administration.stockAdjustments.fields.writtenBy': 'Written by',
+  'administration.stockAdjustments.fields.businessDate': 'Adjustment date',
+  'administration.stockAdjustments.fields.createdAt': 'Created on',
+  'administration.stockAdjustments.fields.notes': 'Notes',
+  'administration.stockAdjustments.fields.submittedAt': 'Submitted on',
+  'administration.stockAdjustments.fields.submittedBy': 'Submitted by',
+  'administration.stockAdjustments.fields.postedAt': 'Posted on',
+  'administration.stockAdjustments.fields.rejectedAt': 'Rejected on',
+  'administration.stockAdjustments.fields.decidedBy': 'Decided by',
+  'administration.stockAdjustments.fields.rejectionReason': 'Reason for rejection',
+  'administration.stockAdjustments.fields.returnedAt': 'Returned on',
+  'administration.stockAdjustments.fields.returnedBy': 'Returned by',
+  'administration.stockAdjustments.fields.returnReason': 'Reason for return',
+  'administration.stockAdjustments.fields.cancelledAt': 'Cancelled on',
+  'administration.stockAdjustments.fields.cancelledBy': 'Cancelled by',
+  'administration.stockAdjustments.fields.cancelReason': 'Reason for cancellation',
+  'administration.stockAdjustments.lines.kind': 'Kind',
+  'administration.stockAdjustments.lines.itemCode': 'Item code',
+  'administration.stockAdjustments.lines.item': 'Item',
+  'administration.stockAdjustments.lines.unit': 'Unit',
+  'administration.stockAdjustments.lines.qty': 'Quantity',
+  'administration.stockAdjustments.lines.reasonCode': 'Reason',
+  'administration.stockAdjustments.lines.reason': 'Reason in words',
+  'administration.stockAdjustments.lines.notes': 'Notes',
+  'administration.stockAdjustments.lines.onHandNow': 'On hand now: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone':
+    'No stock of this item in this warehouse shows for you.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'More than is on hand for this line: {{qty}} {{unit}}. The adjustment can be saved, but its last approval is refused while the stock stays as it is.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'Written as {{qty}} in {{unit}}, while the item is counted in {{now}} — write the quantity in that unit, or remove the line.',
+  'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
+  'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
+  'administration.stockAdjustments.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before anything is posted.',
+  'administration.stockAdjustments.acts.edit': 'Edit stock adjustment',
+  'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
+  'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
+  'administration.stockAdjustments.acts.return': 'Return for amendment',
+  'administration.stockAdjustments.acts.cancel': 'Cancel stock adjustment',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'Your permission for this act does not reach this stock adjustment — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'You wrote or submitted this stock adjustment, or already decided another of its steps in this round.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'You stand on no approval step this stock adjustment waits on.',
+  'administration.stockAdjustments.dialogs.submit.title': 'Submit the stock adjustment',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'The stock adjustment goes for approval; it cannot be edited after that unless it is returned for amendment.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'This submission is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'The server did not confirm your submission. Another user submitted this adjustment.',
+  'administration.stockAdjustments.dialogs.decide.title': 'Decide on the stock adjustment',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'Its last approval posts it: the warehouse’s balances change, and it can never be edited after that.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'A rejected stock adjustment cannot be reopened, and the warehouse’s balances do not change.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'Nothing was posted. Return it for amendment, or reject it.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'The stock adjustment could not be read again, so no decision can be sent on it now. Close this window, then press “Retry” on the page.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'A decision is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.return.title': 'Return for amendment',
+  'administration.stockAdjustments.dialogs.return.body':
+    'It goes back to a draft and keeps its number, and its approval starts over when it is submitted again.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'This return is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'Cancel the stock adjustment',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'A cancelled stock adjustment stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this adjustment.',
+  'administration.stockAdjustments.updated': 'Stock adjustment saved',
+  'administration.stockAdjustments.outcomes.submitted': 'Stock adjustment submitted',
+  'administration.stockAdjustments.outcomes.posted': 'Stock adjustment posted',
+  'administration.stockAdjustments.outcomes.cancelled': 'Stock adjustment cancelled',
+  'administration.stockAdjustments.outcomes.gone': 'You can no longer open this stock adjustment.',
+  'administration.stockAdjustments.refusals.stale':
+    'This stock adjustment changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'This stock adjustment changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.stockAdjustments.refusals.moved':
+    'This stock adjustment changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'This warehouse is retired, so it takes no stock adjustment.',
+  'administration.stockAdjustments.refusals.noLines': 'Add at least one line before submitting.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'This item is not kept in stock — choose a stocked one.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'This warehouse’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
+  'administration.stockAdjustments.refusals.unknownLine':
+    'This line is no longer on the stock adjustment.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'This line is on the stock adjustment twice — keep it once.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'Write the reason in words — “Other” needs them before submitting.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'A write-off needs a supporting document — attach one on this page, then submit.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'Its unit has changed since the adjustment was written, so the quantity no longer holds.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'The department named on this warehouse no longer lies in its branch — ask whoever keeps the warehouses’ details to name another on it, then submit again.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'The department this stock adjustment was submitted under no longer lies in its branch, so it can be neither decided nor returned for amendment — ask whoever wrote it, or the storekeeper, to cancel it and write it again.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'No active approval chain covers this stock adjustment — ask an administrator to set one on the “Approval chains” page, for the kind of request “Stock adjustments”.',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'Nobody holds any step of “Stock adjustments” — ask an administrator to give the permission “Approve stock adjustments” to whoever is to decide them.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'Nobody can decide the step this adjustment would wait on: whoever wrote or submitted it may not. Ask an administrator to give “Approve stock adjustments” to another person at that step, or have somebody who does not decide it write and submit it.',
+  'administration.stockAdjustments.attachments.title': 'Supporting documents',
+  'administration.stockAdjustments.attachments.none':
+    'No files were attached to this stock adjustment.',
+  'administration.stockAdjustments.attachments.needed':
+    'A write-off needs a supporting document: attach at least one file before submitting.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'A write-off needs a supporting document, and none of these files can be opened: attach another before submitting.',
+  'administration.stockAdjustments.attachments.full':
+    'The stock adjustment holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'What the file is — such as a photo of the damage or the minutes that record the loss.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'The file leaves this adjustment’s documents. It stays in the system’s records.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'The server did not confirm this — check the supporting documents on this page.',
+  'administration.stockAdjustments.editor.newTitle': 'New stock adjustment',
+  'administration.stockAdjustments.editor.editTitle': 'Edit stock adjustment',
+  'administration.stockAdjustments.editor.noLines':
+    'No lines yet — add the items whose stock is to be put right.',
+  'administration.stockAdjustments.editor.linesFull': 'A stock adjustment holds at most 100 lines.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'Needed before submitting.',
+  'administration.stockAdjustments.editor.notEditable':
+    'This stock adjustment cannot be edited now',
+  'administration.stockAdjustments.editor.movedOn':
+    'This stock adjustment can no longer be edited: it is now “{{status}}”.',
+  'administration.stockAdjustments.editor.record': 'The stock adjustment’s page',
+  'administration.stockAdjustments.editor.pickAgain':
+    'This item’s unit has changed since it was chosen — choose the item again, then write the quantity in its unit as it is now.',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'The server did not confirm the save, so this stock adjustment may have been saved. Look at the stock adjustments before saving again.',
+  'administration.stockAdjustments.editor.stale':
+    'This stock adjustment was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'This stock adjustment was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.stockAdjustments.editor.unread':
+    'This stock adjustment could not be read again — the form stays as it is, with your changes, and the adjustment may have changed since.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -23157,6 +23489,7 @@ const ar: Record<string, string> = {
   'notifications.title': 'الإشعارات',
   'notifications.empty': 'لا توجد لديك إشعارات',
   'notifications.seeAll': 'عرض كل الإشعارات',
+  'notifications.open': 'فتح',
   'notifications.markRead': 'تعليم كمقروء',
   'notifications.markAllRead': 'تعليم الكل كمقروء',
   'notifications.archive': 'أرشفة',
@@ -24847,6 +25180,11 @@ const ar: Record<string, string> = {
   'leave.step.officer': 'مسؤول المواقف',
   'leave.decision.approved': 'اعتمد',
   'leave.decision.rejected': 'رفض',
+  'leave.decided.approved': 'تم اعتماد الإجازة',
+  'leave.decided.rejected': 'تم رفض الإجازة',
+  'leave.decided.passedOn': 'تم تسجيل موافقتك',
+  'leave.decided.toHr': 'أُرسل الطلب إلى الموارد البشرية لاعتماده.',
+  'leave.decided.toNextStep': 'انتقل الطلب إلى خطوة الموافقة التالية.',
   'leave.confirm.approve': 'اعتماد هذا الطلب؟',
   'leave.confirm.reject': 'رفض هذا الطلب؟',
   'leave.confirm.cancel': 'إلغاء هذا الطلب؟',
@@ -25659,6 +25997,23 @@ const ar: Record<string, string> = {
     'موقعك غير دقيق بما يكفي (±{{meters}} م). فعّل الموقع الدقيق.',
   'attendance.mobile.location.ok': 'تم تحديد موقعك بدقة {{meters}} م',
   'attendance.mobile.location.retry': 'إعادة المحاولة',
+  'attendance.mobile.allow.show': 'كيف أسمح باستخدام الموقع؟',
+  'attendance.mobile.allow.android.site':
+    'افتح المتصفح الذي تستخدم النظام منه (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة. اضغط النقاط الثلاث، ثم «الإعدادات»، ثم «إعدادات الموقع الإلكتروني»، ثم «الموقع الجغرافي».',
+  'attendance.mobile.allow.android.choose':
+    'ابحث عن عنوان هذا النظام بين المواقع المحظورة، واضغط عليه، ثم اختر «السماح».',
+  'attendance.mobile.allow.android.phone':
+    'افتح إعدادات الموبايل، ثم «الموقع الجغرافي»، وتأكد أنه مفعّل. ثم افتح «أذونات التطبيقات»، واختر المتصفح، واسمح له به أثناء استخدام التطبيق.',
+  'attendance.mobile.allow.ios.services':
+    'افتح «الإعدادات»، ثم «الخصوصية والأمن»، ثم «خدمات الموقع»، وتأكد أنها مفعّلة.',
+  'attendance.mobile.allow.ios.browser':
+    'اختر المتصفح الذي تفتح منه النظام، «مواقع Safari» أو «Chrome»، ثم اختر «أثناء استخدام التطبيق».',
+  'attendance.mobile.allow.ios.safari':
+    'إن كان متصفحك Safari، فارجع إلى «الإعدادات»، وافتح «Safari» (وقد تجده داخل «التطبيقات»)، ثم «الموقع»، واختر «السؤال».',
+  'attendance.mobile.allow.reopen':
+    'أغلق النظام ثم افتحه من جديد. وإذا سُئلت عن استخدام الموقع، فاختر «السماح».',
+  'attendance.mobile.allow.still':
+    'قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر. وإذا ظل الموقع محظورًا، فتواصل مع الموارد البشرية.',
   'attendance.mobile.precise.show': 'كيف أفعّل الموقع الدقيق؟',
   'attendance.mobile.precise.android.appInfo':
     'اضغط مطوّلًا على أيقونة المتصفح (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة، ثم اختر «معلومات عن التطبيق».',
@@ -25970,6 +26325,7 @@ const ar: Record<string, string> = {
   'attendance.queue.tab.queue': 'بانتظار قراري',
   'attendance.queue.tab.all': 'كل الطلبات',
   'attendance.queue.empty': 'لا شيء بانتظار قرارك',
+  'attendance.queue.shortcutWaiting': 'طلبات تصحيح بصمة بانتظار قرارك ({{n}})',
   'attendance.queue.emptyAll': 'لا توجد طلبات تسوية',
   // تبويب التصحيحات بعد التجميد (P-HR-08).
   'attendance.queue.tab.postFreeze': 'بعد التجميد',
@@ -25990,6 +26346,9 @@ const ar: Record<string, string> = {
   'attendance.reg.submit': 'إرسال',
   'attendance.reg.approve': 'اعتماد',
   'attendance.reg.reject': 'رفض',
+  'attendance.reg.decided.pendingHr': 'تمت الموافقة، وأُرسل الطلب إلى الموارد البشرية',
+  'attendance.reg.decided.approved': 'تم اعتماد التصحيح',
+  'attendance.reg.decided.rejected': 'تم رفض التصحيح',
   'attendance.reg.direct': 'مباشر',
   'attendance.reg.postFreeze': 'بعد التجميد',
   'attendance.reg.postFreezeHint': 'لم يتغيّر اليوم المجمّد — يمضي التصحيح كتسوية لاحقة',
@@ -26080,6 +26439,7 @@ const ar: Record<string, string> = {
   'performance.cycle.openWarning':
     'سيُنشأ سجل مراجعة لكل موظف داخل النطاق، ولا يمكن تغيير النطاق بعد الفتح.',
   'performance.cycle.unassigned': 'بلا مُقيِّم',
+  'performance.cycle.withoutLogin': 'مُقيِّمها بلا حساب دخول',
   'performance.cycle.close': 'إغلاق الدورة',
   'performance.cycle.closed': 'أُغلقت الدورة',
   'performance.cycle.closeWarning':
@@ -26173,6 +26533,9 @@ const ar: Record<string, string> = {
   'performance.mine.title': 'أدائي',
   'performance.mine.subtitle': 'مراجعاتك المعتمدة. تظهر المراجعة هنا بعد اعتمادها.',
   'performance.mine.none': 'لا توجد مراجعة معتمدة بعد.',
+  'performance.mine.own': 'مراجعاتك المعتمدة',
+  'performance.mine.toWrite': 'تقييمات تنتظر كتابتك',
+  'performance.mine.write': 'كتابة التقييم',
 
   'performance.review.assessment': 'التقييم',
   'performance.review.strengths': 'ما سار جيدًا',
@@ -26863,27 +27226,55 @@ const ar: Record<string, string> = {
   'employees.reporting.handledBy': 'يستقبل طلباته: {{names}}',
   'employees.reporting.handledByHr': 'تستقبل الموارد البشرية طلباته',
   'employees.reporting.or': 'أو',
-  'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
-  'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
-  'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.many': 'يتبع هذا الموظف {{n}} موظفًا. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.other': 'يتبع هذا الموظف {{n}} موظف. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.one':
+    'بهذا الإجراء يبقى موظف واحد بدون مديره المباشر. ما الذي يحدث لتبعيته؟',
+  'employees.reports.question.two':
+    'بهذا الإجراء يبقى موظفان بدون مديرهما المباشر. ما الذي يحدث لتبعيتهما؟',
+  'employees.reports.question.few':
+    'بهذا الإجراء يبقى {{n}} موظفين بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.many':
+    'بهذا الإجراء يبقى {{n}} موظفًا بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.other':
+    'بهذا الإجراء يبقى {{n}} موظف بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
   'employees.reports.show': 'عرض الموظفين',
   'employees.reports.shared.one': 'ويشاركه مدير آخر في موظف واحد، ويبقى مع المدير الآخر.',
   'employees.reports.shared.two': 'ويشاركه مدير آخر في موظفَين، ويبقيان مع المدير الآخر.',
   'employees.reports.shared.few': 'ويشاركه مدير آخر في {{n}} موظفين، ويبقون مع المدير الآخر.',
   'employees.reports.shared.many': 'ويشاركه مدير آخر في {{n}} موظفًا، ويبقون مع المدير الآخر.',
   'employees.reports.shared.other': 'ويشاركه مدير آخر في {{n}} موظف، ويبقون مع المدير الآخر.',
+  'employees.reports.kept.one': 'ويبقى معه في موقعه الجديد موظف واحد آخر.',
+  'employees.reports.kept.two': 'ويبقى معه في موقعه الجديد موظفان آخران.',
+  'employees.reports.kept.few': 'ويبقى معه في موقعه الجديد {{n}} موظفين آخرين.',
+  'employees.reports.kept.many': 'ويبقى معه في موقعه الجديد {{n}} موظفًا آخر.',
+  'employees.reports.kept.other': 'ويبقى معه في موقعه الجديد {{n}} موظف آخر.',
   'employees.reports.follow': 'تنتقل معه',
-  'employees.reports.followBody':
-    'يبقى مديرهم المباشر على مسماه الجديد، ولا تتغير تبعية بقية شاغلي المسميات.',
+  'employees.reports.followBody': 'يبقى مديرهم المباشر على مسماه الجديد.',
   'employees.reports.sameJob': 'تبقى للمسمى، لشاغل آخر له',
   'employees.reports.sameJobBody': 'اختر موظفًا آخر على المسمى نفسه.',
   'employees.reports.sameJobNone': 'لا يوجد شاغل آخر لهذا المسمى الآن.',
   'employees.reports.other': 'تنتقل إلى موظف بمسمى آخر',
   'employees.reports.otherBody': 'اختر الموظف بالاسم أو الكود.',
   'employees.reports.vacant': 'تبقى للمسمى شاغرًا',
-  'employees.reports.vacantBody': 'تصل طلباتهم إلى المسمى الأعلى منه حتى يُعيَّن شاغل جديد.',
+  'employees.reports.elsewhereUp':
+    'وتصل الطلبات عندئذ إلى المستوى الأعلى، أو إلى الموارد البشرية إذا لم يوجد في المستويات الأعلى من يبتّ فيها.',
+  'employees.reports.vacant.nobody': 'يبقون بدون مدير مباشر على الشجرة حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.byFile':
+    'لم يبدأ العمل بالتبعية بعد: تُرسل الطلبات إلى المدير المسجل في ملف كل موظف، أو إلى الموارد البشرية إذا لم يكن في الملف مدير.',
+  'employees.reports.vacant.managers': 'يصبح مديرهم المباشر حسب الشجرة: {{names}}.',
+  'employees.reports.vacant.receivers': 'تصل طلباتهم إلى {{names}} حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.hr': 'تصل طلباتهم إلى الموارد البشرية حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.restReceivers': 'وتصل طلبات الباقين إلى {{names}}.',
+  'employees.reports.vacant.restHr': 'وتصل طلبات الباقين إلى الموارد البشرية.',
+  'employees.reports.elsewhere.one':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظف واحد في فرع آخر بدون مدير مباشر.',
+  'employees.reports.elsewhere.two':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظفان في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.few':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفين في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.many':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفًا في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.other':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظف في فروع أخرى بدون مدير مباشر.',
   'employees.reports.search': 'ابحث بالاسم أو الكود',
   'employees.reports.required': 'اختر ما الذي يحدث لتبعية الموظفين التابعين لهذا الموظف.',
   'employees.reports.loading': 'يجري التحقق من الموظفين التابعين لهذا الموظف. أعد المحاولة بعد لحظات.',
@@ -27428,14 +27819,24 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.start': 'بدء العمل بالتبعية',
   'organization.chart.reporting.startTitle': 'بدء العمل بالتبعية؟',
   'organization.chart.reporting.startBody':
-    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا، ويشمل الطلبات التي لم يُبتّ فيها. تبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
-  'organization.chart.reporting.startGaps':
-    'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.',
+    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا على الطلبات الجديدة وعلى ما ينتظر مديرًا الآن. أما الطلبات التي وصلت إلى الموارد البشرية فتبقى لديها. وتبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
+  'organization.chart.reporting.vacantUp':
+    'إذا كان المسمى الأعلى شاغرًا، تصل الطلبات إلى المستوى الذي فوقه.',
+  'organization.chart.reporting.toHr.one':
+    'موظف واحد لا يوجد فوقه من يبتّ في طلباته، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.two':
+    'موظفان لا يوجد فوقهما من يبتّ في طلباتهما، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} موظفين لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} موظفًا لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} موظف لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
   'organization.chart.reporting.started': 'بدأ العمل بالتبعية',
   'organization.chart.reporting.stop': 'إيقاف العمل بالتبعية',
   'organization.chart.reporting.stopTitle': 'إيقاف العمل بالتبعية؟',
   'organization.chart.reporting.stopBody':
-    'تعود الطلبات إلى المدير المسجل في ملف كل موظف، ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
+    'تعود الطلبات إلى المدير المسجل في ملف كل موظف. من لا مدير في ملفه تتولى الموارد البشرية طلباته، ومنها ما ينتظر مديرًا الآن. ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
   'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',
@@ -42140,6 +42541,9 @@ const ar: Record<string, string> = {
   'administration.items.sections.identity': 'الصنف',
   'administration.items.sections.levels': 'حدود المخزون',
   'administration.items.levelsCaption': 'بوحدات صحيحة من وحدة الصنف',
+  'administration.items.sections.stock': 'الرصيد في المخازن',
+  'administration.items.stock.empty':
+    'لا توجد حركة لهذا الصنف بعد في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
   'administration.catalogs.tab.unit': 'وحدات القياس',
   'administration.catalogs.tab.category': 'تصنيفات الأصناف',
   'administration.catalogs.columns.actions': 'الإجراءات',
@@ -42245,6 +42649,8 @@ const ar: Record<string, string> = {
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
     'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+  'administration.refusals.kindLocked':
+    'لهذا الصنف حركة في المخزون، فيبقى صنفًا مخزنيًا — حدِّد هذه الخانة من جديد، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -42543,6 +42949,7 @@ const ar: Record<string, string> = {
     'تتطلب إضافة بند صلاحية إنشاء طلبات الشراء أو عرض الأصناف.',
   'administration.items.picker.clearPick': 'إزالة الصنف المختار',
   'administration.items.picker.nonStock': 'غير مخزني',
+  'administration.items.picker.noStocked': 'لا يوجد صنف مخزني مطابق.',
   // طلبات الشراء (P2.W2): ما ينتظر القرار، وأرقام السجل، ومرفقات الطلب، وبطاقة الرئيسية وأعدادها، ونوع الصنف.
   'administration.purchaseRequests.awaiting.title': 'بانتظار القرار',
   'administration.purchaseRequests.awaiting.empty': 'لا يوجد طلب شراء ضمن نطاقك بانتظار قرار.',
@@ -42588,6 +42995,7 @@ const ar: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
+  'administration.home.adjustmentsAwaitingDecision': 'تسويات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -43332,6 +43740,256 @@ const ar: Record<string, string> = {
     'على العرض كله: {{amount}} — أدخل ضريبة هذا الأمر وحده، أو 0.',
   'administration.purchaseOrders.editor.draftKept':
     'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
+  // المخزون (P5.W1a): أرصدة المخازن وحركتها، وأسباب التسوية التي تظهر في الحركة.
+  'administration.nav.stock': 'المخزون',
+  'administration.home.cards.stock': 'رصيد كل صنف في كل مخزن، وكل حركة واردة أو صادرة.',
+  'administration.stock.issuedOnPaper':
+    'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
+  'administration.stock.searchPlaceholder': 'كود الصنف أو اسمه',
+  'administration.stock.columns.itemCode': 'كود الصنف',
+  'administration.stock.columns.item': 'الصنف',
+  'administration.stock.columns.warehouse': 'المخزن',
+  'administration.stock.columns.unit': 'الوحدة',
+  'administration.stock.columns.onHand': 'الرصيد',
+  'administration.stock.columns.minQty': 'الحد الأدنى',
+  'administration.stock.columns.lastMovement': 'آخر حركة',
+  'administration.stock.columns.onOrder': 'قيد التوريد',
+  'administration.stock.belowMin': 'بلغ الحد الأدنى',
+  'administration.stock.filters.level': 'المستوى',
+  'administration.stock.filters.warehouse': 'مخزن محدَّد',
+  'administration.stock.filters.warehousePlaceholder': 'كود المخزن أو اسمه',
+  'administration.stock.filters.warehouseNone':
+    'لا يوجد مخزن مطابق ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+  'administration.stock.filters.item': 'صنف محدَّد',
+  'administration.stock.filters.itemIs': 'الصنف:',
+  'administration.stock.filters.itemNoAccess': 'تتطلب التصفية بالصنف صلاحية عرض الأصناف.',
+  'administration.stock.level.all': 'كل الأرصدة',
+  'administration.stock.level.low': 'بلغ الحد الأدنى',
+  'administration.stock.level.out': 'نفد الرصيد',
+  'administration.stock.empty.none':
+    'لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.',
+  'administration.stock.empty.filtered': 'لا توجد أرصدة مطابقة لعوامل التصفية.',
+  'administration.stock.empty.low':
+    'لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.',
+  'administration.stock.kind.openingBalance': 'رصيد افتتاحي',
+  'administration.stock.kind.goodsReceipt': 'توريد',
+  'administration.stock.kind.supplierReturn': 'مرتجع مشتريات',
+  'administration.stock.kind.adjustmentIn': 'تسوية بالزيادة',
+  'administration.stock.kind.adjustmentOut': 'تسوية بالنقص',
+  'administration.stock.kind.writeOff': 'هالك',
+  'administration.stock.movements.title': 'حركة المخزون',
+  'administration.stock.movements.allKinds': 'كل الحركات',
+  'administration.stock.movements.searchPlaceholder': 'رقم المستند',
+  'administration.stock.movements.filters.from': 'من تاريخ',
+  'administration.stock.movements.filters.to': 'إلى تاريخ',
+  'administration.stock.movements.columns.at': 'التاريخ',
+  'administration.stock.movements.columns.document': 'المستند',
+  'administration.stock.movements.columns.kind': 'الحركة',
+  'administration.stock.movements.columns.in': 'وارد',
+  'administration.stock.movements.columns.out': 'صادر',
+  'administration.stock.movements.columns.by': 'بواسطة',
+  'administration.stock.movements.columns.reason': 'السبب',
+  'administration.stock.movements.columns.unitCost': 'تكلفة الوحدة قبل الضريبة',
+  'administration.stock.movements.empty': 'لا توجد حركات في هذه الفترة.',
+  'administration.stock.movements.emptyFiltered': 'لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.',
+  'administration.stock.movements.rangeOrder':
+    'تاريخ البداية بعد تاريخ النهاية — اجعل تاريخ البداية سابقًا لتاريخ النهاية أو مساويًا له.',
+  'administration.stock.movements.rangeTooLong': 'الفترة أطول من {{max}} يومًا — ضيِّق الفترة.',
+  'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
+  'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'تصحيح إدخال',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'صُرف على الورق',
+  'administration.stockAdjustments.lineReasons.damaged': 'تلف',
+  'administration.stockAdjustments.lineReasons.expired': 'انتهاء صلاحية',
+  'administration.stockAdjustments.lineReasons.lost': 'فقد',
+  'administration.stockAdjustments.lineReasons.other': 'أخرى',
+  // التسويات المخزنية (P5.W1b): السجل، وصفحة التسوية وإجراءاتها ومستنداتها، وما يقال عند الرفض؛
+  // ثم محرر المسودة (P5.W1c).
+  'administration.nav.stockAdjustments': 'التسويات المخزنية',
+  'administration.home.cards.stockAdjustments':
+    'تصحيح أرصدة المخازن بالزيادة أو النقص، وإثبات الهالك، واعتماد ذلك.',
+  'administration.stockAdjustments.create': 'تسوية مخزنية جديدة',
+  'administration.stockAdjustments.searchPlaceholder': 'رقم التسوية',
+  'administration.stockAdjustments.unnumbered': 'مسودة',
+  'administration.stockAdjustments.noNumber': 'بلا رقم',
+  'administration.stockAdjustments.status.draft': 'مسودة',
+  'administration.stockAdjustments.status.pendingApproval': 'بانتظار الاعتماد',
+  'administration.stockAdjustments.status.posted': 'مُرحَّلة',
+  'administration.stockAdjustments.status.rejected': 'مرفوضة',
+  'administration.stockAdjustments.status.cancelled': 'ملغاة',
+  'administration.stockAdjustments.columns.number': 'الرقم',
+  'administration.stockAdjustments.columns.status': 'الحالة',
+  'administration.stockAdjustments.columns.warehouse': 'المخزن',
+  'administration.stockAdjustments.columns.branch': 'الفرع',
+  'administration.stockAdjustments.columns.lines': 'البنود',
+  'administration.stockAdjustments.columns.writtenBy': 'كتبها',
+  'administration.stockAdjustments.columns.created': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.columns.waiting': 'بدء الانتظار',
+  'administration.stockAdjustments.filters.from': 'تاريخ الإنشاء من',
+  'administration.stockAdjustments.filters.to': 'إلى',
+  'administration.stockAdjustments.filters.toLabel': 'تاريخ الإنشاء إلى',
+  'administration.stockAdjustments.empty.filtered': 'لا توجد تسويات مخزنية مطابقة لعوامل التصفية.',
+  'administration.stockAdjustments.empty.none': 'لا توجد تسويات مخزنية بعد.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'لا توجد تسويات مخزنية بعد — أنشئ تسوية من «تسوية مخزنية جديدة».',
+  'administration.stockAdjustments.awaiting.empty': 'لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.',
+  'administration.stockAdjustments.sections.adjustment': 'بيانات التسوية',
+  'administration.stockAdjustments.sections.lines': 'البنود',
+  'administration.stockAdjustments.noLines': 'لا توجد بنود في هذه التسوية بعد.',
+  'administration.stockAdjustments.returnedNotice': 'أُعيدت التسوية للتعديل',
+  'administration.stockAdjustments.unread':
+    'تعذّرت قراءة التسوية من جديد — تعرضها الصفحة كما كانت عند آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.stockAdjustments.fields.warehouse': 'المخزن',
+  'administration.stockAdjustments.fields.warehouseCode': 'كود المخزن',
+  'administration.stockAdjustments.fields.branch': 'الفرع',
+  'administration.stockAdjustments.fields.writtenBy': 'كتبها',
+  'administration.stockAdjustments.fields.businessDate': 'تاريخ التسوية',
+  'administration.stockAdjustments.fields.createdAt': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.fields.notes': 'ملاحظات',
+  'administration.stockAdjustments.fields.submittedAt': 'تاريخ التقديم',
+  'administration.stockAdjustments.fields.submittedBy': 'قدّمها',
+  'administration.stockAdjustments.fields.postedAt': 'تاريخ الترحيل',
+  'administration.stockAdjustments.fields.rejectedAt': 'تاريخ الرفض',
+  'administration.stockAdjustments.fields.decidedBy': 'صاحب القرار',
+  'administration.stockAdjustments.fields.rejectionReason': 'سبب الرفض',
+  'administration.stockAdjustments.fields.returnedAt': 'تاريخ الإعادة',
+  'administration.stockAdjustments.fields.returnedBy': 'أعادها',
+  'administration.stockAdjustments.fields.returnReason': 'سبب الإعادة',
+  'administration.stockAdjustments.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.stockAdjustments.fields.cancelledBy': 'ألغاها',
+  'administration.stockAdjustments.fields.cancelReason': 'سبب الإلغاء',
+  'administration.stockAdjustments.lines.kind': 'النوع',
+  'administration.stockAdjustments.lines.itemCode': 'كود الصنف',
+  'administration.stockAdjustments.lines.item': 'الصنف',
+  'administration.stockAdjustments.lines.unit': 'الوحدة',
+  'administration.stockAdjustments.lines.qty': 'الكمية',
+  'administration.stockAdjustments.lines.reasonCode': 'السبب',
+  'administration.stockAdjustments.lines.reason': 'توضيح السبب',
+  'administration.stockAdjustments.lines.notes': 'ملاحظات',
+  'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone': 'لا يظهر لك رصيد لهذا الصنف في هذا المخزن.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'أكبر من الرصيد المتاح لهذا البند: {{qty}} {{unit}}. يمكن حفظ التسوية، لكن اعتمادها الأخير يُرفض ما دام الرصيد على حاله.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'كُتبت الكمية {{qty}} بوحدة {{unit}}، ووحدة الصنف الآن {{now}} — اكتبها بهذه الوحدة، أو احذف البند.',
+  'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
+  'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
+  'administration.stockAdjustments.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل.',
+  'administration.stockAdjustments.acts.edit': 'تعديل التسوية',
+  'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
+  'administration.stockAdjustments.acts.decide': 'البت في التسوية',
+  'administration.stockAdjustments.acts.return': 'إعادة للتعديل',
+  'administration.stockAdjustments.acts.cancel': 'إلغاء التسوية',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذه التسوية — إلى فرع مخزنها، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'أنت من كتب هذه التسوية أو قدّمها، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليها في هذه الجولة.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'لست على خطوة تنتظرها هذه التسوية في مسار الموافقة.',
+  'administration.stockAdjustments.dialogs.submit.title': 'تقديم التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'تُقدَّم التسوية للاعتماد، ولا يمكن تعديلها بعد ذلك إلا إذا أُعيدت للتعديل.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'هذا التقديم مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'لم يؤكد الخادم تقديمك هذه التسوية، وقد قدّمها مستخدم آخر.',
+  'administration.stockAdjustments.dialogs.decide.title': 'البت في التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'الاعتماد الأخير يرحّل التسوية: تتغير أرصدة المخزن، ولا يمكن تعديل التسوية بعد ذلك أبدًا.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح التسوية المرفوضة، ولا تتغير أرصدة المخزن.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'لم يُرحَّل شيء. أعد التسوية للتعديل أو ارفضها.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'تعذّرت قراءة التسوية من جديد، فلا يمكن إرسال قرار عليها الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.return.title': 'إعادة التسوية للتعديل',
+  'administration.stockAdjustments.dialogs.return.body':
+    'تعود التسوية مسودةً وتحتفظ برقمها، ثم تبدأ الموافقة عليها من جديد عند إعادة تقديمها.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'إلغاء التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'تبقى التسوية الملغاة ظاهرة في السجل برقمها إن كان لها رقم، ولا يمكن إعادة فتحها.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذه التسوية، وقد ألغاها مستخدم آخر.',
+  'administration.stockAdjustments.updated': 'حُفظت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.submitted': 'قُدِّمت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.posted': 'رُحِّلت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.cancelled': 'أُلغيت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.gone': 'لم يعد بإمكانك فتح هذه التسوية.',
+  'administration.stockAdjustments.refusals.stale':
+    'تغيّرت التسوية بعد فتحها — تعرض الصفحة الآن وضعها الحالي. راجعها ثم أعد المحاولة.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'تغيّرت التسوية بعد فتحها، وتعذّرت قراءتها من جديد — لا تزال الصفحة تعرضها كما كانت، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءتها من جديد.',
+  'administration.stockAdjustments.refusals.moved':
+    'تغيّرت التسوية بعد فتحها ولم تعد تسمح بهذا الإجراء — تعرض الصفحة الآن حالتها.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'هذا المخزن موقوف، فلا تُكتب له تسوية مخزنية.',
+  'administration.stockAdjustments.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'هذا الصنف غير مخزني — اختر صنفًا مخزنيًا.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'فرع هذا المخزن خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
+  'administration.stockAdjustments.refusals.unknownLine': 'لم يعد هذا البند في التسوية.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'هذا البند مكرر في التسوية — أبقِه مرة واحدة.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'اكتب توضيح السبب — يلزم مع «أخرى» قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'يلزم للهالك مستند مؤيد — أرفقه في هذه الصفحة ثم قدّم التسوية.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'تغيَّرت وحدته بعد كتابة التسوية، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'الإدارة المحددة لهذا المخزن لم تعد تتبع فرعه — اطلب من المسؤول عن بيانات المخازن تحديد إدارة أخرى لهذا المخزن، ثم أعد تقديم التسوية.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'الإدارة التي قُدِّمت التسوية على أساسها لم تعد تتبع فرعها، فلا يمكن البت في التسوية ولا إعادتها للتعديل — اطلب ممن كتبها أو من أمين المخزن إلغاءها وكتابتها من جديد.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل هذه التسوية — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «التسويات المخزنية».',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'لا يشغل أحد أي خطوة في مسار الموافقة «التسويات المخزنية» — اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لمن يتولى البت فيها.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'لا يوجد من يبت في الخطوة التي ستنتظرها هذه التسوية، إذ لا يجوز ذلك لمن كتبها أو قدّمها. اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لشخص آخر في هذه الخطوة، أو ليكتبها ويقدّمها من لا يبت فيها.',
+  'administration.stockAdjustments.attachments.title': 'المستندات المؤيدة',
+  'administration.stockAdjustments.attachments.none': 'لم تُرفق بهذه التسوية أي ملفات.',
+  'administration.stockAdjustments.attachments.needed':
+    'يلزم للهالك مستند مؤيد: أرفق ملفًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'يلزم للهالك مستند مؤيد، ولا يمكن فتح أي من هذه الملفات: أرفق غيرها قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.full':
+    'تضم التسوية عشرين ملفًا، وهو أقصى ما تتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'ما هذا الملف — مثل صورة التلف أو محضر إثبات الفقد.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'يُزال الملف من مستندات هذه التسوية، ويبقى محفوظًا في سجلات النظام.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع المستندات المؤيدة في هذه الصفحة.',
+  'administration.stockAdjustments.editor.newTitle': 'تسوية مخزنية جديدة',
+  'administration.stockAdjustments.editor.editTitle': 'تعديل التسوية المخزنية',
+  'administration.stockAdjustments.editor.noLines':
+    'لا توجد بنود بعد — أضف الأصناف المطلوب تسوية رصيدها.',
+  'administration.stockAdjustments.editor.linesFull': 'تتسع التسوية لمئة بند على الأكثر.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'يلزم قبل تقديم التسوية.',
+  'administration.stockAdjustments.editor.notEditable': 'لا يمكن تعديل هذه التسوية الآن',
+  'administration.stockAdjustments.editor.movedOn':
+    'لم يعد تعديل هذه التسوية ممكنًا: حالتها الآن «{{status}}».',
+  'administration.stockAdjustments.editor.record': 'صفحة التسوية',
+  'administration.stockAdjustments.editor.pickAgain':
+    'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية بوحدته الحالية.',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظت هذه التسوية. راجع التسويات المخزنية قبل الحفظ مجددًا.',
+  'administration.stockAdjustments.editor.stale':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا — يعرض النموذج الآن وضعها الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرضها كما فُتحت مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.stockAdjustments.editor.unread':
+    'تعذّرت قراءة التسوية من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّرت التسوية منذ آخر قراءة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

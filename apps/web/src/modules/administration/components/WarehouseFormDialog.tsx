@@ -1,7 +1,7 @@
 // A warehouse (design §2.3.5, OD-10 A): open a store in a branch, or correct one — opened from the
 // register, never a route. Written after IT's `ConsumableFormDialog`, with the module's frame.
 //
-// THE BRANCH is chosen once and never changes: from P5 the ledger copies it onto every row, so a
+// THE BRANCH is chosen once and never changes: the stock ledger copies it onto every row, so a
 // store that moves branch is a new warehouse, and an edit shows it without letting it change. The
 // branches offered are those the server says the reader may open a store in (`canCreate` of
 // `/administration/warehouses/branch-options`) — the web cannot work out a key's reach per branch,

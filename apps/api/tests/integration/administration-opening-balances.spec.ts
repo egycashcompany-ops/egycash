@@ -444,7 +444,8 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
       ['half a unit', await write(writer, cairo, [count(pen, 1.5)])],
       ['a cost below nought', await write(writer, cairo, [count(pen, 1, { unitCost: -1 })])],
       ['a third decimal', await write(writer, cairo, [count(pen, 1, { unitCost: 1.005 })])],
-      ['a unit', await write(writer, cairo, [count(pen, 1, { unitId: piece.id })])],
+      ['no unit', await write(writer, cairo, [count(pen, 1, { unitId: undefined })])],
+      ['a unit’s name', await write(writer, cairo, [count(pen, 1, { unitName: piece.name })])],
       ['a day that is none', await write(writer, cairo, [], { asOfDate: '2026-02-30' })],
       ['a branch', await write(writer, cairo, [], { branchId: world.branchAId })],
       ['a currency', await write(writer, cairo, [], { currency: 'USD' })],
@@ -520,13 +521,14 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
       branchName: { ar: 'فرع أ' },
     });
     // The four were counted in pieces, and stay so: nobody has said how many boxes they are.
-    expect(noted.lines).toEqual([{ ...first, itemName: renamed }, second]);
-    expect(first?.unitId).toBe(piece.id);
+    const boxes = { unitId: box.id, unitName: box.name };
+    expect(first).toMatchObject({ unitId: piece.id, unitNow: null });
+    expect(noted.lines).toEqual([{ ...first, itemName: renamed, unitNow: boxes }, second]);
 
     // Lines sent are the whole list: an item sent again keeps its line, in whatever letters its id comes.
     const relined = got(
       await edit(writer, noted, {
-        lines: [count(toner, 1), count({ id: pen.id.toUpperCase() }, 6)],
+        lines: [count(toner, 1), count({ id: pen.id.toUpperCase() }, 6, { unitId: box.id })],
       }),
     );
     expect(relined.notes).toBe('ثانية');
@@ -536,8 +538,8 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
         lineId: first?.lineId,
         itemId: pen.id,
         qty: 6,
-        unitId: box.id,
-        unitName: box.name,
+        ...boxes,
+        unitNow: null,
         unitCost: null,
         notes: null,
       },
@@ -551,6 +553,44 @@ describe('a draft (P5 plan §4.2, §4.4)', () => {
     expect(
       (await trail(created)).slice(1).map(({ changes }) => changes.map(({ field }) => field)),
     ).toEqual([['notes'], ['lines'], ['asOfDate', 'notes'], ['lines']]);
+  });
+
+  it('a figure stands in the unit its counter was shown: the item’s own, or the one it was counted in', async () => {
+    const [cairo, pen, paper] = [await store(), await item(), await item()];
+    const inBoxes = (one: { id: string }, qty: number) => count(one, qty, { unitId: box.id });
+    // Counted in boxes, of an item that never was.
+    const changed = [409, 'ADMINISTRATION_ITEM_UNIT_CHANGED'] as const;
+    refused(await write(writer, cairo, [count(pen), inBoxes(paper, 5)]), ...changed, [
+      'lines.1.itemId:unitChanged',
+    ]);
+    const doc = await opened(cairo, [count(pen, 40, { unitCost: 2 })]);
+    const boxedPen = await change('/items', pen, { unitId: box.id });
+    await change('/items', paper, { unitId: box.id });
+    // Its own line keeps its pieces. One that a form open before the change adds has none to keep.
+    const kept = got(await edit(third, doc, { lines: [count(pen, 41)] }));
+    expect(kept.lines).toMatchObject([
+      { lineId: doc.lines[0]?.lineId, qty: 41, unitId: piece.id, unitNow: { unitId: box.id } },
+    ]);
+    await leaves(kept, async () => {
+      refused(await edit(third, kept, { lines: [count(pen, 41), count(paper)] }), ...changed, [
+        'lines.1.itemId:unitChanged',
+      ]);
+    });
+    // Counted again in boxes, it does not go back to pieces.
+    const boxed = got(await edit(third, kept, { lines: [inBoxes(pen, 2)] }));
+    expect(boxed.lines).toMatchObject([
+      { lineId: doc.lines[0]?.lineId, qty: 2, unitId: box.id, unitNow: null },
+    ]);
+    refused(await edit(third, boxed, { lines: [count(pen, 41)] }), ...changed, [
+      'lines.0.itemId:unitChanged',
+    ]);
+    // Ended, it asks nobody for its items' units any more.
+    await change('/items', boxedPen, { unitId: piece.id });
+    expect((await shown(boxed)).lines[0]?.unitNow?.unitId).toBe(piece.id);
+    expect(got(await cancel(third, boxed)).lines[0]).toMatchObject({
+      unitId: box.id,
+      unitNow: null,
+    });
   });
 
   it('is judged on what an edit sends: the status, the version, the store, then its lines and its day', async () => {

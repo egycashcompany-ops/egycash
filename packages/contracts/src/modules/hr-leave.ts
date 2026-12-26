@@ -426,13 +426,15 @@ export interface LeaveSubstituteDepartmentsDto {
   rows: LeaveSubstituteDepartmentDto[];
 }
 
-/** What the reader of a request's page may do about its substitute. */
+/** What the reader of a request's page may do on it now. */
 export interface LeaveRequestViewerDto {
   /**
    * `substitute` opens the request only because they were named on it. They are sent who, which leave
    * and which days, and not the reason, the files or the approvals.
    */
   as: 'reader' | 'substitute';
+  /** The step the request waits on is theirs to decide. Never on their own leave. */
+  mayDecide: boolean;
   mayAnswerSubstitute: boolean;
   mayAssignSubstitute: boolean;
 }

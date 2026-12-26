@@ -1,8 +1,8 @@
-// The module's viewer of a stored file, one for its five users (P3.W2, P4.W4): a purchase request's
-// attachments, a supplier's documents, a quotation's file, the signed award sheet and the copy of a
-// purchase order its supplier signed — the shared `StoredFileViewer`, which was written here and moved
-// when Marketing needed it. What stays is the module's: where a chip's words are kept, and what a
-// refused opening says of an RFQ's files and of an order's signed copy.
+// The module's viewer of a stored file, one for its six users (P3.W2, P4.W4, P5.W1b): a purchase request's
+// attachments and a stock adjustment's evidence, a supplier's documents, a quotation's file, the signed
+// award sheet and the copy of a purchase order its supplier signed — the shared `StoredFileViewer`, which
+// was written here and moved when Marketing needed it. What stays is the module's: where a chip's words are
+// kept, and what a refused opening says of an RFQ's files and of an order's signed copy.
 import { ErrorCodes, type Locale, type ScanStatus } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';

@@ -54,7 +54,11 @@ import { JobTitleModel } from '../../src/platform/organization/job-titles/job-ti
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
-import { applyImportedUpdate } from '../../src/modules/hr/employee-management/employees';
+import {
+  applyImportedExit,
+  applyImportedUpdate,
+  employeeService,
+} from '../../src/modules/hr/employee-management/employees';
 import { employeeActionService } from '../../src/modules/hr/employee-management/employee-actions';
 import { EmployeeActionModel } from '../../src/modules/hr/employee-management/employee-actions/employee-action.model';
 import {
@@ -92,6 +96,8 @@ let chartReaderToken: string; // department.view only
 
 let cairo: string;
 let alex: string;
+/** A branch nobody works in until a test sends somebody there. */
+let tanta: string;
 type Job = 'manager' | 'head' | 'tech';
 type Name = 'المدير' | 'الرئيس' | 'فني ١' | 'فني ٢' | 'فني ٣' | 'رئيس آخر' | 'رئيس آخر ٢';
 /** job → its box (place id) */
@@ -292,6 +298,7 @@ beforeAll(async () => {
     String((await branchService.create({ code: nextCode('B'), name: { ar, en } }, adminId))._id);
   cairo = await mkBranch('القاهرة', 'Cairo');
   alex = await mkBranch('الإسكندرية', 'Alexandria');
+  tanta = await mkBranch('طنطا', 'Tanta');
 
   // One company department in both branches, with two sections; support has a row in each branch.
   const it = await departmentCatalogService.create(
@@ -795,6 +802,7 @@ describe('GET /hr/reporting-lines/state', () => {
       active: false,
       boxesWithoutLine: 3,
       employeesWithoutManager: 5,
+      employeesToHr: 5,
     });
     await setLine('tech', line(box.head));
     await setLine('manager', line([], { isTop: true }));
@@ -802,7 +810,14 @@ describe('GET /hr/reporting-lines/state', () => {
       active: false,
       boxesWithoutLine: 1,
       employeesWithoutManager: 1,
+      employeesToHr: 1,
     });
+    // A manager who cannot act is still a manager, and their people's requests reach HR.
+    await EmployeeModel.updateOne(
+      { _id: person['الرئيس'] },
+      { $set: { status: 'suspended' } },
+    ).exec();
+    expect(await state()).toMatchObject({ employeesWithoutManager: 1, employeesToHr: 4 });
   });
 });
 
@@ -829,8 +844,14 @@ describe('what happens to a manager’s people', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // The new head works in Alexandria, so the one there is theirs now.
     const dto = data<ManagerReportsDto>(res);
-    expect(dto.sole.map((report) => report.name)).toEqual(['فني ١', 'فني ٢']);
+    expect(dto.asked.map((report) => report.name)).toEqual(['فني ١', 'فني ٢']);
     expect(dto).toMatchObject({ sharedCount: 0, otherHolders: [{ name: 'رئيس آخر' }] });
+    // Left to the chart, one branch holds the job, and its head answers for them too.
+    expect(dto.ifVacant).toMatchObject({
+      managers: { count: 1, named: [{ name: 'رئيس آخر' }] },
+      receivers: { count: 0 },
+      toHrCount: 0,
+    });
     expect(
       (
         await call(
@@ -840,6 +861,236 @@ describe('what happens to a manager’s people', () => {
         )
       ).status,
     ).toBe(403);
+  });
+
+  const reports = async (name: Name, query = ''): Promise<ManagerReportsDto> => {
+    const path = `/hr/reporting-lines/employees/${person[name]}/reports${query}`;
+    const res = await call('get', path, adminToken);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return data<ManagerReportsDto>(res);
+  };
+
+  it('says who receives their requests while the job is vacant', async () => {
+    // The IT manager has no account, and nobody stands above.
+    expect((await reports('الرئيس')).ifVacant).toMatchObject({
+      managers: { count: 0 },
+      receivers: { count: 0 },
+      toHrCount: 3,
+    });
+    const above = await withRole('lines-above@ecms.local', []);
+    await UserModel.updateOne(
+      { _id: above.userId },
+      { $set: { employeeId: new Types.ObjectId(person['المدير']) } },
+    ).exec();
+    expect((await reports('الرئيس')).ifVacant).toMatchObject({
+      receivers: { count: 1, named: [{ name: 'المدير' }] },
+      toHrCount: 0,
+    });
+    // The lines route nothing yet, and the dialog must not promise that they do.
+    expect((await reports('الرئيس')).isInUse).toBe(false);
+    // No question, no names: other holders of the job are listed only to be chosen.
+    expect(await reports('فني ١')).toMatchObject({ asked: [], otherHolders: [] });
+  });
+
+  it('asks about the people a colleague elsewhere can no longer answer for', async () => {
+    await mkEmployee('رئيس آخر', 'head', cairo);
+    const move = { type: 'operatingBranchChange', operatingBranchId: tanta };
+    // Both heads in Cairo answer for Alexandria; with one in Tanta the job is in two branches.
+    const dto = await reports('الرئيس', `?${new URLSearchParams(move).toString()}`);
+    expect(dto.asked.map((report) => report.name)).toEqual(['فني ٣']);
+    expect(dto.sharedCount).toBe(2);
+    expect(errorCode(await act('الرئيس', 'employment', move))).toBe('REPORTS_DECISION_REQUIRED');
+    const res = await act('الرئيس', 'employment', {
+      ...move,
+      reports: { toEmployeeId: person['رئيس آخر'] },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(await managersOf('فني ٣')).toEqual(['رئيس آخر']);
+    expect(await managersOf('فني ١')).toEqual(['رئيس آخر']);
+  });
+
+  it('counts the people other managers lose when the job comes to a second branch', async () => {
+    await EmployeeModel.updateOne(
+      { _id: person['فني ٢'] },
+      { $set: { operatingBranchId: new Types.ObjectId(tanta) } },
+    ).exec();
+    const dto = await reports('فني ٢', `?type=promotion&jobTitleId=${jobId.head}`);
+    expect(dto).toMatchObject({ asked: [], elsewhereCount: 1 });
+  });
+
+  it('leaves alone the people the new job gives back', async () => {
+    // The head leaves a deputy in charge, by name; then the deputy, with somebody of their own, is
+    // promoted into the job.
+    await mkEmployee('رئيس آخر', 'manager', cairo);
+    await mkEmployee('رئيس آخر ٢', 'tech', alex);
+    await act('رئيس آخر ٢', 'employment', {
+      type: 'managerChange',
+      managerEmployeeId: person['رئيس آخر'],
+    });
+    const left = await act('الرئيس', 'exit', {
+      ...leave,
+      reports: { toEmployeeId: person['رئيس آخر'] },
+    });
+    expect(left.status, JSON.stringify(left.body)).toBe(201);
+    // The one of their own holds a job the head does not manage.
+    await EmployeeModel.updateOne(
+      { _id: person['رئيس آخر ٢'] },
+      { $set: { 'employment.jobTitleId': new Types.ObjectId(jobId.manager) } },
+    ).exec();
+    const dto = await reports('رئيس آخر', `?type=promotion&jobTitleId=${jobId.head}`);
+    expect(dto.asked.map((report) => report.name)).toEqual(['رئيس آخر ٢']);
+    expect(dto.keptCount).toBe(3);
+    const up = await act('رئيس آخر', 'employment', {
+      type: 'promotion',
+      jobTitleId: jobId.head,
+      reports: { toEmployeeId: person['المدير'] },
+    });
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    expect(data<EmployeeActionDto>(up).changes).toContainEqual({
+      field: 'directReports',
+      from: '1',
+      to: expect.stringMatching(/^employee /) as unknown,
+    });
+    for (const name of TECHS) {
+      expect(await profile(name)).toMatchObject({
+        source: 'chart',
+        managers: { named: [{ name: 'رئيس آخر' }] },
+      });
+    }
+    expect(await managersOf('رئيس آخر ٢')).toEqual(['المدير']);
+  });
+
+  it('keeps them with a manager who moves while suspended', async () => {
+    await EmployeeModel.updateOne(
+      { _id: person['الرئيس'] },
+      { $set: { status: 'suspended' } },
+    ).exec();
+    const res = await act('الرئيس', 'employment', {
+      type: 'promotion',
+      jobTitleId: jobId.manager,
+      reports: { follow: true },
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    for (const name of TECHS) expect(await managersOf(name)).toEqual(['الرئيس']);
+  });
+
+  it('refuses an answer that gives them to its author through somebody with no account', async () => {
+    // Nobody stands above the head, so the vacancy itself gives them to nobody.
+    expect((await setLine('head', line([], { isTop: true, basedOn: 1 }))).status).toBe(200);
+    const officer = await withRole('lines-clerk@ecms.local', [
+      'employee.view',
+      'employee.manageActions',
+      'employee.exit',
+    ]);
+    await mkEmployee('رئيس آخر', 'manager', cairo, { userId: officer.userId });
+    await mkEmployee('رئيس آخر ٢', 'tech', alex);
+    await act('رئيس آخر ٢', 'employment', {
+      type: 'managerChange',
+      managerEmployeeId: person['رئيس آخر'],
+    });
+    const exit = { ...leave, reports: { toEmployeeId: person['رئيس آخر ٢'] } };
+    expect(errorCode(await act('الرئيس', 'exit', exit, officer.token))).toBe(
+      'REPORTING_SELF_APPOINTMENT',
+    );
+    const vacant = { ...leave, reports: { leaveVacant: true }, effectiveDate: '2099-01-01' };
+    expect((await act('الرئيس', 'exit', vacant, officer.token)).status).toBe(201);
+  });
+
+  it('judges the answer without the line of the one who moves, which the move ends', async () => {
+    // A technician given to the head by name, with somebody of their own, moves above the head.
+    await mkEmployee('رئيس آخر', 'manager', alex);
+    for (const [name, manager] of [
+      ['فني ١', 'الرئيس'],
+      ['رئيس آخر', 'فني ١'],
+    ] as const) {
+      const named = { type: 'managerChange', managerEmployeeId: person[manager] };
+      expect((await act(name, 'employment', named)).status).toBe(201);
+    }
+    const up = await act('فني ١', 'employment', {
+      type: 'transfer',
+      sectionId: null,
+      jobTitleId: jobId.manager,
+      reports: { toEmployeeId: person['الرئيس'] },
+    });
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    expect(await managersOf('رئيس آخر')).toEqual(['الرئيس']);
+  });
+
+  it('does not end a line that kept somebody from its author, when the manager could keep them', async () => {
+    // The technicians' job answers to both jobs, and the officer holds the upper one.
+    const officer = await withRole('lines-upper@ecms.local', [
+      'employee.view',
+      'employee.manageActions',
+    ]);
+    await EmployeeModel.updateOne(
+      { _id: person['المدير'] },
+      { $set: { userId: new Types.ObjectId(officer.userId) } },
+    ).exec();
+    await UserModel.updateOne(
+      { _id: officer.userId },
+      { $set: { employeeId: new Types.ObjectId(person['المدير']) } },
+    ).exec();
+    expect((await setLine('tech', line([box.head, box.manager], { basedOn: 1 }))).status).toBe(200);
+    // One who can act: with no account, the requests would climb to the officer whatever is answered.
+    const deputy = await withRole('lines-deputy@ecms.local', []);
+    await mkEmployee('رئيس آخر', 'manager', cairo, { userId: deputy.userId });
+    await act('فني ١', 'employment', {
+      type: 'managerChange',
+      managerEmployeeId: person['رئيس آخر'],
+    });
+    const promote = (reports: object): Promise<request.Response> =>
+      act(
+        'رئيس آخر',
+        'employment',
+        { type: 'promotion', jobTitleId: jobId.head, ...reports },
+        officer.token,
+      );
+    // Not theirs alone any more in the new job, so it is asked.
+    expect(errorCode(await promote({}))).toBe('REPORTS_DECISION_REQUIRED');
+    expect(errorCode(await promote({ reports: { leaveVacant: true } }))).toBe(
+      'REPORTING_SELF_APPOINTMENT',
+    );
+    expect((await promote({ reports: { follow: true } })).status).toBe(201);
+    expect(await managersOf('فني ١')).toEqual(['رئيس آخر']);
+  });
+
+  it('makes a form opened before the hand-over stale', async () => {
+    const read = await call('get', `/hr/employees/${person['فني ١']}`, adminToken);
+    const { version } = data<EmployeeDto>(read);
+    await act('الرئيس', 'exit', { ...leave, reports: { toEmployeeId: person['المدير'] } });
+    const late = await call(
+      'post',
+      `/hr/employees/${person['فني ١']}/actions/employment`,
+      adminToken,
+    ).send({ type: 'managerChange', managerEmployeeId: null, version });
+    expect(late.status, JSON.stringify(late.body)).toBe(409);
+    expect(await managersOf('فني ١')).toEqual(['المدير']);
+  });
+
+  it('is left to the request that recorded an action for today, not to the scheduler', async () => {
+    const scheduled = await act('الرئيس', 'exit', {
+      ...leave,
+      effectiveDate: new Date(Date.now() + 3 * 86_400_000).toISOString(),
+      reports: { leaveVacant: true },
+    });
+    const _id = new Types.ObjectId(data<EmployeeActionDto>(scheduled).id);
+    const actions = EmployeeActionModel.collection;
+    await actions.updateOne({ _id }, { $set: { effectiveDate: new Date(Date.now() - 1_000) } });
+    expect(await employeeActionService.applyDueScheduled()).toBe(0);
+    // Ten minutes on, its request is over whatever became of it.
+    await actions.updateOne({ _id }, { $set: { createdAt: new Date(Date.now() - 600_000) } });
+    expect(await employeeActionService.applyDueScheduled()).toBe(1);
+  });
+
+  it('leaves no file naming a leaver the roster lists', async () => {
+    await EmployeeModel.updateOne(
+      { _id: person['فني ١'] },
+      { $set: { 'employment.managerId': new Types.ObjectId(hrHeadUserId) } },
+    ).exec();
+    const exit = { type: 'resignation', effectiveDate: new Date(), reason: null } as const;
+    expect(await applyImportedExit(person['الرئيس'], exit, adminId)).toBe(true);
+    const file = await EmployeeModel.findById(person['فني ١']).lean();
+    expect(file?.employment.managerId).toBeNull();
   });
 
   it('is asked of a promotion, a transfer, a change of operating branch and an exit', async () => {
@@ -927,7 +1178,7 @@ describe('what happens to a manager’s people', () => {
     expect(await answer({ toEmployeeId: person['الرئيس'] })).toBe('BUSINESS_RULE_VIOLATION');
     // Somebody who has left.
     await EmployeeModel.updateOne({ _id: person['فني ٢'] }, { $set: { status: 'exited' } }).exec();
-    expect(await answer({ toEmployeeId: person['فني ٢'] })).toBe('BUSINESS_RULE_VIOLATION');
+    expect(await answer({ toEmployeeId: person['فني ٢'] })).toBe('REPORTING_MANAGER_NOT_SERVING');
     // Whoever records it: nobody makes themselves a manager.
     const officer = await withRole('lines-officer@ecms.local', [
       'employee.view',
@@ -1487,6 +1738,87 @@ describe('requests while the lines are in use', () => {
       ).map((entry) => entry.id);
     expect(await queue(hrHeadToken)).toEqual([String(_id)]);
     expect(await queue(managerLogin.token)).toEqual([]);
+
+    // HR was not told while it was the manager's: it is told once the manager has approved.
+    const toldHr = () =>
+      NotificationModel.countDocuments({
+        'entityRef.entityId': String(_id),
+        recipientUserId: new Types.ObjectId(adminId),
+        templateKey: 'hr.attendance.regularizationSubmitted',
+      }).exec();
+    expect(await toldHr()).toBe(0);
+    const decided = await call(
+      'post',
+      `/hr/attendance/regularizations/${String(_id)}/decide`,
+      hrHeadToken,
+    ).send({ verdict: 'approve', version: 0 });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    expect(data<{ status: string }>(decided).status).toBe('pendingHr');
+    expect(await toldHr()).toBe(1);
+  });
+
+  it('says nothing to a manager about HR’s own correction of a day', async () => {
+    const res = await call('post', '/hr/attendance/regularizations', adminToken).send({
+      employeeId: person['فني ١'],
+      workDate: inDays(-1),
+      proposedInAt: `${inDays(-1)}T06:00:00.000Z`,
+      proposedOutAt: `${inDays(-1)}T14:00:00.000Z`,
+      reason: 'تعطل الجهاز',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const { id, status } = data<{ id: string; status: string }>(res);
+    expect(status).toBe('approved');
+    const told = await NotificationModel.find({ 'entityRef.entityId': id }).lean();
+    expect(told.map((entry) => entry.templateKey)).toEqual(['hr.attendance.regularizationDecided']);
+  });
+
+  it('leaves outside people out: they manage nobody and answer to nobody', async () => {
+    await mkEmployee('رئيس آخر', 'head', alex);
+    await EmployeeModel.updateOne(
+      { _id: person['رئيس آخر'] },
+      { $set: { origin: 'external' } },
+    ).exec();
+    expect(await profile('فني ٣')).toMatchObject({ managers: { named: [{ name: 'الرئيس' }] } });
+    expect(await profile('رئيس آخر')).toBeNull();
+  });
+
+  it('asks HR to act on a probation that ends, and only tells the manager', async () => {
+    await EmployeeModel.updateOne(
+      { _id: person['فني ١'] },
+      {
+        $set: {
+          status: 'probation',
+          probation: {
+            startDate: new Date(`${inDays(-80)}T00:00:00.000Z`),
+            endDate: new Date(`${inDays(3)}T00:00:00.000Z`),
+            extendedTo: null,
+            confirmedAt: null,
+            confirmedBy: null,
+          },
+        },
+      },
+    ).exec();
+    // The task looks every morning, and says it once.
+    expect(await employeeService.remindEndingProbations()).toBe(1);
+    expect(await employeeService.remindEndingProbations()).toBe(1);
+    const told = await NotificationModel.find({
+      'entityRef.entityId': person['فني ١'],
+      templateKey: /^hr\.employeeProbationEnding/,
+    }).lean();
+    const sent = told.map((entry) => [
+      String(entry.recipientUserId),
+      entry.templateKey,
+      entry.entityRef.entityType,
+    ]);
+    expect(sent.filter(([userId]) => userId === adminId)).toEqual([
+      [adminId, 'hr.employeeProbationEnding', 'employee'],
+    ]);
+    expect(told[0]?.body.ar).toContain(` ${inDays(3)}`);
+    expect(told[0]?.body.ar).not.toContain('T00:00');
+    expect(sent.filter(([userId]) => userId === hrHeadUserId)).toEqual([
+      // The employee's own page would refuse them.
+      [hrHeadUserId, 'hr.employeeProbationEndingForManager', 'employeeNews'],
+    ]);
   });
 
   it('lists the people under a manager by the chart, on every screen that asks', async () => {
@@ -1679,6 +2011,34 @@ describe('requests while the lines are in use', () => {
       expect(await holdsPageKey(techLogin.userId)).toBe(false);
       await emit(HrEmployeeEvents.EmployeeRosterApplied, { actorId: adminId });
       await keyBecomes(techLogin.userId, true);
+    });
+
+    it('follows people given back to the chart, by their box or to the job they left', async () => {
+      const toManager = { type: 'managerChange', managerEmployeeId: person['المدير'] };
+      for (const name of ['فني ١', 'فني ٢', 'فني ٣'] as const) {
+        expect((await act(name, 'employment', toManager)).status).toBe(201);
+      }
+      await keyBecomes(hrHeadUserId, false);
+      const back = await call('post', `/hr/reporting-lines/${box.tech}/clear-personal`, adminToken);
+      expect(data<ClearPersonalLinesDto>(back)).toEqual({ cleared: 3 });
+      await comesToSettle(hrHeadToken, ['فني ١', 'فني ٢', 'فني ٣']);
+
+      // The head moves up and leaves them to the IT manager; a technician takes the job.
+      const up = await act('الرئيس', 'employment', {
+        type: 'promotion',
+        jobTitleId: jobId.manager,
+        reports: { toEmployeeId: person['المدير'] },
+      });
+      expect(up.status, JSON.stringify(up.body)).toBe(201);
+      await act('فني ١', 'employment', { type: 'promotion', jobTitleId: jobId.head });
+      expect(await settles(techLogin.token)).toEqual([]);
+      const yes = await call(
+        'post',
+        `/hr/reporting-lines/employees/${person['فني ١']}/returning`,
+        adminToken,
+      ).send({ back: true });
+      expect(data<{ count: number }>(yes)).toEqual({ count: 2 });
+      await comesToSettle(techLogin.token, ['فني ٢', 'فني ٣']);
     });
 
     it('leaves a member to the group that covers them, unless it has nobody to act', async () => {

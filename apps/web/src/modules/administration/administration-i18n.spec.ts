@@ -24,12 +24,18 @@ import {
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
+  ADMINISTRATION_STOCK_BALANCE_LEVELS,
+  ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
+  ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
 import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
 import {
+  ADJUSTMENT_REFUSAL_KEYS,
   AWARD_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
@@ -41,6 +47,8 @@ import {
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
+import { STOCK_ADJUSTMENT_RECORD_ACTS } from './lib/stock-adjustment-view';
+import { type StockEmpty } from './lib/stock-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
 
@@ -212,6 +220,117 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (role) => `administration.procurementPolicy.signatories.${word}.${role}`,
     ),
   })),
+  // The stock's levels, each with the choice of all of them; what an empty list of balances says; the
+  // kinds of movement; and an adjustment's reasons, which its movements repeat (P5.W1a).
+  {
+    name: 'stock level',
+    keys: ['all', ...ADMINISTRATION_STOCK_BALANCE_LEVELS].map(
+      (level) => `administration.stock.level.${level}`,
+    ),
+  },
+  {
+    name: 'an empty list of balances',
+    keys: Object.keys({
+      none: true,
+      filtered: true,
+      low: true,
+    } satisfies Record<StockEmpty, true>).map((word) => `administration.stock.empty.${word}`),
+  },
+  {
+    name: 'stock movement kind',
+    keys: ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => `administration.stock.kind.${kind}`),
+  },
+  {
+    name: 'stock adjustment reason',
+    keys: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.map(
+      (code) => `administration.stockAdjustments.lineReasons.${code}`,
+    ),
+  },
+  // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
+  // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
+  {
+    name: 'stock adjustment status',
+    keys: ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES.map(
+      (status) => `administration.stockAdjustments.status.${status}`,
+    ),
+  },
+  {
+    name: 'stock adjustment act',
+    keys: STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `administration.stockAdjustments.acts.${act}`),
+  },
+  {
+    name: 'stock adjustment act reason',
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.map(
+      (reason) => `administration.stockAdjustments.reasons.${reason}`,
+    ),
+  },
+  {
+    name: 'a stock adjustment’s step',
+    keys: [
+      'submittedAt',
+      'submittedBy',
+      'postedAt',
+      'rejectedAt',
+      'decidedBy',
+      'rejectionReason',
+      'returnedAt',
+      'returnedBy',
+      'returnReason',
+      'cancelledAt',
+      'cancelledBy',
+      'cancelReason',
+    ].map((field) => `administration.stockAdjustments.fields.${field}`),
+  },
+  {
+    name: 'a refused adjustment’s re-read',
+    keys: ['stale', 'staleUnread'].map(
+      (word) => `administration.stockAdjustments.refusals.${word}`,
+    ),
+  },
+  { name: 'a stock adjustment refusal’s detail', keys: ADJUSTMENT_REFUSAL_KEYS },
+  {
+    name: 'what became of an adjustment’s act that no answer came to',
+    keys: [
+      // The edit is a page, which says its own of a save that no answer came to.
+      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit').map((act) => `${act}.landed`),
+      // Another reader's submission or cancel is told from this one's; a decision and a return are not.
+      'submit.overtaken',
+      'cancel.overtaken',
+    ].map((word) => `administration.stockAdjustments.dialogs.${word}`),
+  },
+  // What the editor of a draft says that no table or enum lists (P5.W1c).
+  {
+    name: 'an adjustment’s editor',
+    keys: [
+      'newTitle',
+      'editTitle',
+      'noLines',
+      'linesFull',
+      'neededToSubmit',
+      'notEditable',
+      'recordUnknown',
+      'stale',
+      'staleUnread',
+      'unread',
+    ].map((word) => `administration.stockAdjustments.editor.${word}`),
+  },
+  {
+    name: 'the way to an adjustment’s editor, and what its lines say',
+    keys: [
+      'create',
+      'empty.noneCreate',
+      'acts.edit',
+      'lines.reason',
+      'lines.onHandNone',
+      'lines.moreThanOnHand',
+    ].map((word) => `administration.stockAdjustments.${word}`),
+  },
+  {
+    name: 'what a write-off lacks to show for it',
+    keys: ['needed', 'neededOther'].map(
+      (need) => `administration.stockAdjustments.attachments.${need}`,
+    ),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -249,6 +368,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'purchaseRequests',
       'rfqs',
       'purchaseOrders',
+      'stock',
+      'stockAdjustments',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },
@@ -345,6 +466,13 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.outcomes.issued',
       // The return's outcome is the notice its order then wears.
       'purchaseOrders.returnedNotice',
+      // P5.W1b: the return's is its notice, as an order's; an approval that posts has a title of its own.
+      'stockAdjustments.outcomes.submitted',
+      'stockAdjustments.outcomes.posted',
+      'stockAdjustments.outcomes.cancelled',
+      'stockAdjustments.returnedNotice',
+      // P5.W1c.
+      'stockAdjustments.updated',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -362,6 +490,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
     { key: 'administration.purchaseOrders.refusals.branchOutOfReach' },
+    { key: 'administration.stockAdjustments.refusals.branchOutOfReach' },
     { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {
@@ -380,6 +509,33 @@ describe('the sentence of a policy that takes no more bands', () => {
     expect(translate('en', key)).toContain(` ${String(ADMINISTRATION_POLICY_MAX_BANDS)} `);
     expect(ADMINISTRATION_POLICY_MAX_BANDS).toBe(10);
     expect(translate('ar', key)).toContain('لعشر شرائح');
+  });
+});
+
+describe('the stock’s words that would mislead by another', () => {
+  // Every other spec reads a word by its key, so two swapped would pass them all (P5.W1a).
+  it.each([
+    ['stock.movements.columns.in', 'وارد', 'In'],
+    ['stock.movements.columns.out', 'صادر', 'Out'],
+    ['stock.movements.filters.from', 'من تاريخ', 'From'],
+    ['stock.movements.filters.to', 'إلى تاريخ', 'To'],
+    ['stock.kind.adjustmentIn', 'تسوية بالزيادة', 'Adjustment in'],
+    ['stock.kind.adjustmentOut', 'تسوية بالنقص', 'Adjustment out'],
+    ['stock.kind.goodsReceipt', 'توريد', 'Receipt'],
+    ['stock.kind.supplierReturn', 'مرتجع مشتريات', 'Supplier return'],
+    ['stock.level.low', 'بلغ الحد الأدنى', 'At or below minimum'],
+    ['stock.belowMin', 'بلغ الحد الأدنى', 'At or below minimum'],
+    ['stock.level.out', 'نفد الرصيد', 'Out of stock'],
+    ['stock.columns.onHand', 'الرصيد', 'On hand'],
+    ['stock.columns.minQty', 'الحد الأدنى', 'Minimum'],
+    [
+      'stock.issuedOnPaper',
+      'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
+      'What was issued on paper is not taken off the balance until a stock adjustment records it.',
+    ],
+  ])('%s', (key, arabic, english) => {
+    expect(translate('ar', `administration.${key}`)).toBe(arabic);
+    expect(translate('en', `administration.${key}`)).toBe(english);
   });
 });
 
@@ -410,6 +566,16 @@ describe('every literal key the module’s screens use exists in both locales', 
       ).toEqual([]);
     });
   }
+
+  it('leaves the same blanks to fill in both — no sentence loses a figure or a name in one', () => {
+    const blanks = (locale: Locale, key: string): string[] =>
+      [...new Set(translate(locale, key).match(/\{\{\w+\}\}/gu) ?? [])].sort();
+    const asked = [...keys, ...VOCABULARIES.flatMap((vocabulary) => vocabulary.keys)];
+    expect(asked.filter((key) => blanks('ar', key).length > 0).length).toBeGreaterThan(50);
+    expect(asked.filter((key) => blanks('ar', key).join() !== blanks('en', key).join())).toEqual(
+      [],
+    );
+  });
 
   it('words the Arabic in Arabic — no Arabic label is the English one', () => {
     const same = keys.filter(

@@ -171,9 +171,29 @@ export const fileDownloadTicket = (fileId: string): Promise<DownloadTicketDto> =
 export const getEmployeeNationalIdCard = (id: string): Promise<FileDto[]> =>
   get<FileDto[]>(`/hr/employees/${id}/national-id-card`);
 
-/** Whom moving or losing this employee concerns, and who else holds their job (P-ORG-4). */
-export const getManagerReports = (id: string): Promise<ManagerReportsDto> =>
-  get<ManagerReportsDto>(`/hr/reporting-lines/employees/${id}/reports`);
+/** Where an action would put an employee, as the action itself names it; `''` is «none». */
+export type ManagerMove = {
+  type: 'promotion' | 'transfer' | 'operatingBranchChange';
+  jobTitleId?: string;
+  branchId?: string;
+  departmentId?: string;
+  sectionId?: string;
+  operatingBranchId?: string;
+};
+
+/**
+ * Whom moving this employee concerns, or losing them when no move is given, and who else holds their
+ * job (P-ORG-4). Not `buildQuery`, which leaves out an empty value: here it says «no section».
+ */
+export const getManagerReports = (
+  id: string,
+  move: ManagerMove | null,
+): Promise<ManagerReportsDto> =>
+  get<ManagerReportsDto>(
+    `/hr/reporting-lines/employees/${id}/reports${
+      move === null ? '' : `?${new URLSearchParams(move).toString()}`
+    }`,
+  );
 
 const returningPath = (id: string): string => `/hr/reporting-lines/employees/${id}/returning`;
 

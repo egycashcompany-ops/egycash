@@ -11,6 +11,9 @@ import {
 import { NotFoundError } from '../../../../shared/errors';
 import { EmployeeActionModel, type EmployeeActionDoc, type EmployeeActionEntity } from './employee-action.model';
 
+/** Longer than any request takes: until then, an action for today belongs to the one that recorded it. */
+const APPLIED_BY_ITS_REQUEST_MS = 5 * 60_000;
+
 class EmployeeActionRepository {
   /**
    * Record the `hire` action (seq 1) for a newly created employee — every employment history
@@ -102,11 +105,16 @@ class EmployeeActionRepository {
   /**
    * Due scheduled actions, ordered (effectiveDate, seq) so each employee's history applies in
    * order even when several actions fall due together.
+   *
+   * Not one recorded in the last minutes: an action for today is stored `scheduled` and applied by the
+   * request that recorded it, and applying it here at the same moment would save the employee twice.
+   * One whose request died is picked up by the next run.
    */
   async findDueScheduled(asOf: Date): Promise<EmployeeActionEntity[]> {
     return EmployeeActionModel.find({
       status: 'scheduled',
       effectiveDate: { $lte: asOf },
+      createdAt: { $lte: new Date(asOf.getTime() - APPLIED_BY_ITS_REQUEST_MS) },
       isDeleted: false,
     })
       .sort({ effectiveDate: 1, seq: 1 })

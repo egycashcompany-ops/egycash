@@ -25,6 +25,11 @@ export const normalizeArabic = (input: string): string =>
     .trim()
     .toLowerCase();
 
+/** «٢٨١٥» and «۲۸۱۵» as 2815: the digits an Arabic keyboard types. */
+export const westernDigits = (input: string): string =>
+  input.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) =>
+    String((digit.charCodeAt(0) - 0x0660) % 0x90),
+  );
+
 /** Escapes a user string for safe use as a literal inside a RegExp (search, injection-safe). */
-export const escapeRegExp = (input: string): string =>
-  input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = (input: string): string => input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

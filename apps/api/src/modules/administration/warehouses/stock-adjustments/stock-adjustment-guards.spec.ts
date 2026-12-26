@@ -220,12 +220,18 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
 });
 
 describe('what a body cannot say', () => {
-  it('the branch and the department are the store’s, and the unit the item’s own (OD-07)', () => {
+  it('the branch and the department are the store’s, and the unit the item’s own or the line’s (OD-07)', () => {
     const create = method('create');
     expect(create).toContain('const branchId = String(store.branchId);');
     expect(create).toContain('departmentId: store.departmentId,');
-    expect(service).toContain('unitId: item.unitId,');
-    expect(service).not.toMatch(/input\.(branchId|departmentId)|line\.unitId/);
+    // The unit a body names is one its writer was shown: `itemCopyOf` alone says whether it stands. A
+    // draft no line of which is sent keeps its own.
+    expect(service.match(/itemCopyOf\([^)]*\)/g)).toEqual([
+      'itemCopyOf(named, unitId, kept)',
+      'itemCopyOf(named, line.unitId, line)',
+    ]);
+    expect(service).toContain('...copy, qty,');
+    expect(service).not.toMatch(/input\.(branchId|departmentId)/);
   });
 
   it('an edit never changes the store, its branch, its department or the number', () => {

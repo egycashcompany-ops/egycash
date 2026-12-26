@@ -352,11 +352,16 @@ describe('its filters', () => {
     expect([day('from')?.max, day('to')?.min]).toEqual(['2026-12-31', '2026-12-01']);
     const type = (name: 'from' | 'to', value: string): void =>
       day(name)?.onChange?.({ target: { value } } as never);
+    const leave = (name: 'from' | 'to'): void =>
+      day(name)?.onBlur?.({ target: { value: '', validity: { badInput: false } } } as never);
     const without = (key: string): string =>
       at
         .split('&')
         .filter((one) => !one.startsWith(`${key}=`))
         .join('&');
+    // A date being typed asks nothing until its year is whole.
+    for (const value of ['', '0002-11-01', '0202-11-01']) type('from', value);
+    expect(goTo).not.toHaveBeenCalled();
     for (const [change, address] of [
       [() => search?.onChange('ورق'), `${at.replace('q=PO', 'q=ورق')}&size=50`],
       [() => search?.onChange(''), `${without('q')}&size=50`],
@@ -371,7 +376,7 @@ describe('its filters', () => {
       ],
       [() => picker?.onChange('', '', undefined as never), `${without('supplier')}&size=50`],
       [() => type('from', '2026-11-01'), `${at.replace('2026-12-01', '2026-11-01')}&size=50`],
-      [() => type('to', ''), `${without('to')}&size=50`],
+      [() => leave('to'), `${without('to')}&size=50`],
       [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
       [() => pages?.onPageChange(3), `${at}&page=3&size=50`],
       [() => pages?.onPageSizeChange?.(100), `${at}&size=100`],
@@ -428,9 +433,9 @@ describe('the supplier’s filter', () => {
 
   it('is said to need the right to read suppliers, and one an address holds is a chip of its own', () => {
     expect(render()).toContain(ar(`${P}.filters.supplierNoAccess`));
-    expect(render()).not.toContain('data-order-chip');
+    expect(render()).not.toContain('data-link-chip');
     const chip = (html: string): string =>
-      text(`<${html.split('data-order-chip="supplier"')[1]?.split('<button')[0] ?? ''}`);
+      text(`<${html.split('data-link-chip="supplier"')[1]?.split('<button')[0] ?? ''}`);
     const named = render(at, [[OF_ONE, pageOf([ISSUED])]]);
     expect(chip(named)).toBe('المورد الأول');
     expect(named).not.toContain(ar(`${P}.filters.supplierNoAccess`));
@@ -438,7 +443,7 @@ describe('the supplier’s filter', () => {
     expect(chip(render(at, [[OF_ONE, pageOf([])]]))).toBe(ar(`${P}.filters.supplier`));
     expect(SOURCE).toContain('onClear={() => patch({ supplier: null })}');
     expect(render(at, [[OF_ONE, pageOf([ISSUED])]], [VIEW, SUPPLIERS])).not.toContain(
-      'data-order-chip',
+      'data-link-chip',
     );
   });
 
@@ -463,8 +468,8 @@ describe('the supplier’s filter', () => {
 
 describe('what one link asked about', () => {
   const chip = (html: string, of: 'request' | 'rfq'): string | null =>
-    html.includes(`data-order-chip="${of}"`)
-      ? text(`<${html.split(`data-order-chip="${of}"`)[1]?.split('<button')[0] ?? ''}`)
+    html.includes(`data-link-chip="${of}"`)
+      ? text(`<${html.split(`data-link-chip="${of}"`)[1]?.split('<button')[0] ?? ''}`)
       : null;
   const BOTH = `${PATH}?rfqId=rfq-1&purchaseRequestId=pr-1`;
   const LIST = purchaseOrderListKey({ ...FIRST_PAGE, rfqId: 'rfq-1', purchaseRequestId: 'pr-1' });
@@ -481,7 +486,7 @@ describe('what one link asked about', () => {
     expect(chip(rows, 'rfq')).toBe(`${ar(`${P}.filters.rfqIs`)} RFQ-2026-000007`);
     // The number is never broken, and the chip grows with its words, on a phone's width too.
     expect(rows).toContain('<span dir="ltr" class="whitespace-nowrap">RFQ-2026-000007</span>');
-    expect(rows).toMatch(/data-order-chip="rfq" class="inline-flex min-h-9 max-w-full /u);
+    expect(rows).toMatch(/data-link-chip="rfq" class="inline-flex min-h-9 max-w-full /u);
     expect(chip(rows, 'request')).toBe(ar(`${P}.filters.request`));
     // No row to say it: the RFQ's record is asked, by whoever may read one.
     const none = render(BOTH, [[LIST, pageOf([])], ...RECORDS], [VIEW, RFQS, REQUESTS]);

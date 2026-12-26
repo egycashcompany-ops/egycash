@@ -45,12 +45,13 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
-import { Input, Select } from '../../../shared/ui/form';
+import { Select } from '../../../shared/ui/form';
 import { BoxIcon, ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { useDepartmentNames } from '../api/warehouses-queries';
+import { DayBox } from '../components/DayBox';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import {
@@ -412,36 +413,19 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             <option value="">{t('administration.purchaseRequests.filters.everyone')}</option>
             <option value="1">{t('administration.purchaseRequests.filters.mine')}</option>
           </Select>
-          {/* Each day box in a label, as HR's registers write theirs: the label sizes to the box
-              rather than the box taking the bar's width, and names it on screen from `sm`. */}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t('administration.purchaseRequests.filters.from')}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t('administration.purchaseRequests.filters.from')}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t('administration.purchaseRequests.filters.to')}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t('administration.purchaseRequests.filters.toLabel')}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t('administration.purchaseRequests.filters.from')}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t('administration.purchaseRequests.filters.to')}
+            name={t('administration.purchaseRequests.filters.toLabel')}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
         </FilterBar>
 
         {/* The lower floor, unlike the module's other registers: under the band and a filter bar

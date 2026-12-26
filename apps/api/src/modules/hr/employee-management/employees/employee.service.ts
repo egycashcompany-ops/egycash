@@ -65,6 +65,7 @@ import {
 import { rbacService } from '../../../../platform/rbac';
 import { deliverCredentials, userService, type UserDoc } from '../../../../platform/users';
 import { normalizeArabic } from '../../shared/arabic';
+import { addDays, cairoToday, dateOnlyIso } from '../../shared/business-date';
 import { applicantService } from '../../recruitment/applicants';
 import { resolveNationalIdCardCategoryId } from '../../recruitment/applicants/national-id-card.files';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
@@ -98,6 +99,11 @@ import {
 } from './employee.model';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'employee', entityId: id });
+/**
+ * For a direct manager told of something: the employee's page asks for `employee.view`, which a manager
+ * need not hold, so this one has no page of its own and is read in the inbox.
+ */
+const newsRef = (id: string) => ({ moduleId: 'hr', entityType: 'employeeNews', entityId: id });
 
 /**
  * Who reads a photo for the platform directory's photo seam (`readPhotoForDirectory`): nobody in
@@ -204,18 +210,25 @@ const FILES_UNSCOPED: ScopeSelector = {
 };
 
 class EmployeeService {
-  /** Fire-and-forget hiring notification to the reporting manager + the creator. */
+  /** Fire-and-forget hiring notification to the creator, and to the direct managers as news. */
   private async notifyHire(doc: EmployeeDoc): Promise<void> {
-    const recipients = new Set<string>(await managersToTell(doc));
-    if (doc.createdBy !== null) recipients.add(String(doc.createdBy));
-    await notificationsService
-      .notify({
-        template: HrEmployeeTemplates.Created,
-        to: { userIds: [...recipients] },
-        data: { employeeCode: doc.code, applicantCode: doc.applicantCode ?? doc.code },
-        entityRef: entityRef(String(doc._id)),
-      })
-      .catch(() => undefined);
+    const creator = doc.createdBy === null ? [] : [String(doc.createdBy)];
+    const managers = (await managersToTell(doc)).filter((id) => !creator.includes(id));
+    const id = String(doc._id);
+    for (const [userIds, ref] of [
+      [creator, entityRef(id)],
+      [managers, newsRef(id)],
+    ] as const) {
+      if (userIds.length === 0) continue;
+      await notificationsService
+        .notify({
+          template: HrEmployeeTemplates.Created,
+          to: { userIds },
+          data: { employeeCode: doc.code, applicantCode: doc.applicantCode ?? doc.code },
+          entityRef: ref,
+        })
+        .catch(() => undefined);
+    }
   }
 
   /**
@@ -2277,30 +2290,41 @@ class EmployeeService {
     return unlinked;
   }
 
-  /** Probation reminder task (D1): notify HR + the manager shortly before probation lapses. */
+  /**
+   * Probation reminder task (D1), shortly before probation lapses: HR is asked to act, and the direct
+   * managers, who can confirm, extend or end nothing, are told the date. Each is told once for a deadline
+   * and once more on its last day; the task looks every morning.
+   */
   async remindEndingProbations(daysAhead = 7): Promise<number> {
     const from = new Date();
     const to = new Date(from.getTime() + daysAhead * 24 * 60 * 60 * 1000);
     const ending = await employeeRepository.findProbationEndingSystem(from, to);
-    const routes = await loadReportingRoutes();
+    if (ending.length === 0) return 0;
+    const [routes, desk] = await Promise.all([
+      loadReportingRoutes(),
+      rbacService.listUserIdsWithPermission('employee.manageActions', 'organization'),
+    ]);
     for (const employee of ending) {
-      const recipients = new Set<string>(routes.managers(employee));
-      if (employee.createdBy !== null) recipients.add(String(employee.createdBy));
+      const actors = new Set<string>(desk);
+      if (employee.createdBy !== null) actors.add(String(employee.createdBy));
+      const managers = routes.managers(employee).filter((userId) => !actors.has(userId));
       const deadline = employee.probation?.extendedTo ?? employee.probation?.endDate ?? null;
-      await notificationsService
-        .notify({
-          template: HrEmployeeTemplates.ProbationEnding,
-          to:
-            recipients.size > 0
-              ? { userIds: [...recipients] }
-              : { permission: 'employee.manageActions', scope: 'organization' },
-          data: {
-            employeeCode: employee.code,
-            endDate: deadline === null ? '' : deadline.toISOString(),
-          },
-          entityRef: entityRef(String(employee._id)),
-        })
-        .catch(() => undefined);
+      const endDate = deadline === null ? '' : dateOnlyIso(deadline);
+      const data = { employeeCode: employee.code, endDate };
+      const id = String(employee._id);
+      const isLastDay = endDate <= dateOnlyIso(addDays(cairoToday(), 1));
+      for (const [template, userIds, ref] of [
+        [HrEmployeeTemplates.ProbationEnding, [...actors], entityRef(id)],
+        [HrEmployeeTemplates.ProbationEndingForManager, managers, newsRef(id)],
+      ] as const) {
+        if (userIds.length === 0) continue;
+        await notificationsService
+          .notify(
+            { template, to: { userIds: [...userIds] }, data, entityRef: ref },
+            { idempotencyKey: [template, id, endDate, ...(isLastDay ? ['last'] : [])].join(':') },
+          )
+          .catch(() => undefined);
+      }
     }
     return ending.length;
   }

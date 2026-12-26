@@ -509,12 +509,19 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'noLines',
       'required',
       'evidenceMissing',
+      'unitChanged',
     ]);
   });
 });
 
 describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
-  const line = { itemId: oid(5), kind: 'writeOff', qty: 3, reasonCode: 'damaged' };
+  const line = {
+    itemId: oid(5),
+    unitId: oid(6),
+    kind: 'writeOff',
+    qty: 3,
+    reasonCode: 'damaged',
+  };
   const body = { warehouseId: oid(1), lines: [line] };
   const create = CreateAdministrationStockAdjustmentSchema;
   const update = UpdateAdministrationStockAdjustmentSchema;
@@ -566,7 +573,18 @@ describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
     ]) {
       expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
     }
-    expect(create.safeParse({ ...body, lines: [{ ...line, unitId: oid(3) }] }).success).toBe(false);
+    // A line says which unit its quantity was written in, always (P5.3b); the server judges it.
+    for (const [extra, taken] of [
+      [{ unitId: oid(3) }, true],
+      [{ unitId: undefined }, false],
+      [{ unitId: 'box' }, false],
+      [{ unitId: null }, false],
+      [{ unitName: { ar: 'علبة', en: 'Box' } }, false],
+    ] as const) {
+      const lines = [{ ...line, ...extra }];
+      expect(create.safeParse({ ...body, lines }).success, JSON.stringify(extra)).toBe(taken);
+      expect(update.safeParse({ version: 0, lines }).success, JSON.stringify(extra)).toBe(taken);
+    }
     // A create keeps no line.
     expect(create.safeParse({ ...body, lines: [{ ...line, lineId: oid(9) }] }).success).toBe(false);
     for (const [qty, taken] of [
@@ -730,7 +748,7 @@ describe('reading the stock adjustments (P5 plan §4.1)', () => {
 });
 
 describe('an opening balance (P5 plan §4.1, §6.6; P5.4)', () => {
-  const line = { itemId: oid(5), qty: 40, unitCost: 185.5 };
+  const line = { itemId: oid(5), unitId: oid(6), qty: 40, unitCost: 185.5 };
   const body = { warehouseId: oid(1), asOfDate: '2026-12-24', lines: [line] };
   const create = CreateAdministrationOpeningBalanceSchema;
   const update = UpdateAdministrationOpeningBalanceSchema;
@@ -790,9 +808,19 @@ describe('an opening balance (P5 plan §4.1, §6.6; P5.4)', () => {
     ]) {
       expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
     }
-    // The unit is the item's own, and a line is known by its item.
-    expect(withLine({ unitId: oid(3) })).toBe(false);
+    // A line is known by its item. It says which unit it was counted in, always; the server judges it.
     expect(withLine({ lineId: oid(9) })).toBe(false);
+    for (const [extra, taken] of [
+      [{ unitId: oid(3) }, true],
+      [{ unitId: undefined }, false],
+      [{ unitId: 'box' }, false],
+      [{ unitId: null }, false],
+      [{ unitName: { ar: 'علبة', en: 'Box' } }, false],
+    ] as const) {
+      const lines = [{ ...line, ...extra }];
+      expect(create.safeParse({ ...body, lines }).success, JSON.stringify(extra)).toBe(taken);
+      expect(update.safeParse({ version: 0, lines }).success, JSON.stringify(extra)).toBe(taken);
+    }
     for (const [qty, taken] of [
       [0, false],
       [1.5, false],

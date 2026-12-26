@@ -10,11 +10,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_PURCHASE_REQUEST_SORTS } from '@ecms/contracts';
+import {
+  ADMINISTRATION_PURCHASE_REQUEST_SORTS,
+  ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
+} from '@ecms/contracts';
 import { ITEM_PICKER_GRANTS } from './components/ItemPicker';
 import { CATEGORY_READ_KEYS } from './components/CatalogSelect';
 import { SUPPLIER_PICKER_GRANT } from './components/SupplierPicker';
-import { WAREHOUSE_PICKER_GRANT } from './components/WarehousePicker';
+import { WAREHOUSE_PICKER_GRANT, WRITABLE_WAREHOUSE_GRANTS } from './components/WarehousePicker';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API = resolve(HERE, '../../../../api/src/modules/administration');
@@ -30,6 +33,8 @@ const REQUEST_CLIENT = client('purchase-requests-api.ts');
 const RFQ_CLIENT = client('rfqs-api.ts');
 const POLICY_CLIENT = client('procurement-policy-api.ts');
 const ORDER_CLIENT = client('purchase-orders-api.ts');
+const STOCK_CLIENT = client('stock-api.ts');
+const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -47,7 +52,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the ten routers the client targets', () => {
+  it('mounts the thirteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -58,12 +63,22 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3)
-    // and the purchase orders' (P4.W1), and may the RFQs' (P3.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
+    // the purchase orders' (P4.W1), the stock's two (P5.W1a) and the adjustments' (P5.W1b), and may the
+    // RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-orders',\s*router:/u);
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-balances',\s*router: buildAdministrationStockBalancesRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-movements',\s*router: buildAdministrationStockMovementsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-adjustments',\s*router: buildAdministrationStockAdjustmentsRouter\(\)/u,
+    );
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -125,6 +140,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
     expect(WAREHOUSE_CLIENT).toContain('`/administration/warehouses${buildQuery(params)}`');
     expect(WAREHOUSE_CLIENT).toContain("'/administration/warehouses/branch-options'");
+    // The stores a stock document may be written for (P5.W1c): the server asks for whom, by this name.
+    expect(WAREHOUSE_CLIENT).toContain(
+      '`/administration/warehouses/writable${buildQuery({ for: of })}`',
+    );
     expect(WAREHOUSE_CLIENT).toContain(
       "post<AdministrationWarehouseDto>('/administration/warehouses'",
     );
@@ -485,10 +504,105 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
+  it('the stock: what each store holds and what moved, both read and nothing else (P5.W1a)', () => {
+    // One list a router, each under the key its pages are guarded by.
+    const routes = read('warehouses/stock/stock.routes.ts');
+    expect([...declared(routes)]).toEqual(['get /']);
+    expect(routes.match(/router\.get\(/gu)).toHaveLength(2);
+    expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
+      'administrationStock.view',
+      'administrationStock.view',
+    ]);
+    expect(STOCK_CLIENT).toContain(
+      'getPage<AdministrationStockBalanceDto>(`/administration/stock-balances${buildQuery(params)}`)',
+    );
+    // Read with its own `meta`, which carries one item's totals.
+    expect(STOCK_CLIENT).toMatch(
+      /getWithMeta<\s*AdministrationStockMovementDto\[\],\s*AdministrationStockMovementsMeta\s*>\(`\/administration\/stock-movements\$\{buildQuery\(params\)\}`\)/u,
+    );
+    expect(STOCK_CLIENT.match(/`\/administration\//gu)).toHaveLength(2);
+    expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
+  });
+
+  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, and each act its screens draw (P5.W1b, P5.W1c)', () => {
+    const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
+    const served = declared(routes);
+    const acts = ['submit', 'decide', 'return', 'cancel'];
+    for (const route of [
+      'get /',
+      'get /awaiting-decision',
+      'get /:id',
+      'post /',
+      'patch /:id',
+      ...acts.map((act) => `post /:id/${act}`),
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    // A literal registered after '/:id' would be read as an adjustment's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/awaiting-decision')).toBeGreaterThan(-1);
+    expect(registered('/awaiting-decision')).toBeLessThan(registered('/:id'));
+    for (const call of [
+      '`/administration/stock-adjustments${buildQuery(params)}`',
+      '`/administration/stock-adjustments/awaiting-decision${buildQuery(params)}`',
+      'get<AdministrationStockAdjustmentDetailDto>(`/administration/stock-adjustments/${id}`)',
+      ...acts.map((act) => `\`/administration/stock-adjustments/\${id}/${act}\``),
+    ]) {
+      expect(ADJUSTMENT_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read, a file's two among them.
+    const controller = read('warehouses/stock-adjustments/stock-adjustment.controller.ts');
+    expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
+    expect(
+      ADJUSTMENT_CLIENT.match(/post<AdministrationStockAdjustmentDetailDto \| undefined>\(/gu),
+    ).toHaveLength(acts.length + 1);
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /post<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*'\/administration\/stock-adjustments',\s*body,?\s*\)/u,
+    );
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /patch<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
+    // The signed copy has no screen yet, and a client calls nothing that no screen asks for.
+    expect(ADJUSTMENT_CLIENT).not.toContain('signed-copy');
+  });
+
+  it('an adjustment’s evidence: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W1b)', () => {
+    const adding = ADJUSTMENT_CLIENT.slice(
+      ADJUSTMENT_CLIENT.indexOf('export const addStockAdjustmentAttachment'),
+      ADJUSTMENT_CLIENT.indexOf('export const removeStockAdjustmentAttachment'),
+    );
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...adding.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    expect(adding).toMatch(
+      /upload<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}\/attachments`/u,
+    );
+    expect(ADJUSTMENT_CLIENT).toContain(
+      'fetchBlob(`/administration/stock-adjustments/${id}/attachments/${attachmentId}`)',
+    );
+    expect(ADJUSTMENT_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /del<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's, the RFQ's and the order's one DELETE each remove a file's link
-    // (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
+    // The supplier's, the request's, the RFQ's, the order's and the adjustment's one DELETE each remove
+    // a file's link (pinned above).
+    for (const source of [
+      CATALOG_CLIENT,
+      WAREHOUSE_CLIENT,
+      PEOPLE_CLIENT,
+      POLICY_CLIENT,
+      STOCK_CLIENT,
+    ]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });
@@ -526,6 +640,22 @@ describe('every gate a screen copies from the API is the one the API holds', () 
     const route = read('warehouses/warehouses/warehouse.routes.ts');
     expect(/router\.get\(\s*'\/',\s*authenticate,\s*authorize\('([^']+)'\)/u.exec(route)?.[1]).toBe(
       WAREHOUSE_PICKER_GRANT,
+    );
+  });
+
+  it('the stores of a stock document: the key that writes it, on the route and in the service (P5.W1c)', () => {
+    const route = read('warehouses/warehouses/warehouse.routes.ts');
+    const gate =
+      /router\.get\(\s*'\/writable',\s*authenticate,\s*(authorize(?:Any)?)\(([^)]*)\)/u.exec(route);
+    const grants = ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS.map(
+      (of) => WRITABLE_WAREHOUSE_GRANTS[of],
+    );
+    expect([...(gate?.[2] ?? '').matchAll(/'([^']+)'/gu)].map((m) => m[1])).toEqual(grants);
+    // The service then asks for the key of the document it was asked about.
+    const service = read('warehouses/warehouses/warehouse.service.ts');
+    const keys = /const WRITE_KEYS[^=]*= \{([^}]*)\}/u.exec(service)?.[1] ?? '';
+    expect([...keys.matchAll(/(\w+): '([^']+)'/gu)].map(([, of, key]) => [of, key])).toEqual(
+      Object.entries(WRITABLE_WAREHOUSE_GRANTS),
     );
   });
 });

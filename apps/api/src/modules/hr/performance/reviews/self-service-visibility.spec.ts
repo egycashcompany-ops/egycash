@@ -66,6 +66,27 @@ describe('the self-service read shows finalized reviews only', () => {
   });
 });
 
+/**
+ * Being named is the whole permission (D4). A key on either route would close it to most evaluators,
+ * since a round names them by the org chart.
+ */
+describe('an evaluator needs no key', () => {
+  const block = (path: string): string => {
+    const from = ROUTES.indexOf(`'${path}'`);
+    expect(from, path).toBeGreaterThan(-1);
+    return ROUTES.slice(from, ROUTES.indexOf('router.', from + 1));
+  };
+
+  it.each(['/to-write', '/:id/submit'])('%s asks only who the caller is', (path) => {
+    expect(block(path)).toContain('authenticate');
+    expect(block(path)).not.toContain('authorize(');
+  });
+
+  it('declares the list before the id route', () => {
+    expect(ROUTES.indexOf("'/to-write'")).toBeLessThan(ROUTES.indexOf("'/:id'"));
+  });
+});
+
 describe('the route is reachable by every employee login', () => {
   /** No `authorize`: requiring the view key would gate self-service behind reading everybody. */
   it('carries no permission key', () => {

@@ -9,6 +9,7 @@ import {
   type PerformanceGoalDto,
   type PerformanceCycleScope,
   type PerformanceReviewDto,
+  type PerformanceReviewToWriteDto,
   type PerformanceScale,
 } from '@ecms/contracts';
 import { type PerformanceCycleDoc } from './cycles/performance-cycle.model';
@@ -82,6 +83,15 @@ export const toPerformanceReviewDto = (doc: PerformanceReviewDoc): PerformanceRe
   excusedReason: doc.excusedReason,
   version: doc.__v,
 });
+
+/** A review for its evaluator, with the scale of the round it is rated on. */
+export const toPerformanceReviewToWriteDto = ({
+  review,
+  cycle,
+}: {
+  review: PerformanceReviewDoc;
+  cycle: PerformanceCycleDoc;
+}): PerformanceReviewToWriteDto => ({ ...toPerformanceReviewDto(review), scale: scaleOf(cycle) });
 
 /**
  * The goal.

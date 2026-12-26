@@ -202,57 +202,90 @@ describe('ready — the punch', () => {
     ).toContain(ar('attendance.mobile.location.imprecise', { meters: '1,500' }));
   });
 
-  describe('the way to a precise location', () => {
+  describe('the way to a location that can be used', () => {
+    const blocked = readyView({
+      location: { state: 'denied' },
+      canPunch: false,
+      canRetryLocation: true,
+    });
     const rough = readyView({ location: { state: 'imprecise', meters: 2000 }, canPunch: false });
     const steps = (html: string): string[] =>
       [...(/<ol[^>]*>(.*)<\/ol>/.exec(html)?.[1] ?? '').matchAll(/<li>(.*?)<\/li>/g)].map(
         (match) => match[1] ?? '',
       );
-    const said = (locale: Locale, names: string[]): string[] =>
-      names.map((name) =>
+    const said = (locale: Locale, keys: readonly string[]): string[] =>
+      keys.map((key) =>
         // As React writes it into the page.
-        translate(locale, `attendance.mobile.precise.${name}`).replaceAll('&', '&amp;'),
+        translate(locale, `attendance.mobile.${key}`).replaceAll('&', '&amp;'),
       );
+    const kinds = [
+      {
+        kind: 'allow',
+        view: blocked,
+        android: [
+          'allow.android.site',
+          'allow.android.choose',
+          'allow.android.phone',
+          'allow.reopen',
+        ],
+        ios: ['allow.ios.services', 'allow.ios.browser', 'allow.ios.safari', 'allow.reopen'],
+      },
+      {
+        kind: 'precise',
+        view: rough,
+        android: [
+          'precise.android.appInfo',
+          'precise.android.permission',
+          'precise.android.site',
+          'precise.reopen',
+        ],
+        ios: [
+          'precise.ios.services',
+          'precise.ios.browser',
+          'precise.ios.turnOn',
+          'precise.reopen',
+        ],
+      },
+    ] as const;
 
-    it.each(['ar', 'en'] as const)('names an Android phone’s own settings — %s', (locale) => {
-      const html = render(rough, locale, false, 'android');
-      expect(html).toContain('data-precise-help="android"');
-      expect(steps(html)).toEqual(
-        said(locale, ['android.appInfo', 'android.permission', 'android.site', 'reopen']),
+    describe.each(kinds)('$kind', ({ kind, view, ...byPhone }) => {
+      it.each([
+        ['android', 'ar'],
+        ['android', 'en'],
+        ['ios', 'ar'],
+        ['ios', 'en'],
+      ] as const)('names the phone’s own settings — %s, %s', (phone, locale) => {
+        const html = render(view, locale, false, phone);
+        expect(html).toContain(`data-location-steps="${kind}"`);
+        expect(html).toContain(`data-phone="${phone}"`);
+        expect(steps(html)).toEqual(said(locale, byPhone[phone]));
+        // `translate` hands a missing key back, so the lists above would agree with a raw key.
+        expect(html).not.toContain(`attendance.mobile.${kind}.`);
+        expect(html).toContain(translate(locale, `attendance.mobile.${kind}.still`));
+      });
+
+      it('waits behind its question: the card stays short until somebody asks', () => {
+        const html = render(view);
+        expect(html).toContain(ar(`attendance.mobile.${kind}.show`));
+        expect(html).toContain('<details');
+        expect(html).not.toMatch(/<details[^>]* open/);
+      });
+    });
+
+    it('is offered above the button that tries again', () => {
+      const html = render(blocked);
+      expect(html.indexOf('data-location-steps')).toBeLessThan(
+        html.indexOf(ar('attendance.mobile.location.retry')),
       );
     });
 
-    it.each(['ar', 'en'] as const)('names an iPhone’s own settings — %s', (locale) => {
-      const html = render(rough, locale, false, 'ios');
-      expect(html).toContain('data-precise-help="ios"');
-      expect(steps(html)).toEqual(
-        said(locale, ['ios.services', 'ios.browser', 'ios.turnOn', 'reopen']),
-      );
-    });
-
-    it.each(['android', 'ios'] as const)('has words for all of it — %s', (phone) => {
-      // `translate` hands a missing key back, so the lists above would agree with a raw key.
-      for (const locale of ['ar', 'en'] as const) {
-        const html = render(rough, locale, false, phone);
-        expect(html).not.toContain('attendance.mobile.precise.');
-        expect(html).toContain(translate(locale, 'attendance.mobile.precise.still'));
-      }
-    });
-
-    it('waits behind its question: the card stays short until somebody asks', () => {
-      const html = render(rough);
-      expect(html).toContain(ar('attendance.mobile.precise.show'));
-      expect(html).toContain('<details');
-      expect(html).not.toMatch(/<details[^>]* open/);
-    });
-
-    it('is said only when the location is too rough', () => {
-      for (const state of ['needsPermission', 'locating', 'denied', 'unavailable'] as const) {
+    it('is said only when the location is blocked or too rough', () => {
+      for (const state of ['needsPermission', 'locating', 'unavailable'] as const) {
         expect(render(readyView({ location: { state }, canPunch: false }))).not.toContain(
-          'data-precise-help',
+          'data-location-steps',
         );
       }
-      expect(render(readyView())).not.toContain('data-precise-help');
+      expect(render(readyView())).not.toContain('data-location-steps');
     });
   });
 

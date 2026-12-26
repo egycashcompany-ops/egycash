@@ -90,6 +90,7 @@ import {
   EmployeeLoginLinkedPayloadV1,
   EmployeeLoginUnlinkedPayloadV1,
   EmployeeRosterAppliedPayloadV1,
+  ManagerLinesChangedPayloadV1,
   EmployeeRehiredPayloadV1,
   EmployeeStatusChangedPayloadV1,
   EmployeeTransferredPayloadV1,
@@ -973,6 +974,7 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   loginLinked: { en: 'login linked', ar: 'ربط حساب دخول' },
   loginUnlinked: { en: 'login unlinked', ar: 'فك ربط حساب دخول' },
   rosterApplied: { en: 'roster applied', ar: 'تطبيق كشف موظفين' },
+  managerLinesChanged: { en: 'direct managers changed', ar: 'تغيير المديرين المباشرين' },
   noteAdded: { en: 'note added', ar: 'إضافة ملاحظة' },
   documentUploaded: { en: 'document uploaded', ar: 'رفع مستند' },
   documentReplaced: { en: 'document replaced', ar: 'استبدال مستند' },
@@ -1409,6 +1411,7 @@ export const HR_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<HrCatalogEventName, z.Zod
   [HrEmployeeEvents.EmployeeLoginLinked]: EmployeeLoginLinkedPayloadV1,
   [HrEmployeeEvents.EmployeeLoginUnlinked]: EmployeeLoginUnlinkedPayloadV1,
   [HrEmployeeEvents.EmployeeRosterApplied]: EmployeeRosterAppliedPayloadV1,
+  [HrEmployeeEvents.ManagerLinesChanged]: ManagerLinesChangedPayloadV1,
 
   [HrEmployeeFileEvents.Created]: EmployeeFileEventPayloadV1,
   [HrEmployeeFileEvents.NoteAdded]: EmployeeFileEventPayloadV1,

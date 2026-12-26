@@ -42,6 +42,34 @@ type DialogKind =
   | 'purge'
   | 'changeCode';
 
+interface DialogProps {
+  employee: EmployeeDto;
+  open: boolean;
+  onClose: () => void;
+}
+
+/**
+ * Mounted only while open, so every opening starts from the employee as they are NOW and from nothing
+ * typed before. Kept mounted, a promotion made in between left the old job title in the transfer, which
+ * sent it back as a change; and «تغيير المدير» opened again with its search field gone.
+ */
+const DIALOGS: Record<DialogKind, (props: DialogProps) => JSX.Element | null> = {
+  promotion: PromotionDialog,
+  transfer: TransferDialog,
+  salary: SalaryChangeDialog,
+  manager: ManagerChangeDialog,
+  operatingBranch: OperatingBranchDialog,
+  suspend: SuspendDialog,
+  reinstate: ReinstateDialog,
+  probationConfirm: ProbationConfirmDialog,
+  probationExtend: ProbationExtendDialog,
+  probationFail: ProbationFailDialog,
+  exit: ExitDialog,
+  rehire: RehireDialog,
+  purge: PurgeEmployeeDialog,
+  changeCode: ChangeCodeDialog,
+};
+
 interface Item {
   kind: DialogKind;
   label: string;
@@ -110,6 +138,7 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
   if (purge) items.push({ kind: 'purge', label: t('employees.purge.title'), danger: true });
 
   if (items.length === 0) return null;
+  const OpenDialog = dialog === null ? null : DIALOGS[dialog];
 
   return (
     <div className="relative" ref={ref}>
@@ -136,29 +165,9 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
         </div>
       )}
 
-      <PromotionDialog employee={employee} open={dialog === 'promotion'} onClose={() => setDialog(null)} />
-      {/* Mounted only while open, so every opening starts from the employee as they are NOW — its
-          job title included. Kept mounted, a promotion made in between left the old title in the
-          dialog, and the transfer sent it back as a change, undoing the promotion. */}
-      {dialog === 'transfer' && (
-        <TransferDialog employee={employee} open onClose={() => setDialog(null)} />
+      {OpenDialog !== null && (
+        <OpenDialog employee={employee} open onClose={() => setDialog(null)} />
       )}
-      {/* Mounted only while open, for the transfer's reason: it starts from the branch the person
-          works at NOW. */}
-      {dialog === 'operatingBranch' && (
-        <OperatingBranchDialog employee={employee} open onClose={() => setDialog(null)} />
-      )}
-      <SalaryChangeDialog employee={employee} open={dialog === 'salary'} onClose={() => setDialog(null)} />
-      <ManagerChangeDialog employee={employee} open={dialog === 'manager'} onClose={() => setDialog(null)} />
-      <SuspendDialog employee={employee} open={dialog === 'suspend'} onClose={() => setDialog(null)} />
-      <ReinstateDialog employee={employee} open={dialog === 'reinstate'} onClose={() => setDialog(null)} />
-      <ProbationConfirmDialog employee={employee} open={dialog === 'probationConfirm'} onClose={() => setDialog(null)} />
-      <ProbationExtendDialog employee={employee} open={dialog === 'probationExtend'} onClose={() => setDialog(null)} />
-      <ProbationFailDialog employee={employee} open={dialog === 'probationFail'} onClose={() => setDialog(null)} />
-      <ExitDialog employee={employee} open={dialog === 'exit'} onClose={() => setDialog(null)} />
-      <RehireDialog employee={employee} open={dialog === 'rehire'} onClose={() => setDialog(null)} />
-      <ChangeCodeDialog employee={employee} open={dialog === 'changeCode'} onClose={() => setDialog(null)} />
-      <PurgeEmployeeDialog employee={employee} open={dialog === 'purge'} onClose={() => setDialog(null)} />
     </div>
   );
 };

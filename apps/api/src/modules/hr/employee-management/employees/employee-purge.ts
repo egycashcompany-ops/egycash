@@ -31,11 +31,14 @@
 // exist. A file whose owning entity has already been deleted can no longer be authorized, and
 // would be left behind with its bytes still in storage.
 import mongoose, { Types } from 'mongoose';
+import { HrEmployeeEvents } from '@ecms/contracts';
 import { fileService } from '../../../../platform/files/file.service';
 import { auditService } from '../../../../platform/audit/audit.service';
+import { emit } from '../../../../platform/kernel/event-bus';
 import type { AuthContext } from '../../../../shared/types';
 import { USER_SCOPED_COLLECTIONS, employeeTargets, type Target } from '../../../../workforce-reset/targets';
 import { PURGED_EMPLOYEE_NAME, nameCopiesToScrub } from './employee-name-copies';
+import { forgetManager } from './manager-gone';
 
 /** Not in the derived set — it has no `employeeId`, it IS the employee. */
 const EMPLOYEE_REGISTRY = 'hr_employees';
@@ -290,6 +293,11 @@ export const executeEmployeePurge = async (
     rowsDeleted += 1;
   }
 
+  await forgetManager(
+    { id, userId: plan.userId, code: plan.employee.code },
+    'purge',
+    String(ctx.userId),
+  );
   await db().collection(EMPLOYEE_REGISTRY).deleteOne({ _id: id });
   rowsDeleted += 1;
 
@@ -309,5 +317,7 @@ export const executeEmployeePurge = async (
     ],
   });
 
+  // Whoever answers for their people now must hold the page they decide them on.
+  await emit(HrEmployeeEvents.ManagerLinesChanged, { actorId: ctx.userId });
   return { filesRemoved, fileFailures, rowsDeleted, namesScrubbed };
 };

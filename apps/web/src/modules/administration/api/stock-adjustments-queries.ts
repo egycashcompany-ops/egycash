@@ -37,14 +37,13 @@ import {
   type SubmitAdministrationStockAdjustment,
   type UpdateAdministrationStockAdjustment,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
 import {
   administrationKeys,
   stockAdjustmentKey,
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from './administration-keys';
-import { useAdministrationAct } from './catalog-queries';
+import { useAdministrationAct, useStockDocumentSave } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { scanDelay } from './rfqs-queries';
 import * as api from './stock-adjustments-api';
@@ -154,39 +153,19 @@ export const STOCK_ADJUSTMENT_SAVE_REREADS = [
   ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
 ] as const;
 
-/**
- * A save, and what a unit that changed since makes of it: the reader is told to pick the item again, so
- * what the items' boxes found before goes whole. Kept while it is read again, it would offer the old unit.
- */
-const useStockAdjustmentSave = <TInput>(
-  save: (input: TInput) => Promise<AdministrationStockAdjustmentDetailDto | undefined>,
-) => {
-  const qc = useQueryClient();
-  return useAdministrationAct(
-    (input: TInput) =>
-      save(input).catch((error: unknown) => {
-        if (
-          error instanceof ApiError &&
-          error.code === ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED
-        ) {
-          qc.removeQueries({ queryKey: administrationKeys.items, type: 'inactive' });
-        }
-        throw error;
-      }),
+export const useCreateStockAdjustment = () =>
+  useStockDocumentSave(
+    (body: CreateAdministrationStockAdjustment) => api.createStockAdjustment(body),
     STOCK_ADJUSTMENT_SAVE_SUBTREES,
     STOCK_ADJUSTMENT_SAVE_REREADS,
   );
-};
-
-export const useCreateStockAdjustment = () =>
-  useStockAdjustmentSave((body: CreateAdministrationStockAdjustment) =>
-    api.createStockAdjustment(body),
-  );
 
 export const useUpdateStockAdjustment = () =>
-  useStockAdjustmentSave(
+  useStockDocumentSave(
     ({ id, body }: { id: string; body: UpdateAdministrationStockAdjustment }) =>
       api.updateStockAdjustment(id, body),
+    STOCK_ADJUSTMENT_SAVE_SUBTREES,
+    STOCK_ADJUSTMENT_SAVE_REREADS,
   );
 
 export const useSubmitStockAdjustment = () =>

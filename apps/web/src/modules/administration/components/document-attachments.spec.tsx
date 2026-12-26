@@ -1,8 +1,8 @@
 // The card of a document's files, proven where it is not the purchase request's own (P5 plan §9.4;
-// P5.W1b): given an adjustment, its marks, its words, its limits and its calls; what the files still
-// lack, first in the card and said only to whoever may attach it; and a write's outcome handed on with
-// its answer, which a request's card says alone. Who may change the files, and a write refused or never
-// answered, are the request's specs' (`purchase-request-detail-screen.spec.tsx`,
+// P5.W1b): given an adjustment or an opening balance (P5.W2), its marks, its words, its limits and its
+// calls; what the files still lack, first in the card and said only to whoever may attach it; and a write's
+// outcome handed on with its answer, which a request's card says alone. Who may change the files, and a
+// write refused or never answered, are the request's specs' (`purchase-request-detail-screen.spec.tsx`,
 // `purchase-request-file-dialogs.spec.tsx`): one card draws both.
 //
 // The suite runs in node with no DOM, so nothing is pressed: React's `useState` is replaced by one that
@@ -28,7 +28,7 @@ import {
 } from '../api/purchase-requests-api';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
-import { adjustmentDraft, evidenceFile } from '../stock-fixtures';
+import { adjustmentDraft, evidenceFile, openingDraft } from '../stock-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { DocumentAttachments, type DocumentAttachmentsProps } from './DocumentAttachments';
 import { ModuleFileViewer } from './ModuleFileViewer';
@@ -163,6 +163,21 @@ const saveIt = async (): Promise<void> => {
 };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('the files’ card on an opening balance (P5.W2)', () => {
+  it('stands under its own marks, and is open to whoever may edit the draft', () => {
+    const record = openingDraft();
+    const [file] = record.attachments;
+    const html = drawn({ of: 'opening', record });
+    expect(html).toContain('data-opening-files-add=""');
+    expect(html).toContain(`data-opening-file="${file?.attachmentId ?? ''}"`);
+    expect(html).not.toMatch(/data-(adjustment|request)-|files-needed/u);
+    const posting = record.availableActions.filter(({ key }) => key === 'post');
+    expect(
+      drawn({ of: 'opening', record: { ...record, availableActions: posting } }),
+    ).not.toContain('files-add');
+  });
+});
 
 describe('the files’ card on an adjustment', () => {
   it('says the adjustment’s words, and what a file of it may be, under its own marks', () => {

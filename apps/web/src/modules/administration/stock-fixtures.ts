@@ -1,7 +1,10 @@
 // The stock the specs read (P5.W1a), as the API answers it: a store, what it holds of an item, the
-// movements that made it so, and the adjustments that put it right (P5.W1b). Imported by specs only. The
-// names and numbers are invented: the repository is public.
+// movements that made it so, the adjustments that put it right (P5.W1b), and the balances it opened with
+// (P5.W2). Imported by specs only. The names and numbers are invented: the repository is public.
 import {
+  type AdministrationOpeningBalanceDetailDto,
+  type AdministrationOpeningBalanceDto,
+  type AdministrationOpeningBalanceLineDto,
   type AdministrationStockAdjustmentAwaitingDecisionDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
@@ -276,5 +279,101 @@ export const adjustmentReturned = (
     returnedByUserId: 'u-manager',
     returnReason: 'راجعوا الكمية',
     approvalRounds: [returnedRound()],
+    ...over,
+  });
+
+// ── The opening balances (P5.W2) ────────────────────────────────────────────
+
+const OPEN = 'administrationStock.openBalance';
+
+export const openingRow = (
+  over: Partial<AdministrationOpeningBalanceDto> = {},
+): AdministrationOpeningBalanceDto => ({
+  id: 'ob-1',
+  number: 'OB-2026-000001',
+  status: 'posted',
+  warehouse: STORE,
+  branchId: 'b-1',
+  branchName: { ar: 'فرع القاهرة', en: 'Cairo branch' },
+  asOfDate: '2026-12-15',
+  lineCount: 2,
+  postedAt: STAMP,
+  createdByUserId: 'u-keeper',
+  createdAt: '2026-12-16T08:00:00.000Z',
+  version: 3,
+  ...over,
+});
+
+/** Forty reams counted, whose cost is known. */
+export const openingLine = (
+  over: Partial<AdministrationOpeningBalanceLineDto> = {},
+): AdministrationOpeningBalanceLineDto => ({
+  lineId: 'ol-1',
+  ...ITEM,
+  unitId: 'u-ream',
+  qty: 40,
+  unitCost: 180,
+  notes: null,
+  unitNow: null,
+  ...over,
+});
+
+/** Boxes counted, whose cost nobody typed. */
+const openingBoxes = openingLine({
+  lineId: 'ol-2',
+  itemId: 'i-2',
+  itemCode: 'ITM-00002',
+  itemName: { ar: 'أقلام جاف', en: 'Ballpoint pens' },
+  unitId: 'u-box',
+  unitName: { ar: 'علبة', en: 'Box' },
+  qty: 12,
+  unitCost: null,
+  notes: 'على الرف الأعلى',
+});
+
+/** Posted: it lists no act, and its reader sees the costs. */
+export const openingPosted = (
+  over: Partial<AdministrationOpeningBalanceDetailDto> = {},
+): AdministrationOpeningBalanceDetailDto => ({
+  ...openingRow(),
+  businessDate: '2026-12-18',
+  currency: 'EGP',
+  notes: 'جرد نهاية العام',
+  lines: [openingLine(), openingBoxes],
+  showsCosts: true,
+  preparedBy: [{ userId: 'u-keeper', name: { ar: 'سامي ناصر', en: 'Samy Nasser' } }],
+  attachments: [evidenceFile({ label: 'محضر الجرد الموقع', fileName: 'count.pdf' })],
+  postedByUserId: 'u-manager',
+  cancelledAt: null,
+  cancelledByUserId: null,
+  availableActions: [],
+  ...over,
+});
+
+/** The same before its posting: no number, for whoever may edit it, post it or cancel it. */
+export const openingDraft = (
+  over: Partial<AdministrationOpeningBalanceDetailDto> = {},
+): AdministrationOpeningBalanceDetailDto =>
+  openingPosted({
+    number: null,
+    status: 'draft',
+    version: 2,
+    businessDate: null,
+    postedAt: null,
+    postedByUserId: null,
+    availableActions: [act('edit', OPEN), act('post', OPEN), act('cancel', OPEN)],
+    ...over,
+  });
+
+/** A draft that ended with no number. */
+export const openingCancelled = (
+  over: Partial<AdministrationOpeningBalanceDetailDto> = {},
+): AdministrationOpeningBalanceDetailDto =>
+  openingDraft({
+    status: 'cancelled',
+    version: 3,
+    cancelledAt: '2026-12-19T10:00:00.000Z',
+    cancelledByUserId: 'u-manager',
+    availableActions: [],
     ...over,
   });

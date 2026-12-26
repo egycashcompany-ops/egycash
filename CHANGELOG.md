@@ -285,9 +285,30 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: opening balances, on screen.** P5.W2 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4). What a store held before the system began to
+  count it can now be written, checked and posted on the screens. **Nobody can write one yet:** no role has the
+  permission «تسجيل الأرصدة الافتتاحية وترحيلها», and it takes two people who have it.
+  - «الأرصدة الافتتاحية» opens from the page «المخزون», for whoever may read the stock: each one with its status, its
+    store, the day it was counted, how many lines it has and the day it was posted. It is searched by its number,
+    and filtered by status, by store or by the days it was posted on.
+  - «رصيد افتتاحي جديد», for whoever may write one, asks for the store and the day of the count, then for each item
+    that was counted, how many of it there were and what one cost before tax. The cost may be left empty. The form
+    says to leave out what came on a purchase order whose goods receipt is not posted yet.
+  - It says above the form that whoever writes an opening balance, or edits it, does not post it. On its page they
+    see «ترحيل» disabled, with that reason.
+  - Its page shows its lines, who prepared it, its files, and what each unit cost, to whoever may see that. The signed
+    count sheet is attached there while it is a draft.
+  - Before «ترحيل» is pressed, the window says how much enters the store of each unit, with every line under it, and
+    that the opening balance can never be edited after it.
+  - An item that has already moved in the store is named, with what to do: a stock adjustment whose reason is
+    «رصيد افتتاحي متأخر».
+  - When an item's unit has changed since it was counted, the form asks for its quantity and its cost again, and says
+    what each was.
+  - In «حركة المخزون» the number of an opening balance opens it.
 - **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
-  system began to count it, «رصيد افتتاحي». It has no screen yet.
+  system began to count it, «رصيد افتتاحي». Its screens are the part above.
   - An opening balance is written on one store, as a draft: the day the stock was counted, and how much there was
     of each item. It takes up to 20 files, PDF or images, the counted sheet among them.
   - Somebody else posts it: whoever wrote it or edited it never does. Its quantities enter the store at that

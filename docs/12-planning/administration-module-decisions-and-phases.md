@@ -6600,6 +6600,36 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
     and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
     Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
+- **P5.W2 built** (2026-12-26). The opening balance of a store, on screen, as the P5 re-detail's §9.2 to §9.4 and §13.2
+  say: its register, opened from the stock's page and by no navigation row; its record, with the evidence, the posting
+  and the cancel; and one form for a new one and for a stored draft. They stand on what P5.4 built: no route, key or
+  contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *Nobody fills in the count date.* An empty one is asked for like any box; a day put there by the page would pass for
+    the day of the count. A day after today, on Cairo's calendar, is said beside the box before any save.
+  - *An item stands on one line.* A second line of it is marked as soon as it is picked, and holds the save, which the
+    server would refuse. The items offered are the stocked ones that are not retired, a third offer of the item's box
+    (§9.4, corrected there).
+  - *A changed unit empties the quantity and the cost together,* for both were said of the old one, and each says what
+    it was. Save waits for the quantity alone: a cost may be left empty, for nobody may know it.
+  - *Two saves meet by item,* since an item stands on one line. One that both sides added stays on both cards, the
+    second marked: which count is right is the writer's to say.
+  - *A refusal that only an edit can answer says whose edit it is.* Whoever edits an opening can no longer post it, so
+    the posting's dialog tells its reader to ask whoever wrote it, or to cancel it.
+  - *The posting's dialog adds the quantities up unit by unit,* for the check against the counted sheet, and lists every
+    line. No dialog says a cost, whoever reads it.
+  - *A posting that no answer came to is not sent again until the record was read again,* also when its dialog was
+    closed in between: nothing undoes one. A version that moved while the dialog stood open is said in it, and the press
+    is not held: it goes with the version that the page now shows.
+  - *What is said once its form or its dialog is gone names the opening by its store* while it is a draft, for a draft
+    has no number.
+  - *The button of a new one is offered by the key alone.* Whoever holds the key for less than the company sees it, and
+    the form then offers them no store (P5.4). Nobody holds the key before P5.12.
+  - *What the adjustment's screens had alone is shared now,* and nothing in them changes: the card of a line and its
+    boxes, a figure in the unit it was written in, the red box over a form, the list of what a posting moves, and the
+    save that forgets what the item's box found (§13.2, corrected there). One badge is there for an opening, a receipt
+    and a return, whose statuses are the same.
+  - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and the API reads, posts and cancels them.
+    What was posted stays in the ledger, and is put right by an adjustment.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

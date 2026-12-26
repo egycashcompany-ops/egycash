@@ -15,6 +15,7 @@ import {
   ADJ_CONTENT_EDITABLE,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
+  type AdministrationLineUnitDto,
   type AdministrationStockAdjustmentGuardSet,
   type AdministrationStockAdjustmentLineEdit,
   type AdministrationStockAdjustmentStatus,
@@ -46,7 +47,7 @@ import {
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
-import { itemSnapsOf } from '../../catalog/items/index';
+import { itemCopyOf, itemSnapsOf, unitChangedRefusal } from '../../catalog/items/index';
 import { administrationPeopleService } from '../../people/index';
 import { deciderNameOf, storedEntriesOf } from '../../shared/approval-trail';
 import {
@@ -133,6 +134,8 @@ export const ensureStockAdjustmentNumberCounter = async (at = new Date()): Promi
 export interface StockAdjustmentRecord {
   /** What the store holds now of each item that a line takes out; null once the adjustment has ended. */
   onHand: ReadonlyMap<string, number> | null;
+  /** The unit each item is counted in now; null once the adjustment has ended. */
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
 }
 
 class AdministrationStockAdjustmentService {
@@ -222,11 +225,24 @@ class AdministrationStockAdjustmentService {
     });
   }
 
-  /** What the record says beside it: until it ends, what is on hand of what its lines take out. */
+  /**
+   * What the record says beside it: until it ends, what is on hand of what its lines take out, and the
+   * unit each item is counted in, which may have changed since its line was written.
+   */
   async recordOf(doc: AdministrationStockAdjustmentDoc): Promise<StockAdjustmentRecord> {
-    if (!ADJ_CANCELLABLE[doc.status]) return { onHand: null };
+    if (!ADJ_CANCELLABLE[doc.status]) return { onHand: null, units: null };
     const taken = doc.lines.filter(({ kind }) => takesStockOut(kind)).map(({ itemId }) => itemId);
-    return { onHand: taken.length === 0 ? new Map() : await onHandOf(doc.warehouseId, taken) };
+    const [onHand, items] = await Promise.all([
+      taken.length === 0 ? new Map<string, number>() : onHandOf(doc.warehouseId, taken),
+      itemSnapsOf(doc.lines.map(({ itemId }) => String(itemId))),
+    ]);
+    const units = new Map(
+      [...items].map(([id, { item, snap }]) => [
+        id,
+        { unitId: String(item.unitId), unitName: snap.unitName },
+      ]),
+    );
+    return { onHand, units };
   }
 
   /**
@@ -267,7 +283,7 @@ class AdministrationStockAdjustmentService {
 
   /**
    * A draft's edit. The lines it sends are judged whole, as they are named now; lines it leaves out are
-   * kept as they are, their items' copies alone refreshed. The store is the adjustment's for good, and
+   * kept as they are, their items' names alone refreshed. The store is the adjustment's for good, and
    * its copy is refreshed too.
    */
   async update(
@@ -303,8 +319,8 @@ class AdministrationStockAdjustmentService {
    * A draft sent to its chain (row 2; §4.2): judged whole again, then numbered and its chain pinned, both
    * or neither. A returned one keeps its number and its business date. It is filed as its store now
    * stands: the department its Unit is read from, and whoever keeps the store, whose name its paper
-   * prints. A line's copy of its item is left as the draft's last save made it: the approvers are shown
-   * the unit it was counted in, and one that is counted otherwise since is refused as it is posted.
+   * prints. A line's copy of its item is left as the draft's last save made it, in the unit the item is
+   * counted in: one that changes after this is said beside the line, and refused as it is posted.
    *
    * The chain is read before the write: an edit of it that lands meanwhile applies to the next
    * submission.
@@ -637,12 +653,16 @@ class AdministrationStockAdjustmentService {
     refuseIf(retiredStoreRefusal(store));
     refuseIf(
       submissionRefusal(
-        lines.map(({ kind, reasonCode, reason, itemId }) => ({
-          kind,
-          reasonCode,
-          reason,
-          stockTracked: items.get(String(itemId))?.snap.stockTracked === true,
-        })),
+        lines.map(({ kind, reasonCode, reason, itemId, unitId }) => {
+          const named = items.get(String(itemId));
+          return {
+            kind,
+            reasonCode,
+            reason,
+            stockTracked: named?.snap.stockTracked === true,
+            unitChanged: named !== undefined && !named.item.unitId.equals(unitId),
+          };
+        }),
         fileIds.map((fileId) => shownScan(states.get(fileId))),
       ),
     );
@@ -651,7 +671,8 @@ class AdministrationStockAdjustmentService {
 
   /**
    * The lines a create or an edit sends, judged together, each with its item copied. A line keeps the id
-   * it is sent with. `stored` are the draft's lines, whose ids may be kept.
+   * it is sent with. `stored` are the draft's lines, whose ids may be kept, and the unit with them: a
+   * quantity stands in the unit its writer was shown (`itemCopyOf`).
    *
    * A retired item may be named: what is left of it in a store must still be put right (OD-70 A).
    */
@@ -675,25 +696,29 @@ class AdministrationStockAdjustmentService {
         new Set(stored.map(({ _id }) => String(_id))),
       ),
     );
-    return wanted.map(({ lineId, named, kind, qty, reasonCode, reason, notes }) => ({
-      _id: new Types.ObjectId(lineId),
-      kind,
-      ...itemCopyOf(named),
-      qty,
-      reasonCode,
-      reason: reason ?? null,
-      notes: notes ?? null,
-    }));
+    const outdated: number[] = [];
+    const lines = wanted.map(({ lineId, unitId, named, ...line }, i) => {
+      const kept = stored.find(({ _id }) => String(_id) === lineId);
+      const copy = itemCopyOf(named, kept, unitId === undefined ? undefined : canonicalId(unitId));
+      if (copy === null) {
+        outdated.push(i);
+        return null;
+      }
+      const { kind, qty, reasonCode, reason = null, notes = null } = line;
+      return { _id: new Types.ObjectId(lineId), kind, ...copy, qty, reasonCode, reason, notes };
+    });
+    refuseIf(unitChangedRefusal(outdated));
+    return lines.filter((line) => line !== null);
   }
 
-  /** A draft's lines as they stand, each with its item as it is called and counted now. */
+  /** A draft's lines as they stand, each with its item as it is called now, in the unit it was written in. */
   private async linesNow(
     stored: readonly AdministrationStockAdjustmentLineSub[],
   ): Promise<AdministrationStockAdjustmentLineSub[]> {
     const items = await itemSnapsOf(stored.map(({ itemId }) => String(itemId)));
     return stored.map((line) => {
       const named = items.get(String(line.itemId));
-      return named === undefined ? line : { ...line, ...itemCopyOf(named) };
+      return named === undefined ? line : { ...line, ...itemCopyOf(named, line) };
     });
   }
 }
@@ -704,20 +729,5 @@ const nameOfKeeper = async (employeeId: Types.ObjectId | null): Promise<string |
   const id = String(employeeId);
   return (await administrationPeopleService.keepers([id])).get(id)?.fullNameAr ?? null;
 };
-
-/** What a line copies of its item; its unit is the item's own (OD-07). */
-const itemCopyOf = ({
-  item,
-  snap,
-}: NonNullable<ReturnType<Awaited<ReturnType<typeof itemSnapsOf>>['get']>>): Pick<
-  AdministrationStockAdjustmentLineSub,
-  'itemId' | 'itemCode' | 'itemName' | 'unitId' | 'unitName'
-> => ({
-  itemId: item._id,
-  itemCode: snap.itemCode,
-  itemName: snap.itemName,
-  unitId: item.unitId,
-  unitName: snap.unitName,
-});
 
 export const administrationStockAdjustmentService = new AdministrationStockAdjustmentService();

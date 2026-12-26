@@ -6437,7 +6437,11 @@ Repository-wide findings outside this module are listed for the owner in
   re-detail says:
   - *A line that cannot post is refused at the submission already* (§4.4, corrected there): an item that is no longer a
     stock item, and a store retired since. Too little stock is no such reason: more may come while it waits, so it is
-    asked at the last approval alone. So is a unit that was changed since the draft was saved (§4.4).
+    asked at the last approval alone. A unit that was changed since the line was written is refused at both
+    (§4.4, corrected there), and the record says it beside the line while the adjustment waits.
+  - *A quantity stands in the unit its writer was shown* (§4.4, corrected there). A line that is kept keeps its unit
+    whatever the item's became, and a body may say which unit it showed; a form that was open while the unit changed
+    cannot turn 40 pieces into 40 boxes. `itemCopyOf` says which stands, for the opening's lines too.
   - *A last approval is told that the store is short only while the adjustment still waits.* When two approve at once,
     the first one's posting may be what took the stock, and the second is then told that it is posted.
   - *Evidence that Files no longer gives does not count* (§4.4, corrected there), as a file found infected does not.
@@ -6506,6 +6510,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *What the store holds now stands beside each line that takes stock out,* while the adjustment is a draft or waits. A
     line is marked short by the rule the posting has: an item's lines are taken in their order, each after those before
     it.
+  - *A line whose item changed its unit since says so,* with the new one, under its unit on the record and under its
+    quantity where the last approval says what it moves: nothing posts it until it is written again (§4.4, as P5.3b
+    corrected it).
   - *A refusal names a line by its item,* since the record numbers none.
   - *A decision that no answer came to is not sent again on the same reading,* for the last approval moves stock and no
     act takes it back: the confirm waits until the record is read again, also when the window was closed in between.
@@ -6518,7 +6525,8 @@ Repository-wide findings outside this module are listed for the owner in
     before that nothing waits, while the pages before it still held some. All three documents' lists do.
   - *Lifted:* `DocumentAttachments.tsx`, from the purchase request's card of files, whose drawing does not change. The
     request keeps a thin card of its own over it. `DayBox.tsx`, one day of a filter's period, from the movements, so
-    that a date typed at the keyboard changes the register once its year is whole there too. And
+    that a date typed at the keyboard changes the register once its year is whole there too, and the registers of the
+    requests and the orders, which read the server four times for one date, with it. And
     `shared/lib/useBackToLastPage.ts`, from the executive pages, which work as before.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
     What was submitted or posted meanwhile stays as the API keeps it.

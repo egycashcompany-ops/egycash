@@ -407,7 +407,7 @@ describe('its filters', () => {
     const type = (name: 'from' | 'to', value: string): void =>
       day(name)?.onChange?.({ target: { value } } as never);
     const leave = (name: 'from' | 'to', value: string): void =>
-      day(name)?.onBlur?.({ target: { value } } as never);
+      day(name)?.onBlur?.({ target: { value, validity: { badInput: false } } } as never);
     const without = (key: string): string =>
       at
         .split('&')
@@ -446,6 +446,27 @@ describe('its filters', () => {
     expect(lastAsked()).toEqual(FIRST_PAGE);
     expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters).toBe(false);
     expect([day('from')?.value, day('to')?.value]).toEqual(['', '']);
+  });
+
+  it('are left as they were by a day box passed through empty, or left half typed', () => {
+    const left = (name: 'from' | 'to', badInput: boolean): { value: string } => {
+      const target = { value: '', validity: { badInput } };
+      day(name)?.onBlur?.({ target } as never);
+      return target;
+    };
+    // The page and the way back are the reader's: nothing was changed.
+    render(`${PATH}?page=3`);
+    left('from', false);
+    left('to', false);
+    left('to', true);
+    // Half of it erased to be typed again: the day in force stands.
+    render(`${PATH}?from=2026-12-01`);
+    left('from', true);
+    expect(goTo).not.toHaveBeenCalled();
+    // What a browser draws of a half-typed date goes only when the box is emptied outright.
+    const box = { value: '12', validity: { badInput: true } };
+    day('from')?.onBlur?.({ target: box } as never);
+    expect(box.value).toBe('');
   });
 
   it('offer no sort: the list answers in one order, the newest first', () => {

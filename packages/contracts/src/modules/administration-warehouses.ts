@@ -627,12 +627,14 @@ export type AdministrationStockAdjustmentDraftProblem =
  * What a draft still lacks when it is submitted (the same code's detail `code`), beside 'notStocked'
  * above, which is asked again: 'lines' with 'noLines'; 'lines.<i>.reason' with 'required', the reason
  * `other` without its words; 'attachments' with 'evidenceMissing', a line written off and no file, or
- * none but files found infected or that Files no longer gives (OD-76 A).
+ * none but files found infected or that Files no longer gives (OD-76 A); 'lines.<i>.itemId' with
+ * 'unitChanged', a quantity that stands in a unit its item no longer has.
  */
 export const ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS = [
   'noLines',
   'required',
   'evidenceMissing',
+  'unitChanged',
 ] as const;
 export type AdministrationStockAdjustmentSubmitProblem =
   (typeof ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS)[number];
@@ -644,6 +646,7 @@ const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
 const adjustmentLine = z
   .object({
     itemId: objectId(),
+    unitId: objectId().optional(),
     kind: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_KINDS),
     qty: zod3Number().check(integer()).min(1).max(1_000_000),
     reasonCode: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES),
@@ -666,8 +669,11 @@ const checkReasonFits = (
 };
 
 /**
- * One item put right one way, for one reason. No unit: it is the item's own. An item may stand on
- * several lines, since one document can put right what had several causes.
+ * One item put right one way, for one reason. An item may stand on several lines, since one document can
+ * put right what had several causes. `unitId` chooses no unit: it says which one the quantity was shown
+ * in, the item's own or the one the line is stored in, and any other is refused
+ * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). Left out, a kept line keeps its unit and a new one takes the
+ * item's.
  */
 export const AdministrationStockAdjustmentLineSchema = adjustmentLine.superRefine(checkReasonFits);
 export type AdministrationStockAdjustmentLine = z.infer<
@@ -684,7 +690,7 @@ export type AdministrationStockAdjustmentLineEdit = z.infer<
 >;
 
 /**
- * A draft, for good on the store it names. No branch, department, unit, number or status: each is the
+ * A draft, for good on the store it names. No branch, department, number or status: each is the
  * server's. It may hold no line yet.
  */
 export const CreateAdministrationStockAdjustmentSchema = z
@@ -806,7 +812,13 @@ export interface AdministrationStockAdjustmentAwaitingDecisionDto extends Admini
   waitingSince: string | null;
 }
 
-/** A line, its item as the last save copied it. */
+/** A unit of measure as a line names it. */
+export interface AdministrationLineUnitDto {
+  unitId: string;
+  unitName: LocalizedString | null;
+}
+
+/** A line, its item as the last save copied it, and the unit its quantity was written in. */
 export interface AdministrationStockAdjustmentLineDto {
   lineId: string;
   kind: AdministrationStockAdjustmentKind;
@@ -819,6 +831,12 @@ export interface AdministrationStockAdjustmentLineDto {
   reasonCode: AdministrationStockAdjustmentReason;
   reason: string | null;
   notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity is written
+   * again before the document is submitted, and until then nothing posts it. Null where they agree, and
+   * once the document has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
   /**
    * What the store holds of the item now, which the document's lines take from together. Null on a line
    * that takes nothing out, and once the document has ended.

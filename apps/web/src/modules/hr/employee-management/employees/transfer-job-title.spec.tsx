@@ -37,7 +37,12 @@ describe('the transfer dialog names the job held in the new placement', () => {
   // A promotion made in between must not be sent back undone, nor last opening's note and document.
   it('starts every opening again from the employee as they are now — mounted only while open', () => {
     const MENU = readFileSync(join(HERE, 'components/actions/ActionsMenu.tsx'), 'utf8');
-    expect(MENU).toMatch(/\{dialog === 'transfer' && \(\s*<TransferDialog employee=\{employee\} open /);
+    expect(MENU).toContain('const OpenDialog = dialog === null ? null : DIALOGS[dialog];');
+    expect(MENU).toMatch(/\{OpenDialog !== null && \(\s*<OpenDialog employee=\{employee\} open /);
+    // No dialog is mounted beside it, closed and keeping what was typed; another profile starts closed.
+    expect(MENU.match(/<\w+Dialog\b/g)).toEqual(['<OpenDialog']);
+    const PROFILE = readFileSync(join(HERE, 'pages/EmployeeProfilePage.tsx'), 'utf8');
+    expect(PROFILE).toContain('<ActionsMenu key={e.id} employee={e} />');
   });
 
   // The catalog is active titles only; a retired one the employee holds stays theirs on the list.

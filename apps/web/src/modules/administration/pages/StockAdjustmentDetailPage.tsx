@@ -59,6 +59,7 @@ import {
   DecideStockAdjustmentDialog,
   ReturnStockAdjustmentDialog,
   StockAdjustmentShortMark,
+  StockAdjustmentUnitMark,
   SubmitStockAdjustmentDialog,
   sayStockAdjustmentOutcome,
 } from '../components/StockAdjustmentActionDialogs';
@@ -288,7 +289,12 @@ const LinesCard = ({
     {
       key: 'unit',
       header: t(`${P}.lines.unit`),
-      render: (line) => (line.unitName === null ? '—' : localized(line.unitName, locale)),
+      render: (line) => (
+        <>
+          {line.unitName === null ? '—' : localized(line.unitName, locale)}
+          <StockAdjustmentUnitMark line={line} />
+        </>
+      ),
     },
     {
       key: 'qty',

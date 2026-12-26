@@ -45,9 +45,19 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A status officer's morning count of the days waiting for them: the id names the officer, and
   // their worklist is the one page that answers it.
   'hr/attendanceStatusDecisions': () => '/attendance/status-decisions',
+  // A leave request: whoever decides it now, and the employee told of the decision, open it.
+  'hr/leaveRequest': (id) => `/leave/requests/${id}`,
+  // A punch correction waiting for its reader, a manager or HR: the queue of what waits for them. Not
+  // `hr/attendanceRegularization`, which notices to both sides carried until 2026-12: those are read in
+  // the inbox.
+  'hr/attendanceRegularizationToDecide': () => '/attendance/regularizations',
+  // The answer to one's own correction: the request is read on «حضوري».
+  'hr/attendanceRegularizationAnswer': () => '/attendance/me',
   // «البديل» on a leave request: the colleague named, the approver and the employee each open the
   // request, where the substitute is answered or changed.
   'hr/leaveSubstitute': (id) => `/leave/requests/${id}`,
+  // The reviews an evaluator has to write: the id names the round, and «أدائي» lists them all.
+  'hr/performanceReviewsToWrite': () => '/performance/me',
   // A purchase request's record (P2.W1): its approvers, its requester and procurement are told of
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.

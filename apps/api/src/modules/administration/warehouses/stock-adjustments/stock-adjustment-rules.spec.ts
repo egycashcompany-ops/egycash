@@ -121,6 +121,7 @@ describe('what a draft lacks to be submitted (§4.2)', () => {
     reasonCode: 'entryCorrection',
     reason: null,
     stockTracked: true,
+    unitChanged: false,
     ...over,
   });
   const writeOff = line({ kind: 'writeOff', reasonCode: 'damaged' });
@@ -142,7 +143,7 @@ describe('what a draft lacks to be submitted (§4.2)', () => {
           line(),
           line({ reasonCode: 'other' }),
           { ...writeOff, stockTracked: false },
-          { ...writeOff, reasonCode: 'other' },
+          { ...writeOff, reasonCode: 'other', unitChanged: true },
         ],
         [],
       ),
@@ -151,6 +152,7 @@ describe('what a draft lacks to be submitted (§4.2)', () => {
       BLOCKED,
       'lines.1.reason · required',
       'lines.2.itemId · notStocked',
+      'lines.3.itemId · unitChanged',
       'lines.3.reason · required',
       'attachments · evidenceMissing',
     ]);

@@ -589,11 +589,29 @@ describe('any of the three lists', () => {
   );
 
   it('stays where the page shown is the one before it, or was not read', () => {
-    for (const over of [{ isPlaceholderData: true }, { isError: true }, { data: undefined }]) {
+    for (const over of [
+      { isPlaceholderData: true },
+      { isError: true },
+      { data: undefined },
+      // An empty answer kept from before, read again now: more may wait there since.
+      { isFetching: true },
+    ]) {
       list.over = over;
       drawn('adjustment', []);
       expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0].settled).toBe(false);
     }
+    list.over = {};
+  });
+
+  it('waits, and never says that nothing does, while the page it goes back to is read', () => {
+    const waiting = (rows: unknown[] | undefined, over: typeof list.over): boolean | undefined => {
+      list.over = over;
+      drawn('adjustment', rows);
+      return vi.mocked(DataTable).mock.lastCall?.[0].loading;
+    };
+    expect(waiting([], { isPlaceholderData: true })).toBe(true);
+    expect(waiting(undefined, { isPlaceholderData: true })).toBe(false);
+    expect(waiting([], {})).toBe(false);
     list.over = {};
   });
 

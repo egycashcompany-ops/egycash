@@ -1520,7 +1520,8 @@ const ADJUSTMENT_NO_LINES = 'noLines' satisfies AdministrationStockAdjustmentSub
 const REASON_WORDS = 'required' satisfies AdministrationStockAdjustmentSubmitProblem;
 const EVIDENCE_MISSING = 'evidenceMissing' satisfies AdministrationStockAdjustmentSubmitProblem;
 const INSUFFICIENT = 'insufficientStock' satisfies AdministrationStockLegProblem;
-const UNIT_CHANGED = 'unitChanged' satisfies AdministrationStockLegProblem;
+const UNIT_CHANGED = 'unitChanged' satisfies AdministrationStockAdjustmentSubmitProblem &
+  AdministrationStockLegProblem;
 const STORE_INACTIVE = 'inactive' satisfies AdministrationStockLegProblem;
 /** What an edit says of a `lineId` it cannot keep. */
 const ADJUSTMENT_LINE_IDS = [
@@ -1563,6 +1564,7 @@ const adjustmentWording = (
           : null;
       }
       if (ofLine('itemId', NOT_STOCKED)) return { key: `${ADJUSTMENT}.notStocked`, place };
+      if (ofLine('itemId', UNIT_CHANGED)) return { key: `${ADJUSTMENT}.unitChanged`, place };
       if (ofLine('reason', REASON_WORDS)) return { key: `${ADJUSTMENT}.reasonMissing`, place };
       if (is('lines', ADJUSTMENT_NO_LINES)) return { key: `${ADJUSTMENT}.noLines`, place: null };
       if (is('attachments', EVIDENCE_MISSING)) {

@@ -132,6 +132,7 @@ export const lineIn: AdministrationStockAdjustmentLineDto = {
   reasonCode: 'samples',
   reason: null,
   notes: null,
+  unitNow: null,
   onHandQty: null,
 };
 
@@ -148,6 +149,7 @@ export const lineOut: AdministrationStockAdjustmentLineDto = {
   reasonCode: 'other',
   reason: 'صُرفت لفرع مغلق',
   notes: 'بحضور أمين المخزن',
+  unitNow: null,
   onHandQty: 3,
 };
 
@@ -164,6 +166,7 @@ export const lineWriteOff: AdministrationStockAdjustmentLineDto = {
   reasonCode: 'damaged',
   reason: null,
   notes: null,
+  unitNow: null,
   onHandQty: 4,
 };
 

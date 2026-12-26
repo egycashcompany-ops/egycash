@@ -118,7 +118,8 @@ describe('the assembled page registry', () => {
     // 366: `jobTitle.manageReporting` («تحديد تبعية المسميات الوظيفية») — a button on the org chart.
     // 367: `leave.manageSubstitutes`, WITH its page.
     // 368: `attendanceAccount.view`, WITH its page.
-    expect(permissions).toHaveLength(368);
+    // 367: `performanceReview.assess` went away — being named a review's evaluator is the permission.
+    expect(permissions).toHaveLength(367);
   });
 
   /**
@@ -277,7 +278,8 @@ describe('the assembled page registry', () => {
     // 337: `jobTitle.manageReporting`, on the job titles page its resource already has.
     // 338: `leave.manageSubstitutes`, WITH its page.
     // 339: `attendanceAccount.view`, WITH its page.
-    expect(assigned).toHaveLength(339);
+    // 338: `performanceReview.assess` went away, off the performance reviews page.
+    expect(assigned).toHaveLength(338);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

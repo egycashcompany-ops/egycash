@@ -137,6 +137,12 @@ export const EMPLOYED_STATUSES: readonly EmployeeStatus[] = [
   'suspended',
 ];
 
+/**
+ * Statuses of somebody SERVING: at work, on probation, or on leave from work. Unlike "employed", not
+ * suspended: a suspension may keep the login, and the person decides nothing for others meanwhile.
+ */
+export const SERVING_STATUSES: readonly EmployeeStatus[] = ['probation', 'active', 'onLeave'];
+
 // ── Personal data (owned by the employee AFTER hire) ────────────────────────
 // Copied ONCE from the applicant at hire (snapshot-then-own — the applicant record stays
 // immutable pre-hire history), or supplied directly for direct registrations. The building
@@ -1259,6 +1265,11 @@ export const HrEmployeeEvents = {
    * state, with no personnel action of their own, and who manages whom may have changed with them.
    */
   EmployeeRosterApplied: 'hr.employee.rosterApplied',
+  /**
+   * People were given back to the org chart, or lost a manager who was erased, with no personnel action
+   * of their own: who decides for them has changed.
+   */
+  ManagerLinesChanged: 'hr.employee.managerLinesChanged',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1319,6 +1330,9 @@ export const EmployeeLoginUnlinkedPayloadV1 = z.object({
 /** Who uploaded it; what it wrote is on each employee's own trail. */
 export const EmployeeRosterAppliedPayloadV1 = z.object({ actorId: objectId() });
 
+/** Who did it; each of the people concerned has it on their own trail. */
+export const ManagerLinesChangedPayloadV1 = z.object({ actorId: objectId() });
+
 /**
  * `effectiveDate` is the day the exit takes business effect, as a date-only ISO string.
  *
@@ -1356,6 +1370,8 @@ export const EmployeeRehiredPayloadV1 = z.object({
 export const HrEmployeeTemplates = {
   Created: 'hr.employeeCreated',
   ProbationEnding: 'hr.employeeProbationEnding',
+  /** The same news for the direct manager, who decides nothing about it. */
+  ProbationEndingForManager: 'hr.employeeProbationEndingForManager',
   ScheduledActionApplied: 'hr.employeeScheduledActionApplied',
   ScheduledActionFailed: 'hr.employeeScheduledActionFailed',
   Exited: 'hr.employeeExited',

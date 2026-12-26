@@ -640,6 +640,10 @@ describe('its lines', () => {
       `${ar(`${P}.lineReasons.other`)}صُرفت لفرع مغلق`,
       'بحضور أمين المخزن',
     ]);
+    // In its own direction, and at its line's side of the cell.
+    expect(rowOf(html, lineOut.itemCode).join('')).toContain(
+      '<span dir="auto">صُرفت لفرع مغلق</span></span>',
+    );
     expect(cells(html, lineIn.itemCode).slice(-2)).toEqual([ar(`${P}.lineReasons.samples`), '—']);
     expect(rowOf(html, lineOut.itemCode)[0]).toContain('dir="ltr"');
     const unitless = adjustmentDetail({ lines: [{ ...lineIn, unitName: null }] });
@@ -659,6 +663,27 @@ describe('its lines', () => {
     // Once the document has ended the server says nothing of it, and no line does.
     expect(cells(render(), lineOut.itemCode)[QTY]).toBe(formatNumber(2, 'ar'));
     expect(html).not.toContain('data-adjustment-short');
+  });
+
+  it('say under its unit what an item is counted in since its quantity was written', () => {
+    const now = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Case' } };
+    const html = render(
+      adjustmentPending({
+        lines: [
+          { ...lineIn, unitNow: now },
+          { ...lineOut, unitNow: { ...now, unitName: null } },
+          lineWriteOff,
+        ],
+      }),
+    );
+    const said = [...html.matchAll(/data-adjustment-unit="">([^<]*)</gu)].map(([, words]) => words);
+    expect(said).toEqual([
+      ar(`${P}.lines.unitNow`, { unit: '\u2068كرتونة\u2069' }),
+      ar(`${P}.refusals.unitChanged`),
+    ]);
+    // Beside the unit it was written in, which still says what the quantity means.
+    expect(html).toContain(`${lineIn.unitName?.ar ?? ''}<span class="block`);
+    expect(render(adjustmentPending())).not.toContain('data-adjustment-unit');
   });
 
   it('are marked in words where the store holds too little, in place of what it holds', () => {

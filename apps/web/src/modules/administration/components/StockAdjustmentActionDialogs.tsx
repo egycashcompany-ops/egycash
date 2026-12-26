@@ -23,6 +23,7 @@ import { useEffect, useState } from 'react';
 import {
   ADJ_APPROVAL_PENDING,
   type AdministrationStockAdjustmentDetailDto,
+  type AdministrationStockAdjustmentLineDto,
   type ApprovalDecision,
   type Locale,
 } from '@ecms/contracts';
@@ -141,6 +142,32 @@ export const StockAdjustmentShortMark = ({
       data-adjustment-short=""
     >
       {adjustmentRefusalSentence(shortLineWord(there), locale, t)}
+    </span>
+  );
+};
+
+/**
+ * That a line's item is no longer counted in the unit its quantity was written in, with the one it has now:
+ * nothing is posted of it until it is written again.
+ */
+export const StockAdjustmentUnitMark = ({
+  line,
+}: {
+  line: Pick<AdministrationStockAdjustmentLineDto, 'unitNow'>;
+}): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  if (line.unitNow === null) return null;
+  const { unitName } = line.unitNow;
+  return (
+    <span
+      className="block text-xs text-amber-700 dark:text-amber-400"
+      role="note"
+      data-adjustment-unit=""
+    >
+      {unitName === null
+        ? t(`${P}.refusals.unitChanged`)
+        : t(`${P}.lines.unitNow`, { unit: isolatedLabel(localized(unitName, locale)) })}
     </span>
   );
 };
@@ -454,6 +481,7 @@ const WhatWillMove = ({
                 {line.unitName !== null && ` ${localized(line.unitName, locale)}`}
               </span>
             </p>
+            <StockAdjustmentUnitMark line={line} />
             <StockAdjustmentShortMark there={short.get(line.lineId)} />
           </li>
         ))}

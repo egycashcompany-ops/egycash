@@ -2,6 +2,7 @@
 import { type Request, type Response } from 'express';
 import {
   type AnswerReturningReports,
+  type ManagerReportsQuery,
   type PreviewReportingLine,
   type SetReportingLine,
   type SetReportingState,
@@ -10,6 +11,7 @@ import { authContext } from '../../../platform/auth';
 import { ok, validated } from '../../../platform/web';
 import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector } from '../../../shared/types';
+import { placeAfter } from '../employee-management/employee-actions/manager-move';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { managerMovesService } from './manager-moves.service';
 import { reportingLinesService } from './reporting-lines.service';
@@ -43,15 +45,18 @@ export const clearPersonalLines = async (req: Request, res: Response): Promise<v
 /** Whom a manager's move or exit concerns: read by whoever may record either, for an employee in reach. */
 export const getManagerReports = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
-  const { params } = validated<never, never, { id: string }>(req);
+  const { params, query } = validated<never, ManagerReportsQuery, { id: string }>(req);
   // Each key reaches its own employees: an exit may be recorded where a move may not.
   const inReach = await Promise.all(
     (['employee.manageActions', 'employee.exit'] as const)
       .filter((key) => hasPermission(ctx, key))
       .map((key) => employeeRepository.findById(params.id, scopeSelector(ctx, key))),
   );
-  if (inReach.every((employee) => employee === null)) throw new NotFoundError('employee not found');
-  ok(res, await managerMovesService.reportsOf(params.id, ctx.userId));
+  const employee = inReach.find((found) => found !== null);
+  if (employee == null) throw new NotFoundError('employee not found');
+  const { type, ...move } = query;
+  const place = type === undefined ? null : placeAfter(employee, type, move);
+  ok(res, await managerMovesService.reportsOf(params.id, place, ctx.userId));
 };
 
 /** Both ask it of an employee in the caller's reach, as the personnel actions do. */

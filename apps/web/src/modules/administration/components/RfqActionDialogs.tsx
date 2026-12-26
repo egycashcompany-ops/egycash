@@ -165,7 +165,7 @@ const PolicyFigures = ({
 };
 
 /** What names the RFQ in a toast: its number, or a draft's subject; null for a draft with neither. */
-const nameOf = ({
+export const rfqNamed = ({
   number,
   subject,
 }: Pick<AdministrationRfqDetailDto, 'number' | 'subject'>): string | null =>
@@ -186,7 +186,7 @@ export const IssueRfqDialog = ({
   const title = t(`${P}.dialogs.issue.title`);
   const [failure, setFailure] = useRefusedPress<RefusedPress>(
     open,
-    { act: title, of: nameOf(rfq) },
+    { act: title, of: rfqNamed(rfq) },
     (refused) => rfqAlert(refused, false, locale, t),
   );
   const required = useRequiredFields([], open);
@@ -313,7 +313,7 @@ export const CancelRfqDialog = ({
   const title = t(`${P}.dialogs.cancel.title`);
   const [failure, setFailure] = useRefusedPress<RefusedPress>(
     open,
-    { act: title, of: nameOf(rfq) },
+    { act: title, of: rfqNamed(rfq) },
     (refused) => rfqAlert(refused, false, locale, t),
     () => setReason(reason),
   );

@@ -3,8 +3,9 @@
 // and none where the server offers no edit; a row for each line the award gave, what it orders the sum of
 // its boxes; a limit passed red and stopping the save, or amber on a draft whose lines are as stored; one
 // warehouse for them all, a line split for another and one left out; the tax and the adjustment this
-// order's own; a refusal beside what it names until the reader has answered it; and a save that no answer
-// came to, or that met a newer draft, never losing what was typed.
+// order's own; a refusal beside what it names until the reader has answered it; a save that no answer
+// came to, or that met a newer draft, never losing what was typed; and one press sending one save, said in
+// a toast when it is answered after the reader left, whom it takes nowhere.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. The states of the page's own
 // components are kept in `page.held` from one drawing to the next, each known by the component that asks
@@ -58,14 +59,17 @@ const page = vi.hoisted(() => ({
   buttons: [] as Drawn[],
   stores: [] as Drawn[],
   added: { current: 0 },
+  here: { current: true },
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   const KEPT = ['NewOrder', 'StoredOrder', 'EditorForm', 'useRequiredFields'];
   return {
     ...actual,
-    // The count of the parts added is the page's one ref that holds no element.
-    useRef: (initial: unknown) => (initial === 0 ? page.added : actual.useRef(initial)),
+    // Two of the page's refs are kept from drawing to drawing here: the count of the parts added, and
+    // whether the reader is on the page still.
+    useRef: (initial: unknown) =>
+      initial === 0 ? page.added : initial === true ? page.here : actual.useRef(initial),
     useState: (initial: unknown) => {
       const caller =
         /\n\s+at (\w+)/u.exec((new Error().stack ?? '').replace(/^[^]*?useState.*/u, ''))?.[1] ??
@@ -173,6 +177,7 @@ const STORES = 'administrationWarehouse.view';
 const HOLDS = [VIEW, 'administrationPurchaseOrder.create', EDIT, RFQS, STORES];
 
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
 const read = vi.mocked(ordersApi.getPurchaseOrder);
 const create = vi.mocked(ordersApi.createPurchaseOrder);
 const update = vi.mocked(ordersApi.updatePurchaseOrder);
@@ -180,8 +185,10 @@ const update = vi.mocked(ordersApi.updatePurchaseOrder);
 beforeEach(() => {
   page.held = {};
   page.added.current = 0;
+  page.here.current = true;
   vi.resetAllMocks();
   success.mockImplementation(() => 'toast');
+  failed.mockImplementation(() => 'toast');
 });
 
 const store = (n: number, name: string): OrderStore => ({
@@ -1481,6 +1488,231 @@ describe('a save judged against a draft that has moved on', () => {
     await pressSave();
     await vi.waitFor(() => expect(alertOf(editing())).toBe(ar(`${E}.stale`)));
     expect(valueOf(editing(), 'id="order-tax"')).toBe('100');
+  });
+});
+
+describe('a save, its press and its page', () => {
+  type Answer = AdministrationPurchaseOrderDetailDto | undefined;
+  /** An answer the case gives when it wants to. */
+  const waiting = <T,>() => {
+    const at = {} as { resolve: (value: T) => void; reject: (reason: unknown) => void };
+    const promise = new Promise<T>((resolve, reject) => Object.assign(at, { resolve, reject }));
+    return { promise, ...at };
+  };
+  /** The page drawn afresh for a reader who is on it, ready to be saved. */
+  const opened = (draw: () => unknown): void => {
+    page.held = {};
+    page.added.current = 0;
+    page.here.current = true;
+    draw();
+  };
+  const noted = (): void => {
+    editing();
+    type('order-notes', 'عاجل');
+    editing();
+  };
+  /** The reader leaves; what the page held then, on which nothing may be put from now on. */
+  const leave = (): unknown[] => {
+    page.here.current = false;
+    return [...(page.held.EditorForm ?? [])];
+  };
+  const toastOf = (title: 'notDoneTitle' | 'unconfirmedTitle', of: string): string =>
+    ar(`${REQUEST}.refusals.${title}`, { act: ar(`${E}.${of}`) });
+  /** An order of no number yet is named by its award: the RFQ, and the supplier. */
+  const NAMED = `RFQ-2026-000007 — ${isolatedLabel('المورد الأول')}: `;
+
+  it('sends one alone of two presses, however soon the second comes', async () => {
+    for (const [draw, out] of [
+      [fillIn, create],
+      [noted, update],
+    ] as const) {
+      const saving = waiting<Answer>();
+      out.mockReturnValue(saving.promise);
+      page.navigate.mockClear();
+      opened(draw);
+      // Both of the same drawing: the button is not drawn as busy yet.
+      page.submit?.();
+      page.submit?.();
+      await settled();
+      page.submit?.();
+      saving.resolve(DRAFT);
+      await settled();
+      // Taken, the page is on its way out, and a press before it is gone would write a second order.
+      await pressSave();
+      expect(out).toHaveBeenCalledOnce();
+      expect(page.navigate).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('taken after the reader left says so, and takes them nowhere', async () => {
+    for (const [draw, out, taken] of [
+      [fillIn, create, `${R}.created`],
+      [noted, update, `${P}.updated`],
+    ] as const) {
+      for (const [answer, words] of [
+        [DRAFT, [ar(taken)]],
+        // Out of their reach by then, they are told: the home is not where they were going either.
+        [undefined, [ar(taken), ar(`${P}.outcomes.gone`)]],
+      ] as const) {
+        const saving = waiting<Answer>();
+        out.mockReturnValue(saving.promise);
+        success.mockClear();
+        opened(draw);
+        page.submit?.();
+        leave();
+        saving.resolve(answer);
+        await settled();
+        expect(success.mock.calls).toEqual([words]);
+      }
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('refused or unanswered after they left is said by its name with why, and put on no page', async () => {
+    /** Too much of the server's first line, and of that line's first request. */
+    const refusal = refusedBy([
+      { field: 'lines.0.qty', code: 'overOffered', message: '1' },
+      { field: 'lines.0.sources.0.qty', code: 'qtyTooLarge', message: '2' },
+    ]);
+    const ofOffer = (item: string): string =>
+      ar(`${R}.refusals.onItem`, {
+        item: isolatedLabel(item),
+        words: ar(`${P}.lines.takenOffer`, { qty: digits(1) }),
+      });
+    const ofSource = (item: string, number: string): string =>
+      ar(`${R}.refusals.onSource`, {
+        item: isolatedLabel(item),
+        number: isolatedLabel(number),
+        words: ar(`${P}.lines.takenSource`, { qty: digits(2) }),
+      });
+    const taken = (item: string, number: string): string =>
+      `${ofOffer(item)}\n${ofSource(item, number)}`;
+    const pensAlone = (): void => {
+      // The first line left out, so the server's first is the form's second: it is said by its item.
+      creating();
+      press(boxOf(1, `${E}.leaveOut`));
+      fillIn();
+    };
+    const lessOfPaper = (): void => {
+      // None of the paper's first request, so the server's first is the form's second.
+      creating();
+      type(qtyOf(1), '0');
+      fillIn();
+    };
+    const paperParts = (): void => {
+      // The paper in two parts, for two warehouses, so the server's third is the award's second.
+      creating();
+      press(boxOf(1, `${E}.split`));
+      creating();
+      type(qtyOf(1), '4');
+      creating();
+      type(qtyOf(2), '2');
+      fillIn();
+    };
+    /** Too much of the paper's second part, and of the request the pens under it are of. */
+    const ofParts = refusedBy([
+      { field: 'lines.1.qty', code: 'overOffered', message: '1' },
+      { field: 'lines.2.sources.0.qty', code: 'qtyTooLarge', message: '2' },
+    ]);
+    const fewer = (): void => {
+      editing();
+      type(qtyOf(1), '5');
+      editing();
+    };
+    const RETURNED = { ...DRAFT, number: 'PO-2026-000007' };
+    /** Returned to its buyer, it has a number, which names it. */
+    const returned = (): void => {
+      editing({ order: RETURNED });
+      type('order-notes', 'عاجل');
+      editing({ order: RETURNED });
+    };
+    const unconfirmed = ar(`${REQUEST}.refusals.unconfirmed`);
+    for (const [draw, out, of, error, title, words, named = NAMED] of [
+      [pensAlone, create, 'newTitle', refusal, 'notDoneTitle', taken('أقلام', 'PR-2026-000014')],
+      [
+        paperParts,
+        create,
+        'newTitle',
+        ofParts,
+        'notDoneTitle',
+        `${ofOffer('ورق تصوير')}\n${ofSource('أقلام', 'PR-2026-000014')}`,
+      ],
+      [
+        lessOfPaper,
+        create,
+        'newTitle',
+        refusal,
+        'notDoneTitle',
+        taken('ورق تصوير', 'PR-2026-000021'),
+      ],
+      [fewer, update, 'editTitle', refusal, 'notDoneTitle', taken('ورق تصوير', 'PR-2026-000014')],
+      [fillIn, create, 'newTitle', crashed, 'unconfirmedTitle', ar(`${E}.recordUnknown`)],
+      [noted, update, 'editTitle', crashed, 'unconfirmedTitle', unconfirmed],
+      [returned, update, 'editTitle', crashed, 'unconfirmedTitle', unconfirmed, 'PO-2026-000007: '],
+    ] as const) {
+      const saving = waiting<Answer>();
+      out.mockReturnValue(saving.promise);
+      failed.mockClear();
+      opened(draw);
+      page.submit?.();
+      const left = leave();
+      saving.reject(error);
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(toastOf(title, of), `${named}${words}`);
+      expect(page.held.EditorForm).toEqual(left);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale to a reader who left is said once, and the order is not read for them', async () => {
+    const moved = [
+      toastOf('notDoneTitle', 'editTitle'),
+      `${NAMED}${ar(`${REQUEST}.refusals.movedBefore`)}`,
+    ] as const;
+    const saving = waiting<Answer>();
+    update.mockReturnValue(saving.promise);
+    opened(noted);
+    page.submit?.();
+    leave();
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+    expect(read).not.toHaveBeenCalled();
+    // Left while it was being read again, whether it could be or not: nothing is put on the page.
+    for (const answer of ['resolve', 'reject'] as const) {
+      const reading = waiting<AdministrationPurchaseOrderDetailDto>();
+      update.mockReset().mockRejectedValue(stale);
+      read.mockReset().mockReturnValue(reading.promise);
+      failed.mockClear();
+      opened(noted);
+      page.submit?.();
+      await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+      const left = leave();
+      reading[answer]({ ...DRAFT, version: 5 });
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+      expect(page.held.EditorForm).toEqual(left);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale after one no answer came to is not called refused: that one may be what moved it', async () => {
+    update.mockRejectedValueOnce(crashed);
+    opened(noted);
+    await pressSave();
+    const saving = waiting<Answer>();
+    update.mockReturnValue(saving.promise);
+    editing();
+    page.submit?.();
+    leave();
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(
+      toastOf('unconfirmedTitle', 'editTitle'),
+      `${NAMED}${ar(`${REQUEST}.refusals.unconfirmed`)}`,
+    );
   });
 });
 

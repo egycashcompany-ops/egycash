@@ -308,6 +308,10 @@ its entry here in the same PR.
     ends the order.
   - A purchase request will close by itself when nothing of it is left to buy and no open order still holds any of
     it. A closed request is not opened again: what comes back to it is counted as cancelled.
+- **Administrative Affairs: leaving a form while it is being saved.** Whoever leaves the form of a purchase
+  request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
+  and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.
+  Pressing «حفظ» twice in a row no longer saves twice.
 - **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
   system began to count it, «رصيد افتتاحي». It has no screen yet.
@@ -1521,6 +1525,10 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Switching working times on measures the previous days at once** (2026-12-27). A day worked while
+  «احتساب الحضور وفق مواعيد العمل» was off kept its empty figures after it was switched on, so a late arrival
+  read «تأخر وأكمل الوردية» with hours still missing. The daily sheet, the employee's record, the reports and the
+  crew list now measure it. A day payroll closed, and one already measured, stay as they are.
 - **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
   الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
   most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.

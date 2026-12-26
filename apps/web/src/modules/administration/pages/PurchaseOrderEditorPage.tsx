@@ -20,6 +20,9 @@
 // then stays: if the draft is submitted or cancelled meanwhile, and so can no longer be edited, a red box
 // says so and the same sentence stands over the disabled Save.
 //
+// ONE PRESS SENDS ONE SAVE, and one answered after the reader left says what became of it, taken or refused,
+// and takes them nowhere (`editor-save.ts`).
+//
 // A NEW ORDER WHOSE SAVE WAS NOT ANSWERED may be a draft already, which another press would write twice:
 // the alert says so, and links to the orders of the RFQ in a tab of their own, so the form waits here. An
 // answer with no body (204) says the order is out of the reader's reach, so they go to the department's
@@ -60,9 +63,12 @@ import {
   PurchaseOrderLineFields,
   type OrderLineWords,
 } from '../components/PurchaseOrderLineFields';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { quotationNamed } from '../components/ReplaceQuotationFileDialog';
 import { adjustmentWords } from '../components/RfqComparison';
 import { WAREHOUSE_PICKER_GRANT, WarehousePicker } from '../components/WarehousePicker';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import {
   ORDER_NOTE_MAX,
   leftOut,
@@ -214,6 +220,7 @@ const EditorForm = ({
   const create = useCreatePurchaseOrder();
   const update = useUpdatePurchaseOrder();
   const reread = useRereadPurchaseOrder();
+  const { once, stillHere } = useEditorSave();
 
   const recordPath = base === null ? `${RFQS}/${award.rfqId}` : `${REGISTER}/${base.id}`;
 
@@ -342,6 +349,7 @@ const EditorForm = ({
   const rebase = async (judgedOn: AdministrationPurchaseOrderDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judgedOn.id).catch(() => null);
+    if (!stillHere()) return;
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
@@ -356,28 +364,72 @@ const EditorForm = ({
 
   const done = (outcome: string, answered: AdministrationPurchaseOrderDetailDto | undefined) => {
     sayPurchaseOrderOutcome(t, t(outcome), answered);
+    if (!stillHere()) return;
     navigate(answered === undefined ? '/administration' : `${REGISTER}/${answered.id}`);
   };
-  const saveNew = async (): Promise<void> => {
-    setSent(sentOrder(form, true));
+  /**
+   * Why a save was refused: said on the page, or once the reader left it as any late refusal is. It names
+   * then the order, by its award while it has no number, and what it sent (`rows`), as the record's dialogs
+   * do: the lines left out are not counted there.
+   */
+  const refuse = (error: unknown, rows: SentOrder['rows']): false => {
+    if (stillHere()) {
+      setFailure(error);
+      return false;
+    }
+    const lineAt = (index: number) => {
+      const line = form.lines.find(({ key }) => key === rows[index]?.key);
+      return offer.lines.find((one) => one.quotationLineId === line?.quotationLineId);
+    };
+    sayLateRefusal(t, error, {
+      act: t(base === null ? `${E}.newTitle` : `${E}.editTitle`),
+      of:
+        base?.number ??
+        quotationNamed({ rfqNumber: award.rfqNumber, supplier: offer.supplier }, locale),
+      words: orderRefusalAlert(error, locale, t, {
+        itemName: (index) => {
+          const line = lineAt(index);
+          return line && isolatedLabel(localized(line.itemName, locale));
+        },
+        requestNumber: (index, at) => {
+          const id = rows[index]?.sources[at];
+          const source = lineAt(index)?.sources.find(({ prLineId }) => prLineId === id);
+          const number = source?.purchaseRequestNumber ?? null;
+          return number === null ? undefined : isolatedLabel(number);
+        },
+      }),
+      unknown: base === null ? t(`${E}.recordUnknown`) : undefined,
+      unanswered: unanswered.length > 0,
+    });
+    return false;
+  };
+  /** The two saves, each answering whether it was taken. */
+  const saveNew = async (): Promise<boolean> => {
+    const sending = sentOrder(form, true);
+    setSent(sending);
     try {
       const body = orderCreateBody(form, { rfqId: award.rfqId, quotationId: offer.quotationId });
       done(`${R}.created`, await create.mutateAsync(body));
+      return true;
     } catch (error) {
-      setFailure(error);
+      return refuse(error, sending.rows);
     }
   };
-  const saveStored = async (judgedOn: AdministrationPurchaseOrderDetailDto): Promise<void> => {
+  const saveStored = async (judgedOn: AdministrationPurchaseOrderDetailDto): Promise<boolean> => {
     const changes = orderChanges(form, orderFormFrom(offer, judgedOn));
-    setSent(sentOrder(form, changes.lines !== undefined));
+    const sending = sentOrder(form, changes.lines !== undefined);
+    setSent(sending);
     try {
       const body = { ...changes, version: judgedOn.version };
       done(`${P}.updated`, await update.mutateAsync({ id: judgedOn.id, body }));
+      return true;
     } catch (error) {
-      if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
-      // The stale sentence is said once the re-read has answered, rebased or not.
-      if (isStaleRefusal(error)) await rebase(judgedOn);
-      setFailure(error);
+      if (stillHere()) {
+        if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
+        // The stale sentence is said once the re-read has answered, rebased or not.
+        if (isStaleRefusal(error)) await rebase(judgedOn);
+      }
+      return refuse(error, sending.rows);
     }
   };
   const save = async (): Promise<void> => {
@@ -390,9 +442,11 @@ const EditorForm = ({
       finalRef.current?.focus();
       return;
     }
-    setFailure(null);
-    setRereadFailed(false);
-    await (base === null ? saveNew() : saveStored(base));
+    await once(() => {
+      setFailure(null);
+      setRereadFailed(false);
+      return base === null ? saveNew() : saveStored(base);
+    });
   };
   const saving = create.isPending || update.isPending || rereading;
 

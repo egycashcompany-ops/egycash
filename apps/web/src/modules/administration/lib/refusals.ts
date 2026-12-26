@@ -407,13 +407,16 @@ const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
  * The alert box's sentences: the details this form shows beside no box, in the reader's words — a
  * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
  * drafts that hold a request in one that counts them and the orders in one that names them, else the
- * code's own sentence. `shown` says which places the form draws beside a box.
+ * code's own sentence. `shown` says which places the form draws beside a box, and `itemName` the item
+ * of the line at an index, which then takes the place of its number: where the form is gone, no line
+ * is numbered any more.
  */
 export const requestRefusalSentences = (
   error: unknown,
   locale: Locale,
   t: Translate,
   shown: (place: { line: number } | { cut: number }) => boolean = () => false,
+  itemName?: (line: number) => string | undefined,
 ): RefusalSentence[] => {
   const alone = requestRefusalWords(error).filter(
     (word) => word.place === null || !shown(word.place),
@@ -429,11 +432,13 @@ export const requestRefusalSentences = (
         return orderedSentence(orderedNumbers(error), locale, t);
       }
       if (word.place !== null && 'line' in word.place) {
+        const item = itemName?.(word.place.line);
+        const n = formatNumber(word.place.line + 1, locale);
         return {
-          text: t(`${REQUEST}.onLine`, {
-            n: formatNumber(word.place.line + 1, locale),
-            words: t(word.key),
-          }),
+          text:
+            item === undefined
+              ? t(`${REQUEST}.onLine`, { n, words: t(word.key) })
+              : t(`${RFQ}.onItem`, { item, words: t(word.key) }),
         };
       }
       const number = word.params?.number;
@@ -453,8 +458,9 @@ export const requestRefusalAlert = (
   locale: Locale,
   t: Translate,
   shown?: (place: { line: number } | { cut: number }) => boolean,
+  itemName?: (line: number) => string | undefined,
 ): string =>
-  requestRefusalSentences(error, locale, t, shown)
+  requestRefusalSentences(error, locale, t, shown, itemName)
     .map((sentence) => sentence.text)
     .join(' ');
 

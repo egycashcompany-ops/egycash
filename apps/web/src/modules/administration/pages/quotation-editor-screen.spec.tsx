@@ -3,7 +3,8 @@
 // difference said and never sent; the file uploaded once, then named by the recording; what an edit
 // changed sent with the version it was judged by; a refusal beside what it names until the reader has
 // answered it; a save that no answer came to, or that met a newer quotation, never losing what was typed;
-// and a file's replacement judged by the version the form stands on.
+// one press sending one save, said in a toast when it is answered after the reader left, whom it takes
+// nowhere; and a file's replacement judged by the version the form stands on.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. The states of the page's own
 // components are kept in `page.held` from one drawing to the next, each known by the component that asks
@@ -63,12 +64,15 @@ const page = vi.hoisted(() => ({
   boxes: [] as Drawn[],
   buttons: [] as Drawn[],
   picker: null as Drawn | null,
+  here: { current: true },
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   const KEPT = ['EditorRoute', 'EditorForm', 'useRequiredFields'];
   return {
     ...actual,
+    // Whether the reader is on the page still is the case's to say: no effect runs here.
+    useRef: (initial: unknown) => (initial === true ? page.here : actual.useRef(initial)),
     useState: (initial: unknown) => {
       const caller =
         /\n\s+at (\w+)/u.exec((new Error().stack ?? '').replace(/^[^]*?useState.*/u, ''))?.[1] ??
@@ -177,6 +181,7 @@ const EDIT = 'administrationRfq.edit';
 const [FIRST, SECOND] = ['6500000000000000000000d1', '6500000000000000000000d2'] as const;
 
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
 const upload = vi.mocked(rfqsApi.uploadQuotationFile);
 const record = vi.mocked(rfqsApi.recordQuotation);
 const update = vi.mocked(rfqsApi.updateQuotation);
@@ -185,8 +190,10 @@ const dialog = vi.mocked(ReplaceQuotationFileDialog);
 
 beforeEach(() => {
   page.held = {};
+  page.here.current = true;
   vi.resetAllMocks();
   success.mockImplementation(() => 'toast');
+  failed.mockImplementation(() => 'toast');
 });
 
 const OPEN = rfqDetail({ availableActions: [act('recordQuotation', EDIT)] });
@@ -1391,6 +1398,298 @@ describe('a save judged against a quotation that has moved on', () => {
     const second = await saveRefused({ ...STORED, version: 6, supplierQuoteRef: 'Q-119' });
     expect(valueOf(second, 'id="quotation-reference"')).toBe('Q-119');
     expect(valueOf(second, 'id="quotation-delivery"')).toBe('التسليم بالمخزن');
+  });
+});
+
+describe('a save, its press and its page', () => {
+  const REFUSALS = 'administration.purchaseRequests.refusals';
+  type Answer = AdministrationQuotationDto | undefined;
+  type Uploaded = Awaited<ReturnType<typeof rfqsApi.uploadQuotationFile>>;
+  /** An answer the case gives when it wants to. */
+  const waiting = <T,>() => {
+    const at = {} as { resolve: (value: T) => void; reject: (reason: unknown) => void };
+    const promise = new Promise<T>((resolve, reject) => Object.assign(at, { resolve, reject }));
+    return { promise, ...at };
+  };
+  /** The page drawn afresh for a reader who is on it, ready to be saved. */
+  const opened = (draw: () => unknown): void => {
+    page.held = {};
+    page.here.current = true;
+    draw();
+  };
+  const changed = (): void => {
+    editing();
+    type('quotation-reference', 'Q-119');
+    editing();
+  };
+  /** The reader leaves; what the page held then, on which nothing may be put from now on. */
+  const leave = (): unknown[] => {
+    page.here.current = false;
+    return [...(page.held.EditorForm ?? [])];
+  };
+  const toastOf = (title: 'notDoneTitle' | 'unconfirmedTitle', of: string): string =>
+    ar(`${REFUSALS}.${title}`, { act: ar(`${P}.editor.${of}`) });
+  /** What names a quotation once its page is gone: the RFQ, and the supplier chosen or stored. */
+  const named = (supplier: string): string => `RFQ-2026-000007 — ${isolatedLabel(supplier)}: `;
+  const [FIRST_ONE, SECOND_ONE] = [named('المورد الأول'), named('المورد الثاني')];
+
+  it('sends one alone of two presses, however soon the second comes', async () => {
+    const uploading = waiting<Uploaded>();
+    const saving = waiting<Answer>();
+    upload.mockReturnValue(uploading.promise);
+    record.mockReturnValue(saving.promise);
+    opened(fillIn);
+    // Both of the same drawing: the button is not drawn as busy yet.
+    page.submit?.();
+    page.submit?.();
+    await settled();
+    uploading.resolve(quotationFile());
+    await settled();
+    // Its file is up and its record is out: a press now would upload the file again.
+    page.submit?.();
+    saving.resolve(quotation());
+    await settled();
+    // Taken, the page is on its way out.
+    page.submit?.();
+    await settled();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenCalledOnce();
+    expect(page.navigate).toHaveBeenCalledOnce();
+
+    const editSaving = waiting<Answer>();
+    update.mockReturnValue(editSaving.promise);
+    opened(changed);
+    page.submit?.();
+    page.submit?.();
+    await settled();
+    editSaving.resolve(quotation());
+    await settled();
+    page.submit?.();
+    await settled();
+    expect(update).toHaveBeenCalledOnce();
+    expect(page.navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('taken after the reader left says so, and takes them nowhere', async () => {
+    for (const [draw, out, outcome] of [
+      [fillIn, record, 'quotationRecorded'],
+      [changed, update, 'quotationSaved'],
+    ] as const) {
+      for (const [answer, words] of [
+        [quotation(), [ar(`${R}.outcomes.${outcome}`)]],
+        // Out of their reach by then, they are told: the home is not where they were going either.
+        [undefined, [ar(`${R}.outcomes.${outcome}`), ar(`${R}.outcomes.gone`)]],
+      ] as const) {
+        const saving = waiting<Answer>();
+        upload.mockResolvedValue(quotationFile());
+        out.mockReset().mockReturnValue(saving.promise);
+        success.mockClear();
+        opened(draw);
+        page.submit?.();
+        await vi.waitFor(() => expect(out).toHaveBeenCalled());
+        leave();
+        saving.resolve(answer);
+        await settled();
+        expect(success.mock.calls).toEqual([words]);
+      }
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('left while its file goes up is recorded all the same, and said', async () => {
+    const uploading = waiting<Uploaded>();
+    upload.mockReturnValue(uploading.promise);
+    record.mockResolvedValue(quotation());
+    opened(fillIn);
+    page.submit?.();
+    await vi.waitFor(() => expect(upload).toHaveBeenCalled());
+    const left = leave();
+    uploading.resolve({ ...quotationFile(), fileId: 'f-9' });
+    await settled();
+    expect(record).toHaveBeenCalledExactlyOnceWith(
+      'rfq-1',
+      expect.objectContaining({ fileId: 'f-9' }),
+    );
+    expect(success).toHaveBeenCalledExactlyOnceWith(ar(`${R}.outcomes.quotationRecorded`));
+    expect(page.held.EditorForm).toEqual(left);
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('whose upload failed after they left recorded nothing, and says so with why', async () => {
+    const tooBig = new ApiError(ErrorCodes.PAYLOAD_TOO_LARGE, 'x', 413);
+    const unread = refusedBy(
+      [{ field: 'file', code: 'INVALID' }],
+      ErrorCodes.VALIDATION_FAILED,
+      400,
+    );
+    const uploadFailed = ar(`${P}.uploadFailed`);
+    for (const [error, words] of [
+      // No answer came to the upload, and still it is known that nothing was recorded.
+      [new TypeError('Failed to fetch'), uploadFailed],
+      [new ApiError(ErrorCodes.INTERNAL, 'x', 500), uploadFailed],
+      [unread, ar(`${R}.refusals.fileMissing`)],
+      [tooBig, `${uploadFailed} ${errorMessage(tooBig, 'ar')}`],
+    ] as const) {
+      const uploading = waiting<Uploaded>();
+      upload.mockReturnValue(uploading.promise);
+      failed.mockClear();
+      opened(fillIn);
+      page.submit?.();
+      const left = leave();
+      uploading.reject(error);
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        toastOf('notDoneTitle', 'newTitle'),
+        `${FIRST_ONE}${words}`,
+      );
+      expect(page.held.EditorForm).toEqual(left);
+    }
+    expect(record).not.toHaveBeenCalled();
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refused or unanswered after they left is said by its name with why, and put on no page', async () => {
+    const onLine = (n: number, words: string): string =>
+      ar(`${REFUSALS}.onLine`, { n: formatNumber(n, 'ar'), words: ar(`${P}.refusals.${words}`) });
+    /** The second supplier's, whose first line is not offered: the server's first is the form's second. */
+    const secondAlone = (): void => {
+      fillIn();
+      type('quotation-supplier', secondSupplier.supplierId);
+      creating();
+      for (const box of ['offeredQty', 'unitPrice', 'leadTimeDays'] as const) {
+        type(boxOf(1, box), '');
+        creating();
+      }
+      type('quotation-total', '396');
+      creating();
+    };
+    const lost = await unanswered();
+    const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
+    const tooMuch = refusedBy([{ field: 'lines.0.offeredQty', code: 'qtyTooLarge' }]);
+    const used = refusedBy([{ field: 'fileId', code: 'fileUnavailable' }]);
+    for (const [draw, out, of, error, title, words] of [
+      [
+        secondAlone,
+        record,
+        'newTitle',
+        tooMuch,
+        'notDoneTitle',
+        `${SECOND_ONE}${onLine(2, 'qtyTooLarge')}`,
+      ],
+      [
+        fillIn,
+        record,
+        'newTitle',
+        used,
+        'notDoneTitle',
+        `${FIRST_ONE}${ar(`${P}.refusals.fileUnavailable`)}`,
+      ],
+      [
+        fillIn,
+        record,
+        'newTitle',
+        lost,
+        'unconfirmedTitle',
+        `${FIRST_ONE}${ar(`${P}.recordUnknown`)}`,
+      ],
+      [
+        changed,
+        update,
+        'editTitle',
+        tooMuch,
+        'notDoneTitle',
+        `${FIRST_ONE}${onLine(1, 'qtyTooLarge')}`,
+      ],
+      [
+        changed,
+        update,
+        'editTitle',
+        crashed,
+        'unconfirmedTitle',
+        `${FIRST_ONE}${ar(`${REFUSALS}.unconfirmed`)}`,
+      ],
+    ] as const) {
+      const saving = waiting<Answer>();
+      upload.mockResolvedValue(quotationFile());
+      out.mockReset().mockReturnValue(saving.promise);
+      failed.mockClear();
+      opened(draw);
+      page.submit?.();
+      await vi.waitFor(() => expect(out).toHaveBeenCalled());
+      const left = leave();
+      saving.reject(error);
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(toastOf(title, of), words);
+      expect(page.held.EditorForm).toEqual(left);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale to a reader who left is said once, and the quotation is not read for them', async () => {
+    const moved = [
+      toastOf('notDoneTitle', 'editTitle'),
+      `${FIRST_ONE}${ar(`${REFUSALS}.movedBefore`)}`,
+    ] as const;
+    const saving = waiting<Answer>();
+    update.mockReturnValue(saving.promise);
+    opened(changed);
+    page.submit?.();
+    leave();
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+    expect(list).not.toHaveBeenCalled();
+    // Left while it was being read again, whether it could be or not: nothing is put on the page.
+    for (const answer of ['resolve', 'reject'] as const) {
+      const reading = waiting<AdministrationQuotationDto[]>();
+      update.mockReset().mockRejectedValue(stale);
+      list.mockReset().mockReturnValue(reading.promise);
+      failed.mockClear();
+      opened(changed);
+      page.submit?.();
+      await vi.waitFor(() => expect(list).toHaveBeenCalledOnce());
+      const left = leave();
+      reading[answer]([{ ...STORED, version: 5 }]);
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+      expect(page.held.EditorForm).toEqual(left);
+    }
+    // Its file's replacement, refused so after they left, is said by its own dialog.
+    list.mockClear();
+    failed.mockClear();
+    opened(editing);
+    const left = leave();
+    dialog.mock.lastCall?.[0].onStale?.(stale);
+    await settled();
+    expect(list).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+    expect(page.held.EditorForm).toEqual(left);
+    // And one that was taken by then takes them nowhere, out of their reach or not: its dialog has said so.
+    for (const answered of [undefined, { ...STORED, version: 5 }]) {
+      dialog.mock.lastCall?.[0].onReplaced?.(answered);
+    }
+    expect(page.held.EditorForm).toEqual(left);
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale after one no answer came to is not called refused: that one may be what moved it', async () => {
+    update.mockRejectedValueOnce(await unanswered());
+    opened(changed);
+    page.submit?.();
+    await settled();
+    const saving = waiting<Answer>();
+    update.mockReturnValue(saving.promise);
+    editing();
+    page.submit?.();
+    leave();
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(
+      toastOf('unconfirmedTitle', 'editTitle'),
+      `${FIRST_ONE}${ar(`${REFUSALS}.unconfirmed`)}`,
+    );
   });
 });
 

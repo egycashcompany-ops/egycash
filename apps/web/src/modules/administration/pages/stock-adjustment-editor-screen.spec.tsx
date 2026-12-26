@@ -37,6 +37,7 @@ import {
 } from '../api/administration-keys';
 import * as adjustmentsApi from '../api/stock-adjustments-api';
 import { itemPickerLabel } from '../components/ItemPicker';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { type OrderStore } from '../lib/purchase-order-form';
 import { act } from '../purchase-request-fixtures';
 import { ar, item, pageOf, renderScreen, text } from '../screen-fixtures';
@@ -1043,8 +1044,66 @@ describe('Save', () => {
       );
     }
     expect(page.navigate).not.toHaveBeenCalled();
-    expect(SOURCE).toMatch(
+    // What knows whether they are there is the module's editors' own hook.
+    expect(SOURCE).toContain('const { once, stillHere } = useEditorSave();');
+    expect(readFileSync(join(HERE, '../components/editor-save.ts'), 'utf8')).toMatch(
       /here\.current = true;\s+return \(\) => \{\s+here\.current = false;\s+\};\s+\}, \[\]\);/u,
+    );
+  });
+
+  it('refused after the reader left says which adjustment, and which item of it', async () => {
+    const onItem = (name: string): string =>
+      ar('administration.rfqs.refusals.onItem', {
+        item: isolatedLabel(name),
+        words: ar(`${P}.refusals.notStocked`),
+      });
+    const refusal = refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]);
+    const toastOf = (title: string, of: string): string =>
+      ar(`${REQUEST}.refusals.${title}`, { act: ar(`${E}.${of}`) });
+    /** The first line taken off, so the server's first is the stored second. */
+    const without = (adjustment: Detail) => (): void => {
+      editing(adjustment);
+      press(REMOVE(1));
+      editing(adjustment);
+    };
+    const [, second] = DRAFT.lines;
+    for (const [draw, out, of, words] of [
+      [() => void written(), create, 'newTitle', onItem(PENS.name.ar)],
+      [without(DRAFT), update, 'editTitle', onItem(second?.itemName.ar ?? '')],
+      // Returned to its writer, it has a number: they may be on another adjustment's page by then.
+      [
+        without(adjustmentReturned()),
+        update,
+        'editTitle',
+        `ADJ-2026-000001: ${onItem(second?.itemName.ar ?? '')}`,
+      ],
+    ] as const) {
+      page.held = {};
+      page.added.current = 0;
+      page.here.current = true;
+      failed.mockClear();
+      draw();
+      out.mockReset().mockRejectedValue(refusal);
+      page.submit?.();
+      page.here.current = false;
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(toastOf('notDoneTitle', of), words);
+    }
+    // Refused as stale after one no answer came to, it is not called refused: that one may be what moved it.
+    page.held = {};
+    page.here.current = true;
+    failed.mockClear();
+    update.mockReset().mockRejectedValueOnce(crashed).mockRejectedValueOnce(stale);
+    editing();
+    await pressSave();
+    editing();
+    page.submit?.();
+    page.here.current = false;
+    await settled();
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(failed).toHaveBeenCalledExactlyOnceWith(
+      toastOf('unconfirmedTitle', 'editTitle'),
+      ar(`${REQUEST}.refusals.unconfirmed`),
     );
   });
 

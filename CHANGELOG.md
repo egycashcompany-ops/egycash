@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **The signed copy of a gold paper is kept in the system** (owner, 2026-12-13). The receiving receipt, the
+  delivery order, the ownership transfer order and the monthly control report each have an upload button; once
+  the photo or PDF is filed, the button becomes the stamp «موقّع» and opens it. Whoever prints a paper files its
+  copy. The control report's needs a new permission, «حفظ التقارير الموقّعة», which nobody is given by the update.
+- **A new look for the gold screens** (owner, 2026-12-13): the dashboard, bars, receiving, delivery, transfers,
+  owners, representatives, reports and portal accounts. Receiving, delivery and transfer are entered in short
+  steps that say what is still missing, and the dashboard gathers unconfirmed work behind «يحتاج انتباهك». The
+  vaults, the vault settings, the keys and the customer portal look as they did.
+- **A bank shows its own logo** beside its name on the gold screens when no logo was uploaded for it.
 - **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
   والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
   - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its

@@ -15,6 +15,7 @@ import {
   type MeDto,
   type OrgUnitOptionDto,
   type Paginated,
+  goldControlReportRef,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -37,6 +38,7 @@ import {
   useGoldFundMovement,
 } from '../api/gold-queries';
 import { metalLabel, metalOptions } from '../components/gold-labels';
+import { RecordSignedCopy } from '../components/SignedPaper';
 import { listKey } from '../../../shared/lib/query-keys';
 import { fmtCount, fmtDecimal2, fmtDigits, fmtNumber } from '../lib/gold-format';
 import { printFundClosingHtml, printReportHtml } from '../lib/gold-print';
@@ -98,11 +100,14 @@ const ReportShell = ({
   title,
   subtitle,
   onPrint,
+  signed,
   children,
 }: {
   title: string;
   subtitle?: string;
   onPrint: () => void;
+  /** The signed copy of the printed report, where the report is one that gets signed. */
+  signed?: React.ReactNode;
   children: React.ReactNode;
 }): JSX.Element => {
   const t = useT();
@@ -115,15 +120,18 @@ const ReportShell = ({
             <p className="text-sm text-brand-700 dark:text-brand-300">{subtitle}</p>
           )}
         </div>
-        <Button
-          variant="secondary"
-          leftIcon={<PrinterIcon className="h-4 w-4" />}
-          onClick={onPrint}
-        >
-          {/* «طباعة» — gold's report shell said the one word (Reports.jsx:19); «طباعة / عرض» is the
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            leftIcon={<PrinterIcon className="h-4 w-4" />}
+            onClick={onPrint}
+          >
+            {/* «طباعة» — gold's report shell said the one word (Reports.jsx:19); «طباعة / عرض» is the
             receipts' dialog button, which previews before it prints. */}
-          {t('common.print')}
-        </Button>
+            {t('common.print')}
+          </Button>
+          {signed}
+        </div>
       </div>
       {children}
     </div>
@@ -475,6 +483,17 @@ const ControlReport = ({ branch }: { branch: string }): JSX.Element => {
       title={t('gold.reports.control')}
       subtitle={t('gold.reports.controlSubtitle')}
       onPrint={doPrint}
+      // The month's report is the whole one: a print narrowed to some funds is not the paper on file.
+      signed={
+        funds.length === 0 ? (
+          <RecordSignedCopy
+            kind="controlReport"
+            refId={goldControlReportRef(metalType, year, month)}
+            title={`${title} · ${t('gold.reports.forMonth', { month, year })}`}
+            size="md"
+          />
+        ) : undefined
+      }
     >
       <PeriodControls
         metalType={metalType}

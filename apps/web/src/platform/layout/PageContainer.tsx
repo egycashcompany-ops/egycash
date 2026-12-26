@@ -109,6 +109,8 @@ export const PageHeader = ({
       'border-b border-slate-200/80 dark:border-slate-800',
       toolbar === undefined ? 'mb-6 pb-5' : 'mb-2 pb-4',
     )}
+    // The hook a module's own skin dresses the header by; no style of its own.
+    data-page-header
   >
     {(breadcrumbs !== undefined && breadcrumbs.length > 0) || aside !== undefined ? (
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

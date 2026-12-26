@@ -434,7 +434,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/fleet/pages/VehicleContractEditorPage.tsx'],
   ['modules/fleet/pages/VehicleContractPage.tsx'],
   ['modules/fleet/pages/VehicleDetailPage.tsx'],
-  ['modules/gold/pages/GoldDashboardPage.tsx'],
+  [
+    'modules/gold/pages/GoldDashboardPage.tsx',
+    'a dashboard: its owner picker chooses which owners the chart draws, not rows of a list',
+  ],
   ['modules/gold/pages/GoldReportsPage.tsx'],
   ['modules/gold/pages/GoldVaultSettingsPage.tsx'],
   ['modules/gold/pages/GoldVaultsBoardPage.tsx'],

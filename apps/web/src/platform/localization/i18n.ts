@@ -21819,7 +21819,9 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.lines.onHandNone':
     'No stock of this item in this warehouse shows for you.',
   'administration.stockAdjustments.lines.moreThanOnHand':
-    'More than is on hand for this line: {{qty}} {{unit}}. It can be saved, but its final approval is refused while the stock stays as it is.',
+    'More than is on hand for this line: {{qty}} {{unit}}. The adjustment can be saved, but its last approval is refused while the stock stays as it is.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'Written as {{qty}} in {{unit}}, while the item is counted in {{now}} — write the quantity in that unit, or remove the line.',
   'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
   'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
   'administration.stockAdjustments.lines.unitNow':
@@ -21926,6 +21928,11 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.editor.neededToSubmit': 'Needed before submitting.',
   'administration.stockAdjustments.editor.notEditable':
     'This stock adjustment cannot be edited now',
+  'administration.stockAdjustments.editor.movedOn':
+    'This stock adjustment can no longer be edited: it is now “{{status}}”.',
+  'administration.stockAdjustments.editor.record': 'The stock adjustment’s page',
+  'administration.stockAdjustments.editor.pickAgain':
+    'This item’s unit has changed since it was chosen — choose the item again, then write the quantity in its unit as it is now.',
   'administration.stockAdjustments.editor.recordUnknown':
     'The server did not confirm the save, so this stock adjustment may have been saved. Look at the stock adjustments before saving again.',
   'administration.stockAdjustments.editor.stale':
@@ -43863,7 +43870,9 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
   'administration.stockAdjustments.lines.onHandNone': 'لا يظهر لك رصيد لهذا الصنف في هذا المخزن.',
   'administration.stockAdjustments.lines.moreThanOnHand':
-    'أكبر من الرصيد المتاح لهذا البند: {{qty}} {{unit}}. يمكن حفظه، لكن اعتماده النهائي يُرفض ما دام الرصيد على حاله.',
+    'أكبر من الرصيد المتاح لهذا البند: {{qty}} {{unit}}. يمكن حفظ التسوية، لكن اعتمادها الأخير يُرفض ما دام الرصيد على حاله.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'كُتبت الكمية {{qty}} بوحدة {{unit}}، ووحدة الصنف الآن {{now}} — اكتبها بهذه الوحدة، أو احذف البند.',
   'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
   'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
   'administration.stockAdjustments.lines.unitNow':
@@ -43968,6 +43977,11 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.editor.linesFull': 'تتسع التسوية لمئة بند على الأكثر.',
   'administration.stockAdjustments.editor.neededToSubmit': 'يلزم قبل تقديم التسوية.',
   'administration.stockAdjustments.editor.notEditable': 'لا يمكن تعديل هذه التسوية الآن',
+  'administration.stockAdjustments.editor.movedOn':
+    'لم يعد تعديل هذه التسوية ممكنًا: حالتها الآن «{{status}}».',
+  'administration.stockAdjustments.editor.record': 'صفحة التسوية',
+  'administration.stockAdjustments.editor.pickAgain':
+    'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية بوحدته الحالية.',
   'administration.stockAdjustments.editor.recordUnknown':
     'لم يؤكد الخادم الحفظ، وربما حُفظت هذه التسوية. راجع التسويات المخزنية قبل الحفظ مجددًا.',
   'administration.stockAdjustments.editor.stale':

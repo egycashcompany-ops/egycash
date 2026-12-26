@@ -5,9 +5,13 @@
 // THE KIND COMES FIRST and has no default, for it says whether the line adds or takes out. The reasons
 // are that kind's, so their box waits for it.
 //
-// WHAT IS ON HAND IS SAID WHERE A LINE TAKES OUT, and only as far as it is known: an item no stock of
-// which shows is said to show none, never to be at 0, and one whose figure is not known has its unit
-// alone. More than there is turns amber, for the save takes it and the last approval is what refuses it.
+// WHAT IS ON HAND IS SAID WHERE A LINE TAKES OUT, and only as far as it is known: a stored draft gives its
+// items' own figure, 0 among them; any other item no stock of which shows is said to show none; and one
+// whose figure is not known has its unit alone. More than there is turns amber, for the save takes it
+// and the last approval is what refuses it.
+//
+// A QUANTITY WRITTEN IN A UNIT THAT IS NOT THE ITEM'S IS WRITTEN AGAIN: its box is empty, and what it was
+// is said under it.
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
   ADMINISTRATION_STOCK_ADJUSTMENT_REASONS,
@@ -20,7 +24,12 @@ import { Button } from '../../../shared/ui/Button';
 import { Field, Input, Select } from '../../../shared/ui/form';
 import { TrashIcon } from '../../../shared/ui/icons';
 import { LINE_NOTES_MAX, REASON_MAX, qtyOk } from '../lib/purchase-request-form';
-import { takesOut, withKind, type AdjustmentLineForm } from '../lib/stock-adjustment-form';
+import {
+  itemChange,
+  takesOut,
+  withKind,
+  type AdjustmentLineForm,
+} from '../lib/stock-adjustment-form';
 import { ItemPicker, itemPickerLabel } from './ItemPicker';
 
 const P = 'administration.stockAdjustments';
@@ -59,18 +68,25 @@ export const StockAdjustmentLineFields = ({
   const box = (label: string): string =>
     t('administration.rfqs.quotations.lines.box', { n, label: t(`${P}.lines.${label}`) });
   const { kind } = line;
-  const unit = line.unitName === null ? '' : localized(line.unitName, locale);
+  const unit = line.itemId === '' || line.unitName === null ? '' : localized(line.unitName, locale);
   /** A figure said with its unit; where the unit cannot be read, without the space before it. */
   const figure = (key: string, qty: number): string =>
     t(`${P}.lines.${key}`, { qty: formatNumber(qty, locale), unit })
       .replace(' .', '.')
       .trim();
+  const inUnit = unit === '' ? undefined : t(`${REQUEST}.editor.qtyHint`, { unit });
   const hint = ((): string | undefined => {
-    if (takesOut(line)) {
-      if (onHand === 'none') return t(`${P}.lines.onHandNone`);
-      if (onHand !== undefined) return figure('onHandNow', onHand);
-    }
-    return unit === '' ? undefined : t(`${REQUEST}.editor.qtyHint`, { unit });
+    if (!takesOut(line) || onHand === undefined) return inUnit;
+    if (onHand !== 'none') return figure('onHandNow', onHand);
+    const none = t(`${P}.lines.onHandNone`);
+    return inUnit === undefined ? none : `${inUnit} — ${none}`;
+  })();
+  const { was } = line;
+  const rewritten = ((): string | undefined => {
+    if (was === null) return undefined;
+    return was.unitName === null || unit === ''
+      ? t(`${P}.refusals.unitChanged`)
+      : t(`${P}.lines.qtyWas`, { qty: was.qty, unit: localized(was.unitName, locale), now: unit });
   })();
   const removes = t(`${REQUEST}.editor.removeLine`, { n });
   return (
@@ -126,14 +142,7 @@ export const StockAdjustmentLineFields = ({
                 : itemPickerLabel({ name: line.itemName, code: line.itemCode }, locale)
             }
             error={words.item !== undefined}
-            onChange={(itemId, _label, item) =>
-              onChange({
-                itemId,
-                itemCode: item?.code ?? '',
-                itemName: item?.name ?? null,
-                unitName: item?.unitName ?? null,
-              })
-            }
+            onChange={(_id, _label, item) => onChange(itemChange(line, item))}
           />
         </Field>
         <Field
@@ -143,7 +152,7 @@ export const StockAdjustmentLineFields = ({
           error={
             line.qty.trim() !== '' && !qtyOk(line.qty) ? t(`${REQUEST}.errors.wholeQty`) : undefined
           }
-          warning={left === undefined ? undefined : figure('moreThanOnHand', left)}
+          warning={left === undefined ? rewritten : figure('moreThanOnHand', left)}
           hint={hint}
         >
           <Input

@@ -70,14 +70,17 @@ const page = vi.hoisted(() => ({
   /** What the stock was asked for: the store, the items, and whether it may be. */
   onHand: [] as unknown[],
   added: { current: 0 },
+  here: { current: true },
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   const KEPT = ['StoredAdjustment', 'EditorForm', 'useRequiredFields'];
   return {
     ...actual,
-    // The count of the lines added is the page's one ref that is kept from drawing to drawing here.
-    useRef: (initial: unknown) => (initial === 0 ? page.added : actual.useRef(initial)),
+    // Two of the page's refs are kept from drawing to drawing here: the count of the lines added, and
+    // whether the reader is on the page still.
+    useRef: (initial: unknown) =>
+      initial === 0 ? page.added : initial === true ? page.here : actual.useRef(initial),
     useState: (initial: unknown) => {
       const caller =
         /\n\s+at (\w+)/u.exec((new Error().stack ?? '').replace(/^[^]*?useState.*/u, ''))?.[1] ??
@@ -181,6 +184,7 @@ const STOCK = 'administrationStock.view';
 const HOLDS = [VIEW, CREATE, STOCK];
 
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
 const read = vi.mocked(adjustmentsApi.getStockAdjustment);
 const create = vi.mocked(adjustmentsApi.createStockAdjustment);
 const update = vi.mocked(adjustmentsApi.updateStockAdjustment);
@@ -188,8 +192,10 @@ const update = vi.mocked(adjustmentsApi.updateStockAdjustment);
 beforeEach(() => {
   page.held = {};
   page.added.current = 0;
+  page.here.current = true;
   vi.resetAllMocks();
   success.mockImplementation(() => 'toast');
+  failed.mockImplementation(() => 'toast');
 });
 
 type Seed = readonly (readonly [readonly unknown[], unknown])[];
@@ -449,7 +455,14 @@ describe('the page', () => {
     type('adjustment-notes', 'جرد جديد');
     const moved = editing(adjustmentPending());
     expect(moved).toContain('جرد جديد</textarea>');
-    expect(alertOf(moved)).toBe(ar(`${E}.notEditable`));
+    expect(alertOf(moved)).toBe(ar(`${E}.movedOn`, { status: ar(`${P}.status.pendingApproval`) }));
+    // Its record opens in a tab of its own: what was typed is still here to be read.
+    expect(moved).toMatch(
+      new RegExp(
+        `<a (?=[^>]*target="_blank")[^>]*href="${REGISTER}/adj-1"[^>]*>${ar(`${E}.record`)}</a>`,
+        'u',
+      ),
+    );
     // The alert is a long form away from Save, whose tooltip a phone never shows.
     expect(heldBy(moved)).toBe(ar(`${E}.notEditable`));
     expect(moved.indexOf('data-adjustment-held')).toBeGreaterThan(moved.indexOf(ADD));
@@ -577,7 +590,9 @@ describe('a line', () => {
     await pressSave();
     expect(create).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
-        lines: [{ itemId: 'i-2', kind: 'writeOff', qty: 2, reasonCode: 'expired' }],
+        lines: [
+          { itemId: 'i-2', unitId: 'u-pcs', kind: 'writeOff', qty: 2, reasonCode: 'expired' },
+        ],
       }),
     );
   });
@@ -603,7 +618,7 @@ describe('a line', () => {
     creating();
     await pressSave();
     expect(create.mock.lastCall?.[0].lines).toEqual([
-      { itemId: 'i-2', kind: 'adjustmentOut', qty: 2, reasonCode: 'other' },
+      { itemId: 'i-2', unitId: 'u-pcs', kind: 'adjustmentOut', qty: 2, reasonCode: 'other' },
     ]);
   });
 
@@ -632,6 +647,55 @@ describe('a line', () => {
     const left = editing();
     expect(keysOf(left)).toEqual(['ln-1', 'ln-3']);
     expect(cardOf(left, 'ln-3')).toContain(QTY(2));
+  });
+});
+
+describe('an item counted in another unit since', () => {
+  const CARTON = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Carton' } };
+  const was = (qty: string, unit: string): string =>
+    ar(`${P}.lines.qtyWas`, { qty, unit, now: 'كرتونة' });
+
+  it('has its quantity asked for again on a stored line, which says what it was', async () => {
+    const recounted = adjustmentDraft({
+      lines: [
+        { ...lineIn, unitNow: CARTON },
+        { ...lineOut, unitName: null, unitNow: CARTON },
+      ],
+    });
+    const html = editing(recounted);
+    expect([box(QTY(1)).value, box(QTY(2)).value]).toEqual(['', '']);
+    expect(underQty(html, 1)).toEqual(['amber', was('5', 'رزمة')]);
+    // The unit it was in cannot be read: said without it.
+    expect(underQty(html, 2)).toEqual(['amber', ar(`${P}.refusals.unitChanged`)]);
+    await pressSave();
+    expect(update).not.toHaveBeenCalled();
+    expect(missing(editing(recounted))).toContain(QTY(1));
+    type(QTY(1), '5');
+    type(QTY(2), '1');
+    editing(recounted);
+    update.mockResolvedValue(recounted);
+    await pressSave();
+    expect(update.mock.lastCall?.[1].lines).toEqual([
+      expect.objectContaining({ lineId: 'ln-1', unitId: 'u-case', qty: 5 }),
+      expect.objectContaining({ lineId: 'ln-2', unitId: 'u-case', qty: 1 }),
+    ]);
+  });
+
+  it('is picked again where the save was refused for it, and its quantity written anew', async () => {
+    const refusal = refusedBy(
+      [{ field: 'lines.0.itemId', code: 'unitChanged' }],
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+    );
+    create.mockRejectedValueOnce(refusal);
+    written();
+    await pressSave();
+    const refused = creating();
+    expect(cardOf(refused, 'new-1')).toContain(ar(`${E}.pickAgain`));
+    expect(alertOf(refused)).toBe(errorMessage(refusal, 'ar'));
+    pickItem(1, { ...PENS, ...CARTON });
+    const again = creating();
+    expect(cardOf(again, 'new-1')).not.toContain(ar(`${E}.pickAgain`));
+    expect(underQty(again, 1)).toEqual(['amber', was('2', 'علبة')]);
   });
 });
 
@@ -668,7 +732,11 @@ describe('what is on hand', () => {
 
   it('is said in words where no stock of the item shows, never as 0, and marks nothing', () => {
     const html = written([OUT], { seed: [holding('i-2', null)] });
-    expect(underQty(html, 1)).toEqual(['slate', ar(`${P}.lines.onHandNone`)]);
+    // With its unit: the quantity is written in it all the same.
+    expect(underQty(html, 1)).toEqual([
+      'slate',
+      `${unitAlone('علبة')} — ${ar(`${P}.lines.onHandNone`)}`,
+    ]);
     expect(html).not.toContain(now(0, 'علبة'));
   });
 
@@ -774,8 +842,21 @@ describe('Save', () => {
       warehouseId: STORE.warehouseId,
       notes: 'بعد الجرد',
       lines: [
-        { itemId: 'i-2', kind: 'adjustmentOut', qty: 2, reasonCode: 'issuedOnPaper' },
-        { itemId: 'i-3', kind: 'writeOff', qty: 1, reasonCode: 'damaged', notes: 'رف ٣' },
+        {
+          itemId: 'i-2',
+          unitId: 'u-pcs',
+          kind: 'adjustmentOut',
+          qty: 2,
+          reasonCode: 'issuedOnPaper',
+        },
+        {
+          itemId: 'i-3',
+          unitId: 'u-pcs',
+          kind: 'writeOff',
+          qty: 1,
+          reasonCode: 'damaged',
+          notes: 'رف ٣',
+        },
       ],
     });
     expect(success).toHaveBeenCalledExactlyOnceWith(ar('administration.rfqs.created'));
@@ -810,6 +891,7 @@ describe('Save', () => {
     expect(lines?.[2]).toEqual({
       lineId: 'ln-3',
       itemId: 'i-3',
+      unitId: 'u-pcs',
       kind: 'writeOff',
       qty: 2,
       reasonCode: 'damaged',
@@ -863,6 +945,50 @@ describe('Save', () => {
     await pressSave();
     expect(success).toHaveBeenLastCalledWith(ar(`${P}.updated`), gone);
     expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/administration');
+  });
+
+  it('answered after the reader left says what became of it, and takes them nowhere', async () => {
+    let answer: (adjustment: Detail) => void = () => undefined;
+    for (const [press, out] of [
+      [() => written(), create],
+      [() => editing(), update],
+    ] as const) {
+      page.held = {};
+      page.added.current = 0;
+      page.here.current = true;
+      success.mockClear();
+      out.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+      press();
+      page.submit?.();
+      await vi.waitFor(() => expect(out).toHaveBeenCalled());
+      page.here.current = false;
+      answer(DRAFT);
+      await settled();
+      expect(success).toHaveBeenCalledOnce();
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    // Refused, or not answered, it is said in a toast of the page's name: no form is there to say it.
+    for (const [error, said] of [
+      [refusedBy([{ field: 'lines.0.itemId', code: 'notStocked' }]), `${P}.refusals.notStocked`],
+      [crashed, `${E}.recordUnknown`],
+    ] as const) {
+      page.held = {};
+      page.added.current = 0;
+      page.here.current = true;
+      written();
+      create.mockReset().mockRejectedValue(error);
+      page.submit?.();
+      page.here.current = false;
+      await settled();
+      expect(failed).toHaveBeenLastCalledWith(
+        ar(`${E}.newTitle`),
+        expect.stringContaining(ar(said)),
+      );
+      expect(alertOf(creating())).toBeNull();
+    }
+    expect(SOURCE).toMatch(
+      /here\.current = true;\s+return \(\) => \{\s+here\.current = false;\s+\};\s+\}, \[\]\);/u,
+    );
   });
 
   it('adds no line past the hundredth, and says why', () => {
@@ -1086,6 +1212,7 @@ describe('a save that no answer came to', () => {
           itemId: 'i-2',
           itemCode: PENS.code,
           itemName: PENS.name,
+          unitId: PENS.unitId,
           unitName: PENS.unitName,
           qty: 6,
         },

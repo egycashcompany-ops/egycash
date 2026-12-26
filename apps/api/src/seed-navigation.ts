@@ -1585,9 +1585,9 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'layers',
         permission: 'administrationStock.view',
       },
-      // The register of what puts a store's figures right (P5.W1b). An adjustment's record and what
-      // awaits a decision are opened from here. The receipts and the supplier returns join between the
-      // two, each with its screens.
+      // The register of what puts a store's figures right (P5.W1b). A new adjustment, an adjustment's
+      // record and what awaits a decision are opened from here. The receipts and the supplier returns
+      // join between the two, each with its screens.
       {
         en: 'Stock adjustments',
         ar: 'التسويات المخزنية',

@@ -9,11 +9,15 @@
 //     reason is chosen and come back with it, and nothing sends them meanwhile.
 //   • AN EDIT SENDS WHAT CHANGED (design §13.6 E), its lines whole once any differs, and never the store,
 //     which a draft keeps for good. The same item may stand on several lines.
+//   • A QUANTITY STANDS IN THE UNIT IT WAS WRITTEN IN, so each line sends that unit with it. Where the item
+//     is counted in another, changed since or picked anew, the box is emptied and the line says what was
+//     written: 40 pieces never become 40 boxes, by two saves laid over each other among the rest.
 //   • TOO LITTLE ON HAND STOPS NO SAVE: the lines the store cannot meet are only marked, for the last
 //     approval judges them.
 import {
   adjustmentReasonFits,
   directionOf,
+  type AdministrationItemDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentKind,
   type AdministrationStockAdjustmentLineDto,
@@ -40,8 +44,12 @@ export interface AdjustmentLineForm {
   /** The item as its chip names it: the line's own copy, or the row just picked. */
   itemCode: string;
   itemName: LocalizedString | null;
+  /** The unit its quantity is written in, '' until an item is first chosen. */
+  unitId: string;
   unitName: LocalizedString | null;
   qty: string;
+  /** The quantity as it was written in a unit that is not its item's, until the line is saved. */
+  was: { qty: string; unitName: LocalizedString | null } | null;
   reasonCode: AdministrationStockAdjustmentReason | '';
   /** The words of `other`. */
   reason: string;
@@ -67,8 +75,9 @@ const lineFormOf = (line: AdministrationStockAdjustmentLineDto): AdjustmentLineF
   itemId: line.itemId,
   itemCode: line.itemCode,
   itemName: line.itemName,
-  unitName: line.unitName,
-  qty: String(line.qty),
+  ...(line.unitNow === null
+    ? { unitId: line.unitId, unitName: line.unitName, qty: String(line.qty), was: null }
+    : { ...line.unitNow, qty: '', was: { qty: String(line.qty), unitName: line.unitName } }),
   reasonCode: line.reasonCode,
   reason: line.reason ?? '',
   notes: line.notes ?? '',
@@ -91,8 +100,10 @@ export const newAdjustmentLine = (n: number): AdjustmentLineForm => ({
   itemId: '',
   itemCode: '',
   itemName: null,
+  unitId: '',
   unitName: null,
   qty: '',
+  was: null,
   reasonCode: '',
   reason: '',
   notes: '',
@@ -107,6 +118,31 @@ export const withKind = (
   const fits = kind !== '' && reasonCode !== '' && adjustmentReasonFits(kind, reasonCode);
   return { ...line, kind, reasonCode: fits ? reasonCode : '' };
 };
+
+/** One quantity for an item counted in `unitId`: written in another unit, it is asked for again. */
+const qtyIn = (
+  unitId: string,
+  line: AdjustmentLineForm,
+): Pick<AdjustmentLineForm, 'qty' | 'was'> =>
+  [unitId, ''].includes(line.unitId) || line.qty.trim() === ''
+    ? { qty: line.qty, was: line.was }
+    : { qty: '', was: { qty: line.qty.trim(), unitName: line.unitName } };
+
+/** What a pick changes on a line, or the clearing of one, which leaves the quantity and its unit there. */
+export const itemChange = (
+  line: AdjustmentLineForm,
+  item: AdministrationItemDto | null,
+): Partial<AdjustmentLineForm> =>
+  item === null
+    ? { itemId: '', itemCode: '', itemName: null }
+    : {
+        itemId: item.id,
+        itemCode: item.code,
+        itemName: item.name,
+        unitId: item.unitId,
+        unitName: item.unitName,
+        ...qtyIn(item.unitId, line),
+      };
 
 /** Whether the line takes its item out of the store; one with no kind yet says nothing of it. */
 export const takesOut = ({ kind }: AdjustmentLineForm): boolean =>
@@ -133,6 +169,7 @@ export const sentLine = (line: AdjustmentLineForm): AdministrationStockAdjustmen
   return {
     ...(line.lineId === null ? {} : { lineId: line.lineId }),
     itemId: line.itemId,
+    ...(line.unitId === '' ? {} : { unitId: line.unitId }),
     kind: line.kind as AdministrationStockAdjustmentKind,
     qty: Number(line.qty.trim()),
     reasonCode: line.reasonCode as AdministrationStockAdjustmentReason,
@@ -171,11 +208,13 @@ export const adjustmentChanges = (
 
 // ── A stale save ────────────────────────────────────────────────────────────
 
-/** The boxes of a line that are one value each: an item and its names, and a kind and its reason. */
-const itemOf = ({ itemId, itemCode, itemName, unitName }: AdjustmentLineForm) => ({
+/** The boxes of a line that are one value each: an item and its names, a kind and its reason, and a
+ *  quantity and its unit (`saidQty`). */
+const itemOf = ({ itemId, itemCode, itemName, unitId, unitName }: AdjustmentLineForm) => ({
   itemId,
   itemCode,
   itemName,
+  unitId,
   unitName,
 });
 const reasonOf = ({ kind, reasonCode, reason }: AdjustmentLineForm) => ({
@@ -183,8 +222,8 @@ const reasonOf = ({ kind, reasonCode, reason }: AdjustmentLineForm) => ({
   reasonCode,
   reason,
 });
-const saidQty = ({ qty }: AdjustmentLineForm): string =>
-  qtyOk(qty) ? String(Number(qty.trim())) : qty.trim();
+const saidQty = ({ qty, unitId }: AdjustmentLineForm): string =>
+  `${qtyOk(qty) ? String(Number(qty.trim())) : qty.trim()} ${unitId}`;
 
 /** A line by the id it is stored under, or by its key while it has none. */
 const idOf = ({ lineId, key }: AdjustmentLineForm): string => lineId ?? key;
@@ -216,15 +255,16 @@ const mergedLines = (
       const copies = unanswered.filter((one) => idOf(one) === idOf(before));
       const box = (saidOf: (one: AdjustmentLineForm) => string): AdjustmentLineForm =>
         mergedBox(saidOf, before, held, line, copies);
-      const item = box(({ itemId }) => itemId);
+      const picked = box(({ itemId }) => itemId);
+      // An item both sides hold is named, and counted, as the draft has it now.
+      const item = itemOf(picked.itemId === line.itemId ? line : picked);
       return [
         {
           key: held.key,
           lineId: line.lineId,
-          // An item both sides hold is named as the draft names it now.
-          ...itemOf(item.itemId === line.itemId ? line : item),
+          ...item,
           ...reasonOf(box((one) => JSON.stringify([one.kind, one.reasonCode, reasonWords(one)]))),
-          qty: box(saidQty).qty,
+          ...qtyIn(item.unitId, box(saidQty)),
           notes: box(({ notes }) => saidText(notes)).notes,
         },
       ];
@@ -268,8 +308,8 @@ export const rebaseAdjustmentAfterStale = (
 
 /**
  * Whether the form still holds what a refusal's detail is about: the store it was refused for, or the line
- * sent at that index with what was refused on it. Changed or taken off, it is answered and said nowhere;
- * the line is found by its key, for its number may be another line's by now.
+ * sent at that index with what was refused on it, an item with its unit. Changed or taken off, it is
+ * answered and said nowhere; the line is found by its key, for its number may be another line's by now.
  */
 export const adjustmentRefusalStands =
   (sent: SentAdjustment, form: AdjustmentForm) =>
@@ -277,7 +317,11 @@ export const adjustmentRefusalStands =
     if ('warehouse' in place) return form.store?.warehouseId === sent.store?.warehouseId;
     const refused = sent.lines[place.line];
     const held = form.lines.find(({ key }) => key === refused?.key);
-    return held !== undefined && held[place.part] === refused?.[place.part];
+    return (
+      held !== undefined &&
+      held[place.part] === refused?.[place.part] &&
+      (place.part !== 'itemId' || held.unitId === refused?.unitId)
+    );
   };
 
 // ── What the store is short of ──────────────────────────────────────────────

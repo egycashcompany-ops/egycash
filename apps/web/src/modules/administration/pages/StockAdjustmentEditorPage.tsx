@@ -14,9 +14,12 @@
 // A SAVE ASKS FOR LITTLE, FOR A DRAFT MOVES NOTHING: its evidence and the words of «other» are asked for at
 // the submission, which is an act on the record, where a write-off's papers are attached too.
 //
-// WHAT IS TYPED IS NEVER TAKEN AWAY while the reader is here. The form opens when it may be written, and
-// then stays: if the draft can no longer be edited, a red box says so and the same sentence stands over
-// the disabled Save.
+// WHAT IS TYPED STAYS until a save is taken or the reader leaves. The form opens when it may be written, and
+// is kept: if the draft can no longer be edited, a red box says so, with a link to its record, and Save is
+// disabled under a short word of why.
+//
+// A SAVE ANSWERED AFTER THE READER LEFT says what became of it, taken or refused, and takes them nowhere:
+// they are on a page of their own choosing by then.
 //
 // A NEW ADJUSTMENT WHOSE SAVE WAS NOT ANSWERED may be a draft already, which another press would write
 // twice: the alert says so, and links to the drafts in a tab of their own, so the form waits here. An
@@ -35,6 +38,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Field, Form, FormActions, Textarea } from '../../../shared/ui/form';
 import { PlusIcon } from '../../../shared/ui/icons';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import {
@@ -124,11 +128,20 @@ const EditorForm = ({
   const added = useRef(0);
   /** A save is out: a second press may come before the first has drawn the button as busy. */
   const out = useRef(false);
+  /** The reader is on this page still: only then does a save's answer take them to the record. */
+  const here = useRef(true);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const capRef = useRef<HTMLParagraphElement | null>(null);
   const create = useCreateStockAdjustment();
   const update = useUpdateStockAdjustment();
   const reread = useRereadStockAdjustment();
+
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
 
   // Save is pressed at the form's foot, below up to a hundred lines: each new refusal is brought into
   // view, as the missing-fields banner does for its own.
@@ -140,13 +153,18 @@ const EditorForm = ({
   const current =
     base !== null && adjustment !== null && adjustment.version >= base.version ? adjustment : base;
   const act = current === null ? undefined : actOf(current, 'edit');
-  /** Why nothing can be saved now, or null while it can. */
-  const whyNot =
-    current === null || act?.enabled === true
-      ? null
-      : act !== undefined && act.reason !== null
-        ? t(`${P}.reasons.${act.reason}`)
-        : t(`${E}.notEditable`);
+  /** Why nothing can be saved now, or null while it can: a word over Save, the whole in the red box. */
+  const whyNot = ((): { word: string; whole: string } | null => {
+    if (current === null || act?.enabled === true) return null;
+    const word =
+      act === undefined || act.reason === null
+        ? t(`${E}.notEditable`)
+        : t(`${P}.reasons.${act.reason}`);
+    const { status } = current;
+    const whole =
+      status === 'draft' ? word : t(`${E}.movedOn`, { status: t(`${P}.status.${status}`) });
+    return { word, whole };
+  })();
 
   const setLines = (press: (lines: AdjustmentLineForm[]) => AdjustmentLineForm[]): void =>
     setForm((prev) => ({ ...prev, lines: press(prev.lines) }));
@@ -203,17 +221,26 @@ const EditorForm = ({
   };
   const lineWords = (key: string): AdjustmentLineWords => {
     const line = sent.lines.findIndex((one) => one.key === key);
+    const ofItem = { line, part: 'itemId' } as const;
     return {
       line: wordAt({ line, part: 'lineId' }),
-      item: wordAt({ line, part: 'itemId' }),
+      item:
+        adjustmentRefusalAt(words, ofItem)?.key === `${P}.refusals.unitChanged`
+          ? t(`${E}.pickAgain`)
+          : wordAt(ofItem),
     };
   };
+  /** A refusal in words of its own, with no form beside them. */
+  const alone = (error: unknown): string =>
+    base === null && maybeStored(error)
+      ? t(`${E}.recordUnknown`)
+      : adjustmentRefusalAlert(error, locale, t);
   /** A new adjustment that may be saved already: the drafts show it. */
   const lost = base === null && failure !== null && maybeStored(failure);
   const alert = ((): string | null => {
-    if (whyNot !== null) return whyNot;
+    if (whyNot !== null) return whyNot.whole;
     if (failure === null || (refused.length > 0 && words.length === 0)) return null;
-    if (lost) return t(`${E}.recordUnknown`);
+    if (lost) return alone(failure);
     // A stale save says the form was rebased only once it was; a re-read that failed says that.
     if (isStaleRefusal(failure)) return t(rereadFailed ? `${E}.staleUnread` : `${E}.stale`);
     return adjustmentRefusalAlert(failure, locale, t, {
@@ -251,7 +278,14 @@ const EditorForm = ({
     answered: AdministrationStockAdjustmentDetailDto | undefined,
   ): void => {
     sayStockAdjustmentOutcome(t, t(outcome), answered);
+    if (!here.current) return;
     navigate(answered === undefined ? '/administration' : `${REGISTER}/${answered.id}`);
+  };
+  /** Why a save was refused: said on the page, or in a toast of its name once the reader left it. */
+  const refuse = (error: unknown): false => {
+    if (here.current) setFailure(error);
+    else toast.error(t(`${E}.${base === null ? 'newTitle' : 'editTitle'}`), alone(error));
+    return false;
   };
   /** The two saves, each answering whether it was taken. */
   const saveNew = async (): Promise<boolean> => {
@@ -260,8 +294,7 @@ const EditorForm = ({
       done('administration.rfqs.created', await create.mutateAsync(adjustmentCreateBody(form)));
       return true;
     } catch (error) {
-      setFailure(error);
-      return false;
+      return refuse(error);
     }
   };
   const saveStored = async (judgedOn: AdministrationStockAdjustmentDetailDto): Promise<boolean> => {
@@ -274,9 +307,8 @@ const EditorForm = ({
     } catch (error) {
       if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
       // The stale sentence is said once the re-read has answered, rebased or not.
-      if (isStaleRefusal(error)) await rebase(judgedOn);
-      setFailure(error);
-      return false;
+      if (isStaleRefusal(error) && here.current) await rebase(judgedOn);
+      return refuse(error);
     }
   };
   // No press adds a line past the most a draft takes, but a stale save's merge can hold more, what each
@@ -328,6 +360,11 @@ const EditorForm = ({
                 className={LINK}
               >
                 {t('administration.nav.stockAdjustments')}
+              </Link>
+            )}
+            {whyNot !== null && base !== null && (
+              <Link to={`${REGISTER}/${base.id}`} target="_blank" rel="noreferrer" className={LINK}>
+                {t(`${E}.record`)}
               </Link>
             )}
             {/* The shared error panel's retry: the draft read again, and the form rebased. */}
@@ -454,7 +491,7 @@ const EditorForm = ({
 
         {whyNot !== null && (
           <p className="text-end text-sm text-red-600 dark:text-red-400" data-adjustment-held="">
-            {whyNot}
+            {whyNot.word}
           </p>
         )}
         <FormActions>
@@ -468,7 +505,7 @@ const EditorForm = ({
             type="submit"
             loading={create.isPending || update.isPending || rereading}
             disabled={whyNot !== null}
-            {...(whyNot === null ? {} : { title: whyNot })}
+            {...(whyNot === null ? {} : { title: whyNot.word })}
           >
             {t('common.save')}
           </Button>

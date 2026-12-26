@@ -1,9 +1,10 @@
 // A stock adjustment's editor state and what it sends (P5 plan §4.2, §6.7, §9.4; P5.W1c), against the
 // contracts' own schemas: the kind chosen first, which keeps or clears the reason; the words of a reason
-// sent with `other` alone and never blank; a create with no line yet; an edit that sends only what
-// changed and never the store; a stale save rebased on the draft as it now is, its lines merged one by
-// one with the kind and its reason as one value; a refusal found by its line and not by its number; and
-// the lines the store cannot meet, marked by the rule the posting keeps.
+// sent with `other` alone and never blank; a quantity that stands in the unit it was written in, and is
+// asked for again in any other; a create with no line yet; an edit that sends only what changed and never
+// the store; a stale save rebased on the draft as it now is, its lines merged one by one with the kind and
+// its reason as one value; a refusal found by its line and not by its number; and the lines the store
+// cannot meet, marked by the rule the posting keeps.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
@@ -13,6 +14,7 @@ import {
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentLineDto,
 } from '@ecms/contracts';
+import { item } from '../screen-fixtures';
 import { STORE, adjustmentDraft, lineIn, lineOut, lineWriteOff } from '../stock-fixtures';
 import { MAX_LINES } from './purchase-request-form';
 import {
@@ -21,6 +23,7 @@ import {
   adjustmentFormFrom,
   adjustmentLineRequired,
   adjustmentRefusalStands,
+  itemChange,
   newAdjustmentLine,
   rebaseAdjustmentAfterStale,
   sentLine,
@@ -34,9 +37,11 @@ import {
 const oid = (last: string): string => `65${'0'.repeat(20)}${last}`;
 
 const CAIRO = { ...STORE, warehouseId: oid('e1') };
-const PAPER = { ...lineIn, lineId: oid('a1'), itemId: oid('b1') };
-const PENS = { ...lineOut, lineId: oid('a2'), itemId: oid('b2') };
-const TONER = { ...lineWriteOff, lineId: oid('a3'), itemId: oid('b3') };
+const PAPER = { ...lineIn, lineId: oid('a1'), itemId: oid('b1'), unitId: oid('d1') };
+const PENS = { ...lineOut, lineId: oid('a2'), itemId: oid('b2'), unitId: oid('d2') };
+const TONER = { ...lineWriteOff, lineId: oid('a3'), itemId: oid('b3'), unitId: oid('d3') };
+/** The carton, which an item of any of the three may be counted in since. */
+const CARTON = { unitId: oid('d9'), unitName: { ar: 'كرتونة', en: 'Carton' } };
 const DRAFT: AdministrationStockAdjustmentDetailDto = adjustmentDraft({
   warehouse: CAIRO,
   notes: null,
@@ -49,6 +54,7 @@ const added = (n: number, over: Partial<AdjustmentLineForm> = {}): AdjustmentLin
   ...newAdjustmentLine(n),
   kind: 'adjustmentOut',
   itemId: oid('b8'),
+  unitId: oid('d2'),
   qty: '4',
   reasonCode: 'issuedOnPaper',
   ...over,
@@ -69,8 +75,10 @@ describe('the form an adjustment opens with', () => {
       itemId: PAPER.itemId,
       itemCode: PAPER.itemCode,
       itemName: PAPER.itemName,
+      unitId: PAPER.unitId,
       unitName: PAPER.unitName,
       qty: '5',
+      was: null,
       reasonCode: 'samples',
       reason: '',
       notes: '',
@@ -122,10 +130,57 @@ describe('a line’s kind', () => {
   });
 });
 
+describe('the unit a quantity is written in', () => {
+  const recounted = adjustmentDraft({ warehouse: CAIRO, lines: [{ ...PAPER, unitNow: CARTON }] });
+  const [line] = adjustmentFormFrom(recounted).lines;
+  const box = item({ id: oid('b9'), ...CARTON });
+
+  it('that is no longer its item’s leaves the box empty, says what it was, and is asked for anew', () => {
+    expect(line).toMatchObject({
+      ...CARTON,
+      qty: '',
+      was: { qty: '5', unitName: PAPER.unitName },
+    });
+    expect(adjustmentLineRequired(line!).qty).toBe(false);
+    // Even the same figure is a change once it is written: 5 cartons are not 5 reams.
+    const written = { ...adjustmentFormFrom(recounted), lines: [{ ...line!, qty: '5' }] };
+    const changes = adjustmentChanges(written, recounted);
+    expect(changes.lines).toEqual([
+      expect.objectContaining({ lineId: PAPER.lineId, unitId: CARTON.unitId, qty: 5 }),
+    ]);
+    expect(editTaken(changes)).toBe(true);
+  });
+
+  it('goes with a pick: the quantity stays where the unit does, and is asked for again where it does not', () => {
+    const alike = item({ id: oid('b7'), unitId: PAPER.unitId, unitName: PAPER.unitName });
+    expect(itemChange(paper, alike)).toMatchObject({ itemId: alike.id, qty: '5', was: null });
+    const other = { ...paper, ...itemChange(paper, box) };
+    expect(other).toMatchObject({
+      itemId: box.id,
+      itemCode: box.code,
+      itemName: box.name,
+      ...CARTON,
+      qty: '',
+      was: { qty: '5', unitName: PAPER.unitName },
+    });
+    // Cleared first and picked then, it is asked for all the same; and nothing is said of an empty box.
+    const cleared = { ...paper, ...itemChange(paper, null) };
+    expect(cleared).toMatchObject({ itemId: '', itemCode: '', itemName: null, qty: '5' });
+    expect({ ...cleared, ...itemChange(cleared, box) }).toEqual(other);
+    expect(itemChange({ ...paper, qty: ' ' }, box)).toMatchObject({ qty: ' ', was: null });
+    // Written before any item was chosen, it stands in the unit of the first.
+    expect(itemChange({ ...newAdjustmentLine(1), qty: '7' }, box)).toMatchObject({
+      unitId: CARTON.unitId,
+      qty: '7',
+      was: null,
+    });
+  });
+});
+
 describe('what a line sends', () => {
   it('its reason in words with `other` alone, and neither text while it is blank', () => {
     const line = added(1, { qty: ' 04 ', reason: ' تلف في النقل ', notes: ' بحضور الأمين ' });
-    const plain = { itemId: line.itemId, kind: 'adjustmentOut', qty: 4 };
+    const plain = { itemId: line.itemId, unitId: line.unitId, kind: 'adjustmentOut', qty: 4 };
     expect(sentLine(line)).toEqual({
       ...plain,
       reasonCode: 'issuedOnPaper',
@@ -160,12 +215,20 @@ describe('a create', () => {
       lines: [
         {
           itemId: oid('b2'),
+          unitId: oid('d2'),
           kind: 'adjustmentOut',
           qty: 4,
           reasonCode: 'issuedOnPaper',
           notes: 'أ',
         },
-        { itemId: oid('b1'), kind: 'adjustmentIn', qty: 4, reasonCode: 'other', reason: 'هدية' },
+        {
+          itemId: oid('b1'),
+          unitId: oid('d2'),
+          kind: 'adjustmentIn',
+          qty: 4,
+          reasonCode: 'other',
+          reason: 'هدية',
+        },
       ],
     });
     expect(createTaken(body)).toBe(true);
@@ -214,6 +277,7 @@ describe('an edit', () => {
         {
           lineId: PAPER.lineId,
           itemId: oid('b9'),
+          unitId: PAPER.unitId,
           kind: 'adjustmentIn',
           qty: 5,
           reasonCode: 'samples',
@@ -221,13 +285,20 @@ describe('an edit', () => {
         {
           lineId: PENS.lineId,
           itemId: PENS.itemId,
+          unitId: PENS.unitId,
           kind: 'adjustmentOut',
           qty: 2,
           reasonCode: 'other',
           reason: PENS.reason,
           notes: PENS.notes,
         },
-        { itemId: oid('b8'), kind: 'adjustmentOut', qty: 4, reasonCode: 'issuedOnPaper' },
+        {
+          itemId: oid('b8'),
+          unitId: oid('d2'),
+          kind: 'adjustmentOut',
+          qty: 4,
+          reasonCode: 'issuedOnPaper',
+        },
       ],
     });
     expect(editTaken(changes)).toBe(true);
@@ -313,7 +384,8 @@ describe('a stale save’s rebase', () => {
       itemId: oid('b9'),
       itemCode: 'ITM-00009',
       itemName: { ar: 'كرسي مكتب', en: 'Office chair' },
-      unitName: { ar: 'قطعة', en: 'Piece' },
+      unitId: PAPER.unitId,
+      unitName: PAPER.unitName,
     };
     const theirs = { ...PAPER, itemId: oid('b7'), itemCode: 'ITM-00007', qty: 3 };
     const picked = { ...paper, ...chair };
@@ -325,6 +397,36 @@ describe('a stale save’s rebase', () => {
       ...stored(renamed),
       qty: '7',
     });
+  });
+
+  it('keeps a quantity in the unit it was written in, whichever side wrote it', () => {
+    const typed = { ...paper, qty: '50' };
+    const [again] = rebased([typed, pens], [{ ...PAPER, unitNow: CARTON }, PENS]);
+    // The item is counted in cartons since: the fifty reams typed here are asked for again.
+    expect(again).toMatchObject({
+      ...CARTON,
+      qty: '',
+      was: { qty: '50', unitName: PAPER.unitName },
+    });
+    // Left alone here, it says what the draft held.
+    const [left] = rebased([paper, pens], [{ ...PAPER, unitNow: CARTON }, PENS]);
+    expect(left).toMatchObject({ qty: '', was: { qty: '5', unitName: PAPER.unitName } });
+    // Written anew there already, in the new unit: theirs, though the figure is the same.
+    const [theirs] = rebased([paper, pens], [{ ...PAPER, ...CARTON }, PENS]);
+    expect(theirs).toMatchObject({ ...CARTON, qty: '5', was: null });
+    // An item of another unit picked here, a quantity changed there: neither is the other's.
+    const box = item({ id: oid('b9'), ...CARTON });
+    const picked = { ...paper, ...itemChange(paper, box), qty: '3' };
+    expect(rebased([picked, pens], [{ ...PAPER, qty: 60 }, PENS])[0]).toMatchObject({
+      itemId: box.id,
+      ...CARTON,
+      qty: '3',
+    });
+    const [mixed] = rebased(
+      [{ ...paper, ...itemChange({ ...paper, qty: '' }, box), qty: '' }, pens],
+      [{ ...PAPER, qty: 60 }, PENS],
+    );
+    expect(mixed).toMatchObject({ itemId: box.id, ...CARTON, qty: '' });
   });
 
   it('keeps off a line either side took off, and keeps on what each added, the reader’s last', () => {
@@ -347,6 +449,7 @@ describe('a stale save’s rebase', () => {
       ...PENS,
       lineId: oid('c1'),
       itemId: mine.itemId,
+      unitId: mine.unitId,
       qty: 4,
       reason: 'لفرع مغلق',
       notes: null,
@@ -432,7 +535,10 @@ describe('whether a refused save’s words still stand', () => {
     expect(unsent({ line: 0, part: 'itemId' })).toBe(false);
   });
 
-  it('is answered by another item, and a line’s own by nothing but taking it off', () => {
+  it('is answered by another item, or the same one in another unit, and a line’s own by taking it off', () => {
+    const recounted = holding([{ ...paper, ...CARTON }, pens]);
+    expect(recounted({ line: 0, part: 'itemId' })).toBe(false);
+    expect(recounted({ line: 0, part: 'lineId' })).toBe(true);
     const other = holding([{ ...paper, itemId: oid('b9') }, pens]);
     expect(other({ line: 0, part: 'itemId' })).toBe(false);
     expect(other({ line: 0, part: 'lineId' })).toBe(true);

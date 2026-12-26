@@ -1568,9 +1568,10 @@ share:**
 
 - *Editor:* the store, from the writable stores; then, per line, the kind first, the item, the quantity, and the
   reason, whose list is that kind's (§5). Beside an outbound line stands what is on hand now, a hint: the draft's own
-  figure, else the stock's under `administrationStock.view`, and nothing where neither is known. An item no stock of
-  which shows is said to show none, not to be at 0. A line that takes out more is marked, and saved all the same (added
-  2026-12-26, P5.W1c).
+  figure, else the stock's under `administrationStock.view`, and nothing where neither is known. Where the stock answers
+  no row the line says that none shows, not 0; the draft's own figure says 0 of an item the store never held. A line
+  that takes out more is marked, and saved all the same. A quantity written in a unit that is not the item's, changed
+  since or picked anew, is asked for again, and the line says what it was (§4.4) (added 2026-12-26, P5.W1c).
 - *Record:* lines, the trail with its earlier rounds, evidence «المستندات المؤيدة», and from P5.W6 the paper and its
   signed copy. The evidence card says before the press that a write-off needs a file (OD-76 A).
 - *Decide, return, cancel* are the orders' dialogs. **An approval that finds too little on hand** is refused by line,

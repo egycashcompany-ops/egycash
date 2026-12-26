@@ -9,11 +9,12 @@
 // `ADMINISTRATION_APPROVAL_NOT_PENDING`) — re-reads them too, so the record behind its dialog shows the
 // adjustment as it now is. So does a submission refused for what the draft holds, and a decision or a
 // return refused for what the store has or where the department lies: neither raises the version. And so
-// does an act no answer came to, which may have landed. The files' two add nothing: a file taken off
-// already has raised the version, which the server judges first.
+// does an act no answer came to, which may have landed: a create and an edit too, whose editor keeps what
+// it sent for the next save to settle. The files' two add nothing: a file taken off already has raised the
+// version, which the server judges first.
 //
-// A create is read again as an act is: its draft may be there though no answer came. An edit that got no
-// answer re-reads nothing by itself: its editor keeps what was sent, and the next save settles it.
+// A create and an edit re-read the items too: one refused for an item, of another unit or no longer
+// stocked, sends its writer back to the item box, which must not offer what it read before.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
 // while one of its files is pending, as a request's does.
@@ -42,7 +43,7 @@ import {
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from './administration-keys';
-import { useAdministrationAct, useAdministrationWrite } from './catalog-queries';
+import { useAdministrationAct } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { scanDelay } from './rfqs-queries';
 import * as api from './stock-adjustments-api';
@@ -140,19 +141,31 @@ export const STOCK_ADJUSTMENT_DECISION_REREADS = [
   ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
 ] as const;
 
+/** What a create or an edit moves, and what it may be refused for having read before. */
+export const STOCK_ADJUSTMENT_SAVE_SUBTREES = [
+  ...STOCK_ADJUSTMENT_SUBTREES,
+  administrationKeys.items,
+] as const;
+
+/** What a submission is refused for, and a unit that is no longer the item's. */
+export const STOCK_ADJUSTMENT_SAVE_REREADS = [
+  ...STOCK_ADJUSTMENT_JUDGED_REREADS,
+  ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+] as const;
+
 export const useCreateStockAdjustment = () =>
   useAdministrationAct(
     (body: CreateAdministrationStockAdjustment) => api.createStockAdjustment(body),
-    STOCK_ADJUSTMENT_SUBTREES,
-    STOCK_ADJUSTMENT_JUDGED_REREADS,
+    STOCK_ADJUSTMENT_SAVE_SUBTREES,
+    STOCK_ADJUSTMENT_SAVE_REREADS,
   );
 
 export const useUpdateStockAdjustment = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: UpdateAdministrationStockAdjustment }) =>
       api.updateStockAdjustment(id, body),
-    STOCK_ADJUSTMENT_SUBTREES,
-    STOCK_ADJUSTMENT_JUDGED_REREADS,
+    STOCK_ADJUSTMENT_SAVE_SUBTREES,
+    STOCK_ADJUSTMENT_SAVE_REREADS,
   );
 
 export const useSubmitStockAdjustment = () =>

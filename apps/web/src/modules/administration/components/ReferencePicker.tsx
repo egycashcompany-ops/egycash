@@ -6,8 +6,8 @@
 //
 // WHAT A CALLER GIVES, as props, is everything that differed between the copies: who may open it
 // (`allowed`), what it searches (`useSearch`), how a row is named and drawn, and its four sentences.
-// The sentences are i18n keys, said here in the reader's language; this file names no key of its
-// own.
+// The sentences are i18n keys, said here in the reader's language; this file names none of its own but the
+// two shared words of a search that failed.
 //
 // THE SEARCH IS A HOOK, after HR's `ApplicantPicker`: each record's search keeps its own query key,
 // and a query key is cache identity, so folding them into one parameterised call would change what
@@ -20,6 +20,9 @@
 // caller that shows more of it than the label (a request line's unit and kind, P2.W1); a clear
 // hands none.
 //
+// A SEARCH THAT COULD NOT BE READ says so, with a button that asks again: said as «nothing matches», it
+// would send the reader looking for what is wrong with what they typed.
+//
 // WITHOUT ACCESS the box says so in a sentence, rather than searching into a 403 the reader could
 // not interpret.
 //
@@ -30,15 +33,20 @@
 import { useState, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
+import { Button } from '../../../shared/ui/Button';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { CloseIcon } from '../../../shared/ui/icons';
 
-/** A caller's search for what was typed: a page of rows, as `useQuery` over a page answers it. */
-type ReferenceSearchHook<Row> = (
-  search: string,
-  enabled: boolean,
-) => { isPending: boolean; data?: { items: readonly Row[] } | undefined };
+/** What a search for what was typed answers: a page of rows, as `useQuery` over a page answers it. */
+export interface ReferenceSearch<Row> {
+  isPending: boolean;
+  data?: { items: readonly Row[] } | undefined;
+  isError?: boolean;
+  isFetching?: boolean;
+  refetch?: () => unknown;
+}
+type ReferenceSearchHook<Row> = (search: string, enabled: boolean) => ReferenceSearch<Row>;
 
 export const ReferencePicker = <Row,>({
   value,
@@ -88,6 +96,7 @@ export const ReferencePicker = <Row,>({
   const typed = search.trim() !== '';
   const results = useSearch(search, allowed && typed);
   const rows = results.data?.items ?? [];
+  const unread = results.isError === true && results.data === undefined;
 
   if (!allowed) {
     return <p className="text-sm text-slate-500 dark:text-slate-400">{t(texts.noAccess)}</p>;
@@ -169,9 +178,19 @@ export const ReferencePicker = <Row,>({
                   'max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800',
               })}
         >
-          {results.isPending ? (
+          {results.isPending || (unread && results.isFetching === true) ? (
             <div className="grid place-items-center p-4">
               <Spinner />
+            </div>
+          ) : unread ? (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 p-4 text-sm text-red-600 dark:text-red-400"
+            >
+              <p>{t('common.error.title')}</p>
+              <Button size="sm" variant="secondary" onClick={() => void results.refetch?.()}>
+                {t('common.retry')}
+              </Button>
             </div>
           ) : rows.length === 0 ? (
             <p className="p-4 text-sm text-slate-500 dark:text-slate-400">{t(texts.noResults)}</p>

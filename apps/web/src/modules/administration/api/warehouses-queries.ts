@@ -75,7 +75,8 @@ export const useWritableWarehouses = (
 
 /**
  * The store box's search over them (P5.W1c): read once, when something is typed, and narrowed here by
- * code and either name, folded as the API folds a search. A letter more asks for nothing.
+ * code and either name, folded as the API folds a search. A letter more asks for nothing, so a read that
+ * failed is asked for again by the box's own button.
  */
 export const useWritableStoreSearch = (
   of: AdministrationWritableWarehouseDocument,
@@ -83,13 +84,19 @@ export const useWritableStoreSearch = (
   enabled: boolean,
 ): {
   isPending: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
   data: { items: readonly AdministrationWritableWarehouseDto[] } | undefined;
 } => {
-  const { isPending, data } = useWritableWarehouses(of, enabled && search.trim() !== '');
+  const { isPending, isError, isFetching, refetch, data } = useWritableWarehouses(
+    of,
+    enabled && search.trim() !== '',
+  );
   const items = data?.filter(({ code, name }) =>
     [code, name.ar, name.en].some((text) => foldIncludes(text, search.trim())),
   );
-  return { isPending, data: items && { items } };
+  return { isPending, isError, isFetching, refetch, data: items && { items } };
 };
 
 /** One warehouse, retired or not: what names the store a filter holds when no row does (P5.W1a). */

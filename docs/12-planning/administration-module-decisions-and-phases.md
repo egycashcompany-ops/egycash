@@ -6547,13 +6547,23 @@ Repository-wide findings outside this module are listed for the owner in
     of a write-off are asked for at the submission, as the server asks for them. The words box says so.
   - *A kind, its reason and the words are one value when two saves meet.* Taken apart, one side's kind could meet the
     other's reason, a pair that the server refuses without naming a box.
+  - *A quantity stands in the unit it was written in.* Each line sends that unit (§4.4). Where the item is counted in
+    another, changed since the draft was saved or picked anew, the box is empty and says what was written; so is one
+    that two saves would lay beside the other's unit. An item refused for its unit is picked again, and the save's
+    answer reads the items anew for that.
   - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
     It is said until the reader changes what it names; a line taken off takes its refusal with it.
   - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
     editors rely on the button alone, which waits only once it is drawn again. A new adjustment whose save got no
     answer may be sent again, after a warning that it may be there already, with a link to the drafts.
   - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
-    of reach, while the form is open: Save is held back, with the reason over it.
+    of reach, while the form is open: Save is held back with a word over it, and the red box says the status it has now
+    or the reason, with a link to its record.
+  - *A save answered after the reader left* says what became of it and takes them nowhere. The module's four other
+    editors still take them to the record; theirs is a change of its own, with what is typed while a save is out, which
+    all five let go once it is taken.
+  - *A box that searches* (`ReferencePicker.tsx`) tells a search that could not be read from one that found nothing, on
+    every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
   - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
     from their record.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

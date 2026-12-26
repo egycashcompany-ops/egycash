@@ -300,8 +300,12 @@ its entry here in the same PR.
     for when it is submitted.
   - «تعديل التسوية», on a draft's page, opens the same form. When someone else saved the draft meanwhile, the
     form shows it as it now is with the reader's own changes kept, to be checked and saved again.
-  - When no answer comes to the save of a new adjustment, the form says that it may have been saved, and opens
-    the drafts in another tab, so that it is not written twice.
+  - When an item's unit has changed since a draft was written, the form asks for that line's quantity again
+    and says what it was: 40 pieces never become 40 boxes unnoticed.
+  - When no answer comes to the save of a new adjustment, the form says that it may have been saved, and links
+    to the drafts, in another tab, so that it is not written twice.
+  - A box that searches for a warehouse, an item or a supplier says so when it cannot be read, with a button
+    that asks again, instead of saying that nothing matches.
 - **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). No screen writes an adjustment yet: its
   form is the next part, so until then the register stays empty. And **nothing can be submitted before an

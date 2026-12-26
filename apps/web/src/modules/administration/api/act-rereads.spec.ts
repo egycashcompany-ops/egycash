@@ -32,6 +32,8 @@ const ADJUSTMENTS = [
   administrationKeys.stock,
   ['executive', 'decisions'],
 ];
+/** Its two saves send their writer back to the item box, for an item of another unit since. */
+const SAVED = [...ADJUSTMENTS, administrationKeys.items];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -42,7 +44,7 @@ const WRITE: Case = [
   'write an adjustment',
   adjustments.useCreateStockAdjustment,
   adjustmentsApi.createStockAdjustment,
-  ADJUSTMENTS,
+  SAVED,
 ];
 const ACTS: Case[] = [
   ['submit', requests.useSubmitPurchaseRequest, requestsApi.submitPurchaseRequest, REQUESTS],
@@ -156,6 +158,7 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     ADMINISTRATION_APPROVAL_NOT_PENDING,
     ADMINISTRATION_INSUFFICIENT_STOCK,
     ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
     ADMINISTRATION_REFERENCE_INACTIVE,
     ADMINISTRATION_TRANSITION_BLOCKED,
     FORBIDDEN,
@@ -170,10 +173,11 @@ describe('an adjustment’s act refused, by what says that its record is out of 
   // Beside those three, what each may be refused for with no version moved. A draft is judged by what it
   // holds, and a decision by what the store does; the stock's other refusals show on no part of the record.
   const DRAFT = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const SAVE = [...DRAFT, ADMINISTRATION_ITEM_UNIT_CHANGED];
   const DECISION = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_INSUFFICIENT_STOCK];
-  const JUDGED: readonly string[] = [...new Set([...DRAFT, ...DECISION])];
+  const JUDGED: readonly string[] = [...new Set([...SAVE, ...DECISION])];
   it.each([
-    { name: 'the create', of: 'write an adjustment', judged: DRAFT },
+    { name: 'the create', of: 'write an adjustment', judged: SAVE },
     { name: 'the submission', of: 'submit an adjustment', judged: DRAFT },
     { name: 'the decision', of: 'decide on it', judged: DECISION },
     { name: 'the return', of: 'return it', judged: DECISION },
@@ -182,17 +186,16 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     { name: 'a file attached', of: 'add its evidence', judged: [] },
     { name: 'a file taken off', of: 'remove its evidence', judged: [] },
   ])('$name', async ({ of, judged }) => {
-    const [, useAct, send] = ACTS.find(([name]) => name === of) ?? [];
+    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
     if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
     const refused = (code: string): Promise<unknown[]> =>
       after(useAct, send, new ApiError(code, 'refused', 422));
     for (const code of [...moved, ...judged]) {
-      expect(await refused(code), code).toEqual(ADJUSTMENTS);
+      expect(await refused(code), code).toEqual(all);
     }
     for (const code of [
       ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
       ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
-      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
       ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
       ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
       FORBIDDEN,
@@ -210,20 +213,21 @@ describe('an adjustment’s edit (P5.W1c)', () => {
     after(adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment, error);
 
   it('re-reads once it is taken, and on what says that the draft it opened is out of date', async () => {
-    expect(await edit()).toEqual(ADJUSTMENTS);
+    expect(await edit()).toEqual(SAVED);
     for (const code of [
       ErrorCodes.STALE_DOCUMENT,
       ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
       ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
       ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
     ]) {
-      expect(await edit(new ApiError(code, 'refused', 422)), code).toEqual(ADJUSTMENTS);
+      expect(await edit(new ApiError(code, 'refused', 422)), code).toEqual(SAVED);
     }
     expect(await edit(new ApiError(ErrorCodes.VALIDATION_FAILED, 'x', 400))).toEqual([]);
   });
 
-  it('re-reads nothing when no answer came: the form is still open, and its next save finds out', async () => {
-    expect(await edit(await unanswered(true))).toEqual([]);
-    expect(await edit(new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual([]);
+  it('re-reads when no answer came: the record it may have changed is behind the form still open', async () => {
+    expect(await edit(await unanswered(true))).toEqual(SAVED);
+    expect(await edit(new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(SAVED);
   });
 });

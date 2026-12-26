@@ -32,7 +32,7 @@ import {
   useWritableStoreSearch,
 } from '../api/warehouses-queries';
 import { type OrderStore } from '../lib/purchase-order-form';
-import { ReferencePicker } from './ReferencePicker';
+import { ReferencePicker, type ReferenceSearch } from './ReferencePicker';
 
 /** The key `GET /administration/warehouses` takes. */
 export const WAREHOUSE_PICKER_GRANT = 'administrationWarehouse.view';
@@ -55,18 +55,15 @@ export const warehousePickerLabel = (
 ): string => `${localized(store.name, locale)} (${store.code})${ofBranch(store, locale)}`;
 
 /** The register's search, each warehouse named as an order's line names it. */
-const useStoreSearch = (
-  search: string,
-  enabled: boolean,
-): { isPending: boolean; data: { items: readonly OrderStore[] } | undefined } => {
-  const { isPending, data } = useWarehouseSearch(search, enabled);
+const useStoreSearch = (search: string, enabled: boolean): ReferenceSearch<OrderStore> => {
+  const { data, isPending, isError, isFetching, refetch } = useWarehouseSearch(search, enabled);
   const items = data?.items.map(({ id, code, name, branchName }): OrderStore => ({
     warehouseId: id,
     code,
     name,
     branchName,
   }));
-  return { isPending, data: items && { items } };
+  return { isPending, isError, isFetching, refetch, data: items && { items } };
 };
 
 /** The search of the stores a document's writer may choose. */

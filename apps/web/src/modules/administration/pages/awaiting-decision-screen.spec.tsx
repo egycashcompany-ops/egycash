@@ -610,6 +610,7 @@ describe('any of the three lists', () => {
       return vi.mocked(DataTable).mock.lastCall?.[0].loading;
     };
     expect(waiting([], { isPlaceholderData: true })).toBe(true);
+    expect(waiting([], { isFetching: true })).toBe(true);
     expect(waiting(undefined, { isPlaceholderData: true })).toBe(false);
     expect(waiting([], {})).toBe(false);
     list.over = {};

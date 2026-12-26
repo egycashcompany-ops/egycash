@@ -309,8 +309,8 @@ const LinesCard = ({
           <>
             {word === null ? '—' : t(word)}
             {line.reason !== null && (
-              <span className={UNDER} dir="auto">
-                {line.reason}
+              <span className={UNDER}>
+                <span dir="auto">{line.reason}</span>
               </span>
             )}
           </>

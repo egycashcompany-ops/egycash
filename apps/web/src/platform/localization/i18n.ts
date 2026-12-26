@@ -20840,7 +20840,7 @@ const en: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
   'administration.home.awaitingDecision': 'Requests within your reach to decide',
   'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
-  'administration.home.adjustmentsAwaitingDecision': 'Adjustments within your reach to decide',
+  'administration.home.adjustmentsAwaitingDecision': 'Stock adjustments to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -21808,9 +21808,9 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.refusals.unitChanged':
     'Its unit has changed since the adjustment was written, so the quantity no longer holds.',
   'administration.stockAdjustments.refusals.copyMoved':
-    'The department named on this warehouse no longer lies in its branch — have another named on the warehouse, then submit again.',
+    'The department named on this warehouse no longer lies in its branch — ask whoever keeps the warehouses’ details to name another on it, then submit again.',
   'administration.stockAdjustments.refusals.copyMovedPending':
-    'The department this stock adjustment was submitted under no longer lies in its branch, so it can be neither decided nor returned for amendment — it has to be cancelled and written again.',
+    'The department this stock adjustment was submitted under no longer lies in its branch, so it can be neither decided nor returned for amendment — ask whoever wrote it, or the storekeeper, to cancel it and write it again.',
   'administration.stockAdjustments.refusals.chain.noChain':
     'No active approval chain covers this stock adjustment — ask an administrator to set one on the “Approval chains” page, for the kind of request “Stock adjustments”.',
   'administration.stockAdjustments.refusals.chain.unstaffed':
@@ -42817,7 +42817,7 @@ const ar: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
-  'administration.home.adjustmentsAwaitingDecision': 'تسويات مخزنية بانتظار قرار ضمن نطاقك',
+  'administration.home.adjustmentsAwaitingDecision': 'تسويات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -43706,7 +43706,7 @@ const ar: Record<string, string> = {
     'لم يؤكد الخادم تقديمك هذه التسوية، وقد قدّمها مستخدم آخر.',
   'administration.stockAdjustments.dialogs.decide.title': 'البت في التسوية المخزنية',
   'administration.stockAdjustments.dialogs.decide.approving':
-    'آخر اعتماد يرحّل التسوية: تتغير أرصدة المخزن، ولا يمكن تعديلها بعد ذلك أبدًا.',
+    'الاعتماد الأخير يرحّل التسوية: تتغير أرصدة المخزن، ولا يمكن تعديل التسوية بعد ذلك أبدًا.',
   'administration.stockAdjustments.dialogs.decide.rejecting':
     'لا يمكن إعادة فتح التسوية المرفوضة، ولا تتغير أرصدة المخزن.',
   'administration.stockAdjustments.dialogs.decide.amend':
@@ -43750,9 +43750,9 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.refusals.unitChanged':
     'تغيَّرت وحدته بعد كتابة التسوية، فلم تعد الكمية المكتوبة صحيحة.',
   'administration.stockAdjustments.refusals.copyMoved':
-    'الإدارة المحددة لهذا المخزن لم تعد تتبع فرعه — اطلب تحديد إدارة أخرى للمخزن، ثم أعد تقديم التسوية.',
+    'الإدارة المحددة لهذا المخزن لم تعد تتبع فرعه — اطلب من المسؤول عن بيانات المخازن تحديد إدارة أخرى لهذا المخزن، ثم أعد تقديم التسوية.',
   'administration.stockAdjustments.refusals.copyMovedPending':
-    'الإدارة التي قُدِّمت التسوية على أساسها لم تعد تتبع فرعها، فلا يمكن البت في التسوية ولا إعادتها للتعديل — يلزم إلغاؤها وكتابتها من جديد.',
+    'الإدارة التي قُدِّمت التسوية على أساسها لم تعد تتبع فرعها، فلا يمكن البت في التسوية ولا إعادتها للتعديل — اطلب ممن كتبها أو من أمين المخزن إلغاءها وكتابتها من جديد.',
   'administration.stockAdjustments.refusals.chain.noChain':
     'لا يوجد مسار موافقة مفعَّل يشمل هذه التسوية — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «التسويات المخزنية».',
   'administration.stockAdjustments.refusals.chain.unstaffed':

@@ -24,6 +24,7 @@ import type * as FormModule from '../../../shared/ui/form';
 import type * as AdjustmentsQueriesModule from '../api/stock-adjustments-queries';
 import type * as LinkChipModule from '../components/LinkChip';
 import type * as ReferencePickerModule from '../components/ReferencePicker';
+import type * as WarehousePickerModule from '../components/WarehousePicker';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ErrorCodes,
@@ -63,6 +64,8 @@ const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
+/** The store filter's own word of a pick, which names the box until a row does. */
+const picked = vi.hoisted(() => vi.fn());
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return {
@@ -120,6 +123,16 @@ vi.mock('../components/LinkChip', async (importOriginal) => {
 vi.mock('../components/ReferencePicker', async (importOriginal) => {
   const actual = await importOriginal<typeof ReferencePickerModule>();
   return { ...actual, ReferencePicker: vi.fn(actual.ReferencePicker) };
+});
+vi.mock('../components/WarehousePicker', async (importOriginal) => {
+  const actual = await importOriginal<typeof WarehousePickerModule>();
+  return {
+    ...actual,
+    useWarehouseFilter: (of: Parameters<typeof actual.useWarehouseFilter>[0]) => ({
+      ...actual.useWarehouseFilter(of),
+      pick: picked,
+    }),
+  };
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -385,6 +398,8 @@ describe('its filters', () => {
     const pages = vi.mocked(Pagination).mock.lastCall?.[0];
     const type = (name: 'from' | 'to', value: string): void =>
       day(name)?.onChange?.({ target: { value } } as never);
+    const leave = (name: 'from' | 'to', value: string): void =>
+      day(name)?.onBlur?.({ target: { value } } as never);
     const without = (key: string): string =>
       at
         .split('&')
@@ -404,13 +419,25 @@ describe('its filters', () => {
       ],
       [() => picker?.onChange('', ''), `${without('warehouse')}&size=50`],
       [() => type('from', '2026-11-01'), `${at.replace('2026-12-01', '2026-11-01')}&size=50`],
-      [() => type('to', ''), `${without('to')}&size=50`],
+      [() => leave('to', ''), `${without('to')}&size=50`],
       [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
       [() => pages?.onPageChange(3), `${at}&page=3&size=50`],
       [() => pages?.onPageSizeChange?.(100), `${at}&size=100`],
     ] as const) {
       expect(addressAfter(press)).toBe(address);
     }
+  });
+
+  it('take a day once its year is whole, and no day that the address holds and no calendar has', () => {
+    render();
+    // What a browser gives of 1 December 2025, key by key: nothing, then the years 2, 20 and 202.
+    for (const value of ['', '0002-12-01', '0020-12-01', '0202-12-01'])
+      day('from')?.onChange?.({ target: { value } } as never);
+    expect(goTo).not.toHaveBeenCalled();
+    render(`${PATH}?from=yesterday&to=2026-02-30`);
+    expect(lastAsked()).toEqual(FIRST_PAGE);
+    expect(vi.mocked(FilterBar).mock.lastCall?.[0].hasActiveFilters).toBe(false);
+    expect([day('from')?.value, day('to')?.value]).toEqual(['', '']);
   });
 
   it('offer no sort: the list answers in one order, the newest first', () => {
@@ -433,6 +460,10 @@ describe('the store’s filter', () => {
     });
     expect(picker()?.useSearch).toBe(useWarehouseFilterSearch);
     expect(LinkChip).not.toHaveBeenCalled();
+    // Named by the pick from the first moment: the page before stays while its own loads.
+    const store = warehouse({ id: 'w-2' });
+    picker()?.onChange('w-2', store.name.ar, store as never);
+    expect(picked).toHaveBeenCalledExactlyOnceWith('w-2', store);
   });
 
   it('is named by a row, else by its own record, asked for only without a row', () => {

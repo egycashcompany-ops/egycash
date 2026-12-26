@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Skeleton } from '../../../shared/ui/Skeleton';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useExecutiveDecisions, useExecutiveFigures } from '../api/executive-queries';
 import { AlertList } from '../components/AlertList';
 import {
@@ -29,7 +30,6 @@ import { FollowUpDialog, type FollowUpDraft } from '../components/FollowUpDialog
 import { UnreadRequests } from '../components/UnreadRequests';
 import { branchNamer } from '../lib/figure-view';
 import { patched, readPage } from '../lib/url-params';
-import { useBackToLastPage } from '../lib/use-back-to-last-page';
 
 const TABS = ['all', 'requests', 'alerts'] as const;
 const PAGE_SIZE = 25;

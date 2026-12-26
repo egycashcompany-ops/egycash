@@ -6507,15 +6507,19 @@ Repository-wide findings outside this module are listed for the owner in
     line is marked short by the rule the posting has: an item's lines are taken in their order, each after those before
     it.
   - *A refusal names a line by its item,* since the record numbers none.
-  - *A decision is never sent twice on one reading,* for the last approval moves stock and no act takes it back. After a
-    press that no answer came to, the confirm waits until the record is read again, also when the window was closed in
-    between.
+  - *A decision that no answer came to is not sent again on the same reading,* for the last approval moves stock and no
+    act takes it back: the confirm waits until the record is read again, also when the window was closed in between.
   - *A movement of an adjustment now opens it,* for whoever the API says may open it. The numbers of the other
     documents stay text until their records have their pages.
   - *The sentence on a missing approval chain names the branch too* (§9.4 of the re-detail, corrected there). It is
-    every document's: a store that names no department is approved by its branch's chain.
+    every document's: the adjustments of a store that names no department are approved by its branch's chain, or by the
+    company's where the branch has none.
+  - *What awaits a decision goes back to the last page there is* once the last row of its last page is decided: it said
+    before that nothing waits, while the pages before it still held some. All three documents' lists do.
   - *Lifted:* `DocumentAttachments.tsx`, from the purchase request's card of files, whose drawing does not change. The
-    request keeps a thin card of its own over it.
+    request keeps a thin card of its own over it. `DayBox.tsx`, one day of a filter's period, from the movements, so
+    that a date typed at the keyboard changes the register once its year is whole there too. And
+    `shared/lib/useBackToLastPage.ts`, from the executive pages, which work as before.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
     What was submitted or posted meanwhile stays as the API keeps it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which

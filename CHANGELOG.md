@@ -287,7 +287,8 @@ its entry here in the same PR.
   - «المستندات المؤيدة», PDF or images, are attached to a draft there. The page says when a write-off still
     needs one.
   - Whoever may approve adjustments opens those awaiting a decision from the register, or from their count on
-    the home page.
+    the home page. That list, and those of the purchase requests and orders, go back to the last page there
+    is once a page's last row is decided.
   - In «حركة المخزون» the number of an adjustment opens it, for whoever may read it.
 - **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures

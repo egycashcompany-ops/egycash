@@ -37,6 +37,7 @@ import {
   formatRelativeTime,
   localized,
 } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import { usePurchaseRequestsAwaitingDecision } from '../api/purchase-requests-queries';
 import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-queries';
@@ -73,20 +74,20 @@ const REGISTERS = {
   },
 } as const;
 
-type Patch = (updates: Record<string, string | null>) => void;
+type Patch = (updates: Record<string, string | null>, options?: { replace: boolean }) => void;
 
 /** The page and its size, kept in the address: all that any of the lists takes. */
 const useAwaitingPage = (): { params: { page: number; pageSize: number }; patch: Patch } => {
   const [sp, setSp] = useSearchParams();
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
-  const patch: Patch = (updates) => {
+  const patch: Patch = (updates, options) => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
-    setSp(next);
+    setSp(next, options);
   };
 
   const params = useMemo(() => ({ page, pageSize }), [page, pageSize]);
@@ -96,25 +97,37 @@ const useAwaitingPage = (): { params: { page: number; pageSize: number }; patch:
 /** What each document's list is drawn in. */
 const AwaitingBoard = <Row extends { id: string }>({
   of,
-  query: { data, isLoading, isError, error, refetch },
+  query: { data, isLoading, isPlaceholderData, isError, error, refetch },
   columns,
+  page,
   patch,
 }: {
   of: Awaited;
   query: {
     data: { items: Row[]; meta: PageMeta } | undefined;
     isLoading: boolean;
+    isPlaceholderData: boolean;
     isError: boolean;
     error: unknown;
     refetch: () => unknown;
   };
   columns: Column<Row>[];
+  page: number;
   patch: Patch;
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
   const navigate = useNavigate();
   const register = REGISTERS[of];
+  // The last row of the last page, once decided, would leave a page that says nothing waits. Replaced in
+  // the address, so that Back does not lead to the emptied page again.
+  useBackToLastPage({
+    page,
+    rows: data?.items.length ?? 0,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, { replace: true }),
+  });
 
   return (
     <PageContainer fullHeight>
@@ -214,7 +227,9 @@ const RequestsAwaiting = (): JSX.Element => {
     },
   ];
 
-  return <AwaitingBoard of="request" query={query} columns={columns} patch={patch} />;
+  return (
+    <AwaitingBoard of="request" query={query} columns={columns} page={params.page} patch={patch} />
+  );
 };
 
 const OrdersAwaiting = (): JSX.Element => {
@@ -290,7 +305,9 @@ const OrdersAwaiting = (): JSX.Element => {
     },
   ];
 
-  return <AwaitingBoard of="order" query={query} columns={columns} patch={patch} />;
+  return (
+    <AwaitingBoard of="order" query={query} columns={columns} page={params.page} patch={patch} />
+  );
 };
 
 const AdjustmentsAwaiting = (): JSX.Element => {
@@ -365,7 +382,15 @@ const AdjustmentsAwaiting = (): JSX.Element => {
     },
   ];
 
-  return <AwaitingBoard of="adjustment" query={query} columns={columns} patch={patch} />;
+  return (
+    <AwaitingBoard
+      of="adjustment"
+      query={query}
+      columns={columns}
+      page={params.page}
+      patch={patch}
+    />
+  );
 };
 
 /** Each document's list: named one by one, so a new document cannot fall into another's. */

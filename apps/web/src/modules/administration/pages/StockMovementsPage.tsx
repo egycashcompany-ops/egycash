@@ -40,7 +40,6 @@ import {
   BOARD_TABLE_FILL_LOW,
 } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
-import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
@@ -54,6 +53,7 @@ import {
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem, useStockedItemSearch } from '../api/catalog-queries';
 import { useStockMovements } from '../api/stock-queries';
+import { DayBox } from '../components/DayBox';
 import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
@@ -79,47 +79,6 @@ const REMEMBERED_FILTERS = ['q', 'warehouse', 'kind', 'size'] as const;
 const DEFAULT_PAGE_SIZE = 25;
 
 const P = 'administration.stock';
-
-/**
- * One end of the period. A browser gives a date still being typed as '', or as a day of the year 2, 20
- * and 202, and the address would answer each with another day under the reader's hands: so the box keeps
- * what is typed until it is left, and hands over a day once its year is whole, or '' when left empty.
- */
-const DayBox = ({
-  label,
-  value,
-  onPick,
-  ...bounds
-}: {
-  label: string;
-  value: string;
-  min?: string;
-  max?: string;
-  onPick: (day: string) => void;
-}): JSX.Element => {
-  const [typed, setTyped] = useState<string | null>(null);
-  return (
-    <label className="flex items-center gap-1.5 text-sm text-slate-500">
-      <span className="hidden whitespace-nowrap sm:inline">{label}</span>
-      <Input
-        type="date"
-        dir="ltr"
-        aria-label={label}
-        value={typed ?? value}
-        {...bounds}
-        onChange={(e) => {
-          setTyped(e.target.value);
-          if (e.target.value >= '1000') onPick(e.target.value);
-        }}
-        onBlur={(e) => {
-          setTyped(null);
-          if (e.target.value === '') onPick('');
-        }}
-        className="w-auto"
-      />
-    </label>
-  );
-};
 
 export const StockMovementsPage = (): JSX.Element => {
   const t = useT();

@@ -10,18 +10,28 @@
 // component that asks for it, which the call's own stack names.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DialogModule from '../../../shared/ui/Dialog';
+import type * as UploadModule from '../../../shared/ui/FileUpload';
 import type * as FrameModule from './AdministrationDialogFrame';
+import type * as ViewerModule from './ModuleFileViewer';
 import type * as requestsApi from '../api/purchase-requests-api';
-import { formatNumber } from '../../../shared/lib/format';
+import { ErrorCodes } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { Dialog } from '../../../shared/ui/Dialog';
+import { FileUpload } from '../../../shared/ui/FileUpload';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { addPurchaseRequestAttachment } from '../api/purchase-requests-api';
-import { act, purchaseRequestDetail } from '../purchase-request-fixtures';
-import { ar, renderScreen } from '../screen-fixtures';
+import {
+  addPurchaseRequestAttachment,
+  fetchPurchaseRequestAttachment,
+} from '../api/purchase-requests-api';
+import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
+import { ar, renderScreen, text } from '../screen-fixtures';
 import { adjustmentDraft, evidenceFile } from '../stock-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { DocumentAttachments, type DocumentAttachmentsProps } from './DocumentAttachments';
+import { ModuleFileViewer } from './ModuleFileViewer';
 import { PurchaseRequestAttachments } from './PurchaseRequestAttachments';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -29,18 +39,48 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
-/** What each component's states start at, in the order it asks for them. */
-const page = vi.hoisted(() => ({ starts: {} as Record<string, unknown[]> }));
+const page = vi.hoisted(() => ({
+  /** What each component's states start at, in the order it asks for them. */
+  starts: {} as Record<string, unknown[]>,
+  /** What the card's own were set to since, by how many it asked for after them. */
+  set: {} as Record<number, unknown>,
+  /** The buttons as the last drawing drew them. */
+  buttons: [] as Record<string, unknown>[],
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
     useState: (initial: unknown) => {
       const stack = (new Error().stack ?? '').replace(/^[^]*?useState.*/u, '');
-      const states = page.starts[/\n\s+at (\w+)/u.exec(stack)?.[1] ?? ''] ?? [];
-      return states.length === 0 ? actual.useState(initial) : [states.shift(), () => undefined];
+      const caller = /\n\s+at (\w+)/u.exec(stack)?.[1] ?? '';
+      const states = page.starts[caller] ?? [];
+      if (states.length === 0) return actual.useState(initial);
+      const at = -states.length;
+      const set = (next: unknown): void => {
+        if (caller === 'DocumentAttachments') page.set[at] = next;
+      };
+      return [states.shift(), set];
     },
   };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../../../shared/ui/FileUpload', async (importOriginal) => {
+  const actual = await importOriginal<typeof UploadModule>();
+  return { ...actual, FileUpload: vi.fn(actual.FileUpload) };
+});
+vi.mock('./ModuleFileViewer', async (importOriginal) => {
+  const actual = await importOriginal<typeof ViewerModule>();
+  return { ...actual, ModuleFileViewer: vi.fn(actual.ModuleFileViewer) };
 });
 vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
   const actual = await importOriginal<typeof FrameModule>();
@@ -57,6 +97,7 @@ vi.mock('../../../shared/ui/Dialog', async (importOriginal) => {
 vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof requestsApi>()),
   addPurchaseRequestAttachment: vi.fn(),
+  fetchPurchaseRequestAttachment: vi.fn(),
 }));
 
 const FILES = 'administration.purchaseRequests.attachments';
@@ -86,6 +127,8 @@ const drawn = (
   starts: Record<string, unknown[]> = {},
 ): string => {
   page.starts = starts;
+  page.set = {};
+  page.buttons = [];
   const html = renderScreen({
     element: (
       <DocumentAttachments
@@ -138,6 +181,10 @@ describe('the files’ card on an adjustment', () => {
     const full = drawn({ record: { ...DRAFT, attachments: twenty } });
     expect(full).toContain(`>${WORDS.full}</p>`);
     expect(full).not.toContain('data-adjustment-files-add');
+    // It says to take one off, so only whoever may is told.
+    expect(
+      drawn({ record: { ...DRAFT, attachments: twenty, availableActions: [] } }),
+    ).not.toContain(WORDS.full);
     const open = drawn({}, adding());
     expect(open).toContain(WORDS.labelHint);
     expect(open).toContain('accept="image/png"');
@@ -194,6 +241,70 @@ describe('the files’ card on an adjustment', () => {
       });
     }
   });
+
+  it('opens each file, asks about each and attaches another, by the button pressed', () => {
+    const second = evidenceFile({
+      attachmentId: 'f-2',
+      label: 'محضر الجرد',
+      size: 1_572_864,
+      addedAt: '2026-11-03T10:00:00.000Z',
+    });
+    const record = { ...DRAFT, attachments: [FILE, second] };
+    const press = (by: string, value: string): Record<number, unknown> => {
+      const html = drawn({ record }, { DocumentAttachments: [false, null, null] });
+      // Each under its own size, and the day it was attached.
+      expect(html).toContain(ar(`${FILES}.size.kb`, { size: formatNumber(240, 'ar') }));
+      expect(html).toContain(ar(`${FILES}.size.mb`, { size: formatNumber(1.5, 'ar') }));
+      expect(html).toContain(formatDate(second.addedAt, 'ar'));
+      (page.buttons.find((props) => props[by] === value)?.onClick as () => void)();
+      return page.set;
+    };
+    for (const file of record.attachments) {
+      const named = (act: string): string => `${ar(`${FILES}.${act}`)} — ${file.label}`;
+      expect(press('aria-label', named('open'))).toEqual({ [-2]: file });
+      expect(press('aria-label', named('remove'))).toEqual({ [-1]: file });
+    }
+    expect(press('data-adjustment-files-add', '')).toEqual({ [-3]: true });
+  });
+
+  it('shows the file opened by the document’s own read, and reads the record again for a scan alone', async () => {
+    const second = evidenceFile({ attachmentId: 'f-2', label: 'محضر الجرد' });
+    const load = vi.fn(() => Promise.resolve(new Blob()));
+    const onScanPending = vi.fn();
+    const viewer = vi.mocked(ModuleFileViewer);
+    drawn({ load, onScanPending }, { DocumentAttachments: [false, second, null] });
+    const shown = viewer.mock.lastCall?.[0];
+    expect(shown?.file).toMatchObject({ id: 'adj-1.f-2', fileName: second.fileName });
+    await shown?.load();
+    expect(load).toHaveBeenCalledExactlyOnceWith('f-2');
+    const failed = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    const scanning = new ApiError(ErrorCodes.FILE_SCAN_PENDING, 'x', 422);
+    expect([failed, scanning].map((error) => shown?.refusal(error))).toEqual([
+      ar(`${FILES}.loadFailed`),
+      ar(`${FILES}.stillScanning`),
+    ]);
+    shown?.onRefused(failed);
+    expect(onScanPending).not.toHaveBeenCalled();
+    shown?.onRefused(scanning);
+    expect(onScanPending).toHaveBeenCalledOnce();
+    shown?.onClose();
+    expect(page.set).toEqual({ [-2]: null });
+  });
+
+  it('waits while a write is out: neither confirm is pressed twice, nor the file changed', () => {
+    const removal = (): unknown =>
+      page.buttons.findLast((props) => props.children === ar('common.remove'))?.loading;
+    for (const isPending of [false, true]) {
+      drawn({ add: { ...add, isPending } }, adding());
+      expect(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].busy).toBe(isPending);
+      expect(vi.mocked(FileUpload).mock.lastCall?.[0]).toMatchObject({
+        disabled: isPending,
+        maxSizeMb: 7,
+      });
+      drawn({ remove: { ...remove, isPending } }, { DocumentAttachments: [false, null, FILE] });
+      expect(removal()).toBe(isPending);
+    }
+  });
 });
 
 describe('the files’ card on a purchase request', () => {
@@ -224,5 +335,48 @@ describe('the files’ card on a purchase request', () => {
     await saveIt();
     expect(addPurchaseRequestAttachment).toHaveBeenCalledOnce();
     expect(success.mock.calls).toEqual([[ar(`${FILES}.added`)]]);
+  });
+
+  it('hands in its own words, its own read of a file, and the page’s way to read it again', async () => {
+    const file = requestFile();
+    const onScanPending = vi.fn();
+    const request = purchaseRequestDetail({
+      status: 'draft',
+      attachments: [file],
+      availableActions: [act('edit', 'administrationPurchaseRequest.edit')],
+    });
+    const asked = (starts: Record<string, unknown[]>): string => {
+      page.starts = starts;
+      return text(
+        renderScreen({
+          element: (
+            <PurchaseRequestAttachments
+              request={request}
+              unread={false}
+              rereading={false}
+              onScanPending={onScanPending}
+            />
+          ),
+          route: '/',
+          path: '/',
+          keys: [],
+        }),
+      );
+    };
+    const attaching = asked(adding());
+    expect(attaching).toContain(ar(`${FILES}.labelHint`));
+    expect(attaching).not.toContain(ar(`${FILES}.removeBody`));
+    const removing = asked({ DocumentAttachments: [false, null, file] });
+    expect(removing).toContain(ar(`${FILES}.removeBody`));
+    expect(removing).not.toContain(ar(`${FILES}.labelHint`));
+    asked({ DocumentAttachments: [false, file, null] });
+    const shown = vi.mocked(ModuleFileViewer).mock.lastCall?.[0];
+    await shown?.load();
+    expect(fetchPurchaseRequestAttachment).toHaveBeenCalledExactlyOnceWith(
+      request.id,
+      file.attachmentId,
+    );
+    shown?.onRefused(new ApiError(ErrorCodes.FILE_SCAN_PENDING, 'x', 422));
+    expect(onScanPending).toHaveBeenCalledOnce();
   });
 });

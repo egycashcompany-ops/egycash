@@ -70,7 +70,10 @@ const P = 'administration.purchaseOrders';
 const isStatus = (value: string): value is AdministrationPurchaseOrderStatus =>
   (ADMINISTRATION_PURCHASE_ORDER_STATUSES as readonly string[]).includes(value);
 
-/** The buyer, by name: the row keeps the id alone, and the directory reads a page's names at once. */
+/**
+ * A person by name, such as an order's buyer or whoever wrote a stock adjustment: the row keeps the id
+ * alone, and the directory reads a page's names at once.
+ */
 export const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
   const name = nameOf(useDirectoryProfile(userId).data);
   return name === null ? <>—</> : <span dir="auto">{name}</span>;

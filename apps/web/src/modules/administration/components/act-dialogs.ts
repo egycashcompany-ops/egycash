@@ -1,5 +1,5 @@
 // What the dialogs of a document's acts share (P2.W1; one home since P3.W1): a purchase request's, an
-// RFQ's and a purchase order's, each on `AdministrationDialogFrame`. A refused press is said in the
+// RFQ's, a purchase order's and a stock adjustment's, each on `AdministrationDialogFrame`. A refused press is said in the
 // dialog, a moved version in the document's own words; and once the record re-read behind the dialog no
 // longer lists the act enabled — a race lost to another act on it — there is nothing left to press, so
 // the dialog closes and says so. Until that re-read answers, a press refused for a moved version waits

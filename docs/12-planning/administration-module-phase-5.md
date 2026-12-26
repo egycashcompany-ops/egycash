@@ -1661,14 +1661,15 @@ share:**
   in place of the register (P5.W1c). The filters of the stock's lists search retired stores and items too, for what
   moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
-  and opening the list it counts: «تسويات مخزنية بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
+  and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
   مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
   Both are document counts for the grid's rule (`pages/AdministrationHomePage.tsx:203-209`). Items below their minimum
   are not counted there before P6 (§1.2, OD-61 A).
 - *Words that turn wider* (`apps/web/src/shared/lib/errors.ts:245-268, :493-511`; `lib/refusals.ts`):
   `ADMINISTRATION_ITEM_UNIT_LOCKED` names a stock movement too, and `ADMINISTRATION_SEPARATION_OF_DUTIES`, which speaks
   of a decision alone, also of A2 and OB1. `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, which named a department and a value
-  band, names the branch too: the chain of a store that names no department is its branch's (added 2026-12-25, P5.W1b).
+  band, names the branch too: the chain of a store that names no department is its branch's, or the company's where the
+  branch has none (added 2026-12-25, P5.W1b).
 
 ## 10. Realtime, signals, audit and events
 

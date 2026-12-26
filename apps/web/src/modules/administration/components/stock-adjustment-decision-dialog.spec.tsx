@@ -4,8 +4,8 @@
 // posted. One refused because the store holds too little names every line with what was there, and what is
 // left to do, once.
 //
-// It posts stock, so it is never sent twice on one reading: after a press no answer came to, the confirm
-// waits for the record to be read again, a dialog closed and opened meanwhile included; it stays shut
+// It posts stock, so a press no answer came to is not sent again on the same reading: the confirm waits
+// for the record to be read again, a dialog closed and opened meanwhile included; it stays shut
 // while that reading has failed, in words; and a press that landed closes the dialog as done.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
@@ -282,6 +282,17 @@ describe('the decision on an adjustment', () => {
     });
   });
 
+  it('is sent with the version the page shows by the next press, not the one refused', async () => {
+    choose('approved');
+    await refusedWith(stale);
+    decide.mockClear().mockResolvedValue(posted());
+    choose('approved', '', 9);
+    state.held[FAILURE] = { error: stale, adjustment: WAITING };
+    await pressed({ ...WAITING, version: 9 });
+    expect(decide).toHaveBeenCalledOnce();
+    expect(decide.mock.lastCall?.[1]).toMatchObject({ version: 9 });
+  });
+
   it('is said to have posted only where the answer is posted', async () => {
     const outcomes = {
       posted: ar(`${P}.outcomes.posted`),
@@ -445,6 +456,28 @@ describe('a decision refused for an adjustment that moved', () => {
       [ar(`${REQUEST}.refusals.movedTitle`), ar(`${P}.refusals.moved`)],
     ]);
     expect(told).not.toHaveBeenCalled();
+  });
+
+  it('stays while the decision is offered, whatever else is, and goes once it alone is not', () => {
+    const offers = (mine: boolean): Detail => ({
+      ...WAITING,
+      version: 8,
+      availableActions: WAITING.availableActions.filter(({ key }) => (key === 'decide') === mine),
+    });
+    state.held[FAILURE] = {
+      error: refusal(ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING, 422),
+      adjustment: WAITING,
+    };
+    expect(settled(offers(true))).toBe(0);
+    expect(settled(offers(false))).toBe(1);
+  });
+
+  it('leaves no words behind where the page shows that it landed', () => {
+    choose('approved', 'موافق');
+    // The second press was found stale: the first is what landed.
+    state.held[FAILURE] = { error: stale, adjustment: WAITING };
+    settled(posted(), false);
+    expect(state.held.slice(0, 3)).toEqual([null, '', null]);
   });
 });
 

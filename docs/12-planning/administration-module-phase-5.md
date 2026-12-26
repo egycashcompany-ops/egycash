@@ -1166,10 +1166,11 @@ posted ones, in P5.6; until then the registry answers "never, and none", which i
 | short-close (row 8) | none posted → refused, naming the cancel; a draft → refused | one write, on `__v` and `PO_RECEIVABLE`: what is to come of each line joins its `cancelledQty`, `closed`, the three stamps, `receiptStatus` full. That quantity goes back to the requests, the newest first, in the one pass that settles them (§7.11) |
 | a remainder's cancel | only when nothing would be left to come, to name in `nothingLeft` the act that ends the order (§1.5 C2). A draft receipt does not stop it: the order stays where it is. And it is offered only while more than one unit is to come, whatever came: P4's `hasRemainder` counted what stays ordered (added 2026-12-26, P5.5) | as in P4. `receiptStatus` cannot have changed, and is not written |
 
-**The cancel and the short-close ask inside their transaction** (§1.5 C4). A draft made after the question is not seen,
-and need not be: its posting is refused, since the order no longer receives. The answer is never read from
-`receivedQty`: a receipt wholly refused, or undone by an entry error, leaves 0 behind it, and such an order ends by a
-short-close alone.
+**The cancel and the short-close ask inside their transaction** (§1.5 C4), after their own write: an order that ended or
+moved meanwhile is told that, in the order of §4.2's step 7, and nobody is sent to clear a receipt on an order that has
+closed (added 2026-12-26, P5.5). A draft made after the question is not seen, and need not be: its posting is refused,
+since the order no longer receives. The answer is never read from `receivedQty`: a receipt wholly refused, or undone by
+an entry error, leaves 0 behind it, and such an order ends by a short-close alone.
 
 **Two ask it without a session,** since nothing is written on the answer: the order's record, for its available actions
 (§4.4), and the remainder's cancel. `remainderRefusal` (`procurement/purchase-orders/purchase-order-rules.ts:457-481`)

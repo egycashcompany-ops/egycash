@@ -892,10 +892,7 @@ class AdministrationPurchaseOrderService {
     const { after, given } = await this.writeAndGiveBack(
       heldSourcesOf(before),
       async (session) => {
-        if (PO_RECEIVABLE[before.status]) {
-          refuseIf(endRefusal('cancel', await purchaseOrderReceiptsOf(id, session)));
-        }
-        return repository.moveStatus(
+        const written = await repository.moveStatus(
           id,
           { version: input.version, from: PO_CANCELLABLE },
           {
@@ -908,6 +905,11 @@ class AdministrationPurchaseOrderService {
           scope,
           session,
         );
+        // After the write, so that an order that ended or moved meanwhile is told that first (P4 plan §4.2).
+        if (written !== null && PO_RECEIVABLE[before.status]) {
+          refuseIf(endRefusal('cancel', await purchaseOrderReceiptsOf(id, session)));
+        }
+        return written;
       },
       () => this.moveMiss(id, PO_CANCELLABLE, scope),
     );
@@ -953,7 +955,6 @@ class AdministrationPurchaseOrderService {
     await administrationPurchaseRequestService.ready();
     await runAdministrationHook('purchaseOrder.close.beforeWrite');
     const { after, closed } = await unitOfWork(async (session) => {
-      refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));
       const at = new Date();
       const written = await repository.cancelRemainderWrite(
         id,
@@ -973,6 +974,8 @@ class AdministrationPurchaseOrderService {
         session,
       );
       if (written === null) throw await this.moveMiss(id, PO_RECEIVABLE, scope);
+      // After the write, as the cancel asks it.
+      refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));
       const settled = await settlePurchaseRequests(
         { held: heldSourcesOf(before), givenBack },
         { stillClaimed: openClaimsOf, at },

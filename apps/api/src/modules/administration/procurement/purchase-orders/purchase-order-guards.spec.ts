@@ -442,7 +442,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     expect(count.slice(0, count.indexOf('\n  }\n'))).not.toContain('__v');
   });
 
-  it('a cancel asks its reason after the load, what stands on an issued order in its transaction, writes the order once, and is told after', () => {
+  it('a cancel asks its reason after the load, writes the order once, asks what stands on an issued one in the same transaction, and is told after', () => {
     const cancel = method('cancel');
     inOrder(cancel, [
       'this.loadFor(',
@@ -450,15 +450,15 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.ensureCollection()',
       "runAdministrationHook('purchaseOrder.cancel.beforeWrite')",
       'this.writeAndGiveBack(',
-      "endRefusal('cancel',",
       'repository.moveStatus(',
+      "endRefusal('cancel',",
       'this.moveMiss(',
       'auditPurchaseOrderCancelled(',
       'this.tellAfterCancel(before, after)',
     ]);
-    // Of an order that was never sent there is nothing to ask (P5 plan §7.10).
+    // Of an order that was never sent there is nothing to ask, nor of one the write missed (P5 plan §7.10).
     expect(cancel).toMatch(
-      /if \(PO_RECEIVABLE\[before\.status\]\) \{\s*refuseIf\(endRefusal\('cancel', await purchaseOrderReceiptsOf\(id, session\)\)\);\s*\}/,
+      /if \(written !== null && PO_RECEIVABLE\[before\.status\]\) \{\s*refuseIf\(endRefusal\('cancel', await purchaseOrderReceiptsOf\(id, session\)\)\);\s*\}/,
     );
     // A draft's cancel is no event, and is told to nobody.
     inOrder(helper('tellAfterCancel'), [
@@ -470,7 +470,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     ]);
   });
 
-  it('a short-close asks what stands on the order, writes it closed, then settles its requests, in one transaction, and is told after (P5 plan §7.10)', () => {
+  it('a short-close writes the order closed, asks what stands on it, then settles its requests, in one transaction, and is told after (P5 plan §7.10)', () => {
     const close = method('close');
     const [before = '', rest = ''] = close.split('await unitOfWork(async (session) => {');
     inOrder(before, [
@@ -481,11 +481,11 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     ]);
     const [inside = '', after = ''] = rest.split('\n    });\n');
     inOrder(inside, [
-      "refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));",
       // The instant is the attempt's, for the callback may run again.
       'const at = new Date();',
       'repository.cancelRemainderWrite(',
       'throw await this.moveMiss(',
+      "refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));",
       'settlePurchaseRequests(',
     ]);
     expect(inside).not.toMatch(TELLS);

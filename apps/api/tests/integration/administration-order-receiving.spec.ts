@@ -329,7 +329,9 @@ describe('a receipt beside another, and beside an act on its order', () => {
     /** What had come as the act was asked for, and what the receipt that overtakes it brings. */
     before?: number;
     lands: number;
-    hears: [status: number, code: string, details?: (receipt: string) => string[]];
+    /** Whether another is in draft all the while: it cannot be posted on an order that has closed. */
+    draft?: true;
+    hears: [status: number, code: string, details?: string[]];
   }
   const overtaken: Record<'cancel' | 'close' | 'part', Pick<Overtaken, 'act' | 'point'>> = {
     cancel: { act: cancel, point: 'purchaseOrder.cancel.beforeWrite' },
@@ -339,17 +341,16 @@ describe('a receipt beside another, and beside an act on its order', () => {
       point: 'purchaseOrder.cancelRemainder.beforeWrite',
     },
   };
-  const posted = (receipt: string): string[] => [`receipts:posted:${receipt}`];
-  const closed = (): string[] => ['status:closed'];
+  const closed = ['status:closed'];
   it.each<[string, Overtaken]>([
-    ['a cancel, for a receipt', { ...overtaken.cancel, lands: 2, hears: [422, BLOCKED, posted] }],
+    ['a cancel, for a receipt', { ...overtaken.cancel, lands: 2, hears: [409, STALE] }],
     [
       'a cancel, for a receipt that accepted nothing',
-      { ...overtaken.cancel, lands: 0, hears: [422, BLOCKED, posted] },
+      { ...overtaken.cancel, lands: 0, hears: [409, STALE] },
     ],
     [
       'a cancel, for a receipt of all of it',
-      { ...overtaken.cancel, lands: 10, hears: [422, BLOCKED, posted] },
+      { ...overtaken.cancel, lands: 10, hears: [422, NOT_IN_STATUS, closed] },
     ],
     [
       'a close, for one receipt more',
@@ -360,6 +361,10 @@ describe('a receipt beside another, and beside an act on its order', () => {
       { ...overtaken.close, before: 2, lands: 8, hears: [422, NOT_IN_STATUS, closed] },
     ],
     [
+      'a close, for the last receipt, while another is in draft',
+      { ...overtaken.close, before: 2, lands: 8, draft: true, hears: [422, NOT_IN_STATUS, closed] },
+    ],
+    [
       'the cancel of a part, for a receipt that leaves room for it',
       { ...overtaken.part, lands: 2, hears: [409, STALE] },
     ],
@@ -368,12 +373,12 @@ describe('a receipt beside another, and beside an act on its order', () => {
       {
         ...overtaken.part,
         lands: 8,
-        hears: [422, BLOCKED, () => ['lines.0.qty:qtyTooLarge:2']],
+        hears: [422, BLOCKED, ['lines.0.qty:qtyTooLarge:2']],
       },
     ],
     [
       'the cancel of a part, for a receipt that left no more than it',
-      { ...overtaken.part, lands: 7, hears: [422, BLOCKED, () => ['lines:nothingLeft:close']] },
+      { ...overtaken.part, lands: 7, hears: [422, BLOCKED, ['lines:nothingLeft:close']] },
     ],
     [
       'the cancel of a part, for the last receipt',
@@ -381,15 +386,15 @@ describe('a receipt beside another, and beside an act on its order', () => {
     ],
   ])(
     'refuses %s: it lands just before the write',
-    async (_, { act, point, before = 0, lands, hears: [status, code, details] }) => {
+    async (_, { act, point, before = 0, lands, draft, hears }) => {
       const { order, pr } = await alone(10);
       if (before > 0) await receive(order, [[0, before]]);
+      if (draft) await draftReceipt(order, here.storeA, 'منى');
       const now = await read(order);
-      let receipt = '';
       setAdministrationHookForTests(point, async () => {
-        receipt = (await receive(order, [[0, lands]])).number;
+        await receive(order, [[0, lands]]);
       });
-      refused(await act(now), status, code, details?.(receipt));
+      refused(await act(now), ...hears);
       expect((await progress(order)).at(-1)).toEqual([before + lands, 0]);
       expect((await bought(pr)).at(-1)).toEqual([10, 0]);
     },

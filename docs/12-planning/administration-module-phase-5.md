@@ -414,7 +414,7 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 | `GET /stock-adjustments/awaiting-decision` | `.approve` | `page`, `pageSize`; the oldest submission first | what awaits a decision within that key's reach | P5.3b |
 | `GET /stock-adjustments/:id` | `.view`; from P5.3b `.view` or `.approve`, each under its own scope | — | the record | P5.3a |
 | `POST /stock-adjustments` | `.create`, as §4.2 says | `{ warehouseId, notes?, lines: [{ itemId, kind, qty, reasonCode, reason?, notes? }] }` | the record | P5.3a |
-| `PATCH /stock-adjustments/:id` | `.create` | `{ version, … }`, the same fields but `warehouseId`; a line may carry its `lineId` | the record | P5.3a |
+| `PATCH /stock-adjustments/:id` | `.create` | `{ version, … }`, the same fields but `warehouseId`; a line may carry its `lineId`, and `unitId`, the unit its quantity was shown in, as a create's may (§4.4; added 2026-12-26) | the record | P5.3a, P5.3b |
 | `POST /stock-adjustments/:id/submit` | `.create` | `{ version }` | the record | P5.3b |
 | `POST /stock-adjustments/:id/decide` | `.approve` or `approval.override`: loaded under either's scope, never asked whether it writes to the branch (§4.2) | `{ version, decision, comment? }` | the record | P5.3b |
 | `POST /stock-adjustments/:id/return` | the same | `{ version, reason }` | the record | P5.3b |
@@ -434,8 +434,9 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 | `GET /purchase-orders`, `…/export` | as built | gain `receiptStatus` (comma list; design §14.5) | as built | P5.5 |
 | `POST /purchase-requests/:id/cancel-remainder` | as built | as built | the request, which may now be `closed` | P5.5 |
 
-- **What the client never sends:** a branch, a unit, an item of a receipt or a return, a supplier, a price, a currency,
-  a refused quantity (delivered less accepted), or whether a line moves stock.
+- **What the client never sends:** a branch, a unit of its own choosing (an adjustment's or an opening's line may say
+  which unit its quantity was shown in: §4.4; added 2026-12-26, P5.3b), an item of a receipt or a return, a supplier, a
+  price, a currency, a refused quantity (delivered less accepted), or whether a line moves stock.
 - An opening's `unitCost` is in pounds with at most two decimals and is stored in piasters, in the module's one currency
   (`ADMINISTRATION_QUOTATION_CURRENCY`). It is before tax (§1.2, OD-29 B), and `null` or left out when nobody knows it.
 - An edit is partial, as every document's of the module: a field left out is kept, `null` clears one that may be empty,
@@ -586,8 +587,11 @@ Where the status and code column says "the same", it is that one.
   draft has no number; any holder of `administrationGoodsReceipt.create` over that store may cancel it.
 - **What the body alone can show is a 400:** more accepted than delivered; a reason on a line of which nothing was
   refused; an adjustment's reason that is not of its line's kind (§5).
-- **A unit that changed** is refused at posting alone. A saved opening or adjustment takes the new unit when it is saved
-  again; a receipt's comes from its order, and waits until the unit is put back.
+- **A unit that changed** is refused at the posting, and of an adjustment at its submission too. A quantity stands in
+  the unit its writer was shown, so a line that a save leaves out, or sends as it was, keeps its unit: 40 pieces would else
+  be 40 boxes, with nothing said (corrected 2026-12-26, P5.3b). It takes the new one when it is sent with it, and a new
+  line that names another unit than its item's is refused at the save. A receipt's comes from its order, and waits until
+  the unit is put back.
 - **`copyMoved`** is put right by whoever keeps the stores: another department is named on the store, and the draft is
   submitted again. An adjustment that already awaits its decision is cancelled and written anew, since a decision reads
   the department its submission stored (§7.3).
@@ -724,8 +728,8 @@ store.
 - **The adjustment's `businessDate` is the day of its first submission,** as an order's is (P4's plan §6.1): design §2.1
   gives the date and the number's year from one act.
 - **A line's item snapshot** is `{ itemId, itemCode, itemName, unitId, unitName }`, copied from the item at each save,
-  and on a receipt from the order's line, on a return from the receipt's. `unitId` is what the posting compares with the
-  item's unit of that moment.
+  its unit as §4.4 says, and on a receipt from the order's line, on a return from the receipt's. `unitId` is what the
+  posting compares with the item's unit of that moment.
 
 ### 6.4 `administration_goods_receipts`
 
@@ -869,7 +873,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
 - *A posted receipt and a return,* for whoever may see the price (§9.3): on each line `unitPrice` and `lineValue`, the
   unit price times the accepted quantity on a receipt, times the returned quantity on a return. Nothing adds the lines
   up.
-- *An adjustment:* until it is posted, on each outbound line what is on hand now; whenever it has a signed copy,
+- *An adjustment:* until it ends, on each outbound line what is on hand now, and on each line `unitNow`, its item's unit
+  where that is no longer the line's (added 2026-12-26, P5.3b); whenever it has a signed copy,
   `signedCopyStale` (§4.3).
 - *An opening:* `preparedBy`, the names of whoever wrote or edited it.
 - *A movement:* its document's kind, id and number, and `opens`, whether the reader's key of that document reaches it.

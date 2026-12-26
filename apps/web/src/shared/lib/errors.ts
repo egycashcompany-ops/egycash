@@ -30,6 +30,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
     REPORTING_SELF_APPOINTMENT:
       'This would make you the manager of other employees. Somebody else with this permission must set it.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'This employee cannot be chosen as a manager: they are suspended, or no longer work here.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -267,7 +269,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'This warehouse has been retired, so nothing can move in it — bring it back first.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'An item’s unit has changed since this document was written, so the quantity written no longer holds and nothing was posted — check the item’s unit and quantity before posting again.',
+      'An item’s unit has changed since its quantity was written here, so the quantity no longer holds and nothing was saved or posted — check the item’s unit, then write its quantity again.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
@@ -383,6 +385,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
     REPORTING_SELF_APPOINTMENT:
       'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'لا يمكن اختيار هذا الموظف مديرًا: هو موقوف عن العمل، أو لم يعد من العاملين بالشركة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
@@ -527,7 +531,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'هذا المخزن موقوف، فلا تُسجَّل فيه أي حركة — أعد تفعيله أولًا.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'تغيَّرت وحدة أحد الأصناف بعد كتابة هذا المستند، فلم تعد الكمية المكتوبة صحيحة، ولم يُرحَّل شيء — راجع وحدة الصنف وكميته قبل إعادة الترحيل.',
+      'تغيَّرت وحدة أحد الأصناف بعد كتابة كميته هنا، فلم تعد الكمية صحيحة، ولم يُحفظ شيء ولم يُرحَّل — راجع وحدة الصنف، ثم اكتب كميته من جديد.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:

@@ -144,6 +144,8 @@ const MyProfileOnline = (): JSX.Element => {
         {can('employeeLoan.create') && (
           <Shortcut to="/payroll/employee-loans/me" label={t('loans.mine.title')} />
         )}
+        {/* Open to every employee, by no key: their own reviews, and the ones they have to write. */}
+        <Shortcut to="/performance/me" label={t('performance.mine.title')} />
       </div>
       {isLoading && (
         <div className="flex justify-center py-12">

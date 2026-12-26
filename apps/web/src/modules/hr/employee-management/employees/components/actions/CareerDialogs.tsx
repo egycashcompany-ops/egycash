@@ -42,7 +42,10 @@ export const PromotionDialog = ({ employee, open, onClose }: DialogProps): JSX.E
   const [salary, setSalary] = useState('');
   const [reason, setReason] = useState('');
   const canComp = can('employee.manageCompensation');
-  const reports = useReportsQuestion(employee.id, { asks: open && jobTitleId !== '' });
+  const reports = useReportsQuestion(employee.id, {
+    asks: open && jobTitleId !== '',
+    move: { type: 'promotion', jobTitleId },
+  });
 
   const submit = async (): Promise<void> => {
     if (jobTitleId === '') {
@@ -141,7 +144,19 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
   const changedSection = sectionId !== (employee.employment.sectionId ?? '');
   const changedJob = jobTitleId !== employee.employment.jobTitleId;
   const changed = changedBranch || changedDept || changedSection || changedJob;
-  const reports = useReportsQuestion(employee.id, { asks: open && changed });
+  // What the transfer says of the new place, for the question and for the action itself. Each part is
+  // named only when it changed: a branch left alone keeps a seconded person where they work.
+  const placement = {
+    ...(changedBranch ? { branchId } : {}),
+    ...(changedDept || changedBranch ? { departmentId } : {}),
+    ...(changedSection || changedDept || changedBranch ? { sectionId } : {}),
+    ...(changedJob ? { jobTitleId } : {}),
+  };
+  const reports = useReportsQuestion(employee.id, {
+    // A new branch empties the department until one is chosen.
+    asks: open && changed && departmentId !== '',
+    move: { type: 'transfer', ...placement },
+  });
 
   const submit = async (): Promise<void> => {
     if (!changed) {
@@ -155,12 +170,8 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
     try {
       await action.mutateAsync({
         type: 'transfer',
-        ...(changedBranch ? { branchId } : {}),
-        ...(changedDept || changedBranch ? { departmentId } : {}),
-        ...(changedSection || changedDept || changedBranch
-          ? { sectionId: sectionId === '' ? null : sectionId }
-          : {}),
-        ...(changedJob ? { jobTitleId } : {}),
+        ...placement,
+        ...(placement.sectionId === '' ? { sectionId: null } : {}),
         ...(reports.decision === undefined ? {} : { reports: reports.decision }),
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
         version: employee.version,
@@ -404,6 +415,7 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
   const target = choice === SAME_AS_APPOINTMENT ? null : choice;
   const reports = useReportsQuestion(employee.id, {
     asks: open && (target ?? appointment) !== current,
+    move: { type: 'operatingBranchChange', operatingBranchId: target ?? '' },
   });
 
   const submit = async (): Promise<void> => {

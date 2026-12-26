@@ -226,7 +226,7 @@ describe('a draft', () => {
     const created = await draft(cairo, [line(pen), line(paper)], keeper, { notes: 'أولى' });
     const [first] = created.lines;
     const renamed = { ar: 'قلم جاف أحمر', en: 'Red pen' };
-    // Nothing of it moved, so its unit may still change (OD-28 A), and a draft must follow it.
+    // Nothing of it moved, so its unit may still change (OD-28 A).
     await change('/items', pen, { name: renamed, unitId: box.id });
     await change('/warehouses', cairo, { name: { ar: 'مخزن الدور الأول', en: 'First floor' } });
     await AdministrationStockAdjustmentModel.updateOne(
@@ -234,7 +234,8 @@ describe('a draft', () => {
       { $set: { 'branch.name': { ar: 'اسم قديم', en: 'Old name' } } },
     ).exec();
 
-    // A colleague of the same branch (OD-10 A): lines left out are kept, their names alone refreshed.
+    // A colleague of the same branch (OD-10 A): lines left out are kept, their names alone refreshed, and
+    // three pieces do not become three boxes.
     const noted = answered(
       await as(colleague).patch(`/stock-adjustments/${created.id}`, { version: 0, notes: 'ثانية' }),
     );
@@ -242,15 +243,16 @@ describe('a draft', () => {
     expect(noted.warehouse.name.ar).toBe('مخزن الدور الأول');
     expect(noted.branchName.ar).toBe('فرع أ');
     expect(
-      noted.lines.map(({ lineId, itemName, unitId, unitName }) => [
+      noted.lines.map(({ lineId, itemName, unitId, unitName, unitNow }) => [
         lineId,
         itemName.ar,
         unitId,
         unitName?.ar,
+        unitNow,
       ]),
     ).toEqual([
-      [first?.lineId, renamed.ar, box.id, box.name.ar],
-      [created.lines[1]?.lineId, paper.name.ar, piece.id, piece.name.ar],
+      [first?.lineId, renamed.ar, piece.id, piece.name.ar, { unitId: box.id, unitName: box.name }],
+      [created.lines[1]?.lineId, paper.name.ar, piece.id, piece.name.ar, null],
     ]);
 
     // Lines sent are the whole list: one kept by its id, one gone, one new. The note is not sent.
@@ -311,6 +313,62 @@ describe('a draft', () => {
       ['update', 'notes'],
       ['update', 'lines'],
       ['update', 'notes'],
+    ]);
+  });
+
+  it('a quantity stands in the unit its writer was shown: the item’s own, or the one it was written in', async () => {
+    const [cairo, pen, paper] = [await store(), await item(), await item()];
+    const [five, two] = [line(pen, { qty: 5 }), line(paper, { qty: 2 })];
+    const created = await draft(cairo, [{ ...five, unitId: piece.id }, two]);
+    const [first, second] = created.lines;
+    await change('/items', pen, { unitId: box.id });
+    const send = (version: number, lines: Record<string, unknown>[]) =>
+      as(keeper).patch(`/stock-adjustments/${created.id}`, { version, lines });
+    const units = (doc: { lines: { qty: number; unitId: string; unitNow: unknown }[] }) =>
+      doc.lines.map(({ qty, unitId, unitNow }) => [qty, unitId, unitNow]);
+    const boxes = { unitId: box.id, unitName: box.name };
+
+    // Sent again unasked, or as the form still shows it: five pieces, and the record says what became of it.
+    const kept = [
+      { ...five, lineId: first?.lineId },
+      { ...two, lineId: second?.lineId },
+    ];
+    const silent = answered(await send(0, kept));
+    const stale = answered(await send(silent.version, [{ ...kept[0], unitId: piece.id }]));
+    expect(units(silent)).toEqual([
+      [5, piece.id, boxes],
+      [2, piece.id, null],
+    ]);
+    expect(units(stale)).toEqual([[5, piece.id, boxes]]);
+    // A line written since the change, by a form that was open before it, and one of no unit of either.
+    refused(
+      await send(stale.version, [
+        { ...kept[0], unitId: piece.id },
+        { ...five, unitId: piece.id },
+        { ...two, unitId: box.id },
+      ]),
+      409,
+      'ADMINISTRATION_ITEM_UNIT_CHANGED',
+      ['lines.1.itemId:unitChanged', 'lines.2.itemId:unitChanged'],
+    );
+    // Counted again in the new one, though the figure is the same: the trail says it.
+    const counted = answered(
+      await send(stale.version, [{ ...kept[0], unitId: box.id }, { ...five }]),
+    );
+    expect(units(counted)).toEqual([
+      [5, box.id, null],
+      [5, box.id, null],
+    ]);
+    const last = (await trail(created)).at(-1);
+    expect(last?.changes).toMatchObject([
+      {
+        field: 'lines',
+        old: [{ qty: 5, unitId: piece.id }],
+        new: [
+          { qty: 5, unitId: box.id },
+          { qty: 5, unitId: box.id },
+        ],
+      },
     ]);
   });
 

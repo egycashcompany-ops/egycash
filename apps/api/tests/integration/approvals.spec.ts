@@ -757,11 +757,13 @@ describe('no staffed rung is an answer, and an override decides within its reach
     try {
       await writeChain([BRANCH_RUNG, ORGANIZATION_RUNG]);
       const created = await file(49);
-      expect((await readAs(created.id, branchOverride.token)).approvalTrail).toMatchObject({
+      const onBranchRung = await readAs(created.id, branchOverride.token);
+      expect(onBranchRung.approvalTrail).toMatchObject({
         currentStep: 0,
         viewerMayDecide: false,
         viewerMayOverride: true,
       });
+      expect(onBranchRung.viewer?.mayDecide).toBe(true);
       const first = await decide(created.id, 'approve', created.version, branchOverride.token);
       expect(first.status, JSON.stringify(first.body)).toBe(200);
       const half = first.body.data as LeaveRequestDto;
@@ -771,10 +773,9 @@ describe('no staffed rung is an answer, and an override decides within its reach
         ['pending', null],
       ]);
 
-      expect((await readAs(created.id, branchOverride.token)).approvalTrail).toMatchObject({
-        currentStep: 1,
-        viewerMayOverride: false,
-      });
+      const onNextRung = await readAs(created.id, branchOverride.token);
+      expect(onNextRung.approvalTrail).toMatchObject({ currentStep: 1, viewerMayOverride: false });
+      expect(onNextRung.viewer?.mayDecide).toBe(false);
       refusedWith(
         await decide(created.id, 'approve', half.version, branchOverride.token),
         'approvals.notYourStep',
@@ -1425,9 +1426,10 @@ describe('a leave request nobody on its chain can approve goes to HR (PXQ-1, lea
     ]);
 
     // HR's step is not a rung: the company-wide override reads nothing to decide, and is refused.
-    expect((await readAs(created.id, orgOverride.token)).approvalTrail?.viewerMayOverride).toBe(
-      false,
-    );
+    const byOverride = await readAs(created.id, orgOverride.token);
+    expect(byOverride.approvalTrail?.viewerMayOverride).toBe(false);
+    expect(byOverride.viewer?.mayDecide).toBe(false);
+    expect((await readAs(created.id, hrApprover.token)).viewer?.mayDecide).toBe(true);
     const overridden = await decide(created.id, 'approve', handed.version, orgOverride.token);
     expect(overridden.status, JSON.stringify(overridden.body)).toBe(403);
 

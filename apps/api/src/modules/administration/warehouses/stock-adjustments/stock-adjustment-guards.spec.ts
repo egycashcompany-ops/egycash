@@ -224,12 +224,14 @@ describe('what a body cannot say', () => {
     const create = method('create');
     expect(create).toContain('const branchId = String(store.branchId);');
     expect(create).toContain('departmentId: store.departmentId,');
-    // The unit a body names is one its writer was shown: `itemCopyOf` alone says whether it stands.
-    expect(
-      service.match(/unitId === undefined \? undefined : canonicalId\(unitId\)/g),
-    ).toHaveLength(1);
+    // The unit a body names is one its writer was shown: `itemCopyOf` alone says whether it stands. A
+    // draft no line of which is sent keeps its own.
+    expect(service.match(/itemCopyOf\([^)]*\)/g)).toEqual([
+      'itemCopyOf(named, unitId, kept)',
+      'itemCopyOf(named, line.unitId, line)',
+    ]);
     expect(service).toContain('...copy, qty,');
-    expect(service).not.toMatch(/input\.(branchId|departmentId)|line\.unitId/);
+    expect(service).not.toMatch(/input\.(branchId|departmentId)/);
   });
 
   it('an edit never changes the store, its branch, its department or the number', () => {

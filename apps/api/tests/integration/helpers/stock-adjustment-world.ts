@@ -146,21 +146,24 @@ export const change = async <T extends { id: string; version: number }>(
   body: Record<string, unknown>,
 ): Promise<T> => answered(await admin().patch(`${path}/${id}`, { version, ...body }));
 
+/** An item as a case last read it: its line is written in the unit that it had then. */
+type Named = Pick<AdministrationItemDto, 'id' | 'unitId'>;
 /** A line that writes off, which asks its evidence when it is submitted. */
 export const line = (
-  { id }: { id: string },
+  { id, unitId }: Named,
   over: Record<string, unknown> = {},
 ): Record<string, unknown> => ({
   itemId: id,
+  unitId,
   kind: 'writeOff',
   qty: 3,
   reasonCode: 'damaged',
   ...over,
 });
 /** A line that takes out, or puts in, and asks for no evidence. */
-export const out = (of: { id: string }, qty: number, over: Record<string, unknown> = {}) =>
+export const out = (of: Named, qty: number, over: Record<string, unknown> = {}) =>
   line(of, { kind: 'adjustmentOut', reasonCode: 'entryCorrection', qty, ...over });
-export const into = (of: { id: string }, qty: number, over: Record<string, unknown> = {}) =>
+export const into = (of: Named, qty: number, over: Record<string, unknown> = {}) =>
   line(of, { kind: 'adjustmentIn', reasonCode: 'entryCorrection', qty, ...over });
 
 export const draft = async (

@@ -483,7 +483,13 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
 });
 
 describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
-  const line = { itemId: oid(5), kind: 'writeOff', qty: 3, reasonCode: 'damaged' };
+  const line = {
+    itemId: oid(5),
+    unitId: oid(6),
+    kind: 'writeOff',
+    qty: 3,
+    reasonCode: 'damaged',
+  };
   const body = { warehouseId: oid(1), lines: [line] };
   const create = CreateAdministrationStockAdjustmentSchema;
   const update = UpdateAdministrationStockAdjustmentSchema;
@@ -535,9 +541,10 @@ describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
     ]) {
       expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
     }
-    // A line may say which unit its quantity was shown in (P5.3b); the server judges it.
+    // A line says which unit its quantity was written in, always (P5.3b); the server judges it.
     for (const [extra, taken] of [
       [{ unitId: oid(3) }, true],
+      [{ unitId: undefined }, false],
       [{ unitId: 'box' }, false],
       [{ unitId: null }, false],
       [{ unitName: { ar: 'علبة', en: 'Box' } }, false],

@@ -657,7 +657,8 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const hosts = files('.ts').filter(
       (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
     );
-    expect(hosts).toEqual([orderFiles, 'procurement/rfqs/rfq-files.ts']);
+    const adjustmentFiles = 'warehouses/stock-adjustments/stock-adjustment-files.ts';
+    expect(hosts).toEqual([orderFiles, 'procurement/rfqs/rfq-files.ts', adjustmentFiles]);
     for (const host of hosts) {
       expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
@@ -681,20 +682,26 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         expect(body.indexOf(write), `${act} ${write} comes after it`).toBeGreaterThan(wait);
       }
     }
-    // Each document's own collection.
-    expect(draftLists).toEqual([
-      'procurement/purchase-requests/purchase-request-files.ts',
-      'warehouses/stock-adjustments/stock-adjustment-files.ts',
-    ]);
-    for (const host of draftLists) {
+    // Each document's own collection. Its two links are the host's own, and it writes nothing else but
+    // an adjustment's signed copy, whose own host waits too (P5.3b).
+    const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
+    const calls = {
+      'procurement/purchase-requests/purchase-request-files.ts': list,
+      'warehouses/stock-adjustments/stock-adjustment-files.ts': [
+        ...list,
+        'ensureCollection',
+        'linkSignedCopy',
+      ],
+    };
+    expect(draftLists).toEqual(Object.keys(calls));
+    for (const [host, expected] of Object.entries(calls)) {
       expect(read(host), host).toContain('ready: () => repository.ensureCollection(),');
-      // Its two links are the host's own, and it writes nothing else.
       expect(
         [...read(host).matchAll(/\brepository\.(\w+)\(/g)]
           .map(([, call]) => call)
           .filter((call) => call !== 'findById'),
         host,
-      ).toEqual(['ensureCollection', 'pushAttachment', 'pullAttachment']);
+      ).toEqual(expected);
     }
   });
 

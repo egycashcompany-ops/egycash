@@ -25,11 +25,14 @@ import {
   objectId,
   type PageMeta,
 } from '../common/index.js';
+import { DecideApprovalSchema, type ApprovalTrailDto } from '../platform/approvals.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
+  type AdministrationApprovalRoundDto,
   type AdministrationPurchaseRequestAttachmentDto,
+  type AdministrationQuotationFileDto,
 } from './administration-procurement.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
@@ -457,11 +460,20 @@ export type AdministrationStockDocumentFileVersion = z.infer<
 /** One file on a document's list, its scan state read with the record: a request's file's shape. */
 export type AdministrationStockDocumentFileDto = AdministrationPurchaseRequestAttachmentDto;
 
+/** A document's signed copy, its scan state read with the record: a quotation's file's shape. */
+export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFileDto;
+
 /**
- * Why an act that the record lists is not enabled: the act's key does not reach the store's branch.
- * One list for the four documents; each reason joins with the act it holds back.
+ * Why an act that the record lists is not enabled: the act's key does not reach the store's branch; a
+ * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the document
+ * waits on, and no override of theirs reaches it. One list for the four documents; each reason joins
+ * with the act it holds back.
  */
-export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = ['outOfReach'] as const;
+export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = [
+  'outOfReach',
+  'separationOfDuties',
+  'notYourStep',
+] as const;
 export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
@@ -587,7 +599,14 @@ export const adjustmentReasonFits = (
   ).includes(reasonCode);
 
 /** The acts an adjustment's record may offer (phase-5 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS = ['edit', 'cancel'] as const;
+export const ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS = [
+  'edit',
+  'submit',
+  'decide',
+  'return',
+  'signedCopy',
+  'cancel',
+] as const;
 export type AdministrationStockAdjustmentAction =
   (typeof ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS)[number];
 
@@ -604,6 +623,22 @@ export const ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS = [
 export type AdministrationStockAdjustmentDraftProblem =
   (typeof ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS)[number];
 
+/**
+ * What a draft still lacks when it is submitted (the same code's detail `code`), beside 'notStocked'
+ * above, which is asked again: 'lines' with 'noLines'; 'lines.<i>.reason' with 'required', the reason
+ * `other` without its words; 'attachments' with 'evidenceMissing', a line written off and no file, or
+ * none but files found infected or that Files no longer gives (OD-76 A); 'lines.<i>.itemId' with
+ * 'unitChanged', a quantity that stands in a unit its item no longer has.
+ */
+export const ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS = [
+  'noLines',
+  'required',
+  'evidenceMissing',
+  'unitChanged',
+] as const;
+export type AdministrationStockAdjustmentSubmitProblem =
+  (typeof ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS)[number];
+
 const lineNotes = z.string().trim().check(utf16Max(500));
 /** A reason in words, of a line or of an act: 1 to 1,000 characters, trimmed. */
 const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
@@ -611,6 +646,7 @@ const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
 const adjustmentLine = z
   .object({
     itemId: objectId(),
+    unitId: objectId(),
     kind: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_KINDS),
     qty: zod3Number().check(integer()).min(1).max(1_000_000),
     reasonCode: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES),
@@ -633,8 +669,11 @@ const checkReasonFits = (
 };
 
 /**
- * One item put right one way, for one reason. No unit: it is the item's own. An item may stand on
- * several lines, since one document can put right what had several causes.
+ * One item put right one way, for one reason. An item may stand on several lines, since one document can
+ * put right what had several causes. `unitId` chooses no unit: it says which one the quantity was written
+ * in, the item's own or the one the line is stored in, and any other is refused
+ * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). It is never left out, for a figure with no unit is what turns 40
+ * pieces into 40 boxes.
  */
 export const AdministrationStockAdjustmentLineSchema = adjustmentLine.superRefine(checkReasonFits);
 export type AdministrationStockAdjustmentLine = z.infer<
@@ -651,7 +690,7 @@ export type AdministrationStockAdjustmentLineEdit = z.infer<
 >;
 
 /**
- * A draft, for good on the store it names. No branch, department, unit, number or status: each is the
+ * A draft, for good on the store it names. No branch, department, number or status: each is the
  * server's. It may hold no line yet.
  */
 export const CreateAdministrationStockAdjustmentSchema = z
@@ -682,6 +721,36 @@ export const UpdateAdministrationStockAdjustmentSchema = z
   .strict();
 export type UpdateAdministrationStockAdjustment = z.infer<
   typeof UpdateAdministrationStockAdjustmentSchema
+>;
+
+/**
+ * A draft sent to its approval chain (phase-5 §4.2): the version it was read at, and nothing else. The
+ * number, its date, the chain and the names of whoever keeps the store are the server's.
+ */
+export const SubmitAdministrationStockAdjustmentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type SubmitAdministrationStockAdjustment = z.infer<
+  typeof SubmitAdministrationStockAdjustmentSchema
+>;
+
+/**
+ * A decision on the rung the caller decides: the platform's own, whose comment the service requires on
+ * a rejection, and the version the approver read. The approval that settles the chain moves the stock.
+ */
+export const DecideAdministrationStockAdjustmentSchema = DecideApprovalSchema.extend({
+  version: zod3Number().check(integer()).min(0),
+}).strict();
+export type DecideAdministrationStockAdjustment = z.infer<
+  typeof DecideAdministrationStockAdjustmentSchema
+>;
+
+/** A return for amendment (OD-72 B): a draft again under its number, with why. */
+export const ReturnAdministrationStockAdjustmentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason: reasonWords })
+  .strict();
+export type ReturnAdministrationStockAdjustment = z.infer<
+  typeof ReturnAdministrationStockAdjustmentSchema
 >;
 
 /** A cancel: the version it was read at and, once the adjustment carries a number, its reason. */
@@ -715,6 +784,13 @@ export type ListAdministrationStockAdjustmentsQuery = z.infer<
   typeof ListAdministrationStockAdjustmentsQuerySchema
 >;
 
+/** What awaits a decision within the reader's `.approve` reach, the oldest submission first. */
+export const ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema =
+  PaginationQuerySchema.pick({ page: true, pageSize: true }).strict();
+export type ListAdministrationStockAdjustmentsAwaitingDecisionQuery = z.infer<
+  typeof ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema
+>;
+
 /** A row of the register. */
 export interface AdministrationStockAdjustmentDto {
   id: string;
@@ -730,7 +806,19 @@ export interface AdministrationStockAdjustmentDto {
   version: number;
 }
 
-/** A line, its item as the last save copied it. */
+/** A row of what awaits a decision: the register's, with since when it waits. */
+export interface AdministrationStockAdjustmentAwaitingDecisionDto extends AdministrationStockAdjustmentDto {
+  /** Since its current rung began to wait: the round's latest decision, else the submission. */
+  waitingSince: string | null;
+}
+
+/** A unit of measure as a line names it. */
+export interface AdministrationLineUnitDto {
+  unitId: string;
+  unitName: LocalizedString | null;
+}
+
+/** A line, its item as the last save copied it, and the unit its quantity was written in. */
 export interface AdministrationStockAdjustmentLineDto {
   lineId: string;
   kind: AdministrationStockAdjustmentKind;
@@ -743,6 +831,12 @@ export interface AdministrationStockAdjustmentLineDto {
   reasonCode: AdministrationStockAdjustmentReason;
   reason: string | null;
   notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity is written
+   * again before the document is submitted, and until then nothing posts it. Null where they agree, and
+   * once the document has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
   /**
    * What the store holds of the item now, which the document's lines take from together. Null on a line
    * that takes nothing out, and once the document has ended.
@@ -757,6 +851,29 @@ export interface AdministrationStockAdjustmentDetailDto extends AdministrationSt
   notes: string | null;
   lines: AdministrationStockAdjustmentLineDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /**
+   * The current round on the chain the adjustment was submitted on, as the engine reads it for this
+   * reader. Null while it holds no pin, as every draft, and once its department left its branch; off
+   * `pendingApproval` it marks no rung and offers nobody a decision. A rejection's reason is its
+   * entry's `comment`.
+   */
+  approvalTrail: ApprovalTrailDto | null;
+  approvalRounds: AdministrationApprovalRoundDto[];
+  submittedAt: string | null;
+  submittedBy: string | null;
+  /** When its last approval moved the stock, and whose it was. */
+  postedAt: string | null;
+  postedByUserId: string | null;
+  rejectedAt: string | null;
+  rejectedByUserId: string | null;
+  /** The latest return; the audit trail holds each one. */
+  returnedAt: string | null;
+  returnedByUserId: string | null;
+  returnReason: string | null;
+  /** Its form as it was signed; null until it is filed. */
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
+  /** The copy was filed before the latest submission: what was signed is not what is decided on. */
+  signedCopyStale: boolean;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;

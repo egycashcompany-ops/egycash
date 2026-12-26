@@ -53,9 +53,13 @@ export interface Placement {
   departmentId?: string | null;
 }
 
-/** A role assignment's reach beyond its holder's home (ADR-032 copies, by role). */
+/**
+ * A role assignment's reach beyond its holder's home (ADR-032 copies, by role). One that adds nothing
+ * still has the assignment name that home, as an administrator's does, and an approval chain's branch
+ * rung stands on it.
+ */
 export interface Reach {
-  departmentCatalogId: string;
+  departmentCatalogId?: string;
   branchIds: string[];
 }
 
@@ -561,7 +565,9 @@ export const WAREHOUSE_KEYS = [
 export interface WarehouseWorld {
   /** A third branch, closed: never offered, never a warehouse's. */
   closedBranchId: string;
-  /** «المخازن والمشتريات» in A, a copy of the company-wide department whose other copy is in B. */
+  /** «المخازن والمشتريات», the company-wide department: what an approval chain names. */
+  departmentCatalogId: string;
+  /** Its copy in A; the other is in B. */
   departmentAId: string;
   departmentBId: string;
   /** Employees HR places in A — one at work, one who left — and one at work in B. */
@@ -722,6 +728,7 @@ export const bootWarehouseWorld = async (world: AdministrationWorld): Promise<Wa
 
   return {
     closedBranchId,
+    departmentCatalogId: catalogId,
     departmentAId,
     departmentBId,
     keeperAId,

@@ -269,7 +269,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'This warehouse has been retired, so nothing can move in it — bring it back first.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'An item’s unit has changed since this document was written, so the quantity written no longer holds and nothing was posted — check the item’s unit and quantity before posting again.',
+      'An item’s unit has changed since its quantity was written, so the quantity no longer holds and nothing was saved or posted — write it again in the unit the item has now. If the document awaits approval, return it for amendment first.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
@@ -531,7 +531,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_WAREHOUSE_INACTIVE:
       'هذا المخزن موقوف، فلا تُسجَّل فيه أي حركة — أعد تفعيله أولًا.',
     ADMINISTRATION_ITEM_UNIT_CHANGED:
-      'تغيَّرت وحدة أحد الأصناف بعد كتابة هذا المستند، فلم تعد الكمية المكتوبة صحيحة، ولم يُرحَّل شيء — راجع وحدة الصنف وكميته قبل إعادة الترحيل.',
+      'تغيَّرت وحدة أحد الأصناف بعد كتابة كميته، فلم تعد الكمية صحيحة، ولم يُحفظ شيء ولم يُرحَّل — اكتبها من جديد بوحدة الصنف الحالية. وإن كان المستند بانتظار الاعتماد فأعِده للتعديل أولًا.',
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:

@@ -1,7 +1,8 @@
 // Administrative Affairs' stock ledger on a real database (P5 plan §7.6, §12.2; ADR-050): what one
-// posting moves, and what two of them do to one another. No document posts yet, so each case hands its
-// lines to the ledger as one will, inside `unitOfWork`; the items and the stores are the module's own,
-// written through its routes.
+// posting moves, and what two of them do to one another. Each case hands its lines to the ledger as a
+// document that posts does, inside `unitOfWork`; what an adjustment posts by its last approval is held
+// by `administration-stock-adjustment-decisions.spec.ts`. The items and the stores are the module's
+// own, written through its routes.
 //
 // What a mocked spec cannot see: the guarded write judged by MongoDB itself, a transaction undone
 // whole, a write conflict that `unitOfWork` runs again, two first uses of one row meeting on its unique

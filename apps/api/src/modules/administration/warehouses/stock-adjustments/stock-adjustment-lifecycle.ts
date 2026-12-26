@@ -11,8 +11,10 @@
 // There is no `approved` status between the last decision and the stock: the decision that settles the
 // chain posts, in one transaction, or neither happens.
 import {
+  ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
+  ADJ_TAKES_SIGNED_COPY,
   type AdministrationStockAdjustmentAction,
   type AdministrationStockAdjustmentStatus,
 } from '@ecms/contracts';
@@ -87,10 +89,24 @@ export const STOCK_ADJUSTMENT_ACTS: readonly ActDef<
   AdministrationStockAdjustmentAction
 >[] = [
   { key: 'edit', from: statusesWhere(ADJ_CONTENT_EDITABLE) },
+  { key: 'submit', from: statusesWhere(ADJ_CONTENT_EDITABLE) },
+  { key: 'decide', from: statusesWhere(ADJ_APPROVAL_PENDING) },
+  { key: 'return', from: statusesWhere(ADJ_APPROVAL_PENDING) },
+  { key: 'signedCopy', from: statusesWhere(ADJ_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(ADJ_CANCELLABLE) },
 ];
 
-/** The key each act of the record runs under. */
+/**
+ * The key each act of the record runs under; a decision's and a return's may be stood in for by the
+ * platform's override (`shared/chain-acts.ts`).
+ */
 export const STOCK_ADJUSTMENT_ACT_KEYS: Readonly<
   Record<AdministrationStockAdjustmentAction, string>
-> = { edit: CREATE, cancel: CREATE };
+> = {
+  edit: CREATE,
+  submit: CREATE,
+  decide: APPROVE,
+  return: APPROVE,
+  signedCopy: CREATE,
+  cancel: CREATE,
+};

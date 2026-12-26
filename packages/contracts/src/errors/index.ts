@@ -1150,8 +1150,8 @@ export const ErrorCodes = {
   /**
    * 409 — an item's unit is no longer the one its line was written in, so the quantity would mean
    * something else (design §2.3.4). One detail per line, `field` 'lines.<i>.itemId', `code`
-   * 'unitChanged'. A saved opening or adjustment takes the new unit when it is saved again; a
-   * receipt's comes from its order.
+   * 'unitChanged'. An opening's or an adjustment's line is written again in the new unit; a receipt's
+   * comes from its order. A save answers it too, of a line sent in a unit that is neither.
    */
   ADMINISTRATION_ITEM_UNIT_CHANGED: 'ADMINISTRATION_ITEM_UNIT_CHANGED',
   /**

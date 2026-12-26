@@ -294,6 +294,8 @@ its entry here in the same PR.
   - The last approval moves the stock, at that moment and all of it or nothing. When the store holds too little
     it is refused with every line that is short and what there is, and may be approved again later.
   - Whoever wrote or submitted an adjustment never approves it, and nobody approves two steps of it.
+  - When an item's unit changes after its quantity was written, the quantity stays in the unit it was written in,
+    and is neither submitted nor posted until it is written again in the new one.
   - An approver may return it for amendment, with a reason: it keeps its number, and every round stays on its
     record. Whoever may write in the store's branch may cancel it until it is posted.
   - Its signed copy is filed while it waits or once it is posted. One that is older than the last submission is

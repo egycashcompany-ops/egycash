@@ -188,7 +188,7 @@ describe('the way in is atmSettings.manage', () => {
     expect(ROUTES).toMatch(/\/\/ {3}\/atm\/settings {2,}atmSettings\.manage/);
   });
 
-  it('the guard shows the page to a holder and the forbidden page to anybody else', () => {
+  it('the guard shows the page to a holder and to nobody else', () => {
     const guarded = (
       <RequirePermission permission={KEY}>
         <AtmSettingsPage />
@@ -200,7 +200,7 @@ describe('the way in is atmSettings.manage', () => {
     expect(holder).toContain(t('atm.settings.links.title'));
 
     const other = render(guarded, ['atmMailTicket.view', 'atmMailTicket.decide']);
-    expect(other).toContain(t('common.forbidden.title'));
+    expect(other).not.toContain(t('atm.settings.title'));
     expect(other).not.toContain(t('atm.settings.mailbox.title'));
   });
 

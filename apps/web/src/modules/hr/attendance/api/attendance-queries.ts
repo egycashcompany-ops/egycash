@@ -321,10 +321,11 @@ export const useMyRegularizations = (params: Params) =>
     placeholderData: (prev) => prev,
   });
 
-export const usePendingRegularizations = () =>
+export const usePendingRegularizations = (enabled = true) =>
   useQuery({
     queryKey: listKey(MODULE, PENDING, {}),
     queryFn: api.listPendingRegularizations,
+    enabled,
   });
 
 /**

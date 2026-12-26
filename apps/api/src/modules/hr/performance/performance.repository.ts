@@ -250,6 +250,34 @@ class PerformanceReviewRepository extends BaseRepository<PerformanceReviewDoc> {
     }).exec();
   }
 
+  /** What one evaluator has to write, whatever branch it is in: naming them is what gives access. */
+  async listDraftsByEvaluatorSystem(evaluatorId: string): Promise<PerformanceReviewDoc[]> {
+    return PerformanceReviewModel.find({
+      evaluatorId: new Types.ObjectId(evaluatorId),
+      status: 'draft',
+      isDeleted: false,
+    })
+      .sort({ cycleId: -1, employeeCode: 1 })
+      .lean<PerformanceReviewDoc[]>()
+      .exec();
+  }
+
+  /** How many reviews of this round wait for each evaluator, by employee id. */
+  async countDraftsByEvaluatorSystem(cycleId: string): Promise<Map<string, number>> {
+    const rows = await PerformanceReviewModel.aggregate<{ _id: Types.ObjectId; count: number }>([
+      {
+        $match: {
+          cycleId: new Types.ObjectId(cycleId),
+          status: 'draft',
+          evaluatorId: { $ne: null },
+          isDeleted: false,
+        },
+      },
+      { $group: { _id: '$evaluatorId', count: { $sum: 1 } } },
+    ]).exec();
+    return new Map(rows.map((row) => [String(row._id), row.count]));
+  }
+
   /**
    * Excuse this person's UNWRITTEN reviews, because they have left (P-HR-SEP F2, D4).
    *

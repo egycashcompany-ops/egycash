@@ -8,6 +8,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import {
   AnswerReturningReportsSchema,
+  ManagerReportsQuerySchema,
   PreviewReportingLineSchema,
   SetReportingLineSchema,
   SetReportingStateSchema,
@@ -66,7 +67,7 @@ export const buildReportingLinesRouter = (): Router => {
     '/employees/:id/reports',
     authenticate,
     authorizeAny('employee.manageActions', 'employee.exit'),
-    validate({ params: EmployeeParamSchema }),
+    validate({ params: EmployeeParamSchema, query: ManagerReportsQuerySchema }),
     asyncHandler(getManagerReports),
   );
   const RETURNING = '/employees/:id/returning';

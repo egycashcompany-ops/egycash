@@ -1,10 +1,8 @@
 // What the leave request page shows of a request's approval (leave design §16.2 item 7, PXQ-1):
 // pure, so a spec proves each condition without a browser.
 //
-//   • THE DECISION is offered from the trail's flags only while the chain decides the request.
-//     Off the chain leave clears those flags, so a request the chain handed to HR's step is
-//     offered its decision as any manager and HR request is: to anybody who can open it pending,
-//     the server deciding who may take it.
+//   • THE DECISION is the server's answer (`viewer.mayDecide`): the page asks for no rule of its own,
+//     and once it is taken, says where the request went next.
 //   • THE MANAGER AND HR CARD is drawn on a request with no trail, and beside the trail once HR's
 //     step exists, waiting or decided. A request on the chain, or one that left it with no HR step,
 //     shows the chain alone.
@@ -15,15 +13,18 @@
 import { type LeaveRequestDto } from '@ecms/contracts';
 import { readsAsSubstitute } from './leave-substitute';
 
-const isPending = (status: LeaveRequestDto['status']): boolean =>
-  status === 'pendingManager' || status === 'pendingHr' || status === 'pendingApproval';
-
-/** Whether the page header offers Approve and Reject: the trail's flags only while the chain decides. */
-export const mayDecideOn = (request: LeaveRequestDto): boolean => {
-  if (readsAsSubstitute(request)) return false;
-  return request.status === 'pendingApproval' && request.approvalTrail !== null
-    ? request.approvalTrail.viewerMayDecide || request.approvalTrail.viewerMayOverride
-    : isPending(request.status);
+/** The toast after a decision: what was done, and where the request went when somebody else is next. */
+export const decidedToast = (
+  status: LeaveRequestDto['status'],
+): { title: string; detail: string | null } => {
+  if (status === 'rejected') return { title: 'leave.decided.rejected', detail: null };
+  if (status === 'pendingHr') {
+    return { title: 'leave.decided.passedOn', detail: 'leave.decided.toHr' };
+  }
+  if (status === 'pendingApproval') {
+    return { title: 'leave.decided.passedOn', detail: 'leave.decided.toNextStep' };
+  }
+  return { title: 'leave.decided.approved', detail: null };
 };
 
 /** Whether the manager and HR card is drawn: with no trail, and beside the trail once HR's step exists. */

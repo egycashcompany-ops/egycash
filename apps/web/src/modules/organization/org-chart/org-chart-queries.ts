@@ -140,6 +140,8 @@ export const useReportingState = (enabled: boolean) =>
     queryKey: [...ORG_CHART_KEY, 'reporting-state'],
     queryFn: api.getReportingState,
     enabled,
+    // Somebody else may have turned the switch, and settings announce a change only to who may read them.
+    refetchOnWindowFocus: true,
   });
 
 /** The switch: who manages whom changes for the whole company at once. */

@@ -65,6 +65,12 @@ const entityRef = (id: string) => ({
   entityId: id,
 });
 
+/** The same request as a notice names it: to whoever decides it, and to the employee answered. */
+const noticeRef = (id: string, about: 'ToDecide' | 'Answer') => ({
+  ...entityRef(id),
+  entityType: `attendanceRegularization${about}`,
+});
+
 /** Caller capabilities, computed by the controller from effective permissions (the Leave idiom). */
 export interface RegularizationCallerFlags {
   canRequest: boolean;
@@ -246,7 +252,8 @@ class RegularizationService {
       workDate: dateOnlyIso(workDate),
       status: doc.status,
     });
-    await this.notifySubmitted(subject, doc);
+    // Nobody is asked about a direct edit: it is decided below, in the same act.
+    if (!isDirect) await this.notifyAwaiting(subject, doc);
 
     // D7 direct edit: HR's own filing decides the HR step in the same act — the two-step chain
     // is for requests, and the direct edit is its sanctioned, audited bypass.
@@ -435,6 +442,8 @@ class RegularizationService {
       status: updated.status,
       postFreeze,
     });
+    // The manager's approval hands it to HR, who are told now: they were not when it was filed.
+    if (updated.status === 'pendingHr') await this.notifyAwaiting(subject, updated);
     await this.notifyDecided(subject, updated);
     return updated.toObject() as AttendanceRegularizationDoc;
   }
@@ -586,14 +595,18 @@ class RegularizationService {
     return false;
   }
 
-  private async notifySubmitted(
+  /** Tell whoever decides the step the request is on: its deciders, or HR. */
+  private async notifyAwaiting(
     subject: EmployeeDoc,
     doc: AttendanceRegularizationDoc,
   ): Promise<void> {
-    const deciders = await loadReportingRoutes().then(
-      (routes) => routes.deciders(subject),
-      () => [],
-    );
+    const deciders =
+      doc.status === 'pendingManager'
+        ? await loadReportingRoutes().then(
+            (routes) => routes.deciders(subject),
+            () => [],
+          )
+        : [];
     const to =
       deciders.length > 0
         ? { userIds: deciders }
@@ -603,7 +616,7 @@ class RegularizationService {
         template: HrAttendanceTemplates.RegularizationSubmitted,
         to,
         data: { code: subject.code, workDate: dateOnlyIso(doc.workDate) },
-        entityRef: entityRef(String(doc._id)),
+        entityRef: noticeRef(String(doc._id), 'ToDecide'),
       })
       .catch(() => undefined);
   }
@@ -619,7 +632,7 @@ class RegularizationService {
         template: HrAttendanceTemplates.RegularizationDecided,
         to: { userIds: [String(subject.userId)] },
         data: { workDate: dateOnlyIso(doc.workDate), status: doc.status },
-        entityRef: entityRef(String(doc._id)),
+        entityRef: noticeRef(String(doc._id), 'Answer'),
       })
       .catch(() => undefined);
   }

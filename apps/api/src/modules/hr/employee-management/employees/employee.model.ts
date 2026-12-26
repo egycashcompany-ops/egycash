@@ -651,7 +651,7 @@ employeeSchema.index({ 'personal.nationalId': 1 }, { name: 'ix_nationalId' });
 employeeSchema.index({ 'idCard.receivedCount': -1 }, { name: 'ix_idCard_receivedCount' });
 // Direct reports (subordinates endpoint / exit direct-reports decision).
 employeeSchema.index({ 'employment.managerId': 1, status: 1 }, { name: 'ix_managerId_status' });
-// Whom a leaver's personal lines named (`clearPersonalLines`). Most people have none.
+// Whom a leaver's personal lines named (`manager-gone.ts`). Most people have none.
 employeeSchema.index(
   { 'employment.personalManagerId': 1 },
   {

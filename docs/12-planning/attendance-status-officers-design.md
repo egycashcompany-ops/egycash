@@ -344,6 +344,7 @@ screen; the boot restores its single key. `officer-role.ts` provides:
   one at a time, and at most one waiting, each caller answered by a run that began after they asked.
 - It runs after every group write, and on the events that can change the answer (`hr.module.ts`): an
   applied personnel action, a hire, an uploaded roster (`hr.employee.rosterApplied`, once for the file),
+  people given back to the org chart (`hr.employee.managerLinesChanged`),
   an account switched off, on or activated for the first time, a login linked or unlinked, a job or a
   unit changed on the org chart, and the lines' switch. `hr.employee.actionApplied` and not
   `hr.employee.statusChanged`: that one is emitted before the employee is saved and before the login is
@@ -370,7 +371,8 @@ the settings key alone would let its holder decide attendance and approve leave,
 - The rule compares with the stored group: a holder whom another holder named can still rename,
   re-filter or deactivate that group.
 - Two holders can still name each other. The rule is a deterrent that the audit of every group change
-  backs, not a separation of duty.
+  backs, not a separation of duty. So is a holder who deletes or narrows a group whose members the org
+  chart puts under them: they answer for those members again, by a line somebody else set.
 
 **Who holds the settings key at release.** A new key is held by nobody. D-SO-6 gives it to HR's
 attendance managers, read as "whoever already clears the old-day decision queue": every role and

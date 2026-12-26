@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
+import { firstCheckedOption, validBeforeTransform } from '../common/zod-compat.js';
 import { type OrgChartBoxDto, SetReportingLineSchema } from '../platform/org-chart.js';
 
 /** `hr.reporting.*` settings, per D-PR-01. */
@@ -78,8 +79,10 @@ export interface ReportingStateDto {
   active: boolean;
   /** Boxes the chart shows that name no box above them, «أعلى الهيكل» aside. */
   boxesWithoutLine: number;
-  /** Employed people nobody manages, those at the top aside. */
+  /** Employed people nobody manages, those at the top aside. A vacant job passes their requests up. */
   employeesWithoutManager: number;
+  /** Employed people whose requests nobody above can act on, those at the top aside: HR decides them. */
+  employeesToHr: number;
 }
 
 /** `PUT /hr/reporting-lines/state`: «بدء العمل بالتبعية», or stopping it. */
@@ -100,17 +103,65 @@ export interface EmployeeReportingDto {
   handledBy: ReportingPeopleDto | null;
 }
 
+/** An id, or empty for «none»: no section, or the appointment branch again. */
+const idOrNone = z
+  .union([objectId(), z.literal('')])
+  .check(firstCheckedOption())
+  .check(validBeforeTransform())
+  .transform((id) => (id === '' ? null : id))
+  .optional();
+
+/**
+ * `?type=transfer&branchId=…`: the move as the action would name it, since who is concerned depends on
+ * where the employee goes. Without a `type` they leave the company.
+ */
+export const ManagerReportsQuerySchema = z
+  .object({
+    type: z.enum(['promotion', 'transfer', 'operatingBranchChange']).optional(),
+    jobTitleId: objectId().optional(),
+    branchId: objectId().optional(),
+    departmentId: objectId().optional(),
+    sectionId: idOrNone,
+    operatingBranchId: idOrNone,
+  })
+  .strict();
+export type ManagerReportsQuery = z.infer<typeof ManagerReportsQuerySchema>;
+
 /**
  * `GET /hr/reporting-lines/employees/:id/reports`: whom moving or losing this employee concerns, and
  * who else could take them.
  */
 export interface ManagerReportsDto {
-  /** Their direct reports with no other direct manager, all of them. */
-  sole: ReportingPersonDto[];
-  /** The ones another manager shares: they stay with that manager and are not asked about. */
+  /**
+   * Those the move would leave without a manager, all of them. The ones the employee goes on managing
+   * from the new place are not here.
+   */
+  asked: ReportingPersonDto[];
+  /** The ones who answer to this employee alone in the new place too, by the chart. */
+  keptCount: number;
+  /** The ones another manager shares and keeps: they are not asked about. */
   sharedCount: number;
-  /** The other people at work with the same job title, in any branch. */
+  /** The other people at work with the same job title, in any branch; empty when nobody is asked about. */
   otherHolders: ReportingPersonDto[];
+  /** Who answers for those asked about, if the job is left vacant. */
+  ifVacant: {
+    /** Their direct managers then: the chart may still name somebody. */
+    managers: ReportingPeopleDto;
+    /** Who receives the requests of those it names nobody for. */
+    receivers: ReportingPeopleDto;
+    /** How many of them would have their requests go to HR. */
+    toHrCount: number;
+  };
+  /**
+   * How many people under OTHER managers would lose theirs, because the job would then be held in more
+   * than one branch: the chart takes a holder in another branch only while one branch has them all.
+   */
+  elsewhereCount: number;
+  /**
+   * Whether requests go by the lines yet. While they do not, `receivers` and `toHrCount` say who would
+   * receive them and not who does: the file does, or HR.
+   */
+  isInUse: boolean;
 }
 
 /**

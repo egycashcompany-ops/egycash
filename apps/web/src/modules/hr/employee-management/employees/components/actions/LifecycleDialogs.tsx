@@ -179,7 +179,7 @@ export const ProbationFailDialog = ({ employee, open, onClose }: DialogProps): J
   const [reason, setReason] = useState('');
   const [eligibleForRehire, setEligibleForRehire] = useState(false);
   const { pending, run } = useSubmit(employee, onClose);
-  const reports = useReportsQuestion(employee.id, { asks: open, leaving: true });
+  const reports = useReportsQuestion(employee.id, { asks: open, move: null });
 
   return (
     <ActionDialog

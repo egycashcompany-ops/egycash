@@ -218,11 +218,16 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   /**
    * Every employed person as the reporting lines read them (`hr/reporting-lines`): where they are
    * placed and who their file names as manager. Company-wide whoever asks — a line is the company's
-   * rule, not the reader's grant — and projected, because the whole company is read at once.
+   * rule, not the reader's grant — and projected, because the whole company is read at once. An outside
+   * person («موظف خارجي») is on the list for custody only: they manage nobody and answer to nobody.
    */
   async findForReportingSystem(): Promise<ReportingEmployeeFacts[]> {
     return this.model
-      .find({ isDeleted: false, status: { $in: [...EMPLOYED_STATUSES] } })
+      .find({
+        isDeleted: false,
+        status: { $in: [...EMPLOYED_STATUSES] },
+        origin: { $ne: 'external' },
+      })
       .select({
         code: 1,
         status: 1,
@@ -301,6 +306,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
                 : { 'employment.managerId': oid(line.managerId) }),
               updatedBy: new Types.ObjectId(by),
             },
+            // A form opened before this is stale, as after any other write to the file.
+            $inc: { __v: 1 },
           },
         },
       })),

@@ -281,10 +281,10 @@ const RETURNING_REPORTS = [MODULE, FEATURE, 'returning-reports'] as const;
  * Asked by a dialog that is about to move or lose this employee — '' asks nothing. Read afresh each
  * time: a line set on the org chart a moment ago changes who answers to them.
  */
-export const useManagerReports = (id: string) =>
+export const useManagerReports = (id: string, move: api.ManagerMove | null = null) =>
   useQuery({
-    queryKey: [...MANAGER_REPORTS, id],
-    queryFn: () => api.getManagerReports(id),
+    queryKey: [...MANAGER_REPORTS, id, move],
+    queryFn: () => api.getManagerReports(id, move),
     enabled: id !== '',
     staleTime: 0,
   });

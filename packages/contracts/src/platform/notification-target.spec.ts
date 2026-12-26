@@ -65,10 +65,19 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/it/employee-tasks/${ID}`);
   });
 
-  it('opens the leave request a substitute is named on', () => {
+  it('opens the leave request a notice is about, and one a substitute is named on', () => {
+    for (const entityType of ['leaveRequest', 'leaveSubstitute']) {
+      expect(notificationTargetPath({ moduleId: 'hr', entityType, entityId: ID }, 'n1')).toBe(
+        `/leave/requests/${ID}`,
+      );
+    }
+    // A colleague released can open the request no longer: theirs is read in the inbox.
     expect(
-      notificationTargetPath({ moduleId: 'hr', entityType: 'leaveSubstitute', entityId: ID }, 'n1'),
-    ).toBe(`/leave/requests/${ID}`);
+      notificationTargetPath(
+        { moduleId: 'hr', entityType: 'leaveSubstituteReleased', entityId: ID },
+        'n1',
+      ),
+    ).toBe(notificationInboxPath('n1'));
   });
 
   it('opens the board for a record that has no page of its own', () => {

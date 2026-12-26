@@ -249,6 +249,10 @@ describe('«مسح نهائي» — permanently deleting an employee', () => {
     const employee = await register('محمد المحذوف');
     await seedRows(employee.id);
     const id = new mongoose.Types.ObjectId(employee.id);
+    // Somebody who answered to them by name.
+    const under = new mongoose.Types.ObjectId((await register('تابع للمحذوف')).id);
+    const employees = db().collection('hr_employees');
+    await employees.updateOne({ _id: under }, { $set: { 'employment.personalManagerId': id } });
 
     const res = await purge(adminToken, employee.id, employee.code);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -257,6 +261,10 @@ describe('«مسح نهائي» — permanently deleting an employee', () => {
     expect((await asAdmin('get', `/hr/employees/${employee.id}`)).status).toBe(404);
     // So is the row that existed only because they did.
     expect(await db().collection('hr_attendance_days').countDocuments({ employeeId: id })).toBe(0);
+    // Nobody answers to somebody who is not there.
+    expect(
+      ((await employees.findOne({ _id: under })) as { employment?: object } | null)?.employment,
+    ).toMatchObject({ personalManagerId: null });
 
     // The violation is STILL THERE — it is a legal record about a vehicle and a fine — and no
     // longer names the person. This is the assertion the whole feature turns on.

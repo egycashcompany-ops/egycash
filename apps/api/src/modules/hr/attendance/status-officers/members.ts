@@ -1,6 +1,7 @@
 // Who a status-officer group selects — design §4.1.
 //
-//   members = (filter ∪ include) − exclude, employed people only.
+//   members = (filter ∪ include) − exclude, employed people only. An outside person («موظف خارجي») is
+//   registered for custody and never punches, so they are nobody's to settle.
 //
 // The filter is an AND across criteria of ORs within one, the announcement filter's rule, so "the drivers, in Maadi and Giza" is two criteria of two values each. AN
 // EMPTY FILTER SELECTS NOBODY: the contract refuses a group with neither a criterion nor a named
@@ -76,6 +77,11 @@ const strings = (ids: readonly (Types.ObjectId | string)[]): string[] =>
 
 const oids = (ids: readonly string[]): Types.ObjectId[] => ids.map((id) => new Types.ObjectId(id));
 
+const EMPLOYED: QueryFilter<EmployeeDoc> = {
+  status: { $in: [...EMPLOYED_STATUSES] },
+  origin: { $ne: 'external' },
+};
+
 /** True when the filter names at least one criterion value. */
 const hasCriteria = (filter: GroupSelection['filter']): boolean =>
   filter.branchIds.length > 0 ||
@@ -93,7 +99,7 @@ export const filterQuery = (
   units: UnitCatalog,
 ): QueryFilter<EmployeeDoc> | null => {
   if (!hasCriteria(filter)) return null;
-  const clauses: QueryFilter<EmployeeDoc>[] = [{ status: { $in: [...EMPLOYED_STATUSES] } }];
+  const clauses: QueryFilter<EmployeeDoc>[] = [EMPLOYED];
   const departmentIds = expandOrgUnitSelection(
     strings(filter.departmentIds),
     units.departments.all,
@@ -132,7 +138,7 @@ export const memberQuery = (
   const either: QueryFilter<EmployeeDoc>[] = [];
   if (query !== null) either.push(query);
   if (included.length > 0) {
-    either.push({ _id: { $in: oids(included) }, status: { $in: [...EMPLOYED_STATUSES] } });
+    either.push({ _id: { $in: oids(included) }, ...EMPLOYED });
   }
   if (either.length === 0) return null;
 

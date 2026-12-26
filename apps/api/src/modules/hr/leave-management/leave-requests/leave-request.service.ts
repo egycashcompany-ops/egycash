@@ -133,6 +133,10 @@ const requestRef = (id: string) => ({ moduleId: 'hr', entityType: 'leaveRequest'
 
 const HR_DESK = { permission: 'leave.approve', scope: 'organization' } as const;
 
+/** C7: whether this caller is the employee the leave is for, who decides nothing on it. */
+const isOwnLeave = (employee: EmployeeDoc, ctx: AuthContext): boolean =>
+  employee.userId !== null && String(employee.userId) === ctx.userId;
+
 /** Whom a notice for the employee's manager goes to: everybody who decides for them now, else HR. */
 const managersOrHr = (
   deciders: LeaveDeciders,
@@ -156,6 +160,9 @@ const managersOrHrNow = async (
 
 /** What a notice about the substitute points at: acting on it opens the request (`notificationTargetPath`). */
 const substituteRef = (id: string) => ({ ...requestRef(id), entityType: 'leaveSubstitute' });
+
+/** What the notice of a colleague released points at: no page, as they can open the request no longer. */
+const releasedRef = (id: string) => ({ ...requestRef(id), entityType: 'leaveSubstituteReleased' });
 
 /** A notice about a request: its template, what it says besides the request's own facts, and what it opens. */
 interface LeaveNotice {
@@ -594,7 +601,7 @@ class LeaveRequestService {
     flags: LeaveCallerFlags,
   ): Promise<boolean> {
     if (request.substitute == null || !this.isPending(request)) return false;
-    if (employee.userId !== null && String(employee.userId) === ctx.userId) return false;
+    if (isOwnLeave(employee, ctx)) return false;
     if (await this.isSubjectManager(employee, ctx.userId)) return true;
     if (await this.approveCoversEmployee(employee, flags)) return true;
     if (request.status !== 'pendingApproval') return false;
@@ -770,7 +777,7 @@ class LeaveRequestService {
         // Somebody replaced can open the request no longer, so theirs is read in the inbox.
         entityRef:
           template === HrLeaveTemplates.SubstituteReleased
-            ? requestRef(String(doc._id))
+            ? releasedRef(String(doc._id))
             : substituteRef(String(doc._id)),
       })
       .catch(() => undefined);
@@ -944,6 +951,38 @@ class LeaveRequestService {
 
   // ── Decide (R3/R4/R9) ─────────────────────────────────────────────────────
 
+  /**
+   * Why this caller may not decide the manager's or HR's step the request waits on, or null. `decide`
+   * asks it, and so does the page (`mayDecide`). A step of the configured chain is the engine's.
+   */
+  private async stepRefusal(
+    request: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    ctx: AuthContext,
+    flags: LeaveCallerFlags,
+  ): Promise<string | null> {
+    if (await this.approveCoversEmployee(employee, flags)) return null;
+    if (request.status === 'pendingHr') return 'this step requires leave.approve';
+    return (await this.isSubjectManager(employee, ctx.userId))
+      ? null
+      : 'only the current manager or HR may decide this step';
+  }
+
+  /** Whether the step the request waits on is this caller's to decide: the page's buttons go by it. */
+  private async mayDecide(
+    request: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    trail: ApprovalTrailDto | null,
+    ctx: AuthContext,
+    flags: LeaveCallerFlags,
+  ): Promise<boolean> {
+    if (!this.isPending(request) || isOwnLeave(employee, ctx)) return false;
+    if (request.status === 'pendingApproval') {
+      return trail !== null && (trail.viewerMayDecide || trail.viewerMayOverride);
+    }
+    return (await this.stepRefusal(request, employee, ctx, flags)) === null;
+  }
+
   async decide(
     ctx: AuthContext,
     id: string,
@@ -963,7 +1002,7 @@ class LeaveRequestService {
     if (employee === null) throw new NotFoundError('employee not found');
 
     // C7 — the prohibition binds the SUBJECT: no one decides their own leave.
-    if (employee.userId !== null && String(employee.userId) === ctx.userId) {
+    if (isOwnLeave(employee, ctx)) {
       throw new ForbiddenError('you cannot decide your own leave request');
     }
     // A request the engine is running takes the engine's path whole: who may decide, which rung he
@@ -976,14 +1015,8 @@ class LeaveRequestService {
       return this.decideOnChain(ctx, request, employee, verdict, input);
     }
 
-    const isManager = await this.isSubjectManager(employee, ctx.userId);
-    const hasScopedApprove = await this.approveCoversEmployee(employee, flags);
-    if (request.status === 'pendingManager' && !isManager && !hasScopedApprove) {
-      throw new ForbiddenError('only the current manager or HR may decide this step');
-    }
-    if (request.status === 'pendingHr' && !hasScopedApprove) {
-      throw new ForbiddenError('this step requires leave.approve');
-    }
+    const refusal = await this.stepRefusal(request, employee, ctx, flags);
+    if (refusal !== null) throw new ForbiddenError(refusal);
 
     const type = await leaveTypeService.getById(String(request.typeId));
     const nextStatus =
@@ -1929,7 +1962,12 @@ class LeaveRequestService {
     id: string,
     flags: LeaveCallerFlags,
     viewScope: ScopeSelector | null,
-  ): Promise<{ request: LeaveRequestDoc; viewer: LeaveRequestViewerDto }> {
+  ): Promise<{
+    request: LeaveRequestDoc;
+    viewer: LeaveRequestViewerDto;
+    /** The configured chain's; null for the substitute. */
+    trail: ApprovalTrailDto | null;
+  }> {
     const request = await leaveRequestRepository.findRawById(id);
     if (request === null) throw new NotFoundError('leave request not found');
     const isSubstitute = await this.isSubstitute(request, ctx);
@@ -1941,10 +1979,17 @@ class LeaveRequestService {
       },
     );
     const employee = await employeeRepository.findById(String(request.employeeId));
+    // The one read that pays for the chain, because it is the one with buttons on it.
+    const trail = reads ? await this.trailFor(request, ctx) : null;
     return {
       request,
+      trail,
       viewer: {
         as: reads ? 'reader' : 'substitute',
+        mayDecide:
+          reads &&
+          employee !== null &&
+          (await this.mayDecide(request, employee, trail, ctx, flags)),
         mayAnswerSubstitute: isSubstitute && awaitsSubstitute(request),
         mayAssignSubstitute:
           employee !== null && (await this.mayAssignSubstitute(request, employee, ctx, flags)),

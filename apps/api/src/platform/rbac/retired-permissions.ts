@@ -46,10 +46,19 @@
 // Two things follow from that, and both are here rather than in one place: the guard skips a retired
 // key (`rbac.service.ts`, `assertKeysHeld`), and the boot sync strips it out of the role documents
 // that still carry it, so the data stops being wrong instead of only being tolerated.
+//
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// `performanceReview.assess` — retired 2026-12, replaced by nothing.
+//
+// It let a review's evaluator submit it, and the service refused anybody but the evaluator besides. A
+// round now names evaluators by the org chart, so being named is the permission and the key guarded
+// nothing (`modules/hr/performance/performance.routes.ts`).
 
 /** Retired key → the key that replaced it, or `null` where the capability simply went away. */
 export const RETIRED_PERMISSION_KEYS: ReadonlyMap<string, string | null> = new Map([
   ['applicant.returnToStage', 'applicantReturn.execute'],
+  ['performanceReview.assess', null],
 ]);
 
 /**

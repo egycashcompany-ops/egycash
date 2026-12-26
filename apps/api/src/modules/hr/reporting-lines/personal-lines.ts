@@ -1,7 +1,9 @@
 // Ending personal lines, so the chart answers for these people again: a whole box's, «إعادتهم إلى الشجرة»,
 // or the ones a job left behind and takes back (P-ORG-4 §4.5). The file's manager goes with a line that
 // was written beside it, and each person has the change in their own trail.
+import { HrEmployeeEvents } from '@ecms/contracts';
 import { auditService } from '../../../platform/audit';
+import { emit } from '../../../platform/kernel/event-bus';
 import { employeeRepository } from '../employee-management/employees/employee.repository';
 import { withPeople, type ReportingCompany } from './reporting-snapshot';
 import { judgeAuthorOf } from './self-appointment';
@@ -51,5 +53,6 @@ export const endPersonalLines = async (
       })),
     })),
   );
+  if (named.length > 0) await emit(HrEmployeeEvents.ManagerLinesChanged, { actorId: by });
   return named.length;
 };

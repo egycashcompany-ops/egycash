@@ -682,7 +682,8 @@ describe('deciding a day (stage 3)', () => {
     // approve their own — the server enforces that, and it is proven in the API suite.
     const html = decisionsTab([decision()], ['attendance.decide']);
     expect(html).not.toContain('Approve');
-    expect(html).toContain('Revoke');
+    // The list itself is the clearing key's to read, so its tab is not offered either.
+    expect(html).not.toContain('Day decisions');
   });
 
   it('names the three outcomes in HR’s list, and the day a «بدل» replaces', () => {
@@ -855,11 +856,16 @@ describe('the day decision dialog', () => {
 });
 
 describe('the regularization queue reflects the two-step chain', () => {
-  const queue = (rows: AttendanceRegularizationDto[], locale: Locale = 'en'): string =>
+  const queue = (
+    rows: AttendanceRegularizationDto[],
+    locale: Locale = 'en',
+    permissions = ['attendance.decideRegularization'],
+    path = '/attendance/regularizations',
+  ): string =>
     render(<RegularizationQueuePage />, {
       locale,
-      permissions: ['attendance.decideRegularization'],
-      path: '/attendance/regularizations',
+      permissions,
+      path,
       seed: (qc) => qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), rows),
     });
 
@@ -873,6 +879,18 @@ describe('the regularization queue reflects the two-step chain', () => {
     // Two rows, each with its own approve/reject pair.
     expect([...html.matchAll(/Approve</g)]).toHaveLength(2);
     expect([...html.matchAll(/Reject</g)]).toHaveLength(2);
+  });
+
+  it('is a manager’s list alone, with none of HR’s keys, whatever tab a link names', () => {
+    const mine = [regularization({ status: 'pendingManager' })];
+    for (const path of ['', '?tab=all', '?tab=decisions']) {
+      const html = queue(mine, 'en', [], `/attendance/regularizations${path}`);
+      expect(html, path).toContain('Approve<');
+      expect(html, path).not.toContain('role="tablist"');
+    }
+    const hr = queue(mine);
+    expect(hr).toContain('All requests');
+    expect(hr).not.toContain('Change log');
   });
 
   it('offers no decision on a request that is already decided', () => {
@@ -928,6 +946,20 @@ describe('My Attendance is self-service only', () => {
       permissions: ['attendance.view', 'attendance.decideRegularization'],
     });
     expect(html).not.toContain('Reject<');
+  });
+
+  it('leads a manager to what waits for their decision, and nobody else', () => {
+    expect(mine()).not.toContain('/attendance/regularizations');
+    const html = render(<MyAttendancePage />, {
+      path: '/attendance/me',
+      permissions: ['attendance.view'],
+      seed: (qc) =>
+        qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), [
+          regularization({ status: 'pendingManager' }),
+        ]),
+    });
+    expect(html).toContain('href="/attendance/regularizations"');
+    expect(html).toContain('Corrections awaiting your decision (1)');
   });
 
   it('offers filing only to a holder of attendance.requestRegularization', () => {

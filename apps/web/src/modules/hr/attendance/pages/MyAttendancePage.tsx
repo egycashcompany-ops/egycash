@@ -28,6 +28,7 @@ import { PageContainer, PageHeader } from '../../../../platform/layout/PageConta
 import { Button, EmptyState } from '../../../../shared/ui';
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { LastUpdated } from '../../../../platform/offline/LastUpdated';
+import { CorrectionsShortcut } from '../components/CorrectionsShortcut';
 import { EmployeePeriodView, type PeriodState } from '../components/EmployeePeriodView';
 import {
   RegularizationsTable,
@@ -47,6 +48,7 @@ import {
   useMyAttendancePeriod,
   useMyAttendanceSummary,
   useMyRegularizations,
+  usePendingRegularizations,
 } from '../api/attendance-queries';
 import {
   MY_SUMMARY_KEY,
@@ -140,6 +142,8 @@ export const MyAttendancePage = (): JSX.Element => {
   const days = useMyAttendancePeriod(dayFilters);
   const summary = useMyAttendanceSummary({ from: shown.from, to: shown.to });
   const regularizations = useMyRegularizations({ page: 1, pageSize: 25 });
+  // Not the reader's own requests but their people's, for a manager with none of HR's keys.
+  const waiting = usePendingRegularizations(employeeId !== null && !offline).data?.length ?? 0;
   // The caller's own card — the photo, the code and where they sit. The welcome page's endpoints,
   // own-scope like everything else here, and the card answers null rather than failing for a login
   // with no employee file. The photo too comes from `/me/photo`: `/:id/photo` asks for
@@ -186,6 +190,8 @@ export const MyAttendancePage = (): JSX.Element => {
           ) : undefined
         }
       />
+
+      <CorrectionsShortcut waiting={waiting} />
 
       {/* Offline, when what is drawn was saved, and that reader scans may be missing since. */}
       {offline && (

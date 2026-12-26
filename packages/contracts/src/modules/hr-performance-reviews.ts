@@ -21,6 +21,7 @@
 import { z } from 'zod';
 import { integer, utf16Max, utf16Min, zod3Number } from '../common/zod-compat.js';
 import { listQuery, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import { type PerformanceScale } from './hr-performance.js';
 
 /**
  * Where one review stands (§4).
@@ -87,6 +88,16 @@ export interface PerformanceReviewDto {
 }
 
 /**
+ * A review the reader is the evaluator of, still to be written: `GET /hr/performance/reviews/to-write`.
+ *
+ * With the round's scale (D8), because an evaluator needs no key to the rounds and could not read it
+ * anywhere else.
+ */
+export interface PerformanceReviewToWriteDto extends PerformanceReviewDto {
+  scale: PerformanceScale;
+}
+
+/**
  * Assigning the evaluator (D4).
  *
  * The one WRITE this phase ships on a review, and it is here rather than in P4 because
@@ -109,6 +120,8 @@ export interface PerformanceCycleOpenResultDto {
   created: number;
   /** Reviews whose department named no manager, and which therefore need assigning by hand. */
   unassigned: number;
+  /** Reviews whose evaluator has no active login: nobody can write them until one does. */
+  withoutLogin: number;
 }
 
 // ── The four acts (P4, D6) ──────────────────────────────────────────────────
@@ -176,6 +189,18 @@ export const ExcusePerformanceReviewSchema = z
   })
   .strict();
 export type ExcusePerformanceReview = z.infer<typeof ExcusePerformanceReviewSchema>;
+
+// ── Notification templates ──────────────────────────────────────────────────
+
+/** Both go to the evaluator and open the page that lists what they have to write. */
+export const HrPerformanceTemplates = {
+  /** A round opened, or a review was assigned: how many wait for them in that round. */
+  ReviewsToWrite: 'hr.performance.reviewsToWrite',
+  /** HR sent one back (D6). The reason is on the review, never in the notice. */
+  ReviewReturned: 'hr.performance.reviewReturned',
+} as const;
+export type HrPerformanceTemplateKey =
+  (typeof HrPerformanceTemplates)[keyof typeof HrPerformanceTemplates];
 
 // ── Events (ADR-008) ────────────────────────────────────────────────────────
 

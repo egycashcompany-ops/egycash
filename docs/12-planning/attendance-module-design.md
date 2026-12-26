@@ -357,7 +357,9 @@ runs — so the manager-relationship authorization, the approval machinery and t
 templates are reused rather than rebuilt. The manager step authorizes by **relationship** (the
 subject's current manager), the HR step by `attendance.decideRegularization` — the same split
 Leave's R9 established. HR direct edits (with a mandatory reason) remain available and are
-audited as such.
+audited as such. Each step tells whoever decides it: the manager when the request is filed, HR when
+there is no manager or once the manager has approved. A direct edit asks nobody, so it tells only
+the employee, of the result.
 
 Final approval applies the change and triggers a recompute of the day; rejection at either
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
@@ -476,7 +478,7 @@ page, so the count was never going to hold. Six routed screens plus one profile 
 | 1 | **My attendance** (ESS) | index + `me` | none — own scope by construction | — |
 | 2 | **Daily sheet** | `daily` | `attendance.view` | `hr.attendance-daily` |
 | 3 | **Employee month** | `employees/:id` | `attendance.view` | — (same page as the daily sheet) |
-| 4 | **Regularization queue** | `regularizations` | `attendance.decideRegularization` | `hr.attendance-regularizations` |
+| 4 | **Regularization queue** | `regularizations` | its first tab none — what waits for the reader, by relationship; the others `attendance.decideRegularization` and `attendance.decideApprove` | `hr.attendance-regularizations` |
 | 5 | **Shifts catalog** | `shifts` | `attendance.manageShifts` | `hr.attendance-shifts` |
 | 6 | **Shift assignments** | `assignments` | `attendance.assign` | `hr.attendance-assignments` |
 | — | **Attendance tab on the employee profile** | (tab, not a route) | the profile's own gate | — |

@@ -18,6 +18,7 @@ const state = (over: Partial<ReportingStateDto> = {}): ReportingStateDto => ({
   active: false,
   boxesWithoutLine: 3,
   employeesWithoutManager: 12,
+  employeesToHr: 4,
   ...over,
 });
 const text = (element: JSX.Element, locale: Locale = 'ar'): string => {
@@ -48,7 +49,8 @@ const question = (over?: Partial<ReportingStateDto>): string =>
   );
 
 const MISSING = 'على مستوى الشركة: 3 وظائف بدون تبعية، و12 موظفًا بدون مدير مباشر.';
-const TO_HR = 'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.';
+const UP = 'إذا كان المسمى الأعلى شاغرًا، تصل الطلبات إلى المستوى الذي فوقه.';
+const TO_HR = '4 موظفين لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.';
 
 describe('the notice over the chart', () => {
   it('says what is left and offers to start, and to stop once started', () => {
@@ -69,12 +71,15 @@ describe('the notice over the chart', () => {
 describe('the question before it is turned', () => {
   it('names what is still missing, and where those people’s requests go', () => {
     expect(question()).toContain('بدء العمل بالتبعية؟');
-    expect(question()).toContain('يسري ذلك فورًا');
-    expect(question()).toContain(`${MISSING} ${TO_HR}`);
-    expect(question({ employeesWithoutManager: 0 })).not.toContain(TO_HR);
-    expect(question({ boxesWithoutLine: 0, employeesWithoutManager: 0 })).not.toContain(
-      'على مستوى الشركة',
-    );
+    // Not the ones already at HR's step: they were filed while no manager was known.
+    expect(question()).toContain('أما الطلبات التي وصلت إلى الموارد البشرية فتبقى لديها.');
+    expect(question()).toContain(`${MISSING} ${UP} ${TO_HR}`);
+    expect(question({ employeesWithoutManager: 0 })).not.toContain(UP);
+    expect(question({ employeesToHr: 0 })).not.toContain('الموارد البشرية.');
+    // Everybody has a manager, and some of the managers cannot sign in.
+    const complete = question({ boxesWithoutLine: 0, employeesWithoutManager: 0 });
+    expect(complete).not.toContain('على مستوى الشركة');
+    expect(complete).toContain(TO_HR);
   });
 
   it('says that stopping keeps the lines, and nothing about what is missing', () => {

@@ -14,6 +14,7 @@ import { type AttendanceRegularizationDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { Button, DataTable, type Column } from '../../../../shared/ui';
+import { toast } from '../../../../shared/ui/toast/toast-store';
 import { formatDate, formatDateTime } from '../../../../shared/lib/format';
 import { RegularizationStatusBadge } from './AttendanceStatusBadge';
 import { cairoTime } from './minutes';
@@ -137,7 +138,11 @@ export const RegularizationsTable = ({
     setActing(row.id);
     decide.mutate(
       { id: row.id, body: { verdict, version: row.version } },
-      { onSettled: () => setActing(null) },
+      {
+        // Where it went: a manager's approval is not the last word. A refusal is said by the app.
+        onSuccess: ({ status }) => toast.success(t(`attendance.reg.decided.${status}`)),
+        onSettled: () => setActing(null),
+      },
     );
   };
 
@@ -235,11 +240,6 @@ export const RegularizationsTable = ({
     waiting.length === 0 || rows.length > 0 || loading === true || error !== undefined;
   return (
     <>
-      {decide.isError && (
-        <p role="alert" className="mb-2 text-sm text-red-600">
-          {(decide.error as Error).message}
-        </p>
-      )}
       {filedShown && (
         <DataTable
           columns={columns}

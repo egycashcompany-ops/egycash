@@ -8,10 +8,19 @@
 // `?focus=<id>` is how a push arrives here. The notification it names is scrolled to and outlined
 // rather than filtered to — the surrounding ones are context a person usually wants, and a list of
 // exactly one row looks like the rest went missing.
+//
+// A row whose notification has a page of its own opens it, by the same table the bell and the push
+// read (`notificationTargetPath`): on a phone the bell comes straight here, so this list is the only
+// way from a notice to what it is about.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type Locale, type NotificationDto } from '@ecms/contracts';
+import {
+  notificationInboxPath,
+  notificationTargetPath,
+  type Locale,
+  type NotificationDto,
+} from '@ecms/contracts';
 import { useAppSelector } from '../../../store';
 import { useT } from '../../localization/useT';
 import { PageContainer, PageHeader } from '../../layout/PageContainer';
@@ -76,6 +85,22 @@ export const NotificationsInboxPage = (): JSX.Element => {
 
   const row = (notification: NotificationDto): JSX.Element => {
     const isFocused = notification.id === focusId;
+    const target = notificationTargetPath(notification.entityRef, notification.id);
+    const opens = target !== notificationInboxPath(notification.id);
+    const text = (
+      <>
+        <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+          {notification.title[locale]}
+        </p>
+        {/* `whitespace-pre-line`, because a human wrote this and their line breaks are meaning. */}
+        <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
+          {notification.body[locale]}
+        </p>
+        <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+          {formatDateTime(notification.createdAt, locale)}
+        </p>
+      </>
+    );
     return (
       <li
         key={notification.id}
@@ -90,18 +115,22 @@ export const NotificationsInboxPage = (): JSX.Element => {
         )}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-              {notification.title[locale]}
-            </p>
-            {/* `whitespace-pre-line`, because a human wrote this and their line breaks are meaning. */}
-            <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">
-              {notification.body[locale]}
-            </p>
-            <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-              {formatDateTime(notification.createdAt, locale)}
-            </p>
-          </div>
+          {opens ? (
+            <Link
+              to={target}
+              onClick={() => {
+                if (notification.readAt === null) readOne.mutate(notification.id);
+              }}
+              className="min-w-0 flex-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
+            >
+              {text}
+              <span className="mt-2 inline-block text-xs font-medium text-brand-600 dark:text-brand-400">
+                {t('notifications.open')}
+              </span>
+            </Link>
+          ) : (
+            <div className="min-w-0 flex-1">{text}</div>
+          )}
           <div className="flex shrink-0 flex-col gap-1.5">
             {notification.readAt === null && (
               <button

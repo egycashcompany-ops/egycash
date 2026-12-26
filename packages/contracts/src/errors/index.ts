@@ -112,6 +112,8 @@ export const ErrorCodes = {
   REPORTING_LOOP: 'REPORTING_LOOP',
   /** 403 — the caller would become somebody's manager: another holder of the key must do it. */
   REPORTING_SELF_APPOINTMENT: 'REPORTING_SELF_APPOINTMENT',
+  /** 422 — the employee named as a manager is suspended, has left, or is not on the staff. */
+  REPORTING_MANAGER_NOT_SERVING: 'REPORTING_MANAGER_NOT_SERVING',
   /** 422 — the employee manages others, and the action does not say what happens to them; the detail
    *  counts them. */
   REPORTS_DECISION_REQUIRED: 'REPORTS_DECISION_REQUIRED',

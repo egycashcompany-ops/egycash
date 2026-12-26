@@ -16,6 +16,7 @@ import {
   HrLeaveTemplates,
   HrOfferTemplates,
   HrPayrollTemplates,
+  HrPerformanceTemplates,
   type CreateApplicantSource,
   type CreateEvaluationPhase,
   type CreateInterviewStage,
@@ -29,7 +30,11 @@ import {
   ensureNationalIdCardCategory,
 } from './recruitment/applicants';
 import { interviewStageService } from './recruitment/interviews';
-import { ensureEvaluationCategory, evaluationPhaseService, evaluationService } from './recruitment/evaluations';
+import {
+  ensureEvaluationCategory,
+  evaluationPhaseService,
+  evaluationService,
+} from './recruitment/evaluations';
 import {
   registerExternalSurface,
   registerExternalWriteSurface,
@@ -97,16 +102,56 @@ import {
 // are job boards we integrate with; Facebook is a channel a recruiter records from; the website and
 // the mobile app are our own public forms. All six can carry a link regardless.
 const SOURCES: CreateApplicantSource[] = [
-  { key: 'internalHr', name: { en: 'Internal HR', ar: 'الموارد البشرية الداخلية' }, kind: 'manual', requiresDetail: false },
-  { key: 'companyWebsite', name: { en: 'Company Website', ar: 'موقع الشركة' }, kind: 'publicForm', requiresDetail: false },
-  { key: 'mobileApp', name: { en: 'Mobile Application', ar: 'تطبيق الهاتف' }, kind: 'publicForm', requiresDetail: false },
-  { key: 'linkedin', name: { en: 'LinkedIn', ar: 'لينكدإن' }, kind: 'integration', requiresDetail: false },
+  {
+    key: 'internalHr',
+    name: { en: 'Internal HR', ar: 'الموارد البشرية الداخلية' },
+    kind: 'manual',
+    requiresDetail: false,
+  },
+  {
+    key: 'companyWebsite',
+    name: { en: 'Company Website', ar: 'موقع الشركة' },
+    kind: 'publicForm',
+    requiresDetail: false,
+  },
+  {
+    key: 'mobileApp',
+    name: { en: 'Mobile Application', ar: 'تطبيق الهاتف' },
+    kind: 'publicForm',
+    requiresDetail: false,
+  },
+  {
+    key: 'linkedin',
+    name: { en: 'LinkedIn', ar: 'لينكدإن' },
+    kind: 'integration',
+    requiresDetail: false,
+  },
   { key: 'wuzzuf', name: { en: 'Wuzzuf', ar: 'وظف' }, kind: 'integration', requiresDetail: false },
-  { key: 'forasna', name: { en: 'Forasna', ar: 'فرصنا' }, kind: 'integration', requiresDetail: false },
-  { key: 'facebook', name: { en: 'Facebook', ar: 'فيسبوك' }, kind: 'manual', requiresDetail: false },
+  {
+    key: 'forasna',
+    name: { en: 'Forasna', ar: 'فرصنا' },
+    kind: 'integration',
+    requiresDetail: false,
+  },
+  {
+    key: 'facebook',
+    name: { en: 'Facebook', ar: 'فيسبوك' },
+    kind: 'manual',
+    requiresDetail: false,
+  },
   { key: 'referral', name: { en: 'Referral', ar: 'ترشيح' }, kind: 'manual', requiresDetail: true },
-  { key: 'walkIn', name: { en: 'Walk-in', ar: 'حضور شخصي' }, kind: 'manual', requiresDetail: false },
-  { key: 'agency', name: { en: 'Recruitment Agency', ar: 'وكالة توظيف' }, kind: 'manual', requiresDetail: true },
+  {
+    key: 'walkIn',
+    name: { en: 'Walk-in', ar: 'حضور شخصي' },
+    kind: 'manual',
+    requiresDetail: false,
+  },
+  {
+    key: 'agency',
+    name: { en: 'Recruitment Agency', ar: 'وكالة توظيف' },
+    kind: 'manual',
+    requiresDetail: true,
+  },
 ];
 
 const INTERVIEW_STAGES: CreateInterviewStage[] = [
@@ -257,12 +302,32 @@ const ensureOfferTemplates = async (): Promise<void> => {
 // The standard hiring-documents checklist (approved Recruitment spec — 7 documents, ALL required
 // for completion). The set stays admin-configurable thereafter (add / remove / toggle required).
 const HIRING_DOCUMENT_TYPES: HiringDocumentTypeSeed[] = [
-  { key: 'employmentContract', name: { en: 'Employment Contract', ar: 'عقد العمل' }, required: true },
-  { key: 'employmentAcceptance', name: { en: 'Employment Acceptance Acknowledgment', ar: 'إقرار قبول التعيين' }, required: true },
-  { key: 'socialStatusForm', name: { en: 'Social Status Form', ar: 'استمارة الحالة الاجتماعية' }, required: true },
-  { key: 'relativesDeclaration', name: { en: 'Relatives Declaration', ar: 'إقرار الأقارب' }, required: true },
+  {
+    key: 'employmentContract',
+    name: { en: 'Employment Contract', ar: 'عقد العمل' },
+    required: true,
+  },
+  {
+    key: 'employmentAcceptance',
+    name: { en: 'Employment Acceptance Acknowledgment', ar: 'إقرار قبول التعيين' },
+    required: true,
+  },
+  {
+    key: 'socialStatusForm',
+    name: { en: 'Social Status Form', ar: 'استمارة الحالة الاجتماعية' },
+    required: true,
+  },
+  {
+    key: 'relativesDeclaration',
+    name: { en: 'Relatives Declaration', ar: 'إقرار الأقارب' },
+    required: true,
+  },
   { key: 'jobDescription', name: { en: 'Job Description', ar: 'الوصف الوظيفي' }, required: true },
-  { key: 'bankLetter', name: { en: 'National Bank / Banque Misr Letter', ar: 'خطاب البنك الأهلي / بنك مصر' }, required: true },
+  {
+    key: 'bankLetter',
+    name: { en: 'National Bank / Banque Misr Letter', ar: 'خطاب البنك الأهلي / بنك مصر' },
+    required: true,
+  },
   { key: 'companyIdCard', name: { en: 'Company ID Card', ar: 'كارنيه الشركة' }, required: true },
 ];
 
@@ -274,7 +339,11 @@ const HIRING_DOCUMENT_TYPES: HiringDocumentTypeSeed[] = [
  */
 const WEAPON_DECLARATIONS: { seed: HiringDocumentTypeSeed; jobs: JobNames }[] = [
   {
-    seed: { key: 'weaponDeclaration', name: { en: 'Weapon Possession Declaration', ar: 'إقرار حيازة سلاح' }, required: true },
+    seed: {
+      key: 'weaponDeclaration',
+      name: { en: 'Weapon Possession Declaration', ar: 'إقرار حيازة سلاح' },
+      required: true,
+    },
     jobs: CREW_LEADERS,
   },
   {
@@ -344,6 +413,19 @@ const ensureEmployeeTemplates = async (): Promise<void> => {
       en: 'Probation for employee {{employeeCode}} ends on {{endDate}} — confirm, extend or fail it.',
     },
     channels: ['inApp', 'email'],
+    variables: ['employeeCode', 'endDate'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: HrEmployeeTemplates.ProbationEndingForManager,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'فترة اختبار على وشك الانتهاء', en: 'Probation ending soon' },
+    body: {
+      ar: 'فترة اختبار الموظف {{employeeCode}} الذي يتبعك تنتهي في {{endDate}}. القرار لدى الموارد البشرية.',
+      en: 'Probation for employee {{employeeCode}}, who reports to you, ends on {{endDate}}. Human Resources decides it.',
+    },
+    channels: ['inApp'],
     variables: ['employeeCode', 'endDate'],
     defaultExpiryHours: null,
   });
@@ -542,7 +624,10 @@ const ensureLeaveTemplates = async (): Promise<void> => {
     key: HrLeaveTemplates.SubstituteRequested,
     category: 'hr',
     priority: 'high',
-    subject: { ar: 'اختارك زميلك بديلًا في إجازته', en: 'A colleague chose you to cover their leave' },
+    subject: {
+      ar: 'اختارك زميلك بديلًا في إجازته',
+      en: 'A colleague chose you to cover their leave',
+    },
     body: {
       ar: '{{employeeName}} اختارك بديلًا في إجازته من {{startDate}} إلى {{endDate}} — بانتظار ردك.',
       en: '{{employeeName}} chose you to cover their leave from {{startDate}} to {{endDate}} — awaiting your answer.',
@@ -649,9 +734,13 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // before clearing moved them to the offer stage, and were never moved by hand, are moved now.
   try {
     const moved = await evaluationService.moveClearedApplicantsToOffer();
-    if (moved > 0) logger.info({ moved }, 'recruitment: cleared applicants moved to the offer stage');
+    if (moved > 0)
+      logger.info({ moved }, 'recruitment: cleared applicants moved to the offer stage');
   } catch (error) {
-    logger.warn({ err: error }, 'recruitment: moving cleared applicants to the offer stage skipped');
+    logger.warn(
+      { err: error },
+      'recruitment: moving cleared applicants to the offer stage skipped',
+    );
   }
   // «أخصائي نقل أموال» is every candidate's default job from the first interview on; candidates
   // already interviewing without a job get it now (only an EMPTY job is ever filled).
@@ -669,14 +758,16 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // An external person's number is their code, never one of the company's (see the function).
   try {
     const freed = await migrateExternalEmployeeNumbers();
-    if (freed > 0) logger.info({ freed }, 'employees: company numbers held by external people released');
+    if (freed > 0)
+      logger.info({ freed }, 'employees: company numbers held by external people released');
   } catch (error) {
-    logger.warn({ err: error }, 'employees: releasing external people\'s company numbers skipped');
+    logger.warn({ err: error }, "employees: releasing external people's company numbers skipped");
   }
   // «فرع التشغيل»: every employee written before it works at their appointment branch (idempotent).
   try {
     const filled = await migrateOperatingBranch();
-    if (filled > 0) logger.info({ filled }, 'employees: operating branch filled from the appointment branch');
+    if (filled > 0)
+      logger.info({ filled }, 'employees: operating branch filled from the appointment branch');
   } catch (error) {
     logger.warn({ err: error }, 'employees: operating branch backfill skipped');
   }
@@ -694,7 +785,10 @@ export const seedHrRecruitment = async (): Promise<void> => {
     if (filled !== null) logger.info(filled, 'org chart: job places filled from where holders sit');
   } catch (error) {
     // Error, not warn: a fill that never commits leaves the org chart empty.
-    logger.error({ err: error }, 'org chart: the one-time job place fill failed; it will run again next start');
+    logger.error(
+      { err: error },
+      'org chart: the one-time job place fill failed; it will run again next start',
+    );
   }
   // Auth design D2 — every employed employee gets an auto-provisioned login (idempotent).
   //
@@ -853,6 +947,38 @@ export const seedHrRecruitment = async (): Promise<void> => {
     defaultExpiryHours: null,
   });
 
+  // The evaluator's two notices (P-HR-PRF D4): reviews to write, and one sent back. The count stands
+  // after a colon for the reason the officer's does.
+  await notificationTemplateService.ensure({
+    key: HrPerformanceTemplates.ReviewsToWrite,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'تقييمات أداء تنتظر كتابتك', en: 'Performance reviews to write' },
+    body: {
+      ar: 'دورة «{{cycleAr}}» — التقييمات التي تنتظر كتابتك: {{count}}. تجدها في صفحة «أدائي».',
+      en: 'Cycle “{{cycleEn}}” — reviews waiting for you to write: {{count}}. They are on the “My performance” page.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['cycleAr', 'cycleEn', 'count'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: HrPerformanceTemplates.ReviewReturned,
+    category: 'hr',
+    priority: 'normal',
+    subject: {
+      ar: 'أُرجع إليك تقييم أداء لتعديله',
+      en: 'A performance review was sent back to you',
+    },
+    body: {
+      ar: 'أُرجع إليك تقييم الموظف {{employeeCode}} في دورة «{{cycleAr}}» لتعديله. تجد السبب عند فتح التقييم في صفحة «أدائي».',
+      en: 'Your review of employee {{employeeCode}} in cycle “{{cycleEn}}” was sent back for changes. Open it on the “My performance” page to read why.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['employeeCode', 'cycleAr', 'cycleEn'],
+    defaultExpiryHours: null,
+  });
+
   // ── Payroll decisions (P-HR-07) ───────────────────────────────────────────
   //
   // Two audiences, and the split decides the channels. The two SUBMITTED notices go to whoever can
@@ -903,7 +1029,10 @@ export const seedHrRecruitment = async (): Promise<void> => {
     key: HrPayrollTemplates.RunFrozen,
     category: 'hr',
     priority: 'normal',
-    subject: { ar: 'دورة رواتب مجمّدة بانتظار الاعتماد', en: 'Frozen payroll run awaiting approval' },
+    subject: {
+      ar: 'دورة رواتب مجمّدة بانتظار الاعتماد',
+      en: 'Frozen payroll run awaiting approval',
+    },
     body: {
       ar: 'دورة رواتب شهر {{period}} جُمّدت وبانتظار اعتمادك.',
       en: 'The payroll run for {{period}} is frozen and awaiting your approval.',
@@ -916,7 +1045,10 @@ export const seedHrRecruitment = async (): Promise<void> => {
     key: HrPayrollTemplates.RunApproved,
     category: 'hr',
     priority: 'normal',
-    subject: { ar: 'دورة رواتب معتمدة بانتظار تسجيل الصرف', en: 'Approved payroll run awaiting payment' },
+    subject: {
+      ar: 'دورة رواتب معتمدة بانتظار تسجيل الصرف',
+      en: 'Approved payroll run awaiting payment',
+    },
     body: {
       ar: 'دورة رواتب شهر {{period}} اعتُمدت وبانتظار تسجيل الصرف.',
       en: 'The payroll run for {{period}} is approved and awaiting the payment record.',

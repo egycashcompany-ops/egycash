@@ -16,6 +16,7 @@
 import { Types } from 'mongoose';
 import { type PerformanceCycleOpenResultDto } from '@ecms/contracts';
 import { departmentRepository } from '../../../../platform/organization/departments/department.repository';
+import { userService } from '../../../../platform/users';
 import { employeeRepository } from '../../employee-management/employees/employee.repository';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
 import { loadManagerFinder, type ManagerFinder } from '../../reporting-lines';
@@ -94,9 +95,10 @@ export const materializeReviews = async (
   by: string,
 ): Promise<PerformanceCycleOpenResultDto> => {
   const employees = await employeesInScope(cycle);
-  const [departmentManagers, finder] = await Promise.all([
+  const [departmentManagers, finder, logins] = await Promise.all([
     departmentManagersOf(employees),
     loadManagerFinder(),
+    userService.activeEmployeeLogins(),
   ]);
 
   const assignments = employees.map((employee) => ({
@@ -114,8 +116,10 @@ export const materializeReviews = async (
 
   let created = 0;
   let unassigned = 0;
+  let withoutLogin = 0;
   for (const { employee, evaluatorId } of assignments) {
     if (evaluatorId === null) unassigned += 1;
+    else if (!logins.has(String(evaluatorId))) withoutLogin += 1;
     const inserted = await performanceReviewRepository.openForEmployee(
       String(cycle._id),
       String(employee._id),
@@ -133,5 +137,11 @@ export const materializeReviews = async (
     );
     if (inserted) created += 1;
   }
-  return { cycleId: String(cycle._id), matched: employees.length, created, unassigned };
+  return {
+    cycleId: String(cycle._id),
+    matched: employees.length,
+    created,
+    unassigned,
+    withoutLogin,
+  };
 };

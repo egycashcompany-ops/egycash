@@ -1372,6 +1372,37 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **What an independent review found in the reporting lines, before they are put in use**
+  ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
+  presses it.
+  - **Punch corrections:** a direct manager can open «تسويات الحضور» and decide what waits for them, from the
+    notice, from «تحديد موقف الموظفين» or from «حضوري». Once they approve, HR is told. HR's own direct
+    correction no longer tells the manager that the employee asked for one.
+  - **Before it is turned on or off,** the question says that requests already with HR stay with HR, that a
+    vacant job passes requests up a level, and how many employees' requests would reach HR because nobody
+    above can decide them.
+  - **«ما الذي يحدث لتبعيتهم؟»** is asked about everybody the action would leave without a manager, for the
+    place chosen: people a second manager could no longer answer for are included, and people the new job gives
+    back to the same manager are not. «تبقى للمسمى شاغرًا» names who would answer for them, and the window says
+    how many people in other branches lose their manager by it. «تنتقل معه» stands for a suspended manager.
+  - Nobody can give a team to themselves through an employee who has no account.
+  - People given back to the org chart appear at once on their manager's «تحديد موقف الموظفين».
+  - Outside people («موظفون خارجيون») are no longer counted as managers or as anybody's employees.
+  - A form opened before a hand-over is refused instead of undoing it. An uploaded roster and a permanent
+    delete leave no file naming the manager who is gone. An action recorded for today is applied once.
+  - A manager is told of a hire or of a probation about to end as news; the probation's decision is asked of HR,
+    once for a deadline and once more the day before it, with the date written as a date.
+  - **Leave:** a request offers «اعتماد» and «رفض» only to whoever the step waits for, and says where it went
+    after a decision. A refusal is said once.
+  - **Notices:** a leave notice opens its request, and a row of the inbox opens what it is about, on a phone too.
+  - The windows of the personnel actions start empty each time. The search for a manager offers only people at
+    work, and a refusal of anybody else is worded in Arabic and English.
+  - A page given to somebody who is already signed in opens without signing in again.
+  - **Performance reviews:** whoever a review names as its evaluator lists and submits it from «أدائي», which «ملفي»
+    leads to, with no permission. They are told when a round opens, when a review is given to them and when one is sent back.
+    Opening a round also counts the reviews whose evaluator has no account, and HR reads what was written
+    before finalizing it. The permission «performanceReview.assess» is retired: being named is the permission.
+
 - **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
   owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The
   browsers of Xiaomi, OPPO/realme and vivo, and a page opened inside another app, could not register a

@@ -528,7 +528,12 @@ describe('the employee chooses, and the colleague answers', () => {
       reason: null,
       attachments: [],
       approvals: [],
-      viewer: { as: 'substitute', mayAnswerSubstitute: true, mayAssignSubstitute: false },
+      viewer: {
+        as: 'substitute',
+        mayDecide: false,
+        mayAnswerSubstitute: true,
+        mayAssignSubstitute: false,
+      },
     });
     // The files, the decision and the cancellation stay out of their reach; a stranger sees nothing.
     expect(
@@ -559,7 +564,12 @@ describe('the employee chooses, and the colleague answers', () => {
     const now = await opened(sent.id, manager.token);
     expect(now).toMatchObject({
       reason: 'سبب خاص',
-      viewer: { as: 'reader', mayAnswerSubstitute: false, mayAssignSubstitute: true },
+      viewer: {
+        as: 'reader',
+        mayDecide: true,
+        mayAnswerSubstitute: false,
+        mayAssignSubstitute: true,
+      },
     });
     // The page he opened before the answer still decides the leave.
     expect(now.version).toBe(sent.version);
@@ -638,7 +648,7 @@ describe('the manager names or changes the substitute', () => {
         }).lean()
       )?.entityRef?.entityType;
     expect(await opens(HrLeaveTemplates.SubstituteAssigned)).toBe('leaveSubstitute');
-    expect(await opens(HrLeaveTemplates.SubstituteReleased)).toBe('leaveRequest');
+    expect(await opens(HrLeaveTemplates.SubstituteReleased)).toBe('leaveSubstituteReleased');
 
     const cancelled = await call('post', `/hr/leave-requests/${sent.id}/cancel`, mona.token, {
       version: data<LeaveRequestDto>(named).version,

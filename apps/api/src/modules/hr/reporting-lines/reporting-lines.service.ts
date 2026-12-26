@@ -107,6 +107,10 @@ class ReportingLinesService {
   async state(): Promise<ReportingStateDto> {
     const [active, company] = await Promise.all([linesActive(), loadReportingCompany()]);
     const tree = resolveReporting(company.snapshot);
+    const belowTheTop = company.snapshot.people.flatMap(({ id }) => {
+      const answer = tree.answerFor(id);
+      return answer === null || answer.gap === 'top' ? [] : [answer];
+    });
     return {
       active,
       boxesWithoutLine: company.chart.places.filter(
@@ -115,10 +119,8 @@ class ReportingLinesService {
           reporting?.isTop !== true &&
           !(reporting?.toPlaceIds ?? []).some((box) => company.boxes.has(box)),
       ).length,
-      employeesWithoutManager: company.snapshot.people.filter(({ id }) => {
-        const answer = tree.answerFor(id);
-        return answer !== null && answer.direct.length === 0 && answer.gap !== 'top';
-      }).length,
+      employeesWithoutManager: belowTheTop.filter(({ direct }) => direct.length === 0).length,
+      employeesToHr: belowTheTop.filter(({ deciders }) => deciders.length === 0).length,
     };
   }
 

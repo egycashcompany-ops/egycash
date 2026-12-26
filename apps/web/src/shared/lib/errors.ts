@@ -30,6 +30,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
     REPORTING_SELF_APPOINTMENT:
       'This would make you the manager of other employees. Somebody else with this permission must set it.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'This employee cannot be chosen as a manager: they are suspended, or no longer work here.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -381,6 +383,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
     REPORTING_SELF_APPOINTMENT:
       'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'لا يمكن اختيار هذا الموظف مديرًا: هو موقوف عن العمل، أو لم يعد من العاملين بالشركة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',

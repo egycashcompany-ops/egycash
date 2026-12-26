@@ -88,17 +88,16 @@ describe('Attendance routes', () => {
     );
   });
 
-  it('gates every administrative route behind its permission, and only My Attendance without one', () => {
+  it('gates every administrative route behind its permission, and two without one', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so eleven guards cover twelve admin routes.
+    // daily + employees/:id share one guard (an Outlet), so ten guards cover eleven admin routes.
     // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
         'attendance.assign',
         'attendance.decideAsStatusOfficer',
-        'attendance.decideRegularization',
         'attendance.manageShifts',
         'attendance.view',
         'attendanceAccount.view',
@@ -112,6 +111,10 @@ describe('Attendance routes', () => {
     // `me` and the index render My Attendance with no permission — deliberately.
     expect(ROUTES).toContain('<Route index element={<MyAttendancePage />} />');
     expect(ROUTES).toContain('<Route path="me" element={<MyAttendancePage />} />');
+    // The correction queue is a direct manager's too, who holds no key: its own tabs keep theirs.
+    expect(ROUTES).toContain(
+      '<Route path="regularizations" element={<RegularizationQueuePage />} />',
+    );
   });
 
   it('reads the daily sheet and the employee month under the same key the API checks', () => {
@@ -255,6 +258,18 @@ describe('Attendance navigation matches the routes that exist', () => {
     );
     expect(target).toBe('/attendance/status-decisions');
     expect(paths).toContain(target.replace('/attendance/', ''));
+  });
+
+  // A correction waiting for a manager opens the queue, its answer the employee's own page.
+  it('sends a correction’s notices to declared routes', () => {
+    const target = (entityType: string): string =>
+      notificationTargetPath(
+        { moduleId: 'hr', entityType, entityId: '64b7f0c2a1b2c3d4e5f60701' },
+        'n-1',
+      );
+    expect(target('attendanceRegularizationToDecide')).toBe('/attendance/regularizations');
+    expect(target('attendanceRegularizationAnswer')).toBe('/attendance/me');
+    expect(paths).toEqual(expect.arrayContaining(['regularizations', 'me']));
   });
 
   // My Attendance is reachable by every employee login, so a permission-keyed row would either

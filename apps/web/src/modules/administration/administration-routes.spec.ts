@@ -16,6 +16,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translate } from '../../platform/localization/i18n';
+import { resolveNavIcon } from '../../platform/navigation/app-icon';
 import { ADMINISTRATION_SHORTCUTS } from './pages/AdministrationHomePage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -55,23 +56,25 @@ interface NavRow {
   en: string;
   ar: string;
   route: string;
+  icon: string;
   permission: string;
 }
 const NAV_ROWS: NavRow[] = [
   ...catalogBlock().matchAll(
-    /\{\s*en: '([^']+)',\s*ar: '([^']+)',\s*route: '([^']+)',\s*icon: '[^']+',\s*permission: '([^']+)',\s*\}/g,
+    /\{\s*en: '([^']+)',\s*ar: '([^']+)',\s*route: '([^']+)',\s*icon: '([^']+)',\s*permission: '([^']+)',\s*\}/g,
   ),
 ].map((m) => ({
   en: m[1] as string,
   ar: m[2] as string,
   route: m[3] as string,
-  permission: m[4] as string,
+  icon: m[4] as string,
+  permission: m[5] as string,
 }));
 
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’ and the stock’s — no act as a route, and an editor route only for the four documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s and the stock adjustments’ — no act as a route, and an editor route only for the four documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -99,6 +102,9 @@ describe('the Administrative Affairs routes', () => {
         'purchase-orders/:id/edit',
         'stock',
         'stock/movements',
+        'stock-adjustments',
+        'stock-adjustments/awaiting-decision',
+        'stock-adjustments/:id',
       ].sort(),
     );
     // A request, an RFQ, a quotation or an order of up to a hundred lines is edited on a page (design
@@ -212,6 +218,15 @@ describe('the Administrative Affairs routes', () => {
     // The balances and the movements are two reads under one key (P5.W1a).
     expect(guardOf('stock')).toEqual(['administrationStock.view']);
     expect(guardOf('stock/movements')).toEqual(['administrationStock.view']);
+    // The adjustments' three, as the orders' are (P5.W1b).
+    expect(guardOf('stock-adjustments')).toEqual(['administrationStockAdjustment.view']);
+    expect(guardOf('stock-adjustments/awaiting-decision')).toEqual([
+      'administrationStockAdjustment.approve',
+    ]);
+    expect(guardOf('stock-adjustments/:id')).toEqual([
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ]);
     // One key reads the policy and changes it (P3.W3).
     expect(guardOf('procurement-policy')).toEqual(['administrationProcurementPolicy.manage']);
     for (const path of paths) {
@@ -251,6 +266,24 @@ describe('the stock’s two pages', () => {
   });
 });
 
+describe('a document’s register, its record and what awaits a decision on it', () => {
+  it('are each drawn at their own address, and the list of the document that the address names', () => {
+    const drawnAt = (path: string): string | undefined =>
+      /<(\w+Page(?: of="\w+")?)\s*\/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
+    for (const [path, register, record, of] of [
+      ['purchase-requests', 'PurchaseRequestsPage', 'PurchaseRequestDetailPage', 'request'],
+      ['purchase-orders', 'PurchaseOrdersPage', 'PurchaseOrderDetailPage', 'order'],
+      ['stock-adjustments', 'StockAdjustmentsPage', 'StockAdjustmentDetailPage', 'adjustment'],
+    ] as const) {
+      expect([path, `${path}/:id`, `${path}/awaiting-decision`].map(drawnAt), path).toEqual([
+        register,
+        record,
+        `AwaitingDecisionPage of="${of}"`,
+      ]);
+    }
+  });
+});
+
 describe('the mount', () => {
   it('is lazy, inside RequireAuth, above the platform’s `/` and the catch-all', () => {
     expect(APP).toContain(
@@ -267,7 +300,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s ten rows — the procurement policy last (P3.W3)', () => {
+  it('finds the module’s eleven rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -278,6 +311,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs',
       '/administration/purchase-orders',
       '/administration/stock',
+      '/administration/stock-adjustments',
       '/administration/procurement-policy',
     ]);
   });
@@ -313,6 +347,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs': 'administration.nav.rfqs',
       '/administration/purchase-orders': 'administration.nav.purchaseOrders',
       '/administration/stock': 'administration.nav.stock',
+      '/administration/stock-adjustments': 'administration.nav.stockAdjustments',
       '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
     for (const row of NAV_ROWS) {
@@ -341,23 +376,27 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
   });
 
   it.each(ADMINISTRATION_SHORTCUTS.map((card) => ({ card })))(
-    'shows the $card.to tile on the key its route guard asks, under a sidebar row on that key',
+    'shows the $card.to tile on the key its route guard asks, under a sidebar row on that key and in its glyph',
     ({ card }) => {
       expect(guardOf(card.to.replace('/administration/', ''))).toEqual([card.permission]);
-      expect(NAV_ROWS.find((row) => row.route === card.to)?.permission).toBe(card.permission);
+      const row = NAV_ROWS.find(({ route }) => route === card.to);
+      expect(row?.permission).toBe(card.permission);
+      // A name that nothing registers draws the neutral glyph, and says nothing.
+      expect(resolveNavIcon(row?.icon, () => null)).toBe(card.icon);
       expect(card.titleKey).toMatch(/^administration\.nav\./u);
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors, the three work lists and the movements, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors, the four work lists and the movements, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
       .filter((route) => !tiled.has(route));
     // The purchase-request register has its tile from P2.W2. What awaits a decision has none
     // (OD-62 A ships one row): the register's action and the home's count open it, and so the
-    // orders' (P4.W3). What is still to be bought has none either: the requests' register and the
-    // RFQs' open it (P3.W1). The stock's movements open from the balances' header (P5.W1a).
+    // orders' (P4.W3) and the stock adjustments' (P5.W1b). What is still to be bought has none either:
+    // the requests' register and the RFQs' open it (P3.W1). The stock's movements open from the
+    // balances' header (P5.W1a).
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
@@ -375,6 +414,8 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/purchase-orders/:id',
       '/administration/purchase-orders/:id/edit',
       '/administration/stock/movements',
+      '/administration/stock-adjustments/awaiting-decision',
+      '/administration/stock-adjustments/:id',
     ]);
   });
 });

@@ -273,9 +273,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
-    // order's chain is its value band's, and more than its writer may not decide it (P4.5).
+    // order's chain is its value band's, and more than its writer may not decide it (P4.5); an
+    // adjustment's its store's department's, else its branch's, else the company's (P5.3b).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'Nobody can approve this document now: no approval chain applies to its department or its value band, or nobody who may decide it holds the step it would wait on.',
+      'Nobody can approve this document now: no approval chain applies to its department, its branch or its value band, or nobody who may decide it holds the step it would wait on.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'This document is no longer awaiting a decision — reload it to see where it stands now.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
@@ -535,7 +536,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_STOCK_ROW_NOT_READY:
       'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
+      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو فرعه أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'لم يعد هذا المستند بانتظار قرار — أعد تحميله لترى حالته الآن.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:

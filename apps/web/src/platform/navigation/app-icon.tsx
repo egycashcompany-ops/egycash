@@ -19,6 +19,7 @@ import {
   ClipboardIcon,
   CogIcon,
   ComplianceIcon,
+  EditIcon,
   FileIcon,
   FolderIcon,
   GaugeIcon,
@@ -121,10 +122,11 @@ const REGISTRY: Record<string, NavIcon> = {
   guard: GuardIcon,
   // Administrative Affairs (P1a.W), registered with the rows that name them: the box is the
   // module tile (OD-62.1 A) and its Items row, what the stores keep; the shed is its Warehouses row,
-  // and the trolley its Purchase orders (P4.W1).
+  // the trolley its Purchase orders (P4.W1), and the pencil its Stock adjustments (P5.W1b).
   box: BoxIcon,
   warehouse: WarehouseIcon,
   cart: CartIcon,
+  edit: EditIcon,
   // Marketing and Contracts (M1): its module tile.
   handshake: HandshakeIcon,
 };

@@ -1585,6 +1585,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'layers',
         permission: 'administrationStock.view',
       },
+      // The register of what puts a store's figures right (P5.W1b). An adjustment's record and what
+      // awaits a decision are opened from here. The receipts and the supplier returns join between the
+      // two, each with its screens.
+      {
+        en: 'Stock adjustments',
+        ar: 'التسويات المخزنية',
+        route: '/administration/stock-adjustments',
+        icon: 'edit',
+        permission: 'administrationStockAdjustment.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

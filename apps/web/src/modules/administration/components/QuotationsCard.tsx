@@ -1,6 +1,6 @@
 // What the suppliers answered an RFQ with, «عروض الأسعار» (P3 plan §4, §9.4; P3.W2): one row for each
 // quotation in the server's order, with what its paper says, its file and its scan state. Written after
-// a purchase request's files (`PurchaseRequestAttachments.tsx`). The record mounts it once the RFQ is
+// a purchase request's files (`DocumentAttachments.tsx`). The record mounts it once the RFQ is
 // issued, and hands it the read of the list, whose failure the page's own alert says.
 //
 // THE ACTS COME FROM EACH QUOTATION, as an RFQ's come from the record: the server lists what may be

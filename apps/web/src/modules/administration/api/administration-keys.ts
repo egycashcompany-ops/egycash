@@ -11,7 +11,9 @@
 // `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
 // and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
 // record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
-// whose names and minimums its lists show (P5.2).
+// whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
+// (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
+// as its last save did.
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -39,7 +41,7 @@ export const administrationKeys = {
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
   /** What each store holds of each item, and the movements that made it so (P5.2). */
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
-  /** The stock adjustments' register and each one's record (P5.3a; its screens are P5.W1's). */
+  /** The stock adjustments' register and each one's record (P5.3a). */
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
 } as const;
 
@@ -154,6 +156,20 @@ export const stockBalanceListKey = (params: object): readonly unknown[] =>
 /** One page of the movements (P5.W1a), and one item's totals with it. */
 export const stockMovementListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'stock', { movements: params });
+
+export const stockAdjustmentListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockAdjustments', params);
+
+/**
+ * One page of the adjustments awaiting a decision within the reader's `.approve` reach (P5.W1b) — under
+ * `stockAdjustments`, so the adjustment's topic and every act on one re-read it.
+ */
+export const stockAdjustmentsAwaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockAdjustments', { awaiting: params });
+
+/** One adjustment's record (P5.W1b) — under `stockAdjustments`, so its topic and its acts re-read it. */
+export const stockAdjustmentKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'stockAdjustments', id);
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

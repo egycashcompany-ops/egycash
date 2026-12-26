@@ -2,8 +2,8 @@
 // الترسية الموقّع» (P3 plan §8.2, §9.4; P3.W2), and the copy of a purchase order that its supplier signed
 // (P4 plan §8.2, §9.4; P4.W4). It is filed once the paper is signed, filed again in the place of the
 // first, or taken off. Each document hands in its copy, its words and its calls, as in the cancel of a
-// part (`CancelRemainderDialog.tsx`); what names no document is said in the RFQ's words. Written after a
-// purchase request's files (`PurchaseRequestAttachments.tsx`), for a card of one file.
+// part (`CancelRemainderDialog.tsx`); what names no document is said in the RFQ's words. Written after the
+// card of a request's files (`DocumentAttachments.tsx`), for a card of one file.
 //
 // THE SERVER'S `signedCopy` ACT GATES EVERY WRITE, disabled with its reason where the reader's reach
 // does not cover the document; whoever may read the document may open the copy. Each write sends the

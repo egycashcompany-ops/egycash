@@ -2,7 +2,7 @@
 // each kind's pill and its words; what an address may hold; which sentence an empty list says; the days
 // the movements open on, and the two refusals the server would answer; where a balance's row leads, so
 // that it never opens on an empty list; when a document is a link; and one item's six totals.
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
@@ -166,28 +166,25 @@ describe('where a balance’s row leads', () => {
 });
 
 describe('a movement’s document', () => {
-  const PAGES = STOCK_DOCUMENT_PATHS as Partial<Record<string, string>>;
-  const shipped = { ...PAGES };
-  afterEach(() => {
-    for (const kind of Object.keys(PAGES)) if (!(kind in shipped)) delete PAGES[kind];
+  it('is a link to its record where its kind has a page, and text until then, whatever the reader may open', () => {
+    expect(STOCK_DOCUMENT_PATHS).toEqual({ stockAdjustment: '/administration/stock-adjustments' });
+    expect(
+      ADMINISTRATION_STOCK_DOCUMENT_KINDS.map((kind) => [
+        kind,
+        stockDocumentPath({ kind, id: 'd-1', number: 'X-2026-000001', opens: true }),
+      ]),
+    ).toEqual([
+      ['goodsReceipt', null],
+      ['supplierReturn', null],
+      ['openingBalance', null],
+      ['stockAdjustment', '/administration/stock-adjustments/d-1'],
+    ]);
   });
 
-  it('is text until its kind has a page, whatever the reader may open', () => {
-    expect(STOCK_DOCUMENT_PATHS).toEqual({});
-    for (const kind of ADMINISTRATION_STOCK_DOCUMENT_KINDS) {
-      const { document } = movementRow({
-        document: { kind, id: 'd-1', number: 'X-2026-000001', opens: true },
-      });
-      expect(stockDocumentPath(document), kind).toBeNull();
-    }
-  });
-
-  it('is then a link to its record, for whoever may open it alone', () => {
-    PAGES.stockAdjustment = '/administration/stock-adjustments';
+  it('is text to whoever may not open it, its page there or not', () => {
     const { document } = movementRow();
     expect(stockDocumentPath(document)).toBe('/administration/stock-adjustments/adj-1');
     expect(stockDocumentPath({ ...document, opens: false })).toBeNull();
-    expect(stockDocumentPath({ ...document, kind: 'goodsReceipt' })).toBeNull();
   });
 });
 

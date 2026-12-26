@@ -1667,13 +1667,15 @@ share:**
   in place of the register (P5.W1c). The filters of the stock's lists search retired stores and items too, for what
   moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
-  and opening the list it counts: «تسويات مخزنية بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
+  and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
   مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
   Both are document counts for the grid's rule (`pages/AdministrationHomePage.tsx:203-209`). Items below their minimum
   are not counted there before P6 (§1.2, OD-61 A).
 - *Words that turn wider* (`apps/web/src/shared/lib/errors.ts:245-268, :493-511`; `lib/refusals.ts`):
   `ADMINISTRATION_ITEM_UNIT_LOCKED` names a stock movement too, and `ADMINISTRATION_SEPARATION_OF_DUTIES`, which speaks
-  of a decision alone, also of A2 and OB1.
+  of a decision alone, also of A2 and OB1. `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, which named a department and a value
+  band, names the branch too: the chain of a store that names no department is its branch's, or the company's where the
+  branch has none (added 2026-12-25, P5.W1b).
 
 ## 10. Realtime, signals, audit and events
 
@@ -2061,7 +2063,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:46-55, :375-401` | 7 pages covered, 13 with nothing to remember | each new page in one of the two | each web slice |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-158`, `browser-files-latin.spec.ts:39-163` | 12 composers go through the one door; each writer's figures | 15: the receipt, the return, the adjustment; the cards print through Fleet's form, which is listed, and join the second list alone | P5.W6 |
 | `apps/web/src/shared/lib/list-exports-branch.spec.ts:19-26` | 6 | 11: the five of §8.3, each under the command bar's branch | P5.W6 |
-| `apps/web/src/shared/lib/errors.spec.ts:301-409` | every code of the module has its words; the pairs' sentence speaks of an approver | seven codes more; it covers whoever posts, for OB1 and A2 | P5.1, P5.2; P5.4, P5.8 |
+| `apps/web/src/shared/lib/errors.spec.ts:301-409` | every code of the module has its words; the pairs' sentence speaks of an approver | seven codes more; it covers whoever posts, for OB1 and A2; the sentence on a missing chain names the branch too (added 2026-12-25) | P5.1, P5.2; P5.4, P5.8; P5.W1b |
 | `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.spec.ts:41-62` | 17 names a permanent delete rewrites | 19, 21, 23: the keeper's, and the poster's or the submitter's (§6.9) | P5.3a, P5.6, P5.7 |
 | API integration `workforce-reset.spec.ts:225-268, :387`; `apps/api/src/workforce-reset/targets.spec.ts:76-95` | 21 collections untouched; 16 kept by name | 22, 23, 24; 19 | the same three |
 | `scripts/check-event-reachability.mjs`'s report | 247 of 249 events are reachable | 256 of 258 | P5.3b to P5.8 |

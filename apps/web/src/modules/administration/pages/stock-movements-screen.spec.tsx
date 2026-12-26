@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
@@ -43,7 +43,6 @@ import { type StockMovementsPage as MovementsPage } from '../api/stock-api';
 import { useStockMovements } from '../api/stock-queries';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
-import { STOCK_DOCUMENT_PATHS } from '../lib/stock-view';
 import { ar, headings, item, renderScreen, rowOf, text, warehouse } from '../screen-fixtures';
 import { movementRow, movementsPage } from '../stock-fixtures';
 import { StockMovementsPage } from './StockMovementsPage';
@@ -261,9 +260,8 @@ describe('the movements of the stock', () => {
     expect(headings(html)).toEqual(TEN);
     const cells = rowOf(html, 'ADJ-2026-000001');
     expect(text(cells[0] ?? '')).toBe(formatBusinessDateTime('2026-12-18T09:00:00.000Z', 'ar'));
-    expect(cells[1]).toMatch(
-      /<span class="[^"]*font-mono[^"]*" dir="ltr">ADJ-2026-000001<\/span>/u,
-    );
+    expect(cells[1]).toMatch(/^<a [^>]*dir="ltr"[^>]*>ADJ-2026-000001<\/a>$/u);
+    expect(cells[1]).toContain('font-mono');
     expect(text(cells[2] ?? '')).toBe(ar(`${P}.kind.adjustmentIn`));
     // Each kind in its own colour: in is green, a loss red.
     expect(cells[2]).toContain('bg-emerald-100');
@@ -346,14 +344,7 @@ describe('a unit’s cost', () => {
 });
 
 describe('a document’s number', () => {
-  const PAGES = STOCK_DOCUMENT_PATHS as Partial<Record<string, string>>;
-  const shipped = { ...PAGES };
-  afterEach(() => {
-    for (const kind of Object.keys(PAGES)) if (!(kind in shipped)) delete PAGES[kind];
-  });
-
   it('is a link to its record where it opens and its kind has a page, else text', () => {
-    PAGES.stockAdjustment = '/administration/stock-adjustments';
     const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT])]]);
     const cell = (number: string): string => rowOf(html, number)[1] ?? '';
     expect(cell('ADJ-2026-000001')).toContain('href="/administration/stock-adjustments/adj-1"');
@@ -381,7 +372,7 @@ describe('the period', () => {
   it('writes a day that is not its own into the address, and takes one off that is, or is left empty', () => {
     render('?q=ADJ&from=2026-12-01&to=2026-12-10&page=3');
     const after = (name: 'from' | 'to', act: 'onBlur' | 'onChange', value: string): string => {
-      day(name)?.[act]?.({ target: { value } } as never);
+      day(name)?.[act]?.({ target: { value, validity: { badInput: false } } } as never);
       return String(goTo.mock.lastCall?.[0]);
     };
     expect(after('from', 'onChange', '2026-12-05')).toBe('q=ADJ&from=2026-12-05&to=2026-12-10');
@@ -408,7 +399,9 @@ describe('the period', () => {
     expect([day('from')?.value, day('to')?.value]).toEqual(['', OPENS_ON.to]);
     // Left with a year unfinished, it goes back to the day the list is of, and the address stands.
     goTo.mockClear();
-    day('from')?.onBlur?.({ target: { value: '0202-12-01' } } as never);
+    day('from')?.onBlur?.({
+      target: { value: '0202-12-01', validity: { badInput: false } },
+    } as never);
     expect(held.typed[0]).toBeNull();
     expect(goTo).not.toHaveBeenCalled();
   });

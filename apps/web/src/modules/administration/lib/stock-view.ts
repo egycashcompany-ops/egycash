@@ -144,10 +144,10 @@ export const stockMovementsPath = (
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens, and none has any yet (P5.W1a). */
+/** Where each kind of document opens; a kind joins with its screens, the adjustments' first (P5.W1b). */
 export const STOCK_DOCUMENT_PATHS: Readonly<
   Partial<Record<AdministrationStockDocumentKind, string>>
-> = {};
+> = { stockAdjustment: '/administration/stock-adjustments' };
 
 /** The record of the document that moved the stock, or null where its number is only text. */
 export const stockDocumentPath = ({

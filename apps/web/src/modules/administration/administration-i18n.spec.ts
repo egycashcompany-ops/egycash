@@ -25,7 +25,9 @@ import {
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
   ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
+  ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
@@ -33,6 +35,7 @@ import {
 import { translate } from '../../platform/localization/i18n';
 import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
 import {
+  ADJUSTMENT_REFUSAL_KEYS,
   AWARD_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
@@ -44,6 +47,7 @@ import {
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
+import { STOCK_ADJUSTMENT_RECORD_ACTS } from './lib/stock-adjustment-view';
 import { type StockEmpty } from './lib/stock-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
@@ -242,6 +246,63 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (code) => `administration.stockAdjustments.lineReasons.${code}`,
     ),
   },
+  // An adjustment's pill, the acts its record draws and why the API holds one of them, its steps, what
+  // its refusals say, what became of an act no answer came to, and what its evidence lacks (P5.W1b).
+  {
+    name: 'stock adjustment status',
+    keys: ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES.map(
+      (status) => `administration.stockAdjustments.status.${status}`,
+    ),
+  },
+  {
+    name: 'stock adjustment act',
+    keys: STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `administration.stockAdjustments.acts.${act}`),
+  },
+  {
+    name: 'stock adjustment act reason',
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.map(
+      (reason) => `administration.stockAdjustments.reasons.${reason}`,
+    ),
+  },
+  {
+    name: 'a stock adjustment’s step',
+    keys: [
+      'submittedAt',
+      'submittedBy',
+      'postedAt',
+      'rejectedAt',
+      'decidedBy',
+      'rejectionReason',
+      'returnedAt',
+      'returnedBy',
+      'returnReason',
+      'cancelledAt',
+      'cancelledBy',
+      'cancelReason',
+    ].map((field) => `administration.stockAdjustments.fields.${field}`),
+  },
+  {
+    name: 'a refused adjustment’s re-read',
+    keys: ['stale', 'staleUnread'].map(
+      (word) => `administration.stockAdjustments.refusals.${word}`,
+    ),
+  },
+  { name: 'a stock adjustment refusal’s detail', keys: ADJUSTMENT_REFUSAL_KEYS },
+  {
+    name: 'what became of an adjustment’s act that no answer came to',
+    keys: [
+      ...STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `${act}.landed`),
+      // Another reader's submission or cancel is told from this one's; a decision and a return are not.
+      'submit.overtaken',
+      'cancel.overtaken',
+    ].map((word) => `administration.stockAdjustments.dialogs.${word}`),
+  },
+  {
+    name: 'what a write-off lacks to show for it',
+    keys: ['needed', 'neededOther'].map(
+      (need) => `administration.stockAdjustments.attachments.${need}`,
+    ),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -280,6 +341,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'rfqs',
       'purchaseOrders',
       'stock',
+      'stockAdjustments',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
   },
@@ -376,6 +438,11 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.outcomes.issued',
       // The return's outcome is the notice its order then wears.
       'purchaseOrders.returnedNotice',
+      // P5.W1b: the return's is its notice, as an order's; an approval that posts has a title of its own.
+      'stockAdjustments.outcomes.submitted',
+      'stockAdjustments.outcomes.posted',
+      'stockAdjustments.outcomes.cancelled',
+      'stockAdjustments.returnedNotice',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -468,6 +535,16 @@ describe('every literal key the module’s screens use exists in both locales', 
       ).toEqual([]);
     });
   }
+
+  it('leaves the same blanks to fill in both — no sentence loses a figure or a name in one', () => {
+    const blanks = (locale: Locale, key: string): string[] =>
+      [...new Set(translate(locale, key).match(/\{\{\w+\}\}/gu) ?? [])].sort();
+    const asked = [...keys, ...VOCABULARIES.flatMap((vocabulary) => vocabulary.keys)];
+    expect(asked.filter((key) => blanks('ar', key).length > 0).length).toBeGreaterThan(50);
+    expect(asked.filter((key) => blanks('ar', key).join() !== blanks('en', key).join())).toEqual(
+      [],
+    );
+  });
 
   it('words the Arabic in Arabic — no Arabic label is the English one', () => {
     const same = keys.filter(

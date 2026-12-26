@@ -13,6 +13,7 @@ import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
 import { ar, renderScreen } from '../screen-fixtures';
+import { adjustmentDetail } from '../stock-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
 import {
@@ -35,6 +36,12 @@ import {
 import { WithdrawQuotationDialog } from './QuotationsCard';
 import { ReplaceQuotationFileDialog } from './ReplaceQuotationFileDialog';
 import { CancelRfqDialog, CloseRfqBiddingDialog, IssueRfqDialog } from './RfqActionDialogs';
+import {
+  CancelStockAdjustmentDialog,
+  DecideStockAdjustmentDialog,
+  ReturnStockAdjustmentDialog,
+  SubmitStockAdjustmentDialog,
+} from './StockAdjustmentActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
 import { sayGoneOrDone, useClosedWhenActGone, useRefusedPress } from './act-dialogs';
 
@@ -70,6 +77,7 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
   return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
 });
 
+const adjustment = adjustmentDetail();
 const order = orderDetail();
 const request = purchaseRequestDetail();
 const rfq = rfqDetail();
@@ -125,6 +133,10 @@ const DIALOGS = [
       onWithdrawn={() => undefined}
     />,
   ],
+  ['stockAdjustments', 'submit', <SubmitStockAdjustmentDialog {...read} adjustment={adjustment} />],
+  ['stockAdjustments', 'decide', <DecideStockAdjustmentDialog {...read} adjustment={adjustment} />],
+  ['stockAdjustments', 'return', <ReturnStockAdjustmentDialog {...read} adjustment={adjustment} />],
+  ['stockAdjustments', 'cancel', <CancelStockAdjustmentDialog {...read} adjustment={adjustment} />],
 ] as const;
 const ABOUT = {
   purchaseOrders: order.number,
@@ -132,6 +144,7 @@ const ABOUT = {
   rfqs: rfq.number,
   // Over another page by then, a supplier alone would not say which RFQ's.
   quotations: `${quotation.rfqNumber ?? ''} — ${supplier}`,
+  stockAdjustments: adjustment.number,
 };
 
 /** The acts that ask for nothing in words. A file and an award's choices are their own specs'. */
@@ -155,6 +168,7 @@ describe('a refusal that comes after its dialog was closed', () => {
     expect(ABOUT[of]).not.toBeNull();
     const refused = {
       error: forbidden,
+      adjustment,
       order,
       request,
       rfq,
@@ -185,8 +199,10 @@ describe('a refusal that comes after its dialog was closed', () => {
   it.each(DIALOGS)('is not called refused where it may have landed: %s, %s', (of, act, element) => {
     vi.mocked(useClosedWhenActGone).mockClear();
     renderScreen({ element, route: '/', path: '/', keys: [] });
-    // An order's record tells whether its act landed, and so does an award's.
-    const tells = of === 'purchaseOrders' || ['award', 'cancel the rest'].includes(act);
+    // An order's record tells whether its act landed, and so do an adjustment's and an award's.
+    const tells =
+      ['purchaseOrders', 'stockAdjustments'].includes(of) ||
+      ['award', 'cancel the rest'].includes(act);
     expect(vi.mocked(useClosedWhenActGone).mock.lastCall?.[6]).toBe(
       tells ? undefined : sayGoneOrDone,
     );

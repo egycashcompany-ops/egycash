@@ -31,6 +31,7 @@ const RFQ_CLIENT = client('rfqs-api.ts');
 const POLICY_CLIENT = client('procurement-policy-api.ts');
 const ORDER_CLIENT = client('purchase-orders-api.ts');
 const STOCK_CLIENT = client('stock-api.ts');
+const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -48,7 +49,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the twelve routers the client targets', () => {
+  it('mounts the thirteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -60,7 +61,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
-    // the purchase orders' (P4.W1) and the stock's two (P5.W1a), and may the RFQs' (P3.W1).
+    // the purchase orders' (P4.W1), the stock's two (P5.W1a) and the adjustments' (P5.W1b), and may the
+    // RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -70,6 +72,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/stock-movements',\s*router: buildAdministrationStockMovementsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-adjustments',\s*router: buildAdministrationStockAdjustmentsRouter\(\)/u,
     );
   });
 
@@ -512,9 +517,70 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
   });
 
+  it('the stock adjustments: list, what awaits a decision, one, and each act its screens draw (P5.W1b)', () => {
+    const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
+    const served = declared(routes);
+    const acts = ['submit', 'decide', 'return', 'cancel'];
+    for (const route of [
+      'get /',
+      'get /awaiting-decision',
+      'get /:id',
+      ...acts.map((act) => `post /:id/${act}`),
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    // A literal registered after '/:id' would be read as an adjustment's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/awaiting-decision')).toBeGreaterThan(-1);
+    expect(registered('/awaiting-decision')).toBeLessThan(registered('/:id'));
+    for (const call of [
+      '`/administration/stock-adjustments${buildQuery(params)}`',
+      '`/administration/stock-adjustments/awaiting-decision${buildQuery(params)}`',
+      'get<AdministrationStockAdjustmentDetailDto>(`/administration/stock-adjustments/${id}`)',
+      ...acts.map((act) => `\`/administration/stock-adjustments/\${id}/${act}\``),
+    ]) {
+      expect(ADJUSTMENT_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read, a file's two among them.
+    const controller = read('warehouses/stock-adjustments/stock-adjustment.controller.ts');
+    expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
+    expect(
+      ADJUSTMENT_CLIENT.match(/post<AdministrationStockAdjustmentDetailDto \| undefined>\(/gu),
+    ).toHaveLength(acts.length);
+    // The signed copy has no screen yet, and a client calls nothing that no screen asks for.
+    expect(ADJUSTMENT_CLIENT).not.toContain('signed-copy');
+  });
+
+  it('an adjustment’s evidence: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W1b)', () => {
+    const adding = ADJUSTMENT_CLIENT.slice(
+      ADJUSTMENT_CLIENT.indexOf('export const addStockAdjustmentAttachment'),
+      ADJUSTMENT_CLIENT.indexOf('export const removeStockAdjustmentAttachment'),
+    );
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...adding.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    expect(adding).toMatch(
+      /upload<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}\/attachments`/u,
+    );
+    expect(ADJUSTMENT_CLIENT).toContain(
+      'fetchBlob(`/administration/stock-adjustments/${id}/attachments/${attachmentId}`)',
+    );
+    expect(ADJUSTMENT_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /del<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's, the RFQ's and the order's one DELETE each remove a file's link
-    // (pinned above).
+    // The supplier's, the request's, the RFQ's, the order's and the adjustment's one DELETE each remove
+    // a file's link (pinned above).
     for (const source of [
       CATALOG_CLIENT,
       WAREHOUSE_CLIENT,

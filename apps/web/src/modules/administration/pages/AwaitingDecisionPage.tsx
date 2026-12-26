@@ -152,7 +152,11 @@ const AwaitingBoard = <Row extends { id: string }>({
             columns={columns}
             rows={data?.items ?? []}
             rowKey={(row) => row.id}
-            loading={isLoading || (isPlaceholderData && data?.items.length === 0)}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={
+              isLoading ||
+              (data?.items.length === 0 && (isPlaceholderData || (isFetching && page > 1)))
+            }
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(row) => navigate(`${register.path}/${row.id}`)}

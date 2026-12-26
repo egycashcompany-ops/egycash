@@ -1482,10 +1482,11 @@ export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
   `${RFQ}.onItem`,
 ];
 
-// ── A stock adjustment's refusals (P5 plan §4.4, §7.3; P5.W1b) ──────────────
+// ── A stock adjustment's refusals (P5 plan §4.4, §7.3; P5.W1b, P5.W1c) ──────
 //
-// The submission finds what a draft still lacks and whether its chain has anyone to decide it; the
-// decision that posts finds what the store no longer holds, or an item counted in another unit since. One
+// A draft's save finds a store that takes no adjustment, an item no store keeps, or a line the draft no
+// longer has; the submission, what it still lacks and whether its chain has anyone to decide it; the
+// decision that posts, what the store no longer holds, or an item counted in another unit since. One
 // family words them. A detail names a line by its index in the document, which its item then names.
 //
 // A SHORT LINE'S DETAIL CARRIES A NUMBER as its message: what there was of its item at that line's turn,
@@ -1495,9 +1496,14 @@ export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
 const ADJUSTMENT = 'administration.stockAdjustments.refusals';
 const ADJUSTMENT_LINES = 'administration.stockAdjustments.lines';
 
-/** Where one detail of an adjustment's refusal is said: on a part of a line, or on its store. */
+type AdjustmentLinePart = 'itemId' | 'lineId' | 'qty' | 'reason';
+
+/**
+ * Where one detail of an adjustment's refusal is said: on a part of a line (`lineId` is the line itself),
+ * or on its store.
+ */
 export type AdjustmentRefusalPlace =
-  { line: number; part: 'itemId' | 'qty' | 'reason' } | { warehouse: true };
+  { line: number; part: AdjustmentLinePart } | { warehouse: true };
 
 export interface AdjustmentRefusalWord {
   /** The catalog key that words it. */
@@ -1517,8 +1523,13 @@ const INSUFFICIENT = 'insufficientStock' satisfies AdministrationStockLegProblem
 const UNIT_CHANGED = 'unitChanged' satisfies AdministrationStockAdjustmentSubmitProblem &
   AdministrationStockLegProblem;
 const STORE_INACTIVE = 'inactive' satisfies AdministrationStockLegProblem;
+/** What an edit says of a `lineId` it cannot keep. */
+const ADJUSTMENT_LINE_IDS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly AdministrationStockAdjustmentDraftProblem[];
 
-const ADJUSTMENT_LINE_DETAIL = /^lines\.(\d+)\.(itemId|qty|reason)$/u;
+const ADJUSTMENT_LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty|reason)$/u;
 
 /** What there is for a line that asks more, in the words that mark it on the record too. */
 export const shortLineWord = (
@@ -1537,12 +1548,21 @@ const adjustmentWording = (
   const field = detail.field ?? '';
   const is = (at: string, problem: string): boolean => field === at && detail.code === problem;
   const at = ADJUSTMENT_LINE_DETAIL.exec(field);
-  const place =
-    at === null ? null : { line: Number(at[1]), part: at[2] as 'itemId' | 'qty' | 'reason' };
-  const ofLine = (part: 'itemId' | 'qty' | 'reason', problem: string): boolean =>
+  const place = at === null ? null : { line: Number(at[1]), part: at[2] as AdjustmentLinePart };
+  const ofLine = (part: AdjustmentLinePart, problem: string): boolean =>
     place?.part === part && detail.code === problem;
   switch (code) {
+    case ErrorCodes.VALIDATION_FAILED:
+      // The branch is the store's: one the reader may write to, outside the choice in the top bar.
+      return is('branchId', 'OUT_OF_REACH')
+        ? { key: `${ADJUSTMENT}.branchOutOfReach`, place: { warehouse: true } }
+        : null;
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED:
+      if (place?.part === 'lineId') {
+        return isOneOf(ADJUSTMENT_LINE_IDS, detail.code)
+          ? { key: `${ADJUSTMENT}.${detail.code}`, place }
+          : null;
+      }
       if (ofLine('itemId', NOT_STOCKED)) return { key: `${ADJUSTMENT}.notStocked`, place };
       if (ofLine('itemId', UNIT_CHANGED)) return { key: `${ADJUSTMENT}.unitChanged`, place };
       if (ofLine('reason', REASON_WORDS)) return { key: `${ADJUSTMENT}.reasonMissing`, place };
@@ -1662,6 +1682,8 @@ export const ADJUSTMENT_REFUSAL_KEYS: readonly string[] = [
   `${ADJUSTMENT}.copyMoved`,
   `${ADJUSTMENT}.copyMovedPending`,
   `${ADJUSTMENT}.warehouseInactive`,
+  `${ADJUSTMENT}.branchOutOfReach`,
+  ...ADJUSTMENT_LINE_IDS.map((code) => `${ADJUSTMENT}.${code}`),
   `${ADJUSTMENT_LINES}.short`,
   `${ADJUSTMENT_LINES}.shortNone`,
   `${ADJUSTMENT}.unitChanged`,

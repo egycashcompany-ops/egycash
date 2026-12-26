@@ -3,10 +3,10 @@
 // Written after the purchase order's record, on the purchase request's grid, whose files stand beside the
 // chain as these do.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the submission, the decision, the return and the
-// cancel, each a dialog here (`stockAdjustmentActs`). The decision and the return stand in the approval
-// panel while it offers them, else in the header. AN ACT THAT IS HELD SAYS WHY IN WORDS under the buttons:
-// a title is read with a mouse alone.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own (P5.W1c); the
+// submission, the decision, the return and the cancel, each a dialog here (`stockAdjustmentActs`). The
+// decision and the return stand in the approval panel while it offers them, else in the header. AN ACT
+// THAT IS HELD SAYS WHY IN WORDS under the buttons: a title is read with a mouse alone.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides adjustments opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -21,7 +21,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The stamps hold account
 // ids: the names are the platform directory's, and an account gone or not yet read is a dash.
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
   ADMINISTRATION_EVIDENCE_MIMES,
@@ -38,6 +38,7 @@ import { ApprovalChainPanel } from '../../../platform/approvals/ApprovalChainPan
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { fetchStockAdjustmentAttachment } from '../api/stock-adjustments-api';
@@ -82,8 +83,8 @@ const UNDER = 'block text-xs text-slate-500 dark:text-slate-400';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open. */
-type OpenAct = StockAdjustmentAct['key'] | null;
+/** Which act's dialog is open; the edit is a page of its own. */
+type OpenAct = Exclude<StockAdjustmentAct['key'], 'edit'> | null;
 
 /** What the page is there for, at each status that has one; every other act stands beside it. */
 const PRIMARY: readonly OpenAct[] = ['submit', 'decide'];
@@ -352,6 +353,7 @@ const LinesCard = ({
 const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const {
     data: adjustment,
     isPending,
@@ -400,15 +402,32 @@ const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
     ));
   const actButton = (act: StockAdjustmentAct): JSX.Element => {
     const why = reasonOf(act);
+    const common = {
+      size: 'sm' as const,
+      disabled: !act.enabled,
+      'data-adjustment-act': act.key,
+      ...(why === undefined ? {} : { title: why }),
+    };
+    if (act.key === 'edit') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          variant="secondary"
+          leftIcon={<EditIcon className="h-4 w-4" />}
+          onClick={() => navigate(`/administration/stock-adjustments/${adjustment.id}/edit`)}
+        >
+          {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    const dialogKey = act.key;
     return (
       <Button
         key={act.key}
-        size="sm"
-        variant={PRIMARY.includes(act.key) ? 'primary' : 'secondary'}
-        disabled={!act.enabled}
-        data-adjustment-act={act.key}
-        {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
+        {...common}
+        variant={PRIMARY.includes(dialogKey) ? 'primary' : 'secondary'}
+        onClick={() => setOpen(dialogKey)}
       >
         {t(`${P}.acts.${act.key}`)}
       </Button>

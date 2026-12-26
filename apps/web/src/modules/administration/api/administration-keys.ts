@@ -14,6 +14,7 @@
 // whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
 // (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
 // as its last save did.
+import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -65,6 +66,14 @@ export const warehouseListKey = (params: object): readonly unknown[] =>
 /** One warehouse, re-read after a stale save — under `warehouses`, so its writes reach it. */
 export const warehouseKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'warehouses', id);
+
+/**
+ * The stores a document's writer may pick (P5.W1c), one answer for each document: under `warehouses`,
+ * unlike the branches below, since a store opened or retired changes them.
+ */
+export const writableWarehousesKey = (
+  of: AdministrationWritableWarehouseDocument,
+): readonly unknown[] => listKey(ADMINISTRATION_MODULE, 'warehouses', { writable: of });
 
 /**
  * What the reader may do per branch (`GET /administration/warehouses/branch-options`). Its own

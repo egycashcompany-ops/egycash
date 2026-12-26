@@ -1516,7 +1516,8 @@ share:**
   (`lib/purchase-order-view.ts:70-83`).
 - *Editors* follow `pages/PurchaseOrderEditorPage.tsx`: Save stays enabled and names what is missing, a refusal is said
   above the form and beside the line it names, a stale save merges on the record as it now is, and an unanswered create
-  says that the draft may exist and opens the register in a new tab. Lines are cards one under another, as P2's editor
+  says that the draft may exist and links to the register, in a new tab, on its drafts alone, or the filters it
+  remembers could hide the one looked for (added 2026-12-26, P5.W1c). Lines are cards one under another, as P2's editor
   draws them, so they fit a phone.
 - *Records* are one column on a phone. An act held back stands disabled with its reason in words beside it. **A
   posting's dialog** says what will move and that a posted document is never edited; when no answer comes, it closes on
@@ -1567,7 +1568,12 @@ share:**
 **Adjustments.**
 
 - *Editor:* the store, from the writable stores; then, per line, the kind first, the item, the quantity, and the
-  reason, whose list is that kind's (§5). Beside an outbound line stands what is on hand now, a hint.
+  reason, whose list is that kind's (§5). Beside an outbound line stands what is on hand now, a hint: the draft's own
+  figure, else the stock's under `administrationStock.view`, and nothing where neither is known. Where the stock answers
+  no row the line says that none shows, not 0; the draft's own figure says 0 of an item the store never held. A line
+  that takes out more is marked, and saved all the same. A quantity written in a unit that is not the item's, changed
+  since or picked anew, is asked for again, and the line says what it was (§4.4); an item picked by a slip gives the
+  quantity back when the first is picked again (added 2026-12-26, P5.W1c).
 - *Record:* lines, the trail with its earlier rounds, evidence «المستندات المؤيدة», and from P5.W6 the paper and its
   signed copy. The evidence card says before the press that a write-off needs a file (OD-76 A).
 - *Decide, return, cancel* are the orders' dialogs. **An approval that finds too little on hand** is refused by line,
@@ -1662,10 +1668,10 @@ share:**
   whose fields gain `stockTracked`). A store that holds stock is refused its retirement with words that exist, «ما زال
   في المخزن رصيد، فلا يمكن إيقافه.»
 - *Pickers.* `components/ItemPicker.tsx:29-32` offers the items' search to two keys more (P5.3a, P5.4), and from P5.W1c,
-  for an opening or an adjustment, asks for stocked items alone. What is asked joins the search's query key,
-  `stockTracked` too, so two boxes never share an answer. `components/WarehousePicker.tsx` can read the writable stores
-  in place of the register (P5.W1c). The filters of the stock's lists search retired stores and items too, for what
-  moved in one stays (added 2026-12-25, P5.W1a).
+  for an opening or an adjustment, asks for stocked items alone, and for an adjustment retired ones too, each marked
+  (§4.4; added 2026-12-26). What is asked joins the search's query key, `stockTracked` too, so two boxes never share an
+  answer. `components/WarehousePicker.tsx` can read the writable stores in place of the register (P5.W1c). The filters
+  of the stock's lists search retired stores and items too, for what moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
   and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
   مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.

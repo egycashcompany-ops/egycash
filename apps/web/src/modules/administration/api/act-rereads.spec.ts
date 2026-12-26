@@ -32,12 +32,20 @@ const ADJUSTMENTS = [
   administrationKeys.stock,
   ['executive', 'decisions'],
 ];
+/** Its two saves send their writer back to the item box, for an item of another unit since. */
+const SAVED = [...ADJUSTMENTS, administrationKeys.items];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
 type Send = (...input: never[]) => Promise<unknown>;
 /** The hook, its call to the server, and what it re-reads. */
 type Case = [string, () => Act, Send, readonly (readonly unknown[])[]];
+const WRITE: Case = [
+  'write an adjustment',
+  adjustments.useCreateStockAdjustment,
+  adjustmentsApi.createStockAdjustment,
+  SAVED,
+];
 const ACTS: Case[] = [
   ['submit', requests.useSubmitPurchaseRequest, requestsApi.submitPurchaseRequest, REQUESTS],
   ['decide', requests.useDecidePurchaseRequest, requestsApi.decidePurchaseRequest, REQUESTS],
@@ -60,6 +68,7 @@ const ACTS: Case[] = [
   ['cancel it', rfqs.useCancelRfq, rfqsApi.cancelRfq, RFQS],
   ['replace a quotation’s file', rfqs.useReplaceQuotationFile, rfqsApi.replaceQuotationFile, RFQS],
   ['withdraw a quotation', rfqs.useWithdrawQuotation, rfqsApi.withdrawQuotation, RFQS],
+  WRITE,
   [
     'submit an adjustment',
     adjustments.useSubmitStockAdjustment,
@@ -149,6 +158,7 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     ADMINISTRATION_APPROVAL_NOT_PENDING,
     ADMINISTRATION_INSUFFICIENT_STOCK,
     ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
     ADMINISTRATION_REFERENCE_INACTIVE,
     ADMINISTRATION_TRANSITION_BLOCKED,
     FORBIDDEN,
@@ -163,9 +173,11 @@ describe('an adjustment’s act refused, by what says that its record is out of 
   // Beside those three, what each may be refused for with no version moved. A draft is judged by what it
   // holds, and a decision by what the store does; the stock's other refusals show on no part of the record.
   const DRAFT = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const SAVE = [...DRAFT, ADMINISTRATION_ITEM_UNIT_CHANGED];
   const DECISION = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_INSUFFICIENT_STOCK];
-  const JUDGED: readonly string[] = [...new Set([...DRAFT, ...DECISION])];
+  const JUDGED: readonly string[] = [...new Set([...SAVE, ...DECISION])];
   it.each([
+    { name: 'the create', of: 'write an adjustment', judged: SAVE },
     { name: 'the submission', of: 'submit an adjustment', judged: DRAFT },
     { name: 'the decision', of: 'decide on it', judged: DECISION },
     { name: 'the return', of: 'return it', judged: DECISION },
@@ -174,17 +186,16 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     { name: 'a file attached', of: 'add its evidence', judged: [] },
     { name: 'a file taken off', of: 'remove its evidence', judged: [] },
   ])('$name', async ({ of, judged }) => {
-    const [, useAct, send] = ACTS.find(([name]) => name === of) ?? [];
+    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
     if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
     const refused = (code: string): Promise<unknown[]> =>
       after(useAct, send, new ApiError(code, 'refused', 422));
     for (const code of [...moved, ...judged]) {
-      expect(await refused(code), code).toEqual(ADJUSTMENTS);
+      expect(await refused(code), code).toEqual(all);
     }
     for (const code of [
       ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
       ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
-      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
       ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
       ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
       FORBIDDEN,
@@ -194,5 +205,51 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     }
     // One that never left the browser changed nothing.
     expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+  });
+});
+
+describe('an adjustment’s save refused for a unit that changed since', () => {
+  it('forgets what the items’ boxes found, for the item is picked again; no other refusal does', async () => {
+    for (const [useSave, send] of [
+      [adjustments.useCreateStockAdjustment, adjustmentsApi.createStockAdjustment],
+      [adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment],
+    ] as const) {
+      const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+      await after(useSave, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409));
+      expect(forgotten).not.toHaveBeenCalled();
+      await after(
+        useSave,
+        send,
+        new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED, 'x', 409),
+      );
+      expect(forgotten.mock.calls).toEqual([
+        [{ queryKey: administrationKeys.items, type: 'inactive' }],
+      ]);
+      forgotten.mockRestore();
+    }
+  });
+});
+
+describe('an adjustment’s edit (P5.W1c)', () => {
+  const edit = (error?: Error): Promise<unknown[]> =>
+    after(adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment, error);
+
+  it('re-reads once it is taken, and on what says that the draft it opened is out of date', async () => {
+    expect(await edit()).toEqual(SAVED);
+    for (const code of [
+      ErrorCodes.STALE_DOCUMENT,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ]) {
+      expect(await edit(new ApiError(code, 'refused', 422)), code).toEqual(SAVED);
+    }
+    expect(await edit(new ApiError(ErrorCodes.VALIDATION_FAILED, 'x', 400))).toEqual([]);
+  });
+
+  it('re-reads when no answer came: the record it may have changed is behind the form still open', async () => {
+    expect(await edit(await unanswered(true))).toEqual(SAVED);
+    expect(await edit(new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(SAVED);
   });
 });

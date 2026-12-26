@@ -10,6 +10,7 @@ import {
   type AdministrationStockDocumentFileDto,
   type AdministrationStockMovementDto,
   type AdministrationStockMovementsMeta,
+  type AdministrationWritableWarehouseDto,
   type ApprovalTrailDto,
 } from '@ecms/contracts';
 import { type StockMovementsPage } from './api/stock-api';
@@ -25,6 +26,11 @@ export const STORE: OrderStore = {
   name: { ar: 'مخزن القاهرة الرئيسي', en: 'Cairo main store' },
   branchName: { ar: 'القاهرة', en: 'Cairo' },
 };
+
+/** The same store as the read of those a document's writer may choose names it (P5.W1c). */
+export const writableStore = (
+  over: Partial<AdministrationWritableWarehouseDto> = {},
+): AdministrationWritableWarehouseDto => ({ ...STORE, branchId: 'b-1', ...over });
 
 const ITEM = {
   itemId: 'i-1',

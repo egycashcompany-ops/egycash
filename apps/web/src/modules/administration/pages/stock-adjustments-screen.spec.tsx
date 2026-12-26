@@ -1,8 +1,8 @@
 // The register of the stock adjustments, proven against what it renders (P5 plan §9.4): the module's
-// board frame under the sidebar row's title, with no «new» before there is a page to write one on; its
-// six columns in order, and the branch among them for whoever reads more than one; an adjustment without
-// a number said in words, and one returned for amendment by its number beside its badge; what awaits a
-// decision opened by whoever may decide it; each filter sent by the server's names and written into the
+// board frame under the sidebar row's title; its six columns in order, and the branch among them for
+// whoever reads more than one; an adjustment without a number said in words, and one returned for
+// amendment by its number beside its badge; what awaits a decision opened by whoever may decide it, and
+// a new one by whoever may write it; each filter sent by the server's names and written into the
 // address; the store named by whatever can say it, and a chip where the reader has no box for it; and a
 // row, an empty register and a failed read.
 //
@@ -258,23 +258,31 @@ describe('the register of stock adjustments', () => {
     expect(table().stickyHead).toBe(true);
   });
 
-  it('opens what awaits a decision, for whoever may decide it, and offers no «new» yet', () => {
-    const words = ar('administration.purchaseRequests.awaiting.title');
-    const inHeader = (): unknown[] =>
-      vi
+  it('opens what awaits a decision, for whoever may decide it, and a new one, for whoever may write it', () => {
+    const awaiting = ar('administration.purchaseRequests.awaiting.title');
+    const fresh = ar(`${P}.create`);
+    const inHeader = (...keys: string[]): unknown[] => {
+      vi.mocked(Button).mockClear();
+      render(undefined, undefined, [VIEW, ...keys]);
+      return vi
         .mocked(Button)
         .mock.calls.filter(([props]) => props.size === 'sm')
         .map(([props]) => props.children);
-    render(undefined, undefined, [VIEW, CREATE]);
+    };
     expect(inHeader()).toEqual([]);
-    render(undefined, undefined, [VIEW, CREATE, APPROVE]);
-    expect(inHeader()).toEqual([words]);
-    const opens = vi.mocked(Button).mock.calls.find(([props]) => props.children === words)?.[0];
-    expect(opens?.variant).toBe('secondary');
-    opens?.onClick?.({} as never);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+    expect(inHeader(CREATE)).toEqual([fresh]);
+    expect(inHeader(APPROVE)).toEqual([awaiting]);
+    expect(inHeader(CREATE, APPROVE)).toEqual([awaiting, fresh]);
+    const drawn = (words: string) =>
+      vi.mocked(Button).mock.calls.find(([props]) => props.children === words)?.[0];
+    // The register's one coloured button is «new», as on the module's others.
+    expect([drawn(awaiting)?.variant, drawn(fresh)?.variant]).toEqual(['secondary', undefined]);
+    drawn(awaiting)?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith(
       '/administration/stock-adjustments/awaiting-decision',
     );
+    drawn(fresh)?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/stock-adjustments/new');
   });
 
   it('says of one branch’s adjustments no branch, and names it to whoever reads several', () => {
@@ -531,11 +539,16 @@ describe('a row, an empty register and a failed read', () => {
     expect(SOURCE).not.toMatch(/RowActions|Dialog/u);
   });
 
-  it('says there is none yet, to whoever may write one too, or that nothing matches', () => {
-    // «تسوية مخزنية جديدة» is on no page yet, so no sentence sends anybody to it.
-    for (const keys of [[VIEW], [VIEW, CREATE]]) {
-      expect(text(render(PATH, [listed({}, [])], keys))).toContain(ar(`${P}.empty.none`));
-    }
+  it('says there is none yet, and to whoever may write one how, or that nothing matches', () => {
+    const said = (keys: string[], query = '', asked = {}): unknown => {
+      render(`${PATH}${query}`, [listed(asked, [])], keys);
+      return table().empty;
+    };
+    expect(said([VIEW])).toBe(ar(`${P}.empty.none`));
+    expect(said([VIEW, CREATE])).toBe(ar(`${P}.empty.noneCreate`));
+    expect(said([VIEW, CREATE], '?status=draft', { status: 'draft' })).toBe(
+      ar(`${P}.empty.filtered`),
+    );
     expect(Pagination).not.toHaveBeenCalled();
     for (const [query, asked] of [
       ['q=ADJ', { search: 'ADJ' }],
@@ -554,7 +567,7 @@ describe('a row, an empty register and a failed read', () => {
     list.over = { data: pageOf([]), isLoading: false, isPlaceholderData: true };
     const html = text(render(`${PATH}?status=draft`, []));
     expect(table().loading).toBe(true);
-    for (const one of ['none', 'filtered'])
+    for (const one of ['none', 'noneCreate', 'filtered'])
       expect(html, one).not.toContain(ar(`${P}.empty.${one}`));
     // A page with rows stays on the screen.
     list.over = { data: pageOf([DRAFT]), isLoading: false, isPlaceholderData: true };

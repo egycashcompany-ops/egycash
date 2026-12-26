@@ -134,10 +134,20 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockAdjustmentsPage.tsx',
     link: /navigate\('\/administration\/stock-adjustments\/awaiting-decision'\)/u,
   },
+  // A new adjustment's editor, opened from the register's action (P5.W1c).
+  '/administration/stock-adjustments/new': {
+    page: 'pages/StockAdjustmentsPage.tsx',
+    link: /navigate\('\/administration\/stock-adjustments\/new'\)/u,
+  },
   // An adjustment's record, opened from its register's row — and from a movement (P5.W1b).
   '/administration/stock-adjustments/:id': {
     page: 'pages/StockAdjustmentsPage.tsx',
     link: /navigate\(`\/administration\/stock-adjustments\/\$\{adjustment\.id\}`\)/u,
+  },
+  // A draft's editor, opened from its record's edit act (P5.W1c).
+  '/administration/stock-adjustments/:id/edit': {
+    page: 'pages/StockAdjustmentDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock-adjustments\/\$\{adjustment\.id\}\/edit`\)/u,
   },
 };
 

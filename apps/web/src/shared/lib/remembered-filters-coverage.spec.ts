@@ -404,6 +404,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
   ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
+  ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/marketing/pages/AnnexDetailPage.tsx'],

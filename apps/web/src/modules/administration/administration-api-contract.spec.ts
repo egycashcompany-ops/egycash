@@ -10,11 +10,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_PURCHASE_REQUEST_SORTS } from '@ecms/contracts';
+import {
+  ADMINISTRATION_PURCHASE_REQUEST_SORTS,
+  ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
+} from '@ecms/contracts';
 import { ITEM_PICKER_GRANTS } from './components/ItemPicker';
 import { CATEGORY_READ_KEYS } from './components/CatalogSelect';
 import { SUPPLIER_PICKER_GRANT } from './components/SupplierPicker';
-import { WAREHOUSE_PICKER_GRANT } from './components/WarehousePicker';
+import { WAREHOUSE_PICKER_GRANT, WRITABLE_WAREHOUSE_GRANTS } from './components/WarehousePicker';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API = resolve(HERE, '../../../../api/src/modules/administration');
@@ -137,6 +140,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
     expect(WAREHOUSE_CLIENT).toContain('`/administration/warehouses${buildQuery(params)}`');
     expect(WAREHOUSE_CLIENT).toContain("'/administration/warehouses/branch-options'");
+    // The stores a stock document may be written for (P5.W1c): the server asks for whom, by this name.
+    expect(WAREHOUSE_CLIENT).toContain(
+      '`/administration/warehouses/writable${buildQuery({ for: of })}`',
+    );
     expect(WAREHOUSE_CLIENT).toContain(
       "post<AdministrationWarehouseDto>('/administration/warehouses'",
     );
@@ -517,7 +524,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
   });
 
-  it('the stock adjustments: list, what awaits a decision, one, and each act its screens draw (P5.W1b)', () => {
+  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, and each act its screens draw (P5.W1b, P5.W1c)', () => {
     const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
     const served = declared(routes);
     const acts = ['submit', 'decide', 'return', 'cancel'];
@@ -525,6 +532,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get /',
       'get /awaiting-decision',
       'get /:id',
+      'post /',
+      'patch /:id',
       ...acts.map((act) => `post /:id/${act}`),
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
@@ -550,7 +559,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
     expect(
       ADJUSTMENT_CLIENT.match(/post<AdministrationStockAdjustmentDetailDto \| undefined>\(/gu),
-    ).toHaveLength(acts.length);
+    ).toHaveLength(acts.length + 1);
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /post<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*'\/administration\/stock-adjustments',\s*body,?\s*\)/u,
+    );
+    expect(ADJUSTMENT_CLIENT).toMatch(
+      /patch<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
     // The signed copy has no screen yet, and a client calls nothing that no screen asks for.
     expect(ADJUSTMENT_CLIENT).not.toContain('signed-copy');
   });
@@ -625,6 +640,22 @@ describe('every gate a screen copies from the API is the one the API holds', () 
     const route = read('warehouses/warehouses/warehouse.routes.ts');
     expect(/router\.get\(\s*'\/',\s*authenticate,\s*authorize\('([^']+)'\)/u.exec(route)?.[1]).toBe(
       WAREHOUSE_PICKER_GRANT,
+    );
+  });
+
+  it('the stores of a stock document: the key that writes it, on the route and in the service (P5.W1c)', () => {
+    const route = read('warehouses/warehouses/warehouse.routes.ts');
+    const gate =
+      /router\.get\(\s*'\/writable',\s*authenticate,\s*(authorize(?:Any)?)\(([^)]*)\)/u.exec(route);
+    const grants = ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS.map(
+      (of) => WRITABLE_WAREHOUSE_GRANTS[of],
+    );
+    expect([...(gate?.[2] ?? '').matchAll(/'([^']+)'/gu)].map((m) => m[1])).toEqual(grants);
+    // The service then asks for the key of the document it was asked about.
+    const service = read('warehouses/warehouses/warehouse.service.ts');
+    const keys = /const WRITE_KEYS[^=]*= \{([^}]*)\}/u.exec(service)?.[1] ?? '';
+    expect([...keys.matchAll(/(\w+): '([^']+)'/gu)].map(([, of, key]) => [of, key])).toEqual(
+      Object.entries(WRITABLE_WAREHOUSE_GRANTS),
     );
   });
 });

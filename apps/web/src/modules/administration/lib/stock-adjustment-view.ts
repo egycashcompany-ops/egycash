@@ -1,9 +1,9 @@
 // How the stock adjustments' screens read one (P5 plan §6.7, §9.4): pure, so a spec proves each rule
 // without a browser, after `lib/purchase-order-view.ts`.
 //
-//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a dialog for:
-//     the submission, the decision, the return and the cancel. The server lists the edit and the signed
-//     copy too, which wait for their screens.
+//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a screen for:
+//     the edit's page (P5.W1c), and the dialogs of the submission, the decision, the return and the cancel.
+//     The server lists the signed copy too, which waits for its card.
 //   • WHAT THE STORE IS SHORT OF is worked out here as the posting does it: each line of an item is asked
 //     in the document's order, from what the lines before it left. It only marks the lines: a draft may be
 //     submitted short, for the stock may come before the last approval, which is judged by the server.
@@ -52,6 +52,7 @@ export const stockAdjustmentCancelNeedsReason = ({ number }: { number: string | 
 
 /** The acts the record draws, in the order the server lists them. */
 export const STOCK_ADJUSTMENT_RECORD_ACTS = [
+  'edit',
   'submit',
   'decide',
   'return',

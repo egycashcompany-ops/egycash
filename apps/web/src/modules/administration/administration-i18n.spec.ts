@@ -291,11 +291,39 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'what became of an adjustment’s act that no answer came to',
     keys: [
-      ...STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `${act}.landed`),
+      // The edit is a page, which says its own of a save that no answer came to.
+      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit').map((act) => `${act}.landed`),
       // Another reader's submission or cancel is told from this one's; a decision and a return are not.
       'submit.overtaken',
       'cancel.overtaken',
     ].map((word) => `administration.stockAdjustments.dialogs.${word}`),
+  },
+  // What the editor of a draft says that no table or enum lists (P5.W1c).
+  {
+    name: 'an adjustment’s editor',
+    keys: [
+      'newTitle',
+      'editTitle',
+      'noLines',
+      'linesFull',
+      'neededToSubmit',
+      'notEditable',
+      'recordUnknown',
+      'stale',
+      'staleUnread',
+      'unread',
+    ].map((word) => `administration.stockAdjustments.editor.${word}`),
+  },
+  {
+    name: 'the way to an adjustment’s editor, and what its lines say',
+    keys: [
+      'create',
+      'empty.noneCreate',
+      'acts.edit',
+      'lines.reason',
+      'lines.onHandNone',
+      'lines.moreThanOnHand',
+    ].map((word) => `administration.stockAdjustments.${word}`),
   },
   {
     name: 'what a write-off lacks to show for it',
@@ -443,6 +471,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'stockAdjustments.outcomes.posted',
       'stockAdjustments.outcomes.cancelled',
       'stockAdjustments.returnedNotice',
+      // P5.W1c.
+      'stockAdjustments.updated',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -460,6 +490,7 @@ describe('a sentence that sends the reader to the top bar’s branches', () => {
     { key: 'administration.rfqs.refusals.branchOutOfReach' },
     { key: 'administration.purchaseRequests.refusals.branchOutOfReach' },
     { key: 'administration.purchaseOrders.refusals.branchOutOfReach' },
+    { key: 'administration.stockAdjustments.refusals.branchOutOfReach' },
     { key: 'administration.refusals.otherBranch' },
   ])('names the choice of all of them by the words the list has for it — $key', ({ key }) => {
     for (const locale of LOCALES) {

@@ -1,15 +1,17 @@
-// How the stock adjustments' hooks read and write (P5 plan §4.1, §9.4; P5.W1b): each list asked for as the
-// page hands it; the record asking again while a file of it is being scanned, for no signal says that a
-// scan has answered; and each write handing the API what the screen handed it. What each re-reads after its
-// answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have no DOM, so each hook
-// is called for the options it hands the query or the mutation, over an api client that is watched.
+// How the stock adjustments' hooks read and write (P5 plan §4.1, §9.4; P5.W1b, P5.W1c): each list asked
+// for as the page hands it; the record asking again while a file of it is being scanned, for no signal
+// says that a scan has answered; and each write handing the API what the screen handed it. What each
+// re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have
+// no DOM, so each hook is called for the options it hands the query or the mutation, over an api client
+// that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
-import { del, fetchBlob, get, getPage, post, upload } from '../../../shared/lib/api-client';
+import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
 import { pageOf } from '../screen-fixtures';
 import {
   adjustmentAwaiting,
   adjustmentDetail,
+  adjustmentDraft,
   adjustmentRow,
   evidenceFile,
 } from '../stock-fixtures';
@@ -22,6 +24,7 @@ import { fetchStockAdjustmentAttachment } from './stock-adjustments-api';
 import {
   useAddStockAdjustmentAttachment,
   useCancelStockAdjustment,
+  useCreateStockAdjustment,
   useDecideStockAdjustment,
   useRemoveStockAdjustmentAttachment,
   useReturnStockAdjustment,
@@ -29,6 +32,7 @@ import {
   useStockAdjustments,
   useStockAdjustmentsAwaitingDecision,
   useSubmitStockAdjustment,
+  useUpdateStockAdjustment,
 } from './stock-adjustments-queries';
 
 vi.mock('@tanstack/react-query', async (original) => ({
@@ -43,6 +47,7 @@ vi.mock('../../../shared/lib/api-client', async (original) => ({
   fetchBlob: vi.fn(),
   get: vi.fn(),
   getPage: vi.fn(),
+  patch: vi.fn(),
   post: vi.fn(),
   upload: vi.fn(),
 }));
@@ -62,7 +67,9 @@ const optionsOf = (hook: unknown): ReadOptions => hook as ReadOptions;
 const START = Date.parse('2026-12-22T09:00:00.000Z');
 
 beforeEach(() => {
-  for (const call of [del, fetchBlob, get, getPage, post, upload]) vi.mocked(call).mockReset();
+  for (const call of [del, fetchBlob, get, getPage, patch, post, upload]) {
+    vi.mocked(call).mockReset();
+  }
   vi.useFakeTimers();
   vi.setSystemTime(START);
 });
@@ -140,6 +147,22 @@ describe('the record', () => {
 describe('a write hands the API what the screen handed it', () => {
   const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
     (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
+
+  it('a draft written, and an edit of one, each `undefined` to whoever may not read what it wrote', async () => {
+    const draft = { warehouseId: 'w-1', lines: [] };
+    vi.mocked(post).mockResolvedValueOnce(adjustmentDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useCreateStockAdjustment, draft)).resolves.toEqual(adjustmentDraft());
+    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/stock-adjustments', draft);
+    await expect(press(useCreateStockAdjustment, draft)).resolves.toBeUndefined();
+    const edit = { id: 'adj-1', body: { notes: null, version: 3 } };
+    vi.mocked(patch).mockResolvedValueOnce(adjustmentDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useUpdateStockAdjustment, edit)).resolves.toEqual(adjustmentDraft());
+    expect(patch).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1',
+      edit.body,
+    );
+    await expect(press(useUpdateStockAdjustment, edit)).resolves.toBeUndefined();
+  });
 
   it.each([
     { act: 'submit', hook: useSubmitStockAdjustment, body: { version: 3 } },

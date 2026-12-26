@@ -19,6 +19,7 @@ import {
   ADMINISTRATION_RFQ_ISSUE_PROBLEMS,
   ADMINISTRATION_RFQ_PRINT_PROBLEMS,
   ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
   ErrorCodes,
   type Locale,
@@ -1360,13 +1361,14 @@ describe('a draft order’s award refused because the draft moved (P4.W1)', () =
   });
 });
 
-describe('a stock adjustment’s refusal, and where its words belong (P5.W1b)', () => {
+describe('a stock adjustment’s refusal, and where its words belong (P5.W1b, P5.W1c)', () => {
   const P = 'administration.stockAdjustments.refusals';
   const L = 'administration.stockAdjustments.lines';
   const BLOCKED = ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED;
   const INACTIVE = ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE;
   const SHORT = ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK;
   const UNIT = ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED;
+  const INVALID = ErrorCodes.VALIDATION_FAILED;
   const CHAIN = ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING;
   const t = (key: string, params?: Record<string, number | string>): string =>
     translate('ar', key, params);
@@ -1385,6 +1387,10 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b)', 
     [BLOCKED, 'lines.2.itemId', 'unitChanged', `${P}.unitChanged`, { line: 2, part: 'itemId' }],
     // What the posting finds changed since its lines were written.
     [UNIT, 'lines.2.itemId', 'unitChanged', `${P}.unitChanged`, { line: 2, part: 'itemId' }],
+    // What saving a draft answers: a line gone or sent twice, and a store the top bar's branch leaves out.
+    [BLOCKED, 'lines.0.lineId', 'unknownLine', `${P}.unknownLine`, { line: 0, part: 'lineId' }],
+    [BLOCKED, 'lines.1.lineId', 'duplicateLine', `${P}.duplicateLine`, { line: 1, part: 'lineId' }],
+    [INVALID, 'branchId', 'OUT_OF_REACH', `${P}.branchOutOfReach`, { warehouse: true }],
   ] as const;
 
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
@@ -1397,9 +1403,12 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b)', 
     },
   );
 
-  it('words every problem the contracts name for a submission', () => {
+  it('words every problem the contracts name for a draft’s save and for its submission', () => {
     const worded = ROWS.map(([, , detail]): string => detail);
-    for (const problem of ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS) {
+    for (const problem of [
+      ...ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+    ]) {
       expect(worded, problem).toContain(problem);
     }
   });
@@ -1523,9 +1532,18 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b)', 
       refused(SHORT, [{ field: 'lines.0.itemId', code: 'insufficientStock', message: '1' }]),
       refused(UNIT, [{ field: 'lines.0.qty', code: 'unitChanged' }]),
       refused(INACTIVE, [{ field: 'lines.0.itemId', code: 'inactive' }]),
-      ...['lines', 'lines.0.itemId', 'lines.0.reason', 'attachments', 'departmentId'].map((field) =>
-        refused(BLOCKED, [{ field, code: 'somethingNew' }]),
-      ),
+      refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unknownLine' }]),
+      refused(BLOCKED, [{ field: 'branchId', code: 'OUT_OF_REACH' }]),
+      refused(INVALID, [{ field: 'body.warehouseId', code: 'OUT_OF_REACH' }]),
+      refused(INVALID, [{ field: 'branchId', code: 'invalid_type' }]),
+      ...[
+        'lines',
+        'lines.0.itemId',
+        'lines.0.lineId',
+        'lines.0.reason',
+        'attachments',
+        'departmentId',
+      ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew' }])),
       refused(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, [], 403),
     ]) {
       expect(adjustmentRefusalWords(error)).toEqual([]);

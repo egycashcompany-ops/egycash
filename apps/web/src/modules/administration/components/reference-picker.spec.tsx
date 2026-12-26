@@ -119,7 +119,7 @@ const picker = ({
   error?: boolean;
   inBar?: boolean;
   searchLabel?: string;
-  answer?: { isPending: boolean; data?: { items: Row[] } };
+  answer?: { isPending: boolean; data?: { items: Row[] }; isError?: boolean; isFetching?: boolean };
 } = {}): ReactElement => (
   <ReferencePicker
     value={value}
@@ -188,6 +188,25 @@ describe('the reference picker', () => {
       `<p class="p-4 text-sm text-slate-500 dark:text-slate-400">${ar(TEXTS.noResults)}</p>`,
     );
     expect(html).not.toContain('<ul');
+  });
+
+  it('says that a search could not be read, with a retry, never that nothing matches', () => {
+    state.typed = 'STK';
+    const failed = { isPending: false, isError: true };
+    const html = markup(picker({ answer: failed }));
+    expect(html).toMatch(new RegExp(`role="alert"[^>]*><p>${ar('common.error.title')}</p>`, 'u'));
+    expect(html).toContain(ar('common.retry'));
+    expect(html).not.toContain(ar(TEXTS.noResults));
+    // In a bar the button, gone while the read is out, would take the focus that closes the list with it.
+    expect(PICKER).toMatch(
+      /onClick=\{\(\) => \{\s+if \(inBar\) root\.current\?\.querySelector\('input'\)\?\.focus\(\);\s+void results\.refetch\?\.\(\);\s+\}\}/u,
+    );
+    expect(PICKER).toContain('ref={root}');
+    // Asked again, it waits as a first read does; and rows read before a failure stay.
+    expect(markup(picker({ answer: { ...failed, isFetching: true } }))).toContain('animate-spin');
+    const kept = markup(picker({ answer: { ...failed, data: { items: ROWS } } }));
+    expect(kept).toContain('<ul');
+    expect(kept).not.toContain(ar('common.error.title'));
   });
 
   it('lists each row as a button the caller fills, the picked one pressed', () => {
@@ -288,9 +307,12 @@ describe('the reference picker', () => {
     expect(PICKER).toContain("onClick={() => onChange('', '')}");
   });
 
-  it('names no word of its own: each sentence is the caller’s key', () => {
+  it('names no word of its own but the shared two of a failed read: each sentence is the caller’s key', () => {
     expect(PICKER).not.toMatch(/'administration\./u);
-    expect(PICKER).not.toContain("t('");
+    expect([...PICKER.matchAll(/\bt\('([^']*)'/gu)].map((m) => m[1])).toEqual([
+      'common.error.title',
+      'common.retry',
+    ]);
     for (const text of ['placeholder', 'noResults', 'noAccess', 'clearPick']) {
       expect(PICKER).toContain(`t(texts.${text})`);
     }

@@ -87,15 +87,13 @@ describe('transfer editor', () => {
     expect(editorSource).toMatch(/<option value="">\{t\('common\.filters\.all'\)\}<\/option>/u);
   });
 
-  it('keeps gold’s grid: metal beside the first custodian, the blank cell last', () => {
+  it('keeps the transfer step in gold’s order: metal, then the first custodian, then the second', () => {
     const metal = editorSource.indexOf("label={t('gold.common.metalType')}");
     const sup1 = editorSource.indexOf("label={t('gold.common.supervisor1')}");
     const sup2 = editorSource.indexOf("label={t('gold.common.supervisor2')}");
-    const blank = editorSource.indexOf('<div />', sup2);
     expect(metal).toBeGreaterThan(-1);
-    expect(editorSource.slice(metal, sup1)).not.toMatch(/<div \/>/u);
+    expect(sup1).toBeGreaterThan(metal);
     expect(sup2).toBeGreaterThan(sup1);
-    expect(blank).toBeGreaterThan(sup2);
   });
 
   it('still gates «طباعة / عرض» on goldTransfer.print and keeps the notes box', () => {

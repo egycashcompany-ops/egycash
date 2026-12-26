@@ -62,9 +62,9 @@ describe('portal users list', () => {
     expect(pageSource).toMatch(/key: 'phone',[\s\S]{0,80}render: \(r\) => r\.phone \?\? '—'/u);
   });
 
-  it('always draws the company as a gold chip, with «—» inside it when there is none', () => {
+  it('draws the company with its logo beside the name, as every owner list does', () => {
     expect(pageSource).toMatch(
-      /render: \(r\) => <Badge tone="brand">\{r\.companyName \?\? '—'\}<\/Badge>/u,
+      /render: \(r\) => <OwnerName companyId=\{r\.companyId\} name=\{r\.companyName\} \/>/u,
     );
   });
 

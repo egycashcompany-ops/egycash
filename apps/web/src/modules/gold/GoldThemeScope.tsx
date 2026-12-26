@@ -8,10 +8,14 @@
 // dialogs, dropdown panels and toasts portal to <body>, and the receiving editor must wear the vault
 // as much as the receiving list does.
 //
+// It also says WHICH look: the redesigned screens wear warm paper (`gold-paper-theme.css`, stamped
+// `data-gold-look="paper"`), while the vaults, their settings, the keys and the customer portal keep
+// the navy one until their own redesign is approved. When it is, their path leaves `NAVY_SCREENS`.
+//
 // `useLayoutEffect` rather than `useEffect`: the attribute lands before the first paint, so arriving
 // from HR does not flash a slate frame before the navy comes in.
 import { useLayoutEffect } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 // The old system's two typefaces, self-hosted. It loaded them from Google Fonts; a vault's screens
 // making a third-party request on every load is not something worth porting.
@@ -22,10 +26,21 @@ import '@fontsource/cairo/600.css';
 import '@fontsource/cairo/700.css';
 import '@fontsource/cairo/800.css';
 import './gold-theme.css';
+import './gold-paper-theme.css';
 
 export const GOLD_MODULE_ATTRIBUTE = 'gold';
 
+/** The gold screens still in the navy look. */
+const NAVY_SCREENS = ['/gold/vaults', '/gold/vault-settings', '/gold/keys'];
+
+export type GoldLook = 'paper' | 'navy';
+export const goldLook = (pathname: string): GoldLook => {
+  const inside = (path: string): boolean => pathname === path || pathname.startsWith(`${path}/`);
+  return inside('/gold') && !NAVY_SCREENS.some(inside) ? 'paper' : 'navy';
+};
+
 export const GoldThemeScope = (): JSX.Element => {
+  const look = goldLook(useLocation().pathname);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.module = GOLD_MODULE_ATTRIBUTE;
@@ -35,5 +50,12 @@ export const GoldThemeScope = (): JSX.Element => {
       if (root.dataset.module === GOLD_MODULE_ATTRIBUTE) delete root.dataset.module;
     };
   }, []);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.goldLook = look;
+    return () => {
+      delete root.dataset.goldLook;
+    };
+  }, [look]);
   return <Outlet />;
 };

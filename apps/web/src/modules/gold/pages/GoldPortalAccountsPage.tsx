@@ -26,7 +26,7 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
-import { Badge, StatusBadge, type Tone } from '../../../shared/ui/Badge';
+import { StatusBadge, type Tone } from '../../../shared/ui/Badge';
 import { EditIcon, PlusIcon, TrashIcon } from '../../../shared/ui/icons';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -37,7 +37,9 @@ import {
   useGoldPortalAccounts,
   useResendGoldPortalSetupLink,
 } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { PortalAccountDialog } from '../components/PortalAccountDialog';
+import { OwnerName } from '../components/OwnerMark';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
@@ -180,9 +182,8 @@ export const GoldPortalAccountsPage = (): JSX.Element => {
     {
       key: 'company',
       header: t('gold.portalAccounts.company'),
-      // Gold drew the company as a gold chip (PortalUsers.jsx:49) — always, with «—» inside it
-      // when there was none.
-      render: (r) => <Badge tone="brand">{r.companyName ?? '—'}</Badge>,
+      // The company's logo leads its name, as everywhere else an owner is shown.
+      render: (r) => <OwnerName companyId={r.companyId} name={r.companyName} />,
     },
     { key: 'phone', header: t('gold.portalAccounts.phone'), render: (r) => r.phone ?? '—' },
     {
@@ -287,7 +288,14 @@ export const GoldPortalAccountsPage = (): JSX.Element => {
 
   return (
     <PageContainer>
-      <PageHeader title={t('gold.portalAccounts.title')} />
+      <PageHeader
+        title={t('gold.portalAccounts.title')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.accounts')} />
+          )
+        }
+      />
 
       <div className="space-y-4">
         <FilterBar

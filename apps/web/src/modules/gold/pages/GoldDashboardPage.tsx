@@ -1,20 +1,24 @@
 // لوحة التحكم — the vault board.
 //
-// The gold dashboard, restyled: the seven counters across the top, bars-by-owner split into gold
-// and silver, the two doughnuts, and twelve months of net flow. Everything on it is CURRENT
+// The gold dashboard, built to decide from and laid out like a ledger rather than a wall of cards:
+// what is waiting on someone sits behind one button on the title line (a badge counts it, the list
+// opens on a press); then the counts (weight held, vaults, drawers, bars, owners), bars by owner
+// beside gold against silver, and twelve months of net flow beside funds against companies — two
+// rows, little scrolling, the figures on hover. Everything on it is CURRENT
 // inventory or CONFIRMED movement — drafts never reach this screen, which is what lets it be read
 // as a statement of what is in the building right now.
 //
 // Chart colours are metal colours, not brand colours: gold is gold and silver is silver in either
 // theme, because that is what the reader is looking for.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   Cell,
   Legend,
-  Pie,
-  PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -22,26 +26,30 @@ import {
 } from 'recharts';
 import { useT } from '../../../platform/localization/useT';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
-import { useGoldDashboardCharts, useGoldDashboardStats } from '../api/gold-queries';
+import { useCan } from '../../../platform/rbac/Can';
+import {
+  useGoldAttention,
+  useGoldDashboardCharts,
+  useGoldDashboardStats,
+} from '../api/gold-queries';
 import { metalLabel } from '../components/gold-labels';
 import {
-  BoxesGlyph,
-  BuildingGlyph,
-  GemGlyph,
-  GoldStatCard,
-  ScaleGlyph,
-  VaultGlyph,
-} from '../components/GoldStatCard';
-import { fmtDigits, fmtKilos, fmtNumber, fmtPercent, fmtWeightValue } from '../lib/gold-format';
+  IngotIcon,
+  METAL,
+  MetalDonut,
+  MetalSwitch,
+  OwnerBars,
+  type MetalFocus,
+} from '../components/DashboardCharts';
+import { StatIcon, type StatIconKind } from '../components/StatIcons';
+import { fmtDigits, fmtKilos, fmtNumber, fmtWeightValue } from '../lib/gold-format';
 import { formatDate } from '../../../shared/lib/format';
 
-const METAL_COLOURS: Record<string, string> = { gold: '#d8b24e', silver: '#a8a8a8' };
-const PALETTE = ['#d8b24e', '#e7cd7a', '#a3762a', '#c69434', '#f3e3ad', '#26345f'];
-const OWNER_COLOURS = ['#3ba88f', '#8b6fc7'];
+// Funds and companies in two metal tones, bronze and pale gold, rather than off-palette hues.
+const OWNER_COLOURS = ['#a8752a', '#e6cf8a'];
 /** How many owners the bar chart shows before the picker is used. */
 const DEFAULT_OWNERS = 8;
 
@@ -52,6 +60,24 @@ const compact = (value: number): string => {
   if (Math.abs(n) >= 1e3) return fmtDigits(`${(n / 1e3).toFixed(n % 1e3 === 0 ? 0 : 1)}K`);
   return fmtDigits(String(n));
 };
+
+/** A section's name on a ruled line, with its tool (if any) at the far end. No card, no shadow. */
+const SectionTitle = ({
+  id,
+  children,
+  actions,
+}: {
+  id: string;
+  children: ReactNode;
+  actions?: ReactNode;
+}): JSX.Element => (
+  <div className="mb-4 flex min-h-[3.5rem] items-center justify-between gap-4 border-b border-slate-900/80 pb-2 dark:border-amber-200/20">
+    <h2 id={id} className="text-sm font-bold text-slate-900 dark:text-slate-100">
+      {children}
+    </h2>
+    {actions}
+  </div>
+);
 
 /** The company picker remembers what you last looked at, as gold's dashboard did. */
 const OWNERS_KEY = 'ecms.gold.dashboard.companies';
@@ -101,9 +127,9 @@ const useHiddenSeries = (): {
   };
   const legendLabel = (value: string): JSX.Element => (
     <span
-      className={`cursor-pointer ${
+      className={`mx-1.5 cursor-pointer ${
         hidden.includes(value)
-          ? 'text-slate-400 dark:text-slate-600'
+          ? 'text-slate-400 dark:text-slate-500'
           : 'text-slate-700 dark:text-slate-200'
       }`}
     >
@@ -113,82 +139,167 @@ const useHiddenSeries = (): {
   return { hidden, toggle, legendLabel };
 };
 
-/**
- * The percentage inside each slice, drawn at the doughnut's mid-radius. Slices under 3% get no
- * label — gold's cutoff, and the point below which the text no longer fits the arc.
- */
-const pieLabel = ({
-  cx,
-  cy,
-  midAngle,
-  innerRadius,
-  outerRadius,
-  percent,
+/** The flow chart's hover card: the month, then each metal's net in kilos, in text inks. */
+const FlowTooltip = ({
+  active,
+  payload,
+  label,
+  unit,
 }: {
-  cx?: number;
-  cy?: number;
-  midAngle?: number;
-  innerRadius?: number;
-  outerRadius?: number;
-  percent?: number;
+  active?: boolean;
+  payload?: { name?: string; value?: number; color?: string }[];
+  label?: string;
+  unit: (v: number) => string;
 }): JSX.Element | null => {
-  if (percent === undefined || percent < 0.03) return null;
-  const rad = Math.PI / 180;
-  const inner = innerRadius ?? 0;
-  const radius = inner + ((outerRadius ?? 0) - inner) * 0.5;
-  const x = (cx ?? 0) + radius * Math.cos(-(midAngle ?? 0) * rad);
-  const y = (cy ?? 0) + radius * Math.sin(-(midAngle ?? 0) * rad);
+  if (active !== true || payload === undefined || payload.length === 0) return null;
   return (
-    <text
-      x={x}
-      y={y}
-      fill="#0f172a"
-      fontSize={13}
-      fontWeight="bold"
-      textAnchor="middle"
-      dominantBaseline="central"
-    >
-      {fmtPercent(percent * 100)}
-    </text>
+    <div className="min-w-40 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg dark:border-amber-500/20 dark:bg-slate-950">
+      <p className="mb-1 font-bold text-slate-900 dark:text-amber-100">{label}</p>
+      {payload.map((row) => (
+        <p key={row.name} className="flex items-center justify-between gap-4 py-0.5">
+          <span className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <span className="h-2 w-2 rounded-full" style={{ background: row.color }} />
+            {row.name}
+          </span>
+          <span className="tabular-nums text-slate-900 dark:text-slate-100">
+            {unit(row.value ?? 0)}
+          </span>
+        </p>
+      ))}
+    </div>
   );
 };
 
-/** Owner names wrap to at most three short lines instead of being cut off mid-word. */
-const OwnerTick = ({
-  x,
-  y,
-  payload,
+/** One kind of open work in the attention menu. */
+interface AttentionItem {
+  key: string;
+  icon: StatIconKind;
+  label: string;
+  hint: string;
+  to: string;
+  count: number;
+}
+
+/**
+ * «يحتاج انتباهك» as one button on the title line: a badge counts everything waiting, and pressing
+ * it opens the list — each kind of open work with its icon, its count and the way to it.
+ */
+const AttentionMenu = ({
+  label,
+  total,
+  tiles,
 }: {
-  x?: number;
-  y?: number;
-  payload?: { value?: string };
+  label: string;
+  total: number;
+  tiles: AttentionItem[];
 }): JSX.Element => {
-  const words = String(payload?.value ?? '—').split(' ');
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    if (`${current} ${word}`.trim().length > 12) {
-      if (current !== '') lines.push(current);
-      current = word;
-    } else current = `${current} ${word}`.trim();
-  }
-  if (current !== '') lines.push(current);
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent): void => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
   return (
-    <g transform={`translate(${String(x ?? 0)},${String(y ?? 0)})`}>
-      {lines.slice(0, 3).map((line, i) => (
-        <text
-          key={line}
-          x={0}
-          y={0}
-          dy={13 + i * 12}
-          textAnchor="middle"
-          className="fill-slate-500 dark:fill-slate-400"
-          fontSize={10}
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => {
+          setOpen((v) => !v);
+        }}
+        className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-amber-400 ${
+          total > 0
+            ? 'border-amber-500/50 bg-amber-500/10 text-slate-900 hover:bg-amber-500/15 dark:text-amber-100'
+            : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900'
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-4 w-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          aria-hidden="true"
         >
-          {line}
-        </text>
-      ))}
-    </g>
+          <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+        </svg>
+        {label}
+        <span
+          className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-extrabold tabular-nums ${
+            total > 0
+              ? 'bg-amber-600 text-white'
+              : 'bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+          }`}
+        >
+          {fmtNumber(total)}
+        </span>
+      </button>
+      {open && (
+        <ul className="absolute end-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-amber-500/20 dark:bg-slate-950">
+          {tiles.map((tile) => {
+            const waiting = tile.count > 0;
+            return (
+              <li key={tile.key}>
+                <Link
+                  to={tile.to}
+                  onClick={() => {
+                    setOpen(false);
+                  }}
+                  className="group flex items-center gap-3 rounded-lg px-3 py-2.5 outline-none hover:bg-amber-500/10 focus-visible:bg-amber-500/10"
+                >
+                  <span className={waiting ? '' : 'opacity-50 grayscale'}>
+                    <StatIcon kind={tile.icon} size={34} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block text-sm font-semibold ${
+                        waiting
+                          ? 'text-slate-900 dark:text-slate-100'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      {tile.label}
+                    </span>
+                    <span
+                      className={`block text-xs ${
+                        waiting
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {tile.hint}
+                    </span>
+                  </span>
+                  <span
+                    className={`text-xl font-extrabold tabular-nums ${
+                      waiting
+                        ? 'text-slate-900 dark:text-slate-50'
+                        : 'text-slate-300 dark:text-slate-500'
+                    }`}
+                  >
+                    {fmtNumber(tile.count)}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 };
 
@@ -196,10 +307,16 @@ export const GoldDashboardPage = (): JSX.Element => {
   const t = useT();
   const stats = useGoldDashboardStats();
   const charts = useGoldDashboardCharts();
+  const can = useCan();
+  const attention = useGoldAttention({
+    receiving: can('goldReceiving.view'),
+    delivery: can('goldDelivery.view'),
+    transfers: can('goldTransfer.view'),
+    keys: can('goldKey.view'),
+  });
   const [pickedOwners, setPickedOwners] = useState<string[] | null>(readOwners);
-  const companyLegend = useHiddenSeries();
-  const metalLegend = useHiddenSeries();
-  const ownerLegend = useHiddenSeries();
+  // Which metal the owners' bars and the metal dial are reading — one switch drives both.
+  const [metalFocus, setMetalFocus] = useState<MetalFocus>('all');
   const flowLegend = useHiddenSeries();
   useEffect(() => {
     // Nothing is stored until the picker is used, as before — so an untouched picker keeps
@@ -216,27 +333,25 @@ export const GoldDashboardPage = (): JSX.Element => {
   const goldLabel = metalLabel(t, 'gold');
   const silverLabel = metalLabel(t, 'silver');
 
-  const companyData = byCompany
+  const ownerRows = byCompany
     .filter((row) => shownOwnerIds.includes(row.companyId))
-    .map((row) => ({ name: row.name, [goldLabel]: row.gold, [silverLabel]: row.silver }));
-
-  // A legend-hidden slice keeps its place and its colour but drops to zero, which is how gold
-  // removed it from the doughnut without renumbering everything beside it.
-  const metalData = Object.entries(stats.data?.byMetal ?? {}).map(([key, totals]) => {
-    const name = metalLabel(t, key);
-    return { key, name, value: metalLegend.hidden.includes(name) ? 0 : totals.weight };
-  });
+    .map((row) => ({ id: row.companyId, name: row.name, gold: row.gold, silver: row.silver }));
 
   const ownerType = charts.data?.ownerTypeWeight ?? {};
-  const ownerData = [
-    { name: t('gold.dashboard.funds'), value: ownerType.fund ?? 0 },
+  const ownerParts = [
     {
-      name: t('gold.dashboard.corporates'),
-      value: (ownerType.company ?? 0) + (ownerType.institution ?? 0),
+      key: 'fund',
+      label: t('gold.dashboard.funds'),
+      value: ownerType.fund ?? 0,
+      colour: OWNER_COLOURS[0] ?? '#a8752a',
     },
-  ]
-    .filter((row) => row.value > 0)
-    .map((row) => ({ ...row, value: ownerLegend.hidden.includes(row.name) ? 0 : row.value }));
+    {
+      key: 'corporate',
+      label: t('gold.dashboard.corporates'),
+      value: (ownerType.company ?? 0) + (ownerType.institution ?? 0),
+      colour: OWNER_COLOURS[1] ?? '#e6cf8a',
+    },
+  ].filter((part) => part.value > 0);
 
   // Twelve months, ending this month — net (in − out) per metal, in kilos.
   const flow = useMemo(() => {
@@ -300,213 +415,274 @@ export const GoldDashboardPage = (): JSX.Element => {
   const kilos = (value: number | undefined): string =>
     t('gold.common.kilos', { value: fmtKilos(value) });
 
+  const goldW = stats.data?.goldWeight ?? 0;
+  const silverW = stats.data?.silverWeight ?? 0;
+
+  const attentionTiles = [
+    {
+      key: 'receipts',
+      icon: 'receipt' as StatIconKind,
+      count: attention.draftReceipts,
+      label: t('gold.dashboard.draftReceipts'),
+      to: '/gold/receiving?status=draft',
+    },
+    {
+      key: 'deliveries',
+      icon: 'delivery' as StatIconKind,
+      count: attention.draftDeliveries,
+      label: t('gold.dashboard.draftDeliveries'),
+      to: '/gold/delivery?status=draft',
+    },
+    {
+      key: 'transfers',
+      icon: 'transfer' as StatIconKind,
+      count: attention.draftTransfers,
+      label: t('gold.dashboard.draftTransfers'),
+      to: '/gold/transfers?status=draft',
+    },
+    {
+      key: 'keys',
+      icon: 'key' as StatIconKind,
+      count: attention.keysOut,
+      label: t('gold.dashboard.keysOut'),
+      to: '/gold/keys',
+    },
+  ].filter((tile) => tile.count !== null);
+
+  const waitingTotal = attentionTiles.reduce((sum, tile) => sum + (tile.count ?? 0), 0);
+
   return (
     <PageContainer>
-      <PageHeader title={t('gold.nav.dashboard')} />
+      <PageHeader
+        title={t('gold.nav.dashboard')}
+        actions={
+          attentionTiles.length > 0 ? (
+            <AttentionMenu
+              label={t('gold.dashboard.attention')}
+              total={waitingTotal}
+              tiles={attentionTiles.map((tile) => ({
+                key: tile.key,
+                icon: tile.icon,
+                label: tile.label,
+                to: tile.to,
+                count: tile.count ?? 0,
+                hint:
+                  (tile.count ?? 0) > 0
+                    ? t('gold.dashboard.attentionOpen')
+                    : t('gold.dashboard.attentionClear'),
+              }))}
+            />
+          ) : undefined
+        }
+      />
 
-      <div className="space-y-6">
-        {/* The old row: flex, not a grid — four compact counts and three wide weight cards
-            (flex 2.2) sharing one wrapping row, so nothing is left over to paint as an empty
-            cell. Weights read in GRAMS with the kilos on a small line beneath, the total too. */}
-        <div className="flex flex-wrap items-stretch gap-3">
-          <GoldStatCard
-            compact
-            className="min-w-[120px] flex-1"
-            icon={VaultGlyph}
-            label={t('gold.dashboard.vaults')}
-            value={fmtNumber(stats.data?.totalVaults)}
-          />
-          <GoldStatCard
-            compact
-            className="min-w-[120px] flex-1"
-            icon={BoxesGlyph}
-            label={t('gold.dashboard.drawers')}
-            value={fmtNumber(stats.data?.totalDrawers)}
-          />
-          <GoldStatCard
-            compact
-            className="min-w-[120px] flex-1"
-            icon={GemGlyph}
-            label={t('gold.dashboard.bars')}
-            value={fmtNumber(stats.data?.totalBars)}
-          />
-          <GoldStatCard
-            compact
-            className="min-w-[120px] flex-1"
-            icon={BuildingGlyph}
-            label={t('gold.dashboard.companies')}
-            value={fmtNumber(stats.data?.totalCompanies)}
-          />
-          <GoldStatCard
-            className="min-w-[230px] flex-[2.2]"
-            icon={GemGlyph}
-            label={t('gold.dashboard.goldWeight')}
-            value={grams(stats.data?.goldWeight)}
-            hint={kilos(stats.data?.goldWeight)}
-          />
-          <GoldStatCard
-            className="min-w-[230px] flex-[2.2]"
-            icon={GemGlyph}
-            label={t('gold.dashboard.silverWeight')}
-            value={grams(stats.data?.silverWeight)}
-            hint={kilos(stats.data?.silverWeight)}
-          />
-          <GoldStatCard
-            className="min-w-[230px] flex-[2.2]"
-            icon={ScaleGlyph}
-            label={t('gold.dashboard.totalWeight')}
-            value={grams(stats.data?.totalWeight)}
-            hint={kilos(stats.data?.totalWeight)}
-          />
+      <div className="space-y-10">
+        {/* The counts, each the way to its list: the weight held first, then what holds it. */}
+        <nav className="grid grid-cols-2 border-y border-slate-200 dark:border-slate-800 sm:grid-cols-3 lg:grid-cols-5">
+          {[
+            {
+              label: t('gold.dashboard.totalWeight'),
+              value: grams(stats.data?.totalWeight),
+              hint: kilos(stats.data?.totalWeight),
+              to: '/gold/bars',
+              icon: 'total' as StatIconKind,
+            },
+            {
+              label: t('gold.dashboard.vaults'),
+              value: fmtNumber(stats.data?.totalVaults),
+              to: '/gold/vaults',
+              icon: 'vault' as StatIconKind,
+            },
+            {
+              label: t('gold.dashboard.drawers'),
+              value: fmtNumber(stats.data?.totalDrawers),
+              to: '/gold/vaults',
+              icon: 'drawer' as StatIconKind,
+            },
+            {
+              label: t('gold.dashboard.bars'),
+              value: fmtNumber(stats.data?.totalBars),
+              to: '/gold/bars',
+              icon: 'bars' as StatIconKind,
+            },
+            {
+              label: t('gold.dashboard.companies'),
+              value: fmtNumber(stats.data?.totalCompanies),
+              to: '/gold/companies',
+              icon: 'companies' as StatIconKind,
+            },
+          ].map((count) => (
+            <Link
+              key={count.label}
+              to={count.to}
+              className="group flex min-w-0 items-center gap-3 px-2 py-4 outline-none transition-colors hover:text-amber-700 focus-visible:bg-amber-500/10 dark:hover:text-amber-300"
+            >
+              <StatIcon kind={count.icon} size={38} />
+              {/* The figure on its own line, never wrapped; its name and any hint beneath it. */}
+              <span className="min-w-0">
+                <span className="block whitespace-nowrap text-2xl font-extrabold leading-tight tabular-nums text-slate-900 group-hover:text-inherit dark:text-slate-50">
+                  {count.value}
+                </span>
+                <span className="block truncate text-xs text-slate-500 group-hover:text-inherit dark:text-slate-400">
+                  {count.label}
+                  {count.hint !== undefined && (
+                    <span className="tabular-nums"> · {count.hint}</span>
+                  )}
+                </span>
+              </span>
+            </Link>
+          ))}
+        </nav>
+
+        {/* Who holds what, and gold against silver — one metal switch drives both. */}
+        <div className="grid gap-10 lg:grid-cols-3">
+          <section aria-labelledby="gold-by-company" className="lg:col-span-2">
+            <SectionTitle
+              id="gold-by-company"
+              actions={
+                <div className="flex flex-wrap items-center gap-2">
+                  <MetalSwitch
+                    focus={metalFocus}
+                    onChange={setMetalFocus}
+                    allLabel={t('gold.common.allMetals')}
+                    goldLabel={goldLabel}
+                    silverLabel={silverLabel}
+                  />
+                  <MultiSelect
+                    label={t('gold.dashboard.pickCompanies')}
+                    options={ownerOptions}
+                    // `?? default`, not `shownOwnerIds`: a picker cleared on purpose shows its
+                    // placeholder, as the old one did, rather than re-ticking eight owners nobody chose.
+                    value={pickedOwners ?? defaultOwnerIds}
+                    onChange={setPickedOwners}
+                  />
+                </div>
+              }
+            >
+              {t('gold.dashboard.byCompany')}
+            </SectionTitle>
+            <OwnerBars
+              rows={ownerRows}
+              focus={metalFocus}
+              goldLabel={goldLabel}
+              silverLabel={silverLabel}
+              format={kilos}
+              axisFormat={(g) => compact(Math.round(g / 1000))}
+              empty={t('gold.dashboard.empty')}
+            />
+          </section>
+
+          <section aria-labelledby="gold-by-metal" className="flex flex-col">
+            <SectionTitle id="gold-by-metal">{t('gold.dashboard.byMetal')}</SectionTitle>
+            {/* Centred against the bar graph beside it, not hung from the top. */}
+            <div className="grid flex-1 place-items-center">
+              <MetalDonut
+                parts={[
+                  {
+                    key: 'gold',
+                    label: goldLabel,
+                    value: goldW,
+                    colour: METAL.gold,
+                    icon: <IngotIcon metal="gold" width={14} />,
+                  },
+                  {
+                    key: 'silver',
+                    label: silverLabel,
+                    value: silverW,
+                    colour: METAL.silver,
+                    icon: <IngotIcon metal="silver" width={14} />,
+                  },
+                ]}
+                focus={metalFocus === 'all' ? undefined : metalFocus}
+                format={grams}
+                empty={t('gold.dashboard.empty')}
+              />
+            </div>
+          </section>
         </div>
 
-        <Card>
-          <CardHeader
-            title={t('gold.dashboard.byCompany')}
-            actions={
-              <MultiSelect
-                label={t('gold.dashboard.pickCompanies')}
-                options={ownerOptions}
-                // `?? default`, not `shownOwnerIds`: a picker cleared on purpose shows its
-                // placeholder, as the old one did, rather than re-ticking eight owners nobody chose.
-                value={pickedOwners ?? defaultOwnerIds}
-                onChange={setPickedOwners}
-              />
-            }
-          />
-          <CardBody>
-            {companyData.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                {t('gold.dashboard.empty')}
-              </p>
-            ) : (
-              <ResponsiveContainer width="100%" height={320}>
-                <BarChart
-                  data={companyData}
-                  margin={{ top: 8, right: 12, left: 20, bottom: 8 }}
-                  barGap={2}
-                >
-                  <XAxis
-                    dataKey="name"
-                    interval={0}
-                    height={56}
-                    tick={<OwnerTick />}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    width={84}
-                    tickMargin={10}
-                    tickFormatter={compact}
-                    tickLine={false}
-                    fontSize={11}
-                  />
-                  <Tooltip formatter={(v: number) => grams(v)} />
-                  <Legend onClick={companyLegend.toggle} formatter={companyLegend.legendLabel} />
+        <div className="grid gap-10 lg:grid-cols-3">
+          <section aria-labelledby="gold-flow" className="lg:col-span-2">
+            <SectionTitle id="gold-flow">{t('gold.dashboard.monthlyFlow')}</SectionTitle>
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart
+                data={flow}
+                margin={{ top: 8, right: 4, left: 4, bottom: 4 }}
+                barGap={2}
+                barCategoryGap="30%"
+              >
+                <CartesianGrid
+                  vertical={false}
+                  strokeWidth={1}
+                  className="stroke-slate-200 dark:stroke-slate-800"
+                  stroke="currentColor"
+                />
+                <ReferenceLine
+                  y={0}
+                  className="stroke-slate-400 dark:stroke-slate-600"
+                  stroke="currentColor"
+                />
+                <XAxis
+                  dataKey="name"
+                  interval={0}
+                  height={32}
+                  tickLine={false}
+                  axisLine={false}
+                  fontSize={10}
+                />
+                <YAxis
+                  width={44}
+                  tickMargin={6}
+                  tickFormatter={compact}
+                  tickLine={false}
+                  axisLine={false}
+                  fontSize={10}
+                />
+                <Tooltip
+                  cursor={{ fill: 'rgba(207, 159, 56, 0.08)' }}
+                  content={<FlowTooltip unit={(v) => t('gold.common.kilos', { value: v })} />}
+                />
+                <Legend
+                  iconType="circle"
+                  iconSize={8}
+                  wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
+                  onClick={flowLegend.toggle}
+                  formatter={flowLegend.legendLabel}
+                />
+                {/* The months before this one step back; this month is drawn in full. */}
+                {(
+                  [
+                    [goldLabel, METAL.gold],
+                    [silverLabel, METAL.silver],
+                  ] as const
+                ).map(([key, colour]) => (
                   <Bar
-                    dataKey={goldLabel}
-                    fill={METAL_COLOURS.gold}
-                    radius={[5, 5, 0, 0]}
-                    hide={companyLegend.hidden.includes(goldLabel)}
-                  />
-                  <Bar
-                    dataKey={silverLabel}
-                    fill={METAL_COLOURS.silver}
-                    radius={[5, 5, 0, 0]}
-                    hide={companyLegend.hidden.includes(silverLabel)}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardBody>
-        </Card>
-
-        <div className="grid gap-4 lg:grid-cols-4">
-          <Card>
-            <CardHeader title={t('gold.dashboard.byMetal')} />
-            <CardBody>
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie
-                    data={metalData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={45}
-                    outerRadius={85}
-                    paddingAngle={3}
-                    label={pieLabel}
-                    labelLine={false}
+                    key={key}
+                    dataKey={key}
+                    fill={colour}
+                    maxBarSize={12}
+                    radius={[4, 4, 0, 0]}
+                    hide={flowLegend.hidden.includes(key)}
                   >
-                    {metalData.map((row, i) => (
+                    {flow.map((month, i) => (
                       <Cell
-                        key={row.key}
-                        fill={METAL_COLOURS[row.key] ?? PALETTE[i % PALETTE.length]}
+                        key={String(month.name)}
+                        fill={colour}
+                        fillOpacity={i === flow.length - 1 ? 1 : 0.55}
                       />
                     ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => grams(v)} />
-                  <Legend onClick={metalLegend.toggle} formatter={metalLegend.legendLabel} />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardBody>
-          </Card>
+                  </Bar>
+                ))}
+              </BarChart>
+            </ResponsiveContainer>
+          </section>
 
-          <Card>
-            <CardHeader title={t('gold.dashboard.byOwnerType')} />
-            <CardBody>
-              <ResponsiveContainer width="100%" height={250}>
-                <PieChart>
-                  <Pie
-                    data={ownerData}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius={45}
-                    outerRadius={85}
-                    paddingAngle={3}
-                    label={pieLabel}
-                    labelLine={false}
-                  >
-                    {ownerData.map((row, i) => (
-                      <Cell key={row.name} fill={OWNER_COLOURS[i % OWNER_COLOURS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => grams(v)} />
-                  <Legend onClick={ownerLegend.toggle} formatter={ownerLegend.legendLabel} />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardBody>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader title={t('gold.dashboard.monthlyFlow')} />
-            <CardBody>
-              <ResponsiveContainer width="100%" height={250}>
-                <BarChart data={flow} margin={{ top: 8, right: 12, left: 20, bottom: 8 }}>
-                  <XAxis dataKey="name" interval={0} height={40} tickLine={false} fontSize={10} />
-                  <YAxis
-                    width={72}
-                    tickMargin={10}
-                    tickFormatter={compact}
-                    tickLine={false}
-                    fontSize={11}
-                  />
-                  <Tooltip formatter={(v: number) => t('gold.common.kilos', { value: v })} />
-                  <Legend onClick={flowLegend.toggle} formatter={flowLegend.legendLabel} />
-                  <Bar
-                    dataKey={goldLabel}
-                    fill={METAL_COLOURS.gold}
-                    radius={[4, 4, 0, 0]}
-                    hide={flowLegend.hidden.includes(goldLabel)}
-                  />
-                  <Bar
-                    dataKey={silverLabel}
-                    fill={METAL_COLOURS.silver}
-                    radius={[4, 4, 0, 0]}
-                    hide={flowLegend.hidden.includes(silverLabel)}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardBody>
-          </Card>
+          <section aria-labelledby="gold-by-owner-type" className="flex flex-col">
+            <SectionTitle id="gold-by-owner-type">{t('gold.dashboard.byOwnerType')}</SectionTitle>
+            <div className="grid flex-1 place-items-center">
+              <MetalDonut parts={ownerParts} format={kilos} empty={t('gold.dashboard.empty')} />
+            </div>
+          </section>
         </div>
       </div>
     </PageContainer>

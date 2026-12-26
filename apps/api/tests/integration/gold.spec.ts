@@ -27,6 +27,7 @@ import {
   type GoldKeyHandoverDto,
   type GoldReceivingReceiptDto,
   type GoldRepresentativeDto,
+  type GoldSignedPaperDto,
   type GoldTransferDto,
   type GoldVaultDto,
   type FleetVehicleDto,
@@ -894,5 +895,96 @@ describe('RBAC', () => {
     // The branch-B operator holds create on receiving but nothing on companies.
     expect((await get('/gold/companies', branchBToken)).status).toBe(403);
     expect((await post('/gold/companies', branchBToken, { name: 'x' })).status).toBe(403);
+  });
+});
+
+// «the paper is printed for sign in … we need another button for uploading this paper after sign
+// in so it will be saved on the system too» (the owner, 2026-12-13).
+describe('signed papers', () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const file = (kind: string, ref: string, token = adminToken, name = 'signed.png') =>
+    request(app)
+      .post(`/api/v1/gold/signed-papers/${kind}/${ref}`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', PNG, { filename: name, contentType: 'image/png' });
+  const listed = async (kind: string, ref: string, token = adminToken) => {
+    const res = await get(`/gold/signed-papers/${kind}?refs=${ref}`, token);
+    expect(res.status).toBe(200);
+    return data<GoldSignedPaperDto[]>(res);
+  };
+
+  let receipt: GoldReceivingReceiptDto;
+  beforeAll(async () => {
+    const vault = await mkVault('خزينة الأوراق');
+    const [drawer] = await drawersOf(vault.id);
+    receipt = await receiveBars(vault.id, drawer?.id ?? '', 1);
+  });
+
+  it('files a receipt’s signed copy, gives its bytes back, and replaces it with a newer one', async () => {
+    expect(await listed('receiving', receipt.id)).toEqual([]);
+    const first = await file('receiving', receipt.id);
+    expect(first.status).toBe(200);
+    const paper = data<GoldSignedPaperDto>(first);
+    expect(paper).toMatchObject({ kind: 'receiving', ref: receipt.id, mime: 'image/png' });
+
+    const bytes = await get(`/gold/signed-papers/receiving/${paper.id}/file`, adminToken);
+    expect(bytes.status).toBe(200);
+    expect(bytes.headers['content-type']).toContain('image/png');
+
+    const second = await file('receiving', receipt.id, adminToken, 'signed-again.png');
+    expect(second.status).toBe(200);
+    const now = await listed('receiving', receipt.id);
+    expect(now).toHaveLength(1);
+    expect(now[0]).toMatchObject({ id: paper.id, fileName: 'signed-again.png' });
+  });
+
+  it('withdraws a copy', async () => {
+    const [paper] = await listed('receiving', receipt.id);
+    const gone = await request(app)
+      .delete(`/api/v1/gold/signed-papers/receiving/${paper?.id ?? ''}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(gone.status).toBe(204);
+    expect(await listed('receiving', receipt.id)).toEqual([]);
+  });
+
+  it('files a month’s control report, and refuses a month that is not one', async () => {
+    expect((await file('controlReport', 'gold-2026-12')).status).toBe(200);
+    expect(await listed('controlReport', 'gold-2026-12')).toHaveLength(1);
+    expect((await file('controlReport', 'gold-2026-13')).status).toBe(400);
+  });
+
+  it('serves a copy only on its own kind’s route', async () => {
+    const paper = data<GoldSignedPaperDto>(await file('receiving', receipt.id));
+    expect((await get(`/gold/signed-papers/delivery/${paper.id}/file`, adminToken)).status).toBe(
+      404,
+    );
+  });
+
+  it('answers a branch-B operator with nothing, and lets them file nothing here', async () => {
+    const [paper] = await listed('receiving', receipt.id);
+    expect(await listed('receiving', receipt.id, branchBToken)).toEqual([]);
+    expect(
+      (await get(`/gold/signed-papers/receiving/${paper?.id ?? ''}/file`, branchBToken)).status,
+    ).toBe(404);
+    // Reads receipts but does not print them, so files no signed copy of one.
+    expect((await file('receiving', receipt.id, branchBToken)).status).toBe(403);
+    expect(
+      (await get(`/gold/signed-papers/transfer?refs=${receipt.id}`, branchBToken)).status,
+    ).toBe(403);
+  });
+
+  it('refuses a file that is neither a picture nor a PDF', async () => {
+    const res = await request(app)
+      .post(`/api/v1/gold/signed-papers/receiving/${receipt.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from('not a paper'), {
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+      });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(res.status).toBeLessThan(500);
   });
 });

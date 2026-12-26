@@ -21,32 +21,31 @@ const stored = { itemId: new Types.ObjectId(String(ITEM)), unitId: REAM, unitNam
 const inReams = { ...called, unitId: REAM, unitName: ream };
 
 describe('what a line copies of its item', () => {
-  it('a new line takes the item’s unit, and one shown in any other is refused', () => {
-    expect(itemCopyOf(paper)).toEqual(inBoxes);
-    expect(itemCopyOf(paper, undefined, String(BOX))).toEqual(inBoxes);
-    expect(itemCopyOf(paper, undefined, String(REAM))).toBeNull();
+  it('a new line stands in the item’s unit, and one shown in any other is refused', () => {
+    expect(itemCopyOf(paper, String(BOX))).toEqual(inBoxes);
+    expect(itemCopyOf(paper, String(REAM))).toBeNull();
   });
 
   it('a stored line keeps the unit its quantity was written in, and its item’s names are the new ones', () => {
-    expect(itemCopyOf(paper, stored)).toEqual(inReams);
-    expect(itemCopyOf(paper, stored, String(REAM))).toEqual(inReams);
+    expect(itemCopyOf(paper, String(REAM), stored)).toEqual(inReams);
+    expect(itemCopyOf(paper, stored.unitId, stored)).toEqual(inReams);
   });
 
   it('takes the new unit once its quantity was written in it, and never one that is neither', () => {
-    expect(itemCopyOf(paper, stored, String(BOX))).toEqual(inBoxes);
-    expect(itemCopyOf(paper, stored, PALLET)).toBeNull();
+    expect(itemCopyOf(paper, String(BOX), stored)).toEqual(inBoxes);
+    expect(itemCopyOf(paper, PALLET, stored)).toBeNull();
   });
 
   it('a line whose item was replaced has nothing left of the old one', () => {
     const other = { ...stored, itemId: new Types.ObjectId() };
-    expect(itemCopyOf(paper, other)).toEqual(inBoxes);
-    expect(itemCopyOf(paper, other, String(REAM))).toBeNull();
+    expect(itemCopyOf(paper, String(BOX), other)).toEqual(inBoxes);
+    expect(itemCopyOf(paper, String(REAM), other)).toBeNull();
   });
 
   it('names a unit that was renamed as it is called now', () => {
     const renamed = { ar: 'كرتونة', en: 'Carton' };
     const now = { ...paper, snap: { ...paper.snap, unitName: renamed } };
-    expect(itemCopyOf(now, { ...stored, unitId: BOX, unitName: box })).toEqual({
+    expect(itemCopyOf(now, BOX, { ...stored, unitId: BOX, unitName: box })).toEqual({
       ...inBoxes,
       unitName: renamed,
     });

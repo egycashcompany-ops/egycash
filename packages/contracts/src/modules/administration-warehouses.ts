@@ -646,7 +646,7 @@ const reasonWords = z.string().trim().min(1).check(utf16Max(1000));
 const adjustmentLine = z
   .object({
     itemId: objectId(),
-    unitId: objectId().optional(),
+    unitId: objectId(),
     kind: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_KINDS),
     qty: zod3Number().check(integer()).min(1).max(1_000_000),
     reasonCode: z.enum(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES),
@@ -670,10 +670,10 @@ const checkReasonFits = (
 
 /**
  * One item put right one way, for one reason. An item may stand on several lines, since one document can
- * put right what had several causes. `unitId` chooses no unit: it says which one the quantity was shown
+ * put right what had several causes. `unitId` chooses no unit: it says which one the quantity was written
  * in, the item's own or the one the line is stored in, and any other is refused
- * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). Left out, a kept line keeps its unit and a new one takes the
- * item's.
+ * (`ADMINISTRATION_ITEM_UNIT_CHANGED`). It is never left out, for a figure with no unit is what turns 40
+ * pieces into 40 boxes.
  */
 export const AdministrationStockAdjustmentLineSchema = adjustmentLine.superRefine(checkReasonFits);
 export type AdministrationStockAdjustmentLine = z.infer<

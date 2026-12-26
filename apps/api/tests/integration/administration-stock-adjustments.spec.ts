@@ -203,7 +203,7 @@ describe('a draft', () => {
     ];
     const write = (lines: Record<string, unknown>[]) =>
       as(keeper).post('/stock-adjustments', { warehouseId: cairo.id, lines });
-    refused(await write([line({ id: String(new Types.ObjectId()) })]), 404, 'NOT_FOUND');
+    refused(await write([line({ ...pen, id: String(new Types.ObjectId()) })]), 404, 'NOT_FOUND');
     refused(
       await write([line(pen), line(service), line(service)]),
       422,
@@ -227,7 +227,7 @@ describe('a draft', () => {
     const [first] = created.lines;
     const renamed = { ar: 'قلم جاف أحمر', en: 'Red pen' };
     // Nothing of it moved, so its unit may still change (OD-28 A).
-    await change('/items', pen, { name: renamed, unitId: box.id });
+    const inBoxes = await change('/items', pen, { name: renamed, unitId: box.id });
     await change('/warehouses', cairo, { name: { ar: 'مخزن الدور الأول', en: 'First floor' } });
     await AdministrationStockAdjustmentModel.updateOne(
       { _id: created.id },
@@ -259,7 +259,10 @@ describe('a draft', () => {
     const edited = answered(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, {
         version: 1,
-        lines: [line(pen, { lineId: first?.lineId, qty: 5 }), line(pen, { reasonCode: 'lost' })],
+        lines: [
+          line(pen, { lineId: first?.lineId, qty: 5 }),
+          line(inBoxes, { reasonCode: 'lost' }),
+        ],
       }),
     );
     expect(edited.notes).toBe('ثانية');
@@ -274,7 +277,7 @@ describe('a draft', () => {
     refused(
       await as(keeper).patch(`/stock-adjustments/${created.id}`, {
         version: 1,
-        lines: [line({ id: String(new Types.ObjectId()) })],
+        lines: [line({ ...pen, id: String(new Types.ObjectId()) })],
       }),
       409,
       'STALE_DOCUMENT',
@@ -319,41 +322,51 @@ describe('a draft', () => {
   it('a quantity stands in the unit its writer was shown: the item’s own, or the one it was written in', async () => {
     const [cairo, pen, paper] = [await store(), await item(), await item()];
     const [five, two] = [line(pen, { qty: 5 }), line(paper, { qty: 2 })];
-    const created = await draft(cairo, [{ ...five, unitId: piece.id }, two]);
+    const created = await draft(cairo, [five, two]);
     const [first, second] = created.lines;
     await change('/items', pen, { unitId: box.id });
+    // A new one, first saved by a form that was open before the change.
+    refused(
+      await as(keeper).post('/stock-adjustments', { warehouseId: cairo.id, lines: [two, five] }),
+      409,
+      'ADMINISTRATION_ITEM_UNIT_CHANGED',
+      ['lines.1.itemId:unitChanged'],
+    );
     const send = (version: number, lines: Record<string, unknown>[]) =>
       as(keeper).patch(`/stock-adjustments/${created.id}`, { version, lines });
     const units = (doc: { lines: { qty: number; unitId: string; unitNow: unknown }[] }) =>
       doc.lines.map(({ qty, unitId, unitNow }) => [qty, unitId, unitNow]);
     const boxes = { unitId: box.id, unitName: box.name };
 
-    // Sent again unasked, or as the form still shows it: five pieces, and the record says what became of it.
+    // The notes alone, or the lines as the form still shows them: five pieces, and the record says what
+    // became of them.
     const kept = [
       { ...five, lineId: first?.lineId },
       { ...two, lineId: second?.lineId },
     ];
-    const silent = answered(await send(0, kept));
-    const stale = answered(await send(silent.version, [{ ...kept[0], unitId: piece.id }]));
-    expect(units(silent)).toEqual([
-      [5, piece.id, boxes],
-      [2, piece.id, null],
-    ]);
+    const noted = answered(
+      await as(keeper).patch(`/stock-adjustments/${created.id}`, { version: 0, notes: 'جرد' }),
+    );
+    const again = answered(await send(noted.version, kept));
+    const stale = answered(await send(again.version, kept.slice(0, 1)));
+    for (const doc of [noted, again]) {
+      expect(units(doc)).toEqual([
+        [5, piece.id, boxes],
+        [2, piece.id, null],
+      ]);
+    }
     expect(units(stale)).toEqual([[5, piece.id, boxes]]);
     // A line written since the change, by a form that was open before it, and one of no unit of either.
     refused(
-      await send(stale.version, [
-        { ...kept[0], unitId: piece.id },
-        { ...five, unitId: piece.id },
-        { ...two, unitId: box.id },
-      ]),
+      await send(stale.version, [{ ...kept[0] }, five, { ...two, unitId: box.id }]),
       409,
       'ADMINISTRATION_ITEM_UNIT_CHANGED',
       ['lines.1.itemId:unitChanged', 'lines.2.itemId:unitChanged'],
     );
     // Counted again in the new one, though the figure is the same: the trail says it.
+    const inBoxes = { ...five, unitId: box.id };
     const counted = answered(
-      await send(stale.version, [{ ...kept[0], unitId: box.id }, { ...five }]),
+      await send(stale.version, [{ ...inBoxes, lineId: first?.lineId }, inBoxes]),
     );
     expect(units(counted)).toEqual([
       [5, box.id, null],
@@ -399,6 +412,8 @@ describe('a cancel', () => {
   it('ends a draft that never took a number without a reason, for good', async () => {
     const [cairo, pen] = [await store(), await item()];
     const created = await draft(cairo, [line(pen)]);
+    await change('/items', pen, { unitId: box.id });
+    expect((await record(created)).lines[0]?.unitNow?.unitId).toBe(box.id);
     const ended = answered(await cancel(created, undefined, colleague));
     expect(ended).toMatchObject({
       status: 'cancelled',
@@ -409,8 +424,8 @@ describe('a cancel', () => {
       availableActions: [],
     });
     expect(ended.cancelledAt).not.toBeNull();
-    // What it would have taken is asked of no store any more.
-    expect(ended.lines[0]?.onHandQty).toBeNull();
+    // What it would have taken is asked of no store any more, nor its item's unit of anybody.
+    expect(ended.lines[0]).toMatchObject({ onHandQty: null, unitId: piece.id, unitNow: null });
     expect((await trail(created)).at(-1)).toMatchObject({
       action: 'cancel',
       changes: [{ field: 'status', old: 'draft', new: 'cancelled' }],

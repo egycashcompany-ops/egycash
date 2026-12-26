@@ -376,13 +376,15 @@ export interface AdministrationSignatoryDto {
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
 // and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
-// four and an item gone down to its minimum come together, with the first posting (P5.3b).
+// four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
+// of an order and of a request, with the act that ends an order short (P5.5).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+  PurchaseRequestClosed: 'administration.purchaseRequest.closed',
   RfqIssued: 'administration.rfq.issued',
   RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
@@ -391,6 +393,7 @@ export const AdministrationEvents = {
   PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
   PurchaseOrderIssued: 'administration.purchaseOrder.issued',
   PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  PurchaseOrderClosed: 'administration.purchaseOrder.closed',
   StockAdjustmentSubmitted: 'administration.stockAdjustment.submitted',
   StockAdjustmentPosted: 'administration.stockAdjustment.posted',
   StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
@@ -458,6 +461,20 @@ export const AdministrationPurchaseRequestCancelledPayloadV1 =
   });
 export type AdministrationPurchaseRequestCancelledPayload = z.infer<
   typeof AdministrationPurchaseRequestCancelledPayloadV1
+>;
+
+/**
+ * A purchase request closed (design §5.4 row 9; phase-5 §7.11): every line of it ordered or cancelled,
+ * and no order still holding an open claim on it. It closes with the order whose end settled it, or
+ * with the cancel of what was left of it. The order status is spelled out as the cancel's is.
+ */
+export const AdministrationPurchaseRequestClosedPayloadV1 =
+  AdministrationPurchaseRequestSubmittedPayloadV1.extend({
+    status: z.literal('closed'),
+    orderStatus: z.enum(['notOrdered', 'partiallyOrdered', 'fullyOrdered']),
+  });
+export type AdministrationPurchaseRequestClosedPayload = z.infer<
+  typeof AdministrationPurchaseRequestClosedPayloadV1
 >;
 
 /** What every event of an RFQ says of it: ids, its number, its branch and its line count. */
@@ -570,6 +587,21 @@ export const AdministrationPurchaseOrderCancelledPayloadV1 = z.object({
 });
 export type AdministrationPurchaseOrderCancelledPayload = z.infer<
   typeof AdministrationPurchaseOrderCancelledPayloadV1
+>;
+
+/**
+ * An issued order closed (rows 7 and 8; phase-5 §10.3): by the goods receipt that completed it, or
+ * short, which `shortClosed` says. The branches are those its goods were still to go to, or had come
+ * to, before that act; the receipt status is spelled out as the cancel's is.
+ */
+export const AdministrationPurchaseOrderClosedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryBranchIds: z.array(objectId()),
+  receiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  shortClosed: z.boolean(),
+});
+export type AdministrationPurchaseOrderClosedPayload = z.infer<
+  typeof AdministrationPurchaseOrderClosedPayloadV1
 >;
 
 /** What every event of a stock adjustment says of it: ids, its number and its line count. */

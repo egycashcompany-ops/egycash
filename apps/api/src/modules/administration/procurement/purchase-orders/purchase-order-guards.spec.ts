@@ -27,6 +27,7 @@ const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'procurement/purchase-orders/';
 const SERVICE = `${FEATURE}purchase-order.service.ts`;
 const FILES = `${FEATURE}purchase-order-files.ts`;
+const RECEIVING = `${FEATURE}purchase-order-receiving.ts`;
 const REPOSITORY = `${FEATURE}purchase-order.repository.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
@@ -65,37 +66,45 @@ describe('spec 9: one writer of an order’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the signed copy’s, and the repository has three of its own', () => {
+  it('inside the feature every write is the service’s but the signed copy’s and what goods receipts move, and the repository has five of its own', () => {
     const calls =
       /\brepository\.(create|updateById|moveStatus|cancelRemainderWrite|recordPrint|appendDecision|archiveRound|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.linkSignedCopy\(/;
+    const arrives = /\brepository\.(moveReceived|storeReceipt)\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     const feature = sources().filter((file) => file.startsWith(FEATURE));
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
+    expect(feature.filter((file) => arrives.test(read(file)))).toEqual([RECEIVING]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
     // A status, a draft's content and the copy's link go through the first; a print counts by the
-    // second, and the cancel of a remainder cuts by the third.
+    // second, the cancel of a remainder and the short-close cut by the third; and a goods receipt moves
+    // its lines by the fourth, then says what arrived by the fifth.
     expect(repository.match(raw)).toEqual([
       '.findOneAndUpdate(',
       '.findOneAndUpdate(',
       '.findOneAndUpdate(',
+      '.findOneAndUpdate(',
+      '.updateOne(',
     ]);
     expect(service).not.toContain('AdministrationPurchaseOrderModel');
     // An order is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does: a create, a submission, a decision that settles, a return, an issue and a cancel', () => {
-    const written = (act: string) =>
-      [...method(act).matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect([...service.matchAll(/\bstatus: '(\w+)'/g)]).toHaveLength(7);
+  it('writes a status where an act of the table does: a create, a submission, a decision that settles, a return, an issue, a cancel, a short-close, and a posting that ends or reopens', () => {
+    const statuses = (text: string) =>
+      [...text.matchAll(/\bstatus: '(\w+)'/g)].map(([, status]) => status);
+    const written = (act: string) => statuses(method(act));
+    expect(statuses(service)).toHaveLength(8);
     expect(written('create')).toEqual(['draft']);
     expect(written('submit')).toEqual(['pendingApproval']);
     expect(written('decide')).toEqual(['approved', 'rejected']);
     expect(written('returnForAmendment')).toEqual(['draft']);
     expect(written('issue')).toEqual(['issued']);
     expect(written('cancel')).toEqual(['cancelled']);
+    expect(written('close')).toEqual(['closed']);
+    expect(statuses(read(RECEIVING))).toEqual(['closed', 'issued']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
   });
@@ -121,6 +130,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       ['submit', 'CREATE', 'PO_CONTENT_EDITABLE'],
       ['issue', 'ISSUE', 'PO_ISSUABLE'],
       ['cancel', 'CLOSE', 'PO_CANCELLABLE'],
+      ['close', 'CLOSE', 'PO_RECEIVABLE'],
       ['cancelRemainder', 'CLOSE', 'PO_REMAINDER_CANCELLABLE'],
     ] as const) {
       expect(method(act), act).toContain(
@@ -134,6 +144,10 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     );
     expect(method('cancel')).toContain('{ version: input.version, from: PO_CANCELLABLE },');
     expect(method('cancel')).toContain('() => this.moveMiss(id, PO_CANCELLABLE, scope),');
+    expect(method('close')).toContain('{ version: input.version, from: PO_RECEIVABLE },');
+    expect(method('close')).toContain(
+      'if (written === null) throw await this.moveMiss(id, PO_RECEIVABLE, scope);',
+    );
     expect(method('cancelRemainder')).toContain(
       '{ version: input.version, from: PO_REMAINDER_CANCELLABLE },',
     );
@@ -152,6 +166,24 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
         '() => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),',
       );
     }
+  });
+
+  it('a goods receipt writes an issued order alone, and what goes back the status it was read in (P5 plan §7.8, §7.9)', () => {
+    const receiving = read(RECEIVING);
+    expect(receiving).toContain('status: { $in: statusesWhere(PO_RECEIVABLE) },');
+    expect(receiving).toContain('{ status: before.status, ...everyLineHolds(moves,');
+    // No scope, for whoever posts need not reach the buyer's branch; and the version rises once, with
+    // the lines, so whoever read the order meanwhile is refused, and one posting is one version.
+    const writes = repository.slice(
+      repository.indexOf('  async inTransaction('),
+      repository.indexOf('  async appendDecision('),
+    );
+    expect(writes.match(/this\.baseFilter\(\w+,/g)).toEqual([
+      'this.baseFilter(undefined,',
+      'this.baseFilter(undefined,',
+    ]);
+    expect(writes.match(/__v[^,}]*/g)).toEqual(['__v: 1 ']);
+    expect(writes).toMatch(/async storeReceipt\([\s\S]*\{ \$set: set \}, \{ session \}\)/);
   });
 
   it('no filter spells a status: the repository names none, and each question its own set', () => {
@@ -221,6 +253,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'moveStatus',
       'moveStatus',
       'cancelRemainderWrite',
+      'cancelRemainderWrite',
     ]);
     // Every one in its act's transaction but the issue's, which writes the order alone.
     expect(conditional.map(([, , sent]) => /\n\s*session,$/.test(sent ?? ''))).toEqual([
@@ -228,6 +261,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       true,
       true,
       false,
+      true,
       true,
       true,
     ]);
@@ -408,18 +442,24 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     expect(count.slice(0, count.indexOf('\n  }\n'))).not.toContain('__v');
   });
 
-  it('a cancel asks its reason after the load, writes the order once, and is told after', () => {
-    inOrder(method('cancel'), [
+  it('a cancel asks its reason after the load, what stands on an issued order in its transaction, writes the order once, and is told after', () => {
+    const cancel = method('cancel');
+    inOrder(cancel, [
       'this.loadFor(',
       'cancelReasonRefusal(',
       'repository.ensureCollection()',
       "runAdministrationHook('purchaseOrder.cancel.beforeWrite')",
       'this.writeAndGiveBack(',
+      "endRefusal('cancel',",
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditPurchaseOrderCancelled(',
       'this.tellAfterCancel(before, after)',
     ]);
+    // Of an order that was never sent there is nothing to ask (P5 plan §7.10).
+    expect(cancel).toMatch(
+      /if \(PO_RECEIVABLE\[before\.status\]\) \{\s*refuseIf\(endRefusal\('cancel', await purchaseOrderReceiptsOf\(id, session\)\)\);\s*\}/,
+    );
     // A draft's cancel is no event, and is told to nobody.
     inOrder(helper('tellAfterCancel'), [
       'if (PO_CONTENT_EDITABLE[before.status]) return;',
@@ -430,11 +470,55 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     ]);
   });
 
+  it('a short-close asks what stands on the order, writes it closed, then settles its requests, in one transaction, and is told after (P5 plan §7.10)', () => {
+    const close = method('close');
+    const [before = '', rest = ''] = close.split('await unitOfWork(async (session) => {');
+    inOrder(before, [
+      'this.loadFor(',
+      'repository.ensureCollection()',
+      'administrationPurchaseRequestService.ready()',
+      "runAdministrationHook('purchaseOrder.close.beforeWrite')",
+    ]);
+    const [inside = '', after = ''] = rest.split('\n    });\n');
+    inOrder(inside, [
+      "refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));",
+      // The instant is the attempt's, for the callback may run again.
+      'const at = new Date();',
+      'repository.cancelRemainderWrite(',
+      'throw await this.moveMiss(',
+      'settlePurchaseRequests(',
+    ]);
+    expect(inside).not.toMatch(TELLS);
+    expect(before).not.toContain('new Date()');
+    // All it held is settled, what is cut of it given back; and it leaves the remainder's stamps alone.
+    expect(inside).toMatch(
+      /\{ held: heldSourcesOf\(before\), givenBack \},\s*\{ stillClaimed: openClaimsOf, at \},\s*session,/,
+    );
+    expect(inside).toContain("receiptStatus: 'fullyReceived',");
+    expect(close).not.toMatch(/remainderCancel|totalMinor|giveBackPurchaseRequestLines/i);
+    inOrder(after, [
+      'auditPurchaseOrderShortClosed(',
+      'auditPurchaseRequestClosed(',
+      // Every request it cites, those that nothing came back to among them.
+      'signalPurchaseRequests(citedRequestIds(before.lines))',
+      'announcePurchaseOrderClosed(before, after)',
+      'announcePurchaseRequestClosed(',
+    ]);
+  });
+
+  it('the record names as closed the requests it still holds something of, while it is to receive (P5 plan §6.12)', () => {
+    // One whose whole part went back has nothing on the order that could be ordered again.
+    expect(service).toContain(
+      'PO_RECEIVABLE[doc.status] ? closedRequestNumbers(requestsHeldBy(doc)) : [],',
+    );
+    expect(service.match(/closedRequestNumbers\(/g)).toHaveLength(1);
+  });
+
   it('a cancel of what is left is judged after the load, raises the lines’ counters alone, and is no event (P4 plan §4.2)', () => {
     const act = method('cancelRemainder');
     inOrder(act, [
       'this.loadFor(',
-      'remainderRefusal(before.lines, input.lines)',
+      'remainderRefusal(before.lines, input.lines, await this.endsBy(before, input.lines))',
       'repository.ensureCollection()',
       'administrationPurchaseRequestService.ready()',
       "runAdministrationHook('purchaseOrder.cancelRemainder.beforeWrite')",
@@ -445,7 +529,12 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'auditPurchaseOrderRemainderCancelled(',
     ]);
     expect(act).not.toMatch(/announce|status:|totalMinor/i);
-    // The write holds that each line has the room, whatever was read before it, and moves no status.
+    // The goods receipts are asked only where the cut would leave nothing to come.
+    inOrder(helper('endsBy'), [
+      'if (!PO_RECEIVABLE[status] || !leavesNothingToCome(lines, sent)) return',
+      'purchaseOrderReceiptsOf(String(_id))',
+    ]);
+    // The write holds that each line has the room, whatever was read before it, and names no status.
     const write = repository.slice(repository.indexOf('  async cancelRemainderWrite('));
     const body = write.slice(0, write.indexOf('\n  }\n'));
     expect(body).toContain("...everyLineHasRoom(change.cuts, 'cancelledQty', 'receivedQty'),");
@@ -454,7 +543,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
     inOrder(helper('remainderMiss'), [
       'new NotFoundError(',
       'PO_REMAINDER_CANCELLABLE[current.status]',
-      'remainderRefusal(current.lines, lines) ?? new StaleDocumentError()',
+      'this.endsBy(current, lines)',
+      'remainderRefusal(current.lines, lines, endsBy) ?? new StaleDocumentError()',
     ]);
   });
 
@@ -516,8 +606,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
   });
 
   it('what an order held goes back in the transaction that ends it, and a miss throws there (P4 plan §7.5)', () => {
-    // The submission's own, and this one.
-    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(2);
+    // The submission's own, the short-close's, which settles what it gives back, and this one.
+    expect(service.match(/\bunitOfWork\(/g)).toHaveLength(3);
     const write = helper('writeAndGiveBack');
     expect(write).not.toMatch(TELLS);
     inOrder(write, [

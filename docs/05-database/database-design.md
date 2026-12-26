@@ -878,13 +878,20 @@ prefixed `administration_` and their indexes are built at boot
   rfqId, quotationId, awardedByUserId, supplierId, supplier (snapshot),
   lines: [{ quotationLineId, rfqLineId, sources: [{ purchaseRequestId, prLineId, qty }], itemId, qty,
             unitPriceMinor, lineTotalMinor, deliveryWarehouseId|null, receivedQty, cancelledQty }],
-  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor, …, + base fields }
+  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor,
+  closedAt|null, closedByUserId|null, closeReason|null, …, + base fields }
 ```
 - Money is in minor units. `totalMinor` is the lines alone, which picks the approval band; what the
   supplier is paid is `finalTotalMinor`.
 - A draft that was never submitted has no number, and no draft holds anything of a purchase request.
   From its submission until it is returned or ends without buying, what its lines hold is counted in
   the requests' `lines.orderedQty`.
+- `lines.receivedQty` is what the stores accepted and did not send back. `purchase-order-receiving.ts` alone writes it,
+  as goods receipts and returns are posted, and `receiptStatus` with it: `notReceived`, `partiallyReceived`, or
+  `fullyReceived` once nothing is to come on any line (`qty − cancelledQty − receivedQty`).
+- An order closes when nothing more is to come. The receipt that brings the last of it leaves `closedByUserId` and
+  `closeReason` null; a person who ends it short is stored in them, what never came joins `lines.cancelledQty`, and
+  `receiptStatus` reads `fullyReceived`. All three are absent on an order saved before P5.5 (2026-12-26).
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an

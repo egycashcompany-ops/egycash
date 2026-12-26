@@ -58,6 +58,7 @@ import {
   PurchaseRequestClaimMissed,
   claimPurchaseRequestLines,
   giveBackPurchaseRequestLines,
+  registerPurchaseOrderClaimReader,
   sourceableLines,
   type PurchaseRequestQuantity,
 } from '../../src/modules/administration/procurement/purchase-requests';
@@ -3788,11 +3789,24 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       prLineId: pr.lines[i]?.lineId ?? '',
       qty,
     });
+    /** What stands for the orders that hold these claims, all issued: how many units of each request. */
+    const open = new Map<string, number>();
+    const hold = (sources: readonly PurchaseRequestQuantity[], sign: 1 | -1): void => {
+      for (const { purchaseRequestId: id, qty } of sources) {
+        open.set(id, (open.get(id) ?? 0) + sign * qty);
+      }
+    };
     /** The order's transaction, as its submission and its ends will open it. */
-    const claim = (...sources: PurchaseRequestQuantity[]) =>
-      unitOfWork((session) => claimPurchaseRequestLines(sources, session));
-    const giveBack = (...sources: PurchaseRequestQuantity[]) =>
-      unitOfWork((session) => giveBackPurchaseRequestLines(sources, session));
+    const claim = async (...sources: PurchaseRequestQuantity[]) => {
+      const moved = await unitOfWork((session) => claimPurchaseRequestLines(sources, session));
+      hold(sources, 1);
+      return moved;
+    };
+    const giveBack = async (...sources: PurchaseRequestQuantity[]) => {
+      const moved = await unitOfWork((session) => giveBackPurchaseRequestLines(sources, session));
+      hold(sources, -1);
+      return moved;
+    };
     /** What the database holds of it: how far each line went, and what the request says of itself. */
     const progress = async (pr: { id: string }) => {
       const row = await stored(pr.id);
@@ -3820,6 +3834,11 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       (res.body as { error: { details: { message: string }[] } }).error.details[0]?.message;
 
     beforeAll(async () => {
+      // With no order behind them the cancel of what is left would close the request (P5 plan §7.11),
+      // which is `administration-order-closing.spec.ts`'s to say.
+      registerPurchaseOrderClaimReader((ids) =>
+        Promise.resolve(new Set(ids.filter((id) => (open.get(id) ?? 0) > 0))),
+      );
       at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung]);
       const home = { branchId: world.branchAId, departmentId: at.copyId };
@@ -3922,8 +3941,25 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
           ],
         });
         await plant(pr.id, { status: 'closed' });
-        await giveBack(of(pr, 3), of(pr, 2, 1));
-        expect(await progress(pr)).toMatchObject({ orderStatus: 'notOrdered', status: 'closed' });
+        // It buys no more, so what comes back to it is cancelled there (P5 plan §7.11).
+        await giveBack(of(pr, 2), of(pr, 1, 1));
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [1, 2],
+            [1, 1],
+          ],
+          orderStatus: 'partiallyOrdered',
+          status: 'closed',
+        });
+        await giveBack(of(pr, 1), of(pr, 1, 1));
+        expect(await progress(pr)).toMatchObject({
+          lines: [
+            [0, 3],
+            [0, 2],
+          ],
+          orderStatus: 'notOrdered',
+          status: 'closed',
+        });
       });
 
       it('two claims at once on the last of a line: one takes it, the other finds it gone', async () => {

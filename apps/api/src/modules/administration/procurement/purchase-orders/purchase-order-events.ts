@@ -2,9 +2,10 @@
 // each an in-process emit after the act's commit, its payload written as an object literal, one key
 // per line — the form the platform's publisher scan reads its keys in (design §8.1). Ids, the number
 // and a count: no name, no word and no amount. Nothing that happens to a draft is an event, nor is a
-// return, a decision that does not settle the chain, or the cancel of a remainder.
+// return, a decision that does not settle the chain, or a cancel of a remainder that ends nothing.
 import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { endedShort } from './purchase-order-rules';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** An order sent to its band's chain, its quantities claimed (design §5.6 row 2). */
@@ -91,7 +92,27 @@ export const announcePurchaseOrderCancelled = async (
     supplierId: String(doc.supplierId),
     deliveryBranchIds: deliveredTo(doc, 'deliveryBranchId'),
     receiptStatus: doc.receiptStatus,
-    // An order closed short is `closed`, from P5, and never cancelled.
+    // An order that ends short is closed, never cancelled.
     shortClosed: false,
+  });
+};
+
+/**
+ * An issued order closed (rows 7 and 8), by the goods receipt that completed it or short, and where its
+ * goods were to go, read from the order before that act: what an end cuts goes nowhere after it.
+ */
+export const announcePurchaseOrderClosed = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await emit(AdministrationEvents.PurchaseOrderClosed, {
+    purchaseOrderId: String(after._id),
+    number: after.number,
+    branchId: String(after.branchId),
+    lineCount: after.lines.length,
+    supplierId: String(after.supplierId),
+    deliveryBranchIds: deliveredTo(before, 'deliveryBranchId'),
+    receiptStatus: after.receiptStatus,
+    shortClosed: endedShort(after),
   });
 };

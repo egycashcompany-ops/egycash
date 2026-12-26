@@ -235,8 +235,9 @@ export const auditPurchaseRequestAttachmentRemoved = async (
 
 /**
  * A cancel of what is left (P4 plan §7.7; P4.3): one `cancel` row that says its scope, since the
- * request's status does not move — each line as its item's code and the quantity cancelled, the
- * reason, and `orderStatus` where the cancel left nothing open — then the branch signal.
+ * request itself is not cancelled — each line as its item's code and the quantity cancelled, the
+ * reason, `orderStatus` where the cancel left nothing open, and the status where that closed the
+ * request — then the branch signal.
  */
 export const auditPurchaseRequestRemainderCancelled = async (
   before: AdministrationPurchaseRequestDoc,
@@ -254,9 +255,31 @@ export const auditPurchaseRequestRemainderCancelled = async (
         old: null,
         new: cancelled.cuts.map(({ itemCode, qty }) => ({ itemCode, qty })),
       },
-      ...diffChanges({ orderStatus: before.orderStatus }, { orderStatus: after.orderStatus }),
+      ...diffChanges(
+        { status: before.status, orderStatus: before.orderStatus },
+        { status: after.status, orderStatus: after.orderStatus },
+      ),
       { field: 'reason', old: null, new: cancelled.reason },
     ],
   });
   signalPurchaseRequest(id, String(after.branchId));
+};
+
+/**
+ * A request that closed as the last order holding some of it did (P5 plan §10.2): one `complete` row
+ * that names that order. The signal is not sent here: the order's act sends one to every request it
+ * cites, those that stay open among them.
+ */
+export const auditPurchaseRequestClosed = async (
+  after: AdministrationPurchaseRequestDoc,
+  { purchaseOrder }: { purchaseOrder: { id: string; number: string | null } },
+): Promise<void> => {
+  await auditService.record({
+    entityRef: purchaseRequestEntityRef(String(after._id)),
+    action: 'complete',
+    changes: [
+      { field: 'status', old: 'approved', new: after.status },
+      { field: 'purchaseOrder', old: null, new: { ...purchaseOrder } },
+    ],
+  });
 };

@@ -1,12 +1,13 @@
 // What a purchase order emits (P4 plan §10.3, §12.1; design §8.4): each helper's payload parses
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P4.5: the
-// submission, the approval, the rejection and the cancel; P4.6: the issue. The bus is mocked; the
-// catalog is the contracts' own.
+// submission, the approval, the rejection and the cancel; P4.6: the issue; P5.5: the close, short or by
+// the last goods receipt. The bus is mocked; the catalog is the contracts' own.
 import {
   AdministrationEvents,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderClosedPayloadV1,
   AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
@@ -22,6 +23,7 @@ vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 const {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderClosed,
   announcePurchaseOrderIssued,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
@@ -132,7 +134,7 @@ describe('what a purchase order emits', () => {
     );
   });
 
-  it('a cancel: each delivery branch once, what had arrived, and never closed short in P4', async () => {
+  it('a cancel: each delivery branch once, what had arrived, and never closed short', async () => {
     await announcePurchaseOrderCancelled(order('cancelled'));
     const sent = emitted();
     expect(sent).toEqual({
@@ -148,6 +150,40 @@ describe('what a purchase order emits', () => {
     expect(Object.keys(sent.payload).sort()).toEqual(
       catalogKeys(AdministrationEvents.PurchaseOrderCancelled),
     );
+  });
+
+  it('a short-close: the branches its goods were to go to before it, what the order now reads, and that it ended short', async () => {
+    const before = order('issued');
+    const after = {
+      ...order('closed'),
+      receiptStatus: 'fullyReceived' as const,
+      closeReason: 'توقف المورد',
+      // The other branch's line was cut whole by the close itself.
+      lines: before.lines.map((line) =>
+        line.deliveryWarehouseId === OTHER_STORE ? { ...line, cancelledQty: 5 } : line,
+      ),
+    };
+    await announcePurchaseOrderClosed(before, after);
+    const sent = emitted();
+    expect(sent).toEqual({
+      name: AdministrationEvents.PurchaseOrderClosed,
+      payload: {
+        ...FACTS,
+        deliveryBranchIds: [String(BRANCH), String(ELSEWHERE)],
+        receiptStatus: 'fullyReceived',
+        shortClosed: true,
+      },
+    });
+    expect(AdministrationPurchaseOrderClosedPayloadV1.parse(sent.payload)).toEqual(sent.payload);
+    expect(Object.keys(sent.payload).sort()).toEqual(
+      catalogKeys(AdministrationEvents.PurchaseOrderClosed),
+    );
+  });
+
+  it('a close by the last goods receipt, which gives no reason, did not end short', async () => {
+    const closed = { ...order('closed'), receiptStatus: 'fullyReceived' as const };
+    await announcePurchaseOrderClosed(order('issued'), { ...closed, closeReason: null });
+    expect(emitted().payload).toMatchObject({ receiptStatus: 'fullyReceived', shortClosed: false });
   });
 
   it('names no warehouse and no branch whose lines were cancelled whole before then', async () => {
@@ -170,7 +206,12 @@ describe('what a purchase order emits', () => {
     await announcePurchaseOrderRejected(order('rejected'));
     await announcePurchaseOrderIssued(order('issued'));
     await announcePurchaseOrderCancelled(order('cancelled'));
+    await announcePurchaseOrderClosed(order('issued'), {
+      ...order('closed'),
+      closeReason: 'توقف المورد',
+    });
+    expect(mocks.emit).toHaveBeenCalledTimes(6);
     const said = JSON.stringify(mocks.emit.mock.calls);
-    for (const kept of ['مكتبة النخيل', '27930', 'اعتذر']) expect(said).not.toContain(kept);
+    for (const kept of ['مكتبة النخيل', '27930', 'اعتذر', 'توقف']) expect(said).not.toContain(kept);
   });
 });

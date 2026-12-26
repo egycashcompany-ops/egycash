@@ -1197,7 +1197,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P4.4’s six, P4.5’s four, P4.6’s five and P4.7’s two, each under its keys and its schema, and deletes no order', () => {
+  it('serves P4.4’s six, P4.5’s four, P4.6’s five, P4.7’s two and P5.5’s one, each under its keys and its schema, and deletes no order', () => {
     expect(
       routes.map((r) =>
         [
@@ -1228,6 +1228,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       // It withdraws the copy: no order is ever deleted.
       'DELETE /:id/signed-copy administrationPurchaseOrder.issue AdministrationPurchaseOrderSignedCopyVersionSchema',
       'POST /:id/cancel administrationPurchaseOrder.close CancelAdministrationPurchaseOrderSchema',
+      'POST /:id/close administrationPurchaseOrder.close CloseAdministrationPurchaseOrderSchema',
       'POST /:id/cancel-remainder administrationPurchaseOrder.close CancelAdministrationPurchaseOrderRemainderSchema',
     ]);
     // The key is asked before a byte of the file is read.
@@ -1253,6 +1254,7 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
     );
     const citations = read('procurement/purchase-orders/purchase-order-citations.ts');
     expect(citations).toContain('registerPurchaseOrderCitationReader(async');
+    expect(citations).toContain('registerPurchaseOrderClaimReader(openClaimsOf);');
     expect(citations).toContain('registerRfqOrderReader(async');
   });
 });

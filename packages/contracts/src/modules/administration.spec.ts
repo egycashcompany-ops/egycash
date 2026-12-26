@@ -9,7 +9,7 @@
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
 // and notice; from P4.5 a purchase order's four events; from P5.3b a stock adjustment's four, and an
-// item's, taken down to its minimum.
+// item's, taken down to its minimum; from P5.5 the close of an order and of a request.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
@@ -41,11 +41,13 @@ import {
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderClosedPayloadV1,
   AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestClosedPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationRfqCancelledPayloadV1,
@@ -382,13 +384,15 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events, an RFQ’s three, an order’s five, a stock adjustment’s four and an item’s one — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four and an item’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
       // P2.5.
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+      // P5.5.
+      PurchaseRequestClosed: 'administration.purchaseRequest.closed',
       // P3.3.
       RfqIssued: 'administration.rfq.issued',
       // P3.6.
@@ -401,6 +405,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P4.6.
       PurchaseOrderIssued: 'administration.purchaseOrder.issued',
       PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+      // P5.5.
+      PurchaseOrderClosed: 'administration.purchaseOrder.closed',
       // P5.3b.
       StockAdjustmentSubmitted: 'administration.stockAdjustment.submitted',
       StockAdjustmentPosted: 'administration.stockAdjustment.posted',
@@ -538,6 +544,68 @@ describe('the cancel (P2.5)', () => {
   it('spells the order status as the procurement contracts list it — the two cannot import each other', () => {
     expect(AdministrationPurchaseRequestCancelledPayloadV1.shape.orderStatus.options).toEqual([
       ...ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
+    ]);
+  });
+});
+
+describe('the close of a request and of an order (P5.5; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const keysOf = (shape: object): string[] => Object.keys(shape).sort();
+
+  it('a request’s carries the submission’s facts, its one status and how much of it was ordered', () => {
+    const facts = {
+      purchaseRequestId: oid(1),
+      number: 'PR-2026-000001',
+      branchId: oid(2),
+      lineCount: 3,
+      departmentId: oid(3),
+      requesterUserId: oid(4),
+      requesterEmployeeId: oid(5),
+    };
+    const payload = { ...facts, status: 'closed', orderStatus: 'fullyOrdered' };
+    const schema = AdministrationPurchaseRequestClosedPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, status: 'cancelled' },
+      { ...payload, orderStatus: 'ordered' },
+      { ...payload, number: null },
+      { ...facts, status: 'closed' },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    // The procurement contracts' list, which this file cannot import.
+    expect(schema.shape.orderStatus.options).toEqual([
+      ...ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
+    ]);
+  });
+
+  it('an order’s says where its goods were to go, what arrived and whether it ended short — no reason, no amount', () => {
+    const payload = {
+      purchaseOrderId: oid(1),
+      number: 'PO-2026-000001',
+      branchId: oid(2),
+      lineCount: 3,
+      supplierId: oid(3),
+      deliveryBranchIds: [oid(2), oid(4)],
+      receiptStatus: 'fullyReceived',
+      shortClosed: true,
+    };
+    const schema = AdministrationPurchaseOrderClosedPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    // The goods receipt that completes an order says so with the same payload.
+    expect(schema.parse({ ...payload, shortClosed: false }).shortClosed).toBe(false);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, number: null },
+      { ...payload, receiptStatus: 'closed' },
+      { ...payload, shortClosed: undefined },
+      { ...payload, deliveryBranchIds: ['فرع المعادي'] },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    expect([...schema.shape.receiptStatus.options]).toEqual([
+      ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
     ]);
   });
 });

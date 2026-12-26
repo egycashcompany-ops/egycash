@@ -30,6 +30,7 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestLineRfqDto,
+  type AdministrationPurchaseRequestOrderDto,
   type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
@@ -74,7 +75,10 @@ import {
   type AdministrationPurchaseOrderDoc,
   type AdministrationPurchaseOrderLineSub,
 } from './procurement/purchase-orders/purchase-order.model';
-import type { PurchaseOrderRecord } from './procurement/purchase-orders/purchase-order.service';
+import type {
+  PurchaseOrderClosing,
+  PurchaseOrderRecord,
+} from './procurement/purchase-orders/purchase-order.service';
 import { type AdministrationPurchaseRequestDoc } from './procurement/purchase-requests/purchase-request.model';
 import { isExpired } from './procurement/quotations/quotation-lifecycle';
 import {
@@ -420,7 +424,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   actions: AdministrationAvailableActionDto[],
   scanStates: ReadonlyMap<string, ScanStatus | null>,
   trail: ApprovalTrailDto | null,
-  orders: AdministrationPurchaseOrderRefDto[],
+  orders: AdministrationPurchaseRequestOrderDto[],
 ): AdministrationPurchaseRequestDetailDto => ({
   ...toAdministrationPurchaseRequestDto(doc),
   justification: doc.justification,
@@ -462,6 +466,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   remainderCancelledAt: isoOrNull(doc.remainderCancelledAt ?? null),
   remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
   remainderCancelReason: doc.remainderCancelReason ?? null,
+  closedAt: isoOrNull(doc.closedAt ?? null),
   orders,
   availableActions: actions,
 });
@@ -840,12 +845,19 @@ const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
 
 /**
  * The order's record (P4 plan §6.7), one for whoever views orders and whoever decides them: what
- * `record` says beside it, the scan of its signed copy among it, and the current round's `trail`, as
- * they were read for this reader, and their `actions`.
+ * is said beside it, of its award, of its end and of its signed copy's scan, and the current round's
+ * `trail`, as they were read for this reader, and their `actions`.
  */
 export const toAdministrationPurchaseOrderDetailDto = (
   doc: AdministrationPurchaseOrderDoc,
-  { award, aboveQuotation, otherOrders, scan }: PurchaseOrderRecord & { scan: ScanStatus | null },
+  {
+    award,
+    aboveQuotation,
+    otherOrders,
+    closedByName,
+    closedRequests,
+    scan,
+  }: PurchaseOrderRecord & PurchaseOrderClosing & { scan: ScanStatus | null },
   trail: ApprovalTrailDto | null,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationPurchaseOrderDetailDto => ({
@@ -908,6 +920,11 @@ export const toAdministrationPurchaseOrderDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  closedAt: isoOrNull(doc.closedAt ?? null),
+  closedByUserId: idOrNull(doc.closedByUserId),
+  closedByName,
+  closeReason: doc.closeReason ?? null,
+  closedRequests,
   remainderCancelledAt: isoOrNull(doc.remainderCancelledAt),
   remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
   remainderCancelReason: doc.remainderCancelReason,

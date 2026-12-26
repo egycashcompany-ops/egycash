@@ -3,9 +3,9 @@
 // RFQ's award, on the caller's own branch, and sends one for approval, `.edit` changes a draft, and
 // either reads what may still be ordered of an award; `.approve`, or the platform's override, decides
 // and returns; `.print` prints; `.issue` sends one to its supplier, and files the copy that comes back
-// signed, which whoever opens the order reads; `.close` cancels one, or what is left of it; and
-// `.export` takes the register away as a file. No order is deleted: it ends in a terminal status, and
-// the one DELETE here withdraws that copy.
+// signed, which whoever opens the order reads; `.close` cancels one, or what is left of it, and ends
+// one short once goods were received on it; and `.export` takes the register away as a file. No order
+// is deleted: it ends in a terminal status, and the one DELETE here withdraws that copy.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -14,6 +14,7 @@ import {
   AdministrationPurchaseOrderSignedCopyVersionSchema,
   CancelAdministrationPurchaseOrderRemainderSchema,
   CancelAdministrationPurchaseOrderSchema,
+  CloseAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
   DecideAdministrationPurchaseOrderSchema,
   ExportAdministrationPurchaseOrdersQuerySchema,
@@ -33,6 +34,7 @@ import { multipartUpload } from '../../shared/file-upload';
 import {
   cancelAdministrationPurchaseOrder,
   cancelAdministrationPurchaseOrderRemainder,
+  closeAdministrationPurchaseOrder,
   createAdministrationPurchaseOrder,
   decideAdministrationPurchaseOrder,
   exportAdministrationPurchaseOrders,
@@ -168,6 +170,13 @@ export const buildAdministrationPurchaseOrdersRouter = (): Router => {
     authorize('administrationPurchaseOrder.close'),
     validate({ params: IdParamSchema, body: CancelAdministrationPurchaseOrderSchema }),
     asyncHandler(cancelAdministrationPurchaseOrder),
+  );
+  router.post(
+    '/:id/close',
+    authenticate,
+    authorize('administrationPurchaseOrder.close'),
+    validate({ params: IdParamSchema, body: CloseAdministrationPurchaseOrderSchema }),
+    asyncHandler(closeAdministrationPurchaseOrder),
   );
   router.post(
     '/:id/cancel-remainder',

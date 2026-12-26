@@ -6493,6 +6493,46 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
     and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
     Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
+- **P5.5 built** (2026-12-26). What a goods receipt will do to a purchase order and to the requests it buys for, as the
+  P5 re-detail's §4.1 to §4.4, §6.8, §6.12 and §7.4 to §7.11 say: the one file that writes a received quantity; the
+  close of an order by the receipt that completes it; its short-close, `POST /purchase-orders/:id/close`; the cancel of
+  an issued order, for one that no receipt was ever posted on; the reopening after a receipt entered in error; the close
+  of a request, by the end of its last order or by its own cancel of what is left; the two `.closed` events and the
+  stamps; and `receiptStatus` on the register's filter and on a request's orders. No receipt exists before P5.6, so an
+  order that nothing was received of behaves as P4 left it, and nobody can end one short yet. Where the code had to
+  choose, or does other than the re-detail says:
+  - *The act is `close`* on the record and in its route, as its key and its hook are named; the row of the machine keeps
+    the design's `shortClose`.
+  - *The question to the receipts is a registry of one reader,* the last that registers (§7.10), and not a list as the
+    one beside it: two answers to "was a receipt ever posted?" could not be told apart. It fails when its reader fails,
+    and is never read as "none".
+  - *A receipt already posted is named by the number of the latest,* one reversed since among them; and a draft by its
+    store's code, whoever wrote it and its day, in one line, since the refusal's `message` is one string. The plan gives
+    neither, and P5.6, which writes the answer, settles both.
+  - *A receiving problem has its own list,* `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS` (§5, corrected there), for
+    the order refuses the receipt; P5.6 joins its own to it.
+  - *The settlement takes the instant of the act* (§7.11, corrected there), and the requests an order held apart from
+    what goes back to them, so nothing that goes back can be left out unseen.
+  - *A cancel of part of an order is offered only while more than one unit is to come* (§7.10, corrected there). P4
+    counted what stays ordered, which beside the new refusal would offer an act that can only be refused.
+  - *The whole of the give-back is here,* all of §7.9's table with the reopening, and tested; what calls it, its audit
+    row and its signals are P5.7's (§12.3, corrected there).
+  - *A request's cancel of what is left closes it where no order holds any of it,* so three cases of the requests' file
+    and one of the RFQs' that gave a request an ordered quantity with no order behind it now say that an order holds it
+    (§12.3, corrected there).
+  - *`closedRequests` names a closed request while the order still holds something of it* (§6.12 there says "its
+    requests"): one whose whole part went back has nothing on the order that could be ordered again.
+  - *The requester's notice goes before the closed event,* as the other acts of the request send them.
+  - *Files §13 did not give this slice,* added there: `purchase-order-desk.ts`, which reads the acts an order offers, an
+    answer that now waits for the registry; and `shared/lifecycle.ts`, whose comment says that a row the system writes
+    has an instant and nobody beside it.
+  - *The web gains words and no act:* the dialogs that cancel an order say the two new refusals, and `draftReceipt` has
+    its reason. The short-close has no button before P5.W5, whose words it needs are that slice's.
+  - *Its integration cases are two files,* over one world (§12.2, corrected there): the acts that end an order, and what
+    the receipts and the returns will move.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. No order and no request can have closed
+    before then, and the fields it adds are null or absent. Once one is posted, P4's cancel would give back to the
+    requests what has arrived, so the slice is changed forward and not reverted.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

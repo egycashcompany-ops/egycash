@@ -5,12 +5,17 @@
 // The question runs against the import direction, so it is inverted as "which RFQs cite it?" is
 // (`purchase-request-citations.ts`): this file owns a small registry, and the order feature registers
 // its reader at module load. It informs; the claim in `purchase-request-progress.ts` binds.
+//
+// "Does an order still hold an open claim on it?" (P5 plan §7.11) is asked the same way, but binds: it
+// is read in the transaction of the act that would close the request.
 import {
   PO_CONTENT_EDITABLE,
   type AdministrationAwardedLineOrderDto,
-  type AdministrationPurchaseOrderRefDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderStatus,
+  type AdministrationPurchaseRequestOrderDto,
 } from '@ecms/contracts';
+import type { ClientSession } from 'mongoose';
 import { type AuthContext } from '../../../../shared/types';
 import { type RfqCitation } from './purchase-request-citations';
 
@@ -22,6 +27,7 @@ export interface PurchaseOrderCitation {
   /** Null until the order is submitted. */
   number: string | null;
   status: AdministrationPurchaseOrderStatus;
+  receiptStatus: AdministrationPurchaseOrderReceiptStatus;
   /** The RFQ whose award it is written from, or null. */
   rfqId: string | null;
   /** What the order holds of the line: 0 on a draft, and on one that gave everything back. */
@@ -49,13 +55,38 @@ export const orderCitationsOf: PurchaseOrderCitationReader = async (purchaseRequ
     ? []
     : (await Promise.all(readers.map((read) => read(purchaseRequestIds, reader)))).flat();
 
-/** The orders the reader may open, each once: its number and its status, never a price (OD-73 A). */
+/** Which of these requests an order still holds an open claim on, read in the caller's transaction. */
+export type PurchaseOrderClaimReader = (
+  purchaseRequestIds: readonly string[],
+  session: ClientSession,
+) => Promise<ReadonlySet<string>>;
+
+const claimReaders: PurchaseOrderClaimReader[] = [];
+
+/** Called once, at module load, by the feature whose lines buy for purchase requests. */
+export const registerPurchaseOrderClaimReader = (reader: PurchaseOrderClaimReader): void => {
+  claimReaders.push(reader);
+};
+
+/** The requests among these that an order still claims. One read at a time: a session takes no two. */
+export const openClaimsOf: PurchaseOrderClaimReader = async (purchaseRequestIds, session) => {
+  const claimed = new Set<string>();
+  for (const read of claimReaders) {
+    for (const id of await read(purchaseRequestIds, session)) claimed.add(id);
+  }
+  return claimed;
+};
+
+/**
+ * The orders the reader may open, each once: its number, its status and what has arrived of it, never
+ * a price (OD-73 A).
+ */
 export const openOrdersOf = (
   citations: readonly PurchaseOrderCitation[],
-): AdministrationPurchaseOrderRefDto[] => {
-  const orders = new Map<string, AdministrationPurchaseOrderRefDto>();
-  for (const { orderId, number, status, opens } of citations) {
-    if (opens) orders.set(orderId, { id: orderId, number, status });
+): AdministrationPurchaseRequestOrderDto[] => {
+  const orders = new Map<string, AdministrationPurchaseRequestOrderDto>();
+  for (const { orderId, number, status, receiptStatus, opens } of citations) {
+    if (opens) orders.set(orderId, { id: orderId, number, status, receiptStatus });
   }
   return [...orders.values()];
 };

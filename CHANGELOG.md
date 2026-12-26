@@ -294,6 +294,10 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: leaving a form while it is being saved.** Whoever leaves the form of a purchase
+  request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
+  and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.
+  Pressing «حفظ» twice in a row no longer saves twice.
 - **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
   system began to count it, «رصيد افتتاحي». It has no screen yet.

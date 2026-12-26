@@ -6554,14 +6554,15 @@ Repository-wide findings outside this module are listed for the owner in
   - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
     It is said until the reader changes what it names; a line taken off takes its refusal with it.
   - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
-    editors rely on the button alone, which waits only once it is drawn again. A new adjustment whose save got no
-    answer may be sent again, after a warning that it may be there already, with a link to the drafts.
+    editors rely on the button alone, which waits only once it is drawn again (done since: see below). A new
+    adjustment whose save got no answer may be sent again, after a warning that it may be there already, with a link to
+    the drafts.
   - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
     of reach, while the form is open: Save is held back with a word over it, and the red box says the status it has now
     or the reason, with a link to its record.
   - *A save answered after the reader left* says what became of it and takes them nowhere. The module's four other
-    editors still take them to the record; theirs is a change of its own, with what is typed while a save is out, which
-    all five let go once it is taken.
+    editors still take them to the record; theirs is a change of its own (done since: see below), with what is
+    typed while a save is out, which all five let go once it is taken.
   - *A box that searches* (`ReferencePicker.tsx`) tells a search that could not be read from one that found nothing, on
     every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
   - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
@@ -6600,6 +6601,14 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
     and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
     Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
+- **The module's editors after a late answer** (2026-12-26). The editors of a purchase request, an RFQ, a quotation and
+  a purchase order have the adjustment's two rules: one press sends one save, and a save answered after the reader left
+  says what became of it and takes them nowhere. The five share `components/editor-save.ts`. A late refusal, the
+  adjustment's too, names the document where something does: its number, an RFQ draft's subject, else the RFQ and the
+  supplier of a quotation or an order; and a line by its item, a quotation's by its number. After a save that got no
+  answer, one that meets a newer version is «not confirmed». A new quotation is recorded though the reader left while
+  its file went up; if the upload failed, nothing was, and it says so. What is typed while a save is out is still let go
+  once it is taken. No API call and no string changes. *Rollback* (RK-30): revert the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

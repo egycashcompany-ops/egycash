@@ -12,6 +12,9 @@
 // branch and the department are never sent: the server reads them from the caller (design §7.3,
 // §7.5). Submission is the record's act, never this page's.
 //
+// ONE PRESS SENDS ONE SAVE, and one answered after the reader left says what became of it, taken or
+// refused, and takes them nowhere (`editor-save.ts`).
+//
 // WHO MAY EDIT: the record's `availableActions` says, as for every act. The edit route on a request
 // whose `edit` is not enabled — no longer a draft, or not the reader's own — draws no form, and says
 // why with the reason the server gave.
@@ -39,6 +42,8 @@ import {
   useUpdatePurchaseRequest,
 } from '../api/purchase-requests-queries';
 import { ItemPicker, itemPickerLabel } from '../components/ItemPicker';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import {
   LINE_NOTES_MAX,
   MAX_LINES,
@@ -98,6 +103,7 @@ const EditorForm = ({
   const create = useCreatePurchaseRequest();
   const update = useUpdatePurchaseRequest();
   const reread = useRereadPurchaseRequest();
+  const { once, stillHere } = useEditorSave();
 
   const recordPath = base === null ? null : `${REGISTER}/${base.id}`;
   const title = base === null ? null : (base.number ?? t(unnumberedKey(base.status)));
@@ -165,12 +171,33 @@ const EditorForm = ({
   const rebase = async (judged: AdministrationPurchaseRequestDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judged.id).catch(() => null);
+    if (!stillHere()) return;
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
     setBase(fresh);
     setForm((current) => rebaseAfterStale(judged, current, fresh, unanswered).form);
     setUnanswered([]);
+  };
+
+  /**
+   * Why a save was refused: said on the page, or once the reader left it as any late refusal is. It names
+   * then the item of a line, for no card is left to say it beside, and the record numbers no line.
+   */
+  const refuse = (error: unknown): false => {
+    if (stillHere()) setFailure(error);
+    else {
+      sayLateRefusal(t, error, {
+        act: t(base === null ? `${P}.editor.newTitle` : `${P}.editor.editTitle`),
+        of: base?.number ?? null,
+        words: requestRefusalAlert(error, locale, t, undefined, (index) => {
+          const name = form.lines[index]?.itemName ?? null;
+          return name === null ? undefined : isolatedLabel(localized(name, locale));
+        }),
+        unanswered: unanswered.length > 0,
+      });
+    }
+    return false;
   };
 
   // No press adds a line past the most a request takes, but a stale save's merge can hold more, what
@@ -181,28 +208,33 @@ const EditorForm = ({
       capRef.current?.focus();
       return;
     }
-    setFailure(null);
-    setRereadFailed(false);
-    setSent(form.lines);
-    try {
-      if (base === null) {
-        const made = await create.mutateAsync(requestCreateBody(form));
-        toast.success(t(`${P}.created`));
-        navigate(`${REGISTER}/${made.id}`);
-      } else {
-        await update.mutateAsync({
-          id: base.id,
-          body: { ...requestChanges(form, base), version: base.version },
-        });
-        toast.success(t(`${P}.updated`));
-        navigate(`${REGISTER}/${base.id}`);
+    await once(async () => {
+      setFailure(null);
+      setRereadFailed(false);
+      setSent(form.lines);
+      try {
+        if (base === null) {
+          const made = await create.mutateAsync(requestCreateBody(form));
+          toast.success(t(`${P}.created`));
+          if (stillHere()) navigate(`${REGISTER}/${made.id}`);
+        } else {
+          await update.mutateAsync({
+            id: base.id,
+            body: { ...requestChanges(form, base), version: base.version },
+          });
+          toast.success(t(`${P}.updated`));
+          if (stillHere()) navigate(`${REGISTER}/${base.id}`);
+        }
+        return true;
+      } catch (error) {
+        if (stillHere()) {
+          // The stale sentence is said once the re-read has answered, rebased or not.
+          if (base !== null && isStaleRefusal(error)) await rebase(base);
+          if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
+        }
+        return refuse(error);
       }
-    } catch (error) {
-      // The stale sentence is said once the re-read has answered, rebased or not.
-      if (base !== null && isStaleRefusal(error)) await rebase(base);
-      if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
-      setFailure(error);
-    }
+    });
   };
 
   const full = form.lines.length >= MAX_LINES;

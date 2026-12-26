@@ -59,9 +59,18 @@ export interface QuotationDialogProps {
   rereading: boolean;
 }
 
-/** What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. */
+/**
+ * What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. So
+ * is an order named that has no number yet, by the award it buys of.
+ */
 export const quotationNamed = (
-  { rfqNumber, supplier }: Pick<AdministrationQuotationDto, 'rfqNumber' | 'supplier'>,
+  {
+    rfqNumber,
+    supplier,
+  }: {
+    rfqNumber: string | null;
+    supplier: Pick<AdministrationQuotationDto['supplier'], 'name'>;
+  },
   locale: Locale,
 ): string => {
   const name = isolatedLabel(localized(supplier.name, locale));

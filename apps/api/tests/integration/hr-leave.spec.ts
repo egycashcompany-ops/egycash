@@ -1038,14 +1038,28 @@ describe('status-affecting leave (L2/R5) + exit settlement (R12)', () => {
     );
     expect(res.status).toBe(201);
     let reqDto = res.body.data as LeaveRequestDto;
+    // The page offers the decision to whoever the step waits on, HR at any step, never the employee.
+    const mayDecide = async (token: string): Promise<boolean | undefined> => {
+      const page = await request(app)
+        .get(`/api/v1/hr/leave-requests/${reqDto.id}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(page.status).toBe(200);
+      return (page.body.data as LeaveRequestDto).viewer?.mayDecide;
+    };
+    const readers = [ess.token, managerAuth.token, adminToken];
+    expect(await Promise.all(readers.map(mayDecide))).toEqual([false, true, true]);
 
     const managerStep = await decide(reqDto.id, 'approve', reqDto.version, managerAuth.token);
     expect(managerStep.status).toBe(200);
     expect((managerStep.body.data as LeaveRequestDto).status).toBe('pendingHr');
     reqDto = managerStep.body.data as LeaveRequestDto;
+    expect(await Promise.all(readers.map(mayDecide))).toEqual([false, false, true]);
+    const managerAgain = await decide(reqDto.id, 'approve', reqDto.version, managerAuth.token);
+    expect(managerAgain.status).toBe(403);
 
     const hrStep = await decide(reqDto.id, 'approve', reqDto.version, adminToken);
     expect(hrStep.status).toBe(200);
+    expect(await mayDecide(adminToken)).toBe(false);
     // Start = today → immediate activation (R4) + leaveStart drive (§1.2).
     const active = await rereadRequest(reqDto.id);
     expect(active.status).toBe('active');

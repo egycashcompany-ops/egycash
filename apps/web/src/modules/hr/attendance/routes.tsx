@@ -1,7 +1,10 @@
 // Attendance route subtree (lazy-loaded). Every administrative surface is gated by the same key
-// its server route checks; My Attendance is the one exception, and for the same reason My Leave
-// is: it needs an authenticated employee login, not a permission — the endpoints behind it are
-// own-scope by construction (the ESS role carries attendance.view/requestRegularization at `own`).
+// its server route checks. Two are not, as in Leave:
+//
+//   • My Attendance needs an authenticated employee login, not a permission — the endpoints behind it
+//     are own-scope by construction (the ESS role carries attendance.view/requestRegularization at `own`);
+//   • the regularization queue is also a direct manager's, who decides by relationship and holds no key:
+//     it lists what waits for its reader, which for most people is nothing. Its other tabs keep their keys.
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../../platform/app/pages/NotFoundPage';
@@ -36,14 +39,7 @@ export default function AttendanceRoutes(): JSX.Element {
           <Route path="daily" element={<DailySheetPage />} />
           <Route path="employees/:id" element={<EmployeeMonthPage />} />
         </Route>
-        <Route
-          path="regularizations"
-          element={
-            <RequirePermission permission="attendance.decideRegularization">
-              <RegularizationQueuePage />
-            </RequirePermission>
-          }
-        />
+        <Route path="regularizations" element={<RegularizationQueuePage />} />
         {/*
           «تحديد موقف الموظفين» — the status officer's worklist (attendance-status-officers-design.md
           §4.9). Its key is the managed role's, which the groups give and take back; what the page

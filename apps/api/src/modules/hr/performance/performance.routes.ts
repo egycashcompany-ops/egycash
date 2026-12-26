@@ -46,6 +46,7 @@ import {
   listMyPerformanceReviews,
   listPerformanceGoals,
   listPerformanceReviews,
+  listPerformanceReviewsToWrite,
   openPerformanceCycle,
   progressPerformanceGoal,
   returnPerformanceReview,
@@ -123,6 +124,12 @@ export const buildPerformanceReviewsRouter = (): Router => {
     validate({ query: ListPerformanceReviewsQuerySchema }),
     asyncHandler(listMyPerformanceReviews),
   );
+  /**
+   * What the caller has to write, as the evaluator a review names (D4). No key, for the reason `/me`
+   * has none: opening a round names people by the org chart, and most of them hold no
+   * `performanceReview` key. Before `/:id`, as `/me` is.
+   */
+  router.get('/to-write', authenticate, asyncHandler(listPerformanceReviewsToWrite));
   router.get(
     '/',
     authenticate,
@@ -138,12 +145,8 @@ export const buildPerformanceReviewsRouter = (): Router => {
     asyncHandler(getPerformanceReview),
   );
   /**
-   * Assigning is `performanceCycle.conduct`, NOT a review-level key.
-   *
-   * Naming who reviews whom is running the round, not writing an assessment — and the key that
-   * writes assessments does not exist yet (P4). Inventing `performanceReview.assess` here to hang
-   * this on would ship a grant nothing enforces, which is worse than no grant: it reads in the
-   * matrix like a capability somebody has been given.
+   * Assigning is `performanceCycle.conduct`, NOT a review-level key: naming who reviews whom is
+   * running the round, not writing an assessment.
    */
   router.patch(
     '/:id/evaluator',
@@ -153,20 +156,21 @@ export const buildPerformanceReviewsRouter = (): Router => {
     asyncHandler(assignPerformanceEvaluator),
   );
   /**
-   * WRITING AN ASSESSMENT AND CLOSING ONE ARE DIFFERENT KEYS (D6).
+   * WRITING AN ASSESSMENT AND CLOSING ONE BELONG TO DIFFERENT PEOPLE (D6).
    *
-   * `performanceReview.assess` is the evaluator saying what they think — a wide group, one review
-   * each. `performanceReview.finalize` is HR closing the round's records, and it also carries
-   * `return` and `excuse`, because all three are the same act from the same chair: deciding what
-   * happens to somebody else's assessment.
+   * Writing takes NO key: the service lets in the evaluator the review names, and nobody else. It had
+   * one, `performanceReview.assess`, which an evaluator needed on top of being named. A round names
+   * its evaluators by the org chart, so each of them had to be given that key by hand, and
+   * `performanceReview.view` with it, which opens everybody's reviews. The key is retired
+   * (`rbac/retired-permissions.ts`).
    *
-   * The key alone is not enough for `submit`: the service also checks that the caller IS the
-   * assigned evaluator. A grant says what you may do, not whose review you may write.
+   * `performanceReview.finalize` is HR closing the round's records, and it also carries `return` and
+   * `excuse`, because all three are the same act from the same chair: deciding what happens to
+   * somebody else's assessment.
    */
   router.post(
     '/:id/submit',
     authenticate,
-    authorize('performanceReview.assess'),
     validate({ body: SubmitPerformanceReviewSchema, params: IdParamSchema }),
     asyncHandler(submitPerformanceReview),
   );

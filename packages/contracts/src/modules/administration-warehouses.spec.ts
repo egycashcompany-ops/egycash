@@ -477,6 +477,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'noLines',
       'required',
       'evidenceMissing',
+      'unitChanged',
     ]);
   });
 });
@@ -534,7 +535,17 @@ describe('writing a stock adjustment (P5 plan §4.1, §4.4)', () => {
     ]) {
       expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
     }
-    expect(create.safeParse({ ...body, lines: [{ ...line, unitId: oid(3) }] }).success).toBe(false);
+    // A line may say which unit its quantity was shown in (P5.3b); the server judges it.
+    for (const [extra, taken] of [
+      [{ unitId: oid(3) }, true],
+      [{ unitId: 'box' }, false],
+      [{ unitId: null }, false],
+      [{ unitName: { ar: 'علبة', en: 'Box' } }, false],
+    ] as const) {
+      const lines = [{ ...line, ...extra }];
+      expect(create.safeParse({ ...body, lines }).success, JSON.stringify(extra)).toBe(taken);
+      expect(update.safeParse({ version: 0, lines }).success, JSON.stringify(extra)).toBe(taken);
+    }
     // A create keeps no line.
     expect(create.safeParse({ ...body, lines: [{ ...line, lineId: oid(9) }] }).success).toBe(false);
     for (const [qty, taken] of [

@@ -29,7 +29,7 @@ export interface ArrivalColumn extends CameBetween {
 export interface ArrivalTime {
   at: number;
   along: number;
-  /** Not a whole hour, on a long graph: a narrow screen has no room for it. */
+  /** A narrow screen has no room for it. */
   minor: boolean;
   /** People start work then: whose hour it is, unless it is most people's. Null: only a time. */
   start: AttendanceShiftStartDepartmentDto[] | null;
@@ -49,11 +49,18 @@ const STEPS = [5, 10, 15, 30, 60];
 const MOST_COLUMNS = 40;
 /** The graph always shows this much either side of the start of work. */
 const AROUND = 30;
+/** With no start of work to stand around, a few people's graph reaches this far either side of them. */
+const AROUND_FEW = 60;
+const FEW = 10;
 /** An empty stretch longer than this is cut out, so a night shift does not squeeze the morning. */
 const EMPTY = 60;
 /** The room a time takes under the graph, and the room of a start of work with its words. */
-const TIME_ROOM = 0.07;
+const TIME_ROOM = 0.085;
+/** The room of a time on a phone. */
+const NARROW_ROOM = 0.24;
 const START_ROOM = 0.16;
+/** How far apart, in minutes, the plain times may be written. */
+const APART = [30, 60, 120, 180, 240, 360];
 /** The width of a cut, in columns. */
 export const GAP_COLUMNS = 2;
 
@@ -93,15 +100,26 @@ export const arrivalAxis = (
   shiftStarts: readonly AttendanceShiftStartDto[] = [],
 ): ArrivalAxis | null => {
   if (slots.length === 0) return null;
+  const came = among.map((one) => one.slot);
+  // A handful of arrivals in columns of minutes would be all peaks, and one alone a hill over the page.
+  const few = dayStart === null && among.reduce((sum, one) => sum + one.count, 0) < FEW;
   const marks = [
-    ...among.map((one) => one.slot),
+    ...came,
+    ...(few
+      ? came.flatMap((at) => [Math.max(0, at - AROUND_FEW), Math.min(1439, at + AROUND_FEW)])
+      : []),
     ...(dayStart === null ? [] : [Math.max(0, dayStart - AROUND), dayStart + AROUND]),
   ];
   const widthOf = (step: number): number =>
     stretches(marks, step).reduce((sum, one) => sum + (one.to - one.from) / step + GAP_COLUMNS, 0) -
     GAP_COLUMNS;
-  const step = STEPS.find((one) => widthOf(one) <= MOST_COLUMNS) ?? 60;
+  const step = STEPS.find((one) => widthOf(one) <= MOST_COLUMNS && (!few || one >= 15)) ?? 60;
   const width = widthOf(step);
+
+  const apart = (room: number): number =>
+    APART.find((minutes) => minutes / step / width >= room) ?? 720;
+  const every = apart(TIME_ROOM);
+  const everyNarrow = apart(NARROW_ROOM);
 
   const columns: ArrivalColumn[] = [];
   const times: ArrivalAxis['times'] = [];
@@ -123,8 +141,6 @@ export const arrivalAxis = (
         along: along(from + step / 2),
       });
     }
-    const long = part.to - part.from > 120;
-    const every = part.to - part.from <= 240 ? 30 : 60;
     const first = Math.ceil(part.from / every) * every;
     const plain: number[] = [];
     // A stretch too short to hold a round time is named by its own beginning.
@@ -134,9 +150,12 @@ export const arrivalAxis = (
     for (const one of shiftStarts) starts.set(one.at, one.departments);
     if (dayStart !== null) starts.set(dayStart, []);
     const here = [...starts].filter(([at]) => at >= part.from && at <= part.to);
+    const previous = times.at(-1)?.along ?? -1;
     // A start is always written, and a plain time only where that leaves it room.
-    const free = plain.filter((at) =>
-      here.every(([start]) => Math.abs(along(start) - along(at)) >= TIME_ROOM),
+    const free = plain.filter(
+      (at) =>
+        along(at) - previous >= TIME_ROOM &&
+        here.every(([start]) => Math.abs(along(start) - along(at)) >= TIME_ROOM),
     );
     const written = [...free.map((at) => [at, null] as const), ...here].sort((a, b) => a[0] - b[0]);
     for (const [at, start] of written) {
@@ -144,7 +163,7 @@ export const arrivalAxis = (
       times.push({
         at,
         along: along(at),
-        minor: start === null && long && at % 60 !== 0,
+        minor: start === null && plain.length > 1 && at % everyNarrow !== 0,
         start,
         low:
           start !== null && last !== undefined && !last.low && along(at) - last.along < START_ROOM,

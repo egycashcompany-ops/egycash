@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
+  Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
+  not the way there. A question mark in a circle, with its question, now opens the steps in place.
+  - They are the phone's own, Android's or the iPhone's, and cover both places that can block it: the
+    browser's answer for this site, and the phone's own permission.
+  - They stay open while the person goes to the settings and comes back.
+  - «كيف أفعّل الموقع الدقيق؟» wears the same sign.
 - **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
   والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
   - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its
@@ -98,6 +105,13 @@ its entry here in the same PR.
     when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
     say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
     and still forgive it, so no pay changes.
+  - Whoever checked in reads as present («حاضر» or «في الموعد») once the day is over too, with «بدون تسجيل
+    انصراف» beside it. It used to stand alone, so they did not look present. The PDFs say the same.
+  - Search looks among everybody, whatever status was pressed before it, and each word is any part of the code
+    or the name, in any order, in Arabic or Latin digits. One person found shows their own day where the
+    graph was, and a few people's graph no longer fills the page with one hill.
+  - Only as many times are written under the graph as fit, so a day people came all through stays readable,
+    and the row of filters stays inside the page.
   - The times under the graph name every hour people are due to start at, with the department, from «ساعات
     العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
     A department whose branches start at different hours is written with the branch.
@@ -316,6 +330,8 @@ its entry here in the same PR.
   - The last approval moves the stock, at that moment and all of it or nothing. When the store holds too little
     it is refused with every line that is short and what there is, and may be approved again later.
   - Whoever wrote or submitted an adjustment never approves it, and nobody approves two steps of it.
+  - When an item's unit changes after its quantity was written, the quantity stays in the unit it was written in,
+    and is neither submitted nor posted until it is written again in the new one.
   - An approver may return it for amendment, with a reason: it keeps its number, and every round stays on its
     record. Whoever may write in the store's branch may cancel it until it is posted.
   - Its signed copy is filed while it waits or once it is posted. One that is older than the last submission is
@@ -1441,6 +1457,37 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **What an independent review found in the reporting lines, before they are put in use**
+  ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
+  presses it.
+  - **Punch corrections:** a direct manager can open «تسويات الحضور» and decide what waits for them, from the
+    notice, from «تحديد موقف الموظفين» or from «حضوري». Once they approve, HR is told. HR's own direct
+    correction no longer tells the manager that the employee asked for one.
+  - **Before it is turned on or off,** the question says that requests already with HR stay with HR, that a
+    vacant job passes requests up a level, and how many employees' requests would reach HR because nobody
+    above can decide them.
+  - **«ما الذي يحدث لتبعيتهم؟»** is asked about everybody the action would leave without a manager, for the
+    place chosen: people a second manager could no longer answer for are included, and people the new job gives
+    back to the same manager are not. «تبقى للمسمى شاغرًا» names who would answer for them, and the window says
+    how many people in other branches lose their manager by it. «تنتقل معه» stands for a suspended manager.
+  - Nobody can give a team to themselves through an employee who has no account.
+  - People given back to the org chart appear at once on their manager's «تحديد موقف الموظفين».
+  - Outside people («موظفون خارجيون») are no longer counted as managers or as anybody's employees.
+  - A form opened before a hand-over is refused instead of undoing it. An uploaded roster and a permanent
+    delete leave no file naming the manager who is gone. An action recorded for today is applied once.
+  - A manager is told of a hire or of a probation about to end as news; the probation's decision is asked of HR,
+    once for a deadline and once more the day before it, with the date written as a date.
+  - **Leave:** a request offers «اعتماد» and «رفض» only to whoever the step waits for, and says where it went
+    after a decision. A refusal is said once.
+  - **Notices:** a leave notice opens its request, and a row of the inbox opens what it is about, on a phone too.
+  - The windows of the personnel actions start empty each time. The search for a manager offers only people at
+    work, and a refusal of anybody else is worded in Arabic and English.
+  - A page given to somebody who is already signed in opens without signing in again.
+  - **Performance reviews:** whoever a review names as its evaluator lists and submits it from «أدائي», which «ملفي»
+    leads to, with no permission. They are told when a round opens, when a review is given to them and when one is sent back.
+    Opening a round also counts the reviews whose evaluator has no account, and HR reads what was written
+    before finalizing it. The permission «performanceReview.assess» is retired: being named is the permission.
 
 - **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
   owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The

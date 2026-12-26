@@ -269,10 +269,10 @@ Under `/hr/reporting-lines`. The first four need `jobTitle.manageReporting` at o
 |---|---|
 | `PUT /:placeId` | Sets a box's line: `{ toPlaceIds, isTop, exceptions: { branchId, toPlaceIds }[], basedOn }`. Refuses a save that puts somebody new under the caller, as their direct manager or as the one who receives their requests over a vacant job (`REPORTING_SELF_APPOINTMENT`, 403). Answers the fresh `OrgChartDto`, as the chart's other writes do. |
 | `POST /preview` | The same body with `placeId`, unsaved. Answers `{ employeeCount, personalCount, groups }`: the box's employees by working branch and direct managers, each group with its count, up to five managers named (and how many more), which of the jobs above are vacant there (`vacantJobs`), and who receives the requests when that differs. Refusals are the save's, `basedOn` and the caller's own appointment included. |
-| `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager }`: whether the switch (§4.8) is on, and how far the chart is from complete. `PUT { active }` turns it and answers the same (PR 5); it writes the setting under this key alone, without `setting.edit`. |
+| `GET /state`, `PUT /state` | `{ active, boxesWithoutLine, employeesWithoutManager, employeesToHr }`: whether the switch (§4.8) is on, how far the chart is from complete, and how many people have nobody above who can act, so that HR decides their requests (the top aside in both counts of people). `PUT { active }` turns it and answers the same (PR 5); it writes the setting under this key alone, without `setting.edit`. |
 | `POST /:placeId/clear-personal` | Ends the personal lines of the employees in that box (PR 3). |
 | `GET /employees/:id/returning`, `POST { back }` | The people a job left behind who may come back to its holder now, and whom they answer to meanwhile; and the answer. Behind `employee.manageActions`, within the caller's scope over the employee (PR 6). |
-| `GET /employees/:id/reports` | `{ sole, shared }`: the direct reports who have no other direct manager, and how many do (E-3), each of the first as id, code, name, job and branch. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
+| `GET /employees/:id/reports?type=…` | Whom a move concerns. The query names it as the action would (`type`, `jobTitleId`, `branchId`, `departmentId`, `sectionId`, `operatingBranchId`); without a `type` the employee leaves. Answers `{ asked, keptCount, sharedCount, otherHolders, ifVacant, elsewhereCount, isInUse }`: the people the move would leave without a manager (§4.5), how many stay with the employee in the new place, how many a colleague shares and keeps, who else holds the job (only when somebody is asked about), who would answer for them were the job left vacant, and how many people under **other** managers would lose theirs because the job comes to a second branch. `isInUse` is the switch: while it is off the dialog names no receiver of requests, as the profile does. Behind `employee.manageActions` or `employee.exit`, within the caller's scope over the employee (PR 3). |
 
 `GET /platform/org-chart` gains, on each of a job's places, `id` and `reporting`:
 `{ isTop, targets, exceptions: { branchId, branch, targets }[], version }`, each target with its job, department and
@@ -298,17 +298,32 @@ optional `reports` decision:
 { leaveVacant: true }             // «تبقى للمسمى شاغرًا»
 ```
 
-- It is about the employee's **sole** reports (E-3), read whether or not the switch is on: these are the managers the
-  profiles show. `GET /hr/reporting-lines/employees/:id/reports` gives the dialog their names, how many a colleague shares,
-  and who else holds the same job.
-- The server requires it (`REPORTS_DECISION_REQUIRED`, 422, with the count) when there are sole reports and the action
-  changes the employee's box or working branch, or ends their service. Somebody with no box stands where their job,
-  department and section say, so a change of title off the chart is asked about too. An answer nobody needed is ignored.
-- `toEmployeeId` must be a serving employee, not the employee, not the caller (E-2), and must not answer, at any level, to
-  one of those who would answer to them (`REPORTING_LOOP`). It may be one of the reports: the senior who takes over; the
-  others answer to them, and they go back to the chart.
-- It is applied with the action, on its effective date, to the sole reports of that day: the reports are read before the
-  change, and the lines worked out and written **after** the employee is saved (`reports-decision.ts`, pure).
+- **It is about the people the action would leave without a manager** (`movedAway`), read whether or not the switch is on:
+  these are the managers the profiles show. They are:
+  - the employee's **sole** reports (E-3), less those the chart gives the employee alone again in the new place: a new box
+    above theirs, or the same box in the branch they work in. A line naming the employee ends for these, and the chart answers.
+    So a deputy given a team by name and then promoted into its head's job keeps it, whatever is answered about the
+    deputy's own people;
+  - the shared reports the move leaves with nobody: a colleague answers for another branch only while one branch holds the
+    job (§4.3 step 2), and the move may end that.
+- The server requires it (`REPORTS_DECISION_REQUIRED`, 422, with the count) when there is anybody to ask about, that is,
+  only when the action changes the employee's box or working branch, or ends their service. Somebody with no box stands
+  where their job, department and section say, so a change of title off the chart is asked about too. An answer nobody
+  needed is ignored.
+- The dialog reads the same, for the place chosen so far. Under «تبقى للمسمى شاغرًا» it **names who would answer for them**,
+  since that is not always the job above: the job's last other holder, in another branch, may. It also says how many
+  people under other managers lose theirs, which stops nothing.
+- `toEmployeeId` must be a serving employee (`REPORTING_MANAGER_NOT_SERVING`), not the employee, not the caller (E-2), and
+  must not answer, at any level, to one of those who would answer to them (`REPORTING_LOOP`). It may be one of the
+  reports: the senior who takes over; the others answer to them, and they go back to the chart.
+- Nor may an answer bring them to the caller: **through** the one it names, who may have no account, or by ending the line
+  of somebody the employee could go on managing (E-2). It is compared with the company once the employee has moved and
+  nothing has been said of their people: what the move itself brings the caller, no answer gave them.
+- All of it is judged on the company as the action will leave it, without the employee's own personal line, which the
+  action ends (E-8, below).
+- It is applied with the action, on its effective date, to the people of that day: who answered to the employee is read
+  before the change, and the lines worked out and written **after** the employee is saved (`reports-decision.ts`, pure).
+  - `follow` stands while the employee is suspended: they stay the direct manager and the requests go up meanwhile.
   - `follow` and `toEmployeeId` write `personalManagerId` on each report, except where the chart alone already gives exactly
     that person.
   - `leaveVacant` clears the personal lines, and the managers on file, that named the employee.
@@ -317,6 +332,7 @@ optional `reports` decision:
     list says what was done, the employee's history shows it, and each report's own audit says whom they were given to.
   - After an exit, an employee whose file still names the leaver, while the chart gives them to somebody else, was not
     asked about: the file is cleared, since that login is closed and requests are still sent by it.
+  - Every line written raises the employee's version, so a form opened before a hand-over is refused as stale.
 - The exit's older `directReports` shape stays accepted, so scheduled exits still apply: `reassignToEmployeeId` reads as
   `toEmployeeId`, `leaveUnassigned` as `leaveVacant`. Both shapes together are refused.
 
@@ -351,7 +367,14 @@ nothing: the people went with their manager, and that was the answer.
   personal line, with «إعادتهم إلى الشجرة» (`POST /:placeId/clear-personal`), which covers that case and every other.
 
 **The roster import** asks nobody. It clears the personal line of somebody it moves, and, for somebody it marks as having
-left, the personal lines that named them; the chart answers for all of them, and each has it in their own audit.
+left, the personal lines and the managers on file that named them; the chart answers for all of them, and each has it in
+their own audit. **«مسح نهائي»** does the same for the person it erases (`manager-gone.ts`).
+
+**Outside people** («موظفون خارجيون», `origin: 'external'`) are on the list for custody only. They hold no box, manage nobody,
+answer to nobody and are in no group, whatever title they were registered under.
+
+**An action for today** is applied by the request that records it. The ten-minute scheduler leaves alone what was recorded
+in the last five minutes, so the two never apply one action twice.
 
 ### 4.6 What each reader does with it (PR 4)
 
@@ -369,10 +392,10 @@ review's default evaluator, which was a login where an employee belongs, and is 
 | Leave: first step | `pendingManager` when there is a decider, else `pendingHr`. A configured and staffed approval chain still comes first. |
 | Leave: `isSubjectManager` (decide, open, return early, cancel, attach) and the inbox | any decider **now**, as the current manager is asked now; plus HR as today |
 | Leave: every notice that goes to the manager | every decider |
-| Punch corrections | the same: first step, inbox, notice |
-| Performance: default evaluator | an **employee** id: the first direct manager who can act, else the department manager's own employee record, else none; never the employee themselves |
+| Punch corrections | the same: first step, inbox, notice. The inbox is `/attendance/regularizations`, whose first tab is open to any login as `/leave/approvals` is; «تحديد موقف الموظفين» and «حضوري» lead a manager to it. Once the manager approves, HR is told, as for a leave. HR's own direct correction tells no manager. |
+| Performance: default evaluator | an **employee** id: the first direct manager who can act, else the department manager's own employee record, else none; never the employee themselves. Whoever is named lists and submits the review by that alone, with no key (`performance-module-design.md` §4.1). |
 | «and their manager» in notification rules | the direct managers' logins |
-| A hire, a probation ending, a file opened, hiring documents complete | the direct managers' logins, read when the notice is sent; the hiring-documents row stops copying the field |
+| A hire, a probation ending, a file opened, hiring documents complete | the direct managers' logins, read when the notice is sent; the hiring-documents row stops copying the field. The first two tell the manager as news, opened in the inbox, since the employee's page asks for `employee.view`; the probation's decision is asked of HR (`employee.manageActions`), always. Each is told once for a deadline and once more the day before it. |
 | `/subordinates` | `directReportsOf` |
 | «المدير المباشر» as a filter (announcements, groups, the employees list) | the callers resolve the chosen managers to employee ids first and pass `managedEmployeeIds` to the query builders, which stay synchronous; one snapshot serves every group of a request |
 
@@ -399,8 +422,9 @@ working person by person: `syncOfficerGrants()` computes the whole set from one 
 holds the grant and writes the difference; a removal is checked again against a fresh snapshot. It runs at
 boot, and after a group write, any `OrgUnitChanged` (a line, a job moved, a unit linked to the company list), the switch,
 every applied personnel action, a hire, an uploaded roster (`hr.employee.rosterApplied`, once for the file: the import
-cannot call it, attendance reads employees and employees may not read attendance), and the login events. Runs are
-coalesced: one at a time, and at most one waiting.
+cannot call it, attendance reads employees and employees may not read attendance), people given back to the chart
+(`hr.employee.managerLinesChanged`: «نعم» of §4.5, a whole box's «إعادتهم إلى الشجرة», a person erased), and the login events.
+Runs are coalesced: one at a time, and at most one waiting.
 
 **The morning reminder** counts the days each decider has waiting, as it does for officers.
 
@@ -432,7 +456,7 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
   thing to do), the button at the end of the box, in and out of edit mode, and the card header's count of boxes without a
   line. On a phone the same rows, in the indented tree.
 - **The switch**: for those holders, a notice above the chart: «التبعية التي تُحدَّد هنا تظهر في ملفات الموظفين، ولا تؤثر في أي
-  طلب بعد», with how many jobs and employees are left company-wide, and in PR 5 «بدء العمل بالتبعية». It asks first, saying how many jobs have no line and how many employees no manager. Once on, «إيقاف العمل
+  طلب بعد», with how many jobs and employees are left company-wide, and in PR 5 «بدء العمل بالتبعية». It asks first, saying how many jobs have no line, how many employees no manager, that a vacant job passes requests up, and how many employees' requests would reach HR because nobody above can act. It says that requests already with HR stay with HR, and stopping says the same of those whose file names nobody. Once on, «إيقاف العمل
   بالتبعية» stands in the same place. It is the setting `hr.reporting.linesActive`, false by default; the general settings
   screen sends its reader here instead of showing a tick, since only the chart can say what is still missing. The notice
   ships in PR 2; the button in PR 5, when everything reads the lines.
@@ -460,6 +484,9 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 | The branch's only holder is suspended | They are still the direct manager on the profile; requests go up a level. |
 | A manager's box answers, by exception, to one of their own reports' boxes in one branch | Refused as a loop in that branch. |
 | Two people hold the superior box in the branch and one leaves | Their reports are shared: no question, and the colleague has them. |
+| Two people hold it at headquarters for every branch, and one moves to a second branch | The branches with no holder of their own have nobody now: their people are asked about. |
+| Somebody in a second branch is promoted, or hired, into a job one branch held for everybody | The other branches' people go up a level (Q-RL-1). The promotion's dialog says how many; a hire says nothing, and the chart's notice counts them. |
+| The job is left vacant and one other branch still holds it | The holder there is their direct manager (§4.3 step 2), and the dialog says so by name. |
 | The employee is in two groups | Any able officer of either but themselves, as today. |
 | A group whose titles are all vacant, or whose only officer is the employee | The chart answers for them, then HR. |
 | A department not linked to the company list | Its people have no box; `gap: 'notOnChart'`. |
@@ -473,6 +500,10 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
   `jobTitle.edit` alone, dragging a job into the section where one holds it would otherwise do the same. A personal line may
   not name the caller. A login that is nobody's employee, such as a system account, has no box and
   is never refused. Two holders can still name each other; the audit says who saved every line.
+- **Two ways round it are accepted**, both from a wide key and both on record. Renaming a department or section row that
+  was never linked to the company list folds it into the entry of that name (`section.edit`, `department.edit`), and can
+  put its people in a box. Deleting or narrowing an exceptions group (`attendance.manageStatusOfficers`) gives its members
+  back to whoever manages them on the chart, which may be whoever does it; somebody else set that line.
 - Nobody decides their own leave, punch correction or day: the subject checks of each module are unchanged and run after
   the resolver.
 - The preview and the reports list show names, codes, jobs and branches, nothing else from the file.
@@ -563,3 +594,19 @@ Each later PR lists its files the same way in its description. Documents updated
 - **The ADR's number:** 046 was reserved by the operating-branch design.
 
 **Escalated to the owner** (§1.4): Q-RL-1 to Q-RL-3. **Contested:** none. **Declined:** none. **Open:** the answers.
+
+**2026-12-26, four fresh-context reviewers in parallel** on what parts 3 to 6 merged, before the switch is turned: who
+decides each request, the page's key and self-appointment, the personnel actions, and the screens. They reported 32
+findings, 26 after merging, most of them reproduced over HTTP. Each was checked against the code before it was fixed.
+
+- **Would have stopped punch corrections:** managers were sent them and had no page to decide them on, and HR was not told
+  after a manager approved (§4.6).
+- **Who is asked about** (§4.5): people a colleague could no longer answer for were not, people the new place gives back
+  were, and an answer could bring people to its author through somebody with no account.
+- **The page's key** did not follow people given back to the chart (§4.7), and outside people counted as staff.
+- **What the switch's question said** was untrue in both directions (§4.8), and so was «تبقى للمسمى شاغرًا».
+- **Evaluators** the chart names could not open or submit their reviews.
+- **Accepted and stated**, not fixed: the two ways round self-appointment in §6.
+- **The fixes were reviewed in their turn** by three more, who found eleven faults in them, all fixed: among them an answer
+  judged with a line the action ends, a receiver named while the lines are off, and a probation notice sent daily to all HR.
+- **Not checked:** production data, and load with the whole company signed in.

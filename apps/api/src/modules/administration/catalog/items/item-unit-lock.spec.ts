@@ -3,6 +3,9 @@
 // an edit that changes the unit is refused 422 `ADMINISTRATION_ITEM_UNIT_LOCKED` — and only that
 // edit: every other field, and the unit it already has, still save. The registry runs for real;
 // the edit's storage is mocked, since what is pinned is which edit is asked and refused.
+//
+// The stock's answer locks one thing more (P5.2; D3 of 2026-11-29): once the item has moved in a store,
+// whether it is a stock item stays as it is, 422 `ADMINISTRATION_ITEM_KIND_LOCKED`.
 import { ErrorCodes } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,7 +39,7 @@ vi.mock('../item-categories/index', () => ({
 }));
 
 const { itemUnitLocks, registerItemReferenceChecker } = await import('./item-unit-lock');
-const { unitLockRefusal } = await import('./item-rules');
+const { kindLockRefusal, unitLockRefusal } = await import('./item-rules');
 const { administrationItemService } = await import('./item.service');
 
 const ITEM = '64a0000000000000000000c1';
@@ -68,6 +71,8 @@ const stored = {
 
 /** Which items the registered feature says its lines name. */
 const named = new Set<string>();
+/** Which of them have moved in a store. */
+const moved = new Set<string>();
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -77,6 +82,7 @@ beforeEach(() => {
   mocks.findUnit.mockResolvedValue({ isActive: true, kind: 'unit' });
   mocks.audit.mockResolvedValue(undefined);
   named.clear();
+  moved.clear();
 });
 
 describe('the registry', () => {
@@ -144,5 +150,71 @@ describe('the item edit asks it (§2.3.4)', () => {
     await administrationItemService.update(ITEM, { notes: 'رف ٣', version: 3 }, ctx);
     await administrationItemService.update(ITEM, { unitId: String(UNIT), version: 3 }, ctx);
     expect(mocks.updateById).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('an item that has moved in a store (P5.2)', () => {
+  beforeAll(() => {
+    registerItemReferenceChecker(async (itemId) =>
+      named.has(itemId) ? 'purchaseOrderLine' : null,
+    );
+    registerItemReferenceChecker(async (itemId) => (moved.has(itemId) ? 'stockMovement' : null));
+  });
+
+  const refusedBy = (body: Record<string, unknown>): Promise<AppError | null> =>
+    administrationItemService.update(ITEM, { ...body, version: 3 }, ctx).then(
+      () => null,
+      (error: unknown) => error as AppError,
+    );
+
+  it('keeps its unit, with whatever document names it told beside it', async () => {
+    named.add(ITEM);
+    moved.add(ITEM);
+    const refused = await refusedBy({ unitId: OTHER_UNIT });
+    expect(refused?.code).toBe(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED);
+    expect(refused?.details?.map(({ field, code }) => [field, code])).toEqual(
+      expect.arrayContaining([
+        ['unitId', 'purchaseOrderLine'],
+        ['unitId', 'stockMovement'],
+      ]),
+    );
+    expect(mocks.updateById).not.toHaveBeenCalled();
+  });
+
+  it('…and whether it is a stock item, either way', async () => {
+    moved.add(ITEM);
+    const refused = await refusedBy({ stockTracked: false });
+    expect(refused?.code).toBe(ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED);
+    expect(refused?.httpStatus).toBe(422);
+    expect(refused?.details).toEqual([
+      expect.objectContaining({ field: 'stockTracked', code: 'stockMovement' }),
+    ]);
+    mocks.getById.mockResolvedValue({ ...stored, stockTracked: false });
+    expect((await refusedBy({ stockTracked: true }))?.code).toBe(
+      ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED,
+    );
+    expect(mocks.updateById).not.toHaveBeenCalled();
+    expect(mocks.audit).not.toHaveBeenCalled();
+  });
+
+  it('…but the kind it already has saves, on an item written before there was a kind too', async () => {
+    moved.add(ITEM);
+    expect(await refusedBy({ stockTracked: true, notes: 'رف ٣' })).toBeNull();
+    // Written before P2.1: no such field, and a stock item.
+    const before = Object.fromEntries(
+      Object.entries(stored).filter(([field]) => field !== 'stockTracked'),
+    );
+    mocks.getById.mockResolvedValue(before);
+    expect(await refusedBy({ stockTracked: true })).toBeNull();
+    expect((await refusedBy({ stockTracked: false }))?.code).toBe(
+      ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED,
+    );
+  });
+
+  it('a document’s line locks no kind: a posting reads the item as it is on that day', async () => {
+    named.add(ITEM);
+    expect(await refusedBy({ stockTracked: false })).toBeNull();
+    expect(kindLockRefusal(['purchaseRequestLine', 'rfqLine', 'purchaseOrderLine'])).toBeNull();
+    expect(kindLockRefusal([])).toBeNull();
   });
 });

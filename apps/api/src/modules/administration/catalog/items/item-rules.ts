@@ -107,9 +107,24 @@ export const isStatusChangeOnly = (input: Readonly<Record<string, unknown>>): bo
 export const unitLockRefusal = (locks: readonly AdministrationItemUnitLock[]): AppError | null => {
   const found = ADMINISTRATION_ITEM_UNIT_LOCKS.filter((lock) => locks.includes(lock));
   if (found.length === 0) return null;
-  const message = 'a document line names this item in its unit, so the unit cannot change';
+  const message =
+    'a document or a stock movement counts this item in its unit, so it cannot change';
   return new AppError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 422, message, {
     details: found.map((code) => ({ field: 'unitId', code, message })),
+  });
+};
+
+/**
+ * The 422 for an item that may not become a stock item or stop being one, or null (D3 of 2026-11-29):
+ * once it has moved in a store, what the store holds could no longer be moved out, or would never have
+ * been counted. Asked only of an edit that changes it. A document's line is no reason: a posting reads
+ * the item as it is on that day.
+ */
+export const kindLockRefusal = (locks: readonly AdministrationItemUnitLock[]): AppError | null => {
+  if (!locks.includes('stockMovement')) return null;
+  const message = 'stock of this item has moved, so whether it is a stock item cannot change';
+  return new AppError(ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED, 422, message, {
+    details: [{ field: 'stockTracked', code: 'stockMovement', message }],
   });
 };
 

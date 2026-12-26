@@ -4,6 +4,6 @@
 import { registerWarehouseHoldChecker } from '../../warehouses/warehouses/index';
 import { administrationPurchaseOrderRepository as repository } from './purchase-order.repository';
 
-registerWarehouseHoldChecker(async (warehouseId) =>
-  (await repository.namesWarehouse(warehouseId)) ? 'openDocument' : null,
+registerWarehouseHoldChecker('openDocument', (warehouseId) =>
+  repository.namesWarehouse(warehouseId),
 );

@@ -194,22 +194,41 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'procurement/rfqs']);
   });
 
-  it('`stock` imports the store and the item it asks of, and no document: each document imports it (P5 plan §7.6, §12.3)', () => {
+  it('`stock` imports what a posting and its lists ask of, and no document that moves stock: each of those imports it (P5 plan §7.6, §12.3)', () => {
     const STOCK = 'warehouses/stock';
     const imported = internal
       .filter((entry) => entry.from === STOCK && entry.to !== STOCK)
       .map((entry) => entry.to);
+    // The posting asks the items and the stores. The lists ask the units and the categories too, and the
+    // orders for what is still to come; the module's root maps their rows (P5.2).
     expect([...new Set(imported)].sort()).toEqual([
+      '',
+      'catalog/catalog-items',
+      'catalog/item-categories',
       'catalog/items',
+      'procurement/purchase-orders',
       'shared',
       'warehouses/warehouses',
     ]);
-    // Nor do those two import it back: they answer what a posting asks, and know nothing of one.
+    // No feature among them imports it back: they answer what they are asked, and know nothing of the
+    // ledger. The module's root alone does, for its routers and its topic.
     const back = internal.filter(
-      (entry) =>
-        ['catalog/items', 'warehouses/warehouses'].includes(entry.from) && entry.to === STOCK,
+      (entry) => entry.to === STOCK && entry.from !== STOCK && imported.includes(entry.from),
     );
-    expect(back.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+    expect([...new Set(back.map((entry) => entry.from))]).toEqual(['']);
+  });
+
+  it('…and of the orders one function alone: what is still to come of them', () => {
+    const named = internal.filter(
+      (entry) =>
+        entry.from === 'warehouses/stock' &&
+        entry.to === 'procurement/purchase-orders' &&
+        !entry.file.endsWith('.spec.ts'),
+    );
+    expect(named.map((entry) => entry.file)).toEqual(['warehouses/stock/stock.service.ts']);
+    expect(readFileSync(join(HERE, named[0]?.file ?? ''), 'utf8')).toContain(
+      "import { purchaseOrdersToCome } from '../../procurement/purchase-orders/index';",
+    );
   });
 
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {

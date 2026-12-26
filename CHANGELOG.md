@@ -278,6 +278,19 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what the stores hold.** P5.2 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §7.14), over the ledger below. It has no screen
+  yet, and its lists stay empty until the first document moves stock.
+  - What each store holds of each item, with the item's minimum: all of it, what is at or under its minimum, or
+    what has run out. The last two leave out retired items and stores, and say what is on its way on issued
+    orders.
+  - Every movement by its days, with the document it came from. For one item it adds up what came in and what
+    went out, by kind.
+  - One new permission, «عرض أرصدة المخزون وحركته», reads both, for the stores of the reader's branch. The
+    roles «أمين المخزن», «مدير الشئون الإدارية», «مسؤول البيانات الأساسية» and «المراجع الداخلي» have it from
+    this update. What a movement cost is shown only to whoever sees the purchase orders of the whole company.
+  - A store that holds stock cannot be retired. Once an item has moved in a store, its unit and whether it is
+    a stock item can no longer change.
 - **Administrative Affairs: the stock ledger.** P5.1 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §6.1, §6.2, §7.6), after ADR-050. Nothing on any
   screen changes yet: no document moves stock before the next parts of the phase.

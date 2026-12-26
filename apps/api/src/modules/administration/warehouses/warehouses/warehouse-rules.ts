@@ -38,8 +38,8 @@ export const isRetirement = (
 
 /**
  * Why this warehouse may not retire now (OD-70 B, §5.3): the 422 with one detail per hold the
- * checkers reported — stock on hand or in transit, a document not yet ended that names it — or
- * null when nothing holds it. Purchase orders answer from P4.4, the stock ledger from P5.
+ * checkers reported — stock on hand, a document not yet ended that names it — or null when
+ * nothing holds it. Purchase orders answer from P4.4, the stock ledger from P5.2.
  */
 export const deactivationProblem = (
   holds: readonly AdministrationDeactivationProblem[],

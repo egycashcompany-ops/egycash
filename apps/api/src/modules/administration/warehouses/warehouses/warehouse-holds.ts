@@ -5,28 +5,47 @@
 // names a warehouse import this feature, so this feature cannot import them back without closing a
 // cycle. It is inverted instead, as HR recruitment's engine inverts its stage bindings: this file
 // owns a small registry, and each answering feature registers its checker at module load. The first
-// is the purchase order (P4.4), for the warehouses its lines are delivered to; stock joins in P5.
+// is the purchase order (P4.4), for the warehouses its lines are delivered to; the ledger answers from
+// P5.2, and the documents that move stock with their slices.
+//
+// THE DOCUMENTS ARE ASKED FIRST, AND THE STOCK AFTER THEM. A posting ends its document and brings the
+// stock in at one instant. Asked together, or in the other order, the stock could answer "none" just
+// before that instant and the documents "none" just after it, and a store with goods in it would retire.
 import {
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   type AdministrationDeactivationProblem,
 } from '@ecms/contracts';
 
-/** One feature's answer for one warehouse: what of it holds the warehouse, or null for nothing. */
-export type WarehouseHoldChecker = (
-  warehouseId: string,
-) => Promise<AdministrationDeactivationProblem | null>;
+/** Whether one feature holds a warehouse now. */
+export type WarehouseHoldChecker = (warehouseId: string) => Promise<boolean>;
 
-const checkers: WarehouseHoldChecker[] = [];
+const checkers: Record<AdministrationDeactivationProblem, WarehouseHoldChecker[]> = {
+  openDocument: [],
+  holdsStock: [],
+};
 
-/** Called once, at module load, by each feature that can hold a warehouse. */
-export const registerWarehouseHoldChecker = (checker: WarehouseHoldChecker): void => {
-  checkers.push(checker);
+/** The order they are asked in, each only once the one before has answered. */
+const ASKED = [
+  'openDocument',
+  'holdsStock',
+] as const satisfies readonly AdministrationDeactivationProblem[];
+
+/** Called once, at module load, by each feature that can hold a warehouse, with the word it answers. */
+export const registerWarehouseHoldChecker = (
+  hold: AdministrationDeactivationProblem,
+  checker: WarehouseHoldChecker,
+): void => {
+  checkers[hold].push(checker);
 };
 
 /** What holds this warehouse now, each hold once, in the vocabulary's order: none, unregistered. */
 export const warehouseHolds = async (
   warehouseId: string,
 ): Promise<AdministrationDeactivationProblem[]> => {
-  const answers = await Promise.all(checkers.map((checker) => checker(warehouseId)));
-  return ADMINISTRATION_DEACTIVATION_PROBLEMS.filter((hold) => answers.includes(hold));
+  const held = new Set<AdministrationDeactivationProblem>();
+  for (const hold of ASKED) {
+    const answers = await Promise.all(checkers[hold].map((checker) => checker(warehouseId)));
+    if (answers.includes(true)) held.add(hold);
+  }
+  return ADMINISTRATION_DEACTIVATION_PROBLEMS.filter((hold) => held.has(hold));
 };

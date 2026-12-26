@@ -2217,6 +2217,17 @@ export const PO_HOLDS_WAREHOUSE: AdministrationPurchaseOrderGuardSet = {
   cancelled: false,
 };
 
+/** Which orders goods still come on (phase-5 §7.5): what a receipt is written on, and what is on order. */
+export const PO_RECEIVABLE: AdministrationPurchaseOrderGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  approved: false,
+  issued: true,
+  closed: false,
+  rejected: false,
+  cancelled: false,
+};
+
 /** Which orders lock the unit of the items they name: every one that still says its quantities. */
 export const PO_LOCKS_ITEM_UNIT: AdministrationPurchaseOrderGuardSet = {
   draft: true,

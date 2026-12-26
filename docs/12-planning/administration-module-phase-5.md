@@ -820,6 +820,7 @@ delete can rewrite a name there and refuses one inside an array
 | | `ix_warehouse_item_at { warehouseId, itemId, at, _id }` | a card's opening; the warehouse card; the integrity report |
 | | `ix_item_at { itemId, at }` | the item card over several stores; the unit's lock |
 | | `ix_branch_at { branchId, at: -1 }` | the movements list and its export |
+| | `ix_at { at: -1, _id: -1 }` | the same for a reader of the whole company, whom no branch narrows (added 2026-12-25, P5.2) |
 | | `ix_source { 'source.docType', 'source.docId' }` | a document's movements; the integrity report |
 | `administration_stock_balances` | `ux_warehouse_item { warehouseId, itemId }`, unique over the whole collection | the leg's write; one row per pair |
 | | `ix_item { itemId }` | an item's stock in every store |
@@ -868,7 +869,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
   features by `docId`, since the ledger holds no name and imports no document; of an adjustment its reason, which the
   row holds.
 - *A balance:* `onHandQty`, the item's `minQty`, `belowMin` (the test of `low`, §7.14: on hand at or under the minimum,
-  and false for an item with none), `lastMovementAt`, `onOrderQty` (§7.14).
+  and false for an item with none; a retired item or store may carry it, though `low` lists neither), `lastMovementAt`,
+  `onOrderQty` (§7.14).
 - *A group of the lines due:* the order's number, supplier and delivery date; per line ordered, received, cancelled, to
   come; the drafts of that order and store; `mayPost`.
 - *An order* adds `closedAt`, `closedByUserId`, `closedByName`, `closeReason`, and per line `receivedQty`; while it is
@@ -1235,17 +1237,19 @@ whose movements count in `in` like any other:
 `GET /stock-balances?level=` over rows that have moved (§6.2): `low` «تحت الحد الأدنى» when the item's `minQty` is set
 and `onHandQty ≤ minQty`; `out` when `onHandQty = 0`, with a minimum or without. The minimum is the item's, compared
 with each store's row by itself (OD-09). An item that a store never held is not listed: nothing says the store should
-have it. **The list is one aggregation** over the balances, in `stock-reads.ts`: first the reader's scope, the rows that
-have moved, the stores and the item asked for; then the item and the store, joined by `_id` (the `$lookup` of design
-§2.4.3); then the category, the search and the level; then the order, item code and store code, with the page and its
-total. The file runs the same stages without a page, and hands their cursor to `streamRows`.
+have it. With a level, neither is a retired item or a retired store, since neither takes any more (added 2026-12-25,
+P5.2); without one, both are. **The list is one aggregation** over the balances, in `stock-reads.ts`: first the reader's
+scope, the rows that have moved, the stores and the item asked for; then the item and the store, joined by `_id` (the
+`$lookup` of design §2.4.3); then the category, the search and the level; then the order, item code and store code, with
+the page and its total. The file runs the same stages without a page, and hands their cursor to `streamRows`.
 
 **On order** «قيد التوريد», with a level alone, per item and store of the page: `Σ (qty − receivedQty − cancelledQty)`
 over the lines delivered to that store, on orders in `PO_RECEIVABLE` and in the branches the reader's
-`administrationPurchaseOrder.view` reaches. It is null for a reader without that key. The figure is read through the
-orders' own function, one aggregation per page (§1.5 C25). The file has no page: before its first row it reads once what
-is on order for the whole filter, and the names of the categories, units and branches, as the orders' file reads its
-buyers (`procurement/purchase-orders/purchase-order-export.ts:211-214`).
+`administrationPurchaseOrder.view` reaches. It is null for a reader without that key, or whose key reaches no branch
+(added 2026-12-25, P5.2). The figure is read through the orders' own function, one aggregation per page (§1.5 C25). The
+file has no page: before its first row it reads once what is on order for the whole filter, and the names of the
+categories, units and branches, as the orders' file reads its buyers
+(`procurement/purchase-orders/purchase-order-export.ts:211-214`).
 
 ### 7.15 The integrity report
 
@@ -1657,8 +1661,8 @@ share:**
 | `administration.openingBalance` | `administrationStock.view` | `openingBalances` | P5.4 |
 | `administration.goodsReceipt` | `administrationGoodsReceipt.view` | `goodsReceipts`, `supplierReturns`, `purchaseOrders` | P5.6 |
 | `administration.supplierReturn` | `administrationSupplierReturn.view` | the same three | P5.7 |
-| `administration.item`, `administration.warehouse` (exist) | as built | gain `stock` | P5.2 |
-| `administration.purchaseOrder` (exists) | as built | gains `goodsReceipts` | P5.6 |
+| `administration.item`, `administration.catalogItem`, `administration.warehouse` (exist) | as built | gain `stock`, whose rows name all three (the unit's added 2026-12-25, P5.2) | P5.2 |
+| `administration.purchaseOrder` (exists) | as built | gains `stock`, for what is on order (added 2026-12-25); `goodsReceipts` | P5.2; P5.6 |
 
 Ten topics become fifteen. A topic and its row in the web's registry land together
 (`apps/web/src/platform/realtime/realtime.spec.ts:180-214`), so an API slice edits
@@ -1667,15 +1671,17 @@ Ten topics become fifteen. A topic and its row in the web's registry land togeth
 - **Who joins which room.** A holder at branch scope joins that branch's room, one at organization scope the
   organization's. Whoever holds `.approve` alone joins none, and an adjustment they may decide is read again when they
   return to the tab, as an order is.
-- **No document's row lists `stock`:** a posting's effect on stock arrives on `administration.stock`, which also reaches
-  a reader with no key on the document. The cards sit under `stock`, the lines due under `goodsReceipts`.
+- **No document's row lists `stock` but an order's,** which posts nothing and is what the figure on order is made of
+  (corrected 2026-12-25, P5.2): a posting's effect on stock arrives on `administration.stock`, which also reaches a
+  reader with no key on the document. The cards sit under `stock`, the lines due under `goodsReceipts`.
 - **The integrity report's key sits outside `administrationKeys`** and in no row: it is not live, and shows when it was
   read. `administrationKeys` goes from 8 subtrees to 13.
 - **What a write of the web reads again,** whatever signal follows: an adjustment, `stockAdjustments`, `stock`,
   `['executive', 'decisions']`; an opening balance, `openingBalances`, `stock`; a receipt and a return, `goodsReceipts`,
   `supplierReturns`, `stock`, `purchaseOrders`, `purchaseRequests`; an order's act, its four of today
-  (`api/purchase-orders-queries.ts`, `PURCHASE_ORDER_SUBTREES`) and, from P5.6, `goodsReceipts`; an item's and a store's
-  write, their own of today and, from P5.2, `stock`.
+  (`api/purchase-orders-queries.ts`, `PURCHASE_ORDER_SUBTREES`), from P5.2 `stock` and from P5.6 `goodsReceipts`; an
+  item's, a unit's and a store's write, their own of today and, from P5.2, `stock` (the order's and the unit's added
+  2026-12-25, P5.2).
 
 ### 10.1 Signals
 
@@ -1877,8 +1883,8 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `shared/counter.model.spec.ts:32-55` | changed | P5.1 | The read is mocked beside the write, and the write is expected only below the floor |
 | `shared/line-moves.spec.ts`, `shared/posting-lifecycle.spec.ts` | new | P5.1 | `line-moves.ts` has no spec today: each counter against each bound it is used with, a line that is missing, a line named twice. Specs 1 to 6 of the posting machine: draft, posted, cancelled, and only a draft cancels |
 | `modules/administration-warehouses.spec.ts` (contracts) | changed | P5.1 to P5.7 | Each kind has its legs, each leg its direction and bucket; each document's guard sets over every status; each list of reasons, with the kinds an adjustment's reason fits |
-| `warehouses/stock/stock-reads.spec.ts`, `stock-holds.spec.ts` | new | P5.2 | The list's filter by `level`; a row that never moved left out of every level and of what holds a store; what is on order shown only where the order's key reaches; a movement's cost only to a reader of orders for the whole company |
-| `catalog/items/item-unit-lock.spec.ts`, `item-rules.spec.ts` | changed | P5.2 | The fourth word, `stockMovement`; the kind refused once anything of the item moved |
+| `warehouses/stock/stock.service.spec.ts`, `stock-holds.spec.ts`; `procurement/purchase-orders/purchase-order-to-come.spec.ts` (corrected 2026-12-25, P5.2: the reads themselves run in `administration-stock.spec.ts`) | new | P5.2 | The list's filter by `level`; a row that never moved left out of every level and of what holds a store; what is on order shown only where the order's key reaches; a movement's cost only to a reader of orders for the whole company |
+| `catalog/items/item-unit-lock.spec.ts` | changed | P5.2 | The fourth word, `stockMovement`; the kind refused once anything of the item moved (corrected 2026-12-25: `item-rules.spec.ts` was named here too, and needs nothing) |
 | `shared/attachments.spec.ts` | new | P5.3a | The flow over a host made for the spec: the draft alone, the author's own upload, the cap, the version, a link that is refused after the upload. The purchase request's own spec stays beside it and passes unchanged; each new document's `-files.spec.ts` holds its category, and a file on its list refused every write once it has left draft (§4.3) |
 | `warehouses/stock-adjustments/`: `stock-adjustment-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events` `.spec.ts` | new | P5.3a, P5.3b | Specs 1 to 6 and 8 to 13, in the shape of `purchase-order-guards.spec.ts`; every refusal of §4.4; a reason that does not fit its kind; the evidence asked at the submission, where a file still being scanned passes and an infected one alone does not; the Unit of a store with no department; A1 and B1 on a decision, A1 alone on a return; stock asked after the engine and only when it approves, never on a rejection or on a step before the last; the last approval posting in the transaction that decides |
 | `warehouses/opening-balances/`: `opening-balance-lifecycle`, `-rules`, `-guards`, `-files`, `-audit` `.spec.ts` | new | P5.4 | OB1 over whoever wrote and whoever edited; every line that already moved named at once, not the first alone; no event |
@@ -1986,7 +1992,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | the same: approval types outside the order's bands (`:880-896`) | the request's | and `administration.stockAdjustment` | P5.3b |
 | the same: route census of the order (`:1046-1078`) and of the warehouse (`:1112-1127`) | 17; 5 | 18, with `POST /:id/close`; 6, with `/writable` before `/:id` | P5.5; P5.3a |
 | the same: the order's hold on a warehouse (`:1097-1099`); `warehouses/warehouses/warehouse-rules.spec.ts:97-111`; API integration `administration-warehouses.spec.ts:507` | a checker is registered alone, and all are asked at once | registered with its word, and open documents asked before stock (§7.5) | P5.2 |
-| Module `administration-indexes.spec.ts`: uniques over a whole collection (`:154-159`), numbers (`:165-169`), the order's indexes (`:307-322`) | 4; 3; 5 | 5, with `ux_warehouse_item`; 7; 6, with `ix_delivery_receipt` | P5.1; P5.3a to P5.7; P5.2 |
+| Module `administration-indexes.spec.ts`: uniques over a whole collection (`:154-159`), numbers (`:165-169`), the order's indexes (`:307-322`) | 4; 3; 5 | 5, with `ux_warehouse_item`; 7; 6, with `ix_delivery_receipt`, which `administration-purchase-orders.spec.ts:4353` holds on the database too (added 2026-12-25) | P5.1; P5.3a to P5.7; P5.2 |
 | the same: the models, equal to the manifest's collections (`:185-198`); the seed's steps in order (`:413-468`) | 11 | 17; four counters' steps and two categories' | the slice of each |
 | the same: every repository has a service beside it (`:484-487, :507`), and holds `collectionReady` (`:473-481`) | true of all ten | **no service writes through the movements' repository**: the scan learns the ledger, whose wait `stock-posting.ts` holds, and the balance's data file, which it does not see | P5.1 |
 | the same: the services that only read (`:489-497`) | `people/people.service.ts` | and `warehouses/stock/stock.service.ts`, which names no write of the ledger: no `postStockLegs`, `ensureStockRows`, `insertLegs`, `.create(`, `updateById` or `findOneAndUpdate` | P5.2 |

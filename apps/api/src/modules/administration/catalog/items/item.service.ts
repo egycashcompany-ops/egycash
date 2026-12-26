@@ -1,8 +1,8 @@
 // Items (design §2.3.4, §5.3, §19.3): the organization's one item master, read by any holder of
 // `administrationItem.view` and written only at organization scope (OD-04 A), audited, no events.
 // Nothing is deleted: `isActive: false` retires an item (OD-70 A), which keeps its code, its name
-// and its barcode. Each is a stock or a non-stock item (`stockTracked`, OD-14 C), set by the same
-// writers on a create and on any edit.
+// and its barcode. Each is a stock or a non-stock item (`stockTracked`, OD-14 C), set on a create and
+// changed by an edit only until something of it has moved (D3 of 2026-11-29).
 //
 // THE CODE. «ITM-00001» is taken from the module's counter as the first write of the create's
 // transaction (OD-05 A, §2.8), so two creates at once get consecutive numbers — the second meets a
@@ -11,9 +11,9 @@
 //
 // THE CHECKS. The levels' order, the references and the category's level are the rules'
 // (`item-rules.ts`), judged on the row the write leaves — so an edit is first held to its
-// version, or it would be judged on fields its sender never saw. A unit change asks the features
-// whose lines name items first (`item-unit-lock.ts`, P2.2): a purchase request's line keeps the
-// unit it was written in. A name is checked before the write for the early answer; a barcode is
+// version, or it would be judged on fields its sender never saw. A change of the unit or of the kind
+// asks the features that name items first (`item-unit-lock.ts`, P2.2): a document's line keeps the
+// unit it was written in, and a stock movement keeps both. A name is checked before the write for the early answer; a barcode is
 // not — `ux_barcode` is its only check — and either index refusing a write that raced past is
 // answered with the field it guards (§5.15).
 //
@@ -53,6 +53,7 @@ import {
 import { auditItemCreated, auditItemEdited } from './item-audit';
 import {
   isStatusChangeOnly,
+  kindLockRefusal,
   referenceRefusal,
   stockLevelsRefusal,
   subcategoryRefusal,
@@ -232,8 +233,15 @@ class AdministrationItemService {
       isCategoryNamed: categoryId !== String(before.categoryId),
     };
     await this.assertReferences(references);
-    // A line written in the old unit would mean another quantity in the new one (§2.3.4).
-    if (references.isUnitNamed) refuseIf(unitLockRefusal(await itemUnitLocks(itemId)));
+    // A line written in the old unit would mean another quantity in the new one (§2.3.4), and once
+    // something of the item has moved, whether stores keep it is settled (D3 of 2026-11-29).
+    const changesKind =
+      input.stockTracked !== undefined && input.stockTracked !== (before.stockTracked ?? true);
+    if (references.isUnitNamed || changesKind) {
+      const locks = await itemUnitLocks(itemId);
+      if (references.isUnitNamed) refuseIf(unitLockRefusal(locks));
+      if (changesKind) refuseIf(kindLockRefusal(locks));
+    }
     // Every edit, the category kept as much as one named anew: an item its category's first
     // subcategory left above the level is re-filed by its next edit (OD-06 (i)) — except one that
     // only retires or brings it back, which a new level must never block (§22, P1a.2 built).
@@ -247,15 +255,15 @@ class AdministrationItemService {
       set.nameKey = claim.nameKey;
     }
     if (references.isCategoryNamed) set.categoryId = new Types.ObjectId(categoryId);
-    // Only while no document line names the item in its unit — asked above (§2.3.4, §3.6).
+    // Only while no document line names the item in its unit and nothing of it has moved — asked above
+    // (§2.3.4, §3.6).
     if (references.isUnitNamed) set.unitId = new Types.ObjectId(unitId);
     if (input.minQty !== undefined) set.minQty = input.minQty;
     if (input.reorderPointQty !== undefined) set.reorderPointQty = input.reorderPointQty;
     if (input.maxQty !== undefined) set.maxQty = input.maxQty;
     if (input.description !== undefined) set.description = input.description;
     if (input.notes !== undefined) set.notes = input.notes;
-    // No rule reads the kind before P5 (OD-14 C); from P5 a change is refused once a stock movement
-    // names the item, the owner's answer of 2026-11-29 for P5 to build (design §22, P2.1 built).
+    // Changed only while nothing of the item has moved — asked above.
     if (input.stockTracked !== undefined) set.stockTracked = input.stockTracked;
     // A deactivation is this field (§5.3); an item has no rule against it (OD-70 A).
     if (input.isActive !== undefined) set.isActive = input.isActive;

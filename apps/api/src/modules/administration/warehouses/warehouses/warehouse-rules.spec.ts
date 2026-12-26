@@ -94,19 +94,43 @@ describe('the checker registry (§3.6)', () => {
     expect(deactivationProblem(holds)).toBeNull();
   });
 
-  it('asks every registrant, and the rule refuses on what they report', async () => {
+  it('asks every registrant, and answers each hold once, in the vocabulary’s order', async () => {
     const asked: string[] = [];
-    registerWarehouseHoldChecker(async (id) => {
-      asked.push(id);
-      return null;
-    });
-    registerWarehouseHoldChecker(async (id) => (id === 'held' ? 'openDocument' : null));
-    registerWarehouseHoldChecker(async (id) => (id === 'held' ? 'holdsStock' : null));
+    const answers = (hold: 'holdsStock' | 'openDocument', ...held: string[]): void =>
+      registerWarehouseHoldChecker(hold, async (id) => {
+        asked.push(`${hold} ${id}`);
+        return held.includes(id);
+      });
+    answers('holdsStock', 'held', 'stocked');
+    answers('openDocument', 'held');
+    answers('openDocument', 'held', 'named');
 
     expect(await warehouseHolds('free')).toEqual([]);
+    expect(asked.map((one) => one.split(' ')[0])).toEqual([
+      'openDocument',
+      'openDocument',
+      'holdsStock',
+    ]);
+    expect(await warehouseHolds('stocked')).toEqual(['holdsStock']);
+    expect(await warehouseHolds('named')).toEqual(['openDocument']);
     const holds = await warehouseHolds('held');
     expect(holds).toEqual(['holdsStock', 'openDocument']);
-    expect(asked).toEqual(['free', 'held']);
     expect(deactivationProblem(holds)?.code).toBe(ErrorCodes.ADMINISTRATION_DEACTIVATION_BLOCKED);
+  });
+
+  it('asks the stock only once every document has answered (P5.2)', async () => {
+    // A receipt posted between the two answers: its draft is gone, and its goods are in the store.
+    const store = 'posting';
+    let posted = false;
+    registerWarehouseHoldChecker('openDocument', async (id) => {
+      await Promise.resolve();
+      const open = id === store && !posted;
+      if (id === store) posted = true;
+      return open;
+    });
+    registerWarehouseHoldChecker('holdsStock', async (id) => id === store && posted);
+    expect(await warehouseHolds(store)).toEqual(['holdsStock', 'openDocument']);
+    // Asked again after it: the document answers nothing, and the stock is there to be seen.
+    expect(await warehouseHolds(store)).toEqual(['holdsStock']);
   });
 });

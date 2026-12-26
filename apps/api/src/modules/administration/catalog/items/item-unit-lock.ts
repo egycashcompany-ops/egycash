@@ -5,12 +5,18 @@
 // feature (its picker, its snapshots), so this feature cannot import them back without closing a
 // cycle. It is inverted, as the warehouse's holds are (`warehouse-holds.ts`): this file owns a
 // small registry, and each answering feature registers its checker at module load. The purchase
-// request is the first registrant (P2.2); the receipt, issue and count lines join with their
-// phases, so none of them changes code here.
+// request is the first registrant (P2.2), then the RFQ and the purchase order. The stock ledger is the
+// last (P5.2): every document that moves stock is answered for by the movement it wrote, so none of
+// them registers.
 //
-// A HINT, NOT THE GUARD. The checkers read outside the item's write, so a line written between the
-// check and the edit can pass it; from P5 the posting, which refuses a line whose unit is no longer
-// its item's (`ADMINISTRATION_ITEM_UNIT_CHANGED`), is the binding guard (design §2.3.4).
+// The ledger's answer also keeps whether the item is a stock item at all (D3 of 2026-11-29): the same
+// registry is asked, and `kindLockRefusal` reads that one word of it.
+//
+// A HINT, NOT THE GUARD, for a document's line: the checkers read outside the item's write, so a line
+// written between the check and the edit can pass it. The posting is the binding guard: it refuses a
+// line whose unit is no longer its item's (`ADMINISTRATION_ITEM_UNIT_CHANGED`; design §2.3.4). The
+// ledger's own answer is binding, since an item's first movement in a store raises its version, and an
+// edit that was asked before it is refused as stale (`item-posting-facts.ts`).
 import { ADMINISTRATION_ITEM_UNIT_LOCKS, type AdministrationItemUnitLock } from '@ecms/contracts';
 
 /** One feature's answer for one item: the lock its lines put on the item's unit, or null. */

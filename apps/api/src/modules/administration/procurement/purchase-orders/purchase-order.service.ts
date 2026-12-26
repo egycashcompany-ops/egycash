@@ -73,7 +73,7 @@ import {
   purchaseOrderApprovalType,
   trailOnChain,
 } from '../../shared/approvals';
-import { grantsOver } from '../../shared/branch-scope';
+import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart, isExpired } from '../../shared/cairo-day';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { nextNumber } from '../../shared/counter.model';
@@ -150,7 +150,7 @@ import {
   releasedSourcesOf,
   type HeldSource,
 } from './purchase-order-progress';
-import { PURCHASE_ORDER_READ_KEYS, findsOrdersOf, opensOrdersOf } from './purchase-order-readers';
+import { PURCHASE_ORDER_READ_KEYS, opensOrdersOf } from './purchase-order-readers';
 import {
   PURCHASE_ORDER_SIGNATORIES,
   aboveQuotation,
@@ -319,7 +319,7 @@ class AdministrationPurchaseOrderService {
     return purchaseOrderActions(doc, {
       userId: ctx.userId,
       ...grantsOver(ctx, String(doc.branchId)),
-      loads: (key) => findsOrdersOf(ctx, key)(doc.branchId),
+      loads: (key) => findsBranchOf(ctx, key)(doc.branchId),
       place: trail,
     });
   }

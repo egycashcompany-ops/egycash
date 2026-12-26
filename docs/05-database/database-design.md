@@ -888,7 +888,8 @@ prefixed `administration_` and their indexes are built at boot
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
-  award's.
+  award's; `{ 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 }` what is still to come to a
+  branch's stores.
 
 ### administration_stock_movements  *(append-only)*
 ```
@@ -905,8 +906,9 @@ prefixed `administration_` and their indexes are built at boot
   from 1: the order of a store's card, since the clocks of two servers may disagree.
 - `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
   what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
-  list; `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a
-  second posting is refused by its document's own status.
+  list, and `{ at: -1, _id: -1 }` the same for a reader of every branch;
+  `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a second
+  posting is refused by its document's own status.
 
 ### administration_stock_balances  *(the ledger's projection)*
 ```

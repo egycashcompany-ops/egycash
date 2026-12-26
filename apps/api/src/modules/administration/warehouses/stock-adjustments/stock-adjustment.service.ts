@@ -699,7 +699,7 @@ class AdministrationStockAdjustmentService {
     const outdated: number[] = [];
     const lines = wanted.map(({ lineId, unitId, named, ...line }, i) => {
       const kept = stored.find(({ _id }) => String(_id) === lineId);
-      const copy = itemCopyOf(named, kept, unitId === undefined ? undefined : canonicalId(unitId));
+      const copy = itemCopyOf(named, unitId, kept);
       if (copy === null) {
         outdated.push(i);
         return null;
@@ -718,7 +718,7 @@ class AdministrationStockAdjustmentService {
     const items = await itemSnapsOf(stored.map(({ itemId }) => String(itemId)));
     return stored.map((line) => {
       const named = items.get(String(line.itemId));
-      return named === undefined ? line : { ...line, ...itemCopyOf(named, line) };
+      return named === undefined ? line : { ...line, ...itemCopyOf(named, line.unitId, line) };
     });
   }
 }

@@ -23,23 +23,18 @@ interface NamedItem {
 
 /**
  * A line's copy of its item: its code and its names as they are now, and a unit that is the item's own
- * (OD-07) or the one the line is stored in. `shown` is the unit the writer saw beside the quantity.
- * Without it a stored line keeps its unit and a new one takes the item's. Null where `shown` is neither:
- * the item was counted in it when the form was opened and no longer is.
+ * (OD-07) or the one the line is stored in. `shown` is the unit the writer saw beside the quantity. Null
+ * where it is neither: the item was counted in it when the form was opened and no longer is.
  */
 export const itemCopyOf = (
   { item, snap }: NamedItem,
+  shown: Types.ObjectId | string,
   stored?: Pick<ItemLineCopy, 'itemId' | 'unitId' | 'unitName'>,
-  shown?: string,
 ): ItemLineCopy | null => {
   const called = { itemId: item._id, itemCode: snap.itemCode, itemName: snap.itemName };
-  const kept = stored?.itemId.equals(item._id) === true ? stored : undefined;
-  const unit = shown ?? String((kept ?? item).unitId);
-  if (unit === String(item.unitId)) {
-    return { ...called, unitId: item.unitId, unitName: snap.unitName };
-  }
-  return kept !== undefined && unit === String(kept.unitId)
-    ? { ...called, unitId: kept.unitId, unitName: kept.unitName }
+  if (item.unitId.equals(shown)) return { ...called, unitId: item.unitId, unitName: snap.unitName };
+  return stored?.itemId.equals(item._id) === true && stored.unitId.equals(shown)
+    ? { ...called, unitId: stored.unitId, unitName: stored.unitName }
     : null;
 };
 

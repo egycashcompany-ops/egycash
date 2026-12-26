@@ -414,7 +414,7 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 | `GET /stock-adjustments/awaiting-decision` | `.approve` | `page`, `pageSize`; the oldest submission first | what awaits a decision within that key's reach | P5.3b |
 | `GET /stock-adjustments/:id` | `.view`; from P5.3b `.view` or `.approve`, each under its own scope | — | the record | P5.3a |
 | `POST /stock-adjustments` | `.create`, as §4.2 says | `{ warehouseId, notes?, lines: [{ itemId, kind, qty, reasonCode, reason?, notes? }] }` | the record | P5.3a |
-| `PATCH /stock-adjustments/:id` | `.create` | `{ version, … }`, the same fields but `warehouseId`; a line may carry its `lineId`, and `unitId`, the unit its quantity was shown in, as a create's may (§4.4; added 2026-12-26) | the record | P5.3a, P5.3b |
+| `PATCH /stock-adjustments/:id` | `.create` | `{ version, … }`, the same fields but `warehouseId`; a line may carry its `lineId`, and carries `unitId`, the unit its quantity was written in, as a create's does (§4.4; added 2026-12-26) | the record | P5.3a, P5.3b |
 | `POST /stock-adjustments/:id/submit` | `.create` | `{ version }` | the record | P5.3b |
 | `POST /stock-adjustments/:id/decide` | `.approve` or `approval.override`: loaded under either's scope, never asked whether it writes to the branch (§4.2) | `{ version, decision, comment? }` | the record | P5.3b |
 | `POST /stock-adjustments/:id/return` | the same | `{ version, reason }` | the record | P5.3b |
@@ -538,7 +538,7 @@ the words of the rule that no longer holds. One that runs out of retries answers
 | `ADMINISTRATION_OPENING_BALANCE_NOT_FIRST` | 422 | an opening on an item that has already moved in that store | `lines.<i>.itemId` · `alreadyMoved` | P5.1 |
 | `ADMINISTRATION_ITEM_INACTIVE` | 422 | a posting that a retired item refuses: a receipt, an opening | `lines.<i>.itemId` · `inactive` | P5.1 |
 | `ADMINISTRATION_WAREHOUSE_INACTIVE` | 422 | a posting that moves stock in a retired store | `warehouseId` · `inactive` | P5.1 |
-| `ADMINISTRATION_ITEM_UNIT_CHANGED` | 409 | a line's unit is no longer its item's | `lines.<i>.itemId` · `unitChanged` | P5.1 |
+| `ADMINISTRATION_ITEM_UNIT_CHANGED` | 409 | at a posting, a line's unit is no longer its item's; at a save, it is neither the item's nor the one the line is stored in (added 2026-12-26, P5.3b) | `lines.<i>.itemId` · `unitChanged` | P5.1 |
 | `ADMINISTRATION_STOCK_ROW_NOT_READY` | 409 | the balance row is not there; the next press makes it | — | P5.1 |
 | `ADMINISTRATION_ITEM_KIND_LOCKED` | 422 | an item's edit changes whether it is stocked, once a movement names it (D3 of 2026-11-29: a sibling of the unit lock's code) | `stockTracked` · `stockMovement` | P5.2 |
 
@@ -570,6 +570,7 @@ Where the status and code column says "the same", it is that one.
 | opening: post | the caller wrote or edited it | 403 `ADMINISTRATION_SEPARATION_OF_DUTIES` | `actor` · `OB1` |
 | adjustment: edit | a `lineId` it does not have, or one sent twice | 422 `…_TRANSITION_BLOCKED` | `lines.<i>.lineId` · `unknownLine`, `duplicateLine` |
 | adjustment: submit | a line `writeOff` and no file, or none but files found infected (OD-76 A) or that Files no longer gives (added 2026-12-25, P5.3b) | 422 the same | `attachments` · `evidenceMissing` |
+| adjustment: submit | an item no longer counted in the unit of its line (added 2026-12-26, P5.3b) | 422 the same | `lines.<i>.itemId` · `unitChanged` |
 | adjustment: submit, decide, return | the department left the branch: at the submission the store's own, at a decision or a return the one the document stored (§7.3) | 422 the same | `departmentId` · `copyMoved` |
 | adjustment: submit | no chain, or nobody on it who may decide | 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING` | as an order's |
 | adjustment: decide; return | the engine's refusals; the pairs | as an order's | `actor` · `A1`, `B1`; `A1` |
@@ -588,9 +589,9 @@ Where the status and code column says "the same", it is that one.
 - **What the body alone can show is a 400:** more accepted than delivered; a reason on a line of which nothing was
   refused; an adjustment's reason that is not of its line's kind (§5).
 - **A unit that changed** is refused at the posting, and of an adjustment at its submission too. A quantity stands in
-  the unit its writer was shown, so a line that a save leaves out, or sends as it was, keeps its unit: 40 pieces would else
-  be 40 boxes, with nothing said (corrected 2026-12-26, P5.3b). It takes the new one when it is sent with it, and a new
-  line that names another unit than its item's is refused at the save. A receipt's comes from its order, and waits until
+  the unit its writer was shown, and each line sent names it: 40 pieces would else be 40 boxes, with nothing said
+  (corrected 2026-12-26, P5.3b). A line that a save leaves out, or sends as it was, keeps its unit. It takes the new one
+  when it is sent with it, and a new line that names another unit than its item's is refused at the save. A receipt's comes from its order, and waits until
   the unit is put back.
 - **`copyMoved`** is put right by whoever keeps the stores: another department is named on the store, and the draft is
   submitted again. An adjustment that already awaits its decision is cancelled and written anew, since a decision reads
@@ -1763,7 +1764,7 @@ is the record itself, and nothing changes it.
 | post a receipt | `receive` | the number, the store, the order's number and its receipt status after; per line the item, delivered, accepted, refused and the reason |
 | post an opening balance | `receive` | the number, the store, the count date; per line the item, the quantity and the cost |
 | post a supplier return | `return` | the number, the store, the receipt's number; per line the item, the quantity, the reason, and whether the order got it back; on an order ended short, per line the requests it went back to |
-| submit an adjustment | `statusChange` | the number; per line the item, the kind, the quantity and the reason |
+| submit an adjustment | `statusChange` | the number; per line the item, its unit, the kind, the quantity and the reason |
 | decide an adjustment | `approvalDecision` | the rung and the decision, written by the host as an order's is; the last approval adds the posted lines |
 | return, cancel an adjustment | `statusChange`; `cancel` | the reason; the round, or the status before |
 | print a receipt | `administrationPrint` | the paper, `goodsReceipt`, and its `printNumber`; a preview writes none |

@@ -46,7 +46,8 @@ import type { AdministrationWarehouseSnap } from '../warehouses/index';
 
 /**
  * One item put right one way, for one reason. Its `_id` is the `lineId` an edit keeps it by, since an
- * item may stand on several lines. Its unit is the item's own, never the client's (OD-07).
+ * item may stand on several lines. Its unit is the one its quantity was written in: the item's own at that
+ * moment (OD-07), and kept when the item's changes, until the line is sent in the new one (`itemCopyOf`).
  */
 export interface AdministrationStockAdjustmentLineSub {
   _id: Types.ObjectId;

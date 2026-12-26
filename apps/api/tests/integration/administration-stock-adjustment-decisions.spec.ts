@@ -312,7 +312,7 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
     const empty = await draft(cairo, []);
     const short = await draft(cairo, [out(gone, 1), line(pen, { reasonCode: 'other' })]);
     await change('/items', gone, { stockTracked: false });
-    await change('/items', pen, { unitId: box.id });
+    const inBoxes = await change('/items', pen, { unitId: box.id });
     const last = await lastNumber();
     await leaves(empty, async () => {
       refused(await submit(empty), 422, BLOCKED, ['lines:noLines']);
@@ -327,7 +327,9 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
     });
     expect(await lastNumber()).toBe(last);
     const complete = answered(
-      await edit(keeper, short, { lines: [line(pen, { reasonCode: 'other', reason: 'حريق' })] }),
+      await edit(keeper, short, {
+        lines: [line(inBoxes, { reasonCode: 'other', reason: 'حريق' })],
+      }),
     );
     expect((await submitted(complete)).status).toBe('pendingApproval');
   });

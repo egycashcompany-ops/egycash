@@ -6440,8 +6440,8 @@ Repository-wide findings outside this module are listed for the owner in
     asked at the last approval alone. A unit that was changed since the line was written is refused at both
     (§4.4, corrected there), and the record says it beside the line while the adjustment waits.
   - *A quantity stands in the unit its writer was shown* (§4.4, corrected there). A line that is kept keeps its unit
-    whatever the item's became, and a body may say which unit it showed; a form that was open while the unit changed
-    cannot turn 40 pieces into 40 boxes. `itemCopyOf` says which stands, for the opening's lines too.
+    whatever the item's became, and each line sent names the unit it was written in; a form that was open while the unit
+    changed cannot turn 40 pieces into 40 boxes. `itemCopyOf` says which stands, for the opening's lines too.
   - *A last approval is told that the store is short only while the adjustment still waits.* When two approve at once,
     the first one's posting may be what took the stock, and the second is then told that it is posted.
   - *Evidence that Files no longer gives does not count* (§4.4, corrected there), as a file found infected does not.

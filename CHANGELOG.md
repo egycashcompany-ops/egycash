@@ -1481,6 +1481,19 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
+  الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
+  most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.
+  - A sign-in is now kept trying for twenty seconds, with a password or the fingerprint, and goes through on
+    the one tap when the network returns. After three seconds the page says it is still trying. Leaving the
+    page, or signing in the other way, ends it.
+  - The fingerprint on a page left open first asks the server for something new, and that request was never
+    repeated: the message came up though the server was there. It is repeated too.
+  - A page opened as the network dropped went without the fingerprint button for as long as it stayed open.
+    The button now comes when the network does.
+  - The message speaks of the phone's connection, not of the service. When the system is down and something
+    in front of it answers the sign-in, the page says that instead.
+  - On the gold portal, a sign-in that never reached the server no longer says to check the name and password.
 - **What an independent review found in the reporting lines, before they are put in use**
   ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
   presses it.

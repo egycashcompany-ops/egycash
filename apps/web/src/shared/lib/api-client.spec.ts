@@ -297,6 +297,28 @@ describe("renewal outcomes: only the server's own refusal signs a person out", (
     expect(mod.getAccessToken()).toBeNull();
   });
 
+  it('a refusal that comes after a sign-in set its token is not that session’s: nobody is signed out', async () => {
+    // The network returns: the old cookie is renewed, and a sign-in still being tried goes out beside
+    // it and is answered first. The refusal is of the cookie the sign-in has replaced.
+    refreshAnswers = [
+      () => {
+        mod.setAccessToken('signed-in');
+        return errData(401, 'AUTH_SESSION_REVOKED', 'Session revoked');
+      },
+      () => okData({ accessToken: 'fresh-8', idleMinutes: 10 }),
+    ];
+    serveRefresh();
+    const authLost = vi.fn();
+    mod.setOnAuthLost(authLost);
+
+    const renewal = renew();
+    await expect(renewal).resolves.toBe('renewed');
+    expect(authLost).not.toHaveBeenCalled();
+    // Asked again, with the cookie the sign-in set.
+    expect(refreshCalls).toBe(2);
+    expect(mod.getAccessToken()).toBe('fresh-8');
+  });
+
   it('the bootstrap renewal reports a refusal but never raises auth loss — there is nothing to sign out of yet', async () => {
     refreshAnswers = [() => errData(401, 'AUTH_REFRESH_MISSING', 'No refresh cookie')];
     serveRefresh();

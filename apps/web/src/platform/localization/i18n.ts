@@ -396,7 +396,9 @@ const en: Record<string, string> = {
   'platform.auth.login.offline':
     'This device is not connected to the internet. Please check the connection and try again.',
   'platform.auth.login.unreachable':
-    'The server could not be reached. The connection may have been interrupted, or the service may be restarting. Please try again shortly.',
+    'The system could not be reached from this device, most often because its internet connection is weak or has dropped. Please check the Wi-Fi or mobile data, then try again.',
+  'platform.auth.login.slow':
+    'The connection is slow or unsteady. The system keeps trying by itself. Please wait, and keep this page open.',
   'platform.auth.passkey.signIn': 'Sign in with fingerprint or face',
   'platform.auth.passkey.or': 'or',
   'platform.auth.passkey.invalid': 'This fingerprint sign-in was not accepted. Sign in with your password, then add this device again from the Security page.',
@@ -23054,7 +23056,9 @@ const ar: Record<string, string> = {
   'platform.auth.login.offline':
     'هذا الجهاز غير متصل بالإنترنت. يُرجى التحقق من الاتصال والمحاولة مرة أخرى.',
   'platform.auth.login.unreachable':
-    'تعذّر الوصول إلى الخادم. قد يكون الاتصال قد انقطع، أو تكون الخدمة قيد إعادة التشغيل. يُرجى المحاولة بعد قليل.',
+    'تعذّر الوصول إلى النظام من هذا الجهاز، وغالبًا ما يكون السبب ضعف الاتصال بالإنترنت أو انقطاعه. يُرجى التحقق من شبكة الواي فاي أو بيانات الهاتف، ثم المحاولة مرة أخرى.',
+  'platform.auth.login.slow':
+    'الاتصال بطيء أو متقطع. تستمر المحاولة تلقائيًا، يُرجى الانتظار وعدم إغلاق هذه الصفحة.',
   'platform.auth.passkey.signIn': 'الدخول بالبصمة أو الوجه',
   'platform.auth.passkey.or': 'أو',
   'platform.auth.passkey.invalid': 'لم يُقبل الدخول بالبصمة. ادخل بكلمة المرور، ثم أضف هذا الجهاز من جديد من صفحة الأمان.',

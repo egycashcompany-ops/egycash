@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { AnotherServersAnswer } from '../../shared/lib/api-client';
 import { translate } from '../localization/i18n';
 import { loginFailure, LOGIN_FAILURE_KEYS } from './login-failure';
 
@@ -104,6 +105,19 @@ describe('when nothing came back at all', () => {
   it('names the server when the connection is fine but the request died', () => {
     expect(loginFailure(new TypeError('Failed to fetch'), true).key).toBe(
       'platform.auth.login.unreachable',
+    );
+  });
+
+  it('speaks of the device’s connection, never of the service being down', () => {
+    // People read «تكون الخدمة قيد إعادة التشغيل» as the system being down (owner, 2026-12-26).
+    expect(translate('ar', 'platform.auth.login.unreachable')).toContain('الاتصال بالإنترنت');
+    expect(translate('ar', 'platform.auth.login.unreachable')).not.toContain('الخدمة');
+    expect(translate('en', 'platform.auth.login.unreachable')).not.toContain('service');
+  });
+
+  it('a gateway’s own JSON is the server’s fault too: the network brought it', () => {
+    expect(loginFailure(new AnotherServersAnswer(), true).key).toBe(
+      'platform.auth.login.serverError',
     );
   });
 

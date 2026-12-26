@@ -313,8 +313,7 @@ describe('a draft', () => {
       ]),
     ).toEqual([
       ['create', ...((await trail(created))[0]?.changes ?? []).map(({ field }) => field)],
-      // Its lines too: the pen is counted in another unit since the draft was written.
-      ['update', 'notes', 'lines'],
+      ['update', 'notes'],
       ['update', 'lines'],
       ['update', 'notes'],
     ]);

@@ -19,6 +19,8 @@
 // WHAT IT SENDS: what changed, the lines and the suppliers whole once any of them did, and the
 // version. An answer with no body (204) says the RFQ is now out of the reader's reach: the save is
 // told with that, and the reader goes to the department's home, since the record would be refused.
+// One press sends one save, and one answered after the reader left says what became of it, taken or
+// refused, and takes them nowhere (`editor-save.ts`).
 //
 // WHO MAY EDIT: the record's `availableActions` says. Where `edit` is not listed enabled — issued
 // meanwhile, or out of the reader's reach — no form is drawn, and the page says why.
@@ -45,9 +47,10 @@ import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRereadRfq, useRfq, useUpdateRfq } from '../api/rfqs-queries';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
-import { sayRfqOutcome } from '../components/RfqActionDialogs';
+import { rfqNamed, sayRfqOutcome } from '../components/RfqActionDialogs';
 import { SourcingLinesDialog } from '../components/SourcingLinesDialog';
 import { SupplierPicker, type PickedSupplier } from '../components/SupplierPicker';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import { qtyOk } from '../lib/purchase-request-form';
 import { actOf } from '../lib/purchase-request-view';
 import {
@@ -82,6 +85,7 @@ import {
 import { rfqUnnumberedKey } from '../lib/rfq-view';
 import {
   isStaleRefusal,
+  maybeStored,
   rfqRefusalAlert,
   rfqRefusalAt,
   rfqRefusalWords,
@@ -125,6 +129,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
   const filled = useRef(false);
   const update = useUpdateRfq();
   const reread = useRereadRfq();
+  const { once, stillHere } = useEditorSave();
 
   const recordPath = `${REGISTER}/${base.id}`;
 
@@ -220,11 +225,43 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
   const rebase = async (judged: AdministrationRfqDetailDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(judged.id).catch(() => null);
+    if (!stillHere()) return;
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
     setBase(fresh);
     setForm((current) => rebaseRfqAfterStale(judged, current, fresh).form);
+  };
+
+  /**
+   * Why a save was refused: said on the page, or once the reader left it as any late refusal is. It names
+   * then what it sent, as the record's dialogs do, for no card is left to say it beside.
+   */
+  const refuse = (error: unknown): false => {
+    if (stillHere()) setFailure(error);
+    else {
+      sayLateRefusal(t, error, {
+        act: t(`${P}.editor.editTitle`),
+        of: rfqNamed(base),
+        words: rfqRefusalAlert(error, locale, t, {
+          supplierName: (index) => {
+            const supplier = form.suppliers[index];
+            return supplier && isolatedLabel(localized(supplier.name, locale));
+          },
+          itemName: (index) => {
+            const line = form.lines[index];
+            return line && isolatedLabel(localized(line.itemName, locale));
+          },
+          requestNumber: (index, at) => {
+            const number = form.lines[index]?.sources[at]?.purchaseRequestNumber ?? null;
+            return number === null ? undefined : isolatedLabel(number);
+          },
+        }),
+        // What the page said of the save before this one, as it was pressed.
+        unanswered: maybeStored(failure),
+      });
+    }
+    return false;
   };
 
   const over = overMost(form);
@@ -240,21 +277,24 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
       (over.sources > 0 ? sourcesOverRef : suppliersOverRef).current?.focus();
       return;
     }
-    setFailure(null);
-    setRereadFailed(false);
-    setSent(sentRfq(form));
-    try {
-      const answered = await update.mutateAsync({
-        id: base.id,
-        body: { ...rfqChanges(form, base), version: base.version },
-      });
-      sayRfqOutcome(t, t(`${P}.updated`), answered);
-      navigate(answered === undefined ? '/administration' : recordPath);
-    } catch (error) {
-      // The stale sentence is said once the re-read has answered, rebased or not.
-      if (isStaleRefusal(error)) await rebase(base);
-      setFailure(error);
-    }
+    await once(async () => {
+      setFailure(null);
+      setRereadFailed(false);
+      setSent(sentRfq(form));
+      try {
+        const answered = await update.mutateAsync({
+          id: base.id,
+          body: { ...rfqChanges(form, base), version: base.version },
+        });
+        sayRfqOutcome(t, t(`${P}.updated`), answered);
+        if (stillHere()) navigate(answered === undefined ? '/administration' : recordPath);
+        return true;
+      } catch (error) {
+        // The stale sentence is said once the re-read has answered, rebased or not.
+        if (isStaleRefusal(error) && stillHere()) await rebase(base);
+        return refuse(error);
+      }
+    });
   };
 
   const full = sourceCount(form.lines) >= MAX_SOURCES;

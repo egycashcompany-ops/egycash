@@ -8,6 +8,7 @@ import {
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
@@ -557,6 +558,21 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     expect(requestRefusalAlert(lines, 'ar', t, (place) => 'line' in place)).toBe(
       errorMessage(lines, 'ar'),
     );
+    // Once the editor is gone no line is numbered: its item says which, where it is known.
+    const items = [undefined, 'أقلام'];
+    const itemOf = (line: number): string | undefined => items[line];
+    expect(requestRefusalAlert(lines, 'ar', t, undefined, itemOf)).toBe(
+      t('administration.rfqs.refusals.onItem', {
+        item: 'أقلام',
+        words: t(`${R}.itemInactive`),
+      }),
+    );
+    const first = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.itemId', code: 'itemInactive' },
+    ]);
+    expect(requestRefusalAlert(first, 'ar', t, undefined, itemOf)).toBe(
+      t(`${R}.onLine`, { n: '1', words: t(`${R}.itemInactive`) }),
+    );
   });
 });
 
@@ -1089,6 +1105,8 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
     [BLOCKED, 'departmentId', 'copyMoved', `${P}.copyMoved`, null],
     // An order rejected, or cancelled before it was approved, has no paper (P4.W4).
     [BLOCKED, 'status', 'notAvailable', `${P}.paperNotAvailable`, null],
+    // An issued order that a goods receipt was posted on is ended, and no more cancelled (P5.5).
+    [BLOCKED, 'receipts', 'posted', `${P}.receiptPosted`, null],
   ] as const;
 
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
@@ -1154,12 +1172,38 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
     },
   );
 
-  it('words every problem the contracts name for a draft, a submission and a print', () => {
-    const worded = [...ROWS, ...NUMBERED].map(([, , detail]): string => detail);
+  it('says of a cancel which drafts of a goods receipt hold it, each as the server names it, set apart from the sentence', () => {
+    const key = `${P}.receiptDraft`;
+    const [one, two] = ['CAI-01 · منى سمير · 2026-12-26', 'ALX-02 · كريم عادل · 2026-12-27'];
+    const error = refused(
+      BLOCKED,
+      [one, two].map((message) => ({ field: 'receipts', code: 'draft', message })),
+    );
+    expect(orderRefusalWords(error)).toEqual([
+      { key, place: null, said: one },
+      { key, place: null, said: two },
+    ]);
+    expect(ORDER_REFUSAL_KEYS).toContain(key);
+    // A code, a name and a day: without the isolate, the line's direction would reorder them.
+    const said = orderRefusalAlert(error, 'ar', t);
+    expect(said).toBe(
+      [one, two].map((draft) => t(key, { receipt: `\u2068${draft}\u2069` })).join('\n'),
+    );
+    expect(said).toContain(`\u2068${one}\u2069`);
+    expect(said).not.toContain('{{');
+  });
+
+  it('words every problem the contracts name for a draft, a submission, a print and a cancel', () => {
+    const worded = [
+      ...[...ROWS, ...NUMBERED].map(([, , detail]): string => detail),
+      // Worded above, with what the server says of it.
+      'draft',
+    ];
     for (const problem of [
       ...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
       ...ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
       ...ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
+      ...ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
     }
@@ -1222,6 +1266,7 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
         'requester',
         'finalTotal',
         'departmentId',
+        'receipts',
       ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew', message: '1' }])),
       refused(INACTIVE, [{ field: 'lines.0.qty', code: 'inactive' }]),
       refused(INACTIVE, [{ field: 'departmentId', code: 'inactive' }]),

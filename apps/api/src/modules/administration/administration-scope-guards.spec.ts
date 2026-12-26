@@ -462,9 +462,9 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         'id, scope',
         'id, scope',
       ],
-      // A submission reads its order again when it lost to another act (P4.5b); the second cancel is
-      // of what is left (P4.7).
-      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
+      // A submission reads its order again when it lost to another act (P4.5b); after the cancel, the
+      // short-close (P5.5) and the cancel of what is left (P4.7).
+      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE', 'CLOSE'],
       moves: 3,
     },
     // The record under `.view`, then `.approve`; what a decision or a return is asked of under

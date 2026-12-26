@@ -4,9 +4,10 @@
 // P2.2 to P2.4 a record can list an act whose route a later slice mounts, which no screen reads
 // before P2.W1. Beside the table, its guards: `submitProblem`, `cancelProblem`, `closeCondition`
 // and `orderStatusOf`. Once something on an approved request is ordered, it is no longer cancelled:
-// only what is left of it is (OD-28 A), an act in place, which moves no status in P4 (P4 plan §7.7).
+// only what is left of it is (OD-28 A), an act in place, which closes the request when it settles the
+// last of it (P4 plan §7.7; P5 plan §7.11).
 //
-//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(P5, system)──▶ closed
+//   — → draft ──submit──▶ pendingApproval ──decide──▶ approved ──(system)──▶ closed
 //        ▲  │                  │  │                      │
 //        │  └──cancel─▶ cancelled ◀──cancel───────────────┘
 //        └────return───────────┘  └──decide──▶ rejected
@@ -109,9 +110,16 @@ export const PURCHASE_REQUEST_TRANSITIONS: TransitionTable<
     stamps: 'cancelled',
     requiresReason: true,
   },
-  // 9. Inside the act that completes `closeCondition` — from P5, for no order closes before a receipt
-  // (P4 plan §1.4 item 1).
-  { action: 'close', from: 'approved', to: 'closed', permission: null, system: true },
+  // 9. Inside the act that completes `closeCondition`: the end of the last order that held some of it,
+  // by its goods receipt or short, or the cancel of what is left of it.
+  {
+    action: 'close',
+    from: 'approved',
+    to: 'closed',
+    permission: null,
+    system: true,
+    stamps: 'closed',
+  },
 ];
 
 /** The statuses the actions' rows start from, in table order, each once. */
@@ -131,8 +139,8 @@ const startsOf = (
  * The acts a record may offer (P2 plan §4.4), each with the statuses it starts from: the table's
  * rows, and the three in-state acts — a draft's edit, an intermediate rung's decision, and the
  * cancel of what is left of an approved request — which write the request and keep its status
- * (design §5.4, In-state). Of the two cancels a record offers one, or neither
- * (`purchaseRequestActions`).
+ * (design §5.4, In-state), but where that cancel completes row 9. Of the two cancels a record offers
+ * one, or neither (`purchaseRequestActions`).
  */
 export const PURCHASE_REQUEST_ACTS: readonly ActDef<
   AdministrationPurchaseRequestStatus,
@@ -256,7 +264,7 @@ export const sourceableQty = (line: LineCounters): number => openQty(line) - lin
 
 /**
  * Whether an approved request closes (design §5.4 row 9): every line ordered or cancelled in
- * full, and no citing purchase order still holding an open claim on it (§4.2.2). P5's acts ask it.
+ * full, and no citing purchase order still holding an open claim on it (§4.2.2).
  */
 export const closeCondition = (facts: {
   lines: readonly LineCounters[];

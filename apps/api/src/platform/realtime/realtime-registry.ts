@@ -455,6 +455,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // `hr.applicant` is the topic that fires.
   'hr.applicantOcr':
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
+  // One kind of paper per grant, and a topic has one permission: no single one fits. The screen that
+  // files a signed paper refreshes itself.
+  'gold.signedPaper': 'filed under four different grants; the filing screen refetches itself',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
   'hr.employeeExport': 'export artifact — no screen lists exports',

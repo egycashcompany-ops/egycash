@@ -135,6 +135,15 @@ describe('the table (design §5.4)', () => {
     expect(declared.has('administrationPurchaseRequest.cancel')).toBe(true);
   });
 
+  it('spec 5: the close, which nobody asks for, stamps the instant alone (P5 plan §6.8, §7.11)', () => {
+    const close = findTransition(TABLE, 'approved', 'closed');
+    expect(close).toMatchObject({ system: true, stamps: 'closed' });
+    expect(TABLE.filter((row) => row.system === true)).toEqual([close]);
+    const model = readFileSync(join(HERE, 'purchase-request.model.ts'), 'utf8');
+    expect(model).toContain('    closedAt: { type: Date, default: null },');
+    expect(model).not.toMatch(/closedBy/);
+  });
+
   it('spec 5: the decision and the return name the approve key, with the override as its substitute (§1.2 item 19)', () => {
     for (const row of TABLE.filter((r) => r.action === 'decide' || r.action === 'return')) {
       expect(row.permission).toBe('administrationPurchaseRequest.approve');

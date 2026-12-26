@@ -623,7 +623,7 @@ describe('what the record says of where the request stands', () => {
     const orders = [
       { id: 'po-2', number: 'PO-2026-000009', status: 'issued' as const },
       { id: 'po-1', number: null, status: 'draft' as const },
-    ];
+    ].map((order) => ({ ...order, receiptStatus: 'notReceived' as const }));
     const title = `>${ar('administration.purchaseOrders.citations.title')}</h3>`;
     const approved = purchaseRequestDetail({
       status: 'approved',

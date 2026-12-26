@@ -6,13 +6,13 @@
 // registered and every point does nothing.
 //
 // Each point sits outside any transaction, so the act the callback lands never waits on a lock the
-// paused one holds: a request's decision, its return and the cancel of what is left of it, a close of
-// bidding, an order's issue and its print, a stock adjustment's return and its cancel, and a signed
-// copy's link are one conditional write each, as is an adjustment's decision that posts nothing; and an
-// order's submission, decision, return, cancel and the cancel of what is left of it, an RFQ's award and
-// cancel, a quotation's recording and withdrawal and its file's replacement, an adjustment's submission
-// and the decision that posts it, and an opening balance's posting stop before they open theirs (P3 plan
-// §1.4 item 13).
+// paused one holds: a request's decision and its return, a close of bidding, an order's issue and its
+// print, a stock adjustment's return and its cancel, and a signed copy's link are one conditional write
+// each, as is an adjustment's decision that posts nothing; and the cancel of what is left of a request,
+// an order's submission, decision, return, cancel and short-close and the cancel of what is left of it,
+// an RFQ's award and cancel, a quotation's recording and withdrawal and its file's replacement, an
+// adjustment's submission and the decision that posts it, and an opening balance's posting stop before
+// they open theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -24,6 +24,7 @@ export type AdministrationHookPoint =
   | 'purchaseOrder.print.beforeWrite'
   | 'purchaseOrder.signedCopy.beforeWrite'
   | 'purchaseOrder.cancel.beforeWrite'
+  | 'purchaseOrder.close.beforeWrite'
   | 'purchaseOrder.cancelRemainder.beforeWrite'
   | 'rfq.closeBidding.beforeWrite'
   | 'rfq.cancel.beforeWrite'

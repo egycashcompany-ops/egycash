@@ -16,6 +16,7 @@ import {
   parseAdministrationNumber,
   type AdministrationOpeningBalanceDraftProblem,
   type AdministrationOpeningBalancePostProblem,
+  type AdministrationPurchaseOrderCancelProblem,
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderRemainderProblem,
@@ -409,13 +410,16 @@ const onceEach = (sentences: readonly RefusalSentence[]): RefusalSentence[] =>
  * The alert box's sentences: the details this form shows beside no box, in the reader's words — a
  * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
  * drafts that hold a request in one that counts them and the orders in one that names them, else the
- * code's own sentence. `shown` says which places the form draws beside a box.
+ * code's own sentence. `shown` says which places the form draws beside a box, and `itemName` the item
+ * of the line at an index, which then takes the place of its number: where the form is gone, no line
+ * is numbered any more.
  */
 export const requestRefusalSentences = (
   error: unknown,
   locale: Locale,
   t: Translate,
   shown: (place: { line: number } | { cut: number }) => boolean = () => false,
+  itemName?: (line: number) => string | undefined,
 ): RefusalSentence[] => {
   const alone = requestRefusalWords(error).filter(
     (word) => word.place === null || !shown(word.place),
@@ -431,11 +435,13 @@ export const requestRefusalSentences = (
         return orderedSentence(orderedNumbers(error), locale, t);
       }
       if (word.place !== null && 'line' in word.place) {
+        const item = itemName?.(word.place.line);
+        const n = formatNumber(word.place.line + 1, locale);
         return {
-          text: t(`${REQUEST}.onLine`, {
-            n: formatNumber(word.place.line + 1, locale),
-            words: t(word.key),
-          }),
+          text:
+            item === undefined
+              ? t(`${REQUEST}.onLine`, { n, words: t(word.key) })
+              : t(`${RFQ}.onItem`, { item, words: t(word.key) }),
         };
       }
       const number = word.params?.number;
@@ -455,8 +461,9 @@ export const requestRefusalAlert = (
   locale: Locale,
   t: Translate,
   shown?: (place: { line: number } | { cut: number }) => boolean,
+  itemName?: (line: number) => string | undefined,
 ): string =>
-  requestRefusalSentences(error, locale, t, shown)
+  requestRefusalSentences(error, locale, t, shown, itemName)
     .map((sentence) => sentence.text)
     .join(' ');
 
@@ -1028,6 +1035,10 @@ export const AWARD_REFUSAL_KEYS: readonly string[] = [
 // Two problems carry a number as their message: what is left to the whole order, and the number of the
 // approval chain, which is not the place of its band on the policy page (§6.4). One that came without it
 // is not worded here, and the code's own sentence stands.
+//
+// An issued order's cancel is judged on the goods receipts that stand on it, and says it in its alert: one
+// was posted, and the order is ended instead; or a draft is to be posted or cancelled first, which its
+// message names by its store, whoever wrote it and the day (P5.5).
 
 const ORDER = 'administration.purchaseOrders.refusals';
 const ORDER_LINES = 'administration.purchaseOrders.lines';
@@ -1053,6 +1064,8 @@ export interface OrderRefusalWord {
   left?: number;
   /** The number of the approval chain that the words name. */
   chain?: number;
+  /** The draft goods receipt that the words name, as the server says it. */
+  said?: string;
 }
 
 const ORDER_OWN_REQUESTER_PROBLEMS = [
@@ -1076,6 +1089,8 @@ const ORDER_NO_LINES = 'noLines' satisfies AdministrationPurchaseOrderSubmitProb
 const ORDER_MISSING = 'missing' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_PAST = 'past' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationPurchaseOrderPrintProblem;
+const RECEIPT_POSTED = 'posted' satisfies AdministrationPurchaseOrderCancelProblem;
+const RECEIPT_DRAFT = 'draft' satisfies AdministrationPurchaseOrderCancelProblem;
 
 const ORDER_LINE_DETAIL =
   /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
@@ -1178,6 +1193,10 @@ const orderWording = (code: string, detail: ApiErrorDetail): OrderRefusalWord | 
       if (is('status', ORDER_PAPER_NOT_AVAILABLE)) {
         return { key: `${ORDER}.paperNotAvailable`, place: null };
       }
+      if (is('receipts', RECEIPT_POSTED)) return { key: `${ORDER}.receiptPosted`, place: null };
+      if (is('receipts', RECEIPT_DRAFT)) {
+        return { key: `${ORDER}.receiptDraft`, place: null, said: detail.message };
+      }
       return is('departmentId', COPY_MOVED) ? { key: `${ORDER}.copyMoved`, place: null } : null;
     }
     // A warehouse, an item or the supplier, retired since it was chosen.
@@ -1220,15 +1239,19 @@ export const orderRefusalWords = (error: unknown): OrderRefusalWord[] => {
   });
 };
 
-/** One detail in words: a quantity or a chain's number stands inside its sentence. */
+/**
+ * One detail in words: a quantity, a chain's number or a draft receipt stands inside its sentence, the
+ * last isolated, since it mixes a code with a name.
+ */
 export const orderRefusalSentence = (
-  { key, left, chain }: OrderRefusalWord,
+  { key, left, chain, said }: OrderRefusalWord,
   locale: Locale,
   t: Translate,
 ): string =>
   t(key, {
     ...(left === undefined ? {} : { qty: formatNumber(left, locale) }),
     ...(chain === undefined ? {} : { n: formatNumber(chain, locale) }),
+    ...(said === undefined ? {} : { receipt: `\u2068${said}\u2069` }),
   });
 
 const sameOrderPlace = (a: OrderRefusalPlace, b: OrderRefusalPlace): boolean =>
@@ -1313,6 +1336,8 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${ORDER}.deliveryPast`,
   `${ORDER}.expiredNote`,
   `${ORDER}.paperNotAvailable`,
+  `${ORDER}.receiptPosted`,
+  `${ORDER}.receiptDraft`,
   `${ORDER}.copyMoved`,
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${ORDER}.chain.${code}`),
   `${REQUEST}.onLine`,

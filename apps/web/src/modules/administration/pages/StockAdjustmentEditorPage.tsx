@@ -18,8 +18,8 @@
 // is kept: if the draft can no longer be edited, a red box says so, with a link to its record, and Save is
 // disabled under a short word of why.
 //
-// A SAVE ANSWERED AFTER THE READER LEFT says what became of it, taken or refused, and takes them nowhere:
-// they are on a page of their own choosing by then.
+// ONE PRESS SENDS ONE SAVE, and one answered after the reader left says what became of it, taken or refused,
+// and takes them nowhere (`editor-save.ts`).
 //
 // A NEW ADJUSTMENT WHOSE SAVE WAS NOT ANSWERED may be a draft already, which another press would write
 // twice: the alert says so, and links to the drafts in a tab of their own, so the form waits here. An
@@ -32,13 +32,12 @@ import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, localized } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Field, Form, FormActions, Textarea } from '../../../shared/ui/form';
 import { PlusIcon } from '../../../shared/ui/icons';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
-import { toast } from '../../../shared/ui/toast/toast-store';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import {
   useCreateStockAdjustment,
@@ -47,6 +46,7 @@ import {
   useUpdateStockAdjustment,
 } from '../api/stock-adjustments-queries';
 import { useStockOnHand } from '../api/stock-queries';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { sayStockAdjustmentOutcome } from '../components/StockAdjustmentActionDialogs';
 import {
@@ -63,6 +63,7 @@ import {
   type Behind,
 } from '../components/StockDraftParts';
 import { WarehousePicker } from '../components/WarehousePicker';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import { MAX_LINES, REQUEST_TEXT_MAX } from '../lib/purchase-request-form';
 import { actOf } from '../lib/purchase-request-view';
 import {
@@ -120,22 +121,12 @@ const EditorForm = ({
   /** What the refused save sent: its refusal names a line by its place there. */
   const [sent, setSent] = useState<SentAdjustment>({ store: null, lines: [] });
   const added = useRef(0);
-  /** A save is out: a second press may come before the first has drawn the button as busy. */
-  const out = useRef(false);
-  /** The reader is on this page still: only then does a save's answer take them to the record. */
-  const here = useRef(true);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const capRef = useRef<HTMLParagraphElement | null>(null);
   const create = useCreateStockAdjustment();
   const update = useUpdateStockAdjustment();
   const reread = useRereadStockAdjustment();
-
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
+  const { once, stillHere } = useEditorSave();
 
   // Save is pressed at the form's foot, below up to a hundred lines: each new refusal is brought into
   // view, as the missing-fields banner does for its own.
@@ -259,27 +250,29 @@ const EditorForm = ({
     answered: AdministrationStockAdjustmentDetailDto | undefined,
   ): void => {
     sayStockAdjustmentOutcome(t, t(outcome), answered);
-    if (!here.current) return;
+    if (!stillHere()) return;
     navigate(answered === undefined ? '/administration' : `${REGISTER}/${answered.id}`);
   };
-  /** Why a save was refused: said on the page, or once the reader left it as any late refusal is. */
+  /**
+   * Why a save was refused: said on the page, or once the reader left it as any late refusal is. It names
+   * then the item of a line, as the record's dialogs do, for no card is left to say it beside.
+   */
   const refuse = (error: unknown): false => {
-    if (here.current) {
-      setFailure(error);
-      return false;
+    if (stillHere()) setFailure(error);
+    else {
+      sayLateRefusal(t, error, {
+        act: t(base === null ? `${E}.newTitle` : `${E}.editTitle`),
+        of: base?.number ?? null,
+        words: adjustmentRefusalAlert(error, locale, t, {
+          itemName: (index) => {
+            const name = form.lines[index]?.itemName ?? null;
+            return name === null ? undefined : isolatedLabel(localized(name, locale));
+          },
+        }),
+        unknown: base === null ? t(`${E}.recordUnknown`) : undefined,
+        unanswered: unanswered.length > 0,
+      });
     }
-    const isNew = base === null;
-    const unknown = maybeStored(error);
-    const words = ((): string => {
-      if (unknown) return t(isNew ? `${E}.recordUnknown` : `${REQUEST}.refusals.unconfirmed`);
-      if (isStaleRefusal(error)) return t(`${REQUEST}.refusals.movedBefore`);
-      return adjustmentRefusalAlert(error, locale, t);
-    })();
-    const act = t(`${E}.${isNew ? 'newTitle' : 'editTitle'}`);
-    toast.error(
-      t(`${REQUEST}.refusals.${unknown ? 'unconfirmedTitle' : 'notDoneTitle'}`, { act }),
-      words,
-    );
     return false;
   };
   /** The two saves, each answering whether it was taken. */
@@ -302,7 +295,7 @@ const EditorForm = ({
     } catch (error) {
       if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
       // The stale sentence is said once the re-read has answered, rebased or not.
-      if (isStaleRefusal(error) && here.current) await rebase(judgedOn);
+      if (isStaleRefusal(error) && stillHere()) await rebase(judgedOn);
       return refuse(error);
     }
   };
@@ -311,16 +304,16 @@ const EditorForm = ({
   const full = form.lines.length >= MAX_LINES;
   const over = form.lines.length > MAX_LINES;
   const save = async (): Promise<void> => {
-    if (whyNot !== null || out.current) return;
+    if (whyNot !== null) return;
     if (over) {
       capRef.current?.focus();
       return;
     }
-    out.current = true;
-    setFailure(null);
-    setRereadFailed(false);
-    // Once one is taken the page is on its way out: a press before it is gone would write a second draft.
-    out.current = await (base === null ? saveNew() : saveStored(base));
+    await once(() => {
+      setFailure(null);
+      setRereadFailed(false);
+      return base === null ? saveNew() : saveStored(base);
+    });
   };
 
   const storeWord = wordAt({ warehouse: true });

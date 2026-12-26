@@ -6554,14 +6554,15 @@ Repository-wide findings outside this module are listed for the owner in
   - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
     It is said until the reader changes what it names; a line taken off takes its refusal with it.
   - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
-    editors rely on the button alone, which waits only once it is drawn again. A new adjustment whose save got no
-    answer may be sent again, after a warning that it may be there already, with a link to the drafts.
+    editors rely on the button alone, which waits only once it is drawn again (done since: see below). A new
+    adjustment whose save got no answer may be sent again, after a warning that it may be there already, with a link to
+    the drafts.
   - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
     of reach, while the form is open: Save is held back with a word over it, and the red box says the status it has now
     or the reason, with a link to its record.
   - *A save answered after the reader left* says what became of it and takes them nowhere. The module's four other
-    editors still take them to the record; theirs is a change of its own, with what is typed while a save is out, which
-    all five let go once it is taken.
+    editors still take them to the record; theirs is a change of its own (done since: see below), with what is
+    typed while a save is out, which all five let go once it is taken.
   - *A box that searches* (`ReferencePicker.tsx`) tells a search that could not be read from one that found nothing, on
     every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
   - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
@@ -6588,8 +6589,8 @@ Repository-wide findings outside this module are listed for the owner in
     own, or the one its line is stored in. Where an item's unit has changed since, the posting refuses the opening until
     that line is sent in the new one: nobody approves an opening, and nothing undoes one. The record says the item's unit
     beside such a line. An edit that sends no lines keeps them, and refreshes the items' names.
-  - *The trail names a line's unit,* on an opening and, from here on, on an adjustment: a save that changes the unit
-    alone leaves its row and its signal.
+  - *The trail names a line's unit,* as an adjustment's does since P5.3b: a save that changes the unit alone leaves its
+    row and its signal.
   - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
     the record tells none.
   - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,
@@ -6600,6 +6601,56 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
     and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
     Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
+- **The module's editors after a late answer** (2026-12-26). The editors of a purchase request, an RFQ, a quotation and
+  a purchase order have the adjustment's two rules: one press sends one save, and a save answered after the reader left
+  says what became of it and takes them nowhere. The five share `components/editor-save.ts`. A late refusal, the
+  adjustment's too, names the document where something does: its number, an RFQ draft's subject, else the RFQ and the
+  supplier of a quotation or an order; and a line by its item, a quotation's by its number. After a save that got no
+  answer, one that meets a newer version is «not confirmed». A new quotation is recorded though the reader left while
+  its file went up; if the upload failed, nothing was, and it says so. What is typed while a save is out is still let go
+  once it is taken. No API call and no string changes. *Rollback* (RK-30): revert the change.
+- **P5.5 built** (2026-12-26). What a goods receipt will do to a purchase order and to the requests it buys for, as the
+  P5 re-detail's §4.1 to §4.4, §6.8, §6.12 and §7.4 to §7.11 say: the one file that writes a received quantity; the
+  close of an order by the receipt that completes it; its short-close, `POST /purchase-orders/:id/close`; the cancel of
+  an issued order, for one that no receipt was ever posted on; the reopening after a receipt entered in error; the close
+  of a request, by the end of its last order or by its own cancel of what is left; the two `.closed` events and the
+  stamps; and `receiptStatus` on the register's filter and on a request's orders. No receipt exists before P5.6, so an
+  order that nothing was received of behaves as P4 left it, and nobody can end one short yet. Where the code had to
+  choose, or does other than the re-detail says:
+  - *The act is `close`* on the record and in its route, as its key and its hook are named; the row of the machine keeps
+    the design's `shortClose`.
+  - *The question to the receipts is a registry of one reader,* the last that registers (§7.10), and not a list as the
+    one beside it: two answers to "was a receipt ever posted?" could not be told apart. It fails when its reader fails,
+    and is never read as "none".
+  - *The cancel and the short-close ask that question after their own write,* in its transaction (§7.10, added there): an
+    order that the last receipt closed meanwhile is said to be closed, whatever draft stands on it.
+  - *A receipt already posted is named by the number of the latest,* one reversed since among them; and a draft by its
+    store's code, whoever wrote it and its day, in one line, since the refusal's `message` is one string. The plan gives
+    neither, and P5.6, which writes the answer, settles both.
+  - *A receiving problem has its own list,* `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS` (§5, corrected there), for
+    the order refuses the receipt; P5.6 joins its own to it.
+  - *The settlement takes the instant of the act* (§7.11, corrected there), and the requests an order held apart from
+    what goes back to them, so nothing that goes back can be left out unseen.
+  - *A cancel of part of an order is offered only while more than one unit is to come* (§7.10, corrected there). P4
+    counted what stays ordered, which beside the new refusal would offer an act that can only be refused.
+  - *The whole of the give-back is here,* all of §7.9's table with the reopening, and tested; what calls it, its audit
+    row and its signals are P5.7's (§12.3, corrected there).
+  - *A request's cancel of what is left closes it where no order holds any of it,* so three cases of the requests' file
+    and one of the RFQs' that gave a request an ordered quantity with no order behind it now say that an order holds it
+    (§12.3, corrected there).
+  - *`closedRequests` names a closed request while the order still holds something of it* (§6.12 there says "its
+    requests"): one whose whole part went back has nothing on the order that could be ordered again.
+  - *The requester's notice goes before the closed event,* as the other acts of the request send them.
+  - *Files §13 did not give this slice,* added there: `purchase-order-desk.ts`, which reads the acts an order offers, an
+    answer that now waits for the registry; and `shared/lifecycle.ts`, whose comment says that a row the system writes
+    has an instant and nobody beside it.
+  - *The web gains words and no act:* the dialogs that cancel an order say the two new refusals, and `draftReceipt` has
+    its reason. The short-close has no button before P5.W5, whose words it needs are that slice's.
+  - *Its integration cases are two files,* over one world (§12.2, corrected there): the acts that end an order, and what
+    the receipts and the returns will move.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. No order and no request can have closed
+    before then, and the fields it adds are null or absent. Once one is posted, P4's cancel would give back to the
+    requests what has arrived, so the slice is changed forward and not reverted.
 - **P5.W2 built** (2026-12-26). The opening balance of a store, on screen, as the P5 re-detail's §9.2 to §9.4 and §13.2
   say: its register, opened from the stock's page and by no navigation row; its record, with the evidence, the posting
   and the cancel; and one form for a new one and for a stored draft. They stand on what P5.4 built: no route, key or

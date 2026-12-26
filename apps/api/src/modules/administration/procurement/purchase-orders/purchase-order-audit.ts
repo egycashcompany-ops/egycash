@@ -258,17 +258,24 @@ export const auditPurchaseOrderSignedCopy = async (
   ]);
 };
 
+/** What was cut of a line, named as the trail names it: an item may be split by warehouse. */
+export interface CutLine {
+  itemCode: string;
+  deliveryWarehouse: string | null;
+  qty: number;
+}
+
+const cutsOf = (cuts: readonly CutLine[]): CutLine[] =>
+  cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({ itemCode, deliveryWarehouse, qty }));
+
 /**
  * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
  * status does not move — each line as its item's code, where it was to be delivered and the quantity
- * cut, since an item may be split by warehouse; the reason; and what went back to which request.
+ * cut; the reason; and what went back to which request.
  */
 export const auditPurchaseOrderRemainderCancelled = async (
   after: AdministrationPurchaseOrderDoc,
-  cancelled: {
-    reason: string;
-    cuts: readonly { itemCode: string; deliveryWarehouse: string | null; qty: number }[];
-  },
+  cancelled: { reason: string; cuts: readonly CutLine[] },
   given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
@@ -276,18 +283,35 @@ export const auditPurchaseOrderRemainderCancelled = async (
     'cancel',
     [
       { field: 'scope', old: null, new: 'remainder' },
-      {
-        field: 'lines',
-        old: null,
-        new: cancelled.cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({
-          itemCode,
-          deliveryWarehouse,
-          qty,
-        })),
-      },
+      { field: 'lines', old: null, new: cutsOf(cancelled.cuts) },
       { field: 'reason', old: null, new: cancelled.reason },
     ],
     given,
+  );
+};
+
+/**
+ * An order ended short (P5 plan §10.2): one `cancel` row, as a cancel of what was left, which also says
+ * that it ended the order, with the status's move. Its act signals the requests: every one the order
+ * cites, and not those alone that something went back to.
+ */
+export const auditPurchaseOrderShortClosed = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  cancelled: { reason: string; cuts: readonly CutLine[] },
+  givenBack: readonly HeldSource[],
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    [
+      { field: 'scope', old: null, new: 'remainder' },
+      { field: 'shortClosed', old: null, new: true },
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'lines', old: null, new: cutsOf(cancelled.cuts) },
+      { field: 'reason', old: null, new: cancelled.reason },
+    ],
+    { held: givenBack, requests: [] },
   );
 };
 

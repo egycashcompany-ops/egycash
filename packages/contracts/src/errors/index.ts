@@ -1050,7 +1050,13 @@ export const ErrorCodes = {
    * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
-   * come), or 'lines' with 'nothingLeft'. On a stock adjustment's create or draft edit, one of
+   * come), or 'lines' with 'nothingLeft' (`message` the act that ends the order, 'cancel' or 'close').
+   * On an issued order's cancel, one of `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS`: 'receipts'
+   * with 'posted' (`message` a goods receipt's number) or 'draft' (`message` its store, who wrote it
+   * and the day). On its close, one of `ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS`: 'receipts' with
+   * 'none' or 'draft'. On what a goods receipt says of it, one of
+   * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, as listed there. On a stock adjustment's create
+   * or draft edit, one of
    * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
    * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
    * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a

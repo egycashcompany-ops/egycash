@@ -45,9 +45,8 @@ export const registerPurchaseOrderDesk = (): void =>
       const rows = await inBatches(items, async (doc) => {
         const trail = await administrationPurchaseOrderService.trailFor(doc, ctx);
         if (trail === null || !waitsOnManagement(trail)) return [];
-        const decide = administrationPurchaseOrderService
-          .actionsFor(doc, ctx, trail)
-          .find((action) => action.key === 'decide');
+        const actions = await administrationPurchaseOrderService.actionsFor(doc, ctx, trail);
+        const decide = actions.find((action) => action.key === 'decide');
         const id = String(doc._id);
         const buyer = buyers.get(String(doc.createdBy))?.displayName;
         const priced = opens(doc.branchId);

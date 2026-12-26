@@ -33,13 +33,16 @@ import {
   useGoldReceivingList,
   useRevertGoldReceiving,
 } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { BranchTag } from '../components/BranchTag';
 import { ReceivingEditorDialog } from '../components/ReceivingEditorDialog';
 import { docStatusLabel, docStatusTone } from '../components/gold-labels';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtCount, fmtDate, fmtWeightValue } from '../lib/gold-format';
+import { SignedCopyControl, useSignedCopies } from '../components/SignedPaper';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { OwnerName } from '../components/OwnerMark';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -132,6 +135,10 @@ export const GoldReceivingPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = useGoldReceivingList(params);
   const owners = useGoldCompanyOptions();
+  const signedOf = useSignedCopies(
+    'receiving',
+    (data?.items ?? []).map((r) => r.id),
+  );
   const revert = useRevertGoldReceiving();
   const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<EditorTarget>(undefined);
@@ -169,7 +176,11 @@ export const GoldReceivingPage = (): JSX.Element => {
         <StatusBadge tone={docStatusTone(r.status)} label={docStatusLabel(t, r.status)} />
       ),
     },
-    { key: 'company', header: t('gold.receiving.colCompany'), render: (r) => r.companyName ?? '—' },
+    {
+      key: 'company',
+      header: t('gold.receiving.colCompany'),
+      render: (r) => <OwnerName companyId={r.companyId} name={r.companyName} />,
+    },
     { key: 'barsCount', header: t('gold.common.bars'), render: (r) => fmtCount(r.barsCount) },
     {
       key: 'totalWeight',
@@ -187,7 +198,15 @@ export const GoldReceivingPage = (): JSX.Element => {
       header: '',
       align: 'end',
       render: (r) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex items-center justify-end gap-1">
+          {r.status !== 'draft' && (
+            <SignedCopyControl
+              kind="receiving"
+              refId={r.id}
+              paper={signedOf(r.id)}
+              title={`${t('gold.receiving.printTitle')} ${r.receiptNumber ?? ''}`}
+            />
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -227,6 +246,11 @@ export const GoldReceivingPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.receiving')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.receipts')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.receiving') },

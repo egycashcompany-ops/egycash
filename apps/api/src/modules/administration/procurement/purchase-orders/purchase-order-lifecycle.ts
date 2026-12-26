@@ -9,14 +9,15 @@
 //        └─┼────return───────┘   │                          │                │
 //          └──cancel─────────────┴──────────────────────────┴────────────────┴──▶ cancelled
 //
-// Three rows wait for P5's receipts: the close of what fully arrived, the short-close, and the
-// reopening a receipt entered in error needs. No route reaches them and nothing writes `closed`.
+// Two rows are no route's (`purchase-order-receiving.ts`): the close of what fully arrived, inside the
+// posting of its last goods receipt, and the reopening, inside the return of one entered in error.
 import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_ISSUABLE,
   PO_PRINTS_RECORD,
+  PO_RECEIVABLE,
   PO_REMAINDER_CANCELLABLE,
   PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderAction,
@@ -90,10 +91,23 @@ export const PURCHASE_ORDER_TRANSITIONS: TransitionTable<
   },
   // PO6. Sent to the supplier.
   { action: 'issue', from: 'approved', to: 'issued', permission: ISSUE, stamps: 'issued' },
-  // PO7, PO8 (P5, with the stamp they write). Closed by the receipt that completes it, or short, once
-  // some of it arrived.
-  { action: 'receive', from: 'issued', to: 'closed', permission: null, system: true },
-  { action: 'shortClose', from: 'issued', to: 'closed', permission: CLOSE, requiresReason: true },
+  // PO7, PO8. Closed by the receipt that completes it, or short, once a receipt was posted on it.
+  {
+    action: 'receive',
+    from: 'issued',
+    to: 'closed',
+    permission: null,
+    stamps: 'closed',
+    system: true,
+  },
+  {
+    action: 'shortClose',
+    from: 'issued',
+    to: 'closed',
+    permission: CLOSE,
+    stamps: 'closed',
+    requiresReason: true,
+  },
   // PO9–PO12. A draft that never took a number tells nobody, and needs no reason: once numbered it
   // does, by rule. After a submission the reason is the row's own.
   { action: 'cancel', from: 'draft', to: 'cancelled', permission: CLOSE, stamps: 'cancelled' },
@@ -121,7 +135,7 @@ export const PURCHASE_ORDER_TRANSITIONS: TransitionTable<
     stamps: 'cancelled',
     requiresReason: true,
   },
-  // PO13 (P5). A receipt keyed in error is reversed, and the order waits for its goods again.
+  // PO13. A receipt keyed in error is reversed, and the order waits for its goods again.
   { action: 'reopen', from: 'closed', to: 'issued', permission: null, system: true },
 ];
 
@@ -147,6 +161,8 @@ export const PURCHASE_ORDER_ACTS: readonly ActDef<
   // Its withdrawal, from fewer statuses, is the copy's own act on the screen.
   { key: 'signedCopy', from: statusesWhere(PO_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(PO_CANCELLABLE) },
+  // The short-close, offered in the cancel's place once a goods receipt was posted on the order.
+  { key: 'close', from: statusesWhere(PO_RECEIVABLE) },
   // A part of it, the order staying where it is; `hasRemainder` says whether there is a part.
   { key: 'cancelRemainder', from: statusesWhere(PO_REMAINDER_CANCELLABLE) },
 ];
@@ -162,5 +178,6 @@ export const PURCHASE_ORDER_ACT_KEYS: Readonly<Record<AdministrationPurchaseOrde
     issue: ISSUE,
     signedCopy: ISSUE,
     cancel: CLOSE,
+    close: CLOSE,
     cancelRemainder: CLOSE,
   };

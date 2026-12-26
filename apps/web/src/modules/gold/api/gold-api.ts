@@ -48,6 +48,8 @@ import {
   type GoldPrintResultDto,
   type GoldReceivingReceiptDto,
   type GoldRepresentativeDto,
+  type GoldSignedPaperDto,
+  type GoldSignedPaperKind,
   type GoldTransferDto,
   type GoldVaultDto,
   type OrgUnitOptionDto,
@@ -66,6 +68,7 @@ import {
 import {
   buildQuery,
   del,
+  fetchBlob,
   get,
   getPage,
   patch,
@@ -125,11 +128,22 @@ export const deleteCompany = (id: string): Promise<void> => del<void>(`/gold/com
 /** The company logo, through the platform Files service (the port's answer to Cloudinary). */
 export const listFileCategories = (): Promise<Paginated<FileCategoryDto>> =>
   getPage<FileCategoryDto>(`/platform/file-categories${buildQuery({ pageSize: 50 })}`);
-export const uploadCompanyLogo = (file: File, categoryId: string): Promise<FileDto> => {
+/**
+ * The Files service files every upload under an entity and refuses one without `entityId`. A logo
+ * picked while CREATING a company is uploaded before the company has an id, so it is filed under
+ * `UNSAVED_COMPANY` — the company row's `logoFileId` is what links the two either way.
+ */
+export const UNSAVED_COMPANY = 'unsaved';
+export const uploadCompanyLogo = (
+  file: File,
+  categoryId: string,
+  companyId: string = UNSAVED_COMPANY,
+): Promise<FileDto> => {
   const form = new FormData();
   form.append('file', file);
   form.append('moduleId', 'gold');
   form.append('entityType', 'company');
+  form.append('entityId', companyId);
   form.append('categoryId', categoryId);
   return upload<FileDto>('/platform/files', form);
 };
@@ -270,6 +284,26 @@ export const createKey = (body: CreateGoldKeyHandover): Promise<GoldKeyHandoverD
 export const returnKey = (id: string): Promise<GoldKeyHandoverDto> =>
   patch<GoldKeyHandoverDto>(`/gold/keys/${id}/return`, {});
 export const deleteKey = (id: string): Promise<void> => del<void>(`/gold/keys/${id}`);
+
+// ── Signed papers ──────────────────────────────────────────────────────────
+export const listSignedPapers = (
+  kind: GoldSignedPaperKind,
+  refs: readonly string[],
+): Promise<GoldSignedPaperDto[]> =>
+  get<GoldSignedPaperDto[]>(`/gold/signed-papers/${kind}?refs=${refs.join(',')}`);
+export const fileSignedPaper = (
+  kind: GoldSignedPaperKind,
+  ref: string,
+  file: File,
+): Promise<GoldSignedPaperDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  return upload<GoldSignedPaperDto>(`/gold/signed-papers/${kind}/${ref}`, form);
+};
+export const fetchSignedPaper = (kind: GoldSignedPaperKind, id: string): Promise<Blob> =>
+  fetchBlob(`/gold/signed-papers/${kind}/${id}/file`);
+export const withdrawSignedPaper = (kind: GoldSignedPaperKind, id: string): Promise<void> =>
+  del<void>(`/gold/signed-papers/${kind}/${id}`);
 
 // ── Dashboard and reports ──────────────────────────────────────────────────
 export const dashboardStats = (): Promise<GoldDashboardStatsDto> =>

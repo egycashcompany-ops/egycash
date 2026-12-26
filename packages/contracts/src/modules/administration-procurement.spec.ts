@@ -30,7 +30,8 @@
 // 100 sources over them all; the register's query and the award's; its four guard sets, one answer per
 // status; and `orderTotals`, whose net total leaves out the tax and the adjustment. From P4.7 the cancel
 // of what is left, a reason and at least one line of it; and the file's query, the register's without
-// its page.
+// its page. From P5.5 the close that ends an order short, a version and a reason; why a cancel, a close
+// and a goods receipt are refused; and the register by what has arrived.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -113,15 +114,19 @@ import {
   quotationTotals,
   ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
   ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_MAX_SOURCES,
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   AdministrationPurchaseOrderAwardQuerySchema,
   CancelAdministrationPurchaseOrderRemainderSchema,
   CancelAdministrationPurchaseOrderSchema,
+  CloseAdministrationPurchaseOrderSchema,
   CreateAdministrationPurchaseOrderSchema,
   DecideAdministrationPurchaseOrderSchema,
   ExportAdministrationPurchaseOrdersQuerySchema,
@@ -133,6 +138,7 @@ import {
   ListAdministrationPurchaseOrdersQuerySchema,
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
+  PO_CLAIM_OPEN,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_HOLDS_WAREHOUSE,
@@ -1822,7 +1828,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
   const edits = (body: object): boolean =>
     UpdateAdministrationPurchaseOrderSchema.safeParse({ version: 3, ...body }).success;
 
-  it('names its statuses, its acts and their reasons, and each refusal of a draft and of its submission', () => {
+  it('names its statuses, its acts and their reasons, and each refusal of a draft, of its submission and of its end', () => {
     expect([...ADMINISTRATION_PURCHASE_ORDER_STATUSES]).toEqual([
       'draft',
       'pendingApproval',
@@ -1846,14 +1852,16 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'issue',
       'signedCopy',
       'cancel',
+      'close',
       'cancelRemainder',
     ]);
-    // A purchase request's own three, and why no part of an order may be cancelled.
+    // A purchase request's own three, why no part of an order may be cancelled, and what holds its end.
     expect([...ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS]).toEqual([
       'outOfReach',
       'separationOfDuties',
       'notYourStep',
       'nothingLeft',
+      'draftReceipt',
     ]);
     expect([...ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS]).toEqual([
       'notAwarded',
@@ -1881,6 +1889,16 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       'qtyTooLarge',
       'nothingLeft',
     ]);
+    // P5.5: the cancel is for an order that no goods receipt was posted on, the close for the others.
+    expect([...ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS]).toEqual(['posted', 'draft']);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS]).toEqual(['none', 'draft']);
+    expect([...ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS]).toEqual([
+      'notReceivable',
+      'unknownLine',
+      'duplicateLine',
+      'otherWarehouse',
+      'qtyTooLarge',
+    ]);
   });
 
   it.each<[string, AdministrationPurchaseOrderGuardSet, AdministrationPurchaseOrderStatus[]]>([
@@ -1900,6 +1918,11 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       ['draft', 'pendingApproval', 'approved', 'issued'],
     ],
     ['whose goods are still received (P5.2)', PO_RECEIVABLE, ['issued']],
+    [
+      'whose hold on a purchase request is not settled yet, unlike a closed one’s (P5.5)',
+      PO_CLAIM_OPEN,
+      ['pendingApproval', 'approved', 'issued'],
+    ],
     [
       'of which a part may be cancelled: every order whose quantities were approved, until it ends (OD-26 A)',
       PO_REMAINDER_CANCELLABLE,
@@ -2087,7 +2110,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       { ...body, reason: undefined },
       { ...body, reason: ' ' },
       { ...body, reason: 'x'.repeat(1001) },
-      // All of what is left is the cancel, so there is no short way to say it here.
+      // All of what is left is the act that ends the order, so there is no short way to say it here.
       { ...body, lines: undefined },
       { ...body, lines: [] },
       many(ADMINISTRATION_MAX_DOCUMENT_LINES + 1),
@@ -2096,6 +2119,27 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       { ...body, lines: [{ ...cut, lineId: 'x' }] },
       { ...body, lines: [{ ...cut, reason: 'x' }] },
       { ...body, status: 'closed' },
+    ]) {
+      expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it('a close takes the version and always a reason, and no line: it ends all that is to come (P5.5)', () => {
+    const schema = CloseAdministrationPurchaseOrderSchema;
+    expect(schema.parse({ version: 4, reason: ' توقف المورد ' })).toEqual({
+      version: 4,
+      reason: 'توقف المورد',
+    });
+    for (const bad of [
+      {},
+      { version: 4 },
+      { reason: 'توقف المورد' },
+      { version: -1, reason: 'توقف المورد' },
+      { version: 1.5, reason: 'توقف المورد' },
+      { version: 4, reason: ' ' },
+      { version: 4, reason: 'x'.repeat(1001) },
+      { version: 4, reason: 'توقف المورد', lines: [{ lineId: oid(1), qty: 2 }] },
+      { version: 4, reason: 'توقف المورد', status: 'closed' },
     ]) {
       expect(schema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
@@ -2174,7 +2218,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
     }
   });
 
-  it('the register filters by status, supplier, award, request, days and search, and takes no sort', () => {
+  it('the register filters by status, what arrived, supplier, award, request, days and search, and takes no sort', () => {
     expect(ListAdministrationPurchaseOrdersQuerySchema.parse({})).toEqual({
       page: 1,
       pageSize: 25,
@@ -2190,6 +2234,7 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       ListAdministrationPurchaseOrdersQuerySchema.parse({
         ...query,
         status: 'draft,issued',
+        receiptStatus: 'notReceived,partiallyReceived',
         search: ' النور ',
       }),
     ).toEqual({
@@ -2197,10 +2242,17 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       page: 1,
       pageSize: 25,
       status: ['draft', 'issued'],
+      receiptStatus: ['notReceived', 'partiallyReceived'],
       search: 'النور',
     });
+    expect(
+      ListAdministrationPurchaseOrdersQuerySchema.parse({ receiptStatus: 'fullyReceived' })
+        .receiptStatus,
+    ).toEqual(['fullyReceived']);
     for (const bad of [
       { status: 'evaluating' },
+      { receiptStatus: 'issued' },
+      { receiptStatus: 'notReceived,ordered' },
       { supplierId: 'x' },
       { from: '2026-02-30' },
       { to: '9999-12-31' },
@@ -2227,10 +2279,9 @@ describe('the purchase order (P4.4; phase-4 §5)', () => {
       search: 'النور',
     };
     expect(schema.parse({})).toEqual({});
-    expect(schema.parse({ ...filters, status: 'draft,issued' })).toEqual({
-      ...filters,
-      status: ['draft', 'issued'],
-    });
+    expect(
+      schema.parse({ ...filters, status: 'draft,issued', receiptStatus: 'partiallyReceived' }),
+    ).toEqual({ ...filters, status: ['draft', 'issued'], receiptStatus: ['partiallyReceived'] });
     const listed = ListAdministrationPurchaseOrdersQuerySchema.shape;
     expect([...Object.keys(schema.shape), 'page', 'pageSize'].sort()).toEqual(
       Object.keys(listed).sort(),

@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **The signed copy of a gold paper is kept in the system** (owner, 2026-12-13). The receiving receipt, the
+  delivery order, the ownership transfer order and the monthly control report each have an upload button; once
+  the photo or PDF is filed, the button becomes the stamp «موقّع» and opens it. Whoever prints a paper files its
+  copy. The control report's needs a new permission, «حفظ التقارير الموقّعة», which nobody is given by the update.
+- **A new look for the gold screens** (owner, 2026-12-13): the dashboard, bars, receiving, delivery, transfers,
+  owners, representatives, reports and portal accounts. Receiving, delivery and transfer are entered in short
+  steps that say what is still missing, and the dashboard gathers unconfirmed work behind «يحتاج انتباهك». The
+  vaults, the vault settings, the keys and the customer portal look as they did.
+- **A bank shows its own logo** beside its name on the gold screens when no logo was uploaded for it.
 - **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
   Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
   not the way there. A question mark in a circle, with its question, now opens the steps in place.
@@ -306,9 +315,27 @@ its entry here in the same PR.
   - When an item's unit has changed since it was counted, the form asks for its quantity and its cost again, and says
     what each was.
   - In «حركة المخزون» the number of an opening balance opens it.
+- **Administrative Affairs: how a purchase order ends once its goods come.** P5.5 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). It has no screen yet, and
+  **nothing changes until goods receipts exist**, in a slice after this one: «أمر شراء» and «طلب شراء» work as they
+  do today.
+  - A purchase order will close by itself when all that is still ordered on it has come.
+  - When only part of an order comes, whoever may cancel orders ends it with what came, «إنهاء أمر الشراء», and
+    always with a reason. What never came goes back to its purchase requests, to be ordered again.
+  - Once a goods receipt was posted on an order it is ended and no longer cancelled, for its goods are in a store.
+    Before that it is cancelled, as today. A goods receipt still in draft holds either one back until it is posted
+    or cancelled.
+  - A cancel of part of an order never takes the last of what is still to come: the answer says which of the two
+    ends the order.
+  - A purchase request will close by itself when nothing of it is left to buy and no open order still holds any of
+    it. A closed request is not opened again: what comes back to it is counted as cancelled.
+- **Administrative Affairs: leaving a form while it is being saved.** Whoever leaves the form of a purchase
+  request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
+  and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.
+  Pressing «حفظ» twice in a row no longer saves twice.
 - **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
-  system began to count it, «رصيد افتتاحي». Its screens are the part above.
+  system began to count it, «رصيد افتتاحي». Its screens came with P5.W2, above.
   - An opening balance is written on one store, as a draft: the day the stock was counted, and how much there was
     of each item. It takes up to 20 files, PDF or images, the counted sheet among them.
   - Somebody else posts it: whoever wrote it or edited it never does. Its quantities enter the store at that
@@ -1519,6 +1546,23 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Switching working times on measures the previous days at once** (2026-12-27). A day worked while
+  «احتساب الحضور وفق مواعيد العمل» was off kept its empty figures after it was switched on, so a late arrival
+  read «تأخر وأكمل الوردية» with hours still missing. The daily sheet, the employee's record, the reports and the
+  crew list now measure it. A day payroll closed, and one already measured, stay as they are.
+- **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
+  الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
+  most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.
+  - A sign-in is now kept trying for twenty seconds, with a password or the fingerprint, and goes through on
+    the one tap when the network returns. After three seconds the page says it is still trying. Leaving the
+    page, or signing in the other way, ends it.
+  - The fingerprint on a page left open first asks the server for something new, and that request was never
+    repeated: the message came up though the server was there. It is repeated too.
+  - A page opened as the network dropped went without the fingerprint button for as long as it stayed open.
+    The button now comes when the network does.
+  - The message speaks of the phone's connection, not of the service. When the system is down and something
+    in front of it answers the sign-in, the page says that instead.
+  - On the gold portal, a sign-in that never reached the server no longer says to check the name and password.
 - **What an independent review found in the reporting lines, before they are put in use**
   ([design §10](docs/12-planning/reporting-lines-design.md)). «بدء العمل بالتبعية» stays off until somebody
   presses it.

@@ -224,6 +224,14 @@ export const AlertIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/** A question mark in a circle: help that opens in place. The mark turns with the reading direction. */
+export const HelpIcon = ({ className, ...p }: IconProps): JSX.Element => (
+  <Base className={className ?? 'h-5 w-5 rtl:-scale-x-100'} {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 4M12 17.5h.01" />
+  </Base>
+);
+
 /** No connection: the offline banner, and a screen not saved on this phone. */
 export const WifiOffIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>

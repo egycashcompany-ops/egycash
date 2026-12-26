@@ -8,6 +8,7 @@
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
   HrEmployeeEvents,
+  HrPerformanceEvents,
   HrReportingSettingKeys,
   PlatformEvents,
   declarePermissions,
@@ -154,6 +155,7 @@ import {
   buildPerformanceGoalsRouter,
   buildPerformanceReviewsRouter,
   performanceReviewService,
+  tellRoundEvaluators,
 } from './performance';
 import {
   buildMedicalEventsRouter,
@@ -1345,15 +1347,10 @@ const performanceCyclePermissions = declarePermissions(
 );
 
 /**
- * P4 gave the review two write keys, and the split is between HAVING AN OPINION and CLOSING THE
- * RECORD (D6).
+ * One write key, for CLOSING THE RECORD (D6): `finalize` carries `return` and `excuse` too, because all
+ * three are the same act from the same chair — deciding what happens to somebody else's assessment.
  *
- * `assess` is the evaluator writing what they think — a wide group, one review each, and holding
- * it does not let anybody write on a review that is not theirs: the service checks that separately,
- * because a grant says what you may do and not whose work you may sign.
- *
- * `finalize` carries `return` and `excuse` too, because all three are the same act from the same
- * chair — deciding what happens to somebody else's assessment.
+ * WRITING an assessment has no key: the review names its evaluator, and only they may submit it.
  */
 const performanceReviewPermissions = declarePermissions(
   'hr',
@@ -1361,10 +1358,6 @@ const performanceReviewPermissions = declarePermissions(
   { en: 'performance reviews', ar: 'مراجعات الأداء' },
   ['view'],
   [
-    {
-      action: 'assess',
-      name: { en: 'Write and submit an assessment', ar: 'كتابة التقييم وإرساله' },
-    },
     {
       action: 'finalize',
       name: {
@@ -2537,6 +2530,7 @@ export const hrModule: ModuleManifest = {
         ['hr.employee.actionApplied', 'OnPersonnelAction'],
         [HrEmployeeEvents.EmployeeCreated, 'OnHire'],
         [HrEmployeeEvents.EmployeeRosterApplied, 'OnRoster'],
+        [HrEmployeeEvents.ManagerLinesChanged, 'OnManagerLines'],
         // An account switched off or back on, and an invited login activated for the first time.
         [PlatformEvents.UserStatusChanged, 'OnAccountStatus'],
         [HrEmployeeEvents.EmployeeLoginLinked, 'OnLoginLinked'],
@@ -2575,6 +2569,16 @@ export const hrModule: ModuleManifest = {
         if ((envelope.payload as { key?: string }).key === HrReportingSettingKeys.LinesActive) {
           await syncOfficerGrants();
         }
+      },
+    },
+    {
+      // The people a round just named as evaluators are told, away from the request that opened it: a
+      // company-wide round names hundreds.
+      event: HrPerformanceEvents.CycleOpened,
+      handlerId: 'performance.tellRoundEvaluators',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { cycleId?: string };
+        if (typeof payload.cycleId === 'string') await tellRoundEvaluators(payload.cycleId);
       },
     },
     {

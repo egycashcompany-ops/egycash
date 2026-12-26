@@ -30,6 +30,7 @@ import {
   toPerformanceCycleDto,
   toPerformanceGoalDto,
   toPerformanceReviewDto,
+  toPerformanceReviewToWriteDto,
 } from './performance.mapper';
 
 type IdParam = { id: string };
@@ -117,6 +118,12 @@ export const listMyPerformanceReviews = async (req: Request, res: Response): Pro
   okPage(res, page, toPerformanceReviewDto);
 };
 
+/** The reviews the caller is the evaluator of and has still to write, by the token and no filter. */
+export const listPerformanceReviewsToWrite = async (req: Request, res: Response): Promise<void> => {
+  const rows = await performanceReviewService.listToWrite(authContext(req).userId);
+  ok(res, rows.map(toPerformanceReviewToWriteDto));
+};
+
 export const getPerformanceReview = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   const doc = await performanceReviewService.getById(params.id, reviewScope(req));
@@ -138,11 +145,13 @@ export const assignPerformanceEvaluator = async (req: Request, res: Response): P
 /**
  * The four acts. Each takes the review's version and returns the row as it now stands, so a screen
  * never has to guess what its own click produced.
+ *
+ * Submitting passes no scope: who may write a review is who it names, not where the caller may read.
  */
 export const submitPerformanceReview = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { body, params } = validated<SubmitPerformanceReview, never, IdParam>(req);
-  const doc = await performanceReviewService.submit(ctx, params.id, body, reviewScope(req));
+  const doc = await performanceReviewService.submit(ctx, params.id, body);
   ok(res, toPerformanceReviewDto(doc));
 };
 

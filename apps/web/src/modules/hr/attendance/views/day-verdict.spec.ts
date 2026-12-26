@@ -43,7 +43,9 @@ describe('what a day of the record says', () => {
       text: 'lateBy 0:39 · noCheckOut',
       colour: 'late',
     });
-    expect(say('incomplete')).toEqual({ text: 'noCheckOut', colour: 'noCheckOut' });
+    // Came, whether or not they checked out.
+    expect(say('incomplete')).toEqual({ text: 'onTime · noCheckOut', colour: 'onTime' });
+    expect(say('incomplete', { expected: null }).text).toBe('present · noCheckOut');
   });
   it('does not hide hours that came out short', () => {
     expect(say('present', { shortfall: 15 }).text).toBe('shortBy 0:15');

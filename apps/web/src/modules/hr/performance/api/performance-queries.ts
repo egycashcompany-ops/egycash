@@ -156,6 +156,13 @@ export const useMyPerformanceReviews = (params: Record<string, string | number |
     placeholderData: (prev) => prev,
   });
 
+/** Under the reviews' key, so whatever moves a review — submitting one here included — refreshes it. */
+export const usePerformanceReviewsToWrite = () =>
+  useQuery({
+    queryKey: [MODULE, REVIEWS, 'toWrite'],
+    queryFn: api.listPerformanceReviewsToWrite,
+  });
+
 // ── Goals ───────────────────────────────────────────────────────────────────
 
 export const usePerformanceGoals = (params: Record<string, string | number | undefined>) =>

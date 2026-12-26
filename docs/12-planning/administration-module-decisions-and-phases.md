@@ -6588,8 +6588,8 @@ Repository-wide findings outside this module are listed for the owner in
     own, or the one its line is stored in. Where an item's unit has changed since, the posting refuses the opening until
     that line is sent in the new one: nobody approves an opening, and nothing undoes one. The record says the item's unit
     beside such a line. An edit that sends no lines keeps them, and refreshes the items' names.
-  - *The trail names a line's unit,* on an opening and, from here on, on an adjustment: a save that changes the unit
-    alone leaves its row and its signal.
+  - *The trail names a line's unit,* as an adjustment's does since P5.3b: a save that changes the unit alone leaves its
+    row and its signal.
   - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
     the record tells none.
   - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,

@@ -66,6 +66,7 @@ describe('words and tones', () => {
 
 describe('the acts the record draws', () => {
   const listed = [
+    act('edit', CREATE),
     act('submit', CREATE),
     act('decide', APPROVE, 'separationOfDuties'),
     act('return', APPROVE),
@@ -88,10 +89,11 @@ describe('the acts the record draws', () => {
     );
   });
 
-  it('leave out the edit and the signed copy, which the server lists before their screens are there', () => {
-    const waiting = [act('edit', CREATE), act('signedCopy', CREATE), act('print', CREATE)];
+  it('leave out the signed copy, which the server lists before its card is there', () => {
+    const waiting = [act('signedCopy', CREATE), act('print', CREATE)];
     expect(acts(null, waiting)).toEqual({ header: [], panel: [] });
     expect(stockAdjustmentActs(adjustmentDraft()).header.map(({ key }) => key)).toEqual([
+      'edit',
       'submit',
       'cancel',
     ]);
@@ -100,12 +102,12 @@ describe('the acts the record draws', () => {
   });
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
-    const [submit, decide, back, cancel] = listed;
+    const [edit, submit, decide, back, cancel] = listed;
     for (const trail of [
       adjustmentTrail(),
       adjustmentTrail({ viewerMayDecide: false, viewerMayOverride: true }),
     ]) {
-      expect(acts(trail)).toEqual({ header: [submit, cancel], panel: [decide, back] });
+      expect(acts(trail)).toEqual({ header: [edit, submit, cancel], panel: [decide, back] });
     }
     // Offering none, the panel draws no button, and neither act is lost.
     expect(acts(adjustmentTrail({ viewerMayDecide: false }))).toEqual({

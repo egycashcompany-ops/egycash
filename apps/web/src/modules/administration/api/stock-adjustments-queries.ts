@@ -12,18 +12,29 @@
 // does an act no answer came to, which may have landed. The files' two add nothing: a file taken off
 // already has raised the version, which the server judges first.
 //
+// A create is read again as an act is: its draft may be there though no answer came. An edit that got no
+// answer re-reads nothing by itself: its editor keeps what was sent, and the next save settles it.
+//
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
 // while one of its files is pending, as a request's does.
 //
 // WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: what awaits
 // their decision and the record they decide on are read again on the return to the tab.
-import { useQuery } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationStockAdjustmentDetailDto,
   type CancelAdministrationStockAdjustment,
+  type CreateAdministrationStockAdjustment,
   type DecideAdministrationStockAdjustment,
   type ReturnAdministrationStockAdjustment,
   type SubmitAdministrationStockAdjustment,
+  type UpdateAdministrationStockAdjustment,
 } from '@ecms/contracts';
 import {
   administrationKeys,
@@ -31,7 +42,7 @@ import {
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from './administration-keys';
-import { useAdministrationAct } from './catalog-queries';
+import { useAdministrationAct, useAdministrationWrite } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { scanDelay } from './rfqs-queries';
 import * as api from './stock-adjustments-api';
@@ -76,6 +87,31 @@ export const useStockAdjustment = (id: string) =>
     refetchOnWindowFocus: true,
   });
 
+/**
+ * The adjustment as it now is — what the editor rebases on after a stale save. A read dropped with none in
+ * its place is asked again, as an order's (`rereadPurchaseOrder`); only a read that failed rejects.
+ */
+export const rereadStockAdjustment = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationStockAdjustmentDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: stockAdjustmentKey(id),
+      queryFn: () => api.getStockAdjustment(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadStockAdjustment(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadStockAdjustment = (): ((
+  id: string,
+) => Promise<AdministrationStockAdjustmentDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadStockAdjustment(qc, id);
+};
+
 /** What an adjustment's write moves: the adjustments, the stock, and what waits on senior management. */
 export const STOCK_ADJUSTMENT_SUBTREES = [
   administrationKeys.stockAdjustments,
@@ -103,6 +139,21 @@ export const STOCK_ADJUSTMENT_DECISION_REREADS = [
   ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
   ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
 ] as const;
+
+export const useCreateStockAdjustment = () =>
+  useAdministrationAct(
+    (body: CreateAdministrationStockAdjustment) => api.createStockAdjustment(body),
+    STOCK_ADJUSTMENT_SUBTREES,
+    STOCK_ADJUSTMENT_JUDGED_REREADS,
+  );
+
+export const useUpdateStockAdjustment = () =>
+  useAdministrationWrite(
+    ({ id, body }: { id: string; body: UpdateAdministrationStockAdjustment }) =>
+      api.updateStockAdjustment(id, body),
+    STOCK_ADJUSTMENT_SUBTREES,
+    STOCK_ADJUSTMENT_JUDGED_REREADS,
+  );
 
 export const useSubmitStockAdjustment = () =>
   useAdministrationAct(

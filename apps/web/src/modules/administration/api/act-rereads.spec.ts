@@ -38,6 +38,12 @@ interface Act {
 type Send = (...input: never[]) => Promise<unknown>;
 /** The hook, its call to the server, and what it re-reads. */
 type Case = [string, () => Act, Send, readonly (readonly unknown[])[]];
+const WRITE: Case = [
+  'write an adjustment',
+  adjustments.useCreateStockAdjustment,
+  adjustmentsApi.createStockAdjustment,
+  ADJUSTMENTS,
+];
 const ACTS: Case[] = [
   ['submit', requests.useSubmitPurchaseRequest, requestsApi.submitPurchaseRequest, REQUESTS],
   ['decide', requests.useDecidePurchaseRequest, requestsApi.decidePurchaseRequest, REQUESTS],
@@ -60,6 +66,7 @@ const ACTS: Case[] = [
   ['cancel it', rfqs.useCancelRfq, rfqsApi.cancelRfq, RFQS],
   ['replace a quotation’s file', rfqs.useReplaceQuotationFile, rfqsApi.replaceQuotationFile, RFQS],
   ['withdraw a quotation', rfqs.useWithdrawQuotation, rfqsApi.withdrawQuotation, RFQS],
+  WRITE,
   [
     'submit an adjustment',
     adjustments.useSubmitStockAdjustment,
@@ -166,6 +173,7 @@ describe('an adjustment’s act refused, by what says that its record is out of 
   const DECISION = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_INSUFFICIENT_STOCK];
   const JUDGED: readonly string[] = [...new Set([...DRAFT, ...DECISION])];
   it.each([
+    { name: 'the create', of: 'write an adjustment', judged: DRAFT },
     { name: 'the submission', of: 'submit an adjustment', judged: DRAFT },
     { name: 'the decision', of: 'decide on it', judged: DECISION },
     { name: 'the return', of: 'return it', judged: DECISION },
@@ -194,5 +202,28 @@ describe('an adjustment’s act refused, by what says that its record is out of 
     }
     // One that never left the browser changed nothing.
     expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+  });
+});
+
+describe('an adjustment’s edit (P5.W1c)', () => {
+  const edit = (error?: Error): Promise<unknown[]> =>
+    after(adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment, error);
+
+  it('re-reads once it is taken, and on what says that the draft it opened is out of date', async () => {
+    expect(await edit()).toEqual(ADJUSTMENTS);
+    for (const code of [
+      ErrorCodes.STALE_DOCUMENT,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]) {
+      expect(await edit(new ApiError(code, 'refused', 422)), code).toEqual(ADJUSTMENTS);
+    }
+    expect(await edit(new ApiError(ErrorCodes.VALIDATION_FAILED, 'x', 400))).toEqual([]);
+  });
+
+  it('re-reads nothing when no answer came: the form is still open, and its next save finds out', async () => {
+    expect(await edit(await unanswered(true))).toEqual([]);
+    expect(await edit(new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual([]);
   });
 });

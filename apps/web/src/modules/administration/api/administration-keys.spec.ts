@@ -16,6 +16,7 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
+  type AdministrationStockAdjustmentDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
@@ -23,6 +24,7 @@ import { createRealtimeInvalidator } from '../../../platform/realtime/invalidato
 import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
+import { adjustmentDraft } from '../stock-fixtures';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -54,6 +56,7 @@ import {
   warehouseKey,
   warehouseListKey,
   wholeCatalogKey,
+  writableWarehousesKey,
 } from './administration-keys';
 import {
   CATALOG_SUBTREES,
@@ -100,7 +103,8 @@ import {
   rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
-import { STOCK_ADJUSTMENT_SUBTREES } from './stock-adjustments-queries';
+import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
+import * as adjustmentsApi from './stock-adjustments-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -116,6 +120,11 @@ vi.mock('./procurement-policy-api', async (importOriginal) => ({
 vi.mock('./purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
+}));
+
+vi.mock('./stock-adjustments-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof adjustmentsApi>()),
+  getStockAdjustment: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -163,6 +172,10 @@ describe('the module’s query keys', () => {
     expect(reachedBy('administration.warehouse', everyStore)).toBe(true);
     expect(stocked).not.toEqual(itemListKey({ picker: 'ورق', isActive: true }));
     expect(everyStore).not.toEqual(warehouseListKey({ picker: 'ورق', isActive: true }));
+    // The stores a document's writer may choose: one opened or retired changes them (P5.W1c).
+    const writable = writableWarehousesKey('stockAdjustment');
+    expect(reachedBy('administration.warehouse', writable)).toBe(true);
+    expect(writable).not.toEqual(warehouseListKey({}));
     // A request's branch signal reaches its register and its record (P2.W1), the register's
     // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
     // unit or category write moves them: none changes a request's own snapshots.
@@ -789,6 +802,33 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadPurchaseOrder(new QueryClient(), 'po-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a stock adjustment, whose editor merges over it (P5.W1c)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationStockAdjustmentDetailDto) => void)[] = [];
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadStockAdjustment(qc, 'adj-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: stockAdjustmentKey('adj-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(adjustmentDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(stockAdjustmentKey('adj-1'), { staleTime: Infinity });
+    vi.mocked(adjustmentsApi.getStockAdjustment).mockResolvedValue(adjustmentDraft({ version: 4 }));
+    await expect(rereadStockAdjustment(qc, 'adj-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadStockAdjustment(new QueryClient(), 'adj-1')).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

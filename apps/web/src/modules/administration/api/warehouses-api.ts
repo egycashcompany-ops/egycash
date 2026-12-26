@@ -4,12 +4,15 @@
 //
 // Which branches the register's filter and the create dialog offer is the module's own read,
 // `/administration/warehouses/branch-options` — the web cannot work out a key's reach per branch
-// (§19.3). The department a warehouse names is a platform option (`/platform/departments/options`,
+// (§19.3), and so are the stores a document's writer may pick, `/administration/warehouses/writable`
+// (P5.W1c). The department a warehouse names is a platform option (`/platform/departments/options`,
 // readable by any signed-in user), read here rather than through the Organization module: no module
 // imports another (`.github/pull_request_template.md`, IT's `it-api.ts` precedent).
 import {
   type AdministrationWarehouseBranchOptionDto,
   type AdministrationWarehouseDto,
+  type AdministrationWritableWarehouseDocument,
+  type AdministrationWritableWarehouseDto,
   type CreateAdministrationWarehouse,
   type OrgUnitOptionDto,
   type Paginated,
@@ -44,6 +47,17 @@ export const updateWarehouse = (
 /** Every active branch, as the top bar names and orders them, with `canView` and `canCreate`. */
 export const listWarehouseBranchOptions = (): Promise<AdministrationWarehouseBranchOptionDto[]> =>
   get<AdministrationWarehouseBranchOptionDto[]>('/administration/warehouses/branch-options');
+
+/**
+ * The active stores where the reader may write that document, under the branch chosen in the top bar: all
+ * of them in one answer, by the document's own create key and not the register's.
+ */
+export const listWritableWarehouses = (
+  of: AdministrationWritableWarehouseDocument,
+): Promise<AdministrationWritableWarehouseDto[]> =>
+  get<AdministrationWritableWarehouseDto[]>(
+    `/administration/warehouses/writable${buildQuery({ for: of })}`,
+  );
 
 /**
  * The departments — each branch's copies, `parentId` its branch — for the warehouse's owner. The

@@ -10,8 +10,8 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`), as on the orders'
 // register. The store's code stands under its name, since two stores may share one.
 //
-// NO «NEW» YET: an adjustment is written on a page of its own, and that page brings its button (P5.W1c).
-// The header's one button opens those awaiting a decision, for whoever may decide them.
+// THE HEADER opens those awaiting a decision, for whoever may decide them, and the editor of a new one,
+// for whoever may write one (P5.W1c).
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
@@ -21,7 +21,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { Can } from '../../../platform/rbac/Can';
+import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -31,7 +31,7 @@ import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { InboxIcon } from '../../../shared/ui/icons';
+import { InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -56,6 +56,7 @@ const isStatus = (value: string): value is AdministrationStockAdjustmentStatus =
 
 export const StockAdjustmentsPage = (): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const me = useAppSelector((state) => state.auth.me);
@@ -170,6 +171,12 @@ export const StockAdjustmentsPage = (): JSX.Element => {
     },
   ];
 
+  const empty = hasActiveFilters
+    ? 'filtered'
+    : can('administrationStockAdjustment.create')
+      ? 'noneCreate'
+      : 'none';
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -180,16 +187,27 @@ export const StockAdjustmentsPage = (): JSX.Element => {
             { label: t('administration.nav.stockAdjustments') },
           ]}
           actions={
-            <Can permission="administrationStockAdjustment.approve">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<InboxIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/stock-adjustments/awaiting-decision')}
-              >
-                {t('administration.purchaseRequests.awaiting.title')}
-              </Button>
-            </Can>
+            <>
+              <Can permission="administrationStockAdjustment.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/stock-adjustments/awaiting-decision')}
+                >
+                  {t('administration.purchaseRequests.awaiting.title')}
+                </Button>
+              </Can>
+              <Can permission="administrationStockAdjustment.create">
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/stock-adjustments/new')}
+                >
+                  {t(`${P}.create`)}
+                </Button>
+              </Can>
+            </>
           }
         />
 
@@ -270,7 +288,7 @@ export const StockAdjustmentsPage = (): JSX.Element => {
             onRowClick={(adjustment) =>
               navigate(`/administration/stock-adjustments/${adjustment.id}`)
             }
-            empty={t(`${P}.empty.${hasActiveFilters ? 'filtered' : 'none'}`)}
+            empty={t(`${P}.empty.${empty}`)}
             stickyHead
           />
         </div>

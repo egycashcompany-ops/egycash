@@ -7,8 +7,8 @@
 // a re-read which failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
-// by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are watched: a
-// case runs what a press would run, and draws the page again over what it left.
+// by one that keeps which dialog is open in `state.open`, and the buttons, the dialogs and the way out of
+// the page are watched: a case runs what a press would run, and draws the page again over what it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,8 +72,13 @@ const state = vi.hoisted(() => ({
   asked: false,
 }));
 const page = vi.hoisted(() => ({
+  navigate: vi.fn<(to: string) => void>(),
   /** The buttons as the last drawing drew them. */
   buttons: [] as Record<string, unknown>[],
+}));
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
@@ -311,12 +316,16 @@ describe('its acts', () => {
     cancel: CancelStockAdjustmentDialog,
   } as const;
 
-  it('are those the server listed that the record has a dialog for, whatever the status', () => {
+  it('are those the server listed that the record has a screen for, whatever the status', () => {
     for (const status of ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES) {
       const html = render(adjustmentDetail({ status, availableActions: ALL }), [VIEW, CREATE]);
-      expect(actsIn(html), status).toEqual(['submit:on', 'decide:on', 'return:on', 'cancel:on']);
-      // The edit's page is not there yet (P5.W1c), so nothing leads to it.
-      expect(html, status).not.toContain('/edit');
+      expect(actsIn(html), status).toEqual([
+        'edit:on',
+        'submit:on',
+        'decide:on',
+        'return:on',
+        'cancel:on',
+      ]);
       expect(actsIn(render(adjustmentDetail({ status, availableActions: [] }))), status).toEqual(
         [],
       );
@@ -324,12 +333,26 @@ describe('its acts', () => {
     render(adjustmentDraft({ availableActions: ALL }));
     const look = (key: string): unknown =>
       page.buttons.find((props) => props['data-adjustment-act'] === key)?.variant;
-    expect(['submit', 'decide', 'return', 'cancel'].map(look)).toEqual([
+    expect(['edit', 'submit', 'decide', 'return', 'cancel'].map(look)).toEqual([
+      'secondary',
       'primary',
       'primary',
       'secondary',
       'secondary',
     ]);
+  });
+
+  it('open the edit on a page of its own, and no dialog', () => {
+    render(adjustmentDraft(), [VIEW, CREATE]);
+    press('data-adjustment-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1/edit',
+    );
+    expect(state.open).toBeNull();
+    // Held, it says why as the others do.
+    const held = render(adjustmentDraft({ availableActions: [act('edit', CREATE, 'outOfReach')] }));
+    expect(actsIn(held)).toEqual(['edit:off']);
+    expect(reasonsIn(held)).toEqual([ar(`${P}.reasons.outOfReach`)]);
   });
 
   it('draw nothing of the signed copy that the server lists and answers (P5.W6)', () => {

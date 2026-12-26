@@ -21684,10 +21684,12 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.lineReasons.lost': 'Lost',
   'administration.stockAdjustments.lineReasons.other': 'Other',
   // The stock adjustments (P5.W1b): their register, the record with its acts' dialogs and its
-  // evidence, and what a refusal says (administration-module-phase-5.md §9.4).
+  // evidence, and what a refusal says; then the draft's editor (P5.W1c)
+  // (administration-module-phase-5.md §9.4).
   'administration.nav.stockAdjustments': 'Stock adjustments',
   'administration.home.cards.stockAdjustments':
     'What corrects a warehouse’s balances: additions, deductions and write-offs, and their approval.',
+  'administration.stockAdjustments.create': 'New stock adjustment',
   'administration.stockAdjustments.searchPlaceholder': 'Adjustment number',
   'administration.stockAdjustments.unnumbered': 'Draft',
   'administration.stockAdjustments.noNumber': 'No number',
@@ -21709,6 +21711,8 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.filters.toLabel': 'Created to',
   'administration.stockAdjustments.empty.filtered': 'No stock adjustments match these filters.',
   'administration.stockAdjustments.empty.none': 'No stock adjustments yet.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'No stock adjustments yet — write one with «New stock adjustment».',
   'administration.stockAdjustments.awaiting.empty':
     'No stock adjustment within your reach awaits a decision.',
   'administration.stockAdjustments.sections.adjustment': 'Adjustment',
@@ -21742,10 +21746,16 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.lines.unit': 'Unit',
   'administration.stockAdjustments.lines.qty': 'Quantity',
   'administration.stockAdjustments.lines.reasonCode': 'Reason',
+  'administration.stockAdjustments.lines.reason': 'Reason in words',
   'administration.stockAdjustments.lines.notes': 'Notes',
   'administration.stockAdjustments.lines.onHandNow': 'On hand now: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone':
+    'No stock of this item in this warehouse shows for you.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'More than is on hand for this line: {{qty}} {{unit}}. It can be saved, but its final approval is refused while the stock stays as it is.',
   'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
   'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
+  'administration.stockAdjustments.acts.edit': 'Edit stock adjustment',
   'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
   'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
   'administration.stockAdjustments.acts.return': 'Return for amendment',
@@ -21786,6 +21796,7 @@ const en: Record<string, string> = {
     'This cancellation is recorded in your name — check the adjustment on this page.',
   'administration.stockAdjustments.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this adjustment.',
+  'administration.stockAdjustments.updated': 'Stock adjustment saved',
   'administration.stockAdjustments.outcomes.submitted': 'Stock adjustment submitted',
   'administration.stockAdjustments.outcomes.posted': 'Stock adjustment posted',
   'administration.stockAdjustments.outcomes.cancelled': 'Stock adjustment cancelled',
@@ -21801,6 +21812,12 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.refusals.noLines': 'Add at least one line before submitting.',
   'administration.stockAdjustments.refusals.notStocked':
     'This item is not kept in stock — choose a stocked one.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'This warehouse’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
+  'administration.stockAdjustments.refusals.unknownLine':
+    'This line is no longer on the stock adjustment.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'This line is on the stock adjustment twice — keep it once.',
   'administration.stockAdjustments.refusals.reasonMissing':
     'Write the reason in words — “Other” needs them before submitting.',
   'administration.stockAdjustments.refusals.evidenceMissing':
@@ -21832,6 +21849,22 @@ const en: Record<string, string> = {
     'The file leaves this adjustment’s documents. It stays in the system’s records.',
   'administration.stockAdjustments.attachments.unconfirmed':
     'The server did not confirm this — check the supporting documents on this page.',
+  'administration.stockAdjustments.editor.newTitle': 'New stock adjustment',
+  'administration.stockAdjustments.editor.editTitle': 'Edit stock adjustment',
+  'administration.stockAdjustments.editor.noLines':
+    'No lines yet — add the items whose stock is to be put right.',
+  'administration.stockAdjustments.editor.linesFull': 'A stock adjustment holds at most 100 lines.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'Needed before submitting.',
+  'administration.stockAdjustments.editor.notEditable':
+    'This stock adjustment cannot be edited now',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'The server did not confirm the save, so this stock adjustment may have been saved. Look at the stock adjustments before saving again.',
+  'administration.stockAdjustments.editor.stale':
+    'This stock adjustment was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'This stock adjustment was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.stockAdjustments.editor.unread':
+    'This stock adjustment could not be read again — the form stays as it is, with your changes, and the adjustment may have changed since.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -43626,10 +43659,12 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.lineReasons.expired': 'انتهاء صلاحية',
   'administration.stockAdjustments.lineReasons.lost': 'فقد',
   'administration.stockAdjustments.lineReasons.other': 'أخرى',
-  // التسويات المخزنية (P5.W1b): السجل، وصفحة التسوية وإجراءاتها ومستنداتها، وما يقال عند الرفض.
+  // التسويات المخزنية (P5.W1b): السجل، وصفحة التسوية وإجراءاتها ومستنداتها، وما يقال عند الرفض؛
+  // ثم محرر المسودة (P5.W1c).
   'administration.nav.stockAdjustments': 'التسويات المخزنية',
   'administration.home.cards.stockAdjustments':
     'تصحيح أرصدة المخازن بالزيادة أو النقص، وإثبات الهالك، واعتماد ذلك.',
+  'administration.stockAdjustments.create': 'تسوية مخزنية جديدة',
   'administration.stockAdjustments.searchPlaceholder': 'رقم التسوية',
   'administration.stockAdjustments.unnumbered': 'مسودة',
   'administration.stockAdjustments.noNumber': 'بلا رقم',
@@ -43651,6 +43686,8 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.filters.toLabel': 'تاريخ الإنشاء إلى',
   'administration.stockAdjustments.empty.filtered': 'لا توجد تسويات مخزنية مطابقة لعوامل التصفية.',
   'administration.stockAdjustments.empty.none': 'لا توجد تسويات مخزنية بعد.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'لا توجد تسويات مخزنية بعد — أنشئ تسوية من «تسوية مخزنية جديدة».',
   'administration.stockAdjustments.awaiting.empty': 'لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.',
   'administration.stockAdjustments.sections.adjustment': 'بيانات التسوية',
   'administration.stockAdjustments.sections.lines': 'البنود',
@@ -43683,10 +43720,15 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.lines.unit': 'الوحدة',
   'administration.stockAdjustments.lines.qty': 'الكمية',
   'administration.stockAdjustments.lines.reasonCode': 'السبب',
+  'administration.stockAdjustments.lines.reason': 'توضيح السبب',
   'administration.stockAdjustments.lines.notes': 'ملاحظات',
   'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone': 'لا يظهر لك رصيد لهذا الصنف في هذا المخزن.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'أكبر من الرصيد المتاح لهذا البند: {{qty}} {{unit}}. يمكن حفظه، لكن اعتماده النهائي يُرفض ما دام الرصيد على حاله.',
   'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
   'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
+  'administration.stockAdjustments.acts.edit': 'تعديل التسوية',
   'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
   'administration.stockAdjustments.acts.decide': 'البت في التسوية',
   'administration.stockAdjustments.acts.return': 'إعادة للتعديل',
@@ -43727,6 +43769,7 @@ const ar: Record<string, string> = {
     'هذا الإلغاء مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
   'administration.stockAdjustments.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك هذه التسوية، وقد ألغاها مستخدم آخر.',
+  'administration.stockAdjustments.updated': 'حُفظت التسوية المخزنية',
   'administration.stockAdjustments.outcomes.submitted': 'قُدِّمت التسوية المخزنية',
   'administration.stockAdjustments.outcomes.posted': 'رُحِّلت التسوية المخزنية',
   'administration.stockAdjustments.outcomes.cancelled': 'أُلغيت التسوية المخزنية',
@@ -43743,6 +43786,11 @@ const ar: Record<string, string> = {
     'أضف بندًا واحدًا على الأقل قبل تقديم التسوية.',
   'administration.stockAdjustments.refusals.notStocked':
     'هذا الصنف غير مخزني — اختر صنفًا مخزنيًا.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'فرع هذا المخزن خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
+  'administration.stockAdjustments.refusals.unknownLine': 'لم يعد هذا البند في التسوية.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'هذا البند مكرر في التسوية — أبقِه مرة واحدة.',
   'administration.stockAdjustments.refusals.reasonMissing':
     'اكتب توضيح السبب — يلزم مع «أخرى» قبل تقديم التسوية.',
   'administration.stockAdjustments.refusals.evidenceMissing':
@@ -43773,6 +43821,21 @@ const ar: Record<string, string> = {
     'يُزال الملف من مستندات هذه التسوية، ويبقى محفوظًا في سجلات النظام.',
   'administration.stockAdjustments.attachments.unconfirmed':
     'لم يؤكد الخادم هذا الإجراء — راجع المستندات المؤيدة في هذه الصفحة.',
+  'administration.stockAdjustments.editor.newTitle': 'تسوية مخزنية جديدة',
+  'administration.stockAdjustments.editor.editTitle': 'تعديل التسوية المخزنية',
+  'administration.stockAdjustments.editor.noLines':
+    'لا توجد بنود بعد — أضف الأصناف المطلوب تسوية رصيدها.',
+  'administration.stockAdjustments.editor.linesFull': 'تتسع التسوية لمئة بند على الأكثر.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'يلزم قبل تقديم التسوية.',
+  'administration.stockAdjustments.editor.notEditable': 'لا يمكن تعديل هذه التسوية الآن',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظت هذه التسوية. راجع التسويات المخزنية قبل الحفظ مجددًا.',
+  'administration.stockAdjustments.editor.stale':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا — يعرض النموذج الآن وضعها الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرضها كما فُتحت مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.stockAdjustments.editor.unread':
+    'تعذّرت قراءة التسوية من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّرت التسوية منذ آخر قراءة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

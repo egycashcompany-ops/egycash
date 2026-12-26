@@ -6518,6 +6518,32 @@ Repository-wide findings outside this module are listed for the owner in
     request keeps a thin card of its own over it.
   - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
     What was submitted or posted meanwhile stays as the API keeps it.
+- **P5.W1c built** (2026-12-26). An adjustment is written on screen, as the P5 re-detail's §9.4 and §13.2 say: one form
+  for a new one and for a stored draft, on two pages with no navigation row, opened by the register's button and by the
+  record's edit. With it the box that names a store offers those a writer may choose, and the item's box those that
+  stores keep. No route, key or contract of the API changes. Where the code had to choose, or does other than the
+  re-detail says:
+  - *Another store keeps the lines,* for a line belongs to none; only what is on hand is asked again. Once stored, a
+    draft keeps its store for good, so there it is text.
+  - *What is on hand is said only as far as it is known.* It is the draft's own figure for an item it already takes out,
+    else the stock's, under `administrationStock.view`. Where the stock answers no row the line says that none shows for
+    the reader, never 0: the answer is the same for an item that never moved there and for a store the reader's stock
+    key does not reach. A figure not read, or not to be read, is not mentioned.
+  - *Too little on hand stops no save.* The line is marked by the rule the record has, and the sentence says that the
+    last approval is refused while the stock stays as it is.
+  - *A save asks for the store, and for each line's kind, item, quantity and reason.* The words of «أخرى» and the file
+    of a write-off are asked for at the submission, as the server asks for them. The words box says so.
+  - *A kind, its reason and the words are one value when two saves meet.* Taken apart, one side's kind could meet the
+    other's reason, a pair that the server refuses without naming a box.
+  - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
+    It is said until the reader changes what it names; a line taken off takes its refusal with it.
+  - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
+    editors rely on the button alone, which waits only once it is drawn again. A new adjustment whose save got no
+    answer may be sent again, after a warning that it may be there already, with a link to the drafts.
+  - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
+    of reach, while the form is open: Save is held back, with the reason over it.
+  - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
+    from their record.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

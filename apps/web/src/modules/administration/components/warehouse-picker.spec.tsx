@@ -3,8 +3,10 @@
 // active warehouses only, eight for what was typed; each row its name, its branch and its code whole,
 // left to right, since the search asks for a code or a name and two branches may use one name; a stored
 // line named by what the order says of its warehouse, retired or not; and a pick handing the warehouse
-// as an order's line names it. Then the store filter of a list's bar (P5.W1a): the retired ones found
-// too, each marked, and the store an address holds named by whatever can say its name.
+// as an order's line names it. Then the store of a stock document (P5.W1c), chosen by whoever writes the
+// document among the stores they may write in, read whole and narrowed here. Then the store filter of a
+// list's bar (P5.W1a): the retired ones found too, each marked, and the store an address holds named by
+// whatever can say its name.
 //
 // The suite runs in node with no DOM, so nothing can be typed: React's `useState` is replaced by one
 // that starts an empty string as `state.typed`, as the item box's own spec does, and keeps the filter's
@@ -14,11 +16,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
-import { type AdministrationWarehouseDto, type Paginated } from '@ecms/contracts';
-import { warehouseKey, warehouseListKey } from '../api/administration-keys';
+import {
+  type AdministrationWarehouseDto,
+  type AdministrationWritableWarehouseDto,
+  type Paginated,
+} from '@ecms/contracts';
+import { warehouseKey, warehouseListKey, writableWarehousesKey } from '../api/administration-keys';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { type OrderStore } from '../lib/purchase-order-form';
 import { ar, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
+import { writableStore } from '../stock-fixtures';
 import { ReferencePicker } from './ReferencePicker';
 import {
   WAREHOUSE_PICKER_GRANT,
@@ -160,7 +167,7 @@ describe('the warehouse box', () => {
 
   it('hands a pick as an order’s line names it, and a clear as none', () => {
     drawn();
-    state.box?.onChange('w-1', 'x', MAIN);
+    state.box?.onChange('w-1', 'x', STORE);
     expect(onChange).toHaveBeenLastCalledWith(STORE);
     state.box?.onChange('', '');
     expect(onChange).toHaveBeenLastCalledWith(null);
@@ -170,6 +177,66 @@ describe('the warehouse box', () => {
     expect(SOURCE).toContain(
       "if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();",
     );
+  });
+});
+
+describe('the store of a stock document', () => {
+  const CREATE = 'administrationStockAdjustment.create';
+  const CAIRO = writableStore();
+  const OLD_ISMAILIA = writableStore({
+    warehouseId: 'w-3',
+    code: 'ISM-02',
+    name: { ar: 'مخزن الإسماعيلية', en: 'Ismailia store' },
+    branchName: null,
+  });
+  const chosen = (
+    typed: string,
+    {
+      keys = [CREATE],
+      stores = [CAIRO, OLD_ISMAILIA],
+    }: { keys?: readonly string[]; stores?: AdministrationWritableWarehouseDto[] | null } = {},
+  ): string => {
+    state.typed = typed;
+    return renderScreen({
+      element: <WarehousePicker writableFor="stockAdjustment" value={null} onChange={onChange} />,
+      route: '/',
+      path: '/',
+      keys,
+      seed: stores === null ? [] : [[writableWarehousesKey('stockAdjustment'), stores]],
+    });
+  };
+  /** The codes of the rows drawn, for a text typed. */
+  const codes = (typed: string): string[] =>
+    [...chosen(typed).matchAll(/dir="ltr">([A-Z]+-\d+)<\/span>/gu)].map(([, code]) => code ?? '');
+
+  it('opens to the document’s own create key, whoever may read the register or not', () => {
+    expect(chosen('')).toContain(`placeholder="${ar(`${P}.placeholder`)}"`);
+    const closed = chosen('', { keys: [WAREHOUSE_PICKER_GRANT] });
+    expect(closed).toContain(ar(`${P}.noAccess`));
+    expect(closed).not.toContain('placeholder=');
+    // The order's box is not opened by it.
+    expect(drawn(null, { keys: [CREATE] })).toContain(ar(`${P}.noAccess`));
+  });
+
+  it('narrows the one list by code and by either name, a letter written either way', () => {
+    expect(codes('مخزن')).toEqual(['CAI-01', 'ISM-02']);
+    expect(codes('ism')).toEqual(['ISM-02']);
+    expect(codes('الاسماعيليه')).toEqual(['ISM-02']);
+    expect(codes(' CAIRO ')).toEqual(['CAI-01']);
+    // Nothing typed offers nothing, and no store found says so.
+    expect(codes('')).toEqual([]);
+    expect(chosen('')).not.toContain(ar(`${P}.noResults`));
+    expect(chosen('أسوان')).toContain(ar(`${P}.noResults`));
+    // Until the list is read, nothing is called missing.
+    expect(chosen('مخزن', { stores: null })).not.toContain(ar(`${P}.noResults`));
+  });
+
+  it('draws and hands each as an order’s line names it, with nothing of its own beside', () => {
+    expect(text(chosen('CAI'))).toContain('مخزن القاهرة الرئيسي — القاهرة');
+    state.box?.onChange('w-1', 'x', CAIRO);
+    const { branchId, ...named } = CAIRO;
+    expect(branchId).toBe('b-1');
+    expect(onChange.mock.lastCall).toEqual([named]);
   });
 });
 

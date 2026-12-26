@@ -271,6 +271,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
+  its last approval on the screens. **Nothing can be submitted before an approval chain for stock
+  adjustments is set** on `/system/approvals`.
+  - «تسوية مخزنية جديدة», in the register, opens the form for whoever may write one. It asks for the store,
+    among those they may write in. Once the draft is saved its store never changes.
+  - Each line asks for its kind first, «تسوية بالزيادة», «تسوية بالنقص» or «هالك», then for the item, how much
+    of it, and why, from the reasons of that kind. The items offered are those that stores keep, retired ones
+    among them.
+  - Beside a line that takes stock out stands what the store holds of the item now, for whoever may see it. A
+    line that takes more is marked and can still be saved: it is the last approval that is refused.
+  - A draft may be saved with its store alone. The words behind «أخرى», and the file of a write-off, are asked
+    for when it is submitted.
+  - «تعديل التسوية», on a draft's page, opens the same form. When someone else saved the draft meanwhile, the
+    form shows it as it now is with the reader's own changes kept, to be checked and saved again.
+  - When no answer comes to the save of a new adjustment, the form says that it may have been saved, and opens
+    the drafts in another tab, so that it is not written twice.
 - **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). No screen writes an adjustment yet: its
   form is the next part, so until then the register stays empty. And **nothing can be submitted before an

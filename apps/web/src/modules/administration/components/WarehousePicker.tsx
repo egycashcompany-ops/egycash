@@ -1,10 +1,14 @@
 // The warehouse box of a purchase order's form (P4 plan §9.4; design §13.6 D; ADR-019 rule 5): where a
 // line, or all of them, are delivered. After the item box (`ItemPicker`): it searches the server, and
-// Enter in it never saves the form it sits in.
+// Enter in it never saves the form it sits in. A stock adjustment's form asks it for its store (P5.W1c).
 //
 // WHAT IT OFFERS: the active warehouses the reader reaches, under the branch chosen in the top bar. The
 // API searches them by code and name, so a row and the chip say the branch too. A line keeps the
 // warehouse it was saved with, retired or not, by what the order says of it.
+//
+// A STOCK DOCUMENT'S STORE IS ONE ITS WRITER MAY WRITE IN (`writableFor`, P5 plan §4.1), which the
+// document's own create key answers: its holder may have no key on the register. Those stores come in one
+// answer, and the box narrows it.
 //
 // A LIST'S FILTER FINDS THE RETIRED ONES TOO, each marked, since what moved in one stays. Several lists
 // draw that box in their bar, so its props and its words are one hook here (`useWarehouseFilter`,
@@ -12,6 +16,7 @@
 import { useState } from 'react';
 import {
   type AdministrationWarehouseDto,
+  type AdministrationWritableWarehouseDocument,
   type Locale,
   type LocalizedString,
 } from '@ecms/contracts';
@@ -24,12 +29,18 @@ import {
   useAdministrationWarehouse,
   useWarehouseFilterSearch,
   useWarehouseSearch,
+  useWritableStoreSearch,
 } from '../api/warehouses-queries';
 import { type OrderStore } from '../lib/purchase-order-form';
 import { ReferencePicker } from './ReferencePicker';
 
 /** The key `GET /administration/warehouses` takes. */
 export const WAREHOUSE_PICKER_GRANT = 'administrationWarehouse.view';
+
+/** The key `GET /administration/warehouses/writable` takes for each document. */
+export const WRITABLE_WAREHOUSE_GRANTS: Readonly<
+  Record<AdministrationWritableWarehouseDocument, string>
+> = { stockAdjustment: 'administrationStockAdjustment.create' };
 
 const P = 'administration.warehouses.picker';
 
@@ -43,15 +54,40 @@ export const warehousePickerLabel = (
   locale: Locale,
 ): string => `${localized(store.name, locale)} (${store.code})${ofBranch(store, locale)}`;
 
+/** The register's search, each warehouse named as an order's line names it. */
+const useStoreSearch = (
+  search: string,
+  enabled: boolean,
+): { isPending: boolean; data: { items: readonly OrderStore[] } | undefined } => {
+  const { isPending, data } = useWarehouseSearch(search, enabled);
+  const items = data?.items.map(({ id, code, name, branchName }): OrderStore => ({
+    warehouseId: id,
+    code,
+    name,
+    branchName,
+  }));
+  return { isPending, data: items && { items } };
+};
+
+/** The search of the stores a document's writer may choose. */
+const writableSearch = (of: AdministrationWritableWarehouseDocument) => {
+  const useSearch = (search: string, enabled: boolean) =>
+    useWritableStoreSearch(of, search, enabled);
+  return useSearch;
+};
+
 export const WarehousePicker = ({
   value,
   onChange,
+  writableFor,
   error = false,
   searchLabel,
 }: {
   value: OrderStore | null;
   /** A pick hands the warehouse as an order's line names it; a clear hands null. */
   onChange: (store: OrderStore | null) => void;
+  /** The stock document whose store it is, for the stores its writer may choose; one for a box's life. */
+  writableFor?: AdministrationWritableWarehouseDocument;
   /** The field carries a refusal on it: the chip says so in its colour too. */
   error?: boolean;
   /** The search box's accessible name: which line it is of, where many boxes repeat. */
@@ -65,7 +101,7 @@ export const WarehousePicker = ({
         if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
       }}
     >
-      <ReferencePicker<AdministrationWarehouseDto>
+      <ReferencePicker<OrderStore>
         value={value?.warehouseId ?? ''}
         valueLabel={value === null ? '' : warehousePickerLabel(value, locale)}
         onChange={(_id, _label, picked) =>
@@ -73,7 +109,7 @@ export const WarehousePicker = ({
             picked === undefined
               ? null
               : {
-                  warehouseId: picked.id,
+                  warehouseId: picked.warehouseId,
                   code: picked.code,
                   name: picked.name,
                   branchName: picked.branchName,
@@ -82,9 +118,13 @@ export const WarehousePicker = ({
         }
         error={error}
         {...(searchLabel === undefined ? {} : { searchLabel })}
-        allowed={can(WAREHOUSE_PICKER_GRANT)}
-        useSearch={useWarehouseSearch}
-        rowId={(row) => row.id}
+        allowed={can(
+          writableFor === undefined
+            ? WAREHOUSE_PICKER_GRANT
+            : WRITABLE_WAREHOUSE_GRANTS[writableFor],
+        )}
+        useSearch={writableFor === undefined ? useStoreSearch : writableSearch(writableFor)}
+        rowId={(row) => row.warehouseId}
         rowLabel={(row) => warehousePickerLabel(row, locale)}
         renderRow={(row) => (
           <>

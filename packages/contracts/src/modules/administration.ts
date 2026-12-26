@@ -77,16 +77,17 @@ export const parseAdministrationMasterCode = (
 // for the whole company, restarted each year, gap-free, never reused. The year is the Cairo
 // calendar year of the act's business date (OD-57 A), which the server works out once from the
 // act's instant; the formatter takes it as given, so a screen and the server print one number
-// one way. More kinds join with their phases (the PO in P4 …), each with its prefix.
+// one way. More kinds join with their phases, each with its prefix.
 
-/** Each document that takes a yearly number: the purchase request (P2) and the RFQ (P3). */
-export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest', 'rfq'] as const;
+/** Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4). */
+export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest', 'rfq', 'purchaseOrder'] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
 /** Each document's prefix: one per kind, and a kind without one does not compile. */
 export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   purchaseRequest: 'PR',
   rfq: 'RFQ',
+  purchaseOrder: 'PO',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -244,10 +245,14 @@ export interface AdministrationAvailableActionDto {
 /**
  * Why an item's base unit may not change now (`ADMINISTRATION_ITEM_UNIT_LOCKED`'s detail `code`,
  * design §2.3.4): a document line names the item in that unit. A purchase request's line from
- * P2.2 and an RFQ's from P3.2; the receipt, issue and count lines join with their phases, each as
- * its checker registers.
+ * P2.2, an RFQ's from P3.2 and a purchase order's from P4.4; the receipt, issue and count lines join
+ * with their phases, each as its checker registers.
  */
-export const ADMINISTRATION_ITEM_UNIT_LOCKS = ['purchaseRequestLine', 'rfqLine'] as const;
+export const ADMINISTRATION_ITEM_UNIT_LOCKS = [
+  'purchaseRequestLine',
+  'rfqLine',
+  'purchaseOrderLine',
+] as const;
 export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)[number];
 
 // ── Approvals — what every approval document shares (design §5.2; P2.3) ────
@@ -255,8 +260,9 @@ export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)
 /**
  * Why a document may not go to its approval chain (`ADMINISTRATION_APPROVAL_CHAIN_MISSING`'s
  * detail `code`, OD-19 A): no chain applies to its Unit; nobody holds any rung of the chain that
- * does; or the rung it would wait on is held only by its requester, creator or submitter, whom pair
- * A1 keeps off every rung (design §6.4 item 5, §6.6), so nobody could decide it there.
+ * does; or the rung it would wait on is held only by those the pairs keep off it (design §6.4 item 5,
+ * §6.6) — its requester, creator or submitter, and of a purchase order whoever made the award it buys
+ * from — so nobody could decide it there.
  */
 export const ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS = [
   'noChain',
@@ -267,13 +273,23 @@ export type AdministrationApprovalChainProblem =
   (typeof ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS)[number];
 
 /**
+ * Why a document has no Unit to be decided at (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`,
+ * field 'departmentId', on its submission, a decision and a return; design §7.6): the department copy
+ * it was raised in no longer lies in its branch.
+ */
+export const ADMINISTRATION_APPROVAL_UNIT_PROBLEMS = ['copyMoved'] as const;
+export type AdministrationApprovalUnitProblem =
+  (typeof ADMINISTRATION_APPROVAL_UNIT_PROBLEMS)[number];
+
+/**
  * Which separation-of-duties pair keeps the caller off a decision or a return
  * (`ADMINISTRATION_SEPARATION_OF_DUTIES`' detail `code`, field 'actor'; design §6.6, OD-21 B): A1,
  * the document's requester, creator or submitter, on every decision and every return; B1, the
- * decider of another rung of the current round, on every decision. Both bind override holders and
- * delegates too. A document's later pairs (A2, A3, B2–B4) join with the phases that check them.
+ * decider of another rung of the current round, on every decision; B3, whoever chose the offer that a
+ * purchase order buys, on every decision of it (P4.5a). They bind override holders and delegates too.
+ * A document's later pairs (A2, A3, B2, B4) join with the phases that check them.
  */
-export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1'] as const;
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 
@@ -281,7 +297,7 @@ export type AdministrationSeparationOfDutiesPair =
 
 /**
  * The three roles whose titles and names the papers print, in the order they sign: the first two
- * sign the request for quotation, and all three the award sheet.
+ * sign the request for quotation and the purchase order, and all three the award sheet.
  */
 export const ADMINISTRATION_SIGNATORY_ROLES = [
   'procurementOfficer',
@@ -318,7 +334,8 @@ export interface AdministrationSignatoryDto {
 // in the slice that emits it, `stable` on arrival (design §8.1): nothing waits here `planned` for a
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
-// its cancel together (P3.3), its award with that act (P3.6).
+// its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
+// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -328,6 +345,11 @@ export const AdministrationEvents = {
   RfqIssued: 'administration.rfq.issued',
   RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
+  PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
+  PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+  PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderIssued: 'administration.purchaseOrder.issued',
+  PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -432,6 +454,78 @@ export const AdministrationRfqCancelledPayloadV1 = z.object({
 });
 export type AdministrationRfqCancelledPayload = z.infer<typeof AdministrationRfqCancelledPayloadV1>;
 
+/** What every event of a purchase order says of it: ids, its number and its line count, no amount. */
+const purchaseOrderFacts = {
+  purchaseOrderId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  supplierId: objectId(),
+};
+
+/**
+ * A purchase order left draft for the chain of its band (design §5.6 row 2; phase-4 §10.3), its
+ * quantities claimed of the requests it buys for. One submitted again after a return says so again.
+ */
+export const AdministrationPurchaseOrderSubmittedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('pendingApproval'),
+});
+export type AdministrationPurchaseOrderSubmittedPayload = z.infer<
+  typeof AdministrationPurchaseOrderSubmittedPayloadV1
+>;
+
+/**
+ * A purchase order's chain settled it (design §5.6 rows 3 and 4; phase-4 §10.3): approved, or
+ * rejected, which is final and gave its quantities back. A rung that does not settle is no event, nor
+ * is a return. The rejection's reason stays on the record.
+ */
+export const AdministrationPurchaseOrderApprovedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('approved'),
+});
+export type AdministrationPurchaseOrderApprovedPayload = z.infer<
+  typeof AdministrationPurchaseOrderApprovedPayloadV1
+>;
+export const AdministrationPurchaseOrderRejectedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  status: z.literal('rejected'),
+});
+export type AdministrationPurchaseOrderRejectedPayload = z.infer<
+  typeof AdministrationPurchaseOrderRejectedPayloadV1
+>;
+
+/**
+ * An approved order was sent to its supplier (design §5.6 row 6; phase-4 §10.3): the warehouses it is
+ * to be delivered to, and their branches, each named once.
+ */
+export const AdministrationPurchaseOrderIssuedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryWarehouseIds: z.array(objectId()),
+  deliveryBranchIds: z.array(objectId()),
+});
+export type AdministrationPurchaseOrderIssuedPayload = z.infer<
+  typeof AdministrationPurchaseOrderIssuedPayloadV1
+>;
+
+/**
+ * A purchase order cancelled once it had been submitted (rows 10 to 12): the branches it was to be
+ * delivered to, what had arrived of it, and `shortClosed`, always false here: an order closed short is
+ * `closed`, and never cancelled. A draft's cancel is no event. The reason stays on the record.
+ *
+ * The receipt status is spelled out for the reason the request's order status is, above; the
+ * contracts' spec holds the two lists equal.
+ */
+export const AdministrationPurchaseOrderCancelledPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryBranchIds: z.array(objectId()),
+  receiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  shortClosed: z.boolean(),
+});
+export type AdministrationPurchaseOrderCancelledPayload = z.infer<
+  typeof AdministrationPurchaseOrderCancelledPayloadV1
+>;
+
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 
 /**
@@ -441,7 +535,9 @@ export type AdministrationRfqCancelledPayload = z.infer<typeof AdministrationRfq
  * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
  * with its act (P2.5); the reminder with the daily sweep (P2.7). The RFQ's two (P3.8; phase-3 §11):
  * bidding closed, to whoever may award it, and a response day over with bidding still open, to
- * whoever issued it.
+ * whoever issued it. The purchase order's seven (P4.8; phase-4 §11.1), as a request's; and with them
+ * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
+ * order, and a request's requester of what was ordered or cancelled of it.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -456,6 +552,19 @@ export const AdministrationTemplates = {
   // P3.8: the close of bidding's, and the RFQs' daily sweep's.
   RfqAwaitingAward: 'administration.rfq.awaitingAward',
   RfqBiddingDue: 'administration.rfq.biddingDue',
+  // P4.8: the purchase order's own, on its chain and once it settles.
+  PurchaseOrderAwaitingDecision: 'administration.purchaseOrder.awaitingDecision',
+  PurchaseOrderReminder: 'administration.purchaseOrder.reminder',
+  PurchaseOrderStuck: 'administration.purchaseOrder.stuck',
+  PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+  PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderReturned: 'administration.purchaseOrder.returned',
+  PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  // P4.8: an award whose order is still to be written, and what became of a request's items.
+  RfqAwaitingOrder: 'administration.rfq.awaitingOrder',
+  PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
+  PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
+  PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

@@ -1,23 +1,29 @@
 // How the request screens read a request (P2 plan §4.4, §8.6, §9.4, §9.5): every act the record
 // draws is one the server listed — in the header, or in the approval panel while it offers the
-// decision — and none is added or dropped here but a withdrawal beside an enabled cancel; the
-// department filter offers each company department once and sends every copy behind it, and a
-// key that resolves to nothing narrows to nobody; an archived rung is named by its caption, else by
-// its position; a day prints as itself; and ending a request asks a reason but on a draft that never
-// took a number. From P2.W2, the register's figures: a company department's copies counted as one,
+// decision — and none is added here, nor dropped but a withdrawal beside an enabled cancel and an act
+// that has no button; the department filter offers each company department once and sends every copy
+// behind it, and a key that resolves to nothing narrows to nobody; an archived rung is named by its
+// caption, else by its position; a day prints as itself; and ending a request asks a reason but on a
+// draft that never took a number. From P2.W2, the register's figures: a company department's copies counted as one,
 // named as the filter names it, and a month in the reader's words.
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_PURCHASE_REQUEST_STATUSES, type OrgUnitOptionDto } from '@ecms/contracts';
+import {
+  ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
+  type AdministrationPurchaseRequestStatus,
+  type OrgUnitOptionDto,
+} from '@ecms/contracts';
 import { act, pendingTrail, purchaseRequestDetail } from '../purchase-request-fixtures';
 import {
   NO_DEPARTMENT_MATCH,
   PURCHASE_REQUEST_STATUS_TONE,
+  cancelGoneFor,
   cancelNeedsReason,
   departmentChoices,
   departmentCounts,
   departmentIdsFor,
   formatYearMonth,
   formatYmd,
+  remainderGoneFor,
   remainingQty,
   requestActs,
   roundStepCaption,
@@ -117,7 +123,7 @@ describe('the record’s acts, from the server’s list alone', () => {
     expect([...acts.header, ...acts.panel]).toEqual([]);
   });
 
-  it('draws no button for a key the contracts do not name — no dialog would answer it', () => {
+  it('draws no button for an act no dialog here would answer: a key the contracts do not name', () => {
     const acts = requestActs(
       purchaseRequestDetail({
         approvalTrail: pendingTrail({ viewerMayDecide: false, viewerStep: null }),
@@ -125,6 +131,53 @@ describe('the record’s acts, from the server’s list alone', () => {
       }),
     );
     expect(keysOf([...acts.header, ...acts.panel])).toEqual(['cancel']);
+  });
+
+  it('draws the cancel of what is left to buy on a request partly ordered (P4.W3)', () => {
+    const partly = requestActs(
+      purchaseRequestDetail({
+        status: 'approved',
+        availableActions: [act('cancelRemainder', X, 'outOfReach')],
+      }),
+    );
+    expect(partly.header).toEqual([act('cancelRemainder', X, 'outOfReach')]);
+    expect(partly.panel).toEqual([]);
+  });
+
+  it('says why that cancel is gone: nothing is ordered now, or nothing is left to buy, or it moved', () => {
+    const [first] = purchaseRequestDetail().lines;
+    if (first === undefined) throw new Error('the fixture has no line');
+    const of = (
+      status: AdministrationPurchaseRequestStatus,
+      ...lines: [qty: number, cancelledQty: number, orderedQty: number][]
+    ): string =>
+      remainderGoneFor({
+        status,
+        lines: lines.map(([qty, cancelledQty, orderedQty]) => ({
+          ...first,
+          qty,
+          cancelledQty,
+          orderedQty,
+        })),
+      });
+    expect(of('approved', [10, 0, 0], [5, 0, 0])).toBe('nothingOrdered');
+    expect(of('approved', [10, 2, 8], [5, 5, 0])).toBe('nothingOpen');
+    // One line open is enough to cancel some of, so it was refused for something else.
+    expect(of('approved', [10, 0, 10], [5, 0, 0])).toBe('moved');
+    for (const status of ['cancelled', 'pendingApproval'] as const) {
+      expect(of(status, [10, 0, 0]), status).toBe('moved');
+    }
+  });
+
+  it('a cancel is gone for what is ordered only while the request is approved, and a withdrawal never is (P4 plan §7.7)', () => {
+    const [first, ...rest] = purchaseRequestDetail().lines;
+    if (first === undefined) throw new Error('the fixture has no line');
+    const approved = (orderedQty: number) =>
+      purchaseRequestDetail({ status: 'approved', lines: [...rest, { ...first, orderedQty }] });
+    expect(cancelGoneFor(approved(1), 'cancel')).toBe('ordered');
+    expect(cancelGoneFor(approved(0), 'cancel')).toBe('moved');
+    expect(cancelGoneFor({ ...approved(1), status: 'closed' }, 'cancel')).toBe('moved');
+    expect(cancelGoneFor(approved(1), 'withdraw')).toBe('moved');
   });
 });
 

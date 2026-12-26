@@ -35,9 +35,9 @@ import {
   type UpdateAdministrationWarehouse,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
-import { branchRepository, departmentRepository } from '../../../../platform/organization';
+import { departmentRepository } from '../../../../platform/organization';
 import { branchScopeBranches, narrowToBranch } from '../../../../shared/base/branch-scope';
-import { ForbiddenError, NotFoundError, type AppError } from '../../../../shared/errors';
+import { ForbiddenError, NotFoundError } from '../../../../shared/errors';
 import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../../shared/types';
 import { administrationPeopleService, peopleScopesOf } from '../../people/index';
 import { activeBranchIds } from '../../shared/branch-scope';
@@ -47,9 +47,11 @@ import {
   explainDuplicate,
   masterSearchClause,
 } from '../../shared/master-data';
+import { refuseIf } from '../../shared/refusals';
 import { auditWarehouseCreated, auditWarehouseEdited } from './warehouse-audit';
 import { warehouseHolds } from './warehouse-holds';
 import { deactivationProblem, isRetirement, keeperRefusal } from './warehouse-rules';
+import { branchNamesOf } from './warehouse-snapshots';
 import { type AdministrationWarehouseDoc } from './warehouse.model';
 import { administrationWarehouseRepository as repository } from './warehouse.repository';
 
@@ -79,10 +81,6 @@ const canonicalRef = (id: string | null | undefined): string | null | undefined 
 
 /** A stored reference as the body would spell it, for "did the edit change it?". */
 const idOf = (id: Types.ObjectId | null): string | null => (id === null ? null : String(id));
-
-const refuseIf = (refusal: AppError | null): void => {
-  if (refusal !== null) throw refusal;
-};
 
 class AdministrationWarehouseService {
   /** The register, within the reader's `.view` reach; a `branchId` outside it is a 400. */
@@ -137,7 +135,7 @@ class AdministrationWarehouseService {
       doc.responsibleEmployeeId === null ? [] : [String(doc.responsibleEmployeeId)],
     );
     const [branches, keepers] = await Promise.all([
-      this.branchNames(docs.map((doc) => String(doc.branchId))),
+      branchNamesOf(docs.map((doc) => String(doc.branchId))),
       administrationPeopleService.keepers(keeperIds),
     ]);
     return { branches, keepers };
@@ -164,7 +162,7 @@ class AdministrationWarehouseService {
    */
   async branchOptions(ctx: AuthContext): Promise<AdministrationWarehouseBranchOptionDto[]> {
     const ids = await activeBranchIds();
-    const names = await this.branchNames(ids);
+    const names = await branchNamesOf(ids);
     const viewable = branchScopeBranches(scopeSelector(ctx, VIEW));
     return ids.flatMap((branchId) => {
       const name = names.get(branchId);
@@ -294,14 +292,6 @@ class AdministrationWarehouseService {
     }
     await auditWarehouseEdited(before, updated);
     return updated;
-  }
-
-  /** The branches' names, by id, read unfiltered — the switcher's names, retired ones included. */
-  private async branchNames(ids: readonly string[]): Promise<ReadonlyMap<string, LocalizedString>> {
-    const branches = await branchRepository.findByIdsSystem([...new Set(ids)]);
-    return new Map(
-      branches.map((branch) => [String(branch._id), { ar: branch.name.ar, en: branch.name.en }]),
-    );
   }
 
   /**

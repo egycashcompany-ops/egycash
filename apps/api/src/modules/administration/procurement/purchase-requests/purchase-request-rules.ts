@@ -1,9 +1,10 @@
 // A purchase request's pure rules (P2 plan §4.2, §4.4, §7.3, §7.4, §8.4): who may raise one, what
 // a draft's edit may say of its lines, whose draft it is, what its record offers each reader, and —
-// from P2.4 — the pairs' refusals, an approver's cuts, a return's fold and who hears of a request
-// nobody can decide; from P2.5, who may cancel it and on what terms. No database and no clock: the
-// service reads the facts — the caller's employee as the directory answers, the department copy,
-// the items, the caller's grants, the engine's trail — and these decide.
+// from P2.4 — an approver's cuts and a return's fold; from P2.5, who may cancel it and on what
+// terms; from P4.3, what is left of one that may be cancelled. The pairs, a rejection's reason and
+// who hears of a request nobody can decide are every document's, in `shared/` (P4.1). No database and
+// no clock: the service reads the facts — the caller's employee as the directory answers, the
+// department copy, the items, the caller's grants, the engine's trail — and these decide.
 import {
   APPROVAL_PENDING,
   ErrorCodes,
@@ -12,27 +13,27 @@ import {
   type AdministrationPurchaseRequestActionReason,
   type AdministrationPurchaseRequestCancelProblem,
   type AdministrationPurchaseRequestDecisionProblem,
+  type AdministrationPurchaseRequestRemainderProblem,
   type AdministrationPurchaseRequestStatus,
-  type AdministrationSeparationOfDutiesPair,
-  type ApprovalDecision,
-  type ApprovalLevel,
 } from '@ecms/contracts';
 import { AppError, ForbiddenError } from '../../../../shared/errors';
 import type { PlacementProblem } from '../../people/index';
+import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
 import {
   availableActions,
   findTransition,
   type ActJudgement,
   type TransitionDef,
 } from '../../shared/lifecycle';
+import { type ChainAct, type PairFacts } from '../../shared/separation-of-duties';
 import type { RfqCitation } from './purchase-request-citations';
 import {
-  APPROVAL_OVERRIDE,
   PURCHASE_REQUEST_ACTS,
   PURCHASE_REQUEST_ACT_KEYS,
   PURCHASE_REQUEST_TRANSITIONS,
   openQty,
   reasonRequired,
+  sourceableQty,
   type LineCounters,
   type PurchaseRequestAction,
 } from './purchase-request-lifecycle';
@@ -121,85 +122,7 @@ export const inactiveItemsRefusal = (indexes: readonly number[]): AppError | nul
   });
 };
 
-// ── The separation-of-duties pairs, as the record's acts read them (OD-21 B) ─
-
-/** What the pairs read of a request: the three roles of pair A1, and the current round. */
-export interface PairFacts {
-  requesterUserId: unknown;
-  createdBy: unknown;
-  submittedBy: unknown;
-  approvalSteps: readonly { deciderUserId: unknown }[];
-}
-
-/**
- * Pair A1's set (design §6.6): the request's requester, creator and submitter, each once — whom
- * no rung of its chain counts as an approver. On a purchase request the three are one person,
- * since only the requester creates, edits and submits it (P2 plan §1.2 item 22).
- */
-export const pairA1Of = (
-  request: Pick<PairFacts, 'requesterUserId' | 'createdBy' | 'submittedBy'>,
-): string[] => [
-  ...new Set(
-    [request.requesterUserId, request.createdBy, request.submittedBy].flatMap((id) =>
-      id === null || id === undefined ? [] : [String(id)],
-    ),
-  ),
-];
-
-/** Pair A1 (design §6.6): the request's requester, creator or submitter never decides or returns it. */
-export const inPairA1 = (request: PairFacts, userId: string): boolean =>
-  pairA1Of(request).includes(userId);
-
-/** Pair B1 (design §6.6): one person decides one rung per round — the current round only. */
-export const inPairB1 = (request: PairFacts, userId: string): boolean =>
-  request.approvalSteps.some(
-    (entry) => entry.deciderUserId !== null && String(entry.deciderUserId) === userId,
-  );
-
-/**
- * 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair, or null (design §6.6, OD-21 B):
- * A1 on every decision and every return, B1 on a decision only — a return decides no rung. Asked
- * of the caller's login id, whatever key, override or delegation they act under, so the pairs bind
- * override holders and delegates too. B1 reads the current round alone: a return archives the
- * round, and the next one starts with nobody barred by it.
- */
-export const separationOfDutiesRefusal = (
-  request: PairFacts,
-  userId: string,
-  act: { pairB1: boolean },
-): AppError | null => {
-  const pair: AdministrationSeparationOfDutiesPair | null = inPairA1(request, userId)
-    ? 'A1'
-    : act.pairB1 && inPairB1(request, userId)
-      ? 'B1'
-      : null;
-  if (pair === null) return null;
-  const message =
-    pair === 'A1'
-      ? 'the requester, creator or submitter of a request never decides or returns it'
-      : 'one person decides one rung of a round';
-  return new AppError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 403, message, {
-    details: [{ field: 'actor', code: pair, message }],
-  });
-};
-
 // ── A decision's own rules (P2 plan §7.2, §7.3) ─────────────────────────────
-
-/**
- * 422 `ADMINISTRATION_REASON_REQUIRED`, `comment` · `required`, or null: a rejection is final
- * (OD-72 B), and its comment is its reason (design §5.1.2 item 5), so a blank one is none. An
- * approval's comment stays optional.
- */
-export const rejectionReasonRefusal = (input: {
-  decision: ApprovalDecision;
-  comment: string | null;
-}): AppError | null => {
-  if (input.decision !== 'rejected' || (input.comment ?? '').trim() !== '') return null;
-  const message = 'a rejection gives its reason';
-  return new AppError(ErrorCodes.ADMINISTRATION_REASON_REQUIRED, 422, message, {
-    details: [{ field: 'comment', code: 'required', message }],
-  });
-};
 
 /** A line as a cut reads it: its id and its counters. */
 export interface CutLine extends LineCounters {
@@ -284,32 +207,6 @@ export const foldCuts = <L extends LineCounters & { itemCode: string }>(
     .filter((line) => line.cancelledQty > 0)
     .map((line) => ({ itemCode: line.itemCode, from: line.qty, to: openQty(line) })),
 });
-
-// ── Nobody to decide it (PRQ-2 (b); P2 plan §8.6, §11.1) ────────────────────
-
-/** Where the stuck notice's readers are looked for: the request's branch, or the organization. */
-export type StuckAudience = { scope: 'branch'; branchId: string } | { scope: 'organization' };
-
-/**
- * Who hears of a request nobody can decide (PRQ-2 (b), the owner's answer of 2026-11-25): the
- * `approval.override` holders who reach every rung left, from the round's first unsettled rung to
- * the last pinned one. An override reaches a rung by its level (ADR-041 decision 6): held over a
- * branch it reaches that branch's `unit` and `branch` rungs, and a `department` or `organization`
- * rung needs the organization — a company department spans branches, which no branch audience
- * addresses. So the branch audience, which counts the organization's holders too, when every rung
- * left is a `unit` or `branch` rung, else the organization's. The daily sweep counts the same way
- * (P2.7), since it acts for nobody and cannot ask the trail where a request stopped.
- */
-export const stuckAudienceOf = (request: {
-  branchId: unknown;
-  chain: readonly { level: ApprovalLevel }[];
-  firstUnsettled: number;
-}): StuckAudience =>
-  request.chain
-    .slice(request.firstUnsettled)
-    .every((rung) => rung.level === 'unit' || rung.level === 'branch')
-    ? { scope: 'branch', branchId: String(request.branchId) }
-    : { scope: 'organization' };
 
 // ── A cancel and the requester's withdrawal (OD-28 A, OD-28.4 (i); P2 plan §7.4) ──
 
@@ -401,11 +298,103 @@ export const cancelRuleRefusal = (facts: {
   return null;
 };
 
+// ── What RFQs still hold ─────────────────────────────────────────────────────
+
+/** An RFQ that cites a request, as a cancel's refusal names it. */
+type CitingRfq = Pick<RfqCitation, 'rfqId' | 'number' | 'status'>;
+/** The same, with the line of the request it cites. */
+type HoldingCitation = CitingRfq & Pick<RfqCitation, 'prLineId'>;
+
+/**
+ * What still holds a request, or some of its lines (OD-28.3; P3 plan §7.8): `rfqs.<rfqId>` · `cited`,
+ * once per RFQ in `RFQ_HOLDS_PR` among `citations`. `message` names the RFQ — its number, or `draft`
+ * for one that has none — so whoever cancels knows which to end first. An awarded RFQ holds nothing:
+ * what its award left unselected is free.
+ */
+const citedDetails = (
+  citations: readonly CitingRfq[],
+): { field: string; code: 'cited'; message: string }[] => {
+  const holding = new Map(
+    citations
+      .filter((citation) => RFQ_HOLDS_PR[citation.status])
+      .map((citation) => [citation.rfqId, citation.number ?? 'draft']),
+  );
+  return [...holding].map(([rfqId, name]) => ({
+    field: `rfqs.${rfqId}`,
+    code: 'cited',
+    message: name,
+  }));
+};
+
+// ── The cancel of what is left (OD-28 A; P4 plan §4.4, §7.7) ─────────────────
+
+/**
+ * What a remainder's cancel takes, line by line: what the body names, or every line's whole
+ * open quantity when it names none. A line with nothing open is not among the latter.
+ */
+export const remainderOf = (lines: readonly CutLine[], sent: readonly Cut[] | undefined): Cut[] =>
+  sent === undefined
+    ? lines.flatMap((line) =>
+        sourceableQty(line) > 0 ? [{ lineId: String(line._id), qty: sourceableQty(line) }] : [],
+      )
+    : sent.map((entry) => ({ lineId: entry.lineId.toLowerCase(), qty: entry.qty }));
+
+/**
+ * Why what is left may not be cancelled as sent (P4 plan §4.4), or null: 422
+ * `ADMINISTRATION_TRANSITION_BLOCKED`. First the request as a whole — `lines` · `nothingOrdered`
+ * while nothing on it is ordered, for the act is then the cancel, and `lines` · `nothingOpen` once
+ * every line is ordered or cancelled in full. Then, in one answer, every line sent that fails —
+ * `lines.<i>.lineId` · `unknownLine` or `duplicateLine`, and `lines.<i>.qty` · `qtyTooLarge`,
+ * `message` what is open — and every RFQ among `citations` that holds a line it takes
+ * (`citedDetails`; OD-28.3).
+ */
+export const remainderRefusal = (
+  lines: readonly CutLine[],
+  sent: readonly Cut[] | undefined,
+  citations: readonly HoldingCitation[],
+): AppError | null => {
+  const details: {
+    field: string;
+    code: AdministrationPurchaseRequestRemainderProblem;
+    message?: string;
+  }[] = [];
+  if (lines.every((line) => line.orderedQty === 0)) {
+    details.push({ field: 'lines', code: 'nothingOrdered' });
+  } else if (lines.every((line) => sourceableQty(line) <= 0)) {
+    details.push({ field: 'lines', code: 'nothingOpen' });
+  } else {
+    const byId = new Map(lines.map((line) => [String(line._id), line]));
+    const seen = new Set<string>();
+    const taken = remainderOf(lines, sent);
+    taken.forEach((entry, i) => {
+      const line = byId.get(entry.lineId);
+      const at = `lines.${String(i)}`;
+      if (line === undefined) details.push({ field: `${at}.lineId`, code: 'unknownLine' });
+      else if (seen.has(entry.lineId)) {
+        details.push({ field: `${at}.lineId`, code: 'duplicateLine' });
+      } else if (entry.qty > sourceableQty(line)) {
+        const message = String(sourceableQty(line));
+        details.push({ field: `${at}.qty`, code: 'qtyTooLarge', message });
+      }
+      seen.add(entry.lineId);
+    });
+    details.push(...citedDetails(citations.filter(({ prLineId }) => seen.has(prLineId))));
+  }
+  if (details.length === 0) return null;
+  const message = 'what is left of this purchase request cannot be cancelled as sent';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: details.map((detail) => ({ message, ...detail })),
+  });
+};
+
 // ── What the record offers (P2 plan §4.4) ───────────────────────────────────
 
 /** Everything the record's acts are judged on, for one reader. */
 export interface ActionFacts extends PairFacts {
+  requesterUserId: unknown;
   status: AdministrationPurchaseRequestStatus;
+  /** The lines' counters: which of the two cancels an approved request offers, if either. */
+  lines: readonly LineCounters[];
   userId: string;
   /** Whether the reader holds the key at all. */
   holds: (key: string) => boolean;
@@ -429,7 +418,7 @@ export interface ActionFacts extends PairFacts {
    * The reader's place on the current chain, from the engine's trail — null when the request holds
    * no pin (every draft), so nobody may decide it; off `pendingApproval` both flags are false.
    */
-  trail: { viewerMayDecide: boolean; viewerMayOverride: boolean } | null;
+  trail: ViewerPlace | null;
 }
 
 const enabled = (permission: string): ActJudgement => ({ permission, enabled: true, reason: null });
@@ -459,43 +448,39 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
   // top bar narrows (P2 plan §7.4): a reader who opened the record through `.approve` alone, or
   // whose `.view` does not find it, meets a 403 or a 404 there, whatever else they hold.
   const viewLoads = facts.viewReads;
-  const onChain = (withPairB1: boolean): ActJudgement => {
-    const holdsApprove = facts.holds(PURCHASE_REQUEST_ACT_KEYS.decide);
-    if (!holdsApprove && !facts.holds(APPROVAL_OVERRIDE)) return null;
-    const mayDecide = facts.trail?.viewerMayDecide === true;
-    const mayOverride = facts.trail?.viewerMayOverride === true;
-    const permission =
-      mayDecide || !facts.holds(APPROVAL_OVERRIDE)
-        ? PURCHASE_REQUEST_ACT_KEYS.decide
-        : APPROVAL_OVERRIDE;
-    // The route loads the request under `.approve`'s scope, then the override's, before anything
-    // else is said of it (P2 plan §8.3 step 1). The top bar narrows both (ADR-028) and the engine's
-    // flags never look at it, so a request neither key's scope still reads is out of reach — the
-    // route's 404 — whatever the trail says.
-    const reachable = [PURCHASE_REQUEST_ACT_KEYS.decide, APPROVAL_OVERRIDE].some(
-      (key) => facts.holds(key) && facts.loads(key),
-    );
-    if (!reachable) return disabled(permission, 'outOfReach');
-    const barred = inPairA1(facts, facts.userId) || (withPairB1 && inPairB1(facts, facts.userId));
-    if (barred) return disabled(permission, 'separationOfDuties');
-    if (!mayDecide && !mayOverride) return disabled(permission, 'notYourStep');
-    return enabled(permission);
-  };
+  const ordered = facts.lines.some((line) => line.orderedQty > 0);
+  const onChain = (act: ChainAct): ActJudgement =>
+    judgeChainAct(act, {
+      document: facts,
+      userId: facts.userId,
+      approve: PURCHASE_REQUEST_ACT_KEYS.decide,
+      holds: facts.holds,
+      loads: facts.loads,
+      place: facts.trail,
+    });
   return availableActions(PURCHASE_REQUEST_ACTS, facts.status, (key) => {
     switch (key) {
       case 'edit':
       case 'submit':
         return ownDraft(PURCHASE_REQUEST_ACT_KEYS[key]);
       case 'decide':
-        return onChain(true);
       case 'return':
-        // A return decides no rung, so pair B1 does not bind it (design §6.6).
-        return onChain(false);
+        return onChain(key);
       case 'cancel': {
-        // The key's cover is its authority; its own scope is never what loads the request.
+        // The key's cover is its authority; its own scope is never what loads the request. Once
+        // something is ordered the act is the remainder's, below (OD-28 A).
         const cancel = PURCHASE_REQUEST_ACT_KEYS.cancel;
-        if (!facts.holds(cancel)) return null;
+        if (ordered || !facts.holds(cancel)) return null;
         return viewLoads && facts.covers(cancel) ? enabled(cancel) : disabled(cancel, 'outOfReach');
+      }
+      case 'cancelRemainder': {
+        const cancel = PURCHASE_REQUEST_ACT_KEYS.cancelRemainder;
+        const open = facts.lines.some((line) => sourceableQty(line) > 0);
+        if (!ordered || !open || !facts.holds(cancel)) return null;
+        // This act's route loads the request under the key's own scope (P4 plan §4.2).
+        return facts.covers(cancel) && facts.loads(cancel)
+          ? enabled(cancel)
+          : disabled(cancel, 'outOfReach');
       }
       case 'withdraw': {
         const view = PURCHASE_REQUEST_ACT_KEYS.withdraw;
@@ -513,26 +498,11 @@ export const purchaseRequestActions = (facts: ActionFacts): AdministrationAvaila
 
 /**
  * 422 `ADMINISTRATION_TRANSITION_BLOCKED` for a request RFQs still hold, or null (OD-28.3; P3 plan
- * §7.8): `rfqs.<rfqId>` · `cited`, once per RFQ in `RFQ_HOLDS_PR` whichever of its lines cite the
- * request, `message` naming it — its number, or `draft` for one that has none — so whoever cancels
- * knows which to end first. An awarded RFQ holds nothing: what its award left unselected is free.
+ * §7.8): one detail per RFQ that holds it (`citedDetails`).
  */
-export const citedRefusal = (
-  citations: readonly Pick<RfqCitation, 'rfqId' | 'number' | 'status'>[],
-): AppError | null => {
-  const code: AdministrationPurchaseRequestCancelProblem = 'cited';
-  const holding = new Map(
-    citations
-      .filter((citation) => RFQ_HOLDS_PR[citation.status])
-      .map((citation) => [citation.rfqId, citation.number ?? 'draft']),
-  );
-  if (holding.size === 0) return null;
-  const message = 'a purchase request that an RFQ still cites cannot be cancelled';
-  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
-    details: [...holding].map(([rfqId, name]) => ({
-      field: `rfqs.${rfqId}`,
-      code,
-      message: name,
-    })),
-  });
+export const citedRefusal = (citations: readonly CitingRfq[]): AppError | null => {
+  const details = citedDetails(citations);
+  if (details.length === 0) return null;
+  const message = 'a purchase request an RFQ still cites cannot be cancelled';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
 };

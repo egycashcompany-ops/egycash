@@ -2,8 +2,8 @@
 // re-reads (`invalidation-registry.ts`): `figures`, `decisions` and `diary`.
 //
 // THE FIGURES AND THE REQUESTS READ THEMSELVES AGAIN every five minutes: they come from other
-// modules' registers, whose signals this screen does not listen to, and it is a screen left open on
-// a desk.
+// modules' registers, and it is a screen left open on a desk. Of those modules' signals, a purchase
+// order's alone re-reads the requests here, and none the figures.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type CreateExecutiveAppointment,
@@ -83,31 +83,48 @@ export const useDiarySummary = (enabled = true) =>
 const useExecutiveWrite = <TInput, TResult>(
   mutationFn: (input: TInput) => Promise<TResult>,
   features: readonly string[],
+  {
+    elsewhere = () => [],
+    toldByDialog = false,
+  }: {
+    /** What it moves outside this module. */
+    elsewhere?: (input: TInput) => readonly unknown[][];
+    /** Its dialog says every refusal, in words of its own: the shared toast would say it again in others. */
+    toldByDialog?: boolean;
+  } = {},
 ) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn,
-    onSettled: () => {
-      const [own, ...others] = features.map((feature) =>
-        qc.invalidateQueries({ queryKey: featureKey(MODULE, feature) }),
-      );
+    ...(toldByDialog ? { onError: () => undefined } : {}),
+    onSettled: (_done: TResult | undefined, _error: unknown, input: TInput) => {
+      const [own, ...others] = [
+        ...features.map((feature) => featureKey(MODULE, feature)),
+        ...elsewhere(input),
+      ].map((queryKey) => qc.invalidateQueries({ queryKey }));
       for (const other of others) void other;
       return own;
     },
   });
 };
 
+/**
+ * A decision is its own module's act, so whatever this tab holds of that module is read again when it
+ * is next shown: the request's own page would go on offering the decision just taken.
+ */
 export const useDecide = () =>
   useExecutiveWrite(
     ({ ref, body }: { ref: api.DecisionRef; body: DecideExecutiveDecision }) =>
       api.decide(ref, body),
     ['decisions', 'figures'],
+    { elsewhere: ({ ref }) => [ref.requestType.split('.', 1)], toldByDialog: true },
   );
 
 export const useAddDecisionNote = () =>
   useExecutiveWrite(
     ({ ref, note }: { ref: api.DecisionRef; note: string }) => api.addDecisionNote(ref, note),
     ['decisions'],
+    { toldByDialog: true },
   );
 
 export const useSaveAppointment = () =>

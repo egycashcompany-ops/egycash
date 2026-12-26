@@ -15,11 +15,11 @@
 // the guard lets through: it is a value to add up, and an apostrophe would make it text. What a person
 // typed is kept from becoming one: a size of `1/2` would open as a date.
 import { type Response } from 'express';
-import { asciiDigits, fromMinorUnits, type Locale } from '@ecms/contracts';
+import { type Locale } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
-import { csvEscape, guardCsvFormula } from '../../../../shared/utils/csv';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
+import { csvHeader, csvRow, pounds, type CsvColumn } from '../../shared/csv-cells';
 import type { ComparedOffer, RfqComparison } from './rfq-comparison';
 import type { AdministrationRfqDoc, AdministrationRfqLineSub } from './rfq.model';
 
@@ -29,23 +29,13 @@ interface OfferRow extends ComparedOffer {
   line: AdministrationRfqLineSub;
 }
 
-interface RfqExportColumn {
-  ar: string;
-  en: string;
-  /** Free text, which stays text: see `retyped`. */
-  typed?: true;
-  cell: (row: OfferRow, locale: Locale) => string;
-}
-
 const YES_NO = { ar: { yes: 'نعم', no: 'لا' }, en: { yes: 'yes', no: 'no' } } as const;
 
 const flag = (value: boolean, locale: Locale): string =>
   value ? YES_NO[locale].yes : YES_NO[locale].no;
 
-const pounds = (minor: number): string => fromMinorUnits(minor).toFixed(2);
-
 /** The columns in their order: the line, the supplier, the offer, its quotation, then the flags. */
-export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
+export const RFQ_EXPORT_COLUMNS: readonly CsvColumn<OfferRow>[] = [
   { ar: 'رقم البند', en: 'Line number', cell: ({ no }) => String(no) },
   { ar: 'كود الصنف', en: 'Item code', cell: ({ line }) => line.itemCode },
   { ar: 'الصنف', en: 'Item', typed: true, cell: ({ line }, locale) => line.itemName[locale] },
@@ -129,37 +119,14 @@ export const RFQ_EXPORT_COLUMNS: readonly RfqExportColumn[] = [
   { ar: 'تمت الترسية', en: 'Awarded', cell: ({ awarded }, locale) => flag(awarded, locale) },
 ];
 
-/**
- * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
- * alone, `1/2`, `10:30`, `50%`, `0105`, or `(1)`, which it takes for -1; and `1E5`. Arabic digits count
- * as the Latin ones do, since a reader whose spreadsheet is in Arabic has «١/٢» read as a date too. A
- * plain number is read as the number it is, up to the fifteen digits a spreadsheet keeps.
- */
-const retyped = (text: string): boolean => {
-  const digits = asciiDigits(text);
-  if (/^\d[\d.]*e[+-]?\d+$/i.test(digits)) return true;
-  return /^[( ]*\d[\d ,./:%()-]*$/.test(digits) && !/^(0|[1-9]\d{0,14})(\.\d+)?$/.test(digits);
-};
-
-const cellText = ({ typed, cell }: RfqExportColumn, row: OfferRow, locale: Locale): string => {
-  const text = cell(row, locale);
-  return typed === true && retyped(text) ? `'${text}` : text;
-};
-
-const csvLine = (cells: readonly string[]): string =>
-  `${cells.map((cell) => csvEscape(guardCsvFormula(cell))).join(',')}\n`;
-
-/** The file's lines: its headers behind the mark Excel reads the Arabic by, then a row per offer. */
+/** The file's lines: its headers, then a row per offer. */
 export const rfqExportLines = (
   comparison: RfqComparison,
   locale: Locale,
 ): { header: string; rows: string[] } => ({
-  header: `\uFEFF${csvLine(RFQ_EXPORT_COLUMNS.map((column) => column[locale]))}`,
+  header: csvHeader(RFQ_EXPORT_COLUMNS, locale),
   rows: comparison.lines.flatMap(({ line, offers }, at) =>
-    offers.map((offer) => {
-      const row = { ...offer, line, no: at + 1 };
-      return csvLine(RFQ_EXPORT_COLUMNS.map((column) => cellText(column, row, locale)));
-    }),
+    offers.map((offer) => csvRow(RFQ_EXPORT_COLUMNS, { ...offer, line, no: at + 1 }, locale)),
   ),
 });
 

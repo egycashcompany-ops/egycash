@@ -1,4 +1,4 @@
-// The phone's two ceremonies, and the pure rules around them.
+// The phone's three ceremonies, and the pure rules around them.
 //
 // The browser library, the phone's key store and the api are replaced by recorders: what is
 // asserted is what this file decides — the text the key signs, the order of the steps (the
@@ -21,7 +21,13 @@ import {
   type MyMobileAttendanceDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../../shared/lib/api-client';
-import { mobileDeviceOptions, mobilePunch, registerMobileDevice } from '../mobile-attendance-api';
+import { requestPersist } from '../../../../../shared/lib/idb';
+import {
+  confirmMobileDevice,
+  mobileDeviceOptions,
+  mobilePunch,
+  registerMobileDevice,
+} from '../mobile-attendance-api';
 import {
   DeviceKeyMissingError,
   ensureDeviceKey,
@@ -30,6 +36,7 @@ import {
 } from './device-key';
 import { FIX_MAX_AGE_MS, fixIsFresh, fixIsPrecise, type Fix } from './geolocation';
 import {
+  confirmThisPhone,
   isAlreadyRegistered,
   isPhoneTaken,
   onServerClock,
@@ -40,6 +47,7 @@ import {
   registerThisPhone,
   runPunch,
   shouldAskAhead,
+  type ChallengeFor,
 } from './punch-flow';
 import { describeThisDevice } from './this-device';
 
@@ -48,7 +56,12 @@ vi.mock('@simplewebauthn/browser', async (importOriginal) => ({
   startAuthentication: vi.fn(),
   startRegistration: vi.fn(),
 }));
+vi.mock('../../../../../shared/lib/idb', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  requestPersist: vi.fn(() => Promise.resolve(true)),
+}));
 vi.mock('../mobile-attendance-api', () => ({
+  confirmMobileDevice: vi.fn(),
   mobileDeviceOptions: vi.fn(),
   mobilePunch: vi.fn(),
   registerMobileDevice: vi.fn(),
@@ -206,6 +219,8 @@ describe('runPunch', () => {
       deviceSignature: 'c2lnbmF0dXJl',
       assertion: ASSERTION,
     });
+    // The key was used: the browser is asked again to keep it.
+    expect(requestPersist).toHaveBeenCalledTimes(1);
   });
 
   it('moves the fix onto the server’s clock, signs that, and names the card’s work date', async () => {
@@ -355,15 +370,33 @@ describe('registerThisPhone', () => {
     await expect(registerThisPhone()).resolves.toEqual({ outcome: 'phoneTaken' });
   });
 
-  it('any other failure is thrown as it is', async () => {
+  it('a phone or browser that gave no answer: not confirmed, with why, and nothing sent', async () => {
     const closed = new DOMException('no', 'NotAllowedError');
     vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
     vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
     vi.mocked(startRegistration).mockRejectedValue(closed);
-    await expect(registerThisPhone()).rejects.toBe(closed);
+    const answer = await registerThisPhone();
+    expect(answer).toMatchObject({ outcome: 'notConfirmed' });
+    expect(answer.outcome === 'notConfirmed' && answer.error).toBe(closed);
     expect(registerMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('a browser that cannot keep a key is told apart: no fingerprint is asked for', async () => {
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockRejectedValue(new Error('Opening the key storage failed.'));
+    await expect(registerThisPhone()).resolves.toEqual({ outcome: 'noStorage' });
+    expect(startRegistration).not.toHaveBeenCalled();
+    expect(registerMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('what a request failed with is thrown as it is', async () => {
+    const tooMany = new ApiError('RATE_LIMITED', 'Later', 429);
+    vi.mocked(mobileDeviceOptions).mockRejectedValue(tooMany);
+    await expect(registerThisPhone()).rejects.toBe(tooMany);
 
     const down = new ApiError('INTERNAL', 'Oops', 500);
+    vi.mocked(mobileDeviceOptions).mockResolvedValue(CREATION_OPTIONS);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
     vi.mocked(startRegistration).mockResolvedValue(CREDENTIAL);
     vi.mocked(describeThisDevice).mockResolvedValue({
       label: 'iPhone · Safari 18',
@@ -371,6 +404,70 @@ describe('registerThisPhone', () => {
     });
     vi.mocked(registerMobileDevice).mockRejectedValue(down);
     await expect(registerThisPhone()).rejects.toBe(down);
+  });
+});
+
+describe('confirmThisPhone: the registered phone, in a browser that does not hold its key', () => {
+  const HERE = { label: 'Samsung SM-A546E · Samsung Internet 27', platform: 'android' } as const;
+
+  it('fingerprint first, then this browser’s key and name, then the server', async () => {
+    const steps: string[] = [];
+    vi.mocked(startAuthentication).mockImplementation(() => {
+      steps.push('fingerprint');
+      return Promise.resolve(ASSERTION);
+    });
+    vi.mocked(ensureDeviceKey).mockImplementation(() => {
+      steps.push('key');
+      return Promise.resolve(KEY);
+    });
+    vi.mocked(describeThisDevice).mockResolvedValue(HERE);
+    vi.mocked(confirmMobileDevice).mockImplementation(() => {
+      steps.push('confirm');
+      return Promise.resolve(ACTIVE_DAY);
+    });
+
+    await expect(confirmThisPhone(PUNCH_OPTIONS)).resolves.toEqual({
+      outcome: 'confirmed',
+      keyId: KEY.keyId,
+      day: ACTIVE_DAY,
+    });
+    expect(steps).toEqual(['fingerprint', 'key', 'confirm']);
+    expect(confirmMobileDevice).toHaveBeenCalledWith({
+      keyId: KEY.keyId,
+      publicKey: PUBLIC_KEY,
+      assertion: ASSERTION,
+      label: HERE.label,
+    });
+  });
+
+  it('another phone, or a closed prompt: not confirmed — no key is made, nothing is sent', async () => {
+    vi.mocked(startAuthentication).mockRejectedValue(new DOMException('no', 'NotAllowedError'));
+    await expect(confirmThisPhone(PUNCH_OPTIONS)).resolves.toEqual({ outcome: 'notConfirmed' });
+    expect(ensureDeviceKey).not.toHaveBeenCalled();
+    expect(confirmMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('a browser that cannot keep a key is told apart: no other try here can help', async () => {
+    vi.mocked(startAuthentication).mockResolvedValue(ASSERTION);
+    vi.mocked(ensureDeviceKey).mockRejectedValue(new Error('Opening the key storage failed.'));
+    await expect(confirmThisPhone(PUNCH_OPTIONS)).resolves.toEqual({ outcome: 'noStorage' });
+    expect(confirmMobileDevice).not.toHaveBeenCalled();
+  });
+
+  it('another employee’s registered phone is told so; what a request failed with is thrown', async () => {
+    vi.mocked(startAuthentication).mockResolvedValue(ASSERTION);
+    vi.mocked(ensureDeviceKey).mockResolvedValue(KEY);
+    vi.mocked(describeThisDevice).mockResolvedValue(HERE);
+    vi.mocked(confirmMobileDevice).mockRejectedValue(
+      new ApiError(MOBILE_DEVICE_TAKEN, 'Taken', 409),
+    );
+    await expect(confirmThisPhone(PUNCH_OPTIONS)).resolves.toEqual({ outcome: 'phoneTaken' });
+
+    const removed = new ApiError(MOBILE_PUNCH_REFUSED, 'Refused', 422, [
+      { code: 'deviceNotRegistered', message: 'No phone' },
+    ]);
+    vi.mocked(confirmMobileDevice).mockRejectedValue(removed);
+    await expect(confirmThisPhone(PUNCH_OPTIONS)).rejects.toBe(removed);
   });
 });
 
@@ -483,7 +580,7 @@ describe('optionsExpired: the card asks for a new challenge in time', () => {
 
 describe('shouldAskAhead: when the card asks for a challenge before the tap', () => {
   const onServer = new Date('2026-11-29T08:00:00.000Z');
-  const held = (kind: 'in' | 'out', expiresAt = '2026-11-29T08:05:00.000Z') => ({
+  const held = (kind: ChallengeFor, expiresAt = '2026-11-29T08:05:00.000Z') => ({
     kind,
     options: { ...PUNCH_OPTIONS, expiresAt },
   });
@@ -525,6 +622,13 @@ describe('shouldAskAhead: when the card asks for a challenge before the tap', ()
     expect(shouldAskAhead({ ...CARD, visible: false })).toBe(false);
     expect(shouldAskAhead({ ...CARD, online: false })).toBe(false);
     expect(shouldAskAhead({ ...CARD, kind: null })).toBe(false);
+  });
+
+  it('asks the same way for a phone confirming itself, and never answers one with a punch’s', () => {
+    const confirming = { ...CARD, kind: 'confirm' as const };
+    expect(shouldAskAhead(confirming)).toBe(true);
+    expect(shouldAskAhead({ ...confirming, held: held('in') })).toBe(true);
+    expect(shouldAskAhead({ ...confirming, held: held('confirm') })).toBe(false);
   });
 
   it('waits after a failed ask', () => {

@@ -148,6 +148,20 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
       ),
     },
     {
+      // The licence's OWN number, after the person's — the sheet's order, and the order a reader
+      // checks a row in: who, then which licence of theirs this is.
+      key: 'licenseNumber',
+      header: t('security.weaponLicenses.columns.licenseNumber'),
+      render: (row) =>
+        row.licenseNumber === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.licenseNumber}
+          </span>
+        ),
+    },
+    {
       key: 'ownership',
       header: t('security.weaponLicenses.columns.ownership'),
       render: (row) => (

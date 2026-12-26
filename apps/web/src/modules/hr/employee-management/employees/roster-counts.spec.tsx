@@ -20,6 +20,8 @@ import { translate } from '../../../../platform/localization/i18n';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROSTER = readFileSync(join(HERE, 'components/RosterImportDialog.tsx'), 'utf8');
 const LOCALES: Locale[] = ['en', 'ar'];
+/** What is on when the window opens. */
+const DEFAULTS = /const DEFAULT_ACTIONS[^=]*= \[([^\]]*)\]/.exec(ROSTER)?.[1] ?? '';
 
 describe('new people are two numbers, not one', () => {
   it('has a separate kind of write for somebody new who has already left', () => {
@@ -36,9 +38,50 @@ describe('new people are two numbers, not one', () => {
   it('gives each of the two its own switch, both on by default', () => {
     expect(ROSTER).toContain("onToggle: () => toggle('added')");
     expect(ROSTER).toContain("onToggle: () => toggle('addedExited')");
-    expect(ROSTER).toContain(
-      "const DEFAULT_ACTIONS: readonly RosterImportAction[] = ['added', 'addedExited', 'exited'];",
-    );
+    expect(DEFAULTS).toContain("'added'");
+    expect(DEFAULTS).toContain("'addedExited'");
+    expect(DEFAULTS).not.toContain("'updated'");
+  });
+});
+
+/** The list names everybody refused, so its length is the count; adding `counts.failed` doubled it. */
+describe('somebody refused is counted once', () => {
+  it('takes the number from the list', () => {
+    expect(ROSTER).toContain('value={report.rejected.length}');
+    expect(ROSTER).not.toContain('counts.failed +');
+  });
+});
+
+/**
+ * «منهم ناس أصلاً فى دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم». Hiring them closes their
+ * recruitment files, so they are neither counted nor agreed to among the plain newcomers.
+ */
+describe('people still in recruitment are hired under a number of their own', () => {
+  it('has its own switch, on by default, and shows only when there is somebody', () => {
+    expect(ROSTER_IMPORT_ACTIONS).toContain('fromRecruitment');
+    expect(DEFAULTS).toContain("'fromRecruitment'");
+    expect(ROSTER).toContain("onToggle: () => toggle('fromRecruitment')");
+    expect(ROSTER).toContain('counts.fromRecruitment > 0 && (');
+  });
+
+  it('lists each with the file the hire closes, and says so before it is agreed to', () => {
+    expect(ROSTER).toContain('report.recruitmentHires.map(');
+    expect(ROSTER).toContain('{h.applicantCode}');
+    // Matched on the National ID alone, so another name on the file must show before the hire.
+    expect(ROSTER).toContain('h.applicantName !== null && (');
+    expect(translate('ar', 'employees.roster.recruitmentHint')).toContain('«تم التعيين»');
+    expect(translate('en', 'employees.roster.recruitmentHint')).toContain('closed as hired');
+  });
+
+  /** The recruitment card is hidden when it is empty, so its switch was not agreed to either. */
+  it('agrees only to groups with somebody in them', () => {
+    expect(ROSTER).toContain('selected.filter((action) => sizeOf(action) > 0)');
+    expect(ROSTER).not.toContain('apply: selected');
+  });
+
+  it('never says somebody was hired by an upload that left them out', () => {
+    expect(ROSTER).toContain("report?.applied.includes('fromRecruitment') === true");
+    expect(ROSTER).not.toContain("tense('employees.roster.counts.fromRecruitment')");
   });
 });
 
@@ -58,6 +101,13 @@ describe('the leavers add up to the Resignation sheet', () => {
       });
       expect(line).not.toContain('{{');
       for (const n of ['60', '48', '8', '4']) expect(line).toContain(n);
+    }
+  });
+
+  it('says how many of them were refused, so the line still adds up', () => {
+    expect(ROSTER).toContain('leaversRefused > 0 &&');
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'employees.roster.leaversRefused', { n: 3 })).toContain('3');
     }
   });
 });
@@ -80,8 +130,11 @@ describe('the words on the cards', () => {
    * told the reader two opposite things at once.
    */
   it('has a preview label and a done label for every write that changes tense', () => {
-    for (const card of ['addedExited', 'exits', 'updated']) {
-      expect(ROSTER).toContain(`tense('employees.roster.counts.${card}')`);
+    for (const card of ['fromRecruitment', 'addedExited', 'exits', 'updated']) {
+      // The recruitment card reads `applied` instead: left out of an apply, it hired nobody.
+      if (card !== 'fromRecruitment') {
+        expect(ROSTER).toContain(`tense('employees.roster.counts.${card}')`);
+      }
       for (const locale of LOCALES) {
         const preview = translate(locale, `employees.roster.counts.${card}`);
         const done = translate(locale, `employees.roster.counts.${card}Done`);

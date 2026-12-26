@@ -29,17 +29,21 @@ describe('administration_counters', () => {
     expect(source).not.toMatch(/\$inc|\$max/);
   });
 
-  it('ensures only once its unique key exists: a failed build refuses, the next one builds', async () => {
+  it('ensures only once its unique key exists, and writes only below the floor: a failed build refuses, the next one builds', async () => {
     const failed = new Error('index build failed');
     const build = vi
       .spyOn(AdministrationCounterModel, 'createIndexes')
       .mockRejectedValueOnce(failed)
       .mockResolvedValue(undefined as never);
+    const read = vi
+      .spyOn(AdministrationCounterModel, 'findOne')
+      .mockReturnValue(query(null) as never);
     const upsert = vi
       .spyOn(AdministrationCounterModel, 'updateOne')
       .mockReturnValue(query({}) as never);
 
     await expect(ensureCounter('item:global', 7)).rejects.toBe(failed);
+    expect(read, 'nor read').not.toHaveBeenCalled();
     expect(upsert, 'no counter written without its index').not.toHaveBeenCalled();
 
     await ensureCounter('item:global', 7);
@@ -50,7 +54,11 @@ describe('administration_counters', () => {
       { upsert: true },
     );
 
+    read.mockReturnValue(query({ key: 'item:global', seq: 7 }) as never);
+    await ensureCounter('item:global', 7);
+    expect(upsert, 'it stands at the floor').toHaveBeenCalledTimes(1);
     await ensureCounter('item:global', 8);
+    expect(upsert, 'one below it').toHaveBeenCalledTimes(2);
     expect(build, 'built once per process, then remembered').toHaveBeenCalledTimes(2);
   });
 

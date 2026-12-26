@@ -232,3 +232,31 @@ export const auditPurchaseRequestAttachmentRemoved = async (
   });
   signalPurchaseRequest(id, String(doc.branchId));
 };
+
+/**
+ * A cancel of what is left (P4 plan §7.7; P4.3): one `cancel` row that says its scope, since the
+ * request's status does not move — each line as its item's code and the quantity cancelled, the
+ * reason, and `orderStatus` where the cancel left nothing open — then the branch signal.
+ */
+export const auditPurchaseRequestRemainderCancelled = async (
+  before: AdministrationPurchaseRequestDoc,
+  after: AdministrationPurchaseRequestDoc,
+  cancelled: { reason: string; cuts: readonly { itemCode: string; qty: number }[] },
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: purchaseRequestEntityRef(id),
+    action: 'cancel',
+    changes: [
+      { field: 'scope', old: null, new: 'remainder' },
+      {
+        field: 'lines',
+        old: null,
+        new: cancelled.cuts.map(({ itemCode, qty }) => ({ itemCode, qty })),
+      },
+      ...diffChanges({ orderStatus: before.orderStatus }, { orderStatus: after.orderStatus }),
+      { field: 'reason', old: null, new: cancelled.reason },
+    ],
+  });
+  signalPurchaseRequest(id, String(after.branchId));
+};

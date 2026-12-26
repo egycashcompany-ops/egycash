@@ -1,11 +1,12 @@
 // Where a document's creator works (design §7.5): the department copy their employee is placed in,
-// and the branch that copy lies in. A purchase request is filed on that copy, and an RFQ on its
-// branch (P3.2), so the read is written once here and both creates share it; each words its own
-// refusal, since each names its own document.
-import { type AdministrationPersonStatus } from '@ecms/contracts';
+// and the branch that copy lies in. A purchase request is filed on that copy, an RFQ on its branch
+// (P3.2), and a purchase order on both (P4.4), so the read is written once here and the three creates
+// share it; each words its own refusal, since each names its own document.
+import { ErrorCodes, type AdministrationPersonStatus, type LocalizedString } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { type DirectoryEmployee } from '../../../platform/directory';
 import { branchRepository, departmentRepository } from '../../../platform/organization';
+import { AppError } from '../../../shared/errors';
 import { administrationPeopleService } from './people.service';
 
 /** What a create reads of its caller: their employee, and that employee's department copy. */
@@ -42,6 +43,18 @@ export const placementProblem = ({
 };
 
 /**
+ * Why a buyer may not draft a document of the branch they work in (P3 plan §4.2): what their
+ * placement lacks, under the codes a purchase request's create answers with, in the document's own
+ * words.
+ */
+export const placementRefusal = (problem: PlacementProblem, message: string): AppError => {
+  const details = [{ field: 'requester', code: problem, message }];
+  return problem === 'exited'
+    ? new AppError(ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED, 422, message, { details })
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
+};
+
+/**
  * A directory id that names a place. HR's directory answers `String(id)`, so a person with no
  * department reads as 'null'; that is no place either.
  */
@@ -51,7 +64,13 @@ const placed = (id: string | null): string | null =>
 /** Where the caller's document is filed, or why they have no place to file one. */
 export type CreatorPlacement =
   | { problem: PlacementProblem }
-  | { problem: null; employee: DirectoryEmployee; copyId: string; branchId: string };
+  | {
+      problem: null;
+      employee: DirectoryEmployee;
+      copyId: string;
+      departmentName: LocalizedString;
+      branchId: string;
+    };
 
 /** The caller's own employee and department copy as they stand now, judged by `placementProblem`. */
 export const creatorPlacement = async (userId: string): Promise<CreatorPlacement> => {
@@ -81,6 +100,7 @@ export const creatorPlacement = async (userId: string): Promise<CreatorPlacement
     problem: null,
     employee,
     copyId: String(department._id),
+    departmentName: { ar: department.name.ar, en: department.name.en },
     branchId: String(department.branchId),
   };
 };

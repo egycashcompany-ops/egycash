@@ -7,7 +7,8 @@
 // `ADMINISTRATION_APPROVAL_NOT_PENDING`, P2 plan §8.3), or a submission or cancel after another
 // act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
 // and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
-// that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
+// that would. So does an act that no answer came to, which may have landed (`useAdministrationAct`).
+// The branch signal of `administration.purchaseRequest` refetches the same subtree for
 // every reader in the branch room: the register, its grouped counts, the awaiting-decision list,
 // the awaiting-sourcing list (P3.W1) and every record (P2.W2).
 //
@@ -16,6 +17,7 @@
 // backoff while one is pending, and stops once none is (P2.W2).
 import {
   isCancelledError,
+  useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -24,6 +26,7 @@ import {
   ErrorCodes,
   type AdministrationPurchaseRequestDetailDto,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ReturnAdministrationPurchaseRequest,
@@ -39,7 +42,13 @@ import {
   purchaseRequestSummaryKey,
 } from './administration-keys';
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
-import { useAdministrationWrite } from './catalog-queries';
+import {
+  orMaybeStored,
+  useAdministrationAct,
+  useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import * as api from './purchase-requests-api';
 
@@ -159,7 +168,7 @@ export const useUpdatePurchaseRequest = () =>
   );
 
 export const useSubmitPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: SubmitAdministrationPurchaseRequest }) =>
       api.submitPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -167,7 +176,7 @@ export const useSubmitPurchaseRequest = () =>
   );
 
 export const useDecidePurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: DecideAdministrationPurchaseRequest }) =>
       api.decidePurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -175,7 +184,7 @@ export const useDecidePurchaseRequest = () =>
   );
 
 export const useReturnPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: ReturnAdministrationPurchaseRequest }) =>
       api.returnPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -183,7 +192,7 @@ export const useReturnPurchaseRequest = () =>
   );
 
 export const useCancelPurchaseRequest = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CancelAdministrationPurchaseRequest }) =>
       api.cancelPurchaseRequest(id, body),
     PURCHASE_REQUEST_SUBTREES,
@@ -191,19 +200,46 @@ export const useCancelPurchaseRequest = () =>
   );
 
 /**
+ * The refusals of a cancel of what is left that mean the request moved on: an act's, and its own, for
+ * an order may have taken since what no order held (422 `ADMINISTRATION_TRANSITION_BLOCKED`).
+ */
+export const PURCHASE_REQUEST_REMAINDER_REREADS = [
+  ...PURCHASE_REQUEST_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+] as const;
+
+/** What that cancel does once it is answered; one no answer came to may have landed, and re-reads. */
+export const cancelPurchaseRequestRemainderCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_REQUEST_SUBTREES, PURCHASE_REQUEST_REMAINDER_REREADS));
+
+export const useCancelPurchaseRequestRemainder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: string;
+      body: CancelAdministrationPurchaseRequestRemainder;
+    }) => api.cancelPurchaseRequestRemainder(id, body),
+    ...cancelPurchaseRequestRemainderCallbacks(qc),
+  });
+};
+
+/**
  * A file linked to the draft, or its link removed (P2.6). A refusal because the draft was sent
  * meanwhile (422 `ADMINISTRATION_INVALID_TRANSITION`) re-reads the record, as an act's does, so
  * the card stops offering what the request no longer takes.
  */
 export const useAddPurchaseRequestAttachment = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     (input: api.AddPurchaseRequestAttachmentInput) => api.addPurchaseRequestAttachment(input),
     PURCHASE_REQUEST_SUBTREES,
     PURCHASE_REQUEST_ACT_REREADS,
   );
 
 export const useRemovePurchaseRequestAttachment = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     (input: { id: string; attachmentId: string; version: number }) =>
       api.removePurchaseRequestAttachment(input),
     PURCHASE_REQUEST_SUBTREES,

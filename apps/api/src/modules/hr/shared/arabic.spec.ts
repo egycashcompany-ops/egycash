@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { escapeRegExp, normalizeArabic } from './arabic';
+import { escapeRegExp, normalizeArabic, westernDigits } from './arabic';
 
 describe('normalizeArabic', () => {
   it('folds all hamza-carrier alef variants to bare alef', () => {
@@ -32,5 +32,12 @@ describe('escapeRegExp', () => {
   it('escapes regex metacharacters so user input is a literal', () => {
     expect(escapeRegExp('a.b*c')).toBe('a\\.b\\*c');
     expect(new RegExp(escapeRegExp('01[0]')).test('01[0]')).toBe(true);
+  });
+});
+
+describe('westernDigits', () => {
+  it('reads the digits of an Arabic and a Persian keyboard, and leaves the rest', () => {
+    expect(westernDigits('٢٨١٥')).toBe('2815');
+    expect(westernDigits('۰۹EX-7')).toBe('09EX-7');
   });
 });

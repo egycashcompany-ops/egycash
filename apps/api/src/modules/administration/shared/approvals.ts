@@ -20,11 +20,12 @@
 // decide at.
 //
 // Shared, so it imports no feature (`administration-isolation.spec.ts`): a document hands in what
-// this file reads of it, and the pair A1 set its own rules name.
+// this file reads of it, and whom its own pairs keep off a decision (`separation-of-duties.ts`).
 import {
+  ADMINISTRATION_POLICY_MAX_BANDS,
   ErrorCodes,
   type AdministrationApprovalChainProblem,
-  type AdministrationPurchaseRequestSubmitProblem,
+  type AdministrationApprovalUnitProblem,
   type ApprovalDecision,
   type ApprovalTrailDto,
   type AuditChange,
@@ -33,7 +34,6 @@ import { type Types } from 'mongoose';
 import {
   approvalService,
   pinOf,
-  readApprovalPin,
   registerApprovalRequestType,
   type ApprovalChainPin,
   type ApprovalSubject,
@@ -41,6 +41,7 @@ import {
   type DecidedEntry,
   type Unit,
 } from '../../../platform/approvals';
+import { approvalSubjectOf, eligibleAmong } from '../../../platform/approval-subjects';
 import { departmentRepository } from '../../../platform/organization';
 import { AppError, BusinessRuleError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
@@ -61,12 +62,38 @@ registerApprovalRequestType(
   { audit: 'host' },
 );
 
+/** The approval numbers a band of the procurement policy may have (P4 plan §6.4). */
+const APPROVAL_BANDS = Array.from({ length: ADMINISTRATION_POLICY_MAX_BANDS }, (_, i) => i + 1);
+
+/** The purchase order's type for the policy's band of that approval number (design §6.4; OD-18 A). */
+export const purchaseOrderApprovalType = (band: number): string =>
+  `administration.purchaseOrder.band${band}`;
+
+/** The approval number a purchase order's type is for, or null for any other type. */
+export const purchaseOrderBandOf = (requestType: string): number | null =>
+  APPROVAL_BANDS.find((band) => purchaseOrderApprovalType(band) === requestType) ?? null;
+
+// One type per band, so that each band's chain is a row of its own on the platform's screen; all ten
+// up front, since a band is added on the policy's page and a type is registered in code. They share
+// one key: which band a role may approve is its chain's to say, by the level of its rungs (OD-71 A).
+for (const band of APPROVAL_BANDS) {
+  registerApprovalRequestType(
+    {
+      key: purchaseOrderApprovalType(band),
+      moduleId: 'administration',
+      name: { ar: `أوامر الشراء، مسار ${band}`, en: `Purchase orders, chain ${band}` },
+      permissionKeys: ['administrationPurchaseOrder.approve'],
+    },
+    { audit: 'host' },
+  );
+}
+
 // ── The Unit ────────────────────────────────────────────────────────────────
 
 /** Where a document is filed: its branch, and the department copy it was raised in. */
 export interface FiledOn {
   branchId: Types.ObjectId;
-  departmentId: Types.ObjectId;
+  departmentId: Types.ObjectId | null;
 }
 
 /**
@@ -82,7 +109,7 @@ const copyMoved = (): AppError => {
     details: [
       {
         field: 'departmentId',
-        code: 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem,
+        code: 'copyMoved' satisfies AdministrationApprovalUnitProblem,
         message,
       },
     ],
@@ -120,64 +147,28 @@ export const approvalUnitOf = async (filed: FiledOn): Promise<Unit> => {
 
 // ── The subject ─────────────────────────────────────────────────────────────
 
-/**
- * One rung's fate as a document stores it (design §2.1, `ApprovalEntry`): the engine's six facts,
- * the decider's id an ObjectId, beside the snapshots the engine never reads.
- */
-export interface StoredApprovalEntry {
-  stepIndex: number;
-  outcome: DecidedEntry['outcome'];
-  deciderUserId: Types.ObjectId | null;
-  decidedAt: Date;
-  comment: string | null;
-  overriddenWith: string | null;
-}
-
-/**
- * The stored entries as the engine reads them: its six fields and nothing else, the decider's id a
- * string (P2 plan §1.2 item 26). Passed raw, the engine would look up the deciders' names by an
- * ObjectId and find none.
- */
-export const decidedEntriesOf = (entries: readonly StoredApprovalEntry[]): DecidedEntry[] =>
-  entries.map((entry) => ({
-    stepIndex: entry.stepIndex,
-    outcome: entry.outcome,
-    deciderUserId: entry.deciderUserId === null ? null : String(entry.deciderUserId),
-    decidedAt: entry.decidedAt,
-    comment: entry.comment,
-    overriddenWith: entry.overriddenWith,
-  }));
-
-/** What a document on a chain keeps of it: its current round, and the pin it was submitted on. */
-export type ApprovalHost = Parameters<typeof readApprovalPin>[0] & {
-  approvalSteps: readonly StoredApprovalEntry[];
-};
-
-/**
- * The engine's subject for one document — the one helper every call that hands the engine a
- * subject goes through, so a document is never decided on rungs its own trail does not show
- * (leave's `subjectOf`). A document always pins at submission, so its pin is null only before: the
- * submission itself, whose pin is stored by its own write, puts `pinOf`'s over it (P2 plan §8.2
- * step 4).
- */
-export const approvalSubjectOf = (
-  requestType: string,
-  unit: Unit,
-  doc: ApprovalHost,
-): ApprovalSubject => ({
-  requestType,
-  unit,
-  decisions: decidedEntriesOf(doc.approvalSteps),
-  pin: readApprovalPin(doc),
-});
+export {
+  approvalSubjectOf,
+  decidedEntriesOf,
+  eligibleAmong,
+  firstUnsettledRung,
+  settledTrail,
+  type ApprovalHost,
+  type StoredApprovalEntry,
+} from '../../../platform/approval-subjects';
 
 // ── OD-19 A: nobody to decide it, refused at submission ─────────────────────
 
-/** 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, `approval` · the reason (OD-19 A). */
-const chainMissing = (code: AdministrationApprovalChainProblem): AppError => {
+/**
+ * 422 `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, `approval` · the reason (OD-19 A). A purchase order's
+ * names its band by its approval number: a buyer reads no policy, and says to whoever sets the chains
+ * which one is missing (P4 plan §4.4).
+ */
+const chainMissing = (requestType: string, code: AdministrationApprovalChainProblem): AppError => {
   const message = 'nobody can decide this document on its approval chain';
+  const band = purchaseOrderBandOf(requestType);
   return new AppError(ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING, 422, message, {
-    details: [{ field: 'approval', code, message }],
+    details: [{ field: 'approval', code, message: band === null ? message : String(band) }],
   });
 };
 
@@ -186,55 +177,38 @@ const chainMissing = (code: AdministrationApprovalChainProblem): AppError => {
  * null: no chain applies, or nobody holds any of its rungs. The engine reads neither as approved,
  * and the module's policy for both is to refuse (OD-19 A).
  */
-export const chainStatusRefusal = (status: ChainStatus): AppError | null =>
-  status === 'noChain' || status === 'unstaffed' ? chainMissing(status) : null;
-
-/**
- * The live rung's eligible approvers (P2 plan, Terms): its holders as the engine names them, less
- * pair A1's set and anybody who decided another rung of the current round (pair B1), in the
- * engine's order and each once.
- */
-export const eligibleAmong = (
-  holders: readonly string[],
-  decisions: readonly DecidedEntry[],
-  pairA1: readonly string[],
-): string[] => {
-  const barred = new Set([
-    ...pairA1,
-    ...decisions.flatMap((entry) => (entry.deciderUserId === null ? [] : [entry.deciderUserId])),
-  ]);
-  return [...new Set(holders)].filter((id) => !barred.has(id));
-};
+export const chainStatusRefusal = (requestType: string, status: ChainStatus): AppError | null =>
+  status === 'noChain' || status === 'unstaffed' ? chainMissing(requestType, status) : null;
 
 /**
  * What a submission pins and tells (P2 plan §8.2 steps 3–5): the chain that applies to the Unit
  * now, refused when there is none or nobody holds a rung of it; its pin, the chain's row and its
  * rungs as `pinOf` gives them; and the live rung's eligible approvers, refused when none is left
- * once pair A1 is taken off it — a live rung held only by the requester, the creator or the
- * submitter counts as unstaffed (design §6.4 item 5), even when a staffed rung above it could
- * decide early.
+ * once those the pairs bar are taken off it — a live rung held only by the requester, the creator or
+ * the submitter, or of an order by its awarder too, counts as unstaffed (design §6.4 item 5), even
+ * when a staffed rung above it could decide early.
  *
  * Only the live rung can be checked: the engine names no other rung's holders, so a later rung held
- * only by the A1 set passes here and is met after the decision before it (design §5.2).
+ * only by the barred passes here and is met after the decision before it (design §5.2).
  */
 export const chainForSubmission = async (
   requestType: string,
   unit: Unit,
-  pairA1: readonly string[],
+  barred: readonly string[],
 ): Promise<{ pin: ApprovalChainPin; approvers: string[] }> => {
   const chain = await approvalService.chainFor(requestType, unit);
-  const refusal = chainStatusRefusal(chain.status);
+  const refusal = chainStatusRefusal(requestType, chain.status);
   if (refusal !== null) throw refusal;
   // After the status check `pinOf` always pins: a chain that is pending has a row and rungs.
   const pin = pinOf(chain);
-  if (pin === null) throw chainMissing('noChain');
+  if (pin === null) throw chainMissing(requestType, 'noChain');
   // A new round: no entries yet, and the pin this submission is about to store.
   const holders = await approvalService.currentApprovers({
     ...approvalSubjectOf(requestType, unit, { approvalSteps: [] }),
     pin,
   });
-  const approvers = eligibleAmong(holders, [], pairA1);
-  if (approvers.length === 0) throw chainMissing('noEligibleApprover');
+  const approvers = eligibleAmong(holders, [], barred);
+  if (approvers.length === 0) throw chainMissing(requestType, 'noEligibleApprover');
   return { pin, approvers };
 };
 
@@ -321,36 +295,13 @@ export const trailOnChain = (
 ): Promise<ApprovalTrailDto> => approvalService.trailFor(subject, viewer);
 
 /**
- * The trail of a document that no longer waits on its chain — approved, rejected or cancelled: the
- * rungs as decided, and nothing offered (HR leave's `trailFor`). The engine reads the chain alone,
- * so a cancelled document's chain still reads pending or unstaffed to it, and the panel would mark
- * a rung "waiting here" and offer its holders a decision (P2 plan §1.2 item 25).
- */
-export const settledTrail = (trail: ApprovalTrailDto): ApprovalTrailDto => ({
-  ...trail,
-  currentStep: null,
-  viewerMayDecide: false,
-  viewerStep: null,
-  viewerCovers: [],
-  viewerMayOverride: false,
-});
-
-/**
  * The live rung's eligible approvers now (P2 plan, Terms; §8.3 step 7): its holders as the engine
- * reads them on the pinned chain, less pair A1 and the round's deciders. Empty on an `unstaffed`
+ * reads them on the pinned chain, less the barred and the round's deciders. Empty on an `unstaffed`
  * chain, which has no live rung, and on a live rung held only by those the pairs bar — either way,
  * nobody the document can wait on.
  */
 export const eligibleApproversOf = async (
   subject: ApprovalSubject,
-  pairA1: readonly string[],
+  barred: readonly string[],
 ): Promise<string[]> =>
-  eligibleAmong(await approvalService.currentApprovers(subject), subject.decisions, pairA1);
-
-/**
- * The first rung the current round has not settled (P2 plan, Terms): one past the highest rung its
- * entries name, as the engine counts progress — a decision appends its own rung and every rung it
- * passed below it, so the entries are contiguous from rung 0.
- */
-export const firstUnsettledRung = (entries: readonly { stepIndex: number }[]): number =>
-  entries.reduce((max, entry) => Math.max(max, entry.stepIndex + 1), 0);
+  eligibleAmong(await approvalService.currentApprovers(subject), subject.decisions, barred);

@@ -1,8 +1,8 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record (P2 plan §6.5), with
 // this reader's acts, so the screen that wrote it holds the request's new version and what it may
-// do next. The one exception is a decision or a return by a caller who may not open the request:
-// it is answered 204, with no body. A cancel never is: it loads the request under `.view`, the
-// record's own first read, so whoever cancels it may open it.
+// do next. The one exception is a caller who may not open the request they just wrote, by a decision,
+// a return or a cancel of what is left of it: that is answered 204, with no body. A cancel never is:
+// it loads the request under `.view`, the record's own first read, so whoever cancels it may open it.
 import { type Request, type Response } from 'express';
 import {
   type AddAdministrationPurchaseRequestAttachment,
@@ -10,6 +10,7 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestSummaryQuery,
   type CancelAdministrationPurchaseRequest,
+  type CancelAdministrationPurchaseRequestRemainder,
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
@@ -21,14 +22,13 @@ import {
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
-import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationPurchaseRequestAwaitingSourcingDto,
   toAdministrationPurchaseRequestDetailDto,
   toAdministrationPurchaseRequestDto,
 } from '../../administration.mappers';
-import { uploadedFileName } from '../../shared/file-upload';
+import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationPurchaseRequestAttachments as attachments } from './purchase-request-files';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
 import { administrationPurchaseRequestService as service } from './purchase-request.service';
@@ -46,15 +46,17 @@ const detailOf = async (
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
 ): Promise<AdministrationPurchaseRequestDetailDto> => {
-  const [trail, viewReads] = await Promise.all([
+  const [trail, viewReads, orders] = await Promise.all([
     service.trailFor(doc, ctx),
     service.viewReads(doc, ctx),
+    service.ordersOf(doc, ctx),
   ]);
   return toAdministrationPurchaseRequestDetailDto(
     doc,
     service.actionsFor(doc, ctx, trail, viewReads),
     await attachments.scanStates(ctx, doc),
     trail,
+    orders,
   );
 };
 
@@ -92,8 +94,9 @@ export const listAdministrationPurchaseRequestsAwaitingSourcing = async (
   res: Response,
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingSourcingQuery>(req);
-  const page = await service.awaitingSourcing(query, authContext(req));
-  const citations = await service.citationsByLine(page.items);
+  const ctx = authContext(req);
+  const page = await service.awaitingSourcing(query, ctx);
+  const citations = await service.citationsByLine(page.items, ctx);
   okPage(res, page, (doc) => toAdministrationPurchaseRequestAwaitingSourcingDto(doc, citations));
 };
 
@@ -136,11 +139,12 @@ export const submitAdministrationPurchaseRequest = async (
 // ── Decisions and returns (P2.4) ────────────────────────────────────────────
 
 /**
- * A decision's or a return's answer: the record to a caller who may open it, and no body to one
- * who acted on `approval.override` alone. That key decides through the API but reads nothing
- * (design §13.4 note ³), so the act's answer must not hand them the record the read refuses.
+ * The answer to an act that does not itself load the request under a key that reads it: the record to
+ * a caller who may open it, and no body to one who may not. `approval.override` decides through the
+ * API but reads nothing (design §13.4 note ³), and a holder of `.cancel` may reach further with it
+ * than with `.view`; the act's answer must not hand them the record the read refuses.
  */
-const answerChainAct = async (
+const answerWithRecord = async (
   res: Response,
   ctx: AuthContext,
   doc: AdministrationPurchaseRequestDoc,
@@ -158,7 +162,7 @@ export const decideAdministrationPurchaseRequest = async (
 ): Promise<void> => {
   const { body, params } = validated<DecideAdministrationPurchaseRequest, never, IdParam>(req);
   const ctx = authContext(req);
-  await answerChainAct(res, ctx, await service.decide(params.id, body, ctx));
+  await answerWithRecord(res, ctx, await service.decide(params.id, body, ctx));
 };
 
 export const returnAdministrationPurchaseRequest = async (
@@ -167,7 +171,7 @@ export const returnAdministrationPurchaseRequest = async (
 ): Promise<void> => {
   const { body, params } = validated<ReturnAdministrationPurchaseRequest, never, IdParam>(req);
   const ctx = authContext(req);
-  await answerChainAct(res, ctx, await service.returnForAmendment(params.id, body, ctx));
+  await answerWithRecord(res, ctx, await service.returnForAmendment(params.id, body, ctx));
 };
 
 // ── The cancel and the withdrawal (P2.5) ────────────────────────────────────
@@ -181,6 +185,18 @@ export const cancelAdministrationPurchaseRequest = async (
   ok(res, await detailOf(ctx, await service.cancel(params.id, body, ctx)));
 };
 
+/** What is left of a request that is partly ordered (P4.3). */
+export const cancelAdministrationPurchaseRequestRemainder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<CancelAdministrationPurchaseRequestRemainder, never, IdParam>(
+    req,
+  );
+  const ctx = authContext(req);
+  await answerWithRecord(res, ctx, await service.cancelRemainder(params.id, body, ctx));
+};
+
 // ── A request's files (P2.6) ────────────────────────────────────────────────
 
 export const addAdministrationPurchaseRequestAttachment = async (
@@ -190,19 +206,8 @@ export const addAdministrationPurchaseRequestAttachment = async (
   const { body, params } = validated<AddAdministrationPurchaseRequestAttachment, never, IdParam>(
     req,
   );
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
   const ctx = authContext(req);
-  const doc = await attachments.add(ctx, params.id, body, {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const doc = await attachments.add(ctx, params.id, body, uploadedFile(req));
   created(res, await detailOf(ctx, doc));
 };
 
@@ -220,18 +225,10 @@ export const removeAdministrationPurchaseRequestAttachment = async (
   ok(res, await detailOf(ctx, doc));
 };
 
-/** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
 export const getAdministrationPurchaseRequestAttachment = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
   const { params } = validated<never, never, AttachmentParam>(req);
-  const file = await attachments.read(authContext(req), params.id, params.attachmentId);
-  res.setHeader('Content-Type', file.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(file.buffer);
+  sendFile(res, await attachments.read(authContext(req), params.id, params.attachmentId));
 };

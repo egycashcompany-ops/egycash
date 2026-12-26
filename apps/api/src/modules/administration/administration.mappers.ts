@@ -4,21 +4,32 @@
 import {
   cairoYmd,
   fromMinorUnits,
+  scaleMinorUnits,
   sumMinorUnits,
-  type AdministrationApprovalEntryDto,
+  type AdministrationApprovalRoundDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPersonDto,
+  type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
+  type AdministrationPurchaseOrderAwaitingDecisionDto,
+  type AdministrationPurchaseOrderAwardDto,
+  type AdministrationPurchaseOrderDetailDto,
+  type AdministrationPurchaseOrderDto,
+  type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseOrderRefDto,
+  type AdministrationPurchaseOrderWarehouseDto,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
+  type AdministrationPurchaseRequestLineRfqDto,
   type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
+  type AdministrationQuotationSupplierDto,
   type AdministrationRfqAwardDto,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqComparisonDto,
@@ -26,25 +37,36 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
-  type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
+  type ApprovalWorkflowDto,
   type ScanStatus,
 } from '@ecms/contracts';
+import { type Types } from 'mongoose';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
 import { type AdministrationCatalogItemDoc } from './catalog/catalog-items/catalog-item.model';
 import { type AdministrationItemCategoryDoc } from './catalog/item-categories/item-category.model';
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
-import { type AdministrationProcurementPolicyDoc } from './procurement/procurement-policy/procurement-policy.model';
-import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
-import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
+import { policyBandsOf } from './procurement/procurement-policy/policy-bands';
 import {
-  type AdministrationApprovalEntrySub,
+  type AdministrationProcurementPolicyDoc,
+  type AdministrationQuotationBandSub,
+} from './procurement/procurement-policy/procurement-policy.model';
+import { type ProcurementPolicyView } from './procurement/procurement-policy/procurement-policy.service';
+import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
+// `import type`: the order's service loads the features whose controllers load this file.
+import type { OrderableOffer } from './procurement/purchase-orders/purchase-order-award';
+import {
+  type AdministrationPurchaseOrderDoc,
+  type AdministrationPurchaseOrderLineSub,
+} from './procurement/purchase-orders/purchase-order.model';
+import type { PurchaseOrderRecord } from './procurement/purchase-orders/purchase-order.service';
+import {
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
@@ -53,6 +75,7 @@ import {
   type AdministrationQuotationDoc,
   type AdministrationQuotationFileSub,
 } from './procurement/quotations/quotation.model';
+import type { RfqAwardView } from './procurement/rfqs/rfq-award-reader';
 import { type RfqComparison } from './procurement/rfqs/rfq-comparison';
 import {
   type AdministrationRfqAwardSub,
@@ -64,8 +87,15 @@ import {
   type SupplierDetailFacts,
   type SupplierLabels,
 } from './procurement/suppliers/supplier.service';
+import type { AdministrationSupplierPartySnap } from './procurement/suppliers/supplier-snapshots';
+import {
+  toApprovalEntryDto,
+  waitBeganAt,
+  type AdministrationApprovalRoundSub,
+} from './shared/approval-trail';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
+import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
 
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
@@ -294,11 +324,12 @@ export const toAdministrationPurchaseRequestDto = (
 /**
  * A row of the awaiting-sourcing queue (P3 plan §7.7; P3.1): the request named as in the register,
  * with the lines that still have something to buy, in the request's own order, each with the RFQs
- * that cite it (P3.2), read for the page by the service and kept by line.
+ * that cite it (P3.2) and what became of their awards (P4.4), read for the page by the service and
+ * kept by line.
  */
 export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
   doc: AdministrationPurchaseRequestDoc,
-  citations: ReadonlyMap<string, readonly RfqCitation[]>,
+  citations: ReadonlyMap<string, readonly AdministrationPurchaseRequestLineRfqDto[]>,
 ): AdministrationPurchaseRequestAwaitingSourcingDto => ({
   id: String(doc._id),
   number: doc.number,
@@ -320,26 +351,8 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
       unitName: line.unitName ?? null,
       notes: line.notes,
       sourceableQty: sourceableQty(line),
-      rfqs: (citations.get(String(line._id)) ?? []).map(({ rfqId, number, status, awarded }) => ({
-        rfqId,
-        number,
-        status,
-        awarded,
-      })),
+      rfqs: [...(citations.get(String(line._id)) ?? [])],
     })),
-});
-
-const toApprovalEntryDto = (
-  entry: AdministrationApprovalEntrySub,
-): AdministrationApprovalEntryDto => ({
-  stepIndex: entry.stepIndex,
-  outcome: entry.outcome,
-  deciderUserId: idOrNull(entry.deciderUserId),
-  deciderName: entry.deciderName,
-  decidedAt: iso(entry.decidedAt),
-  comment: entry.comment,
-  overriddenWith: entry.overriddenWith,
-  stepLabel: entry.stepLabel ?? null,
 });
 
 /**
@@ -362,18 +375,32 @@ const toPurchaseRequestAttachmentDto = (
   scanStatus: scanStates.get(String(entry.fileId)) ?? null,
 });
 
+/** The rounds a return archived, as stored. */
+const approvalRoundsOf = ({
+  approvalRounds,
+}: {
+  approvalRounds: readonly AdministrationApprovalRoundSub[];
+}): AdministrationApprovalRoundDto[] =>
+  approvalRounds.map(({ round, endedBy, at, steps }) => ({
+    round,
+    endedBy,
+    at: iso(at),
+    steps: steps.map(toApprovalEntryDto),
+  }));
+
 /**
  * The record (P2 plan §6.5): the row, the request's texts, the requester's snapshot, the lines
  * with their snapshots and counters, its files with their scan states (P2.6), the current round's
  * trail as the engine read it for this reader (P2.4), the rounds a return archived as stored, every
- * act's stamp and reason, and `actions`, the server's answer for this reader of what they may do
- * now.
+ * act's stamp and reason, the `orders` this reader may open (P4.4), and `actions`, the server's
+ * answer for this reader of what they may do now.
  */
 export const toAdministrationPurchaseRequestDetailDto = (
   doc: AdministrationPurchaseRequestDoc,
   actions: AdministrationAvailableActionDto[],
   scanStates: ReadonlyMap<string, ScanStatus | null>,
   trail: ApprovalTrailDto | null,
+  orders: AdministrationPurchaseOrderRefDto[],
 ): AdministrationPurchaseRequestDetailDto => ({
   ...toAdministrationPurchaseRequestDto(doc),
   justification: doc.justification,
@@ -400,12 +427,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   })),
   attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
   approvalTrail: trail,
-  approvalRounds: doc.approvalRounds.map((round) => ({
-    round: round.round,
-    endedBy: round.endedBy,
-    at: iso(round.at),
-    steps: round.steps.map(toApprovalEntryDto),
-  })),
+  approvalRounds: approvalRoundsOf(doc),
   submittedBy: idOrNull(doc.submittedBy),
   approvedAt: isoOrNull(doc.approvedAt),
   approvedByUserId: idOrNull(doc.approvedByUserId),
@@ -417,23 +439,50 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt ?? null),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason ?? null,
+  orders,
   availableActions: actions,
 });
 
-const quotationBands = (doc: AdministrationProcurementPolicyDoc): AdministrationQuotationBand[] =>
-  doc.quotationBands.map(({ upToMinor, minimumQuotations }) => ({
-    upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
-    minimumQuotations,
-  }));
+const quotationBandOf = ({
+  upToMinor,
+  minimumQuotations,
+}: AdministrationQuotationBandSub): AdministrationQuotationBand => ({
+  upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
+  minimumQuotations,
+});
 
-/** The procurement policy (P3 plan §6.6): its bands in pounds, and who signs the papers now. */
-export const toAdministrationProcurementPolicyDto = (
-  doc: AdministrationProcurementPolicyDoc,
-  signatories: AdministrationSignatoryDto[],
-): AdministrationProcurementPolicyDto => ({
-  quotationBands: quotationBands(doc),
+/** A chain as the policy's page names it: whom it serves and its desks, never who sits at them. */
+const policyChainOf = ({
+  department,
+  branch,
+  steps,
+}: ApprovalWorkflowDto): AdministrationPolicyChainDto => ({
+  department: department?.name ?? null,
+  branch: branch?.name ?? null,
+  rungs: steps.map(({ level, label }) => ({ level, label })),
+});
+
+/**
+ * The procurement policy (P3 plan §6.6; P4 plan §6.4): its bands in pounds, each with the chains that
+ * are switched on for its orders, and who signs the papers now.
+ */
+export const toAdministrationProcurementPolicyDto = ({
+  policy,
+  chains,
   signatories,
-  version: doc.__v,
+}: ProcurementPolicyView): AdministrationProcurementPolicyDto => ({
+  quotationBands: policyBandsOf(policy).map((band) => ({
+    ...quotationBandOf(band),
+    approvalBand: band.approvalBand,
+    chains: (chains.get(band.approvalBand) ?? [])
+      .filter(({ isActive }) => isActive)
+      .map(policyChainOf),
+  })),
+  signatories,
+  version: policy.__v,
 });
 
 /** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */
@@ -461,6 +510,20 @@ const supplierOf = ({
   supplierId: String(supplierId),
   code,
   name,
+});
+
+/** The supplier of a quotation or of an order, with what its paper says of them. */
+export const toAdministrationSupplierPartyDto = ({
+  supplierId,
+  supplier,
+}: {
+  supplierId: Types.ObjectId;
+  supplier: AdministrationSupplierPartySnap;
+}): AdministrationQuotationSupplierDto => ({
+  ...supplierOf({ supplierId, ...supplier }),
+  taxNumber: supplier.taxNumber,
+  commercialRegistry: supplier.commercialRegistry,
+  address: supplier.address,
 });
 
 /** A stored file as its document links it, with its scan state as the caller read it. */
@@ -499,14 +562,20 @@ const awardFiguresOf = (doc: AdministrationRfqDoc): AdministrationRfqAwardFigure
   };
 };
 
-/**
- * The RFQ's record (P3 plan §6.6): the `papers` that print now, the `signedCopyScan` of its signed
- * award sheet, and the `actions` of this reader, as the service judged them.
- */
+/** What an RFQ's record says beside the RFQ, as its reader has it. */
+interface RfqDetailFacts {
+  /** The papers that print now. */
+  papers: AdministrationRfqPaperKind[];
+  /** The scan state of its signed award sheet. */
+  scan: ScanStatus | null;
+  /** The orders written from its award that the reader may open (P4 plan §6.7). */
+  orders: AdministrationPurchaseOrderRefDto[];
+}
+
+/** The RFQ's record (P3 plan §6.6), with the `actions` of this reader, as the service judged them. */
 export const toAdministrationRfqDetailDto = (
   doc: AdministrationRfqDoc,
-  papers: AdministrationRfqPaperKind[],
-  signedCopyScan: ScanStatus | null,
+  { papers, scan, orders }: RfqDetailFacts,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationRfqDetailDto => ({
   ...toAdministrationRfqDto(doc),
@@ -537,11 +606,11 @@ export const toAdministrationRfqDetailDto = (
   awardFigures: awardFiguresOf(doc),
   awardedAt: isoOrNull(doc.awardedAt),
   awardedByUserId: idOrNull(doc.awardedByUserId),
-  awardSignedCopy:
-    doc.awardSignedCopy === null ? null : fileOf(doc.awardSignedCopy, signedCopyScan),
+  awardSignedCopy: doc.awardSignedCopy === null ? null : fileOf(doc.awardSignedCopy, scan),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  orders,
   papers,
   availableActions: actions,
 });
@@ -562,12 +631,7 @@ export const toAdministrationQuotationDto = (
   rfqNumber: doc.rfqNumber,
   branchId: String(doc.branchId),
   status: doc.status,
-  supplier: {
-    ...supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
-    taxNumber: doc.supplier.taxNumber,
-    commercialRegistry: doc.supplier.commercialRegistry,
-    address: doc.supplier.address,
-  },
+  supplier: toAdministrationSupplierPartyDto(doc),
   supplierQuoteRef: doc.supplierQuoteRef,
   validUntil: iso(doc.validUntil).slice(0, 10),
   expired: isExpired(doc.validUntil, cairoYmd(doc.settledAt ?? now)),
@@ -600,23 +664,26 @@ export const toAdministrationQuotationDto = (
 
 /**
  * An RFQ's offers side by side (P3 plan §7.6), in pounds. The count of valid quotations and the
- * `policy`'s bands are for an RFQ that may still be awarded: `policy` is null once it has ended, and
- * the award then says its own figures, a cancel none.
+ * `policy`'s bands are for an RFQ that may still be awarded, and so is `stillToBuy`, what is left to
+ * buy of each line in the lines' order: both are null once it has ended, and the award then says its
+ * own figures, a cancel none.
  */
 export const toAdministrationRfqComparisonDto = (
   rfq: AdministrationRfqDoc,
   { quotations, lines }: RfqComparison,
   policy: AdministrationProcurementPolicyDoc | null,
+  stillToBuy: readonly number[] | null,
 ): AdministrationRfqComparisonDto => ({
   rfqId: String(rfq._id),
   status: rfq.status,
   version: rfq.__v,
-  lines: lines.map(({ line, offers }) => ({
+  lines: lines.map(({ line, offers }, i) => ({
     lineId: String(line._id),
     itemCode: line.itemCode,
     itemName: line.itemName,
     unitName: line.unitName ?? null,
     qty: line.qty,
+    sourceableQty: stillToBuy?.[i] ?? null,
     notes: line.notes,
     offers: offers.map(({ by, offer, partial, lowest, awarded }) => ({
       quotationId: String(by.quotation._id),
@@ -654,6 +721,225 @@ export const toAdministrationRfqComparisonDto = (
     total: fromMinorUnits(quotation.totalMinor),
   })),
   validQuotations: policy === null ? null : quotations.filter(({ valid }) => valid === true).length,
-  quotationBands: policy === null ? null : quotationBands(policy),
+  quotationBands: policy === null ? null : policy.quotationBands.map(quotationBandOf),
   awardFigures: awardFiguresOf(rfq),
+});
+
+// ── Purchase orders (P4 plan §6.7) ──────────────────────────────────────────
+
+/** A row of the order register, named by the order's own snapshots, its amounts in pounds. */
+export const toAdministrationPurchaseOrderDto = (
+  doc: AdministrationPurchaseOrderDoc,
+): AdministrationPurchaseOrderDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  receiptStatus: doc.receiptStatus,
+  supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  rfqId: idOrNull(doc.rfqId),
+  rfqNumber: doc.rfqNumber,
+  currency: doc.currency,
+  finalTotal: fromMinorUnits(doc.finalTotalMinor),
+  expectedDeliveryAt: dayOrNull(doc.expectedDeliveryAt),
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  issuedAt: isoOrNull(doc.issuedAt),
+  version: doc.__v,
+});
+
+/** A row of what awaits a decision: the register's, with how much it buys and since when it waits. */
+export const toAdministrationPurchaseOrderAwaitingDecisionDto = (
+  doc: AdministrationPurchaseOrderDoc,
+): AdministrationPurchaseOrderAwaitingDecisionDto => ({
+  ...toAdministrationPurchaseOrderDto(doc),
+  lineCount: doc.lines.length,
+  waitingSince: isoOrNull(waitBeganAt(doc)),
+});
+
+/** Where a line is delivered, as the order copied it; null while a draft has not said. */
+export const toAdministrationPurchaseOrderWarehouseDto = (
+  warehouse: AdministrationWarehouseSnap | null,
+): AdministrationPurchaseOrderWarehouseDto | null =>
+  warehouse === null
+    ? null
+    : { code: warehouse.code, name: warehouse.name, branchName: warehouse.branchName ?? null };
+
+/** What an order's cancelled quantities come to, at its prices (P4 plan §6.2): its totals stay. */
+export const purchaseOrderCancelledTotal = (
+  lines: readonly Pick<AdministrationPurchaseOrderLineSub, 'unitPriceMinor' | 'cancelledQty'>[],
+): number =>
+  fromMinorUnits(
+    sumMinorUnits(
+      lines.map(({ unitPriceMinor, cancelledQty }) =>
+        scaleMinorUnits(unitPriceMinor, cancelledQty),
+      ),
+    ),
+  );
+
+const purchaseOrderLineOf = (
+  line: AdministrationPurchaseOrderLineSub,
+): AdministrationPurchaseOrderLineDto => {
+  const warehouse = toAdministrationPurchaseOrderWarehouseDto(line.deliveryWarehouse);
+  return {
+    lineId: String(line._id),
+    quotationLineId: String(line.quotationLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    stockTracked: line.stockTracked,
+    qty: line.qty,
+    receivedQty: line.receivedQty,
+    cancelledQty: line.cancelledQty,
+    unitPrice: fromMinorUnits(line.unitPriceMinor),
+    lineTotal: fromMinorUnits(line.lineTotalMinor),
+    deliveryWarehouse:
+      line.deliveryWarehouseId === null || warehouse === null
+        ? null
+        : { warehouseId: String(line.deliveryWarehouseId), ...warehouse },
+    notes: line.notes,
+    sources: line.sources.map((source) => ({
+      purchaseRequestId: String(source.purchaseRequestId),
+      purchaseRequestNumber: source.purchaseRequestNumber,
+      prLineId: String(source.prLineId),
+      qty: source.qty,
+    })),
+  };
+};
+
+/** The four amounts of an award's quotation, in pounds. */
+const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
+  linesTotal: fromMinorUnits(quotation.linesTotalMinor),
+  adjustment: fromMinorUnits(quotation.adjustmentMinor),
+  tax: fromMinorUnits(quotation.taxMinor),
+  total: fromMinorUnits(quotation.totalMinor),
+});
+
+/**
+ * The order's record (P4 plan §6.7), one for whoever views orders and whoever decides them: what
+ * `record` says beside it, the scan of its signed copy among it, and the current round's `trail`, as
+ * they were read for this reader, and their `actions`.
+ */
+export const toAdministrationPurchaseOrderDetailDto = (
+  doc: AdministrationPurchaseOrderDoc,
+  { award, aboveQuotation, otherOrders, scan }: PurchaseOrderRecord & { scan: ScanStatus | null },
+  trail: ApprovalTrailDto | null,
+  actions: AdministrationAvailableActionDto[],
+): AdministrationPurchaseOrderDetailDto => ({
+  ...toAdministrationPurchaseOrderDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  supplier: toAdministrationSupplierPartyDto(doc),
+  deliveryTerms: doc.deliveryTerms,
+  paymentTerms: doc.paymentTerms,
+  notes: doc.notes,
+  lines: doc.lines.map(purchaseOrderLineOf),
+  netTotal: fromMinorUnits(doc.totalMinor),
+  adjustment: fromMinorUnits(doc.adjustmentMinor),
+  adjustmentNote: doc.adjustmentNote,
+  tax: fromMinorUnits(doc.taxMinor),
+  cancelledTotal: purchaseOrderCancelledTotal(doc.lines),
+  expiredOfferNote: doc.expiredOfferNote,
+  award:
+    award === null
+      ? null
+      : {
+          quotationId: String(award.quotation.quotationId),
+          supplierQuoteRef: award.quotation.supplierQuoteRef,
+          ...quotationMoneyOf(award.quotation),
+          validUntil: iso(award.quotation.validUntil).slice(0, 10),
+          expired: award.expired,
+          awardedByUserId: idOrNull(award.award.awardedByUserId),
+          shortfallReason: award.award.shortfallReason,
+          justifications: award.quotation.lines.flatMap(({ itemCode, itemName, justification }) =>
+            justification === null ? [] : [{ itemCode, itemName, justification }],
+          ),
+        },
+  aboveQuotation,
+  otherOrders: otherOrders.map((order) => ({
+    id: String(order._id),
+    number: order.number,
+    status: order.status,
+    supplier: supplierOf({ supplierId: order.supplierId, ...order.supplier }),
+    netTotal: fromMinorUnits(order.totalMinor),
+    adjustment: fromMinorUnits(order.adjustmentMinor),
+    tax: fromMinorUnits(order.taxMinor),
+    finalTotal: fromMinorUnits(order.finalTotalMinor),
+    rejectionReason:
+      order.approvalSteps.find(({ outcome }) => outcome === 'rejected')?.comment ?? null,
+  })),
+  approvalTrail: trail,
+  approvalRounds: approvalRoundsOf(doc),
+  submittedAt: isoOrNull(doc.submittedAt),
+  submittedBy: idOrNull(doc.submittedBy),
+  approvedAt: isoOrNull(doc.approvedAt),
+  approvedByUserId: idOrNull(doc.approvedByUserId),
+  rejectedAt: isoOrNull(doc.rejectedAt),
+  rejectedByUserId: idOrNull(doc.rejectedByUserId),
+  returnedAt: isoOrNull(doc.returnedAt),
+  returnedByUserId: idOrNull(doc.returnedByUserId),
+  returnReason: doc.returnReason,
+  issuedByUserId: idOrNull(doc.issuedByUserId),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, scan),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  remainderCancelledAt: isoOrNull(doc.remainderCancelledAt),
+  remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
+  remainderCancelReason: doc.remainderCancelReason,
+  availableActions: actions,
+});
+
+/** What may be ordered of an award (P4 plan §7.8), read `at` an instant, whose Cairo day it is. */
+export const toAdministrationPurchaseOrderAwardDto = ({
+  award,
+  offers,
+  at,
+}: {
+  award: RfqAwardView;
+  offers: readonly OrderableOffer[];
+  at: Date;
+}): AdministrationPurchaseOrderAwardDto => ({
+  rfqId: String(award.rfqId),
+  rfqNumber: award.number,
+  offers: offers.map(({ quotation, takesWhole, lines }) => ({
+    quotationId: String(quotation.quotationId),
+    supplier: supplierOf({ supplierId: quotation.supplierId, ...quotation.supplier }),
+    supplierQuoteRef: quotation.supplierQuoteRef,
+    validUntil: iso(quotation.validUntil).slice(0, 10),
+    expired: isExpired(quotation.validUntil, cairoYmd(at)),
+    deliveryTerms: quotation.deliveryTerms,
+    paymentTerms: quotation.paymentTerms,
+    notes: quotation.notes,
+    ...quotationMoneyOf(quotation),
+    takesWhole,
+    lines: lines.map(({ line, orderedQty, orderableQty, sources }) => ({
+      quotationLineId: String(line.quotationLineId),
+      itemId: String(line.itemId),
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitId: String(line.unitId),
+      unitName: line.unitName,
+      stockTracked: line.stockTracked,
+      offeredQty: line.offeredQty,
+      unitPrice: fromMinorUnits(line.unitPriceMinor),
+      orderedQty,
+      orderableQty,
+      justification: line.justification,
+      sources: sources.map(({ source, found, openQty, defaultQty }) => ({
+        purchaseRequestId: String(source.purchaseRequestId),
+        purchaseRequestNumber: found?.number ?? source.purchaseRequestNumber,
+        prLineId: String(source.prLineId),
+        qty: source.qty,
+        requesterName: found?.requesterName ?? null,
+        branchName: found?.branchName ?? null,
+        openQty,
+        defaultQty,
+      })),
+    })),
+  })),
 });

@@ -10,12 +10,13 @@
 // that differs by write (`rereadOn` replaces the default of `useAdministrationWrite`):
 //   • a create holds no version; a line no longer sourceable, a quantity over what is left or a
 //     retired item says the queue it was picked from has moved. One that left and met no answer, or
-//     the server's own error, may have saved its draft (ADR-044 decision 2; `maybeStored`), so it
+//     the server's own error, may have saved its draft (ADR-044 decision 2; `orMaybeStored`), so it
 //     re-reads them too: the queue then shows the draft beside its lines, before anyone makes a
 //     second;
 //   • an edit's stale version (409 `STALE_DOCUMENT`) says the record has;
 //   • an act's says so too, and so does a status that no longer allows it (422
-//     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ;
+//     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ. One that no
+//     answer came to may have landed, and re-reads too (`useAdministrationAct`);
 //   • a recorded quotation holds no version either: a bidding closed since, a supplier or a file
 //     already taken (409 `ADMINISTRATION_DUPLICATE`), or a line, a supplier or a file that does not
 //     stand (422 `ADMINISTRATION_TRANSITION_BLOCKED`) each say the record or its list is behind, and
@@ -58,9 +59,14 @@ import {
   rfqListKey,
   rfqQuotationsKey,
 } from './administration-keys';
-import { useAdministrationWrite, writeCallbacks } from './catalog-queries';
+import {
+  orMaybeStored,
+  useAdministrationAct,
+  useAdministrationWrite,
+  writeCallbacks,
+  type WriteCallbacks,
+} from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
-import { maybeStored } from '../lib/refusals';
 import { dueCameUnread, dueRecheckDelay, scanAnswered } from '../lib/rfq-view';
 import { nextScanWait, scanRecheckDelay, type ScanWait } from '../lib/supplier-view';
 import * as api from './rfqs-api';
@@ -76,7 +82,7 @@ export const useRfqs = (params: AdministrationListParams) =>
 const scanWaits = new WeakMap<object, ScanWait>();
 
 /** How long a read that shows files waits before it asks again, while one is still being scanned. */
-const scanDelay = (
+export const scanDelay = (
   query: object,
   files: readonly Pick<AdministrationQuotationFileDto, 'fileId' | 'scanStatus'>[],
   now: number,
@@ -252,20 +258,6 @@ export const RFQ_JUDGED_REREADS = [
 /** The signed copy's: another reader may have taken it off already. */
 export const RFQ_SIGNED_COPY_REREADS = [...RFQ_ACT_REREADS, ErrorCodes.NOT_FOUND] as const;
 
-type WriteCallbacks = ReturnType<typeof writeCallbacks>;
-
-/**
- * A write that failed and may have been stored all the same re-reads as a stored one does: its answer
- * was lost, or the server broke while it answered.
- */
-const orMaybeStored = ({ onSuccess, onError }: WriteCallbacks): WriteCallbacks => ({
-  onSuccess,
-  onError: (error) => {
-    if (maybeStored(error)) onSuccess();
-    else onError(error);
-  },
-});
-
 /** What a create does once it is answered; one that may have saved its draft re-reads as if it had. */
 export const createRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_CREATE_REREADS));
@@ -277,6 +269,10 @@ export const recordQuotationCallbacks = (qc: QueryClient): WriteCallbacks =>
 /** The same of the award (P3.W2). */
 export const awardRfqCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_JUDGED_REREADS));
+
+/** The same of the signed award sheet filed or taken off (P4.W4). */
+export const rfqSignedCopyCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS));
 
 export const useCreateRfq = () => {
   const qc = useQueryClient();
@@ -293,14 +289,14 @@ export const useUpdateRfq = () =>
   );
 
 export const useIssueRfq = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: IssueAdministrationRfq }) => api.issueRfq(id, body),
     RFQ_SUBTREES,
     RFQ_ACT_REREADS,
   );
 
 export const useCloseRfqBidding = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CloseAdministrationRfqBidding }) =>
       api.closeRfqBidding(id, body),
     RFQ_SUBTREES,
@@ -308,7 +304,7 @@ export const useCloseRfqBidding = () =>
   );
 
 export const useCancelRfq = () =>
-  useAdministrationWrite(
+  useAdministrationAct(
     ({ id, body }: { id: string; body: CancelAdministrationRfq }) => api.cancelRfq(id, body),
     RFQ_SUBTREES,
     RFQ_ACT_REREADS,
@@ -355,10 +351,10 @@ export const useUpdateQuotation = () =>
   );
 
 export const useReplaceQuotationFile = () =>
-  useAdministrationWrite(api.replaceQuotationFile, RFQ_SUBTREES, RFQ_JUDGED_REREADS);
+  useAdministrationAct(api.replaceQuotationFile, RFQ_SUBTREES, RFQ_JUDGED_REREADS);
 
 export const useWithdrawQuotation = () =>
-  useAdministrationWrite(api.withdrawQuotation, RFQ_SUBTREES, RFQ_ACT_REREADS);
+  useAdministrationAct(api.withdrawQuotation, RFQ_SUBTREES, RFQ_ACT_REREADS);
 
 export const useAwardRfq = () => {
   const qc = useQueryClient();
@@ -369,8 +365,12 @@ export const useAwardRfq = () => {
   });
 };
 
-export const useFileRfqSignedCopy = () =>
-  useAdministrationWrite(api.fileRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useFileRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.fileRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};
 
-export const useRemoveRfqSignedCopy = () =>
-  useAdministrationWrite(api.removeRfqSignedCopy, RFQ_SUBTREES, RFQ_SIGNED_COPY_REREADS);
+export const useRemoveRfqSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.removeRfqSignedCopy, ...rfqSignedCopyCallbacks(qc) });
+};

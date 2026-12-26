@@ -11,6 +11,7 @@
 // `useEffect` keeps what each drawing would run, for the case that opens a dialog again.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as ActDialogs from './act-dialogs';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -19,6 +20,7 @@ import * as requestsApi from '../api/purchase-requests-api';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { goToBox } from './act-dialogs';
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
@@ -32,7 +34,10 @@ vi.mock('react-dom', async () => {
   return { ...actual, createPortal: (node: unknown) => node };
 });
 interface Held {
-  decision: string | null;
+  /** Whether a press of the decision is out (`usePress`). */
+  sending: boolean;
+  /** What was chosen, and the version it was chosen on. */
+  decision: { choice: string; version: number } | null;
   /** The reason, or the decision's comment. */
   words: string;
   cuts: Record<string, string>;
@@ -63,6 +68,10 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
   const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
   return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
 });
+vi.mock('./act-dialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof ActDialogs>();
+  return { ...actual, goToBox: vi.fn() };
+});
 vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
   ...(await importOriginal<typeof requestsApi>()),
   submitPurchaseRequest: vi.fn(),
@@ -79,6 +88,7 @@ interface Read {
   unread?: boolean;
   rereading?: boolean;
   onClose?: () => void;
+  open?: boolean;
 }
 type Props = {
   open: boolean;
@@ -96,7 +106,7 @@ const DIALOGS = {
   },
   decide: {
     draw: (props: Props) => <DecidePurchaseRequestDialog {...props} />,
-    states: ['decision', 'words', 'cuts', 'sentCuts', 'failure'],
+    states: ['sending', 'decision', 'words', 'cuts', 'sentCuts', 'failure'],
     call: 'decidePurchaseRequest',
   },
   return: {
@@ -121,7 +131,8 @@ const ACTS = Object.keys(DIALOGS) as Act[];
 /** What the reader has chosen and typed, and nothing refused yet. */
 const held = (over: Partial<Held> = {}): void => {
   page.held = {
-    decision: 'approved',
+    sending: false,
+    decision: { choice: 'approved', version: LIVE.version },
     words: WORDS,
     cuts: {},
     sentCuts: [],
@@ -132,12 +143,12 @@ const held = (over: Partial<Held> = {}): void => {
 const drawn = (
   act: Act,
   request: AdministrationPurchaseRequestDetailDto = LIVE,
-  { unread = false, rereading = false, onClose = () => undefined }: Read = {},
+  { unread = false, rereading = false, onClose = () => undefined, open = true }: Read = {},
 ): string => {
   page.next = [...DIALOGS[act].states];
   page.effects = [];
   const html = renderScreen({
-    element: DIALOGS[act].draw({ open: true, onClose, request, unread, rereading }),
+    element: DIALOGS[act].draw({ open, onClose, request, unread, rereading }),
     route: '/',
     path: '/',
     keys: ['administrationPurchaseRequest.view'],
@@ -189,9 +200,16 @@ describe('a press refused for a moved version', () => {
         expect(alertBox(drawn(act, now, read)), act).toBe(ar(`${P}.refusals.stale`));
         expect(waits(), act).toBe(false);
       }
-      // The next press carries the version now on the page, and takes the words back.
+      // The next press carries the version now on the page, and takes the words back. A decision is chosen
+      // again first: it was one on the request as it stood.
       const call = vi.mocked(requestsApi[DIALOGS[act].call]);
       call.mockReturnValue(new Promise(() => undefined));
+      if (act === 'decide') {
+        await confirm();
+        expect(call).toHaveBeenCalledOnce();
+        page.held.decision = { choice: 'approved', version: 4 };
+        expect(alertBox(drawn(act, now))).toBe(ar(`${P}.refusals.stale`));
+      }
       void confirm();
       await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
       expect(call.mock.lastCall?.[1], act).toMatchObject({ version: 4 });
@@ -231,15 +249,64 @@ describe('a press refused for a moved version', () => {
   });
 });
 
+describe('a decision on a request that moves under it', () => {
+  const now = { ...LIVE, version: 4 };
+
+  it('is asked for again, saying that the request changed, though nothing was pressed', async () => {
+    const call = vi.mocked(requestsApi.decidePurchaseRequest).mockReset();
+    expect(drawn('decide')).toContain('aria-checked="true"');
+    const html = drawn('decide', now);
+    expect(alertBox(html)).toBe(ar(`${P}.refusals.stale`));
+    expect(html).not.toContain('aria-checked="true"');
+    await confirm();
+    expect(call).not.toHaveBeenCalled();
+    page.held.decision = { choice: 'rejected', version: 4 };
+    expect(alertBox(drawn('decide', now))).toBeNull();
+    await confirm();
+    expect(call.mock.lastCall?.[1]).toMatchObject({ version: 4, decision: 'rejected' });
+  });
+
+  it('stands while it is being sent, though the page has the request it made before the answer', async () => {
+    let answer = (_request: AdministrationPurchaseRequestDetailDto): void => undefined;
+    const call = vi.mocked(requestsApi.decidePurchaseRequest).mockReset();
+    call.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const onClose = vi.fn();
+    drawn('decide', LIVE, { onClose });
+    const press = confirm();
+    await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
+    const html = drawn('decide', now);
+    expect(alertBox(html)).toBeNull();
+    expect(html).toContain('aria-checked="true"');
+    expect(waits()).toBe(true);
+    answer(now);
+    await press;
+    expect(onClose).toHaveBeenCalledOnce();
+    // Told and closed: nothing is said of the version it moved.
+    expect(alertBox(drawn('decide', now))).toBeNull();
+    expect(page.held).toMatchObject({ sending: false, decision: null });
+  });
+
+  it('takes the reader to the cut that keeps it from being sent', async () => {
+    const line = LIVE.lines[0]?.lineId ?? '';
+    held({ cuts: { [line]: '999999' } });
+    const call = vi.mocked(requestsApi.decidePurchaseRequest).mockReset();
+    vi.mocked(goToBox).mockClear();
+    drawn('decide');
+    await confirm();
+    expect(call).not.toHaveBeenCalled();
+    expect(goToBox).toHaveBeenCalledExactlyOnceWith(`[data-cut-line="${line}"]`);
+  });
+});
+
 describe('a dialog opened again', () => {
-  const opened = (act: Act, error: ApiError | null): Held => {
+  const opened = (act: Act, error: ApiError | null, request = LIVE): Held => {
     held({
       cuts: { [LIVE.lines[0]?.lineId ?? '']: '2' },
       failure: error === null ? null : { error, request: LIVE },
     });
-    drawn(act);
-    // The dialog's own effect on opening is its first.
-    page.effects[0]?.();
+    // Each is emptied as it closes, by its first two effects: the refusal's, then what was typed.
+    drawn(act, request, { open: false });
+    for (const effect of page.effects.slice(0, 2)) effect();
     return page.held as unknown as Held;
   };
 
@@ -247,6 +314,11 @@ describe('a dialog opened again', () => {
     for (const act of ['decide', 'return', 'cancel', 'withdraw'] as const) {
       expect(opened(act, stale), act).toMatchObject({ words: WORDS, failure: null });
     }
+    // Moved before anything was pressed: the comment waits for the decision to be chosen again.
+    expect(opened('decide', null, { ...LIVE, version: 4 })).toMatchObject({
+      decision: null,
+      words: WORDS,
+    });
   });
 
   it('is empty after any other refusal, and after none', () => {
@@ -259,6 +331,87 @@ describe('a dialog opened again', () => {
 
   it('asks the decision and its cuts anew: they are made on the request as it now stands', () => {
     expect(opened('decide', stale)).toMatchObject({ decision: null, cuts: {} });
+  });
+});
+
+describe('a refused cancel that the request no longer offers', () => {
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  beforeEach(() => failed.mockClear());
+  /** The dialog drawn over the re-read request, and what that drawing would run. */
+  const closes = async (
+    act: 'cancel' | 'withdraw',
+    request: AdministrationPurchaseRequestDetailDto,
+  ): Promise<string | undefined> => {
+    await refused(act, stale);
+    const onClose = vi.fn();
+    drawn(act, request, { onClose });
+    // The refusal's own effect is the first, and holds nothing back here; the frame's come last, and want
+    // a page.
+    for (const effect of page.effects.slice(1)) {
+      if (onClose.mock.calls.length > 0) break;
+      effect();
+    }
+    expect(onClose, act).toHaveBeenCalledTimes(1);
+    expect(failed.mock.lastCall?.[0], act).toBe(ar(`${P}.refusals.movedTitle`));
+    return failed.mock.lastCall?.[1];
+  };
+
+  it('closes saying that an order holds it, where that is why, and else that the request moved', async () => {
+    const now = { ...LIVE, version: 4, availableActions: [] };
+    const lines = LIVE.lines.map((line) => ({ ...line, orderedQty: 1 }));
+    const ordered = { ...now, status: 'approved' as const, lines };
+    expect(await closes('cancel', ordered)).toBe(ar(`${P}.refusals.ordered`));
+    // On which orders, where the re-read request lists one that holds it: no draft, and none ended.
+    const orders = [
+      { id: 'po-4', number: null, status: 'draft' as const },
+      { id: 'po-3', number: 'PO-2026-000009', status: 'issued' as const },
+      { id: 'po-2', number: 'PO-2026-000005', status: 'rejected' as const },
+      { id: 'po-1', number: 'PO-2026-000004', status: 'pendingApproval' as const },
+    ];
+    const isolated = (n: string): string => `\u2068${n}\u2069`;
+    expect(await closes('cancel', { ...ordered, orders })).toBe(
+      ar(`${P}.refusals.orderedBy`, {
+        numbers: ['PO-2026-000009', 'PO-2026-000004'].map(isolated).join('، '),
+      }),
+    );
+    expect(await closes('cancel', { ...now, status: 'rejected' })).toBe(ar(`${P}.refusals.moved`));
+    expect(await closes('withdraw', { ...now, status: 'approved' })).toBe(
+      ar(`${P}.refusals.moved`),
+    );
+  });
+});
+
+describe('a cancel refused because an order holds the request', () => {
+  const ordered = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+    { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004' },
+  ]);
+
+  it('names it in the dialog while the request still offers the cancel', async () => {
+    await refused('cancel', ordered);
+    expect(alertBox(drawn('cancel'))).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: 'PO-2026-000004' }),
+    );
+  });
+
+  it('and in the words it closes with, before any order the request lists', async () => {
+    const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    failed.mockClear();
+    await refused('cancel', ordered);
+    drawn('cancel', {
+      ...LIVE,
+      version: 4,
+      status: 'approved',
+      availableActions: [],
+      lines: LIVE.lines.map((line) => ({ ...line, orderedQty: 1 })),
+      orders: [{ id: 'po-9', number: 'PO-2026-000009', status: 'issued' }],
+    });
+    for (const effect of page.effects.slice(1)) {
+      if (failed.mock.calls.length > 0) break;
+      effect();
+    }
+    expect(failed.mock.lastCall?.[1]).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: '\u2068PO-2026-000004\u2069' }),
+    );
   });
 });
 

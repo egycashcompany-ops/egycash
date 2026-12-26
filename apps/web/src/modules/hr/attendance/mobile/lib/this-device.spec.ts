@@ -2,8 +2,15 @@
 //
 // Real user-agent strings, as the phones in the field send them. Chrome's reduced string hides the
 // model («Android 10; K»), which is why the client hints' model is a parameter.
-import { describe, expect, it } from 'vitest';
-import { describeUserAgent, isPhone } from './this-device';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  canAskFingerprint,
+  describeUserAgent,
+  desktopSitePhone,
+  inMainBrowser,
+  isPhone,
+  phoneSystem,
+} from './this-device';
 
 const UA = {
   chromeAndroidReduced:
@@ -19,6 +26,18 @@ const UA = {
     'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 EdgA/131.0.0.0',
   facebookAndroid:
     'Mozilla/5.0 (Linux; Android 13; CPH2387 Build/TP1A.220905.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.40.79;]',
+  miBrowser:
+    'Mozilla/5.0 (Linux; Android 15; Redmi 14C Build/AP3A.240905.015.A2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.7049.79 Mobile Safari/537.36 XiaoMi/MiuiBrowser/14.68.1-gn',
+  oppoBrowser:
+    'Mozilla/5.0 (Linux; U; Android 14; ar-eg; CPH2363 Build/TP1A.220905.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.5970.168 Mobile Safari/537.36 HeyTapBrowser/45.15.2.1',
+  vivoBrowser:
+    'Mozilla/5.0 (Linux; Android 15; V2529) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 Mobile Safari/537.36 VivoBrowser/16.9.4.0',
+  insideAnotherApp:
+    'Mozilla/5.0 (Linux; Android 11; RMX2101 Build/RKQ1.201217.002) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36',
+  insideAnotherAppCapitals:
+    'Mozilla/5.0 (Linux; Android 15; Z2469N Build/AP3A.240905.015.A2; WV) AppleWebKit/537.36(KHTML,like Gecko)Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36',
+  googleAppIphone:
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 15_8_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/390.0.817388646 Mobile/15E148 Safari/604.1',
   oldAndroidLocale:
     'Mozilla/5.0 (Linux; U; Android 4.0.3; ko-kr; LG-L160L Build/IML74K) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30',
   iphoneSafari:
@@ -30,11 +49,31 @@ const UA = {
   ipad: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
   ipadDesktopMode:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  iphoneChromeDesktopSite:
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/149 Version/11.1.1 Safari/605.1.15',
+  androidDesktopSite:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36',
+  samsungDesktopSite:
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/148.0.0.0 Safari/537.36',
   windowsChrome:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
   windowsEdge:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0',
 };
+
+describe('phoneSystem: whose settings the person is told to open', () => {
+  it.each([
+    ['Safari on an iPhone', UA.iphoneSafari, 'ios'],
+    ['Chrome on an iPhone', UA.iphoneChrome, 'ios'],
+    ['an iPhone home-screen app', UA.iphoneHomeScreen, 'ios'],
+    ['Chrome on an Android phone', UA.chromeAndroidReduced, 'android'],
+    ['Samsung Internet', UA.samsungInternet, 'android'],
+    ['Firefox on Android', UA.firefoxAndroid, 'android'],
+    ['a phone that does not say what it is', '', 'android'],
+  ])('%s', (_name, userAgent, system) => {
+    expect(phoneSystem({ userAgent })).toBe(system);
+  });
+});
 
 describe('isPhone: only a phone may punch', () => {
   it.each([
@@ -65,6 +104,111 @@ describe('isPhone: only a phone may punch', () => {
 
   it('no navigator at all (the server render) is not a phone', () => {
     expect(isPhone()).toBe(false);
+  });
+});
+
+describe('a phone whose browser asks for the desktop site is still a phone', () => {
+  const IPHONE = { maxTouchPoints: 5, screen: { width: 393, height: 852 } };
+  const ANDROID = { maxTouchPoints: 5, screen: { width: 412, height: 915 } };
+
+  it.each([
+    // Safari sends an iPhone and an iPad the same string: the screen tells them apart.
+    ['an iPhone in Safari', UA.ipadDesktopMode, IPHONE, 'ios'],
+    ['an iPhone in Chrome', UA.iphoneChromeDesktopSite, IPHONE, 'ios'],
+    ['an Android phone in Chrome', UA.androidDesktopSite, ANDROID, 'android'],
+    ['an Android phone in Samsung Internet', UA.samsungDesktopSite, ANDROID, 'android'],
+  ])('%s', (_name, userAgent, device, kind) => {
+    const probe = { userAgent, userAgentData: { mobile: false }, ...device };
+    expect(desktopSitePhone(probe)).toBe(kind);
+    expect(isPhone(probe)).toBe(true);
+    const { width, height } = device.screen;
+    expect(isPhone({ ...probe, screen: { width: height, height: width } })).toBe(true);
+    // The steps to a precise location are its own system's, not those of the computer it names.
+    expect(phoneSystem(probe)).toBe(kind);
+  });
+
+  it.each([
+    ['an iPad mini', UA.ipadDesktopMode, 5, 744, 1133],
+    ['an Android tablet', UA.androidDesktopSite, 5, 800, 1280],
+    ['a Mac', UA.ipadDesktopMode, 0, 1440, 900],
+    ['a Mac with a small screen', UA.ipadDesktopMode, 0, 400, 800],
+    ['a Linux computer', UA.androidDesktopSite, 0, 1920, 1080],
+    ['a small Windows computer with a touch screen', UA.windowsChrome, 10, 853, 480],
+  ])('%s is not', (_name, userAgent, maxTouchPoints, width, height) => {
+    const probe = { userAgent, maxTouchPoints, screen: { width, height } };
+    expect(desktopSitePhone(probe)).toBeNull();
+    expect(isPhone(probe)).toBe(false);
+  });
+
+  it('a phone that names itself needs no such word', () => {
+    expect(desktopSitePhone({ userAgent: UA.iphoneSafari, ...IPHONE })).toBeNull();
+    expect(desktopSitePhone({ userAgent: UA.chromeAndroidReduced, ...ANDROID })).toBeNull();
+  });
+
+  it('is named to HR as the phone it is, not as a computer', () => {
+    expect(describeUserAgent(UA.ipadDesktopMode, undefined, 'ios')).toEqual({
+      label: 'iPhone · Safari 18',
+      platform: 'ios',
+    });
+    expect(describeUserAgent(UA.androidDesktopSite, undefined, 'android')).toEqual({
+      label: 'Android · Chrome 159',
+      platform: 'android',
+    });
+  });
+});
+
+describe('which browser the phone is in', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['Chrome on Android', UA.chromeAndroidReduced],
+    ['Chrome asking for the desktop site', UA.androidDesktopSite],
+    ['Safari', UA.iphoneSafari],
+    ['Safari asking for the desktop site', UA.ipadDesktopMode],
+    ['Chrome on an iPhone', UA.iphoneChrome],
+  ])('%s is one the system works in', (_name, userAgent) => {
+    expect(inMainBrowser({ userAgent })).toBe(true);
+  });
+
+  it('an iPhone’s home-screen app is Safari; a page inside another app says the same and is not', () => {
+    const userAgent = UA.iphoneHomeScreen;
+    expect(inMainBrowser({ userAgent, standalone: true })).toBe(true);
+    expect(inMainBrowser({ userAgent, standalone: false })).toBe(false);
+    expect(inMainBrowser({ userAgent })).toBe(false);
+  });
+
+  it.each([
+    ['Xiaomi’s', UA.miBrowser],
+    ['OPPO’s', UA.oppoBrowser],
+    ['vivo’s', UA.vivoBrowser],
+    ['Samsung Internet', UA.samsungInternet],
+    ['Firefox', UA.firefoxAndroid],
+    ['a page inside Facebook', UA.facebookAndroid],
+    ['a page inside another app', UA.insideAnotherApp],
+    ['a page inside another app, in capitals', UA.insideAnotherAppCapitals],
+    ['a page inside the Google app on an iPhone', UA.googleAppIphone],
+    ['one that does not say what it is', ''],
+  ])('%s may be why a fingerprint failed', (_name, userAgent) => {
+    expect(inMainBrowser({ userAgent })).toBe(false);
+  });
+
+  it('can ask for a fingerprint only with both halves of the browser’s interface', () => {
+    const create = (): void => undefined;
+    const credential = function PublicKeyCredential(): void {
+      // Only its being there is read.
+    };
+    vi.stubGlobal('navigator', { userAgent: UA.chromeAndroidReduced, credentials: { create } });
+    vi.stubGlobal('PublicKeyCredential', credential);
+    expect(canAskFingerprint()).toBe(true);
+
+    vi.stubGlobal('navigator', { userAgent: UA.miBrowser });
+    expect(canAskFingerprint()).toBe(false);
+
+    vi.stubGlobal('navigator', { userAgent: UA.miBrowser, credentials: { create } });
+    vi.stubGlobal('PublicKeyCredential', undefined);
+    expect(canAskFingerprint()).toBe(false);
   });
 });
 
@@ -102,6 +246,10 @@ describe('describeUserAgent: the label HR reads', () => {
     expect(describeUserAgent(UA.edgeAndroid, 'CPH2387').label).toBe('OPPO CPH2387 · Edge 131');
     expect(describeUserAgent(UA.firefoxAndroid).label).toBe('Android · Firefox 133');
     expect(describeUserAgent(UA.facebookAndroid).label).toBe('OPPO CPH2387 · Facebook 490');
+    expect(describeUserAgent(UA.miBrowser).label).toBe('Redmi 14C · Mi Browser 14');
+    expect(describeUserAgent(UA.oppoBrowser).label).toBe('OPPO CPH2363 · HeyTap Browser 45');
+    expect(describeUserAgent(UA.vivoBrowser).label).toBe('vivo V2529 · vivo Browser 16');
+    expect(describeUserAgent(UA.insideAnotherApp).label).toBe('realme RMX2101 · WebView 159');
   });
 
   it('an iPhone is an iPhone, in Safari, Chrome or on the home screen', () => {
@@ -111,6 +259,7 @@ describe('describeUserAgent: the label HR reads', () => {
     });
     expect(describeUserAgent(UA.iphoneChrome).label).toBe('iPhone · Chrome 131');
     expect(describeUserAgent(UA.iphoneHomeScreen).label).toBe('iPhone · iOS 17');
+    expect(describeUserAgent(UA.googleAppIphone).label).toBe('iPhone · Google app 390');
     // Client hints do not exist on iOS; a stray model must not rename the iPhone.
     expect(describeUserAgent(UA.iphoneSafari, 'SM-A546E').label).toBe('iPhone · Safari 18');
   });

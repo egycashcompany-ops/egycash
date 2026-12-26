@@ -41,6 +41,7 @@ import {
   buildEvaluationBatchesRouter,
   buildEvaluationBatchPackage,
   evaluationBatchPreviewJobHandlers,
+  registerBatchHireFollow,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
@@ -93,6 +94,7 @@ import {
   buildAttendanceDaysRouter,
   buildAttendanceDecisionsRouter,
   buildAttendanceExportRouter,
+  buildAttendanceAccountsRouter,
   buildAttendanceMobileDevicesRouter,
   buildAttendanceMobileRouter,
   buildAttendanceOvertimeRouter,
@@ -247,6 +249,8 @@ registerDefaultJobAtFirstInterview();
 registerBatchPositionFollow();
 // «اسم الأم» typed on the security-check queue reaches the open batches holding the applicant.
 registerBatchMotherNameFollow();
+// Somebody hired while on an open batch comes off it.
+registerBatchHireFollow();
 // A name corrected on the applicant file reaches every recruitment table and open batch.
 registerApplicantNameFollow();
 
@@ -1547,6 +1551,20 @@ const attendanceAttemptPermissions = declarePermissions(
   'hr.attendance-punch-attempts',
 );
 
+/**
+ * «الحسابات والبصمة» (owner, 2026-12-24): who has a login, who activated it and who punched. ONE key,
+ * and it only reads: «بدون أى Action عليهم». Its own, not `user.view`, which opens every account in
+ * the company with the actions on it, nor `attendance.view`, which every employee holds.
+ */
+const attendanceAccountPermissions = declarePermissions(
+  'hr',
+  'attendanceAccount',
+  { en: 'employee accounts and punches', ar: 'حسابات الموظفين والبصمة' },
+  ['view'],
+  [],
+  'hr.attendance-accounts',
+);
+
 const attendancePermissions = [
   ...attendanceShiftAdminPermissions,
   ...attendanceWorkingHoursPermissions,
@@ -1555,6 +1573,7 @@ const attendancePermissions = [
   ...attendanceAreaPermissions,
   ...attendanceMobileDevicePermissions,
   ...attendanceAttemptPermissions,
+  ...attendanceAccountPermissions,
   ...attendanceAssignPermissions,
   ...attendanceDailyPermissions,
   ...attendanceQueuePermissions,
@@ -1945,6 +1964,13 @@ export const hrPages: PageDef[] = [
     sortOrder: 207,
   },
   {
+    id: 'hr.attendance-accounts',
+    moduleId: 'hr',
+    name: { en: 'Accounts and punches', ar: 'الحسابات والبصمة' },
+    route: '/attendance/accounts',
+    sortOrder: 208,
+  },
+  {
     id: 'hr.pay-items',
     moduleId: 'hr',
     name: { en: 'Pay items', ar: 'بنود الأجر' },
@@ -2125,6 +2151,8 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/areas', router: buildAttendanceAreasRouter() },
     { prefix: '/hr/attendance/mobile-devices', router: buildAttendanceMobileDevicesRouter() },
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
+    // «الحسابات والبصمة»: read only.
+    { prefix: '/hr/attendance/accounts', router: buildAttendanceAccountsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
     { prefix: '/hr/attendance/working-times', router: buildAttendanceWorkingTimesRouter() },

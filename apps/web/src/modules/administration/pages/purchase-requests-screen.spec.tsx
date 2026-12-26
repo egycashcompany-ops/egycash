@@ -12,8 +12,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import {
+  ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   type AdministrationPurchaseRequestSummaryDto,
   type OrgUnitOptionDto,
 } from '@ecms/contracts';
@@ -24,11 +27,22 @@ import {
 } from '../api/administration-keys';
 import { errorMessage } from '../../../shared/lib/errors';
 import { BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
+import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { PurchaseRequestsPage } from './PurchaseRequestsPage';
+
+const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/ui/MultiSelect', async (importOriginal) => {
+  const actual = await importOriginal<typeof MultiSelectModule>();
+  return { ...actual, MultiSelect: vi.fn(actual.MultiSelect) };
+});
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestsPage.tsx'), 'utf8');
@@ -39,7 +53,7 @@ const CREATE = 'administrationPurchaseRequest.create';
 const APPROVE = 'administrationPurchaseRequest.approve';
 
 /** The list's first page with no filter set, as the screen asks for it. */
-const FIRST_PAGE = { page: 1, pageSize: 25, status: [], departmentIds: [] };
+const FIRST_PAGE = { page: 1, pageSize: 25, status: [], orderStatus: [], departmentIds: [] };
 const WAITING = requestRow();
 const DRAFT = requestRow({
   id: 'pr-2',
@@ -219,6 +233,54 @@ describe('the register’s filters — each narrows the server’s answer', () =
     expect(html).not.toContain('PR-2026-000014');
   });
 
+  it('sends how far a request is bought, several at once, apart from its status (P4.W1)', () => {
+    const html = render(
+      [VIEW],
+      '/administration/purchase-requests?ordering=notOrdered,partiallyOrdered,bogus',
+      [
+        [
+          purchaseRequestListKey({
+            ...FIRST_PAGE,
+            orderStatus: ['notOrdered', 'partiallyOrdered'],
+          }),
+          pageOf([WAITING]),
+        ],
+      ],
+    );
+    expect(html).toContain('PR-2026-000014');
+    // Nothing matching it is said as nothing matching, never as an empty register.
+    const none = render([VIEW], '/administration/purchase-requests?ordering=fullyOrdered', [
+      [purchaseRequestListKey({ ...FIRST_PAGE, orderStatus: ['fullyOrdered'] }), pageOf([])],
+    ]);
+    expect(text(none)).toContain(ar('administration.purchaseRequests.empty.filtered'));
+    // Taken off with the rest.
+    expect(SOURCE.slice(SOURCE.indexOf('onClear={'), SOURCE.indexOf('<SearchInput'))).toContain(
+      'ordering: null,',
+    );
+  });
+
+  it('offers how far a request is bought by one control, which shows it and writes it (P4.W1)', () => {
+    goTo.mockClear();
+    render([VIEW], '/administration/purchase-requests?ordering=notOrdered', []);
+    const filter = vi
+      .mocked(MultiSelect)
+      .mock.calls.map(([props]) => props)
+      .findLast(({ label }) => label === ar('administration.purchaseRequests.filters.orderStatus'));
+    expect(filter?.value).toEqual(['notOrdered']);
+    expect(filter?.options).toEqual(
+      ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES.map((value) => ({
+        value,
+        label: ar(`administration.purchaseRequests.orderStatus.${value}`),
+      })),
+    );
+    filter?.onChange(['notOrdered', 'fullyOrdered']);
+    expect(decodeURIComponent(String(goTo.mock.lastCall?.[0]))).toBe(
+      'ordering=notOrdered,fullyOrdered',
+    );
+    filter?.onChange([]);
+    expect(String(goTo.mock.lastCall?.[0])).toBe('');
+  });
+
   it('offers each company department once and sends every copy of the one chosen', () => {
     const html = render([VIEW], '/administration/purchase-requests?dept=catalog%3Acat-adm', [
       [
@@ -358,7 +420,9 @@ describe('the register’s filters — each narrows the server’s answer', () =
     expect(html).toContain(
       `type="date" dir="ltr" aria-label="${ar('administration.purchaseRequests.filters.from')}" max="2026-11-30" value="2026-11-01"`,
     );
-    expect(html).toContain('min="2026-11-01" value="2026-11-30"');
+    expect(html).toContain(
+      `type="date" dir="ltr" aria-label="${ar('administration.purchaseRequests.filters.toLabel')}" min="2026-11-01" value="2026-11-30"`,
+    );
     // Each box in a label that names it on screen from `sm`, as HR's registers write theirs, so
     // it sizes to the box instead of the box taking the bar's width.
     for (const bound of ['from', 'to']) {
@@ -372,9 +436,18 @@ describe('the register’s filters — each narrows the server’s answer', () =
   });
 
   it('remembers every filter it reads across visits — `page` derived, never kept', () => {
-    expect(SOURCE).toContain(
-      "const REMEMBERED_FILTERS = ['q', 'status', 'dept', 'mine', 'from', 'to', 'size', 'sort'] as const;",
-    );
+    const kept = /const REMEMBERED_FILTERS = \[([^\]]*)\] as const;/u.exec(SOURCE)?.[1] ?? '';
+    expect(kept.match(/\w+/gu)).toEqual([
+      'q',
+      'status',
+      'ordering',
+      'dept',
+      'mine',
+      'from',
+      'to',
+      'size',
+      'sort',
+    ]);
     expect(SOURCE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
   });
 });
@@ -408,7 +481,7 @@ describe('the register’s empty and failed lists', () => {
 // P2.W2: the register's grouped counts, from `GET /summary` under the register's own filters.
 describe('the register’s grouped counts', () => {
   /** The summary as the register asks it with no filter set: its filters, no page, no order. */
-  const NO_FILTER = { status: [], departmentIds: [] };
+  const NO_FILTER = { status: [], orderStatus: [], departmentIds: [] };
   const SUMMARY: AdministrationPurchaseRequestSummaryDto = {
     total: 12,
     byStatus: [

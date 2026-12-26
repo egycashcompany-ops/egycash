@@ -22,18 +22,17 @@ import {
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
-import { type UploadedBinary } from '../../../../platform/files';
-import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationQuotationDto,
   toAdministrationRfqDetailDto,
   toAdministrationRfqDto,
 } from '../../administration.mappers';
-import { uploadedFileName } from '../../shared/file-upload';
+import { sendFile, uploadedFile } from '../../shared/file-http';
 import { type AdministrationQuotationDoc } from '../quotations/index';
 import { sendRfqExport } from './rfq-export';
-import { administrationRfqFiles as files, type RfqFileContent } from './rfq-files';
+import { administrationRfqFiles as files } from './rfq-files';
+import { ordersOfRfq } from './rfq-orders';
 import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
 import { administrationRfqService as service } from './rfq.service';
@@ -41,13 +40,17 @@ import { administrationRfqService as service } from './rfq.service';
 type IdParam = { id: string };
 type QuotationParam = IdParam & { quotationId: string };
 
-/** The record as this reader has it: its papers, its signed copy, and the acts they may take. */
+/** The record as this reader has it: its papers, its signed copy, its orders, and their acts. */
 const detail = async (
   doc: AdministrationRfqDoc,
   ctx: AuthContext,
 ): Promise<AdministrationRfqDetailDto> => {
-  const scan = await files.signedCopyScan(doc);
-  return toAdministrationRfqDetailDto(doc, papersOf(doc), scan, service.actionsFor(doc, ctx));
+  const [scan, orders] = await Promise.all([
+    files.signedCopyScan(doc),
+    ordersOfRfq(String(doc._id), ctx),
+  ]);
+  const actions = service.actionsFor(doc, ctx);
+  return toAdministrationRfqDetailDto(doc, { papers: papersOf(doc), scan, orders }, actions);
 };
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */
@@ -140,22 +143,6 @@ const answerQuotation = async (
   else answer(res, dto);
 };
 
-/** The one file of a multipart body, or 400: `file` is the part's name. */
-const uploadedFile = (req: Request): UploadedBinary => {
-  const uploaded = req.file;
-  if (uploaded === undefined) {
-    throw new ValidationError([
-      { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
-    ]);
-  }
-  return {
-    originalName: uploadedFileName(uploaded.originalname),
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  };
-};
-
 export const listAdministrationQuotations = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   const ctx = authContext(req);
@@ -194,17 +181,6 @@ export const replaceAdministrationQuotationFile = async (
   const ctx = authContext(req);
   const doc = await files.replace(ctx, params.id, params.quotationId, body, uploadedFile(req));
   await answerQuotation(res, ctx, doc);
-};
-
-/** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
-const sendFile = (res: Response, file: RfqFileContent): void => {
-  res.setHeader('Content-Type', file.mime);
-  res.setHeader(
-    'Content-Disposition',
-    `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
-  );
-  res.setHeader('Cache-Control', 'private, no-store');
-  res.send(file.buffer);
 };
 
 export const getAdministrationQuotationFile = async (

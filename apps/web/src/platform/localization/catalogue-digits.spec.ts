@@ -295,7 +295,7 @@ const FILLED_SITES: Readonly<Record<string, readonly string[]>> = {
     "t(`attendance.period.${key}`, key === 'last30' ? { n: LAST_N_DAYS } : undefined)",
   ],
   'modules/hr/employee-management/employees/components/RosterImportDialog.tsx': [
-    "t('employees.roster.sampled', { n: Math.max(report.additions.length, report.updates.length, report.exits.length),",
+    "t('employees.roster.sampled', { n: Math.max(report.additions.length, report.recruitmentHires.length, report.updates.length, report.exits.length, ),",
   ],
   'modules/it/pages/VehicleChecksPage.tsx': [
     "`it.vehicleChecks.period.${period}`, period === 'today' ? undefined : { n: Number(period) },",

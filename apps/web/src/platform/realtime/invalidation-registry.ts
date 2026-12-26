@@ -54,6 +54,8 @@ const attendanceDaySweep: readonly KeyPrefix[] = [
   // The status officer's worklist is a reading of the same days. An officer joins no room (status
   // officers design §6) and polls instead; this reaches a reader who also holds `attendance.view`.
   ['hr', 'attendanceStatusDays'],
+  // «الحسابات والبصمة» counts who punched.
+  ['hr', 'attendanceAccounts'],
 ];
 
 /**
@@ -746,11 +748,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
   'administration.warehouse': [['administration', 'warehouses']],
   // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
-  // its papers included (§9.4) — and, from P3.2, the RFQs that invite it; `purchaseOrders` joins
-  // with P4.
+  // its papers included (§9.4) — the RFQs that invite it (P3.2), and the orders written to it (P4.4).
   'administration.supplier': [
     ['administration', 'suppliers'],
     ['administration', 'rfqs'],
+    ['administration', 'purchaseOrders'],
   ],
   // The procurement policy moves its own page (P3 plan §10), its bands' save or its signatories', and
   // the RFQs' comparison (P3.W2), which shows how many quotations the bands ask for.
@@ -773,10 +775,44 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'rfqs'],
     ['administration', 'purchaseRequests'],
   ],
+  // A purchase order moves its own screens, those of the requests it buys for — their record and the
+  // queue's hint — its RFQ's record, which lists it, and senior management's page, where one at the
+  // company's rung waits (P4 plan §10.1).
+  'administration.purchaseOrder': [
+    ['administration', 'purchaseOrders'],
+    ['administration', 'purchaseRequests'],
+    ['administration', 'rfqs'],
+    ['executive', 'decisions'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],
   'compliance.document': [['compliance', 'folders']],
+  // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
+  // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
+  // branches that are in it. A contract and its annexes are read together, prices included (§12.2), and
+  // name its client, its services, the areas it prices and the kinds of its papers.
+  'marketing.client': [
+    ['marketing', 'clients'],
+    ['marketing', 'contracts'],
+  ],
+  'marketing.contract': [['marketing', 'contracts']],
+  'marketing.annex': [['marketing', 'contracts']],
+  'marketing.service': [
+    ['marketing', 'lists'],
+    ['marketing', 'contracts'],
+  ],
+  'marketing.area': [
+    ['marketing', 'lists'],
+    ['marketing', 'branchAreas'],
+    ['marketing', 'contracts'],
+  ],
+  'marketing.paperKind': [
+    ['marketing', 'lists'],
+    ['marketing', 'clients'],
+    ['marketing', 'contracts'],
+  ],
+  'marketing.branchAreas': [['marketing', 'branchAreas']],
   // Senior management (executive-module-design.md §6): the diary subtree is the two registers and
   // their summary; a follow-up also marks the alert it was made from.
   'executive.executiveAppointment': [['executive', 'diary']],
@@ -797,10 +833,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['system-admin', 'assignments'],
   ],
   'platform.role': [['system-admin']],
-  // A chain is read on one screen and nowhere else, so one key is the whole answer — and it is the
-  // feature key rather than a list key, because the editor writes by PLACE, not by id: a save can
-  // create a row the list does not have yet.
-  'platform.approvalWorkflow': [['system-admin', 'approval-workflows']],
+  // A chain is edited on one screen — by the feature key rather than a list key, because the editor
+  // writes by PLACE, not by id: a save can create a row the list does not have yet — and the
+  // procurement policy's page shows the ones of its bands (administration plan P4 §6.4).
+  'platform.approvalWorkflow': [
+    ['system-admin', 'approval-workflows'],
+    ['administration', 'procurementPolicy'],
+  ],
   'platform.organization': [['org'], ['platform', 'organization']],
   'platform.branch': [['org'], ['platform', 'organization'], ['system-admin', 'branch-options']],
   // P-ORG-3 §6.2: the organization module's own keys start with 'organization' — the two rows above

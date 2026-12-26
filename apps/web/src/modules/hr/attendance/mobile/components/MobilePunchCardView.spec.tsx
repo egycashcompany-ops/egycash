@@ -27,6 +27,7 @@ import { NavPrefsProvider } from '../../../../../platform/navigation/NavPrefs';
 import { WelcomePage } from '../../../../../platform/home/WelcomePage';
 import { MY_SUMMARY_KEY } from '../../../../../platform/home/home-api';
 import { MobilePunchCardView } from './MobilePunchCardView';
+import { type PhoneSystem } from '../lib/this-device';
 import { type PunchCardView, type PunchDay } from './punch-card-view';
 
 const DAY: PunchDay = {
@@ -52,7 +53,12 @@ const FROM_DEVICE: MyPunchDto = {
 
 const noop = (): void => undefined;
 
-const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): string => {
+const render = (
+  view: PunchCardView,
+  locale: Locale = 'ar',
+  offline = false,
+  phone: PhoneSystem = 'android',
+): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
@@ -66,11 +72,13 @@ const render = (view: PunchCardView, locale: Locale = 'ar', offline = false): st
       <MobilePunchCardView
         view={view}
         onRegister={noop}
+        onConfirm={noop}
         onPunch={noop}
         onAllowLocation={noop}
         onRetryLocation={noop}
         onRetryLoad={noop}
         offline={offline}
+        phone={phone}
       />
     </Provider>,
   );
@@ -98,6 +106,17 @@ const readyView = (
   minPunchGapMinutes: 10,
   canPunch: true,
   canRetryLocation: false,
+  busy: null,
+  problem: null,
+  ...over,
+});
+
+const otherPhone = (
+  over: Partial<Extract<PunchCardView, { state: 'otherPhone' }>> = {},
+): PunchCardView => ({
+  state: 'otherPhone',
+  ...DAY,
+  registeredLabel: 'Samsung SM-A546E · Chrome 131',
   busy: null,
   problem: null,
   ...over,
@@ -181,6 +200,60 @@ describe('ready — the punch', () => {
     expect(
       render(readyView({ location: { state: 'imprecise', meters: 1500 }, canPunch: false })),
     ).toContain(ar('attendance.mobile.location.imprecise', { meters: '1,500' }));
+  });
+
+  describe('the way to a precise location', () => {
+    const rough = readyView({ location: { state: 'imprecise', meters: 2000 }, canPunch: false });
+    const steps = (html: string): string[] =>
+      [...(/<ol[^>]*>(.*)<\/ol>/.exec(html)?.[1] ?? '').matchAll(/<li>(.*?)<\/li>/g)].map(
+        (match) => match[1] ?? '',
+      );
+    const said = (locale: Locale, names: string[]): string[] =>
+      names.map((name) =>
+        // As React writes it into the page.
+        translate(locale, `attendance.mobile.precise.${name}`).replaceAll('&', '&amp;'),
+      );
+
+    it.each(['ar', 'en'] as const)('names an Android phone’s own settings — %s', (locale) => {
+      const html = render(rough, locale, false, 'android');
+      expect(html).toContain('data-precise-help="android"');
+      expect(steps(html)).toEqual(
+        said(locale, ['android.appInfo', 'android.permission', 'android.site', 'reopen']),
+      );
+    });
+
+    it.each(['ar', 'en'] as const)('names an iPhone’s own settings — %s', (locale) => {
+      const html = render(rough, locale, false, 'ios');
+      expect(html).toContain('data-precise-help="ios"');
+      expect(steps(html)).toEqual(
+        said(locale, ['ios.services', 'ios.browser', 'ios.turnOn', 'reopen']),
+      );
+    });
+
+    it.each(['android', 'ios'] as const)('has words for all of it — %s', (phone) => {
+      // `translate` hands a missing key back, so the lists above would agree with a raw key.
+      for (const locale of ['ar', 'en'] as const) {
+        const html = render(rough, locale, false, phone);
+        expect(html).not.toContain('attendance.mobile.precise.');
+        expect(html).toContain(translate(locale, 'attendance.mobile.precise.still'));
+      }
+    });
+
+    it('waits behind its question: the card stays short until somebody asks', () => {
+      const html = render(rough);
+      expect(html).toContain(ar('attendance.mobile.precise.show'));
+      expect(html).toContain('<details');
+      expect(html).not.toMatch(/<details[^>]* open/);
+    });
+
+    it('is said only when the location is too rough', () => {
+      for (const state of ['needsPermission', 'locating', 'denied', 'unavailable'] as const) {
+        expect(render(readyView({ location: { state }, canPunch: false }))).not.toContain(
+          'data-precise-help',
+        );
+      }
+      expect(render(readyView())).not.toContain('data-precise-help');
+    });
   });
 
   it('offers the check-out with the check-in already counted under it, and where it came from', () => {
@@ -342,30 +415,95 @@ describe('the phone binding', () => {
     );
   });
 
-  it('says this phone is not the registered one, names the one that is, and offers nothing', () => {
-    const html = render({
-      state: 'otherPhone',
-      ...DAY,
-      registeredLabel: 'Samsung SM-A546E · Chrome 131',
-    });
+  it('a browser without the key: names the registered phone and lets it confirm itself', () => {
+    const html = render(otherPhone());
     expect(html).toContain('data-punch-card="otherPhone"');
     expect(html).toContain(ar('attendance.mobile.otherPhone.title'));
     expect(html).toMatch(/<bdi dir="ltr"[^>]*>Samsung SM-A546E · Chrome 131<\/bdi>/);
-    // Changing the registered phone is HR's: they remove it, then this card offers to register.
+    // The registered phone in another browser: one button, and its fingerprint answers.
     expect(html).toContain(ar('attendance.mobile.otherPhone.body'));
-    expect(html).not.toContain('data-primary-action');
-    expect(html).not.toContain('<button');
+    expect(html).toContain(ar('attendance.mobile.otherPhone.action'));
+    expect(primaryButton(html)).not.toContain('disabled=""');
+    // Changing the registered phone is HR's: they remove it, then this card offers to register.
+    expect(html).toContain(ar('attendance.mobile.otherPhone.changed'));
+    expect(html.match(/<button/g)).toHaveLength(1);
+  });
+
+  it('never says the phone is not the person’s: the browser cannot know that', () => {
+    expect(ar('attendance.mobile.otherPhone.title')).not.toContain('غير مسجّل');
+    expect(translate('en', 'attendance.mobile.otherPhone.title')).not.toMatch(/not registered/i);
+  });
+
+  it('while the phone confirms itself: the button waits, and says what to do', () => {
+    for (const busy of ['preparing', 'confirming'] as const) {
+      const html = render(otherPhone({ busy }));
+      expect(html).toContain(ar(`attendance.mobile.busy.${busy}`));
+      expect(primaryButton(html)).toContain('disabled=""');
+    }
+    expect(render(otherPhone({ busy: 'confirming' }))).toContain(
+      ar('attendance.mobile.busy.registeringHint'),
+    );
+  });
+
+  it('a phone that did not confirm is told what to do next, and may try again', () => {
+    const text = ar('attendance.mobile.otherPhone.notConfirmed');
+    const html = render(otherPhone({ problem: { kind: 'message', text } }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(text);
+    expect(primaryButton(html)).not.toContain('disabled=""');
   });
 
   it('still shows what was punched today beside the other phone’s note', () => {
+    const html = render(otherPhone({ checkIn: FROM_DEVICE }));
+    expect(html).toContain('data-punch-day="true"');
+    expect(html).toContain('17:05');
+  });
+
+  it('a browser that cannot ask for a fingerprint: says which to open, and offers no button', () => {
+    for (const [phone, browser] of [
+      ['android', 'Chrome'],
+      ['ios', 'Safari'],
+    ] as const) {
+      for (const locale of ['ar', 'en'] as const) {
+        const html = render(
+          { state: 'otherBrowser', ...DAY, registeredLabel: null },
+          locale,
+          false,
+          phone,
+        );
+        expect(html).toContain('data-punch-card="otherBrowser"');
+        expect(html).toContain(translate(locale, 'attendance.mobile.otherBrowser.title'));
+        expect(html).toContain(translate(locale, `attendance.mobile.otherBrowser.${phone}`));
+        expect(html).toContain(browser);
+        expect(html).not.toContain('<button');
+        expect(html).not.toContain('data-registered-phone');
+      }
+    }
+  });
+
+  it('there too, names the registered phone and what was punched today', () => {
     const html = render({
-      state: 'otherPhone',
+      state: 'otherBrowser',
       ...DAY,
       checkIn: FROM_DEVICE,
       registeredLabel: 'Samsung SM-A546E · Chrome 131',
     });
-    expect(html).toContain('data-punch-day="true"');
+    expect(html).toMatch(/<bdi dir="ltr"[^>]*>Samsung SM-A546E · Chrome 131<\/bdi>/);
     expect(html).toContain('17:05');
+  });
+
+  it('after a fingerprint that failed elsewhere than Chrome or Safari, names the one to open', () => {
+    expect(ar('attendance.mobile.tryBrowser.android')).toContain('Chrome');
+    expect(ar('attendance.mobile.tryBrowser.ios')).toContain('Safari');
+    // The card says it instead of the plain words, for a registration and a confirmation alike.
+    const card = readFileSync(
+      fileURLToPath(new URL('./MobilePunchCard.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(card).toMatch(
+      /if \(inMainBrowser\(\)\) fail\(result\.error\);\s*else tryMainBrowser\(\);/,
+    );
+    expect(card).toMatch(/result\.outcome === 'notConfirmed' && !inMainBrowser\(\)/);
   });
 
   it('says the phone is being registered while it is', () => {
@@ -464,10 +602,17 @@ describe('the keys the card builds from a value', () => {
   const built = [
     ...MOBILE_PUNCH_REFUSALS.map((reason) => `attendance.mobile.refusal.${reason}`),
     ...['mobile', 'device', 'correction', 'manual'].map((o) => `attendance.mobile.origin.${o}`),
-    ...['registering', 'preparing', 'verifying'].map((busy) => `attendance.mobile.busy.${busy}`),
+    ...['registering', 'confirming', 'preparing', 'verifying'].map(
+      (busy) => `attendance.mobile.busy.${busy}`,
+    ),
     ...['needsPermission', 'locating', 'denied', 'unavailable'].map(
       (state) => `attendance.mobile.location.${state}`,
     ),
+    ...['notConfirmed', 'noStorage'].map((outcome) => `attendance.mobile.otherPhone.${outcome}`),
+    ...['android', 'ios'].flatMap((phone) => [
+      `attendance.mobile.otherBrowser.${phone}`,
+      `attendance.mobile.tryBrowser.${phone}`,
+    ]),
     ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
     // `pluralKey` builds these from the organization's gap.
     ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.outOpensAt.${form}`),
@@ -566,11 +711,13 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
         <MobilePunchCardView
           view={view}
           onRegister={noop}
+          onConfirm={noop}
           onPunch={noop}
           onAllowLocation={noop}
           onRetryLocation={noop}
           onRetryLoad={noop}
           offline
+          phone="android"
           onRegularize={noop}
         />
       </Provider>,
@@ -596,8 +743,12 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
   });
 
   it('is the only button the card draws offline: its action is the dialog, never a punch', () => {
-    const html = offering(readyView());
-    expect(html.match(/<button/g)).toHaveLength(1);
+    const otherBrowser: PunchCardView = { state: 'otherBrowser', ...DAY, registeredLabel: null };
+    for (const view of [readyView(), otherPhone(), otherBrowser]) {
+      const html = offering(view);
+      expect(action(html)).toBeDefined();
+      expect(html.match(/<button/g)).toHaveLength(1);
+    }
   });
 
   it('is not offered where the card is not given it, nor online', () => {
@@ -612,10 +763,12 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
           <MobilePunchCardView
             view={readyView()}
             onRegister={noop}
+            onConfirm={noop}
             onPunch={noop}
             onAllowLocation={noop}
             onRetryLocation={noop}
             onRetryLoad={noop}
+            phone="android"
             onRegularize={noop}
           />
         </Provider>,

@@ -493,4 +493,36 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
     expect((await setRole(atmA2, { branchId: A, role: 'captain' })).status).toBe(400);
     expect((await setRole(atmA2, { branchId: A, role: 'specialist' })).status).toBe(200);
   });
+
+  // The owner, 2026-12-24: «عاوز يبقى فيه اوبشن رابع انه ليس ضمن التشغيله» (§26).
+  it('24 — «ليس ضمن التشغيلة»: recorded and audited, listed here alone, and taken back by a press', async () => {
+    const out = await setRole(atmA2, { branchId: A, role: 'notInCrew' });
+    expect(out.status, JSON.stringify(out.body)).toBe(200);
+    expect(data<AtmCrewRolePersonDto>(out)).toMatchObject({
+      role: 'notInCrew',
+      roleRecorded: true,
+    });
+    // Pressed again, it writes nothing.
+    expect((await setRole(atmA2, { branchId: A, role: 'notInCrew' })).status).toBe(200);
+    const stored = await AtmCrewRoleModel.findOne({ employeeId: new Types.ObjectId(atmA2) })
+      .lean()
+      .exec();
+    const outs = (await roleAudits(String(stored?._id), 1)).filter((entry) =>
+      JSON.stringify(entry.changes ?? []).includes('notInCrew'),
+    );
+    expect(outs).toHaveLength(1);
+    // Still on this page, or nobody could bring them back; off the board's people altogether.
+    expect((await roles(A)).people.find((p) => p.employeeId === atmA2)?.role).toBe('notInCrew');
+    const without = await board(A);
+    expect(ids(without.people)).not.toContain(atmA2);
+    expect(without.notInCrew).toBe(1);
+
+    const back = await setRole(atmA2, { branchId: A, role: 'specialist' });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect((await board(A)).people.find((p) => p.employeeId === atmA2)).toMatchObject({
+      inCrew: true,
+      role: 'specialist',
+      roleRecorded: true,
+    });
+  });
 });

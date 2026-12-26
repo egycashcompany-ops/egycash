@@ -80,11 +80,15 @@ collections, events, folders). This glossary is the vocabulary contract; the
 | Term | Arabic | Meaning | Not to be confused with |
 | --- | --- | --- | --- |
 | Client | العميل | The counterparty EGYCASH serves (bank, retailer) — **one shared registry** owned by Client Agreements and referenced by all operational contexts ([BD-003](business-decisions.md#bd-003--one-shared-client-registry)) | *Customer* (retired synonym); Vendor |
+| Area | المنطقة | A place a contract's price names, from Marketing's own list; each bank branch is in one at most, set by a person («منطقة التسعير» where it stands beside Operations' own) | Operations' area on a bank branch — free text that serves its vans and prices nothing |
 | Money | المبلغ المالي | An amount bound to an explicit currency — multi-currency ready, EGP first, configuration-driven ([BD-004](business-decisions.md#bd-004--multi-currency-ready-egp-first)) | Bare numeric amounts (banned in domain artifacts) |
 | Currency | العملة | An enabled monetary unit; the enabled set and default (EGP) are configuration | Denomination (a unit *within* a currency) |
 | Cash Custody | العهدة النقدية | Accountable possession of cash value — separate entity from gold custody, same custody pattern ([BD-005](business-decisions.md#bd-005--cash-and-gold-custody-shared-pattern-separate-entities)) | Gold Custody |
 | Gold Custody | العهدة الذهبية | Accountable possession of precious items — separate entity from cash custody, same custody pattern (BD-005) | Cash Custody |
 | Contract | العقد | Signed agreement: services, sites, validity, tariffs | Offer (Recruitment) |
+| Annex | الملحق | A signed document that changes a contract from a day on: its prices, its end, or a term written in it. The contract itself is never edited once it is signed | A new contract; an attachment (a contract's documents are its papers) |
+| Accounting Unit | الوحدة المحاسبية | What a price is per: so much money of a currency, or so many cartons. Its name and size are entered with each price table | A Unit of Administrative Affairs (a branch or a department) |
+| Price Table | جدول الأسعار | The whole price list of a contract, or of an annex that changes prices: its accounting units, and a row for each group of areas. Complete, never a difference | Tariff (not used) |
 | SLA | اتفاقية مستوى الخدمة | A time/frequency commitment operational contexts must honor | Internal workflow SLA timers (Process context) |
 | Service Order | أمر الخدمة | A client's authorized request to move/handle value | Trip (the execution) |
 | Trip | الرحلة | One armored-vehicle run executing service orders with a crew | Route (the plan) |

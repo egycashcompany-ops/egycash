@@ -21,6 +21,9 @@ import {
   type AttendanceRegularizationDto,
   type AttendanceDecisionDto,
   type AttendanceDecisionSignalsDto,
+  type AttendanceEmployeeReportDto,
+  type AttendancePeriodReportDto,
+  type AttendanceSheetReportDto,
   type AttendanceSheetRowDto,
   type AttendanceEmployeeSummaryDto,
   type AttendanceSheetSummaryDto,
@@ -1095,6 +1098,82 @@ describe('the daily sheet, and «لم يحضر بعد» resolved when it is read
     expect(counted).toBe(total);
   });
 
+  it('gives the PDF report the lines of the sheet, for one date and to a holder of the export key', async () => {
+    const emp = await inBranch();
+    const day = dateOnlyIso(cairoToday());
+    const ask = (query: string, token = adminToken) =>
+      request(app)
+        .get(`/api/v1/hr/attendance/export/sheet?${query}&branchId=${SHEET_BRANCH}`)
+        .set('Authorization', `Bearer ${token}`);
+    const sheet = await request(app)
+      .get(`/api/v1/hr/attendance/days/sheet?date=${day}&branchId=${SHEET_BRANCH}&pageSize=1`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    const res = await ask(`from=${day}&to=${day}`);
+    expect(res.status).toBe(200);
+    const rows = (res.body.data as AttendanceSheetReportDto).rows;
+    // Every line, and not the page: the sheet above was asked for one row of them.
+    expect(rows).toHaveLength((sheet.body.meta as { totalItems: number }).totalItems);
+    expect(rows.map((row) => row.employeeId)).toContain(emp.id);
+
+    expect((await ask('from=2026-01-01&to=2026-01-02')).status).toBe(400);
+    expect((await ask(`from=${day}&to=${day}`, outsiderToken)).status).toBe(403);
+  });
+
+  it('draws the summary of the people asked for, and still counts everybody', async () => {
+    await inBranch();
+    const ask = async (more: string): Promise<AttendanceSheetSummaryDto> => {
+      const res = await request(app)
+        .get(
+          `/api/v1/hr/attendance/days/sheet/summary?date=${dateOnlyIso(cairoToday())}&branchId=${SHEET_BRANCH}${more}`,
+        )
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return res.body.data as AttendanceSheetSummaryDto;
+    };
+    const everybody = await ask('');
+    const onLeave = await ask('&status=onLeave');
+    expect(onLeave.byStatus).toEqual(everybody.byStatus);
+    expect(onLeave.arrivals).toEqual([]);
+    expect(onLeave.places).toEqual([]);
+  });
+
+  it('adds up a week of a branch per person, for a holder of the export key', async () => {
+    const emp = await inBranch();
+    const ask = (more: string, token = adminToken) =>
+      request(app)
+        .get(`/api/v1/hr/attendance/export/period?branchId=${SHEET_BRANCH}&${more}`)
+        .set('Authorization', `Bearer ${token}`);
+    const week = 'from=2026-11-01&to=2026-11-07';
+    const res = await ask(week);
+    expect(res.status).toBe(200);
+    const { employees } = res.body.data as AttendancePeriodReportDto;
+    // One line to a person, however many dates.
+    expect(employees.filter((line) => line.employeeId === emp.id)).toHaveLength(1);
+    expect((await ask('from=2026-01-01&to=2026-11-07')).status).toBe(400);
+    expect((await ask(week, outsiderToken)).status).toBe(403);
+  });
+
+  it('gives one employee’s PDF report their dates, to a holder of the export key', async () => {
+    const emp = await inBranch();
+    const ask = (query: string, token = adminToken) =>
+      request(app)
+        .get(`/api/v1/hr/attendance/export/employee?from=2026-11-01&to=2026-11-07${query}`)
+        .set('Authorization', `Bearer ${token}`);
+    const res = await ask(`&employeeId=${emp.id}`);
+    expect(res.status).toBe(200);
+    const report = res.body.data as AttendanceEmployeeReportDto;
+    const page = await request(app)
+      .get(
+        `/api/v1/hr/attendance/days/employee-period?from=2026-11-01&to=2026-11-07&employeeId=${emp.id}`,
+      )
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(report.days).toEqual(page.body.data);
+
+    expect((await ask('')).status).toBe(400);
+    expect((await ask(`&employeeId=${emp.id}`, outsiderToken)).status).toBe(403);
+  });
+
   it('filters by the RESOLVED status, which is not a stored field', async () => {
     const emp = await inBranch();
     await inBranch();
@@ -1182,12 +1261,12 @@ describe('the daily sheet, and «لم يحضر بعد» resolved when it is read
     expect(summary.dayStart).toBe(9 * 60);
     expect(summary.graceMinutes).toBe(15);
 
-    // One arrival in the 08:45 quarter and one in the 09:30 quarter — slots are quarter hours,
-    // counted from each person's FIRST check-in, and empty quarters are left out entirely.
+    // One arrival in the five minutes from 08:50 and one in those from 09:40 — slots are 5 minutes,
+    // counted from each person's FIRST check-in, and empty slots are left out entirely.
     const bySlot = new Map(summary.arrivals.map((a) => [a.slot, a.count]));
-    expect(bySlot.get(8 * 60 + 45)).toBeGreaterThanOrEqual(1);
-    expect(bySlot.get(9 * 60 + 30)).toBeGreaterThanOrEqual(1);
-    expect(summary.arrivals.every((a) => a.slot % 15 === 0 && a.count > 0)).toBe(true);
+    expect(bySlot.get(8 * 60 + 50)).toBeGreaterThanOrEqual(1);
+    expect(bySlot.get(9 * 60 + 40)).toBeGreaterThanOrEqual(1);
+    expect(summary.arrivals.every((a) => a.slot % 5 === 0 && a.count > 0)).toBe(true);
 
     // The last scan comes from the PUNCHES, so it is a fact the moment one is imported rather
     // than a second after the row it belongs to is rewritten.
@@ -1195,6 +1274,59 @@ describe('the daily sheet, and «لم يحضر بعد» resolved when it is read
     expect(new Date(summary.lastPunchAt as string).toISOString()).toBe(
       cairoInstant(workday, '09:42').toISOString(),
     );
+  });
+
+  it('judges the late by the hours set for their department, and tells who completed the shift', async () => {
+    // A department of one: a save recomputes the month of everybody in it, behind the answer.
+    const made = await request(app)
+      .post('/api/v1/platform/departments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: 'DEP-AT-91', name: { ar: 'الخزائن', en: 'Vaults' }, branchId: SHEET_BRANCH });
+    const department = (made.body as { data: { id: string } }).data.id;
+    const emp = await regEmployee({ branchId: SHEET_BRANCH, departmentId: department });
+    const workday = recentWorkday();
+    await switchPatternOn();
+    // Twenty minutes past ten, and twenty past six: late by a ten o'clock start, with eight hours done.
+    for (const [at, direction] of [
+      ['10:20', 'in'],
+      ['18:20', 'out'],
+    ] as const) {
+      const rec = await recordPunch({
+        employeeId: emp.id,
+        at: cairoInstant(workday, at).toISOString(),
+        direction,
+      });
+      expect(rec.status).toBe(201);
+    }
+    const setStart = async (startTime: string | null): Promise<void> => {
+      const res = await request(app)
+        .put('/api/v1/hr/attendance/working-hours')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          departments: startTime === null ? {} : { [department]: { hours: 8, startTime } },
+        });
+      expect(res.status).toBe(200);
+    };
+    const read = async (): Promise<AttendanceSheetSummaryDto> => {
+      const res = await request(app)
+        .get(
+          `/api/v1/hr/attendance/days/sheet/summary?date=${dateOnlyIso(workday)}&search=${emp.code}`,
+        )
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return res.body.data as AttendanceSheetSummaryDto;
+    };
+
+    await setStart('10:00');
+    const ten = await read();
+    expect(ten.shiftStarts.map((one) => one.at)).toEqual([10 * 60]);
+    expect([ten.cameLate, ten.cameLateDone]).toEqual([0, 1]);
+
+    await setStart('11:00');
+    const eleven = await read();
+    expect(eleven.shiftStarts.map((one) => one.at)).toEqual([11 * 60]);
+    expect([eleven.cameLate, eleven.cameLateDone]).toEqual([0, 0]);
+    await setStart(null);
   });
 
   it('reports no roster at all rather than a working day nobody set', async () => {
@@ -2877,6 +3009,30 @@ describe('AT-6 — screens, self-service and export', () => {
     expect(await ids(`sectionId=${a.sectionId},${b.sectionId}`)).toEqual(both);
     expect(await ids(`sectionId=${a.sectionId}`)).toEqual([empA.id]);
 
+    // The daily sheet and the counts above it take whole departments too.
+    const sheet = async (query: string): Promise<string[]> => {
+      const day = `date=${dateOnlyIso(workday)}&${query}`;
+      const rows = await get(`hr/attendance/days/sheet?${day}`, adminToken);
+      expect(rows.status, JSON.stringify(rows.body)).toBe(200);
+      const counts = await get(`hr/attendance/days/sheet/summary?${day}`, adminToken);
+      const found = (rows.body.data as { employeeId: string }[]).map((r) => r.employeeId).sort();
+      expect((counts.body.data as { total: number }).total).toBe(found.length);
+      return found;
+    };
+    expect(await sheet(`departmentId=${a.departmentId},${b.departmentId}`)).toEqual(both);
+    expect(await sheet(`departmentId=${b.departmentId}`)).toEqual([empB.id]);
+    expect(await sheet(`departmentId=${a.departmentId}&sectionId=${b.sectionId}`)).toEqual([]);
+
+    // Any part of the code, in either keyboard's digits, or words of the name in any order.
+    const search = (text: string): Promise<string[]> =>
+      sheet(`departmentId=${a.departmentId},${b.departmentId}&search=${encodeURIComponent(text)}`);
+    const part = empA.code.slice(1);
+    const arabic = part.replace(/\d/g, (digit) => String.fromCharCode(0x0660 + Number(digit)));
+    expect(await search(part)).toEqual([empA.id]);
+    expect(await search(arabic)).toEqual([empA.id]);
+    expect(await search('الحضور موظف')).toEqual(both);
+    expect(await search('الحضور غيره')).toEqual([]);
+
     const csv = async (query: string): Promise<string> => {
       const res = await get(`hr/attendance/export?${range.replace('&pageSize=100', '')}&${query}`, adminToken);
       expect(res.status).toBe(200);
@@ -2885,9 +3041,11 @@ describe('AT-6 — screens, self-service and export', () => {
     const several = await csv(`branchId=${a.branchId},${b.branchId}`);
     expect(several).toContain(empA.code);
     expect(several).toContain(empB.code);
-    const one = await csv(`sectionId=${b.sectionId}`);
-    expect(one).toContain(empB.code);
-    expect(one).not.toContain(empA.code);
+    for (const only of [`sectionId=${b.sectionId}`, `departmentId=${b.departmentId}`]) {
+      const one = await csv(only);
+      expect(one).toContain(empB.code);
+      expect(one).not.toContain(empA.code);
+    }
   });
 
   // The saved file is named after the branch chosen in the command bar only when this header says so.
@@ -3139,6 +3297,8 @@ describe('AT-6 — screens, self-service and export', () => {
         'Status',
         'Check-in',
         'Check-out',
+        'Checked in by',
+        'Checked out by',
         'Worked',
         'Required',
         'Late',
@@ -3162,7 +3322,7 @@ describe('AT-6 — screens, self-service and export', () => {
     const row = (lines.find((line) => line.includes(emp.code)) ?? '')
       .split('","')
       .map((cell) => cell.replace(/^"|"$/g, ''));
-    expect(row).toHaveLength(20);
+    expect(row).toHaveLength(22);
     expect(row[0]).toBe(emp.code);
     // dd/mm/yyyy, his words — read, not parsed.
     const [y, m, d] = dateOnlyIso(workday).split('-');
@@ -3171,17 +3331,19 @@ describe('AT-6 — screens, self-service and export', () => {
     // THE TIMES, which the old file did not carry at all, on a twelve-hour clock.
     expect(row[7]).toBe('9:00 am');
     expect(row[8]).toBe('5:00 pm');
+    // How each was recorded, beside the times.
+    expect(row.slice(9, 11)).toEqual(['Manual', 'Manual']);
     // Durations as h:mm. The seeded GENERAL shift is 09:00–17:00 with no break, so a day worked
     // end to end is exactly the eight hours it required.
-    expect(row[9]).toBe('8:00');
-    expect(row[10]).toBe('8:00');
+    expect(row[11]).toBe('8:00');
+    expect(row[12]).toBe('8:00');
     // Late, shortfall, early leave, calculated overtime, approved overtime — all empty rather
     // than «0:00», because nothing was wrong with this day and five zeros per row is noise.
-    expect(row.slice(11, 16)).toEqual(['', '', '', '', '']);
-    expect(row[16]).toBe('2');
+    expect(row.slice(13, 18)).toEqual(['', '', '', '', '']);
+    expect(row[18]).toBe('2');
     // Pressed once each, so one check-in and one check-out — no repeats on this day.
-    expect(row[17]).toBe('1');
-    expect(row[18]).toBe('1');
+    expect(row[19]).toBe('1');
+    expect(row[20]).toBe('1');
 
     // A MISSING CHECK-OUT IS BLANK, NEVER 0:00 — the defect the owner reported by name.
     const half = await regEmployee();
@@ -3195,13 +3357,14 @@ describe('AT-6 — screens, self-service and export', () => {
     expect(halfRow[6]).toBe('Checked in only');
     expect(halfRow[7]).toBe('9:40 am');
     expect(halfRow[8]).toBe('');
+    expect(halfRow[10]).toBe('');
     // Worked, late, shortfall, early leave and overtime: all five blank, none of them zero.
-    expect(halfRow.slice(9, 10)).toEqual(['']);
-    expect(halfRow.slice(11, 16)).toEqual(['', '', '', '', '']);
-    expect(halfRow[19]).toContain('Check-out missing');
+    expect(halfRow.slice(11, 12)).toEqual(['']);
+    expect(halfRow.slice(13, 18)).toEqual(['', '', '', '', '']);
+    expect(halfRow[21]).toContain('Check-out missing');
     // One press of Check-in, none of Check-out — which is why every figure above is blank.
-    expect(halfRow[17]).toBe('1');
-    expect(halfRow[18]).toBe('0');
+    expect(halfRow[19]).toBe('1');
+    expect(halfRow[20]).toBe('0');
 
     // The window is capped like recompute: an export is a report, not a dump. 92 days for the
     // sheet, a year for one employee.

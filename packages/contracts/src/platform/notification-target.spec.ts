@@ -41,10 +41,20 @@ describe('a notification about a record with a screen', () => {
   });
 
   it('opens an RFQ on its record, the route the administration screens declare', () => {
-    // P3.8: its two notices, awaiting its award and past its response day, open the record.
+    // P3.8: its two notices, awaiting its award and past its response day, open the record; P4.8:
+    // the one of an award whose order is still to be written.
     expect(
       notificationTargetPath({ moduleId: 'administration', entityType: 'rfq', entityId: ID }, 'n1'),
     ).toBe(`/administration/rfqs/${ID}`);
+  });
+
+  it('opens a purchase order on its record, the route the administration screens declare', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'purchaseOrder', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/purchase-orders/${ID}`);
   });
 
   it('opens an employee task on its own page, the route the IT screens declare', () => {

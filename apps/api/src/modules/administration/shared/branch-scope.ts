@@ -9,7 +9,13 @@
 // own two-branch helpers (`branchScopeMatchOn`, `twoBranchScopeMatch` and the `isNeverMatch` they
 // use) join this file with the documents that need them, P5 and P7.
 import { branchService } from '../../../platform/organization';
-import { type ActiveBranchIds } from '../../../shared/base/branch-scope';
+import { branchScopeBranches, type ActiveBranchIds } from '../../../shared/base/branch-scope';
+import {
+  hasPermission,
+  keyReachesBranch,
+  scopeSelector,
+  type AuthContext,
+} from '../../../shared/types';
 
 /**
  * The company's active branches, in the order the top bar's branch switcher lists them — its own
@@ -18,3 +24,21 @@ import { type ActiveBranchIds } from '../../../shared/base/branch-scope';
  */
 export const activeBranchIds: ActiveBranchIds = async () =>
   (await branchService.options()).map((branch) => branch.id);
+
+/**
+ * What a reader's keys do on a document of `branchId`, which its record offers its acts by. A key
+ * reaches it when its write would find the document and be let through: the key covers the branch,
+ * and its selector, which the top bar narrows (ADR-028), loads the row — the warehouse's `canEdit`.
+ */
+export const grantsOver = (
+  ctx: AuthContext,
+  branchId: string,
+): { holds: (key: string) => boolean; reaches: (key: string) => boolean } => ({
+  holds: (key) => hasPermission(ctx, key),
+  reaches: (key) => {
+    const loadable = branchScopeBranches(scopeSelector(ctx, key));
+    return (
+      keyReachesBranch(ctx, key, branchId) && (loadable === 'all' || loadable.includes(branchId))
+    );
+  },
+});

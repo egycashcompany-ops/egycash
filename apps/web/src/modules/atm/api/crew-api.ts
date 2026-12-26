@@ -42,6 +42,7 @@ import {
   type AtmCrewTypeDto,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
+  type AtmStandingOrdinal,
   type CreateAtmCrewSector,
   type CreateAtmCrewType,
   type MyAtmCrewDto,
@@ -68,12 +69,13 @@ export const getAtmCrewContext = (): Promise<AtmCrewContextDto> =>
 export const getAtmCrewBoard = (date: string | null, branchId: string): Promise<AtmCrewBoardDto> =>
   get<AtmCrewBoardDto>(`${BASE}${buildQuery({ date: date ?? undefined, branchId })}`);
 
-/** The branch's standing crew as this day allows it — a read, asked by the press of the button. */
+/** One of the branch's two standing crews (§26) as this day allows it — asked by a press. */
 export const getAtmCrewStandingFor = (
   date: string,
   branchId: string,
+  ordinal: AtmStandingOrdinal,
 ): Promise<AtmCrewStandingDto> =>
-  get<AtmCrewStandingDto>(`${BASE}/standing${buildQuery({ date, branchId })}`);
+  get<AtmCrewStandingDto>(`${BASE}/standing${buildQuery({ date, branchId, ordinal })}`);
 
 /** The whole day of one branch (§8.7): the board as saved, and how many rows it wrote. */
 export const saveAtmCrewPlan = (body: SaveAtmCrewPlan): Promise<AtmCrewPlanResultDto> =>
@@ -101,9 +103,12 @@ export const setAtmCrewRole = (
 
 const STANDING = '/atm/standing-crew';
 
-/** «الطاقم الثابت للصراف الآلي» of one branch: every active ATM van with its standing rows. */
-export const getAtmStandingCrew = (branchId: string): Promise<AtmStandingCrewDto> =>
-  get<AtmStandingCrewDto>(`${STANDING}${buildQuery({ branchId })}`);
+/** One of a branch's two standing crews (§26): every active ATM van with its rows of that crew. */
+export const getAtmStandingCrew = (
+  branchId: string,
+  ordinal: AtmStandingOrdinal,
+): Promise<AtmStandingCrewDto> =>
+  get<AtmStandingCrewDto>(`${STANDING}${buildQuery({ branchId, ordinal })}`);
 
 /** The whole standing page of one branch (§22.7.3): the page as saved, and how many rows it wrote. */
 export const saveAtmStandingCrew = (body: SaveAtmStandingCrew): Promise<AtmStandingCrewResultDto> =>

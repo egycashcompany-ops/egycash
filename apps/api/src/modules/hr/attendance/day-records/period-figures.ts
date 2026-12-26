@@ -5,7 +5,11 @@
 // disagree about the same person, and neither can two readers on two screens.
 //
 // EVERY FIGURE IS A QUANTITY (§1): days, clock times and minutes. Nothing here prices anything.
-import { type AttendanceDayFigures, type AttendanceDayStatus } from '@ecms/contracts';
+import {
+  lateMinutesOf,
+  type AttendanceDayFigures,
+  type AttendanceDayStatus,
+} from '@ecms/contracts';
 
 /**
  * The statuses that mean "came to work".
@@ -59,6 +63,9 @@ export interface FigureRow {
    * which is the honest answer: nobody knows what it was.
    */
   figures: AttendanceDayFigures;
+  /** How late they arrived, whatever they worked afterwards. */
+  arrivedLateMinutes?: number | null;
+  completedShift?: boolean;
 }
 
 export interface PeriodFigures {
@@ -69,12 +76,13 @@ export interface PeriodFigures {
   avgWorkedMinutes: number | null;
   totalWorkedMinutes: number;
   /**
-   * Days that are late BY THE RULE. The engine reports no late minutes on a day whose eight hours
-   * were completed, so this counter needs no clause of its own to honour the owner's rule: an
-   * employee who arrives at 09:40 every day and leaves at 17:40 every day has a late-day count of
-   * zero, and that is correct rather than lenient.
+   * Days that began late, BY THE ARRIVAL (the owner, 24 December): somebody in at 09:40 was late that
+   * day, even when they left at 17:40 with their eight hours done. The engine's own late minutes, which
+   * payroll reads, still forgive such a day, so these are not the days a deduction counts.
    */
   lateDays: number;
+  /** Of those, the days whose hours were completed all the same. */
+  lateDoneDays: number;
   lateMinutesTotal: number;
   /** «إجمالي النقص» — the period's missing time, which is the figure a deduction would read. */
   shortfallMinutesTotal: number;
@@ -109,6 +117,7 @@ export const periodFigures = (rows: readonly FigureRow[]): PeriodFigures => {
   let daysPresent = 0;
   let daysExpected = 0;
   let lateDays = 0;
+  let lateDoneDays = 0;
   let lateMinutesTotal = 0;
   let shortfallMinutesTotal = 0;
   let absentDays = 0;
@@ -120,9 +129,11 @@ export const periodFigures = (rows: readonly FigureRow[]): PeriodFigures => {
     if (ATTENDED_STATUSES.includes(row.status)) daysPresent += 1;
     if (!NOT_EXPECTED.includes(row.status)) daysExpected += 1;
     if (row.status === 'absent') absentDays += 1;
-    const late = row.figures.lateMinutes ?? 0;
+    const late =
+      lateMinutesOf({ figures: row.figures, arrivedLateMinutes: row.arrivedLateMinutes ?? null }) ?? 0;
     if (late > 0) {
       lateDays += 1;
+      if (row.completedShift === true) lateDoneDays += 1;
       lateMinutesTotal += late;
     }
     shortfallMinutesTotal += row.figures.shortfallMinutes ?? 0;
@@ -157,6 +168,7 @@ export const periodFigures = (rows: readonly FigureRow[]): PeriodFigures => {
     avgWorkedMinutes: workedDays === 0 ? null : Math.round(totalWorkedMinutes / workedDays),
     totalWorkedMinutes,
     lateDays,
+    lateDoneDays,
     lateMinutesTotal,
     shortfallMinutesTotal,
     absentDays,

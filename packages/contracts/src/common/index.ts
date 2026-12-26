@@ -10,6 +10,7 @@ export * from './localized.js';
 export * from './cairo-date.js';
 export * from './arabic-amount.js';
 export * from './salary-breakdown.js';
+export { MASTER_NAME_MAX } from './master-name.js';
 
 // ── Identifiers ─────────────────────────────────────────────────────────────
 
@@ -51,15 +52,12 @@ export const booleanQuery = () =>
  * the cap is the difference between "your filter was applied" and "the first N of it were".
  */
 export const listQuery = <T extends z.ZodTypeAny>(item: T, max = 50) =>
-  z.preprocess(
-    (raw) => {
-      if (raw === undefined || raw === null) return undefined;
-      const parts = Array.isArray(raw) ? raw : String(raw).split(',');
-      const cleaned = parts.map((p) => String(p).trim()).filter((p) => p !== '');
-      return cleaned.length === 0 ? undefined : cleaned;
-    },
-    z.array(item).min(1).max(max).optional(),
-  );
+  z.preprocess((raw) => {
+    if (raw === undefined || raw === null) return undefined;
+    const parts = Array.isArray(raw) ? raw : String(raw).split(',');
+    const cleaned = parts.map((p) => String(p).trim()).filter((p) => p !== '');
+    return cleaned.length === 0 ? undefined : cleaned;
+  }, z.array(item).min(1).max(max).optional());
 
 // ── Lists of FREE-TEXT names ─────────────────────────────────────────────────
 //
@@ -217,3 +215,5 @@ export * from './value-objects.js';
 export * from './field-rules.js';
 export * from './egypt-geography.js';
 export * from './fold-name.js';
+export * from './fold-text.js';
+export * from './currency-kind.js';

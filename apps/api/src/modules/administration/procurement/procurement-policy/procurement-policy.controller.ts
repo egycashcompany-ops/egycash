@@ -13,10 +13,8 @@ export const getAdministrationProcurementPolicy = async (
   req: Request,
   res: Response,
 ): Promise<void> => {
-  const { policy, signatories } = await administrationProcurementPolicyService.get(
-    authContext(req),
-  );
-  ok(res, toAdministrationProcurementPolicyDto(policy, signatories));
+  const view = await administrationProcurementPolicyService.get(authContext(req));
+  ok(res, toAdministrationProcurementPolicyDto(view));
 };
 
 export const updateAdministrationProcurementPolicy = async (
@@ -24,11 +22,8 @@ export const updateAdministrationProcurementPolicy = async (
   res: Response,
 ): Promise<void> => {
   const { body } = validated<UpdateAdministrationProcurementPolicy>(req);
-  const { policy, signatories } = await administrationProcurementPolicyService.update(
-    body,
-    authContext(req),
-  );
-  ok(res, toAdministrationProcurementPolicyDto(policy, signatories));
+  const view = await administrationProcurementPolicyService.update(body, authContext(req));
+  ok(res, toAdministrationProcurementPolicyDto(view));
 };
 
 export const updateAdministrationSignatories = async (

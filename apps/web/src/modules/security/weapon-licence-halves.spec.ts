@@ -15,6 +15,8 @@ import { withOwnership, type FormState } from './components/WeaponLicenseDialog'
 
 const filled: FormState = {
   employeeId: '65b000000000000000000001',
+  // The licence's own number belongs to NEITHER half, so switching ownership must not touch it.
+  licenseNumber: '493/2',
   ownership: 'company',
   weaponRef: 'W-991',
   notes: 'سلاح عهدة',
@@ -46,6 +48,8 @@ describe('withOwnership', () => {
     expect(next.kind).toBe('');
     expect(next.issuedAt).toBe('');
     expect(next.renewedAt).toBe('');
+    // The licence's own number is on the licence, not on either half of it.
+    expect(next.licenseNumber).toBe('493/2');
     expect(next.militaryExemption).toBe(true);
     expect(next.renewed).toBe(true);
   });

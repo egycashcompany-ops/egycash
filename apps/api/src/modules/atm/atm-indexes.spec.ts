@@ -107,15 +107,24 @@ describe('atmIndexedModels', () => {
     }
   });
 
-  // The standing crew (docs/12-planning/atm-crew-board.md §22.10.5, SC-24): `ux_vehicle_slot` (one
-  // standing main and one standing evening row per van) and `ux_branch` (the standing head's
-  // compare-and-set) must exist in production, and each collection before its first insert inside
+  // The standing crew (docs/12-planning/atm-crew-board.md §22.10.5, SC-24): `ux_vehicle_ordinal_slot`
+  // (one standing main and one standing evening row per van and crew) and `ux_branch_ordinal` (the
+  // standing head's compare-and-set) must exist in production, and each collection before its first insert inside
   // the standing save's transaction. Their keys are ids, never a K or S value.
   it('lists the standing crew’s two collections with their rows allowed in the log', () => {
     const listed = new Map(atmIndexedModels().map((entry) => [entry.collection, entry.rowsInLog]));
     for (const collection of ['atm_standing_crews', 'atm_standing_crew_heads']) {
       expect(listed.get(collection), collection).toBe(true);
     }
+  });
+
+  // §26 — two standing crews: the one-crew indexes, kept, would refuse the second's first row and head.
+  it('gives up the standing crew’s one-crew indexes', () => {
+    const retired = new Map(atmIndexedModels().map((entry) => [entry.collection, entry.retired]));
+    expect(retired.get('atm_standing_crews')).toEqual(['ux_vehicle_slot']);
+    expect(retired.get('atm_standing_crew_heads')).toEqual(['ux_branch']);
+    // The zone sets' index has the same name and stays.
+    expect(retired.get('atm_map_zone_sets')).toEqual([]);
   });
 });
 

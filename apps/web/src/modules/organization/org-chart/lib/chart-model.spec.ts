@@ -194,16 +194,16 @@ describe('reporting lines on the page (P-ORG-4)', () => {
   });
 
   it('counts the department’s shown boxes with no line; the top is one, an exception alone is not', () => {
-    const line = { isTop: false, to: null, exceptions: [], version: 1 };
+    const line = { isTop: false, targets: [], exceptions: [], version: 1 };
     const jobs = [
       job('none', [at('p1', OPS, null), at('p2', SEC, null)]),
-      job('set', [at('p3', OPS, null, { reporting: { ...line, to: above } })]),
+      job('set', [at('p3', OPS, null, { reporting: { ...line, targets: [above] } })]),
       job('top', [at('p4', OPS, null, { reporting: { ...line, isTop: true } })]),
       job('exceptionOnly', [
         at('p5', OPS, TREASURY, {
           reporting: {
             ...line,
-            exceptions: [{ branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, to: above }],
+            exceptions: [{ branchId: 'b1', branch: { ar: 'طنطا', en: 'Tanta' }, targets: [above] }],
           },
         }),
       ]),

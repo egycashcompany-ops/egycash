@@ -7,12 +7,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { ErrorCodes } from '@ecms/contracts';
 import { INVALIDATION_REGISTRY, keysForTopic } from '../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
   procurementPolicyKey,
+  purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
@@ -24,12 +26,20 @@ import {
   supplierListKey,
 } from './api/administration-keys';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
+import {
+  PURCHASE_ORDER_ACT_REREADS,
+  PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_PRINT_REREADS,
+  PURCHASE_ORDER_SIGNED_COPY_REREADS,
+  PURCHASE_ORDER_SUBTREES,
+} from './api/purchase-orders-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
 const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.ts'), 'utf8');
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
+const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -87,6 +97,14 @@ describe('the procurement policy’s realtime row', () => {
 
   it('reaches the one read both cards of the page draw (P3.W3)', () => {
     expect(procurementPolicyKey().slice(0, 2)).toEqual(policy);
+  });
+
+  it('is moved by a chain set for a band too, and by the return to the tab where that signal is not sent (P4 plan §6.4)', () => {
+    // The platform sends it to the holders of `approval.configure`, who are few.
+    expect(keysForTopic('platform.approvalWorkflow')).toContainEqual(policy);
+    const at = POLICY_QUERIES.indexOf('export const useProcurementPolicy = ');
+    const read = POLICY_QUERIES.slice(at, POLICY_QUERIES.indexOf('});\n', at));
+    expect(read).toContain('refetchOnWindowFocus: true');
   });
 
   it('says what the signal says: the bands’ save and the signatories’ re-read the policy and the RFQs (P3.W3, P3.W2)', () => {
@@ -178,7 +196,8 @@ describe('the RFQ’s realtime row', () => {
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );
-    // The recording's and the award's have callbacks of their own too, run in the same spec. An upload
+    // The recording's, the award's and the signed copy's have callbacks of their own too, run in the
+    // same spec. An upload
     // writes nothing a screen shows: only its refusal by an RFQ that moved on re-reads anything.
     const wholeOf = (hook: string): string => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
@@ -187,14 +206,23 @@ describe('the RFQ’s realtime row', () => {
     for (const [hook, callbacks] of [
       ['useRecordQuotation', 'recordQuotationCallbacks'],
       ['useAwardRfq', 'awardRfqCallbacks'],
+      ['useFileRfqSignedCopy', 'rfqSignedCopyCallbacks'],
+      ['useRemoveRfqSignedCopy', 'rfqSignedCopyCallbacks'],
     ] as const) {
-      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc),`);
+      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc)`);
     }
     expect(wholeOf('useUploadQuotationFile')).not.toContain('onSuccess');
     expect(wholeOf('useUploadQuotationFile')).toMatch(
       /onError: writeCallbacks\(qc, RFQ_SUBTREES, \[ErrorCodes\.ADMINISTRATION_INVALID_TRANSITION\]\)\s*\.onError/u,
     );
-    const own = ['useCreateRfq', 'useUploadQuotationFile', 'useRecordQuotation', 'useAwardRfq'];
+    const own = [
+      'useCreateRfq',
+      'useUploadQuotationFile',
+      'useRecordQuotation',
+      'useAwardRfq',
+      'useFileRfqSignedCopy',
+      'useRemoveRfqSignedCopy',
+    ];
     for (const hook of hooks.filter((one) => !own.includes(one))) {
       expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
     }
@@ -211,7 +239,6 @@ describe('the RFQ’s realtime row', () => {
         ],
       ],
       ['RFQ_JUDGED_REREADS', ['useReplaceQuotationFile']],
-      ['RFQ_SIGNED_COPY_REREADS', ['useFileRfqSignedCopy', 'useRemoveRfqSignedCopy']],
     ] as const) {
       for (const hook of acting) expect(bodyOf(hook), hook).toContain(rereads);
     }
@@ -227,6 +254,93 @@ describe('the RFQ’s realtime row', () => {
     );
     expect(record).toContain('refetchIntervalInBackground: false');
     expect(record).toMatch(/refetchOnWindowFocus: \(query\) => dueCameUnread\(/u);
+  });
+});
+
+// P4.4: the order topic (P4 plan §10.1), read by the order's screens (P4.W1).
+describe('the purchase order’s realtime row', () => {
+  const orders = [...administrationKeys.purchaseOrders];
+
+  it('refetches what an order’s own acts re-read, each of them again when the order moved on', () => {
+    expect(PURCHASE_ORDER_SUBTREES).toEqual(keysForTopic('administration.purchaseOrder'));
+    // A press refused because the order moved, or no longer allows it, shows where it stands.
+    expect(PURCHASE_ORDER_ACT_REREADS).toEqual([
+      ErrorCodes.STALE_DOCUMENT,
+      // A decision somebody else settled first (P4.W3).
+      ErrorCodes.ADMINISTRATION_APPROVAL_NOT_PENDING,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+    ]);
+    const hooks = ORDER_QUERIES.match(/export const use\w+ = \(\) =>\s*useAdministrationWrite\(/gu);
+    expect(hooks).toHaveLength(1);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_ACT_REREADS\)/gu),
+    ).toHaveLength(1);
+    // What is judged again at every save is refused with no version moved, too: what is left was taken,
+    // or a warehouse, an item or the supplier retired. The edit goes by it, and so do the create and
+    // the submission, whose own callbacks re-read when no answer came as well (P4.W2).
+    expect(PURCHASE_ORDER_JUDGED_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+    ]);
+    expect(
+      ORDER_QUERIES.match(/PURCHASE_ORDER_SUBTREES,\s*PURCHASE_ORDER_JUDGED_REREADS/gu),
+    ).toHaveLength(2);
+    expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
+    expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
+    // The decision, the return and the cancel (P4.W3) and the issue (P4.W4), then the cancel of a part.
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(4);
+    expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
+  });
+
+  it('refetches the same after a signed copy filed or taken off, and after a print (P4.W4)', () => {
+    // Another reader may have taken the copy off already.
+    expect(PURCHASE_ORDER_SIGNED_COPY_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.purchaseOrderSignedCopyCallbacks\(qc\),/gu)).toHaveLength(2);
+    // A print goes by no version: what refuses it says that the record is behind. A paper is counted,
+    // and the count reaches no holder of `.approve` alone but by the print's own re-read.
+    expect(PURCHASE_ORDER_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.printPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(1);
+    for (const rereads of ['SIGNED_COPY', 'PRINT']) {
+      expect(ORDER_QUERIES, rereads).toContain(
+        `orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_${rereads}_REREADS))`,
+      );
+    }
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    expect(purchaseOrdersAwaitingDecisionKey({ page: 1 }).slice(0, 2)).toEqual(orders);
+    for (const read of ['usePurchaseOrdersAwaitingDecision', 'usePurchaseOrder']) {
+      const at = ORDER_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(ORDER_QUERIES.slice(at, ORDER_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
+  });
+
+  it('refetches the orders, the requests they buy for, their RFQ’s record and what waits on senior management on the order’s signal', () => {
+    expect(keysForTopic('administration.purchaseOrder')).toEqual([
+      orders,
+      [...administrationKeys.purchaseRequests],
+      [...administrationKeys.rfqs],
+      // The subtree `useExecutiveDecisions` reads under (P4.8).
+      ['executive', 'decisions'],
+    ]);
+  });
+
+  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
+    );
+    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
   });
 });
 
@@ -271,10 +385,15 @@ describe('the purchase-request screens’ realtime row', () => {
       'useDecidePurchaseRequest',
       'useReturnPurchaseRequest',
       'useCancelPurchaseRequest',
+      'useCancelPurchaseRequestRemainder',
       'useAddPurchaseRequestAttachment',
       'useRemovePurchaseRequestAttachment',
     ]);
-    for (const hook of hooks) {
+    // The cancel of what is left re-reads by callbacks of its own, for one no answer came to may have
+    // landed (P4.W3); what they re-read is the keys' spec's.
+    const ofItsOwn = 'useCancelPurchaseRequestRemainder';
+    expect(REQUEST_QUERIES).toContain('...cancelPurchaseRequestRemainderCallbacks(qc),');
+    for (const hook of hooks.filter((one) => one !== ofItsOwn)) {
       const at = REQUEST_QUERIES.indexOf(`export const ${hook} = () =>`);
       const body = REQUEST_QUERIES.slice(at, REQUEST_QUERIES.indexOf(');\n', at));
       expect(body, hook).toContain('PURCHASE_REQUEST_SUBTREES');
@@ -282,6 +401,8 @@ describe('the purchase-request screens’ realtime row', () => {
       // sent meanwhile); a draft's save re-reads on a stale one alone, which the editor rebases on.
       if (/Submit|Decide|Return|Cancel|Attachment/u.test(hook)) {
         expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+        // And on an answer that never came (`act-rereads.spec.ts`).
+        expect(body, hook).toContain('useAdministrationAct(');
       } else {
         expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
       }

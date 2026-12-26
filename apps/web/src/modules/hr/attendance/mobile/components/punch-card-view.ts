@@ -7,7 +7,8 @@
 //
 // Pure. What the card shows follows from four things: what the server said about the day (the
 // counted check-in and check-out, the phone binding), what this browser knows about itself (is it
-// a phone, which device key it holds), where the location stands, and what the card is busy doing.
+// a phone, can it ask for a fingerprint, which device key it holds), where the location stands, and
+// what the card is busy doing.
 // The container gathers them, this file decides, the view draws — so every state can be pinned by
 // a test without a phone, a fingerprint or a GPS fix.
 import {
@@ -31,10 +32,11 @@ import {
 /**
  * The one thing in flight, said on the card while it lasts:
  *   registering — the phone's key and fingerprint credential are being made and sent;
- *   preparing   — the punch challenge is being fetched (only when none was ready at the tap);
+ *   confirming  — the registered phone is proving itself in a browser that lacks its key;
+ *   preparing   — the challenge is being fetched (only when none was ready at the tap);
  *   verifying   — the fingerprint prompt is open, then the punch is on its way.
  */
-export type PunchBusy = 'registering' | 'preparing' | 'verifying';
+export type PunchBusy = 'registering' | 'confirming' | 'preparing' | 'verifying';
 
 /** Where the location stands, in the words the card uses. */
 export type PunchLocation =
@@ -76,13 +78,19 @@ export type PunchCardView =
       device: MyMobileAttendanceDto['device']['status'];
       registeredLabel: string | null;
     } & PunchDay)
+  /**
+   * A phone whose browser cannot ask for a fingerprint (`canAskFingerprint`): neither a registration
+   * nor a punch can be made in it, so the card says which browser to open instead of offering one.
+   */
+  | ({ state: 'otherBrowser'; registeredLabel: string | null } & PunchDay)
   /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
   /**
-   * A phone is registered, but not this one (or this one lost its key): nothing to press here —
-   * changing the registered phone goes through HR, who remove the old one first.
+   * A phone is registered, and this browser does not hold its key. Which of two things that is, only
+   * the phone's fingerprint can say: the registered phone itself (another browser, a cleared one),
+   * which confirms itself here; or another phone, which HR's removing the registered one lets in.
    */
-  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay)
+  | ({ state: 'otherPhone'; registeredLabel: string } & PunchDay & Doing)
   /** This is the registered phone, and the day still has a punch to make. */
   | ({
       state: 'ready';
@@ -129,6 +137,8 @@ export interface PunchCardInput {
   loadError: unknown;
   /** `null` until the browser has been asked. */
   isPhone: boolean | null;
+  /** This browser can ask the phone for a fingerprint at all; read with `isPhone`. */
+  canAskFingerprint: boolean;
   /** The device key this browser holds: `undefined` until read, `null` when it holds none. */
   localKeyId: string | null | undefined;
   /** `null` until the browser has been asked. */
@@ -242,6 +252,15 @@ export const locationOf = (
   return { state: 'locating' };
 };
 
+/**
+ * Whether the card shows the steps to a precise location, given whether it showed them before. They
+ * come with a position that is too rough, and stay while the next one is looked for or fails to
+ * come: the watch starts again whenever a position grows old or the person returns from the phone's
+ * settings, and steps that went away meanwhile would go from under the reader's eyes.
+ */
+export const showsPreciseSteps = (before: boolean, state: PunchLocation['state']): boolean =>
+  state === 'imprecise' || (before && (state === 'locating' || state === 'unavailable'));
+
 const problemOf = (
   refusal: MobilePunchRefusal | null,
   errorText: string | null,
@@ -284,13 +303,21 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     };
   }
 
+  // Nothing the card could offer works in this browser. A registered person's finished day still
+  // reads as done: there is nothing left to open another browser for.
+  if (!input.canAskFingerprint) {
+    if (device.status === 'none') return { state: 'otherBrowser', ...day, registeredLabel: null };
+    if (kind === null) return { state: 'done', ...day };
+    return { state: 'otherBrowser', ...day, registeredLabel: device.label };
+  }
+
   // On the phone, the binding comes before the day: a phone not registered yet is something to do
   // now, whatever was punched today on the fingerprint device.
   const doing: Doing = { busy: input.busy, problem: problemOf(input.refusal, input.errorText) };
   if (device.status === 'none') return { state: 'unregistered', ...day, ...doing };
   if (input.localKeyId === undefined) return { state: 'loading' };
   if (device.keyId !== input.localKeyId) {
-    return { state: 'otherPhone', ...day, registeredLabel: device.label };
+    return { state: 'otherPhone', ...day, ...doing, registeredLabel: device.label };
   }
   if (kind === null) return { state: 'done', ...day };
 

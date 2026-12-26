@@ -1,0 +1,309 @@
+// What an order's writes leave behind, after the write (design §10.1–§10.2; P4 plan §10): one audit
+// row per act, then one `update` signal WITH the order's branch — the audit row announces itself to
+// the organization-wide room only, since it names no branch, and a buyer whose key is a branch's
+// joins that branch's room. The RFQ's shape. An act that claims or gives back also signals each request
+// it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
+// refresh what they see of it. A submission signals its RFQ too, whose version it raised.
+import { type AuditChange } from '@ecms/contracts';
+import { auditService } from '../../../../platform/audit';
+import { publishAuditedChange } from '../../../../platform/realtime';
+import { diffChanges } from '../../../../shared/utils/diff';
+import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
+import { signalRfq } from '../rfqs/index';
+import type { HeldSource } from './purchase-order-progress';
+import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
+
+/** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
+export const purchaseOrderEntityRef = (id: string) => ({
+  moduleId: 'administration',
+  entityType: 'purchaseOrder',
+  entityId: id,
+});
+
+/** A Cairo date, stored at UTC midnight, as its 'YYYY-MM-DD'. */
+const day = (at: Date | null): string | null => at?.toISOString().slice(0, 10) ?? null;
+
+/**
+ * The order's facts as the trail compares them (design §10.1: lines summarized): each line as its
+ * item's code, its quantity and price, its warehouse's code, its notes and what it buys for. The
+ * snapshots' names are left out: they are the item's, the supplier's, the warehouse's and the
+ * branch's. Money is in minor units, as it is stored.
+ */
+export const purchaseOrderSnapshot = (
+  doc: AdministrationPurchaseOrderDoc,
+): Record<string, unknown> => ({
+  number: doc.number,
+  status: doc.status,
+  branchId: String(doc.branchId),
+  rfq: doc.rfqNumber ?? (doc.rfqId === null ? null : String(doc.rfqId)),
+  supplier: doc.supplier.code,
+  expectedDeliveryAt: day(doc.expectedDeliveryAt),
+  deliveryTerms: doc.deliveryTerms,
+  paymentTerms: doc.paymentTerms,
+  notes: doc.notes,
+  totalMinor: doc.totalMinor,
+  adjustmentMinor: doc.adjustmentMinor,
+  adjustmentNote: doc.adjustmentNote,
+  taxMinor: doc.taxMinor,
+  finalTotalMinor: doc.finalTotalMinor,
+  expiredOfferNote: doc.expiredOfferNote,
+  lines: doc.lines.map((line) => ({
+    itemCode: line.itemCode,
+    qty: line.qty,
+    unitPriceMinor: line.unitPriceMinor,
+    deliveryWarehouse: line.deliveryWarehouse?.code ?? null,
+    notes: line.notes,
+    sources: line.sources.map((source) => ({
+      purchaseRequest: source.purchaseRequestNumber ?? String(source.purchaseRequestId),
+      prLineId: String(source.prLineId),
+      qty: source.qty,
+    })),
+  })),
+});
+
+/** The order's topic, WITH its branch: the organization room and that branch's room both. */
+export const signalPurchaseOrder = (id: string, branchId: string): void => {
+  publishAuditedChange({
+    entityRef: purchaseOrderEntityRef(id),
+    action: 'update',
+    at: new Date().toISOString(),
+    branchId,
+  });
+};
+
+/** A draft created: one `create` row, then its signal. */
+export const auditPurchaseOrderCreated = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const id = String(doc._id);
+  await auditService.record({
+    entityRef: purchaseOrderEntityRef(id),
+    action: 'create',
+    changes: diffChanges({}, purchaseOrderSnapshot(doc)),
+  });
+  signalPurchaseOrder(id, String(doc.branchId));
+};
+
+/**
+ * A draft edited: one `update` row and its signal — and nothing at all when the facts the trail
+ * compares did not change (design §10.2), a save that only refreshed the snapshots.
+ */
+export const auditPurchaseOrderEdited = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const changes = diffChanges(purchaseOrderSnapshot(before), purchaseOrderSnapshot(after));
+  if (changes.length === 0) return;
+  const id = String(after._id);
+  await auditService.record({ entityRef: purchaseOrderEntityRef(id), action: 'update', changes });
+  signalPurchaseOrder(id, String(after.branchId));
+};
+
+/** What an act moved: what its order's sources hold, or held, and the requests that were written. */
+export interface MovedQuantities {
+  held: readonly HeldSource[];
+  requests: readonly MovedPurchaseRequest[];
+}
+
+/** What was claimed or went back, by request, for the act's row; nothing when nothing moved. */
+const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities): AuditChange[] =>
+  held.length === 0
+    ? []
+    : [
+        {
+          field,
+          old: null,
+          new: held.map(
+            ({ purchaseRequestId, purchaseRequestNumber, prLineId, itemCode, qty }) => ({
+              purchaseRequest: purchaseRequestNumber ?? purchaseRequestId,
+              prLineId,
+              itemCode,
+              qty,
+            }),
+          ),
+        },
+      ];
+
+/** One row of an act, what it moved included, then its signal and each written request's. */
+const recordAct = async (
+  after: AdministrationPurchaseOrderDoc,
+  action: 'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel',
+  changes: AuditChange[],
+  moved: MovedQuantities = { held: [], requests: [] },
+  as: 'claimed' | 'givenBack' = 'givenBack',
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: purchaseOrderEntityRef(id),
+    action,
+    changes: [...changes, ...movedChange(as, moved)],
+  });
+  signalPurchaseOrder(id, String(after.branchId));
+  for (const { id: requestId, branchId } of moved.requests) {
+    signalPurchaseRequest(requestId, branchId);
+  }
+};
+
+/**
+ * A draft submitted: one `statusChange` row — the number it is approved by, one kept from before a
+ * return among them; its band's type; the total the band is picked by and the one the supplier is
+ * paid; the word on an offer that had expired; and what it claimed of each request. Then the signals,
+ * and the RFQ's on its own branch: whoever has it open must read its new version.
+ */
+export const auditPurchaseOrderSubmitted = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  claimed: MovedQuantities,
+  rfqBranchId: string,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'number', old: before.number, new: after.number },
+      { field: 'requestType', old: null, new: after.approvalRequestType },
+      { field: 'totalMinor', old: null, new: after.totalMinor },
+      { field: 'finalTotalMinor', old: null, new: after.finalTotalMinor },
+      ...(after.expiredOfferNote === null
+        ? []
+        : [{ field: 'expiredOfferNote', old: null, new: after.expiredOfferNote }]),
+    ],
+    claimed,
+    'claimed',
+  );
+  signalRfq(String(after.rfqId), rfqBranchId);
+};
+
+/**
+ * A decision (ADR-041 decision 7): one `approvalDecision` row, written by the order since its types
+ * are registered `{ audit: 'host' }` — the status where the rung settled it, the engine's own changes,
+ * the band's type and the comment.
+ */
+export const auditPurchaseOrderDecided = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  decision: { auditChanges: readonly AuditChange[]; comment: string | null },
+  given: MovedQuantities,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'approvalDecision',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      ...decision.auditChanges,
+      { field: 'requestType', old: null, new: before.approvalRequestType },
+      { field: 'comment', old: null, new: decision.comment },
+    ],
+    given,
+  );
+};
+
+/** A return: one `statusChange` row — why, and which round it ended. */
+export const auditPurchaseOrderReturned = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  { reason, round }: { reason: string; round: number },
+  given: MovedQuantities,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    [
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'reason', old: null, new: reason },
+      { field: 'round', old: null, new: round },
+    ],
+    given,
+  );
+};
+
+/** An order sent to its supplier: one `statusChange` row — the status's move, and when. */
+export const auditPurchaseOrderIssued = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'statusChange',
+    diffChanges(
+      { status: before.status, issuedAt: null },
+      { status: after.status, issuedAt: after.issuedAt?.toISOString() ?? null },
+    ),
+  );
+};
+
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which
+ * print of it. A preview writes none.
+ */
+export const auditPurchaseOrderPrinted = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'purchaseOrder' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditPurchaseOrderSignedCopy = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationPurchaseOrderDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
+};
+
+/**
+ * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
+ * status does not move — each line as its item's code, where it was to be delivered and the quantity
+ * cut, since an item may be split by warehouse; the reason; and what went back to which request.
+ */
+export const auditPurchaseOrderRemainderCancelled = async (
+  after: AdministrationPurchaseOrderDoc,
+  cancelled: {
+    reason: string;
+    cuts: readonly { itemCode: string; deliveryWarehouse: string | null; qty: number }[];
+  },
+  given: MovedQuantities,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    [
+      { field: 'scope', old: null, new: 'remainder' },
+      {
+        field: 'lines',
+        old: null,
+        new: cancelled.cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({
+          itemCode,
+          deliveryWarehouse,
+          qty,
+        })),
+      },
+      { field: 'reason', old: null, new: cancelled.reason },
+    ],
+    given,
+  );
+};
+
+/** An order cancelled: one `cancel` row — the status's move and the reason. */
+export const auditPurchaseOrderCancelled = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  given: MovedQuantities,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    diffChanges(
+      { status: before.status, reason: null },
+      { status: after.status, reason: after.cancelReason },
+    ),
+    given,
+  );
+};

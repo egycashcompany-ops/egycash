@@ -1,12 +1,17 @@
-import { Types, type QueryFilter, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import {
   ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
   PR_CANCELLABLE,
+  PR_SOURCEABLE,
 } from '@ecms/contracts';
-import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
+import { ApprovalHostRepository, type ChainRead } from '../../shared/approval-host';
+import {
+  type AdministrationApprovalEntrySub,
+  type AdministrationApprovalRoundSub,
+} from '../../shared/approval-trail';
 import { CAIRO_TIME_ZONE } from '../../shared/cairo-day';
 import { collectionReady } from '../../shared/collection-ready';
 import {
@@ -15,17 +20,13 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, type LineMove } from '../../shared/line-moves';
 import {
   AdministrationPurchaseRequestModel,
-  type AdministrationApprovalEntrySub,
-  type AdministrationApprovalRoundSub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './purchase-request.model';
 import { invalidTransition } from './purchase-request-rules';
-
-/** The daily sweep's page (P2 plan §11.2): a page shorter than this one is its last. */
-export const PENDING_APPROVAL_PAGE = 100;
 
 /** The register's set counted (P2 plan §6.5), as the database groups it. */
 export interface PurchaseRequestCounts {
@@ -38,12 +39,6 @@ export interface PurchaseRequestCounts {
 
 /** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
 const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
-
-/** What a decision or a return was judged on: the version read, and the round's entries then. */
-export interface ChainRead {
-  version: number;
-  entries: number;
-}
 
 /** What a decision sets beside its entries: the settling rung's status and stamp, or nothing. */
 export type DecisionSet = Partial<
@@ -59,6 +54,14 @@ export type CancelSet = Pick<
   'status' | 'cancelledAt' | 'cancelledByUserId' | 'cancelReason'
 >;
 
+/** What a remainder's cancel sets: its stamp, and the physical status of what is left (P4 plan §7.7). */
+export type RemainderSet = Required<
+  Pick<
+    AdministrationPurchaseRequestDoc,
+    'orderStatus' | 'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
+  >
+>;
+
 /** What a return sets beside the round it archives (P2 plan §8.5). */
 export type ReturnSet = Pick<
   AdministrationPurchaseRequestDoc,
@@ -71,7 +74,9 @@ export type ReturnSet = Pick<
   | 'returnReason'
 >;
 
-class AdministrationPurchaseRequestRepository extends BaseRepository<AdministrationPurchaseRequestDoc> {
+class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<AdministrationPurchaseRequestDoc> {
+  protected readonly awaitingDecision = statusesWhere(APPROVAL_PENDING);
+
   /** Awaited before every write: `ux_number` is what two submissions taking one number meet. */
   readonly ensureCollection = collectionReady(AdministrationPurchaseRequestModel);
 
@@ -133,28 +138,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     return numberFloorFrom(series, rows);
   }
 
-  // ── The sweep's read and the register's summary (P2.7; P2 plan §11.2, §6.5) ──
-
-  /**
-   * One page of the requests waiting on their chains, after `lastId` in `_id` order, unscoped —
-   * the daily sweep acts for nobody (P2 plan §11.2). An `_id` cursor neither skips nor repeats a
-   * request when a decision moves another out of the set between two pages; an offset would skip.
-   */
-  async pendingApprovalAfter(
-    lastId: Types.ObjectId | null,
-  ): Promise<AdministrationPurchaseRequestDoc[]> {
-    return this.model
-      .find(
-        this.baseFilter(undefined, {
-          status: { $in: statusesWhere(APPROVAL_PENDING) },
-          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
-        }),
-      )
-      .sort({ _id: 1 })
-      .limit(PENDING_APPROVAL_PAGE)
-      .lean<AdministrationPurchaseRequestDoc[]>()
-      .exec();
-  }
+  // ── The register's summary (P2.7; P2 plan §6.5) ──
 
   /**
    * The register's set counted, in one read (P2 plan §6.5): under the scope and the filter the
@@ -236,6 +220,74 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
       .exec();
   }
 
+  /**
+   * A cancel of what is left (OD-28 A; P4 plan §7.7): ONE write on the version it was judged at and
+   * the statuses that still buy, so what each line had open cannot have moved under it — an order's
+   * claim and its give-back each raise the version. It raises the chosen lines' `cancelledQty`, and
+   * the request keeps its status. The scope is the cancel key's, which found the request. Null when
+   * it matched nothing; the caller re-reads to say why.
+   */
+  async cancelRemainderWrite(
+    id: string,
+    version: number,
+    change: { set: RemainderSet; cuts: readonly LineMove[] },
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    const { inc, arrayFilters } = counterMoves('cancelledQty', change.cuts);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          __v: version,
+          status: { $in: statusesWhere(PR_SOURCEABLE) },
+        }),
+        {
+          $set: { ...change.set, updatedBy: new Types.ObjectId(by) },
+          $inc: { ...inc, __v: 1 },
+        },
+        { returnDocument: 'after', arrayFilters },
+      )
+      .lean<AdministrationPurchaseRequestDoc>()
+      .exec();
+  }
+
+  // ── What orders claim (P4 plan §7.5), for `purchase-request-progress.ts` alone ──
+
+  /**
+   * One request's `orderedQty` moved, up by a claim or down by a give-back, in the order's own
+   * transaction: `condition` is the act's guard, and there is no scope, since the buyer who orders
+   * need not reach the requester's branch. Who ordered is the order's to say, so `updatedBy` stays.
+   * Null when it matched nothing, which undoes the whole act.
+   */
+  async moveOrdered(
+    id: string,
+    condition: QueryFilter<AdministrationPurchaseRequestDoc>,
+    moves: readonly LineMove[],
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseRequestDoc | null> {
+    const { inc, arrayFilters } = counterMoves('orderedQty', moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, { _id: new Types.ObjectId(id), ...condition }),
+        { $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationPurchaseRequestDoc>()
+      .exec();
+  }
+
+  /** The physical status its lines now give (design §5.12), right after they moved. */
+  async storeOrderStatus(
+    id: string,
+    orderStatus: AdministrationPurchaseRequestDoc['orderStatus'],
+    session: ClientSession,
+  ): Promise<void> {
+    await this.model
+      .updateOne({ _id: new Types.ObjectId(id) }, { $set: { orderStatus } }, { session })
+      .exec();
+  }
+
   // ── The chain's writes (P2.4; P2 plan §8.3, §8.5) ──────────────────────────
 
   /**
@@ -249,26 +301,23 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     change: {
       set: DecisionSet;
       entries: readonly AdministrationApprovalEntrySub[];
-      cuts: readonly { lineId: Types.ObjectId; qty: number }[];
+      cuts: readonly LineMove[];
     },
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationPurchaseRequestDoc | null> {
-    // One array filter per cut line: a line is cut at most once per decision (the contract), and
-    // the line ids are the request's own (the service's `cutsRefusal`).
-    const cut = Object.fromEntries(
-      change.cuts.map((entry, i) => [`lines.$[cut${String(i)}].cancelledQty`, entry.qty]),
-    );
-    return this.chainWrite(
+    // A line is cut at most once per decision (the contract), and the line ids are the request's own
+    // (the service's `cutsRefusal`).
+    return this.appendToRound(
       id,
       read,
       {
-        $set: { ...change.set, updatedBy: new Types.ObjectId(by) },
-        $push: { approvalSteps: { $each: [...change.entries] } },
-        $inc: { ...cut, __v: 1 },
+        set: change.set,
+        entries: change.entries,
+        ...counterMoves('cancelledQty', change.cuts),
       },
+      by,
       scope,
-      change.cuts.map((entry, i) => ({ [`cut${String(i)}._id`]: entry.lineId })),
     );
   }
 
@@ -284,46 +333,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationPurchaseRequestDoc | null> {
-    return this.chainWrite(
-      id,
-      read,
-      {
-        $set: { ...change.set, approvalSteps: [], updatedBy: new Types.ObjectId(by) },
-        $push: { approvalRounds: change.round },
-        $inc: { __v: 1 },
-      },
-      scope,
-      [],
-    );
-  }
-
-  /**
-   * A write on a request waiting on its chain (design §5.1.3, A): its filter holds the version the
-   * act was judged at, the pending set, and the round as it was read — no entry at the index the
-   * next one would take — so a decision or a return that lands first makes this one miss, and two
-   * appends never both land. The scope is the act's key's that found the request, so the filter
-   * reaches no row its load could not.
-   */
-  private async chainWrite(
-    id: string,
-    read: ChainRead,
-    change: UpdateQuery<AdministrationPurchaseRequestDoc>,
-    scope: ScopeSelector,
-    arrayFilters: Record<string, unknown>[],
-  ): Promise<AdministrationPurchaseRequestDoc | null> {
-    return this.model
-      .findOneAndUpdate(
-        this.baseFilter(scope, {
-          _id: new Types.ObjectId(id),
-          __v: read.version,
-          status: { $in: statusesWhere(APPROVAL_PENDING) },
-          [`approvalSteps.${String(read.entries)}`]: { $exists: false },
-        }),
-        change,
-        { returnDocument: 'after', ...(arrayFilters.length === 0 ? {} : { arrayFilters }) },
-      )
-      .lean<AdministrationPurchaseRequestDoc>()
-      .exec();
+    return this.archiveAndSet(id, read, change, by, scope);
   }
 
   // ── A request's files (P2.6; P2 plan §4.3) ─────────────────────────────────

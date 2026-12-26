@@ -22,8 +22,14 @@
 //
 // WITHOUT ACCESS the box says so in a sentence, rather than searching into a 403 the reader could
 // not interpret.
+//
+// IN A REGISTER'S FILTER BAR (`inBar`, P4.W1) the box keeps one line whatever it holds, so the filters
+// beside it stay where they are: the pick stands in the search's place, and the results float over the
+// table while the box has the focus, as `MultiSelect`'s menu does. Left, or closed with Escape, it is
+// emptied: text that filters nothing would look like a filter that is on.
 import { useState, type ReactNode } from 'react';
 import { useT } from '../../../platform/localization/useT';
+import { cn } from '../../../shared/lib/cn';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { CloseIcon } from '../../../shared/ui/icons';
@@ -46,6 +52,7 @@ export const ReferencePicker = <Row,>({
   renderRow,
   texts,
   searchLabel,
+  inBar = false,
 }: {
   /** The picked record's id, '' when none. */
   value: string;
@@ -68,12 +75,16 @@ export const ReferencePicker = <Row,>({
   texts: { placeholder: string; noResults: string; noAccess: string; clearPick: string };
   /**
    * The search box's accessible name, already worded, for a caller that repeats the picker — one
-   * per line — where the field's shared label cannot tell the boxes apart.
+   * per line — where the field's shared label cannot tell the boxes apart. The button that clears a
+   * pick is told apart by it too.
    */
   searchLabel?: string;
+  /** Stands in a register's filter bar, on one line — see the note above. */
+  inBar?: boolean;
 }): JSX.Element => {
   const t = useT();
   const [search, setSearch] = useState('');
+  const [focused, setFocused] = useState(false);
   const typed = search.trim() !== '';
   const results = useSearch(search, allowed && typed);
   const rows = results.data?.items ?? [];
@@ -82,9 +93,29 @@ export const ReferencePicker = <Row,>({
     return <p className="text-sm text-slate-500 dark:text-slate-400">{t(texts.noAccess)}</p>;
   }
 
+  const picked = value !== '';
+  const searching = !(inBar && picked);
+
   return (
-    <div className="space-y-2">
-      {value !== '' && (
+    <div
+      {...(inBar
+        ? {
+            className: 'relative',
+            onFocus: () => setFocused(true),
+            onBlur: ({ currentTarget, relatedTarget }) => {
+              const inside = currentTarget.contains(relatedTarget);
+              setFocused(inside);
+              if (!inside) setSearch('');
+            },
+            onKeyDown: ({ currentTarget, key }) => {
+              if (key !== 'Escape') return;
+              setSearch('');
+              currentTarget.querySelector('input')?.focus();
+            },
+          }
+        : { className: 'space-y-2' })}
+    >
+      {picked && (
         <div
           className={
             error
@@ -93,16 +124,22 @@ export const ReferencePicker = <Row,>({
           }
         >
           <span
-            className={
-              error ? 'text-red-800 dark:text-red-200' : 'text-brand-800 dark:text-brand-200'
-            }
+            className={cn(
+              error ? 'text-red-800 dark:text-red-200' : 'text-brand-800 dark:text-brand-200',
+              inBar && 'min-w-0 truncate',
+            )}
+            {...(inBar ? { title: valueLabel } : {})}
           >
             {valueLabel}
           </span>
           <button
             type="button"
             onClick={() => onChange('', '')}
-            aria-label={t(texts.clearPick)}
+            aria-label={
+              searchLabel === undefined
+                ? t(texts.clearPick)
+                : `${t(texts.clearPick)} — ${searchLabel}`
+            }
             title={t(texts.clearPick)}
             className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
           >
@@ -110,14 +147,28 @@ export const ReferencePicker = <Row,>({
           </button>
         </div>
       )}
-      <SearchInput
-        value={search}
-        onChange={setSearch}
-        placeholder={t(texts.placeholder)}
-        {...(searchLabel === undefined ? {} : { ariaLabel: searchLabel })}
-      />
-      {typed && (
-        <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+      {searching && (
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder={t(texts.placeholder)}
+          {...(searchLabel === undefined ? {} : { ariaLabel: searchLabel })}
+        />
+      )}
+      {typed && searching && (!inBar || focused) && (
+        <div
+          {...(inBar
+            ? {
+                className:
+                  'absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-600 dark:bg-slate-800',
+                // A press on a row keeps the focus in the box, so the list is there to take it.
+                onMouseDown: (e) => e.preventDefault(),
+              }
+            : {
+                className:
+                  'max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800',
+              })}
+        >
           {results.isPending ? (
             <div className="grid place-items-center p-4">
               <Spinner />
@@ -125,7 +176,12 @@ export const ReferencePicker = <Row,>({
           ) : rows.length === 0 ? (
             <p className="p-4 text-sm text-slate-500 dark:text-slate-400">{t(texts.noResults)}</p>
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul
+              className={cn(
+                'divide-y divide-slate-100',
+                inBar ? 'dark:divide-slate-700' : 'dark:divide-slate-800',
+              )}
+            >
               {rows.map((row) => {
                 const id = rowId(row);
                 return (
@@ -137,7 +193,9 @@ export const ReferencePicker = <Row,>({
                         onChange(id, rowLabel(row), row);
                         setSearch('');
                       }}
-                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:hover:bg-slate-800/60 ${
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${
+                        inBar ? 'dark:hover:bg-slate-700/60' : 'dark:hover:bg-slate-800/60'
+                      } ${
                         id === value
                           ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
                           : 'text-slate-700 dark:text-slate-200'

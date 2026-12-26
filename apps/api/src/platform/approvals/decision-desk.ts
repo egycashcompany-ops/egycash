@@ -1,11 +1,11 @@
 // The requests waiting on the company's management, gathered for one screen.
 //
-// A module whose requests run on the engine registers a DESK for each type: how to list what waits
-// at the company's own rung, and how to decide one. The screen that gathers them reads no module's
+// A module whose requests run on the engine registers a DESK for each kind of them, which may cover
+// several approval types: how to list what waits at the company's own rung, and how to decide one. The screen that gathers them reads no module's
 // collection and decides nothing itself — `decide` is the module's own service, with its own
 // permission, its own separation of duties and its own audit row, so a decision taken there is the
 // same decision as one taken on the request's own screen.
-import { type ApprovalTrailDto, type ExecutiveDecisionDto } from '@ecms/contracts';
+import { type ApprovalTrailDto, type EntityRef, type ExecutiveDecisionDto } from '@ecms/contracts';
 import { type AuthContext } from '../../shared/types';
 
 export type WaitingRequest = Omit<ExecutiveDecisionDto, 'requestType' | 'notes'>;
@@ -22,6 +22,11 @@ export interface DecisionDesk {
   ) => Promise<void>;
   /** Who the request waits on now, for a note's notification. Null: it waits on nobody any more. */
   waitsOn: (id: string) => Promise<string[] | null>;
+  /**
+   * The record a note's notification opens, which whoever decides the request may open. Without one it
+   * opens the page itself, which not all of them may.
+   */
+  recordOf?: (id: string) => EntityRef;
 }
 
 const desks = new Map<string, DecisionDesk>();

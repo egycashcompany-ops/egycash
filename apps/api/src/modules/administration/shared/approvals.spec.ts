@@ -85,7 +85,7 @@ beforeEach(() => {
 
 describe('the request type (ADR-041 decision 7; design §6.4)', () => {
   it('registers the purchase request once, offering `.approve` alone, with the host audit', () => {
-    expect(registrations).toEqual([
+    expect(registrations.slice(0, 1)).toEqual([
       [
         {
           key: 'administration.purchaseRequest',
@@ -97,6 +97,14 @@ describe('the request type (ADR-041 decision 7; design §6.4)', () => {
       ],
     ]);
     expect(adapter.PURCHASE_REQUEST_APPROVAL_TYPE).toBe('administration.purchaseRequest');
+  });
+
+  it('registers one type per band a purchase order may fall in, ten, each with the host audit (P4 plan §6.4)', () => {
+    const orders = registrations.slice(1) as [{ key: string }, unknown][];
+    expect(orders.map(([type]) => type.key)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `administration.purchaseOrder.band${i + 1}`),
+    );
+    for (const [, options] of orders) expect(options).toEqual({ audit: 'host' });
   });
 });
 
@@ -248,6 +256,32 @@ describe('OD-19 A at submission (P2 plan §8.2 steps 3–5)', () => {
     });
   });
 
+  it('names an order’s band by its approval number, whatever is missing, and a request’s no band', async () => {
+    const PO_2 = adapter.purchaseOrderApprovalType(2);
+    const said = async (): Promise<unknown> => {
+      const missed = await adapter
+        .chainForSubmission(PO_2, UNIT, [REQUESTER])
+        .catch((e: unknown) => e);
+      return (missed as AppError).details;
+    };
+    mocks.chainFor.mockResolvedValueOnce(chain('noChain', null, []));
+    expect(await said()).toEqual([{ field: 'approval', code: 'noChain', message: '2' }]);
+    mocks.chainFor.mockResolvedValueOnce(chain('unstaffed'));
+    expect(await said()).toEqual([{ field: 'approval', code: 'unstaffed', message: '2' }]);
+    mocks.chainFor.mockResolvedValueOnce(chain('pending'));
+    mocks.currentApprovers.mockResolvedValueOnce([REQUESTER]);
+    expect(await said()).toEqual([{ field: 'approval', code: 'noEligibleApprover', message: '2' }]);
+    expect(
+      adapter.chainStatusRefusal('administration.purchaseRequest', 'noChain')?.details,
+    ).toEqual([
+      {
+        field: 'approval',
+        code: 'noChain',
+        message: 'nobody can decide this document on its approval chain',
+      },
+    ]);
+  });
+
   it('the eligible are the holders less pair A1 and the round’s deciders, each once', () => {
     const decided = {
       stepIndex: 0,
@@ -265,11 +299,11 @@ describe('OD-19 A at submission (P2 plan §8.2 steps 3–5)', () => {
   });
 
   it('reads a pending chain as no refusal, and only the other two as one', () => {
-    expect(adapter.chainStatusRefusal('pending')).toBeNull();
-    expect(adapter.chainStatusRefusal('noChain')?.code).toBe(
-      ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING,
-    );
-    expect(adapter.chainStatusRefusal('unstaffed')?.details?.[0]?.code).toBe('unstaffed');
+    const refusal = (status: 'pending' | 'noChain' | 'unstaffed') =>
+      adapter.chainStatusRefusal('administration.purchaseRequest', status);
+    expect(refusal('pending')).toBeNull();
+    expect(refusal('noChain')?.code).toBe(ErrorCodes.ADMINISTRATION_APPROVAL_CHAIN_MISSING);
+    expect(refusal('unstaffed')?.details?.[0]?.code).toBe('unstaffed');
   });
 });
 

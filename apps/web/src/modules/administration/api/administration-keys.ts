@@ -8,7 +8,9 @@
 // supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints. An
 // RFQ's quotations and their comparison sit under `rfqs` (P3.W2), so the RFQ's, a quotation's and a
 // supplier's signal each reach them. `procurementPolicy` is for the policy topic (P3.5), which reaches
-// `rfqs` too: the comparison shows the policy's bands (P3.W2).
+// `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
+// and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
+// record too, which name it.
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -32,6 +34,8 @@ export const administrationKeys = {
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
   /** The RFQ register and each RFQ's record (P3.2, P3.W1), its quotations and comparison (P3.W2). */
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
+  /** The purchase orders' register, each one's record, and what its draft may take (P4.W1). */
+  purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */
@@ -108,6 +112,32 @@ export const rfqQuotationsKey = (rfqId: string): readonly unknown[] =>
 /** One RFQ's offers side by side (P3.W2) — under `rfqs` too: every act on it can move them. */
 export const rfqComparisonKey = (rfqId: string): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'rfqs', { comparison: rfqId });
+
+export const purchaseOrderListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', params);
+
+/**
+ * One page of the orders awaiting a decision within the reader's `.approve` reach (P4.W3) — under
+ * `purchaseOrders`, so the order's topic and every act on one re-read it.
+ */
+export const purchaseOrdersAwaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { awaiting: params });
+
+/** One order's record (P4.W1) — under `purchaseOrders`, so its topic and its acts re-read it. */
+export const purchaseOrderKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'purchaseOrders', id);
+
+/**
+ * What may still be ordered of an award: of a draft's own quotation (P4.W1), or with no draft (null)
+ * of every supplier the award chose, for a new order (P4.W2). Under `purchaseOrders`: another order's
+ * submission is what takes it. A purchase request's cancel lowers it too, which shows at the next
+ * read: the mark is a hint, and the submission judges again.
+ */
+export const purchaseOrderAwardKey = (
+  rfqId: string,
+  purchaseOrderId: string | null,
+): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

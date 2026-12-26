@@ -25,8 +25,10 @@ import {
   DEFAULT_QUOTATION_BANDS,
   ErrorCodes,
   MONEY_MAX_AMOUNT,
+  type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationQuotationBand,
+  type ApprovalLevel,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -123,16 +125,30 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'QuotationBandsCard.tsx'), 'utf8');
 const P = 'administration.procurementPolicy';
 
-const band = (upTo: number | null, minimumQuotations: number): AdministrationQuotationBand => ({
+/** A band as it is sent, with its approval number: 1 for the open one, 2 below 10,000, 3 above. */
+const band = (upTo: number | null, minimumQuotations: number) => ({
   upTo,
   minimumQuotations,
+  approvalBand: upTo === null ? 1 : upTo < 10_000 ? 2 : 3,
 });
 const policy = (
   version: number,
-  quotationBands: AdministrationQuotationBand[],
-): AdministrationProcurementPolicyDto => ({ version, quotationBands, signatories: [] });
+  quotationBands: readonly (AdministrationQuotationBand & {
+    approvalBand?: number;
+    chains?: AdministrationPolicyChainDto[];
+  })[],
+): AdministrationProcurementPolicyDto => ({
+  version,
+  quotationBands: quotationBands.map((one) => ({
+    ...band(one.upTo, one.minimumQuotations),
+    chains: [],
+    ...one,
+  })),
+  signatories: [],
+});
 
-const THREE = policy(1, [band(5000, 1), band(50_000, 2), band(null, 3)]);
+const THREE_BANDS = [band(5000, 1), band(50_000, 2), band(null, 3)];
+const THREE = policy(1, THREE_BANDS);
 /** What someone else saved since: another first limit, and one minimum more. */
 const THEIRS = policy(2, [band(8000, 1), band(50_000, 2), band(null, 4)]);
 
@@ -391,6 +407,112 @@ describe('the bands as they are stored', () => {
     });
     expect(text(html)).toContain(ar(`${P}.bands.band`, { n: '٢' }));
     expect(text(html)).toContain(ar(`${P}.errors.wholeMinimum`, { min: '١', max: '٢٠' }));
+  });
+});
+
+describe('who approves a band’s orders', () => {
+  const rung = (level: ApprovalLevel, label: string | null = null) => ({
+    level,
+    label: label === null ? null : { ar: label, en: `${label} en` },
+  });
+  const chain = (
+    rungs: AdministrationPolicyChainDto['rungs'],
+    place: Partial<AdministrationPolicyChainDto> = {},
+  ): AdministrationPolicyChainDto => ({ department: null, branch: null, ...place, rungs });
+  /** What stands under each row's boxes: the caption, then its lines. */
+  const wordsOf = (state: Sitting): string[][] =>
+    rowsOf(drawn(state)).map(({ markup }) => {
+      const block = markup.slice(markup.indexOf('data-band-approval'));
+      return [...block.matchAll(/<p\b[^>]*>([^<]*)<\/p>/gu)].map((m) => m[1] ?? '');
+    });
+  const linesOf = (state: Sitting): string[][] => wordsOf(state).map((words) => words.slice(1));
+  const captionOf = (number: number): string =>
+    ar(`${P}.bands.approvalBand`, { n: String(number) });
+  const none = (number: number): string => ar(`${P}.bands.noChain`, { n: String(number) });
+  const level = (name: ApprovalLevel): string => ar(`approvals.level.${name}`);
+  const then = ar(`${P}.bands.then`);
+
+  it('is said by the desks of its one chain, in order, each by its caption or else its level', () => {
+    const state = open(
+      policy(1, [
+        { ...band(null, 3), chains: [chain([rung('unit'), rung('organization', 'المدير العام')])] },
+      ]),
+    );
+    expect(linesOf(state)).toEqual([[`${level('unit')}${then}المدير العام`]]);
+    // The company's level is a reach, not a desk: without a caption it says who decides.
+    const top = open(policy(1, [{ ...band(null, 3), chains: [chain([rung('organization')])] }]));
+    expect(linesOf(top)).toEqual([[ar(`${P}.bands.companyDesk`)]]);
+  });
+
+  it('is said chain by chain, each led by whom it serves, once one is set for a place', () => {
+    const department = { ar: 'إدارة تجريبية', en: 'Example department' };
+    const branch = { ar: 'فرع تجريبي', en: 'Example branch' };
+    const one = [rung('branch')];
+    const of = (place: string): string => `${place}: ${level('branch')}`;
+    const state = open(
+      policy(1, [
+        { ...band(5000, 1), chains: [chain(one, { branch })] },
+        { ...band(null, 3), chains: [chain(one), chain(one, { department, branch })] },
+      ]),
+    );
+    expect(linesOf(state)).toEqual([
+      // Nobody approves the other branches' orders, which the one line would hide.
+      [of('فرع تجريبي'), ar(`${P}.bands.noChainElsewhere`)],
+      [of(ar('approvals.place.default')), of('إدارة تجريبية · فرع تجريبي')],
+    ]);
+  });
+
+  it('is nobody without a chain, with the number to look for on the page that sets one', () => {
+    const state = open(THREE);
+    expect(linesOf(state)).toEqual([[none(2)], [none(3)], [none(1)]]);
+    expect(none(2)).toContain('2');
+    // A row's number is its band's, not its place: the first taken out, the others keep theirs.
+    press(state, bin(1));
+    expect(wordsOf(state)).toEqual([
+      [captionOf(3), none(3)],
+      [captionOf(1), none(1)],
+    ]);
+  });
+
+  it('waits for the save of a band just added, and is read from its answer', async () => {
+    const state = open(policy(1, [band(null, 3)]));
+    press(state, ar(`${P}.bands.add`));
+    expect(wordsOf(state)).toEqual([
+      [ar(`${P}.bands.approval`), ar(`${P}.bands.chainAfterSave`)],
+      [captionOf(1), none(1)],
+    ]);
+    type(state, upTo(1), '5000');
+    type(state, minimum(1), '1');
+    update.mockResolvedValueOnce(policy(2, [{ ...band(5000, 1), approvalBand: 4 }, band(null, 3)]));
+    await save(state);
+    expect(linesOf(state)).toEqual([[none(4)], [none(1)]]);
+  });
+
+  it('follows a chain set since, which moves no version of the policy, also under what is typed', () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    readAgain(
+      state,
+      policy(1, [{ ...band(5000, 1), chains: [chain([rung('branch')])] }, ...THREE_BANDS.slice(1)]),
+    );
+    expect(linesOf(state)).toEqual([[level('branch')], [none(3)], [none(1)]]);
+    expect(values(state)[0]).toBe('6000');
+  });
+
+  it('is no more told by its old number for a band somebody else removed under what is typed', () => {
+    const state = open(THREE);
+    type(state, upTo(1), '6000');
+    readAgain(state, policy(2, THREE_BANDS.slice(1)));
+    expect(wordsOf(state)[0]).toEqual([ar(`${P}.bands.approval`), ar(`${P}.bands.chainAfterSave`)]);
+    expect(values(state)[0]).toBe('6000');
+  });
+
+  it('says from the second band on that split purchases are not looked for', () => {
+    const words = ar(`${P}.bands.splitNotChecked`);
+    const state = open(policy(1, [band(null, 3)]));
+    expect(drawn(state)).not.toContain(words);
+    press(state, ar(`${P}.bands.add`));
+    expect(drawn(state)).toContain(words);
   });
 });
 
@@ -940,9 +1062,9 @@ describe('a save whose answer was lost', async () => {
     expect(alertOf(state)).toEqual({ words: errorMessage(LOST, 'ar'), offers: null });
     readAgain(state, OWN);
     expect(values(state)[0]).toBe('5000');
-    update.mockResolvedValueOnce(policy(3, THREE.quotationBands));
+    update.mockResolvedValueOnce(policy(3, THREE_BANDS));
     await save(state);
-    expect(update).toHaveBeenLastCalledWith({ version: 2, quotationBands: THREE.quotationBands });
+    expect(update).toHaveBeenLastCalledWith({ version: 2, quotationBands: THREE_BANDS });
     expect(saveButton(state).asleep).toBe(true);
   });
 
@@ -984,6 +1106,135 @@ describe('a save whose answer was lost', async () => {
     expect(values(state)).toEqual(['6000', '1', '50000', '4', '5']);
     expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
   });
+
+  it('goes over it by itself with a band that save had added, under the number it was stored with', async () => {
+    const state = open(THREE);
+    press(state, ar(`${P}.bands.add`));
+    type(state, upTo(3), '90000');
+    type(state, minimum(3), '3');
+    leave(state, upTo(3));
+    update.mockRejectedValueOnce(LOST);
+    await save(state);
+    type(state, minimum(3), '4');
+    // The row said until now that its path is known once it is saved: no path it showed changes.
+    const added = (minimumQuotations: number) => ({
+      ...band(90_000, minimumQuotations),
+      approvalBand: 4,
+    });
+    const over = (version: number, asked: number) =>
+      policy(version, [band(5000, 1), band(50_000, 2), added(asked), band(null, 3)]);
+    update.mockRejectedValueOnce(STALE).mockResolvedValueOnce(over(3, 4));
+    read.mockResolvedValueOnce(over(2, 3));
+    await save(state);
+    expect(update).toHaveBeenLastCalledWith({
+      version: 2,
+      quotationBands: [band(5000, 1), band(50_000, 2), added(4), band(null, 3)],
+    });
+    expect(alertOf(state)).toBeNull();
+    expect(success).toHaveBeenCalledOnce();
+  });
+
+  // The desks shown beside a row are what its Save was pressed on, so no other path is saved unseen.
+  it.each<[string, (state: Sitting) => void, (state: Sitting) => void, readonly number[], number]>([
+    [
+      'typed over with the limit that save gave another',
+      (state) => type(state, upTo(2), '20000'),
+      (state) => {
+        press(state, bin(2));
+        type(state, upTo(1), '20000');
+      },
+      [2, 1],
+      3,
+    ],
+    [
+      'left alone, under the limit that save gave it',
+      (state) => {
+        type(state, upTo(2), '100000');
+        type(state, upTo(1), '50000');
+      },
+      (state) => press(state, bin(2)),
+      [3, 1],
+      2,
+    ],
+    [
+      'that save put in the middle, once the one after it moved',
+      (state) => {
+        press(state, ar(`${P}.bands.add`));
+        type(state, upTo(2), '20000');
+        type(state, upTo(3), '50000');
+        type(state, minimum(3), '2');
+      },
+      (state) => type(state, upTo(3), '70000'),
+      [2, 3, 0, 1],
+      4,
+    ],
+    [
+      'added anew under the limit that save gave another, whose chain it was not shown with',
+      (state) => type(state, upTo(2), '20000'),
+      (state) => {
+        press(state, bin(2));
+        press(state, ar(`${P}.bands.add`));
+        type(state, upTo(2), '20000');
+        type(state, minimum(2), '4');
+      },
+      [2, 0, 1],
+      3,
+    ],
+  ])(
+    'goes over it only where each band keeps the path shown at the press: not for one %s',
+    async (_name, first, second, shown, moved) => {
+      const desk = (number: number, name: string) => ({
+        chains: [
+          {
+            department: null,
+            branch: null,
+            rungs: [{ level: 'branch' as const, label: { ar: name, en: name } }],
+          },
+        ],
+        approvalBand: number,
+      });
+      const chained = (stored: AdministrationProcurementPolicyDto) => ({
+        ...stored,
+        quotationBands: stored.quotationBands.map((one) => ({
+          ...one,
+          ...desk(one.approvalBand, `مكتب ${String(one.approvalBand)}`),
+        })),
+      });
+      const pathsOf = (state: Sitting): number[] =>
+        rowsOf(drawn(state)).map(({ markup }) => Number(/مكتب (\d)/.exec(markup)?.[1] ?? 0));
+      const state = open(chained(THREE));
+      first(state);
+      leave(state, upTo(1));
+      update.mockRejectedValueOnce(LOST);
+      await save(state);
+      // Stored as the server numbers it: a band without a number takes the next one.
+      const sent = update.mock.calls[0]?.[0].quotationBands ?? [];
+      const stored = chained(
+        policy(
+          2,
+          sent.map((one) => ({ ...one, approvalBand: one.approvalBand ?? 4 })),
+        ),
+      );
+      second(state);
+      leave(state, upTo(1));
+      expect(pathsOf(state)).toEqual(shown);
+
+      await refusedAsStale(state, stored);
+      expect(update, 'nothing is sent again by itself').toHaveBeenCalledTimes(2);
+      expect(success).not.toHaveBeenCalled();
+      expect(alertOf(state)).toEqual(says('staleOwn', SHOW_SAVED));
+      expect(pathsOf(state), 'the rows now say their own').toContain(moved);
+      expect(pathsOf(state)).not.toEqual(shown);
+      expect(saveButton(state)).toEqual({ asleep: false, waiting: false });
+
+      update.mockResolvedValueOnce(stored);
+      await save(state);
+      expect(update.mock.lastCall?.[0]).toMatchObject({ version: 2 });
+      expect(update.mock.lastCall?.[0].quotationBands.map((one) => one.approvalBand)).toEqual(
+        pathsOf(state).map((number) => number || null),
+      );
+    },
+  );
 
   it.each<[string, (state: Sitting) => Promise<void>]>([
     [

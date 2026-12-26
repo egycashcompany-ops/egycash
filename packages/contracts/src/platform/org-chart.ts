@@ -90,20 +90,37 @@ export type OrderChartColumn = z.infer<typeof OrderChartColumnSchema>;
 // ── Reporting lines (P-ORG-4, ADR-047, docs/12-planning/reporting-lines-design.md) ───────────────
 //
 // «أحدد تبعيه كل مسمي لغيره من خلال زر فى نهاية مربع كل مسمي»: a job's PLACE on the chart — its box —
-// may name the box it answers to, with exceptions per branch. The box and not the title: one title in
+// may name the boxes it answers to, with exceptions per branch. The box and not the title: one title in
 // two sections answers to two different heads.
+//
+// «يتبع أكثر من مسمى آخر»: the holders of every box named are direct managers alike, and any one of them
+// decides, as two holders of one box always have.
 
 /** The most branch exceptions one line may carry. */
 export const REPORTING_EXCEPTIONS_MAX = 50;
+/** The most boxes a job may answer to, for the whole company or in one branch. */
+export const REPORTING_TARGETS_MAX = 10;
+
+const reportingTargets = () =>
+  z.array(objectId()).max(REPORTING_TARGETS_MAX).refine(distinct, { message: 'each job once' });
 
 const reportingLineFields = {
-  /** The box this one answers to; null when nothing is chosen for the whole company. */
-  toPlaceId: objectId().nullable(),
+  /** The boxes this one answers to; empty when nothing is chosen for the whole company. */
+  toPlaceIds: reportingTargets(),
   /** «أعلى الهيكل»: answers to nobody, on purpose. Then no target and no exception. */
   isTop: z.boolean(),
-  /** A branch whose people in this box answer to another box. Each branch once. */
+  /** A branch whose people in this box answer to other boxes INSTEAD. Each branch once. */
   exceptions: z
-    .array(z.object({ branchId: objectId(), toPlaceId: objectId() }).strict())
+    .array(
+      z
+        .object({
+          branchId: objectId(),
+          toPlaceIds: reportingTargets().refine((ids) => ids.length > 0, {
+            message: 'at least one job',
+          }),
+        })
+        .strict(),
+    )
     .max(REPORTING_EXCEPTIONS_MAX),
   /** The line's version the form was opened on; 0 for a box that has none yet. */
   basedOn: zod3Number().check(integer()).min(0),
@@ -115,19 +132,19 @@ export type SetReportingLine = z.infer<typeof SetReportingLineSchema>;
 
 /** A line as the walk up the chart reads it, on the server and in the browser alike. */
 export interface ReportingLine {
-  toPlaceId: string | null;
+  toPlaceIds: readonly string[];
   isTop: boolean;
-  exceptions: readonly { branchId: string; toPlaceId: string }[];
+  exceptions: readonly { branchId: string; toPlaceIds: readonly string[] }[];
 }
 
-/** The box above, for somebody working in `branchId`: that branch's exception, else the line's own. */
-export const superiorPlaceOf = (
+/** The boxes above, for somebody working in `branchId`: that branch's exception, else the line's own. */
+export const superiorPlacesOf = (
   line: ReportingLine | null,
   branchId: string | null,
-): string | null => {
-  if (line === null || line.isTop) return null;
+): readonly string[] => {
+  if (line === null || line.isTop) return [];
   const exception = line.exceptions.find((entry) => entry.branchId === branchId);
-  return exception?.toPlaceId ?? line.toPlaceId;
+  return exception?.toPlaceIds ?? line.toPlaceIds;
 };
 
 /** A box, named: what «يتبع» says, and what tells two boxes of one title apart. */
@@ -141,11 +158,15 @@ export interface OrgChartBoxDto {
   shown: boolean;
 }
 
-/** A box's line, its targets named. `to` is null when none is set, or when the target is gone. */
+/** A box's line, its targets named. One that is gone is left out, so `targets` may be empty. */
 export interface ReportingLineDto {
   isTop: boolean;
-  to: OrgChartBoxDto | null;
-  exceptions: { branchId: string; branch: { ar: string; en: string }; to: OrgChartBoxDto | null }[];
+  targets: OrgChartBoxDto[];
+  exceptions: {
+    branchId: string;
+    branch: { ar: string; en: string };
+    targets: OrgChartBoxDto[];
+  }[];
   /** Sent back as `basedOn`. */
   version: number;
 }
@@ -196,7 +217,7 @@ export interface OrgChartJobPlaceDto {
    * first ordered, and for a job placed there after that: such jobs follow the ordered ones.
    */
   position: number | null;
-  /** Which box this one answers to; null until somebody sets it. */
+  /** Which boxes this one answers to; null until somebody sets it. */
   reporting: ReportingLineDto | null;
 }
 

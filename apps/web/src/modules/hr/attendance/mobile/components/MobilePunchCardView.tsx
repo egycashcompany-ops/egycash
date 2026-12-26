@@ -4,7 +4,7 @@
 // render the same in a test as on a phone. The card wears the birthday card's language (a Card, an
 // icon circle in the title) in an emerald tint, and is built for one thumb: every action is a full
 // width target, the punch itself 56px tall.
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { type Locale, type MyPunchDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -16,15 +16,18 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import {
   AlertIcon,
   CheckIcon,
+  ChevronIcon,
   FingerprintIcon,
   PhoneIcon,
   PinIcon,
   WifiOffIcon,
 } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
+import { type PhoneSystem } from '../lib/this-device';
 import {
   cairoClock,
   metersText,
+  showsPreciseSteps,
   workDayText,
   type PunchBusy,
   type PunchCardView,
@@ -38,6 +41,7 @@ type Translate = ReturnType<typeof useT>;
 export interface MobilePunchCardViewProps {
   view: PunchCardView;
   onRegister: () => void;
+  onConfirm: () => void;
   onPunch: () => void;
   onAllowLocation: () => void;
   onRetryLocation: () => void;
@@ -47,6 +51,8 @@ export interface MobilePunchCardViewProps {
    * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
    */
   offline?: boolean | undefined;
+  /** Whose settings the steps to a precise location name, and whose browser to open. */
+  phone: PhoneSystem;
   /**
    * Offered while not online (S4, `punchRegularize`): open the regularization dialog, whose
    * self-service filing waits in the phone's send queue. The check-in itself is never queued.
@@ -296,6 +302,9 @@ const BigButton = ({
   </button>
 );
 
+const SECOND_ACTION =
+  'inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700';
+
 /** A second action, as easy to hit as the first and quieter to look at. */
 const SecondButton = ({
   onClick,
@@ -306,12 +315,7 @@ const SecondButton = ({
   disabled?: boolean;
   children: ReactNode;
 }): JSX.Element => (
-  <button
-    type="button"
-    onClick={onClick}
-    disabled={disabled}
-    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
-  >
+  <button type="button" onClick={onClick} disabled={disabled} className={SECOND_ACTION}>
     {children}
   </button>
 );
@@ -325,7 +329,7 @@ const BusyLine = ({ busy }: { busy: PunchBusy | null }): JSX.Element | null => {
   const hint =
     busy === 'verifying'
       ? t('attendance.mobile.busy.verifyingHint')
-      : busy === 'registering'
+      : busy === 'registering' || busy === 'confirming'
         ? t('attendance.mobile.busy.registeringHint')
         : null;
   if (hint === null) return null;
@@ -354,11 +358,54 @@ const LOCATION_TONE: Record<PunchLocation['state'], string> = {
     'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300',
 };
 
+const PRECISE_STEPS: Record<PhoneSystem, readonly string[]> = {
+  android: [
+    'attendance.mobile.precise.android.appInfo',
+    'attendance.mobile.precise.android.permission',
+    'attendance.mobile.precise.android.site',
+    'attendance.mobile.precise.reopen',
+  ],
+  ios: [
+    'attendance.mobile.precise.ios.services',
+    'attendance.mobile.precise.ios.browser',
+    'attendance.mobile.precise.ios.turnOn',
+    'attendance.mobile.precise.reopen',
+  ],
+};
+
+/**
+ * How to turn precise location on. A browser given an approximate position only (about ±2,000 m on
+ * Android) never gets a better one by waiting, and a page cannot open the phone's settings: it can
+ * only say the way there. An installed system has no location permission of its own, it uses the
+ * browser's, so the steps start from the browser. On Android there are two switches: the phone's,
+ * for the browser, and the one Chrome has for each site since May 2026.
+ */
+const PreciseLocationHelp = ({ phone }: { phone: PhoneSystem }): JSX.Element => {
+  const t = useT();
+  return (
+    <details className="group mt-2.5" data-precise-help={phone}>
+      <summary
+        className={cn(SECOND_ACTION, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}
+      >
+        {t('attendance.mobile.precise.show')}
+        <ChevronIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <ol className="mt-2.5 list-decimal space-y-1.5 ps-5">
+        {PRECISE_STEPS[phone].map((key) => (
+          <li key={key}>{t(key)}</li>
+        ))}
+      </ol>
+      <p className="mt-2.5">{t('attendance.mobile.precise.still')}</p>
+    </details>
+  );
+};
+
 const LocationBox = ({
   id,
   location,
   canRetry,
   locale,
+  phone,
   onAllow,
   onRetry,
 }: {
@@ -366,10 +413,14 @@ const LocationBox = ({
   location: PunchLocation;
   canRetry: boolean;
   locale: Locale;
+  phone: PhoneSystem;
   onAllow: () => void;
   onRetry: () => void;
 }): JSX.Element => {
   const t = useT();
+  const [stepsShown, setStepsShown] = useState(false);
+  const showSteps = showsPreciseSteps(stepsShown, location.state);
+  if (showSteps !== stepsShown) setStepsShown(showSteps);
   const text =
     location.state === 'ok'
       ? t('attendance.mobile.location.ok', { meters: metersText(location.meters, locale) })
@@ -401,6 +452,7 @@ const LocationBox = ({
           </SecondButton>
         </div>
       )}
+      {showSteps && <PreciseLocationHelp phone={phone} />}
       {(location.state === 'denied' || location.state === 'unavailable') && (
         <div className="mt-2.5">
           <SecondButton onClick={onRetry} disabled={!canRetry}>
@@ -418,6 +470,7 @@ const ReadyBody = ({
   view,
   locale,
   offline,
+  phone,
   onPunch,
   onRegularize,
   onAllowLocation,
@@ -426,6 +479,7 @@ const ReadyBody = ({
   view: Extract<PunchCardView, { state: 'ready' }>;
   locale: Locale;
   offline: boolean;
+  phone: PhoneSystem;
   onPunch: () => void;
   onRegularize?: (() => void) | undefined;
   onAllowLocation: () => void;
@@ -449,6 +503,7 @@ const ReadyBody = ({
         location={view.location}
         canRetry={view.canRetryLocation}
         locale={locale}
+        phone={phone}
         onAllow={onAllowLocation}
         onRetry={onRetryLocation}
       />
@@ -583,6 +638,7 @@ const Body = ({
           view={view}
           locale={locale}
           offline={props.offline === true}
+          phone={props.phone}
           onPunch={props.onPunch}
           onRegularize={props.onRegularize}
           onAllowLocation={props.onAllowLocation}
@@ -623,6 +679,27 @@ const Body = ({
         </div>
       );
 
+    case 'otherBrowser':
+      return (
+        <div className="space-y-3">
+          <Note
+            tone="warning"
+            icon={<PhoneIcon className="h-5 w-5 text-amber-600 dark:text-amber-300" />}
+            title={t('attendance.mobile.otherBrowser.title')}
+          >
+            <p>{t(`attendance.mobile.otherBrowser.${props.phone}`)}</p>
+            {view.registeredLabel !== null && (
+              <div className="mt-2">
+                <RegisteredPhone label={view.registeredLabel} />
+              </div>
+            )}
+          </Note>
+          {/* A correction request needs no fingerprint: it is offered here as on every other card. */}
+          {props.offline === true && <OfflineNote onRegularize={props.onRegularize} />}
+          <CountedSoFar day={view} locale={locale} />
+        </div>
+      );
+
     case 'unregistered':
       return (
         <div className="space-y-3">
@@ -652,8 +729,8 @@ const Body = ({
       );
 
     case 'otherPhone':
-      // Nothing to press: the registered phone is changed by HR removing it, after which this
-      // card offers the registration again.
+      // The registered phone in another browser confirms itself with its fingerprint. Another phone
+      // cannot: it waits for HR to remove the registered one, and then registers.
       return (
         <div className="space-y-3">
           <Note
@@ -662,10 +739,28 @@ const Body = ({
             title={t('attendance.mobile.otherPhone.title')}
           >
             <RegisteredPhone label={view.registeredLabel} />
+            <p className="mt-2">{t('attendance.mobile.otherPhone.body')}</p>
             <p className="mt-2" data-change-phone="true">
-              {t('attendance.mobile.otherPhone.body')}
+              {t('attendance.mobile.otherPhone.changed')}
             </p>
           </Note>
+          <ProblemAlert problem={view.problem} />
+          {props.offline === true ? (
+            <OfflineNote onRegularize={props.onRegularize} />
+          ) : (
+            <BigButton
+              tone="brand"
+              icon={<FingerprintIcon className="h-6 w-6" />}
+              busy={view.busy !== null}
+              disabled={view.busy !== null}
+              onClick={props.onConfirm}
+            >
+              {view.busy === null
+                ? t('attendance.mobile.otherPhone.action')
+                : busyLabel(view.busy, t)}
+            </BigButton>
+          )}
+          <BusyLine busy={view.busy} />
           <CountedSoFar day={view} locale={locale} />
         </div>
       );

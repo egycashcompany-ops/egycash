@@ -85,11 +85,10 @@ const SITES: Readonly<Record<string, readonly string[]>> = {
   ],
   // HR attendance's figures (S3) and the ATM live timer (S4).
   'modules/hr/attendance/views/EmployeeQuickView.tsx': [
-    `\`\${numeral(k.daysPresent)} \${t('of')} \${numeral(k.daysExpected)}\``,
-    'note={k === null ? undefined : percentText(presence)}',
-    'value={k === null ? null : numeral(k.lateDays)}',
+    'value={k && num(k.daysPresent)}',
+    'value={k && num(k.lateDays)}',
+    'value={k && num(k.absentDays)}',
   ],
-  'modules/hr/attendance/views/sheet-hero.tsx': ['percentText((onTime / arrived) * 100)'],
   'modules/atm/components/LiveTimer.tsx': [
     '{toReaderDigits(formatElapsed(seconds), store.getState().locale.locale)}',
   ],

@@ -8,9 +8,12 @@
 // from P2.3 why a document may not go to its chain, its events and its notices; from P2.6 the
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
-// and notice.
+// and notice; from P4.5 a purchase order's four events.
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES } from './administration-procurement.js';
+import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
+} from './administration-procurement.js';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
@@ -30,6 +33,11 @@ import {
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
   AdministrationPersonIdParamSchema,
+  AdministrationPurchaseOrderApprovedPayloadV1,
+  AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderIssuedPayloadV1,
+  AdministrationPurchaseOrderRejectedPayloadV1,
+  AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
@@ -116,8 +124,12 @@ describe('the master codes', () => {
 
 describe('the yearly document numbers', () => {
   it('numbers a purchase request «PR-2026-000001»: its year, then six digits (OD-58 A)', () => {
-    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest', 'rfq']);
-    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({ purchaseRequest: 'PR', rfq: 'RFQ' });
+    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest', 'rfq', 'purchaseOrder']);
+    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
+      purchaseRequest: 'PR',
+      rfq: 'RFQ',
+      purchaseOrder: 'PO',
+    });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
     expect(formatAdministrationNumber('purchaseRequest', 2027, 4321)).toBe('PR-2027-004321');
@@ -132,6 +144,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('rfq', 2026, 1)).toBe('RFQ-2026-000001');
     expect(parseAdministrationNumber('RFQ-2026-000001')).toEqual({
       kind: 'rfq',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a purchase order «PO-2026-000001», and reads it as an order (P4.4)', () => {
+    expect(formatAdministrationNumber('purchaseOrder', 2026, 1)).toBe('PO-2026-000001');
+    expect(parseAdministrationNumber('PO-2026-000001')).toEqual({
+      kind: 'purchaseOrder',
       year: 2026,
       seq: 1,
     });
@@ -191,7 +212,7 @@ describe('the yearly document numbers', () => {
     ['a five-digit year', 'PR-20260-000001'],
     ['a year padded from three digits', 'PR-0999-000001'],
     ['no year', 'PR-000001'],
-    ['an unknown prefix', 'PO-2026-000001'],
+    ['an unknown prefix', 'GRN-2026-000001'],
     ['a master code’s prefix', 'ITM-2026-000001'],
     ['lower case', 'pr-2026-000001'],
     ['a space', 'PR-2026- 000001'],
@@ -290,10 +311,14 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names the locks a document line puts on an item’s unit so far: a purchase request’s and an RFQ’s', () => {
+  it('names the locks a document line puts on an item’s unit so far: a purchase request’s, an RFQ’s and an order’s', () => {
     // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit;
     // the receipt, issue and count lines join with their phases.
-    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual(['purchaseRequestLine', 'rfqLine']);
+    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual([
+      'purchaseRequestLine',
+      'rfqLine',
+      'purchaseOrderLine',
+    ]);
   });
 });
 
@@ -309,7 +334,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s four events and an RFQ’s three — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events, an RFQ’s three and an order’s five — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -321,6 +346,13 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P3.6.
       RfqAwarded: 'administration.rfq.awarded',
       RfqCancelled: 'administration.rfq.cancelled',
+      // P4.5b, then P4.5a.
+      PurchaseOrderSubmitted: 'administration.purchaseOrder.submitted',
+      PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+      PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+      // P4.6.
+      PurchaseOrderIssued: 'administration.purchaseOrder.issued',
+      PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
     });
   });
 
@@ -367,6 +399,18 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       // P3.8: the RFQ's two, the close of bidding's and its daily sweep's.
       RfqAwaitingAward: 'administration.rfq.awaitingAward',
       RfqBiddingDue: 'administration.rfq.biddingDue',
+      // P4.8: the purchase order's seven, and what an award and an order tell of the documents before.
+      PurchaseOrderAwaitingDecision: 'administration.purchaseOrder.awaitingDecision',
+      PurchaseOrderReminder: 'administration.purchaseOrder.reminder',
+      PurchaseOrderStuck: 'administration.purchaseOrder.stuck',
+      PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+      PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+      PurchaseOrderReturned: 'administration.purchaseOrder.returned',
+      PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+      RfqAwaitingOrder: 'administration.rfq.awaitingOrder',
+      PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
+      PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
+      PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
     });
   });
 });
@@ -383,9 +427,9 @@ describe('the decision (P2.4)', () => {
     requesterEmployeeId: oid(5),
   };
 
-  it('names the two pairs that keep a person off a decision, A1 then B1 (OD-21 B)', () => {
+  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B)', () => {
     // ADMINISTRATION_SEPARATION_OF_DUTIES's detail codes, on the field 'actor'.
-    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1']);
+    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3']);
   });
 
   it.each([
@@ -514,5 +558,81 @@ describe('an RFQ’s issue, award and cancel, and who signs its papers (P3.3, P3
         `administration.signatory.${role}Name`,
       ]),
     );
+  });
+});
+
+describe('a purchase order’s submission, approval, rejection, issue and cancel (P4.5, P4.6; phase-4 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const facts = {
+    purchaseOrderId: oid(1),
+    number: 'PO-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    supplierId: oid(3),
+  };
+  const keysOf = (shape: object): string[] => Object.keys(shape).sort();
+
+  it.each([
+    ['pendingApproval', AdministrationPurchaseOrderSubmittedPayloadV1],
+    ['approved', AdministrationPurchaseOrderApprovedPayloadV1],
+    ['rejected', AdministrationPurchaseOrderRejectedPayloadV1],
+  ] as const)(
+    'the event of an order now %s names the order, its branch and its supplier — no amount, no reason',
+    (status, schema) => {
+      const payload = { ...facts, status };
+      expect(schema.parse(payload)).toEqual(payload);
+      expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+      for (const wrong of [
+        facts,
+        { ...payload, status: status === 'approved' ? 'rejected' : 'approved' },
+        { ...payload, number: null },
+        { ...payload, supplierId: 'شركة الدلتا للتوريدات' },
+      ]) {
+        expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+      }
+    },
+  );
+
+  it('the issued event says which warehouses the goods go to, and their branches', () => {
+    const payload = {
+      ...facts,
+      deliveryWarehouseIds: [oid(5), oid(6)],
+      deliveryBranchIds: [oid(2)],
+    };
+    const schema = AdministrationPurchaseOrderIssuedPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      { ...payload, number: null },
+      { ...payload, deliveryWarehouseIds: ['المخزن الرئيسي'] },
+      { ...payload, deliveryBranchIds: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('the cancelled event says where the goods were to go, what had arrived and whether it closed short', () => {
+    const payload = {
+      ...facts,
+      deliveryBranchIds: [oid(2), oid(4)],
+      receiptStatus: 'notReceived',
+      shortClosed: false,
+    };
+    const schema = AdministrationPurchaseOrderCancelledPayloadV1;
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(keysOf(schema.shape)).toEqual(keysOf(payload));
+    // A draft's cancel is no event, and an unnumbered order is a draft.
+    for (const wrong of [
+      { ...payload, number: null },
+      { ...payload, receiptStatus: 'cancelled' },
+      { ...payload, shortClosed: undefined },
+      { ...payload, deliveryBranchIds: ['فرع المعادي'] },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+    // The procurement contracts' list, which this file cannot import.
+    expect([...schema.shape.receiptStatus.options]).toEqual([
+      ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+    ]);
   });
 });

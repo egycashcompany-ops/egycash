@@ -1,311 +1,347 @@
-// «الحضور اليومي». One hero card answers «who is in» (the headline, a stacked bar, the arrivals
-// chart); below it the EMPLOYEE ATTENDANCE TABLE: a title bar (search, a Filter button that opens
-// branch and section, Sort by), status segments with counts, and one row per person — photo, name
-// and code, job title and department, date, FIRST check-in – FIRST check-out, duration, overtime,
-// status and the «⋯». Repeated presses never appear here (the employee's scan log is where they
-// live). Pressing a person opens the pop-up of their recent days. Presentational: the page owns data.
-import { useState, type ReactNode } from 'react';
-import { cn } from '../../../../shared/lib/cn';
-import { type ArrivalSlot } from './view-charts';
-import { SheetHero } from './sheet-hero';
-import { AttendanceCanvas, DayStepper, EARLY_INK, FIG, INK, INK2, INK3, PageHeader, PersonAvatar, RowMenu, Sheet, StatusPill, type Tone } from './view-parts';
-import { clock, num, numeral, shortDuration, timeSpan } from './view-format';
+// «الحضور اليومي»: when people came as a wave, the filters, and the people as rows or as punch cards. A person's recent days open when their name is pressed. Presentational: the page owns the data.
+import type { AttendanceSheetMethod } from '@ecms/contracts';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ChevronEndIcon,
+  ChevronStartIcon,
+  CogIcon,
+  DownloadIcon,
+  FingerprintIcon,
+  GridIcon,
+  MenuIcon,
+  PhoneIcon,
+  SearchIcon,
+} from '../../../../shared/ui/icons';
+import { FLOOR_CSS } from '../../../it/components/fp-floor';
+import { SignalStyles } from '../../../it/components/fp-signal';
+import { ArrivalWave } from './ArrivalWave';
+import type { CameBetween } from './arrival-graph';
+import { AttendanceCanvas, Sheet } from './view-parts';
+import { num, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
-import { SortMenu, StatusSegments } from './toolbar';
+import { PlaceColumns } from './PlaceColumns';
+import { SHEET_CSS } from './sheet-look';
+import { bucketName, cameIn } from '../sheet-buckets';
+import { OnePerson } from './OnePerson';
+import { PeopleRows } from './PeopleRows';
+import { PunchCards } from './PunchCards';
+import { useSheetLayout } from './sheet-layout';
+import { Dropdown, SortMenu } from './toolbar';
+import { STATUS_ON_CARD } from './status-light';
+import { StatusTabs } from './StatusTabs';
 import type { SheetFilter, SheetRow, SheetSort, SheetSortKey, SheetSummary } from './view-types';
 
 export interface DailySheetViewProps {
   /** «الثلاثاء، 17 نوفمبر 2026», already formatted. */
   dateTitle: string;
-  /** The page's own date input (kept so the page controls it). */
+  /** The page's own date input; it lies over the written date, so pressing that opens it. */
   dateInput: ReactNode;
   onPrevDay: () => void;
   onNextDay: () => void;
-  /** The page's search box, drawn in the table's title bar. */
-  search?: ReactNode;
-  /** The page's branch / section controls, shown when Filter is pressed. */
-  filters: ReactNode;
-  /** How many branch/section values are picked — the Filter button's badge, and it opens itself. */
-  filterCount?: number;
-  /** The board's date, short («17 Nov 2026»), for the Date column. */
-  dateShort?: string;
-  summary: SheetSummary;
-  /** Arrivals per 15-minute slot for the whole (filtered) day, not just this page of rows. */
-  arrivals: ArrivalSlot[];
-  /** Start of the working day and its grace, minutes; null when nobody on the sheet has one. */
-  dayStart: number | null;
-  grace: number;
-  /**
-   * Working times are in force. Off, what measures a day against hours — the late and «no
-   * schedule» counters, the overtime column, those two sorts, «arrived on time» — is drawn only
-   * where a day still carries it (a month payroll closed before they were switched off).
-   */
-  workingTimes: boolean;
-  /** Minutes after midnight now, only when the date is today. */
-  now: number | null;
-  /** Last scan received, already formatted («منذ دقيقتين»). */
-  lastScan: string | null;
+  /** Back to today; absent when today is what is shown. */
+  onToday?: () => void;
+  /** The one way of checking in the page is narrowed to. */
+  method: AttendanceSheetMethod | null;
+  onMethod: (method: AttendanceSheetMethod) => void;
+  /** The branch and section lists. */
+  places: ReactNode;
+  /** The page's search box. */
+  search: ReactNode;
+  /** The whole filtered day's counts; `null` until they are known. */
+  summary: SheetSummary | null;
+  /** Hours are in force, or the day still carries a lateness from when they were. */
+  measured: boolean;
   activeFilter: SheetFilter;
   onFilter: (f: SheetFilter) => void;
+  /** The time pressed on the graph. */
+  came: CameBetween | null;
+  onCame: (next: CameBetween | null) => void;
+  /** Narrows the page to one branch, pressed where the graph is of branches. */
+  onBranch: (branchId: string) => void;
+  /** Takes off every filter and the search; absent when none is on. */
+  onClear?: () => void;
+  /** The day shown is not over yet. */
+  live: boolean;
   rows: SheetRow[];
-  loading?: boolean;
-  /** «عرض 1–8 من 8» and the pager, from the page. */
+  stale: boolean;
+  /** Stands in the rows' place while they load, or when they could not be read. */
+  instead?: ReactNode;
   footer?: ReactNode;
-  onExport?: () => void;
-  /** Opens the employee's profile (attendance tab). */
-  onOpenEmployee?: (id: string) => void;
+  onExport?: (format: 'pdf' | 'csv') => void;
+  /** Opens the report of a week or a month. */
+  onPeriodReport?: () => void;
+  exporting: boolean;
+  onOpenEmployee: (id: string) => void;
   /** The order the rows arrived in, and how to ask for another — the server sorts the whole day. */
-  sort?: SheetSort;
-  onSort?: (by: SheetSortKey, dir: 'asc' | 'desc') => void;
+  sort: SheetSort;
+  /** Where the hours the late are judged by are set; only for somebody who may set them. */
+  hoursPage?: string;
+  onSort: (by: SheetSortKey, dir: 'asc' | 'desc') => void;
 }
 
+/** The card's number: everybody who came, or the people asked for. */
+const shown = (summary: SheetSummary, filter: SheetFilter): number =>
+  filter === 'all' ? cameIn(summary.counts) : summary.counts[filter];
+
+/** How many people the list is about. */
+const listed = (summary: SheetSummary, filter: SheetFilter, came: CameBetween | null): number => {
+  if (came !== null) {
+    return (summary.graph?.arrivals ?? [])
+      .filter((one) => one.slot >= came.from && one.slot < came.to)
+      .reduce((sum, one) => sum + one.count, 0);
+  }
+  return filter === 'all' ? summary.employees : summary.counts[filter];
+};
+
 export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
-  const { t, status } = useViewLabels();
-  const sortHint = (dir: 'asc' | 'desc'): string => t(dir === 'asc' ? 'sortAscending' : 'sortDescending');
-  const s = p.summary;
-
-  const measured: readonly SheetFilter[] = ['late', 'noSchedule'];
-  const allTabs: { key: SheetFilter; label: string; value: number; tone: Tone }[] = [
-    { key: 'all', label: t(p.workingTimes ? 'allToday' : 'employees'), value: s.employees, tone: 'accent' },
-    { key: 'present', label: t('present'), value: s.present, tone: 'ok' },
-    { key: 'late', label: t('late'), value: s.late, tone: 'warn' },
-    { key: 'notYetIn', label: t('notYetIn'), value: s.notYetIn, tone: 'muted' },
-    { key: 'absent', label: t('absent'), value: s.absent, tone: 'bad' },
-    { key: 'onLeave', label: t('onLeave'), value: s.onLeave, tone: 'info' },
-    { key: 'noRecord', label: t('noRecord'), value: s.noRecord, tone: 'muted' },
-    { key: 'noSchedule', label: t('noSchedule'), value: s.noSchedule, tone: 'muted' },
-    { key: 'offDay', label: t('offDay'), value: s.offDay, tone: 'muted' },
-  ];
-  const tabs = allTabs.filter((x) => p.workingTimes || x.value > 0 || !measured.includes(x.key));
-  const sorts = SORTS.filter(
-    ([key]) => p.workingTimes || s.late > 0 || (key !== 'late' && key !== 'shortfall'),
-  );
-  // Minutes approved before working times were switched off are still paid, so they still show.
-  const showOvertime =
-    p.workingTimes || p.rows.some((r) => r.overtimeDerived > 0 || r.overtimeApproved > 0);
-  const [showFilters, setShowFilters] = useState((p.filterCount ?? 0) > 0);
-
+  const { t } = useViewLabels();
+  const { measured } = p;
+  const unlinked = p.summary?.unlinked ?? null;
+  const [layout, setLayout] = useSheetLayout();
+  /** The one person the page is narrowed to, once it is known who. */
+  const alone = p.summary?.employees === 1 && !p.stale ? (p.rows[0] ?? null) : null;
+  const List = layout === 'rows' ? PeopleRows : PunchCards;
   return (
     <AttendanceCanvas fill>
-      <PageHeader
-        eyebrow={t('dailyAttendance')}
-        title={p.dateTitle}
-        meta={
-          p.lastScan !== null ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="att-live h-2 w-2 rounded-full bg-[var(--att-ok)]" />
-              {t('lastPunch')} <span className={cn('font-semibold', INK)}>{p.lastScan}</span>
-            </span>
-          ) : undefined
-        }
-        actions={
-          <>
-            <DayStepper input={p.dateInput} onPrev={p.onPrevDay} onNext={p.onNextDay} prevLabel={t('prevDay')} nextLabel={t('nextDay')} />
-            {p.onExport !== undefined && (
-              <button type="button" className="att-btn" onClick={p.onExport}>
-                <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M8 2.5v8M4.5 7.5L8 11l3.5-3.5M3 13.5h10" />
-                </svg>
-                {t('exportCsv')}
+      <SignalStyles />
+      <style>{FLOOR_CSS + SHEET_CSS}</style>
+      <div className="fps fpo ds">
+        <section className="ds-stage">
+          <header className="ds-top">
+            <h1 className="fpo-h1">{t('dailyAttendance')}</h1>
+            <div className="ds-day">
+              <button
+                type="button"
+                className="ds-step"
+                onClick={p.onPrevDay}
+                aria-label={t('prevDay')}
+              >
+                <ChevronStartIcon className="h-5 w-5 rtl:-scale-x-100" />
+              </button>
+              <div className="ds-date">
+                <span>{p.dateTitle}</span>
+                {p.dateInput}
+              </div>
+              <button
+                type="button"
+                className="ds-step"
+                onClick={p.onNextDay}
+                aria-label={t('nextDay')}
+              >
+                <ChevronEndIcon className="h-5 w-5 rtl:-scale-x-100" />
+              </button>
+            </div>
+            {p.onToday !== undefined && (
+              <button type="button" className="ds-btn" onClick={p.onToday}>
+                {t('today')}
               </button>
             )}
-          </>
-        }
-      />
-
-      {/* THE HERO: today at a glance — a ring, the statuses as tiles (each filters the table), and
-          three facts in words; then when people arrived, in its own card. */}
-      <SheetHero
-        summary={s}
-        tabs={tabs}
-        activeFilter={p.activeFilter}
-        onFilter={p.onFilter}
-        arrivals={p.arrivals}
-        dayStart={p.dayStart}
-        grace={p.grace}
-        workingTimes={p.workingTimes}
-        now={p.now}
-      />
-
-      <Sheet className="flex flex-1 flex-col overflow-hidden">
-        {/* TITLE BAR — the table's name, then search, Filter and Sort by. */}
-        <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-5 sm:px-6">
-          <h2 className={cn('me-auto text-[17px] font-semibold', INK)}>
-            {t('employeeAttendance')}
-            <bdi className={cn('ms-2 text-[13px] font-medium', FIG, INK3)}>{num(s.employees)}</bdi>
-          </h2>
-          {p.search !== undefined && <div className="w-full sm:w-64">{p.search}</div>}
-          <button
-            type="button"
-            aria-expanded={showFilters}
-            onClick={() => setShowFilters((v) => !v)}
-            className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition-colors',
-              showFilters || (p.filterCount ?? 0) > 0
-                ? 'border-[var(--att-accent)] bg-[var(--att-accent-soft)] text-[color:var(--att-accent)]'
-                : cn('border-[var(--att-line)] hover:border-[var(--att-line-strong)]', INK2),
+            {p.hoursPage !== undefined && (
+              <Link className="ds-btn ds-hours" to={p.hoursPage}>
+                <CogIcon className="h-[18px] w-[18px]" />
+                {t('sectionHours')}
+              </Link>
             )}
-          >
-            <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z" />
-            </svg>
-            {t('filter')}
-            {(p.filterCount ?? 0) > 0 && (
-              <bdi className={cn('rounded-full bg-[var(--att-accent)] px-1.5 text-[11px] font-semibold text-white', FIG)}>{numeral(p.filterCount ?? 0)}</bdi>
+            {p.onExport !== undefined && (
+              <div className="ds-export" aria-busy={p.exporting}>
+                <Dropdown
+                  trigger={
+                    <>
+                      <DownloadIcon className="h-4 w-4" />
+                      {t('export')}
+                    </>
+                  }
+                >
+                  {(['pdf', 'csv'] as const).map((format) => (
+                    <button
+                      key={format}
+                      type="button"
+                      role="menuitem"
+                      disabled={p.exporting}
+                      onClick={() => p.onExport?.(format)}
+                    >
+                      <b>{t(format === 'pdf' ? 'exportPdf' : 'exportCsv')}</b>
+                      <small>{t(format === 'pdf' ? 'exportPdfNote' : 'exportCsvNote')}</small>
+                    </button>
+                  ))}
+                  {p.onPeriodReport !== undefined && (
+                    <button type="button" role="menuitem" onClick={p.onPeriodReport}>
+                      <b>{t('exportPeriod')}</b>
+                      <small>{t('exportPeriodNote')}</small>
+                    </button>
+                  )}
+                </Dropdown>
+              </div>
             )}
-          </button>
-          {p.onSort !== undefined && (
-            <SortMenu
-              options={sorts.map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
-              by={p.sort?.by}
-              dir={p.sort?.dir}
-              onSort={p.onSort}
-              sortByLabel={t('sortBy')}
-              reverseLabel={t('reverseOrder')}
-              hint={sortHint}
-            />
-          )}
-        </div>
+          </header>
 
-        {showFilters && <div className="att-open px-5 pb-3 sm:px-6">{p.filters}</div>}
-
-        <div className="px-5 pb-4 sm:px-6">
-          <StatusSegments segments={tabs} active={p.activeFilter} allKey="all" onPick={p.onFilter} moreLabel={t('moreStatuses')} ariaLabel={t('status')} />
-        </div>
-
-        {/* THE TABLE. `flex-1` so the spare height of a tall screen lands HERE, under the rows,
-            rather than outside the card as a gap — the table keeps its natural height on a screen
-            that is already full, because a flex item never shrinks below its content. */}
-        <div className="flex-1 overflow-x-auto px-3 pb-2 sm:px-4">
-          <table className="w-full min-w-[60rem] border-separate border-spacing-0 text-start">
-            <thead>
-              <tr>
-                <Th label={t('employee')} sortKey="name" sort={p.sort} onSort={p.onSort} hint={sortHint} first />
-                <Th label={t('jobTitle')} />
-                <Th label={t('date')} />
-                <Th label={t('checkInOut')} sortKey="checkIn" sort={p.sort} onSort={p.onSort} hint={sortHint} />
-                <Th label={t('duration')} sortKey="worked" sort={p.sort} onSort={p.onSort} hint={sortHint} />
-                {showOvertime && <Th label={t('overtime')} />}
-                <Th label={t('status')} sortKey="status" sort={p.sort} onSort={p.onSort} hint={sortHint} />
-                <th className="w-12 rounded-e-xl bg-[var(--att-sheet-2)]" aria-label={t('actions')} />
-              </tr>
-            </thead>
-            <tbody>
-              {p.rows.map((r) => {
-                const late = (r.lateMinutes ?? 0) > 0 ? (r.lateMinutes ?? 0) : null;
-                // The engine's status decides, as it does on the timeline: the flexible-hours rule
-                // means a departure before the hour costs nothing once the hours are complete.
-                const early =
-                  (r.status === 'earlyLeave' || r.status === 'lateAndEarly') &&
-                  (r.earlyLeaveMinutes ?? 0) > 0
-                    ? (r.earlyLeaveMinutes ?? 0)
-                    : null;
-                const short = (r.shortfallMinutes ?? 0) > 0 ? (r.shortfallMinutes ?? 0) : null;
-                const open = (): void => p.onOpenEmployee?.(r.id);
-                return (
-                  <tr
-                    key={r.id}
-                    onClick={open}
-                    className={cn('group transition-colors hover:bg-[var(--att-sheet-2)] [&>td]:border-b [&>td]:border-[var(--att-line)] [&>td]:px-3 [&>td]:py-3', p.onOpenEmployee !== undefined && 'cursor-pointer')}
-                  >
-                    <td>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          open();
-                        }}
-                        className="flex min-w-0 items-center gap-3 text-start"
-                      >
-                        {r.avatar ?? <PersonAvatar name={r.name} photoUrl={r.photoUrl} />}
-                        <span className="min-w-0">
-                          <span className={cn('block truncate text-[13.5px] font-semibold group-hover:text-[color:var(--att-accent)]', INK)}>{r.name}</span>
-                          <bdi className={cn('block text-[12px]', FIG, INK3)}>{r.code}</bdi>
-                        </span>
-                      </button>
-                    </td>
-                    <td>
-                      <span className={cn('block max-w-[14rem] truncate text-[13px]', INK)}>{r.jobTitle ?? '—'}</span>
-                      <span className={cn('block max-w-[14rem] truncate text-[12px]', INK3)}>{r.department ?? ''}</span>
-                    </td>
-                    <td className={cn('whitespace-nowrap text-[13px]', INK2)}>{p.dateShort ?? ''}</td>
-                    <td className="whitespace-nowrap">
-                      <span className={cn('text-[13px]', FIG, r.inAt === null ? INK3 : INK)}>
-                        {r.inAt === null ? '— — —' : <bdi>{clock(r.inAt)}</bdi>}
-                        {r.inAt !== null && (
-                          <>
-                            <span className={cn('mx-1.5', INK3)}>–</span>
-                            {r.outAt === null ? <span className={INK3}>—</span> : <bdi>{clock(r.outAt)}</bdi>}
-                          </>
-                        )}
-                      </span>
-                      {r.expected !== null && <span className={cn('block text-[11.5px]', INK3)}>{timeSpan(r.expected.start, r.expected.end)}</span>}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      <span className={cn('text-[13px]', FIG, r.worked === null ? INK3 : INK)}>{r.worked === null ? '—' : shortDuration(r.worked)}</span>
-                      {short !== null && (
-                        <span className="block text-[11.5px] text-[color:var(--att-warn)]">
-                          {t('shortfallCol')} <bdi className={FIG}>{shortDuration(short)}</bdi>
-                        </span>
-                      )}
-                    </td>
-                    {showOvertime && (
-                      <td className="whitespace-nowrap">
-                        {r.overtimeDerived > 0 || r.overtimeApproved > 0 ? (
-                          <bdi
-                            className={cn('text-[13px]', FIG, r.overtimeApproved > 0 ? 'text-[color:var(--att-ok)]' : INK)}
-                            title={`${t('overtime')}: ${shortDuration(r.overtimeApproved)} / ${shortDuration(r.overtimeDerived)}`}
-                          >
-                            {shortDuration(r.overtimeDerived > 0 ? r.overtimeDerived : r.overtimeApproved)}
-                          </bdi>
-                        ) : (
-                          <span className={INK3}>—</span>
-                        )}
-                      </td>
+          {alone !== null ? (
+            <OnePerson row={alone} live={p.live} />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="ds-say"
+                aria-pressed={p.activeFilter === 'all' && p.came === null}
+                onClick={() => p.onFilter('all')}
+              >
+                <b>{p.summary === null ? '—' : num(shown(p.summary, p.activeFilter))}</b>{' '}
+                {p.summary !== null && (
+                  <span>
+                    {p.activeFilter !== 'all' && (
+                      <strong>{t(bucketName(p.activeFilter, measured))}</strong>
                     )}
-                    <td className="whitespace-nowrap">
-                      <StatusPill status={r.status} label={status(r.status)} />
-                      {(late !== null || early !== null || r.tags.length > 0) && (
-                        <span className="mt-1 flex flex-wrap gap-1 text-[11.5px]">
-                          {/* `+` arrived late, `−` left early. The titles are what make the pair
-                              readable side by side on a «تأخير وانصراف مبكر» row. */}
-                          {late !== null && (
-                            <span className="text-[color:var(--att-warn)]" title={t('lateCol')}>
-                              +<bdi className={FIG}>{shortDuration(late)}</bdi>
-                            </span>
-                          )}
-                          {early !== null && (
-                            <span className={EARLY_INK} title={t('earlyLeaveCol')}>
-                              −<bdi className={FIG}>{shortDuration(early)}</bdi>
-                            </span>
-                          )}
-                          {r.tags.map((tag) => (
-                            <span key={tag} className="text-[color:var(--att-accent)]">
-                              {tag}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </td>
-                    <td onClick={(e) => e.stopPropagation()}>{r.actions !== undefined && <RowMenu label={t('actions')}>{r.actions}</RowMenu>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    {p.method !== null && p.activeFilter === 'all'
+                      ? t(p.method === 'phone' ? 'cameByPhone' : 'cameByFingerprint')
+                      : p.activeFilter === 'all'
+                        ? t('cameIn', { total: num(p.summary.employees) })
+                        : t('ofEmployees', { n: num(p.summary.employees) })}
+                  </span>
+                )}
+              </button>
+              {p.summary !== null &&
+                (p.summary.graph === null ? (
+                  <div className="aw-none" />
+                ) : p.activeFilter !== 'all' && p.summary.graph.arrivals.length === 0 ? (
+                  <PlaceColumns
+                    places={p.summary.graph.places}
+                    color={STATUS_ON_CARD[p.activeFilter]}
+                    label={t(bucketName(p.activeFilter, measured))}
+                    onPick={p.onBranch}
+                  />
+                ) : (
+                  <ArrivalWave
+                    arrivals={p.summary.graph.arrivals}
+                    among={p.summary.arrivals}
+                    dayStart={p.summary.dayStart}
+                    shiftStarts={p.summary.shiftStarts}
+                    measured={measured}
+                    came={p.came}
+                    onCame={p.onCame}
+                  />
+                ))}
+            </>
+          )}
+        </section>
+        <StatusTabs
+          measured={measured}
+          summary={p.summary}
+          active={p.activeFilter}
+          onPick={p.onFilter}
+        />
 
-        {p.rows.length === 0 && p.loading !== true && <p className={cn('px-6 py-16 text-center text-sm', INK3)}>{t('noRows')}</p>}
-        {p.footer !== undefined && <div className={cn('px-5 py-3 text-sm sm:px-6', INK2)}>{p.footer}</div>}
-      </Sheet>
+        <Sheet className="ds-sheet flex flex-1 flex-col">
+          <div className="ds-filters">
+            <label className="ds-field ds-find">
+              <span>{t('searchLabel')}</span>
+              {p.search}
+              <SearchIcon />
+            </label>
+            {p.places}
+            <div className="ds-field">
+              <span>{t('method')}</span>
+              <div className="ds-seg" role="group" aria-label={t('method')}>
+                {METHODS.map(([method, key, Icon]) => (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-pressed={p.method === method}
+                    onClick={() => p.onMethod(method)}
+                  >
+                    <Icon />
+                    {t(key)}
+                    <b>{p.summary === null ? '—' : num(p.summary.byMethod[method])}</b>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="ds-list">
+            <h2>
+              {[
+                p.activeFilter === 'all'
+                  ? p.came === null && t('everyone')
+                  : t(bucketName(p.activeFilter, measured)),
+                p.came !== null && t('cameBetween', { time: timeSpan(p.came.from, p.came.to) }),
+              ]
+                .filter(Boolean)
+                .join(' · ')}{' '}
+              {p.summary !== null && <b>{num(listed(p.summary, p.activeFilter, p.came))}</b>}
+            </h2>
+            {p.onClear !== undefined && (
+              <button type="button" className="ds-link" onClick={p.onClear}>
+                {t('clearFilters')}
+              </button>
+            )}
+            <div className="ds-order">
+              <SortMenu
+                options={SORTS.filter(
+                  ([key]) => measured || (key !== 'late' && key !== 'shortfall'),
+                ).map(([key, labelKey]) => ({ key, label: t(labelKey) }))}
+                by={p.sort.by}
+                dir={p.sort.dir}
+                onSort={p.onSort}
+                sortByLabel={t('sortBy')}
+                reverseLabel={t('reverseOrder')}
+                hint={(dir) => t(dir === 'asc' ? 'sortAscending' : 'sortDescending')}
+              />
+            </div>
+            <span className="ds-seg" role="group" aria-label={t('layout')}>
+              {(['rows', 'cards'] as const).map((pick) => (
+                <button
+                  key={pick}
+                  type="button"
+                  aria-pressed={layout === pick}
+                  onClick={() => setLayout(pick)}
+                >
+                  {pick === 'rows' ? <MenuIcon /> : <GridIcon />}
+                  {t(pick)}
+                </button>
+              ))}
+            </span>
+          </div>
+          {unlinked !== null && unlinked.identities > 0 && (
+            <p className="ds-note">
+              {t('unlinkedScans', { people: num(unlinked.identities), rows: num(unlinked.rows) })}
+            </p>
+          )}
+          {p.instead ??
+            (p.rows.length === 0 ? (
+              <p className="ds-none flex-1">
+                {t(p.onClear === undefined ? 'nobodyToday' : 'noRows')}
+              </p>
+            ) : (
+              <List rows={p.rows} live={p.live} stale={p.stale} onOpen={p.onOpenEmployee} />
+            ))}
+          {p.footer !== undefined && <div className="ds-foot">{p.footer}</div>}
+        </Sheet>
+      </div>
     </AttendanceCanvas>
   );
 };
 
-const SORTS: [SheetSortKey, 'arrived' | 'left' | 'worked' | 'lateCol' | 'shortfallCol' | 'employee' | 'codeCol' | 'status'][] = [
+const METHODS = [
+  ['fingerprint', 'byFingerprint', FingerprintIcon],
+  ['phone', 'byPhone', PhoneIcon],
+] as const;
+
+const SORTS: [
+  SheetSortKey,
+  (
+    | 'arrived'
+    | 'left'
+    | 'hoursWorked'
+    | 'lateCol'
+    | 'shortfallCol'
+    | 'employee'
+    | 'codeCol'
+    | 'status'
+  ),
+][] = [
   ['checkIn', 'arrived'],
   ['checkOut', 'left'],
-  ['worked', 'worked'],
+  ['worked', 'hoursWorked'],
   ['late', 'lateCol'],
   ['shortfall', 'shortfallCol'],
   ['name', 'employee'],
@@ -313,51 +349,5 @@ const SORTS: [SheetSortKey, 'arrived' | 'left' | 'worked' | 'lateCol' | 'shortfa
   ['status', 'status'],
 ];
 
-/** The rows in the order the table draws them (the server's order), for previous/next in the pop-up. */
+/** The rows in the order the list draws them (the server's order), for previous/next in the pop-up. */
 export const boardOrder = (rows: SheetRow[]): SheetRow[] => rows;
-
-/** A column heading; a sortable one is a button with ⇅, and the th carries aria-sort. */
-const Th = ({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  hint,
-  first = false,
-}: {
-  label: string;
-  sortKey?: SheetSortKey;
-  sort?: SheetSort | undefined;
-  onSort?: ((by: SheetSortKey, dir: 'asc' | 'desc') => void) | undefined;
-  hint?: (dir: 'asc' | 'desc') => string;
-  first?: boolean;
-}): JSX.Element => {
-  const active = sortKey !== undefined && sort?.by === sortKey;
-  const next: 'asc' | 'desc' = active && sort?.dir === 'asc' ? 'desc' : 'asc';
-  return (
-    <th
-      scope="col"
-      aria-sort={active ? (sort?.dir === 'asc' ? 'ascending' : 'descending') : undefined}
-      className={cn('whitespace-nowrap bg-[var(--att-sheet-2)] px-3 py-3 text-start text-[12.5px] font-medium', INK3, first && 'rounded-s-xl')}
-    >
-      {sortKey === undefined || onSort === undefined ? (
-        label
-      ) : (
-        <button
-          type="button"
-          onClick={() => onSort(sortKey, next)}
-          title={hint?.(next)}
-          className={cn('inline-flex items-center gap-1 transition-colors hover:text-[color:var(--att-ink)]', active && INK)}
-        >
-          {label}
-          <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M5 6.5L8 3.5l3 3" className={active && sort?.dir === 'desc' ? 'opacity-30' : ''} />
-            <path d="M5 9.5l3 3 3-3" className={active && sort?.dir === 'asc' ? 'opacity-30' : ''} />
-          </svg>
-        </button>
-      )}
-    </th>
-  );
-};
-
-export { num };

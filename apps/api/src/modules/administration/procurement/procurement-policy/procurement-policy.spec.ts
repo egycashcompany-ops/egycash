@@ -2,14 +2,16 @@
 // later read touches; an edit over the version it was read at, audited with the bands before and
 // after, and nothing written when they are the same; the signatories' save, which writes only the
 // values sent that differ from the one stored or the one in force, and then sends the policy's own
-// signal, cut short or not; and the policy's key, asked before anything is read or written, on all
-// three. The repository, the settings, the audit and the realtime are mocked; which bodies are taken
+// signal, cut short or not; the approval chains set for each band, as the page reads them and as a
+// new band's number avoids them (P4 plan §6.4); and the policy's key, asked before anything is read
+// or written, on all three. The repository, the settings, the audit, the realtime and the platform's
+// list of chains are mocked; which bodies are taken
 // is the contracts' spec's, and the races are the integration file's.
 import {
   AdministrationSettingKeys,
-  DEFAULT_QUOTATION_BANDS,
   ErrorCodes,
   type AdministrationSignatoryDto,
+  type ApprovalWorkflowDto,
   type DataScope,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
@@ -28,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   set: vi.fn(),
   record: vi.fn(),
   publish: vi.fn(),
+  chains: vi.fn(),
 }));
 vi.mock('./procurement-policy.repository', () => ({
   administrationProcurementPolicyRepository: {
@@ -46,6 +49,14 @@ vi.mock('../../../../platform/settings', () => ({
 }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
+vi.mock('../../../../platform/organization', () => ({ departmentRepository: {} }));
+vi.mock('../../../../platform/approvals', () => ({
+  approvalService: { listWorkflows: mocks.chains },
+  // Read as the module's files load: its types, which `administration.module.spec.ts` pins, and the
+  // pin a purchase request's schema holds.
+  registerApprovalRequestType: () => undefined,
+  approvalPinFields: {},
+}));
 
 const { administrationProcurementPolicyService: service, procurementPolicyEntityRef } =
   await import('./procurement-policy.service');
@@ -99,6 +110,22 @@ beforeEach(() => {
   mocks.find.mockResolvedValue(policy());
   mocks.inForce.mockResolvedValue(IN_FORCE);
   mocks.stored.mockResolvedValue(storedSettings());
+  mocks.chains.mockResolvedValue([]);
+});
+
+/** A chain as the platform's screen keeps it: a purchase order's, for the band of that number. */
+const chain = (band: number, over: Partial<ApprovalWorkflowDto> = {}): ApprovalWorkflowDto => ({
+  id: String(new Types.ObjectId()),
+  requestType: `administration.purchaseOrder.band${band}`,
+  department: null,
+  branch: null,
+  steps: [
+    { permissionKey: 'administrationPurchaseOrder.approve', level: 'organization', label: null },
+  ],
+  isActive: true,
+  version: 0,
+  updatedAt: '2026-12-23T08:00:00.000Z',
+  ...over,
 });
 
 describe('the one read of the policy', () => {
@@ -110,7 +137,7 @@ describe('the one read of the policy', () => {
       [
         {
           key: 'organization',
-          quotationBands: [{ upToMinor: null, minimumQuotations: 3 }],
+          quotationBands: [{ upToMinor: null, minimumQuotations: 3, approvalBand: 1 }],
           currency: 'EGP',
         },
         { by: null },
@@ -154,15 +181,63 @@ describe('what the page reads', () => {
         __v: 2,
       }),
     );
-    const view = await service.get(caller());
-    expect(toAdministrationProcurementPolicyDto(view.policy, view.signatories)).toEqual({
+    expect(toAdministrationProcurementPolicyDto(await service.get(caller()))).toEqual({
       quotationBands: [
-        { upTo: 50_000.25, minimumQuotations: 1 },
-        { upTo: null, minimumQuotations: 3 },
+        // Saved before the approval numbers existed: each reads as its place.
+        { upTo: 50_000.25, minimumQuotations: 1, approvalBand: 1, chains: [] },
+        { upTo: null, minimumQuotations: 3, approvalBand: 2, chains: [] },
       ],
       signatories: IN_FORCE,
       version: 2,
     });
+  });
+
+  it('is each band’s chains by its own number, whatever its place: whom each serves and its desks, no person', async () => {
+    mocks.find.mockResolvedValue(
+      policy({
+        quotationBands: [
+          { upToMinor: 100_000, minimumQuotations: 1, approvalBand: 7 },
+          { upToMinor: null, minimumQuotations: 3, approvalBand: 1 },
+        ],
+      }),
+    );
+    const desk = { ar: 'المدير العام', en: 'General manager' };
+    const branch = { ar: 'فرع تجريبي', en: 'Example branch' };
+    mocks.chains.mockResolvedValue([
+      chain(1, {
+        steps: [
+          { permissionKey: 'administrationPurchaseOrder.approve', level: 'unit', label: null },
+          {
+            permissionKey: 'administrationPurchaseOrder.approve',
+            level: 'organization',
+            label: desk,
+          },
+        ],
+      }),
+      chain(1, { branch: { id: 'b1', name: branch } }),
+      // Switched off, another document's, and one of a number that no band holds.
+      chain(7, { isActive: false }),
+      chain(7, { requestType: 'administration.purchaseRequest' }),
+      chain(3),
+    ]);
+    const { quotationBands } = toAdministrationProcurementPolicyDto(await service.get(caller()));
+    expect(quotationBands.map(({ approvalBand, chains }) => ({ approvalBand, chains }))).toEqual([
+      { approvalBand: 7, chains: [] },
+      {
+        approvalBand: 1,
+        chains: [
+          {
+            department: null,
+            branch: null,
+            rungs: [
+              { level: 'unit', label: null },
+              { level: 'organization', label: desk },
+            ],
+          },
+          { department: null, branch, rungs: [{ level: 'organization', label: null }] },
+        ],
+      },
+    ]);
   });
 });
 
@@ -170,13 +245,13 @@ describe('an edit of the bands', () => {
   const body = {
     version: 0,
     quotationBands: [
-      { upTo: 1_000.5, minimumQuotations: 1 },
-      { upTo: null, minimumQuotations: 3 },
+      { upTo: 1_000.5, minimumQuotations: 1, approvalBand: null },
+      { upTo: null, minimumQuotations: 3, approvalBand: null },
     ],
   };
   const stored = [
-    { upToMinor: 100_050, minimumQuotations: 1 },
-    { upToMinor: null, minimumQuotations: 3 },
+    { upToMinor: 100_050, minimumQuotations: 1, approvalBand: 1 },
+    { upToMinor: null, minimumQuotations: 3, approvalBand: 2 },
   ];
 
   it('stores them in piasters over the version it read, and audits them before and after', async () => {
@@ -194,7 +269,13 @@ describe('an edit of the bands', () => {
             entityId: POLICY,
           },
           action: 'update',
-          changes: [{ field: 'quotationBands', old: policy().quotationBands, new: stored }],
+          changes: [
+            {
+              field: 'quotationBands',
+              old: [{ upToMinor: null, minimumQuotations: 3, approvalBand: 1 }],
+              new: stored,
+            },
+          ],
         },
       ],
     ]);
@@ -202,12 +283,39 @@ describe('an edit of the bands', () => {
     expect(view.signatories).toBe(IN_FORCE);
   });
 
-  it('writes nothing when the bands sent are the ones stored: no row, and the version stays', async () => {
+  it('gives a new band a number no chain is set for, a switched-off one too, and answers its chains', async () => {
+    mocks.chains.mockResolvedValue([chain(1), chain(2, { isActive: false }), chain(3)]);
+    mocks.update.mockImplementation((_id: string, set: object) =>
+      Promise.resolve(policy({ ...set, __v: 1 })),
+    );
     const view = await service.update(
-      { version: 0, quotationBands: [...DEFAULT_QUOTATION_BANDS] },
+      {
+        version: 0,
+        quotationBands: [
+          { upTo: 1_000, minimumQuotations: 1, approvalBand: null },
+          { upTo: null, minimumQuotations: 3, approvalBand: 1 },
+        ],
+      },
       caller(),
     );
-    expect(view).toEqual({ policy: policy(), signatories: IN_FORCE });
+    expect(
+      toAdministrationProcurementPolicyDto(view).quotationBands.map(({ approvalBand, chains }) => [
+        approvalBand,
+        chains.length,
+      ]),
+    ).toEqual([
+      [4, 0],
+      [1, 1],
+    ]);
+  });
+
+  it('writes nothing when the bands sent are the ones stored: no row, and the version stays', async () => {
+    const view = await service.update(
+      // The number is sent back; the policy, saved before it existed, holds none.
+      { version: 0, quotationBands: [{ upTo: null, minimumQuotations: 3, approvalBand: 1 }] },
+      caller(),
+    );
+    expect(view).toEqual({ policy: policy(), chains: new Map(), signatories: IN_FORCE });
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.record).not.toHaveBeenCalled();
   });
@@ -373,7 +481,7 @@ describe('the policy’s key, at organization scope', () => {
     const ctx = caller(permissions);
     for (const act of [
       () => service.get(ctx),
-      () => service.update({ version: 0, quotationBands: [...DEFAULT_QUOTATION_BANDS] }, ctx),
+      () => service.update({ version: 0, quotationBands: [] }, ctx),
       () => service.saveSignatories({ signatories: [{ role: 'affairsManager', name: 'أ' }] }, ctx),
     ]) {
       await expect(act()).rejects.toMatchObject({ httpStatus: 403 });
@@ -386,6 +494,7 @@ describe('the policy’s key, at organization scope', () => {
       mocks.stored,
       mocks.set,
       mocks.publish,
+      mocks.chains,
     ]) {
       expect(call).not.toHaveBeenCalled();
     }

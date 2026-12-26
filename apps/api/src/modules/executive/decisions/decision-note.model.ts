@@ -4,7 +4,7 @@ import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
 export interface ExecutiveDecisionNoteDoc extends BaseDocFields {
-  /** An approval request type's key, e.g. the purchase request's. */
+  /** The name of the desk the request waits on (`platform/approvals/decision-desk.ts`). */
   requestType: string;
   /** The request's id in its own module. */
   subjectId: Types.ObjectId;

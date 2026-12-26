@@ -254,6 +254,42 @@ export default tseslint.config(
     },
   },
 
+  // The stock ledger's one door (docs/03-decisions/ADR-050, decision 2; administration-module-phase-5.md
+  // §7.6). A movement and the balance it moves are written together or not at all, by one function in
+  // one folder. A document of the module that could import the ledger's model, repository or balances
+  // could write one without the other, or a second copy of the guard; so it reaches the ledger through
+  // `warehouses/stock/index.ts`. The index list names the models and writes through none. A rule rather
+  // than a convention, as the seams above are.
+  {
+    files: ['apps/api/src/modules/administration/**/*.ts'],
+    ignores: [
+      'apps/api/src/modules/administration/warehouses/stock/**',
+      'apps/api/src/modules/administration/administration-indexes.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            // Flat config REPLACES a rule's options rather than merging them, so the automation
+            // seam's pattern from the block above is restated here — omitting it would quietly
+            // switch that seam off for this module.
+            {
+              group: ['**/platform/automation/*', '**/platform/automation/*/**'],
+              message:
+                "Import from 'platform/automation' (the barrel) — never a provider or internal. See ADR-018 and docs/02-architecture/automation-service.md.",
+            },
+            {
+              group: ['**/stock/*', '!**/stock/index'],
+              message:
+                'Stock moves only through warehouses/stock/index.ts (postStockLegs), which writes the movement and the balance together. See docs/03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // A gold customer's company id is the ONE value that keeps one customer from reading another's
   // metal, so the type that carries it — `PortalCompany` — has exactly one producer: the cast
   // inside `requireGoldPortal`, which mints it only after proving the binding against the database.

@@ -204,6 +204,8 @@ export interface SwapRules {
    * no new seat, and the other row is one — he stays, named (`noRole`).
    */
   marked?: (employeeId: string) => boolean;
+  /** Optional (ATM; absent, everybody is): is he of the crew still? Seated and not, he stays, named. */
+  ofCrew?: (employeeId: string) => boolean;
   typeMayGo: (shiftTypeId: string, toKey: string) => boolean;
   fieldMayGo?: (field: string, value: string, toKey: string, from: PlanRow) => boolean;
 }
@@ -218,6 +220,7 @@ export type SwapRefusal =
   | CrewAway
   | WrongSlot
   | 'noRole'
+  | 'notCrew'
   | 'captainFull'
   | 'specialistsFull'
   | 'archivedType'
@@ -339,6 +342,10 @@ export const planSwap = <R extends PlanRow>(
       for (const employeeId of rowOf[side].slots[slot]) {
         const item = personItem(employeeId);
         if (!sends(side, item)) continue;
+        if (rules.ofCrew?.(employeeId) === false) {
+          refused.push({ from: side, item, reason: 'notCrew' });
+          continue;
+        }
         const away = rules.awayOf(employeeId);
         if (away !== null) {
           refused.push({ from: side, item, reason: away });

@@ -36,6 +36,7 @@ const line = (
     status?: AttendanceDayStatus;
     name?: string;
     late?: number;
+    arrivedLate?: number;
     shortfall?: number;
     worked?: number;
   } = {},
@@ -75,6 +76,10 @@ const line = (
             overtimeMinutes: 0,
             requiredMinutes: 480,
           }),
+    arrivedLateMinutes: over.arrivedLate ?? null,
+    completedShift: false,
+    arrivalBy: null,
+    departureBy: null,
     punchCount: firstInAt === null ? 0 : lastOutAt === null ? 1 : 2,
     checkInCount: firstInAt === null ? 0 : 1,
     checkOutCount: lastOutAt === null ? 0 : 1,

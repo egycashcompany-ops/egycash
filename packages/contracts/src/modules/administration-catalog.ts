@@ -5,34 +5,17 @@
 // Master data is organization-wide and never deleted: a row retires with `isActive: false` and keeps
 // its name and code, so a retired name is reactivated, never typed again. No schema here takes
 // `nameKey`: the service folds it from `name.ar` (`foldName`, §2.1), so a client cannot store two
-// spellings of one name as two keys. No schema takes a stock figure either (ADR-024).
+// spellings of one name as two keys. No schema takes a stock figure either (ADR-050).
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
-import { foldName } from '../common/fold-name.js';
+import { MasterNameSchema } from '../common/master-name.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
 
 // ── Shared field shapes ─────────────────────────────────────────────────────
 
-/**
- * A master row's name. Both languages required, as every master name is (§2.1), trimmed so a
- * trailing space is not a second name, and strict so a stray key is refused rather than dropped.
- * The Arabic must keep something once folded: a name of tatweel or harakat alone folds to an empty
- * key, which the database cannot store as a name and every such name would share.
- */
-export const AdministrationNameSchema = z
-  .object({
-    ar: z
-      .string()
-      .trim()
-      .min(1)
-      .check(utf16Max(200))
-      .refine((ar) => foldName(ar) !== '', {
-        message: 'the Arabic name needs a letter or a digit, not marks alone',
-      }),
-    en: z.string().trim().min(1).check(utf16Max(200)),
-  })
-  .strict();
+/** A master row's name (§2.1): both languages, trimmed, and an Arabic that keeps something folded. */
+export const AdministrationNameSchema = MasterNameSchema;
 
 /** A typed short code (OD-05 A): a unit's symbol, a category's code. Optional; unique when set. */
 const typedCode = z.string().trim().min(1).check(utf16Max(30));
@@ -256,7 +239,7 @@ export interface AdministrationItemDto {
 
 /**
  * No `code`: the server takes it inside the create's transaction (OD-05 A). No stock figure: an
- * item carries none, its stock is the ledger's (ADR-024). The levels' order is the service's rule
+ * item carries none, its stock is the ledger's (ADR-050). The levels' order is the service's rule
  * (422), judged on the row a write leaves, which an update's schema alone cannot see. An item is a
  * stock item unless the desk says otherwise (`stockTracked`, OD-14 C).
  */

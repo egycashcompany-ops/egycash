@@ -208,6 +208,15 @@ const branchTable = (dto: ExecutiveFiguresDto): string => {
 const clipped = (text: string, most: number): string =>
   text.length <= most ? text : `${text.slice(0, most - 1).trimEnd()}…`;
 
+/** A request as the paper names it: an order's supplier goes by a name that leaves its row one line. */
+const onPaper = (request: ExecutiveDecisionDto): ExecutiveDecisionDto => {
+  const { detail } = request;
+  if (detail.kind !== 'purchaseOrder' || detail.supplierName === null) return request;
+  const { ar, en } = detail.supplierName;
+  const supplierName = { ar: clipped(ar, 24), en: clipped(en, 24) };
+  return { ...request, detail: { ...detail, supplierName } };
+};
+
 const more = (left: number): string[] =>
   left > 0
     ? [
@@ -259,7 +268,7 @@ export const briefDocument = ({ dto, decisions, appointments, diary }: BriefCont
                           (request) =>
                             `${esc(decisionTitle(t, 'ar', request))} <span class="muted">(${esc(
                               [
-                                decisionMeta(t, 'ar', request, nameOf(request.branchId)),
+                                decisionMeta(t, 'ar', onPaper(request), nameOf(request.branchId)),
                                 waitedFor(request.waitingSince, now, 'ar'),
                               ]
                                 .filter((part) => part !== '')

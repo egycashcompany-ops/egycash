@@ -11,6 +11,162 @@ its entry here in the same PR.
 
 ### Added
 
+- **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
+  والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
+  - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its
+    signatories and its documents; found by its code, title, client, state, service and how near its end is,
+    and downloaded as a file.
+  - «جدول الأسعار»: the accounting units (so much money of a currency, or so many cartons) and a price for each
+    group of areas, with a minimum, a price for the first units, or a fixed amount for the shipment. The page
+    names the areas that have no price yet. «تجربة السعر» prices a shipment typed in by hand and shows how.
+  - A signed contract changes only through a «ملحق» (annex) with a day of its own: new prices, copied from the
+    latest with an increase if there is one, or a new end. The prices of the days before it stay as they were.
+    The page shows what each price was.
+  - A contract or an annex is approved in two steps, by the module's manager and then by the general manager,
+    from its page or from «الإدارة العليا». It counts from its first day once its signing is recorded with
+    the signed copy. Whoever sent it does not approve it.
+  - The people who record signings are told before a contract's notice period begins, once for each term.
+  - Contracts signed before the system can be entered without the approval, up to a last signing day set in the
+    settings. Until that day is set, none can.
+  - Prices, documents and any text that may state an amount are held back from whoever may not see prices.
+  - An area may be put inside a larger one when it is added, and takes the larger one's price unless it has its own.
+  - A third role, «الاعتماد النهائي للعقود», is for the general manager. Nobody is given it by the update, and no
+    contract can be sent for approval until somebody holds it.
+- **A new module: «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «موديول إدارة التسويق والتعاقدات»). Its
+  first phase is the clients, the lists and the areas. Nothing in
+  Operations, ATM or Gold changes.
+  - «العملاء»: every bank, company and fund once, with a code of its own, its people to call and its
+    documents. A client is linked to its names in Operations' banks, ATM's banks and Gold's companies.
+  - «ربط العملاء» lists the names of those three lists that no client has yet. The page suggests the
+    client with the same name; a person links it, or makes a new client from it.
+  - «تعيين المناطق»: the area each bank branch is in, which the contracts' prices will go by. Many branches
+    are set at once. The page suggests an area from what Operations wrote, and sets nothing by itself.
+  - «البيانات المرجعية»: the services, the areas and the kinds of document, all entered on the screen.
+  - Two new roles, «مدير التسويق والتعاقدات» and «أخصائي التسويق والتعاقدات», hold its permissions. Nobody is given
+    either by the update.
+- **«رقم الرخصة» on both licence registers** (owner, 2026-12-24: «اهم حاجه ان اي حاجه محطوطه فالملف
+  اللي هبعتو تكون موجوده علي سيستم»). His eleven sheets — seven practice, four weapon — all carry
+  the same seven columns, and six of them already had a home. The seventh had none: 772 of 774
+  practice rows and 200 of 251 weapon rows carry a number the station wrote on the paper, and an
+  import would have dropped every one of them.
+  - **A string, not a number**, on «رخص مزاولة المهنة» and «رخص السلاح» alike: the station writes
+    `605/1` and `5/2`, the slash is part of it, and a leading zero would be lost to a numeric
+    column. Null for most of a practice cycle's life, because the number arrives with the licence —
+    so it is on the edit shape, not on the one that opens a cycle.
+  - **Not unique, deliberately.** The authority reuses and re-issues numbers; a register that
+    refused a duplicate would be refusing to record what the paper says. The row is still keyed on
+    the person.
+  - **Both registers find by it.** `search` was the employee code (plus the weapon reference on the
+    weapon register) — «فين رخصة رقم ٦٠٥؟» is the question a number is written down to answer. It
+    is in both audit snapshots too: the one field a clerk copies off paper deserves a trail.
+  - On screen it is its own column, immediately after the holder's code, and a box in each
+    register's dialog. Nothing stored moves: no other field, index or row changes.
+
+- **«الحسابات والبصمة»: who activated their account, and who punched** (owner, 2026-12-24: «عايز شاشة للـ HR
+  تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد بصم وكام واحد مبصمش … بدون أى Action عليهم»).
+  - A new HR page under «الحضور والإجازات» with five figures: all accounts, not activated yet, activated,
+    punched, did not punch. Pressing one of the last four shows those people.
+  - Each account shows its state, the username and phone, when it was made, activated and last used, and the
+    day's punches with where they came from. The page changes nothing.
+  - It opens on today, and another day can be picked. A time HR typed in is not counted as a punch; a scan
+    that was later corrected still is.
+  - It has its own permission, «عرض حسابات الموظفين والبصمة». Super-admin holds it; other roles are given it
+    on the roles page.
+
+- **«الحضور اليومي» is redesigned: when people came, as a wave** (owner, 2026-12-23).
+  - Time runs along the bottom and how many came up the side, counted every few minutes: green on time, orange
+    late, with a line where work starts. Pressing a time lists who came then, and the CSV and the
+    PDF follow it (`cameFrom` and `cameTo`, minutes after midnight).
+  - Under it, each status is a button. Pressing one redraws the graph for those people alone: when they
+    came, or for people who never came, a column for each branch (each department inside one branch).
+    The summary takes the same `status` and `arrival` for this and answers `places`; its counts stay whole.
+    On time and late are drawn from what the page already holds, and the lines move to their new place.
+  - In dark mode the page wears ECMS's own greys and brand button, and the dialogs over it do too.
+    The summary's `arrivals` are now per five minutes, not a quarter hour, and say how many were late.
+  - Fingerprint and phone are told apart: each time says how it was recorded, a phone's with the name of
+    the approved area it was in. `method=fingerprint|phone` narrows the sheet, its summary and the export;
+    the person's way in counts, or their way out where there is no way in. A time HR typed is neither. The
+    CSV and the PDF carry it, and so does the exported employee period.
+  - The people are rows: the two times, the hours, the state, and the button for what waits on somebody (an
+    overtime to approve, an absence or a scan to decide). A switch shows them as punch cards instead, and is
+    remembered on the device.
+  - Late shows on the day itself. A day with no check-out yet had no lateness, so «المتأخرون» read zero
+    until the evening. The sheet now answers `arrivedLateMinutes` for such a day and its summary
+    `cameLate` and `cameLateDone`; `arrival=onTime|late|lateDone` narrows by it. The day's own figures and payroll are unchanged.
+  - Somebody who arrives late and stays on until their hours are done (in at 9:20, out at 5:20) is «تأخر
+    وأكمل الوردية»: a count, a button and a colour of the graph of their own, apart from «المتأخرون», with
+    when they left and when they were due to. The person's record, the PDFs, the period report and the CSV
+    say it too. Until now such a day read «حاضر». Payroll's own late minutes keep the rule of 18 November
+    and still forgive it, so no pay changes.
+  - Whoever checked in reads as present («حاضر» or «في الموعد») once the day is over too, with «بدون تسجيل
+    انصراف» beside it. It used to stand alone, so they did not look present. The PDFs say the same.
+  - Search looks among everybody, whatever status was pressed before it, and each word is any part of the code
+    or the name, in any order, in Arabic or Latin digits. One person found shows their own day where the
+    graph was, and a few people's graph no longer fills the page with one hill.
+  - Only as many times are written under the graph as fit, so a day people came all through stays readable,
+    and the row of filters stays inside the page.
+  - The times under the graph name every hour people are due to start at, with the department, from «ساعات
+    العمل» in HR settings or from a shift of their own. Whoever may edit those hours has a link to them.
+    A department whose branches start at different hours is written with the branch.
+  - «ساعات العمل»: changing a department in one branch says which of its other branches keep other hours,
+    with a button that gives them all the same.
+  - On time and late count by arrival, whatever came after. «انصراف مبكر» and «بدون تسجيل انصراف» are asked
+    of the same people, so somebody late with no check-out is in both.
+  - Search, branch, department and section stand in one row (`departmentId` on the sheet, its summary and the
+    export). The departments follow the branches and the sections follow the departments. One department or
+    section over several branches is one choice, so each takes up to 200.
+  - The export offers a PDF beside the CSV: the logo, the filters, how many came and every line. Both hold
+    the people on screen. `GET /hr/attendance/export/sheet` (`attendance.export`, audited) feeds it.
+    Browsers no longer print the date and the file's name on its pages.
+  - A person's pop-up puts the day and its decisions first, then their last 7, 14 or 30 days or any two
+    dates: how many days they came, were late and were absent, and a line for each day that says how it
+    went. The hours of every day are in its PDF and CSV (`GET /hr/attendance/export/employee`).
+  - «تقرير أسبوع أو شهر» under the export: any days up to three months, of any branches, departments and sections. The PDF
+    adds up each person's days (`GET /hr/attendance/export/period`); the CSV holds every day.
+  - A branch remembered from before the command bar's «المعروض الآن» changed no longer empties the page,
+    and a day that could not be read says so instead of looking empty.
+  - Somebody with no scan is «غائب» (owner, 2026-12-24), from the hour they were due or, with no hours in force,
+    from the start of the day, on the sheet, in a person's record and in the files. A scan, a leave or a
+    manager's decision changes it. Payroll is untouched: whether such a day is deducted is still
+    `hr.attendance.countAbsence`.
+  - It follows `hr.attendance.workingTimesEnabled`. While working times are off, the graph is of who came
+    and when, «في الموعد» reads «الحاضرون», and the late tiles, orders and report columns are not drawn,
+    except where a day still carries a lateness. A phone's place still opens on the map, from the
+    person's window.
+- **A job may report to more than one job** on «شجرة الهيكل التنظيمي» (owner, 2026-12-24: «عايزك تسمح بإن
+  المسمي الوظيفي يتبع أكثر من مسمي أخر»).
+  - «+ إضافة مسمى آخر» in the job's window adds another, up to ten, for the whole company or in a branch's
+    exception. An exception's jobs replace the company's in that branch.
+  - Whoever holds any of them is a direct manager, and any one of them decides. A request goes up a level only
+    when nobody in any of these jobs can decide.
+  - The chart reads «يتبع: … ، …», and the preview names which of the jobs is vacant in each branch.
+  - Lines already set stay as they are.
+- **«استيراد ملف» hires people whose recruitment file is still open** (owner, 2026-12-24: «منهم ناس أصلاً فى
+  دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»). The upload refused them.
+  - The preview counts them on a card of their own, «في دورة التوظيف وسيُعيَّنون», on by default, and lists each
+    with their recruitment file.
+  - They are hired under the workbook's code and data. What it leaves blank comes from the recruitment file,
+    and pay it does not state from the accepted offer, when there is one.
+  - The match is the national ID, so when the name on the recruitment file is different the list shows it.
+  - The recruitment file closes as «تم التعيين» and the national ID card moves to the employee file. Like
+    everybody the upload adds, they get no login and no message.
+  - Whoever is hired, by an upload or not, comes off any open security-check or medical list they were
+    waiting on, which could otherwise never close.
+  - Somebody on the Resignation sheet whose recruitment file is open is refused by name.
+- **The preview says who cannot be added, and why, in Arabic.** An invalid national ID, or one that belongs to
+  another employee, serving or gone, was counted as new and refused in English only after the apply. A refused
+  person is also counted once, not twice, on a card now called «تعذّر تسجيلهم»: most were read correctly.
+- **The upload creates departments, sections and job titles only for the people it writes.** Agreeing to one
+  group used to create them for everybody in the file, and an upload of exits alone failed for a leaver whose
+  section was new.
+- **«كيف أفعّل الموقع الدقيق؟» on the attendance card** (owner, 2026-12-24: «ضيف الخطوات للكارت»). The card said «موقعك غير
+  دقيق بما يكفي (±2,000 م). فعّل الموقع الدقيق.» and not how. A press now opens the steps in place.
+  - They are the phone's own: Android's or the iPhone's.
+  - An Android phone has two switches: the phone's permission for the browser, and the browser's choice of
+    «دقيق» or «تقريبي» for this site. The steps cover both.
+  - On Android they start from the browser's icon even where the system has one of its own, since the
+    permission is the browser's.
+  - The limit on how rough a location may be stays 100 m.
 - **«هل يعودون إليها؟» when a job is filled again** (part 6 of the reporting lines; the owner took the
   recommendation on 2026-12-24).
   - When a manager left and their people were given to somebody else, the profile of whoever fills the job
@@ -122,6 +278,206 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the stock ledger.** P5.1 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §6.1, §6.2, §7.6), after ADR-050. Nothing on any
+  screen changes yet: no document moves stock before the next parts of the phase.
+  - Each quantity that comes into a store or goes out of it is one movement, which is never changed or
+    deleted. What a store holds is the sum of its movements, and both are written together or not at all.
+  - A store never gives out more than it holds, also when two people do so at the same moment. An opening
+    balance is taken once, as the item's first movement in the store.
+  - A retired store takes no movement. A retired item takes no receipt and no opening balance; what is
+    left of it still goes out, or is put right by an adjustment.
+  - The counters behind the documents' numbers are no longer written to when there is nothing to raise.
+    Marketing and Security keep counters of their own on the same code, so theirs change in the same
+    way, and every number stays as it was.
+- **Administrative Affairs: a purchase order is printed, issued to its supplier and kept with the copy
+  they signed.** P4.W4 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8, §9.4).
+  - «طباعة أمر الشراء», on the order's page, opens the paper «أمر شراء» on the letterhead: the
+    supplier, the lines with their prices and stores, the totals, the terms, who approved it, and
+    three places to sign, the supplier's last. Before the approval it is a preview, marked so and not
+    counted. After it, the first print is «أصل» and each one since is «نسخة رقم n»; from the second on,
+    the page asks first, and says how many there were. A short order usually takes one page, and the
+    foot of every page names the order.
+  - After part of an order is cancelled the paper says so under each line, and a cancelled order prints
+    as its notice to the supplier.
+  - «إصدار للمورد» records that the order was sent. It says when the paper was not printed yet, or was
+    printed before part of the order was cancelled.
+  - The copy the supplier signed is filed on the issued order's page, replaced or taken off, as the
+    signed award sheet is on a request for quotation.
+  - The register of orders is exported to CSV with the filters it shows.
+  - An act on a purchase order, a purchase request and its files, a request for quotation or a
+    supplier's quotation that is refused after its dialog was closed is now told in a message that names
+    the act and the document. Nothing was said of it before. If the document had only moved to a newer
+    version, the reason, the comment or the file is there when the dialog is opened again. When no answer
+    came at all, the page behind is read again, so that it shows whether the act was done. Where the
+    dialog is still open, it closes once a purchase request's file or a signed copy turns out to have
+    arrived, and does not ask for it twice.
+- **Administrative Affairs: people are told of a purchase order that waits for them, and the general
+  manager decides one from their own page.** P4.8 of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §11).
+  - Whoever must decide an order is told in the app and by e-mail when it reaches them, and again
+    each morning while it still waits. If nobody on its steps can decide it, whoever may step in is
+    told.
+  - The buyer hears when their order is approved, rejected or returned to them. Whoever may send
+    orders to suppliers hears of an approved one too, and whoever writes orders hears of a request
+    for quotation that was awarded.
+  - Whoever asked for the items hears when an order for them goes to the supplier, when that order is
+    cancelled, and when quantities of their request that were not ordered yet are cancelled.
+  - No notice names a supplier, an item or an amount: only the number.
+  - «بانتظار القرار» of senior management lists the orders that reached the company's step, to be
+    approved or rejected there. The supplier and the total show only to whoever may open the order.
+    The dialog that asks for the decision now says which request it is about, by its number.
+    The page of departments counts the orders awaiting approval, by branch.
+  - A note sent beside an order or a purchase request opens it. It opened senior management's page
+    before, which an approver may not be allowed to see.
+  - A decision or a note that is refused on that page is said once, in the page's own words, where a
+    second message beside it said something else. An answer that comes after its dialog was closed
+    names its request, and no longer closes or marks the dialog opened since on another one.
+- **Administrative Affairs: a purchase order is approved, returned and cancelled on screen.** P4.W3 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Issuing an order and printing
+  it come with the next screens.
+  - Whoever stands on an approval step has a page of the orders awaiting a decision, with the
+    supplier, the final total, the buyer and since when each has waited. The register of orders has a
+    button to it, and the module's home shows how many there are.
+  - The order's page offers the decision, with a reason when it is a rejection, and the return to the
+    buyer for amendment. An approver who may not decide an order is told why, beside the button.
+  - If an order changes while an approver has its decision open, the page says so and asks for the
+    choice again. A purchase request's decision does the same now.
+  - An order can be cancelled after it was submitted, and once it is approved a part of it can be
+    cancelled instead. A part is chosen line by line, and the page says that the quantities go back
+    to their purchase requests. For an order already issued to the supplier, one ticks first that
+    nothing of what is cancelled has arrived.
+  - A purchase request with something already ordered offers «إلغاء المتبقي للشراء»: what no order
+    holds is cancelled, all of it or as much as one chooses.
+- **Administrative Affairs: a purchase order is written and submitted from its award.** P4.W2 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). Approving it, issuing it and
+  printing it come with the next screens.
+  - An awarded request for quotation lists the suppliers there is still something to buy from, each
+    with «كتابة أمر شراء». The order opens filled in: what is left of each line, shared over the
+    purchase requests that asked for it, and the supplier's own terms. When it takes the whole
+    quotation, its tax and its discount or charge too.
+  - A quantity may be lowered, a line left out, or a line split between two warehouses. One
+    warehouse can be given to every line at once. The form says beside each quantity what is left to
+    buy, and adds the totals up as they are typed.
+  - A draft may be saved unfinished. Two people who edit one draft do not undo each other's work:
+    whoever saves second sees the other's changes with their own kept.
+  - «تقديم أمر الشراء», on the draft's page, sends it for approval. If the draft is not ready, it says
+    at once all that it lacks: the date, a warehouse, a quantity another order took since, or a word
+    on a quotation that has expired. If nobody is set to approve such an order, it says that next, and
+    whom to ask.
+- **Administrative Affairs: the purchase orders have their register and their record.** P4.W1 of
+  Phase 4 (`docs/12-planning/administration-module-phase-4.md` §9.4). An order is read here and a
+  draft is cancelled; writing one, deciding one and printing one come with the next screens.
+  - «أوامر الشراء» is in the menu and on the module's home page: each order with its supplier, its
+    request for quotation, its final total, its delivery date and its buyer, filtered by status,
+    supplier and date of creation, or by one request or one request for quotation from its record.
+  - An order's page shows its lines with the purchase requests each one buys for, its totals in the
+    order they add up, what was cancelled of it, who has to approve it and its earlier rounds. Beside
+    them stand what the supplier quoted, the reasons the award recorded and the award's other orders,
+    so that whoever approves an order sees where it came from.
+  - A draft whose quantities were ordered elsewhere since says so on the line. A draft may be
+    cancelled, with a reason once it has a number.
+  - A purchase request says how far it is bought: on its record, as a filter of its register, and
+    beside each line as the quantity ordered. Its record and that of a request for quotation list
+    the orders behind them.
+  - «بانتظار الشراء» says beside a line which order holds it, the award's window says when nothing of
+    a line is left to buy, and a request that cannot be cancelled names the orders that hold it.
+- **Administrative Affairs: part of a purchase order can be cancelled, and the orders can be
+  taken away as a file.** P4.7 of Phase 4 (`docs/12-planning/administration-module-phase-4.md`
+  §7.5, §8.5). There is no screen yet; those come later in Phase 4.
+  - The procurement manager cancels part of what is still to come of an approved or issued order,
+    line by line, and says why. It goes back to the purchase requests that needed it, the newest
+    first, and may be ordered again.
+  - The order stays open and keeps its totals as they were approved. Its record and its paper say
+    beside them what was cancelled. Cancelling everything that is left is the order's own cancel.
+  - The register of orders downloads as a CSV file, by the register's filters: a row for each
+    line, and the order's own amounts on its first row alone, so that a sum counts each order
+    once. Each download is kept in the audit trail.
+  - One new permission, «تصدير أوامر الشراء», comes with the ready-made role of the internal
+    auditor.
+- **Administrative Affairs: an approved purchase order is printed, sent to its supplier, and keeps the
+  copy the supplier signed.** P4.6 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §8.2,
+  §8.3). There is no screen yet; those come later in Phase 4.
+  - Until an order is approved, its paper is a preview, and nothing is counted. From then on each print
+    is counted and kept in the order's history: the first is the original, the rest are copies with
+    their number.
+  - An order cancelled after its approval still prints, marked as cancelled, for the supplier. One that
+    was rejected, or cancelled before its approval, has no paper.
+  - Issuing marks an approved order as sent. It asks nothing again of an item, a supplier or an offer
+    that has changed since.
+  - The signed copy that comes back is filed on the order, and a clearer one may replace it. A wrong one
+    may be withdrawn while the order is open, and no longer once it is closed.
+  - Two new permissions, «طباعة أوامر الشراء» and «إصدار أوامر الشراء للموردين», come with the
+    ready-made roles of the procurement officer and the procurement manager.
+  - One new event for automation, `administration.purchaseOrder.issued`.
+- **Administrative Affairs: a purchase order is sent for approval.** P4.5b of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.8). There is no screen yet;
+  those come later in Phase 4.
+  - Sending an order gives it the next number of the year, takes its quantities from the purchase
+    requests it buys for, and puts it before the people its value names. All of it happens, or
+    none.
+  - The same quantity cannot be ordered twice, even by two buyers at the same moment: the second
+    is told what is still to buy.
+  - An order is refused, with everything it lacks in one answer, without a line, a warehouse on
+    each line, or a delivery day from today on. An offer past its last day needs a note that the
+    supplier still holds its price.
+  - It is refused too when nobody could approve it: its value's approval path is not set, or its
+    first step holds only whoever wrote, sent or awarded the order.
+  - A returned order goes out again under the number it had, on the path of its new value.
+  - One new event for automation, `administration.purchaseOrder.submitted`. The three of the next
+    entry fire from now on.
+- **Administrative Affairs: how a submitted purchase order is decided, returned or cancelled.**
+  P4.5a of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §4.2, §7.5, §7.6).
+  Submitting an order comes in the next slice, so nobody can use this yet.
+  - An order is approved step by step by the people its value names. A rejection is final and
+    says why; a return makes it a draft again under the same number, with the reason and the
+    round kept on its record.
+  - Whoever wrote, sent or awarded the order cannot approve it, whatever permission or delegation
+    they hold. Whoever awarded it may still return it.
+  - A submitted, approved or sent order can be cancelled with a reason. A rejection, a return and
+    a cancel each free what the order held, so it can be bought again.
+  - A list of the orders that await a decision, the oldest submission first.
+  - Three new events for automation: `administration.purchaseOrder.approved`, `.rejected` and
+    `.cancelled`. None fires until orders can be submitted.
+- **Administrative Affairs: a purchase order is drafted from an award.** P4.4 of Phase 4
+  (`docs/12-planning/administration-module-phase-4.md` §4.4, §6, §7.8). The supplier, the items
+  and the prices come from the quotation the award chose; the buyer picks how much, for which
+  requests, to which warehouse and by when, and types the tax and any charge or discount. The
+  lines a draft is given may not ask for more than was offered or is still to buy at that moment,
+  and it takes nothing until it is submitted, which comes in a later slice. A request's and an
+  RFQ's record list the orders their reader may open, and never a price; the queue says of an
+  awarded line whether it is ordered yet; a request partly ordered already refuses its cancel,
+  naming the orders. A warehouse that an open order is delivered to cannot be retired, nor an
+  item's unit changed under an order. The ready-made roles gain the orders' keys: the procurement
+  officer drafts and edits, the procurement manager cancels too, and the affairs manager and the
+  auditor read. There is no screen for it yet: the orders' pages come in the web slices.
+- **Administrative Affairs: what is left of a purchase request can be cancelled once part of it
+  is ordered.** P4.3 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §7.5, §7.7).
+  A purchase order will take what it buys from the lines of the requests behind it, and give it
+  back when it is rejected, returned or cancelled; two orders can never take the same units.
+  Whoever may cancel a request may then cancel what no order has taken, with a reason, unless a
+  request for quotation still holds it, and the request stays approved for what is coming. A
+  cancel of the whole request that an order holds back will say so in words. The orders and the
+  button come in later slices. What changes now: a request's lines say «المخفَّض أو الملغى»
+  where they said «مقدار التخفيض», and the roles screen names the permission «إلغاء طلبات
+  الشراء أو المتبقي منها» («Cancel purchase requests, or what is left of them»).
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
+- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
+  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
+  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
+  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
+  exported list move to the module's shared code before any order is built, so that the order uses
+  the same code and not a copy of it.
 - **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
   purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
   audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
@@ -179,6 +535,22 @@ its entry here in the same PR.
     Three seeded roles carry them — المدير العام, السكرتارية, الاطلاع على مبالغ الشركة — and are given
     to nobody. السكرتارية does not see the vault's amounts or the gold's weights; the third role
     opens them.
+
+- **Two ATM standing crews a branch, and the board loads either** (the owner, 2026-12-24: «يبقى فى اتنين طقم
+  ثابت مش واحد و برضو فى شاشة اليومى يبقى فيه تحميل طقم ثابت واحد او اتنين»;
+  [atm-crew-board.md §26](docs/12-planning/atm-crew-board.md)).
+  - `/atm/standing-crew` is two tabs, «الطاقم الأول» and «الطاقم الثاني», each its own page with its own
+    «حفظ». What was saved before is the first. The same van and the same person may be in both.
+  - The first still shows by itself on a day never saved. «تحميل الطاقم الثابت» on the board is now a press
+    for each, «الأول» and «الثاني», on the table and on the phone's cards.
+  - A van that shows the other crew untouched changes to the one loaded; a van somebody planned keeps what it
+    has. «تراجع» takes a load back, and nothing is written until «حفظ».
+  - `ordinal` (`first` | `second`, the first when absent) on `GET` and `POST /atm/standing-crew` and on
+    `GET /atm/crew-board/standing`. Two unique indexes are replaced at boot; no row is rewritten.
+- **«ليس ضمن التشغيلة», a fourth option on «القادة والأخصائيون»** (the owner, the same day: «عاوز يبقى فيه اوبشن
+  رابع انه ليس ضمن التشغيله»). Its person is on neither list of the ATM board nor of the standing crew, and
+  cannot be newly placed. They stay on this page, counted apart, to be brought back by a press. A place they
+  already hold on a saved day stays, marked.
 
 - **The ATM crew plan goes out to its leaders and specialists at a time the branch chooses** (the owner,
   2026-12-23: «يبقى فيه زرار فوق بحدد الوقت اللى المفروض التشغيلة تروح فيه للقادة والاخصائيين عشان هتظهر
@@ -340,6 +712,11 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **«الوحدات» puts five modules on a row, and takes more of a wide screen** (the owner, 2026-12-24: «خلى دا
+  يقبل أعرض من كدا يبقي 5 مش 4 بس»). From a window 1280 pixels wide the cards sit five to a row where they
+  sat four, and the list grows to 1600 pixels where it stopped at 1300, so a card keeps its size on a
+  large screen. Smaller windows, tablets and phones keep four, three and two.
 
 - **«الالتزام والمخاطر» and «إدارة الأمن» have icons that say what they are** (the owner, 2026-12-23:
   «عايز أغير أيقونتين الألتزام والمخاطر وإدارة الأمن بأقونتين يتوافقوا مع مسمياتهم»). Both drew a shield
@@ -994,6 +1371,43 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **The attendance card says which browser to open when the phone's own cannot do it** (approved by the
+  owner, 2026-12-24; [attendance design §18](docs/12-planning/attendance-module-design.md)). The
+  browsers of Xiaomi, OPPO/realme and vivo, and a page opened inside another app, could not register a
+  phone, and the card only said to try again.
+  - A browser that cannot ask for a fingerprint gets «لا يمكن تسجيل الحضور من هذا المتصفح» and the one to
+    open on the same phone: Chrome, or Safari on an iPhone. The button that could not work is gone.
+  - After a fingerprint that failed in any other browser than those two, the card says to try again and,
+    if it happens again, to open Chrome or Safari.
+  - Registering in a browser that cannot keep the phone's key, such as a private window, says so instead
+    of showing an English error.
+  - HR's list names OPPO's and vivo's browsers instead of calling them Chrome.
+
+- **A phone asking for the desktop site can record attendance** (owner, 2026-12-24: «التلقائي إنه فاتح
+  كأنه Desktops ولازم أحوله Mobile»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  With Safari's «Request Desktop Website» or Chrome's «Desktop site» on, the browser says it is a
+  computer, and the card told people holding their phone to open the page from their phone. It now
+  knows the phone by its touch screen and size, and HR reads «iPhone», not «Mac». An iPad, a tablet
+  and a computer are refused as before.
+
+- **A registered phone is no longer told it is not the employee's** (owner, 2026-12-24: «معظم الناس
+  بيجيلها ان موبايلها غير مسجل مع انه متسجل»; [attendance design §18](docs/12-planning/attendance-module-design.md)).
+  - The phone's key is kept by one browser, so another browser on the same phone, an iPhone's
+    home-screen app, or a browser whose data was cleared had none, and only HR could help. The card now
+    offers «هذا موبايلي المسجّل»: the employee confirms with the fingerprint and records attendance at
+    once.
+  - Another phone still cannot: it does not hold the fingerprint made at the registration. HR removes the
+    registered phone first, as before. The exception is the employee's own Apple devices, when iCloud
+    copies the fingerprint credential between them.
+  - A phone whose storage failed to answer once was taken for another phone; it is now asked again.
+  - Each replaced key is in the audit log.
+
+- **«تعذّر الوصول إلى الخادم» on the sign-in page, when the server was there** (owner, 2026-12-24: «ناس كتير
+  بيظهرلها كدا»). A sign-in page left open while the phone changed network sent its first request on a
+  connection that no longer existed, so the first tap failed and the second signed in. The page now
+  makes the second attempt itself, with a password or a passkey, once the server answers, and shows
+  the message only when it does not.
 
 - **A review opens with an evaluator who can write it, and a rule reaches the manager it names.** Both
   read the manager's login as if it were an employee: a review's default evaluator was nobody who could

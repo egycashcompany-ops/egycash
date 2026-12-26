@@ -1,4 +1,4 @@
-// The two ceremonies the phone runs: registering itself, and punching.
+// The three ceremonies the phone runs: registering itself, confirming itself, and punching.
 //
 // REGISTERING binds three things the server checks on every punch afterwards: the phone's own key
 // (made here, kept here, `device-key.ts` — one key a phone, whoever signs in), the fingerprint
@@ -7,11 +7,15 @@
 // 2026-11-30), a second one is refused until HR removes the first, and a phone that is already
 // another employee's registered phone is refused too.
 //
+// CONFIRMING is the registered phone in a browser that does not hold its key (`device-key.ts` says
+// how that happens): the fingerprint credential of the registration answers, and this browser's key
+// takes the old one's place. Another phone holds no such credential, so it cannot.
+//
 // PUNCHING proves each of them again: the fingerprint answers a challenge bound to this person and
 // this kind of punch, and the phone's key signs that same challenge together with the position, so
 // neither half can be replayed with the other half from somewhere else.
 //
-// THE ORDER IN `runPunch` IS LOAD-BEARING. iOS shows the fingerprint prompt only to a call that
+// THE ORDER IN `runPunch` AND `confirmThisPhone` IS LOAD-BEARING. iOS shows the fingerprint prompt only to a call that
 // still carries the person's tap; anything awaited first — a request, even a storage read — can
 // spend it, and the prompt then fails as «not allowed». So the challenge is fetched BEFORE the tap
 // (the card holds fresh options and replaces them before they expire, `optionsExpired`), and the
@@ -45,12 +49,19 @@ import {
   type RegisterMobileDevice,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../../shared/lib/api-client';
-import { mobileDeviceOptions, mobilePunch, registerMobileDevice } from '../mobile-attendance-api';
+import { requestPersist } from '../../../../../shared/lib/idb';
+import {
+  confirmMobileDevice,
+  mobileDeviceOptions,
+  mobilePunch,
+  registerMobileDevice,
+} from '../mobile-attendance-api';
 import {
   DeviceKeyMissingError,
   ensureDeviceKey,
   loadDeviceKey,
   signWithDeviceKey,
+  type DeviceKeyInfo,
 } from './device-key';
 import { type Fix } from './geolocation';
 import { describeThisDevice } from './this-device';
@@ -170,12 +181,19 @@ const assertionWire = (response: AuthenticationResponseJSON): MobilePunch['asser
  *                       phone or tab since the card last read the day): nothing was bound here, and
  *                       the card reads the day again to say which phone it is;
  *   phoneTaken        — this phone is another employee's registered phone: nothing was bound, and
- *                       HR has to remove that registration before it can be this person's.
+ *                       HR has to remove that registration before it can be this person's;
+ *   noStorage         — this browser cannot keep a key, so no try here can help: another browser
+ *                       on the phone can. No fingerprint was asked for, and nothing was sent;
+ *   notConfirmed      — the phone or its browser gave no fingerprint: the prompt was closed, or
+ *                       this browser cannot open one. Nothing was sent; `error` is what it failed
+ *                       with.
  */
 export type RegisterOutcome =
   | { outcome: 'registered'; day: MyMobileAttendanceDto }
   | { outcome: 'alreadyRegistered' }
-  | { outcome: 'phoneTaken' };
+  | { outcome: 'phoneTaken' }
+  | { outcome: 'noStorage' }
+  | { outcome: 'notConfirmed'; error: unknown };
 
 /** The server's «this person already has a registered phone», at either step of the ceremony. */
 export const isAlreadyRegistered = (error: unknown): boolean =>
@@ -189,14 +207,24 @@ export const isPhoneTaken = (error: unknown): boolean =>
  * «Register this phone»: this phone's key (made the first time, the same one after), a fingerprint
  * credential made against the server's challenge, and the registration itself — active at once, no
  * approval. A person who already has a phone, or a phone that is already somebody else's, is told
- * so by the server, which is an outcome, not a failure; anything else (a closed fingerprint prompt,
- * the network) is thrown.
+ * so by the server, which is an outcome, not a failure; so is a phone that gave no answer. What a
+ * request failed with (the network, another refusal of the server's) is thrown.
  */
 export const registerThisPhone = async (): Promise<RegisterOutcome> => {
   try {
     const options = await mobileDeviceOptions();
-    const key = await ensureDeviceKey();
-    const response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
+    let key: DeviceKeyInfo;
+    try {
+      key = await ensureDeviceKey();
+    } catch {
+      return { outcome: 'noStorage' };
+    }
+    let response: RegistrationResponseJSON;
+    try {
+      response = await startRegistration({ optionsJSON: creationOptionsJSON(options) });
+    } catch (error) {
+      return { outcome: 'notConfirmed', error };
+    }
     const { label, platform } = await describeThisDevice();
     const day = await registerMobileDevice({
       keyId: key.keyId,
@@ -208,6 +236,56 @@ export const registerThisPhone = async (): Promise<RegisterOutcome> => {
     return { outcome: 'registered', day };
   } catch (error) {
     if (isAlreadyRegistered(error)) return { outcome: 'alreadyRegistered' };
+    if (isPhoneTaken(error)) return { outcome: 'phoneTaken' };
+    throw error;
+  }
+};
+
+/**
+ * How a confirmation ended, when no request failed:
+ *   confirmed    — the registration now holds this browser's key (`keyId`), beside the card's new
+ *                  state;
+ *   notConfirmed — the phone itself gave no answer: the prompt was closed, or this is another
+ *                  phone, which holds no such credential (the browser does not say which, on
+ *                  purpose). Nothing was sent;
+ *   noStorage    — this browser cannot keep a key, so no try here can help and
+ *                  neither can HR: another browser on the phone can. Nothing was sent;
+ *   phoneTaken   — this browser's key is another employee's registered phone: nothing changed.
+ */
+export type ConfirmOutcome =
+  | { outcome: 'confirmed'; keyId: string; day: MyMobileAttendanceDto }
+  | { outcome: 'notConfirmed' }
+  | { outcome: 'noStorage' }
+  | { outcome: 'phoneTaken' };
+
+/**
+ * «هذا موبايلي المسجّل». `options` were fetched before the tap, as a punch's are. What a request
+ * failed with (the network, a refusal of the server's) is thrown.
+ */
+export const confirmThisPhone = async (options: MobilePunchOptionsDto): Promise<ConfirmOutcome> => {
+  let response: Awaited<ReturnType<typeof startAuthentication>>;
+  try {
+    // FIRST, with nothing awaited before it: the tap is still fresh only here.
+    response = await startAuthentication({ optionsJSON: requestOptionsJSON(options) });
+  } catch {
+    return { outcome: 'notConfirmed' };
+  }
+  let key: DeviceKeyInfo;
+  try {
+    key = await ensureDeviceKey();
+  } catch {
+    return { outcome: 'noStorage' };
+  }
+  const { label } = await describeThisDevice();
+  try {
+    const day = await confirmMobileDevice({
+      keyId: key.keyId,
+      publicKey: key.publicKey,
+      assertion: assertionWire(response),
+      label,
+    });
+    return { outcome: 'confirmed', keyId: key.keyId, day };
+  } catch (error) {
     if (isPhoneTaken(error)) return { outcome: 'phoneTaken' };
     throw error;
   }
@@ -253,7 +331,7 @@ export const runPunch = async (input: {
   const deviceSignature = await signWithDeviceKey(
     punchSigningPayload(options.challenge, kind, fix),
   );
-  return mobilePunch({
+  const result = await mobilePunch({
     kind,
     position: wirePosition(fix),
     keyId: key.keyId,
@@ -261,6 +339,9 @@ export const runPunch = async (input: {
     assertion: assertionWire(response),
     ...(input.workDate === undefined ? {} : { workDate: input.workDate }),
   });
+  // The key is in use: ask again that the browser keep it. Never awaited (`ensureDeviceKey`).
+  void requestPersist();
+  return result;
 };
 
 // ── Reading a failure ───────────────────────────────────────────────────────
@@ -282,9 +363,8 @@ const nameOf = (error: unknown): unknown =>
  * - the server's refusal (`MOBILE_PUNCH_REFUSED`): the reason it gave, which it also kept;
  * - the fingerprint prompt closed, timed out or not matched (`NotAllowedError`), or withdrawn
  *   (`AbortError`): `fingerprintFailed` — the browser does not say which, on purpose;
- * - the phone no longer holds its key (site data cleared): `deviceMismatch` — to the
- *   server this phone is no longer the registered one; HR removes the old registration and the
- *   person registers the phone again.
+ * - the phone no longer holds its key (site data cleared): `deviceMismatch` — the card reads the
+ *   key again and offers the person to confirm the phone (`confirmThisPhone`).
  */
 export const refusalOf = (error: unknown): MobilePunchRefusal | null => {
   if (error instanceof ApiError) {
@@ -312,6 +392,9 @@ export const optionsExpired = (options: MobilePunchOptionsDto, now: Date): boole
   return !(remaining > OPTIONS_MARGIN_MS);
 };
 
+/** What a challenge is asked for: one punch of a kind, or the phone confirming itself. */
+export type ChallengeFor = MobilePunchKind | 'confirm';
+
 /** After a failed ask ahead of the tap, wait this long before the next (the tap asks at once). */
 export const OPTIONS_RETRY_MS = 30_000;
 
@@ -325,7 +408,7 @@ export const OPTIONS_RETRY_MS = 30_000;
  * rule any prompt still open at the next reading was refused (December 2026).
  */
 export const shouldAskAhead = (input: {
-  /** A punch can be made, and the page is in front of the person. */
+  /** There is something to answer a challenge for, and the page is in front of the person. */
   ready: boolean;
   visible: boolean;
   online: boolean;
@@ -333,8 +416,8 @@ export const shouldAskAhead = (input: {
   busy: boolean;
   /** An ask is already on its way. */
   asking: boolean;
-  kind: MobilePunchKind | null;
-  held: { kind: MobilePunchKind; options: MobilePunchOptionsDto } | null;
+  kind: ChallengeFor | null;
+  held: { kind: ChallengeFor; options: MobilePunchOptionsDto } | null;
   /** The server's time now: `expiresAt` is on its clock. */
   onServer: Date;
   sinceFailureMs: number;

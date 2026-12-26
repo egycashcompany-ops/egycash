@@ -18,7 +18,9 @@
 // No approval step (owner, 2026-11-30: «موضوع اعتماد الموبايل دا مش فعال قوي.. الغيه .. هو يسجل
 // بالموبايل واحنا نسجل موبايله وخلاص»): the first phone registered is the person's phone at once.
 // Changing it is HR's one action — removing the registered phone — after which the employee
-// registers the new one the same way.
+// registers the new one the same way. The SAME phone needs no HR: opened in another browser, or
+// after the browser lost its key, it confirms itself with the fingerprint made at the registration
+// (`ConfirmMobileDeviceSchema`).
 import { z } from 'zod';
 import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
@@ -389,8 +391,26 @@ export const RegisterMobileDeviceSchema = z
 export type RegisterMobileDevice = z.infer<typeof RegisterMobileDeviceSchema>;
 
 /**
+ * «هذا موبايلي المسجّل»: the registered phone, in a browser that does not hold its key — another
+ * browser on it, the home-screen app on an iPhone, or the same one after its storage was cleared.
+ * The fingerprint credential made at the registration answers (it is the phone's, not the
+ * browser's), and the key this browser holds takes the place of the old one: a registration holds
+ * one key at a time.
+ */
+export const ConfirmMobileDeviceSchema = z
+  .object({
+    keyId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+    publicKey: DevicePublicKeySchema,
+    assertion: PasskeyAuthenticationResponseSchema,
+    label: z.string().trim().min(1).check(utf16Max(120)),
+  })
+  .strict();
+export type ConfirmMobileDevice = z.infer<typeof ConfirmMobileDeviceSchema>;
+
+/**
  * A punch challenge, in the WebAuthn JSON the browser's `get()` takes: unlike sign-in, it names the
  * ONE credential approved for this person's phone. `origin` is the page address the server accepts.
+ * The challenge a phone confirms itself against has the same shape.
  */
 export interface MobilePunchOptionsDto {
   challenge: string;
@@ -450,6 +470,13 @@ export type MobilePunchOutcome = (typeof MOBILE_PUNCH_OUTCOMES)[number];
 export interface MobilePunchResultDto extends MyMobileAttendanceDto {
   outcome: MobilePunchOutcome;
 }
+
+/**
+ * Sent, as `1`, by a phone whose browser asks for the desktop site. Such a browser names a computer
+ * in its user agent («Macintosh», «X11; Linux»), so the server cannot tell the phone from one; the
+ * page can, by the touch screen and its size. Like the user agent, a declaration and not a proof.
+ */
+export const PHONE_DESKTOP_SITE_HEADER = 'X-Phone-Desktop-Site';
 
 /** What the phone itself found before it could ask the server: kept like any other refusal. */
 export const CLIENT_PUNCH_REFUSALS = [

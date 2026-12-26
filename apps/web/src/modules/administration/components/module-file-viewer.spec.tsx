@@ -65,7 +65,7 @@ vi.mock('../../../shared/ui/Button', async (importOriginal) => {
 });
 
 const SOURCE = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), 'ModuleFileViewer.tsx'),
+  join(dirname(fileURLToPath(import.meta.url)), '../../../shared/ui/StoredFileViewer.tsx'),
   'utf8',
 );
 

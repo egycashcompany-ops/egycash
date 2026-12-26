@@ -91,6 +91,34 @@ class MobileDeviceRepository extends BaseRepository<MobileDeviceDoc> {
     }
   }
 
+  /**
+   * The key of the browser a registered phone confirmed itself in takes the place of the one the
+   * registration held, with the name that browser gives the phone. Answers the registration as it
+   * was at that moment (of two confirmations at once, each names the key it replaced itself). Null
+   * when HR has removed the phone meanwhile; `duplicate` when the key is another active
+   * registration's.
+   */
+  async rebindKey(
+    id: Types.ObjectId | string,
+    key: Pick<MobileDeviceDoc, 'keyId' | 'publicKey' | 'label'>,
+    by: string,
+  ): Promise<{ replaced: MobileDeviceDoc } | { duplicate: MobileDeviceDuplicate } | null> {
+    try {
+      const replaced = await MobileDeviceModel.findOneAndUpdate(
+        { _id: new Types.ObjectId(String(id)), status: 'active', isDeleted: false },
+        { $set: { ...key, updatedBy: new Types.ObjectId(by) } },
+        { returnDocument: 'before' },
+      )
+        .lean<MobileDeviceDoc>()
+        .exec();
+      return replaced === null ? null : { replaced };
+    } catch (error) {
+      const duplicate = mobileDeviceDuplicateOf(error);
+      if (duplicate !== null) return { duplicate };
+      throw error;
+    }
+  }
+
   /** Every phone the person has registered, newest first — active and revoked alike. */
   async listForEmployeeSystem(employeeId: string): Promise<MobileDeviceDoc[]> {
     return MobileDeviceModel.find({ employeeId: new Types.ObjectId(employeeId), isDeleted: false })

@@ -10,6 +10,11 @@ class GoldCompanyRepository extends BaseRepository<GoldCompanyDoc> {
     super(GoldCompanyModel, {});
   }
 
+  /** Every live owner, inactive ones too, by name: the list is short and its readers want it whole. */
+  async allLive(): Promise<GoldCompanyDoc[]> {
+    return this.model.find(this.baseFilter()).sort({ name: 1 }).lean<GoldCompanyDoc[]>().exec();
+  }
+
   /**
    * Names for a page of rows — one query instead of one per row.
    *

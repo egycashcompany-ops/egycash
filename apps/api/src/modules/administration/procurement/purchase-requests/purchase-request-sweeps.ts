@@ -23,6 +23,8 @@
 // sends through the notices that throw, never the swallowing ones an act's notice goes through: a
 // send that failed fails the run too.
 import { logger } from '../../../../infrastructure/logging/logger';
+import { PENDING_APPROVAL_PAGE } from '../../shared/approval-host';
+import { remindsOn, stuckAudienceOf } from '../../shared/approval-trail';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
   approvalSubjectOf,
@@ -32,36 +34,10 @@ import {
 } from '../../shared/approvals';
 import { cairoYmd } from '../../shared/cairo-day';
 import { runDailySweep } from '../../shared/daily-sweep';
+import { pairA1Of } from '../../shared/separation-of-duties';
 import { sendReminder, sendStuck } from './purchase-request-notices';
-import { pairA1Of, stuckAudienceOf } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
-import {
-  PENDING_APPROVAL_PAGE,
-  administrationPurchaseRequestRepository as repository,
-} from './purchase-request.repository';
-
-/** What the sweep reads of a request to tell when its current wait began. */
-type WaitFacts = Pick<AdministrationPurchaseRequestDoc, 'submittedAt' | 'approvalSteps'>;
-
-/**
- * When the request began waiting on the rung it waits on now: its latest decision of the current
- * round, else its submission (P2 plan §11.2). Null for a request with neither on record.
- */
-export const waitBeganAt = (doc: WaitFacts): Date | null =>
-  doc.approvalSteps.reduce<Date | null>(
-    (latest, entry) => (latest === null || entry.decidedAt > latest ? entry.decidedAt : latest),
-    doc.submittedAt,
-  );
-
-/**
- * Whether the request's approvers are reminded on the Cairo day `today` ('YYYY-MM-DD'): only when
- * its wait began on an earlier Cairo date — a request submitted or moved on today is not reminded
- * of today, its awaiting-decision notice being that day's word.
- */
-export const remindsOn = (doc: WaitFacts, today: string): boolean => {
-  const began = waitBeganAt(doc);
-  return began !== null && cairoYmd(began) < today;
-};
+import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
 /** What one request's sweep did: whom it told, or why nobody. */
 type Swept = 'reminded' | 'stuck' | 'notDue' | 'copyMoved';

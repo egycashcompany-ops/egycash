@@ -1,14 +1,14 @@
 // One purchase request's record (P2 plan §9.5): what was asked for, by whom, for when and why; the
-// lines with what approvers lowered; the approval chain as it stands; the rounds a return archived;
-// and how it ended; and its files (P2.W2). Written after the module's supplier record, with the
-// platform's approval panel standing where HR leave's record puts it: in the grid's third column,
-// beside what it decides.
+// lines with what was cut or cancelled of them; the approval chain as it stands; the rounds a return
+// archived; how it ended; its files (P2.W2); and the orders that buy for it, with what of each line
+// they hold (P4.W1). Written after the module's supplier record, with the platform's approval panel
+// standing where HR leave's record puts it: in the grid's third column, beside what it decides.
 //
 // EVERY BUTTON IS AN ACT THE SERVER LISTED (`availableActions`, P2 plan §4.4): enabled, or disabled
 // and titled with its reason's words — never derived here from the status or the reader's keys. A
 // decision and a return stand in the approval panel while it offers them; otherwise a listed one
-// comes up to the header, so every act listed is drawn once (`requestActs`). Each act but the edit,
-// which is a route (P2 plan §9.2), is a dialog here, handed the live record.
+// comes up to the header, so every listed act that has a button is drawn once (`requestActs`). Each
+// act but the edit, which is a route (P2 plan §9.2), is a dialog here, handed the live record.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve` (design §13.4 note ³): an approver who holds the
 // approve key alone opens it from a notice, so the register's crumb is a link only for a `.view`
@@ -21,12 +21,7 @@
 // never says that the page shows the request as it now is.
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import {
-  type AdministrationPurchaseRequestAction,
-  type AdministrationPurchaseRequestDetailDto,
-  type AdministrationPurchaseRequestLineDto,
-  type Locale,
-} from '@ecms/contracts';
+import { type AdministrationPurchaseRequestLineDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
@@ -41,6 +36,10 @@ import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
+import { CancelPurchaseRequestRemainderDialog } from '../components/CancelRemainderDialog';
+import { Fact } from '../components/DocumentFacts';
+import { EarlierRounds } from '../components/EarlierRounds';
+import { OrdersCard } from '../components/OrderCitations';
 import {
   CancelPurchaseRequestDialog,
   DecidePurchaseRequestDialog,
@@ -52,115 +51,18 @@ import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusB
 import { RecordErrorState } from '../components/RecordErrorState';
 import { readRefused } from '../lib/refusals';
 import {
-  ROUND_OUTCOME_TONE,
   formatYmd,
   nameOf,
   remainingQty,
   requestActs,
-  roundStepCaption,
   unnumberedKey,
   type RequestAct,
 } from '../lib/purchase-request-view';
 
 const P = 'administration.purchaseRequests';
 
-/**
- * One label/value row. `value` is already formatted — this only lays it out. An empty value is a
- * dash in the page's own direction; a code reads left to right, and a name stored in Arabic in its
- * own direction, each isolated inside a cell that keeps the page's side (D-22).
- */
-const Fact = ({
-  label,
-  value,
-  mono = false,
-  auto = false,
-  wide = false,
-}: {
-  label: string;
-  value: string | null;
-  mono?: boolean;
-  /** A person's name or free text: read in its own direction, in either language. */
-  auto?: boolean;
-  /** Takes both columns of the facts' grid. */
-  wide?: boolean;
-}): JSX.Element => {
-  const empty = value === null || value === '';
-  return (
-    <div className={`py-2 ${wide ? 'sm:col-span-2' : ''}`}>
-      <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
-      <dd
-        className={`mt-0.5 text-sm text-slate-800 dark:text-slate-100 ${mono ? 'font-mono' : ''}`}
-      >
-        {empty ? '—' : mono || auto ? <span dir={mono ? 'ltr' : 'auto'}>{value}</span> : value}
-      </dd>
-    </div>
-  );
-};
-
 /** The open dialog, if any: which act, opened by which button — every act but the edit's route. */
-type OpenAct = Exclude<AdministrationPurchaseRequestAction, 'edit'> | null;
-
-/** The rounds a return archived (P2 plan §8.6): the trail reads the current round only. */
-const EarlierRounds = ({
-  request,
-}: {
-  request: AdministrationPurchaseRequestDetailDto;
-}): JSX.Element | null => {
-  const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
-  if (request.approvalRounds.length === 0) return null;
-  return (
-    <Card>
-      <CardHeader title={t(`${P}.sections.rounds`)} />
-      <CardBody className="space-y-4">
-        {request.approvalRounds.map((round) => (
-          <section key={round.round} data-request-round={round.round}>
-            <h4 className="mb-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
-              {t(`${P}.round`, {
-                n: formatNumber(round.round, locale),
-                date: formatDate(round.at, locale),
-              })}
-            </h4>
-            <ol className="space-y-3">
-              {round.steps.map((entry) => (
-                <li key={entry.stepIndex} className="text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">
-                      {roundStepCaption(entry, locale) ??
-                        t('approvals.step', { n: formatNumber(entry.stepIndex + 1, locale) })}
-                    </span>
-                    <Badge size="sm" tone={ROUND_OUTCOME_TONE[entry.outcome]}>
-                      {t(`approvals.outcome.${entry.outcome}`)}
-                    </Badge>
-                  </div>
-                  {/* Every entry has its date; one somebody decided has its decider too, isolated so
-                      a name stored in Arabic never pulls the date's digits across it on an English
-                      screen. */}
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {entry.deciderName !== null && (
-                      <>
-                        <span dir="auto">
-                          {t('approvals.decidedBy', { name: entry.deciderName })}
-                        </span>
-                        {' · '}
-                      </>
-                    )}
-                    <span className="whitespace-nowrap">{formatDate(entry.decidedAt, locale)}</span>
-                  </p>
-                  {entry.comment !== null && entry.comment !== '' && (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      <span dir="auto">{entry.comment}</span>
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-      </CardBody>
-    </Card>
-  );
-};
+type OpenAct = Exclude<RequestAct['key'], 'edit'> | null;
 
 /** One request's record, mounted for one id: its dialogs never outlive it. */
 const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
@@ -170,10 +72,17 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: request, isPending, isFetching, error, refetch } = usePurchaseRequest(id);
   const [open, setOpen] = useState<OpenAct>(null);
-  // Who returned it and who cancelled it (G2): the record stamps their ids alone, so their names
-  // are read from the platform's directory, as a stream that recorded only who names them.
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
+  // Who returned it, who cancelled it (G2) and who cancelled its rest: the record stamps their ids
+  // alone, so their names are read from the platform's directory, as a stream that recorded only who
+  // names them.
   const returnedBy = nameOf(useDirectoryProfile(request?.returnedByUserId ?? null).data);
   const cancelledBy = nameOf(useDirectoryProfile(request?.cancelledByUserId ?? null).data);
+  const remainderCancelledBy = nameOf(
+    useDirectoryProfile(request?.remainderCancelledByUserId ?? null).data,
+  );
 
   if (isPending) {
     return (
@@ -198,6 +107,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const acts = requestActs(request);
   const reasonOf = (act: RequestAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
+  /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
+  const chainReasons = [
+    ...new Set(
+      [...acts.panel, ...acts.header].flatMap((act) =>
+        act.key === 'decide' || act.key === 'return' ? (reasonOf(act) ?? []) : [],
+      ),
+    ),
+  ].map((reason) => (
+    <p key={reason} data-chain-reason="" className="text-xs text-slate-500 dark:text-slate-400">
+      {reason}
+    </p>
+  ));
   const actButton = (act: RequestAct): JSX.Element => {
     const why = reasonOf(act);
     const common = {
@@ -310,6 +231,20 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
       ),
     },
     {
+      key: 'ordered',
+      header: t(`${P}.lines.ordered`),
+      align: 'end',
+      // Part of what remains, which is counted after the cuts alone (P4 plan §7.7).
+      render: (line) =>
+        line.orderedQty > 0 ? (
+          <span className="whitespace-nowrap tabular-nums">
+            {formatNumber(line.orderedQty, locale)}
+          </span>
+        ) : (
+          '—'
+        ),
+    },
+    {
       key: 'notes',
       header: t(`${P}.lines.notes`),
       render: (line) => (line.notes === null ? '—' : <span dir="auto">{line.notes}</span>),
@@ -331,7 +266,18 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
           { label: title },
         ]}
         aside={<PurchaseRequestStatusBadge status={request.status} />}
-        {...(acts.header.length === 0 ? {} : { actions: <>{acts.header.map(actButton)}</> })}
+        {...(acts.header.length === 0
+          ? {}
+          : {
+              actions: (
+                <>
+                  {acts.header.map(actButton)}
+                  {acts.panel.length === 0 && chainReasons.length > 0 && (
+                    <div className="basis-full sm:text-end">{chainReasons}</div>
+                  )}
+                </>
+              ),
+            })}
       />
 
       {/* As the RFQ's record says it: the editor's alert, whose retry reads the request again too. */}
@@ -430,6 +376,14 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   />
                 </>
               )}
+              {/* How far it is bought, apart from where it stands (design D-4): nothing of a request
+                  that was never approved, or was cancelled whole, is bought. */}
+              {request.approvedAt !== null && request.cancelledAt === null && (
+                <Fact
+                  label={t(`${P}.fields.orderStatus`)}
+                  value={t(`${P}.orderStatus.${request.orderStatus}`)}
+                />
+              )}
               {request.rejectedAt !== null && (
                 <>
                   <Fact
@@ -459,6 +413,27 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   <Fact
                     label={t(`${P}.fields.returnReason`)}
                     value={request.returnReason}
+                    auto
+                    wide
+                  />
+                </>
+              )}
+              {/* The last cancel of what no order took; the audit log has each. It comes before a cancel of
+                  the whole, which ends the request. */}
+              {request.remainderCancelledAt !== null && (
+                <>
+                  <Fact
+                    label={t(`${P}.fields.remainderCancelledAt`)}
+                    value={formatDate(request.remainderCancelledAt, locale)}
+                  />
+                  <Fact
+                    label={t(`${P}.fields.remainderCancelledBy`)}
+                    value={remainderCancelledBy}
+                    auto
+                  />
+                  <Fact
+                    label={t(`${P}.fields.remainderCancelReason`)}
+                    value={request.remainderCancelReason}
                     auto
                     wide
                   />
@@ -495,11 +470,14 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                 ? {}
                 : {
                     actions: (
-                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                        {chainReasons}
+                      </div>
                     ),
                   })}
             />
-            <EarlierRounds request={request} />
+            <EarlierRounds rounds={request.approvalRounds} />
           </div>
         )}
 
@@ -523,36 +501,49 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
             />
           </CardBody>
         </Card>
+
+        {/* Nothing more is bought of a request cancelled whole, so its card stands only over orders. */}
+        {request.approvedAt !== null &&
+          (request.cancelledAt === null || request.orders.length > 0) && (
+            <OrdersCard orders={request.orders} className="lg:col-span-3" />
+          )}
       </div>
 
       <SubmitPurchaseRequestDialog
         open={open === 'submit'}
-        onClose={() => setOpen(null)}
+        onClose={close('submit')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <DecidePurchaseRequestDialog
         open={open === 'decide'}
-        onClose={() => setOpen(null)}
+        onClose={close('decide')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <ReturnPurchaseRequestDialog
         open={open === 'return'}
-        onClose={() => setOpen(null)}
+        onClose={close('return')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseRequestDialog
         open={open === 'cancel' || open === 'withdraw'}
-        onClose={() => setOpen(null)}
+        onClose={close(open === 'withdraw' ? 'withdraw' : 'cancel')}
         request={request}
         unread={unread}
         rereading={isFetching}
         act={open === 'withdraw' ? 'withdraw' : 'cancel'}
+      />
+      <CancelPurchaseRequestRemainderDialog
+        open={open === 'cancelRemainder'}
+        onClose={close('cancelRemainder')}
+        request={request}
+        unread={unread}
+        rereading={isFetching}
       />
     </PageContainer>
   );

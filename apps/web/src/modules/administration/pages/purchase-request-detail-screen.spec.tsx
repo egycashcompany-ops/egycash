@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as FilesModule from '../components/PurchaseRequestAttachments';
 import type * as DialogsModule from '../components/PurchaseRequestActionDialogs';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
@@ -55,6 +56,7 @@ import {
   SubmitPurchaseRequestDialog,
 } from '../components/PurchaseRequestActionDialogs';
 import { closingFocus, openingFocus } from '../components/AdministrationDialogFrame';
+import { CancelPurchaseRequestRemainderDialog } from '../components/CancelRemainderDialog';
 import { PurchaseRequestDetailPage } from './PurchaseRequestDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -77,7 +79,11 @@ vi.mock('react', async (importOriginal) => {
     useState: (initial: unknown) => {
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
-      return actual.useState(state.open);
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
     },
   };
 });
@@ -101,6 +107,13 @@ vi.mock('../components/PurchaseRequestActionDialogs', async (importOriginal) => 
     CancelPurchaseRequestDialog: vi.fn(actual.CancelPurchaseRequestDialog),
   };
 });
+vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof RemainderDialogModule>();
+  return {
+    ...actual,
+    CancelPurchaseRequestRemainderDialog: vi.fn(actual.CancelPurchaseRequestRemainderDialog),
+  };
+});
 vi.mock('../components/PurchaseRequestAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return {
@@ -117,10 +130,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseRequestDetailPage.tsx'), 'utf8');
 const DIALOGS = readFileSync(join(HERE, '../components/PurchaseRequestActionDialogs.tsx'), 'utf8');
 const ACT_DIALOGS = readFileSync(join(HERE, '../components/act-dialogs.ts'), 'utf8');
-const FRAME = readFileSync(join(HERE, '../components/AdministrationDialogFrame.tsx'), 'utf8');
+const FRAME = readFileSync(join(HERE, '../../../shared/ui/FormDialog.tsx'), 'utf8');
 const FILES = readFileSync(join(HERE, '../components/PurchaseRequestAttachments.tsx'), 'utf8');
 // The dialog that shows a file, one for the module's files since P3.W2.
-const VIEWER = readFileSync(join(HERE, '../components/ModuleFileViewer.tsx'), 'utf8');
+const VIEWER = readFileSync(join(HERE, '../../../shared/ui/StoredFileViewer.tsx'), 'utf8');
 const QUERIES = readFileSync(join(HERE, '../api/purchase-requests-queries.ts'), 'utf8');
 
 const VIEW = 'administrationPurchaseRequest.view';
@@ -186,7 +199,7 @@ const factBox = (html: string, label: string): string => {
 
 /** The act buttons drawn, in order, as `key:enabled`. */
 const actsDrawn = (html: string): string[] =>
-  [...html.matchAll(/<button[^>]*data-request-act="([a-z]+)"[^>]*>/gu)].map(
+  [...html.matchAll(/<button[^>]*data-request-act="([a-zA-Z]+)"[^>]*>/gu)].map(
     (m) => `${m[1] as string}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
   );
 
@@ -320,6 +333,18 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     expect(actsDrawn(html)).toEqual(['cancel:on', 'decide:on', 'return:on']);
     // The panel marks the rung it waits on.
     expect(panel).toContain(ar('approvals.waitingHere'));
+    expect(html).not.toContain('data-chain-reason');
+    // Held, it says why under them, once: no phone shows a button's title (P4.W3).
+    const why = 'separationOfDuties';
+    const held = render(
+      purchaseRequestDetail({
+        availableActions: [act('decide', APPROVE, why), act('return', APPROVE, why)],
+      }),
+      [VIEW, APPROVE],
+    );
+    expect(held.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.${why}`)),
+    ]);
   });
 
   it('brings a listed decision up to the header, disabled, when the panel offers none', () => {
@@ -335,7 +360,30 @@ describe('the record’s acts — what the server listed, and nothing else', () 
     );
     expect(actsDrawn(html)).toEqual(['decide:off', 'return:off']);
     expect(panelOf(html)).not.toContain('data-request-act');
+    // Why stands under them there too, once.
     expect(html).toContain(`title="${ar(`${P}.reasons.notYourStep`)}"`);
+    expect(html.match(/data-chain-reason=""[^>]*>[^<]*/gu)).toEqual([
+      expect.stringContaining(ar(`${P}.reasons.notYourStep`)),
+    ]);
+  });
+
+  it('offers the cancel of what is left to buy on a request partly ordered, in a dialog of its own (P4.W3)', () => {
+    const partly = purchaseRequestDetail({
+      status: 'approved',
+      approvalTrail: null,
+      lines: [requestLine({ qty: 10, cancelledQty: 0, orderedQty: 4 })],
+      availableActions: [act('cancelRemainder', CANCEL)],
+    });
+    const html = render(partly, [VIEW, CANCEL]);
+    expect(actsDrawn(html)).toEqual(['cancelRemainder:on']);
+    expect(text(html)).toContain(ar(`${P}.acts.cancelRemainder`));
+    const dialog = vi.mocked(CancelPurchaseRequestRemainderDialog);
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: false, request: partly });
+    state.open = 'cancelRemainder';
+    const opened = render(partly, [VIEW, CANCEL]);
+    state.open = null;
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, request: partly, unread: false });
+    expect(opened).toContain(ar(`${P}.dialogs.cancelRemainder.body`));
   });
 
   it('hides the requester’s withdrawal beside an enabled cancel — one press, one act', () => {
@@ -524,6 +572,75 @@ describe('what the record says of where the request stands', () => {
     expect(panelOf(html)).not.toContain(ar('approvals.waitingHere'));
   });
 
+  it('says how far an approved request is bought, and who cancelled its rest and why (P4.W1)', () => {
+    const approved = purchaseRequestDetail({
+      status: 'approved',
+      approvedAt: '2026-11-28T10:00:00.000Z',
+      approvedByUserId: 'u-head',
+      orderStatus: 'partiallyOrdered',
+    });
+    const state = ar(`${P}.fields.orderStatus`);
+    expect(text(fact(render(approved), state))).toBe(ar(`${P}.orderStatus.partiallyOrdered`));
+    // Nothing of a request that was never approved, or was cancelled whole, is bought.
+    for (const none of [
+      purchaseRequestDetail(),
+      { ...approved, status: 'cancelled' as const, cancelledAt: '2026-12-01T10:00:00.000Z' },
+    ]) {
+      expect(render(none), none.status).not.toContain(`>${state}</dt>`);
+    }
+    expect(render(approved)).not.toContain(`>${ar(`${P}.fields.remainderCancelledAt`)}</dt>`);
+    const cut = render(
+      {
+        ...approved,
+        status: 'closed',
+        remainderCancelledAt: '2026-12-20T10:00:00.000Z',
+        remainderCancelledByUserId: 'u-buyer',
+        remainderCancelReason: 'لم تعد الإدارة تحتاجه',
+      },
+      [VIEW],
+      false,
+      [profileOf('u-buyer', { ar: 'هبة سالم', en: 'Heba Salem' })],
+    );
+    expect(text(fact(cut, ar(`${P}.fields.remainderCancelledAt`)))).toBe(
+      formatDate('2026-12-20T10:00:00.000Z', 'ar'),
+    );
+    expect(fact(cut, ar(`${P}.fields.remainderCancelledBy`))).toContain(
+      '<span dir="auto">هبة سالم</span>',
+    );
+    expect(text(fact(cut, ar(`${P}.fields.remainderCancelReason`)))).toBe('لم تعد الإدارة تحتاجه');
+    expect(factBox(cut, ar(`${P}.fields.remainderCancelReason`))).toContain('sm:col-span-2');
+  });
+
+  it('lists the orders that buy for it once it is approved, for whoever may open one (P4.W1)', () => {
+    const ORDERS = 'administrationPurchaseOrder.view';
+    const orders = [
+      { id: 'po-2', number: 'PO-2026-000009', status: 'issued' as const },
+      { id: 'po-1', number: null, status: 'draft' as const },
+    ];
+    const title = `>${ar('administration.purchaseOrders.citations.title')}</h3>`;
+    const approved = purchaseRequestDetail({
+      status: 'approved',
+      approvedAt: '2026-11-28T10:00:00.000Z',
+      orders,
+    });
+    const html = render(approved, [VIEW, ORDERS]);
+    expect(html).toContain(title);
+    expect(html).toContain('href="/administration/purchase-orders/po-2"');
+    // Under the lines, whose «ordered» column says how much of each they hold.
+    expect(html.indexOf(title)).toBeGreaterThan(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
+    expect(render(approved, [VIEW])).not.toContain(title);
+    // A request nobody approved yet has no order to speak of, nor has one cancelled whole with none.
+    expect(render(purchaseRequestDetail(), [VIEW, ORDERS])).not.toContain(title);
+    const ended = {
+      ...approved,
+      status: 'cancelled' as const,
+      cancelledAt: '2026-11-29T10:00:00.000Z',
+    };
+    expect(render(ended, [VIEW, ORDERS])).toContain(title);
+    expect(render({ ...ended, orders: [] }, [VIEW, ORDERS])).not.toContain(title);
+    expect(render({ ...approved, orders: [] }, [VIEW, ORDERS])).toContain(title);
+  });
+
   it('draws the lines’ table inside its card with no frame of its own, as IT’s cards do', () => {
     const html = render();
     const lines = html.slice(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
@@ -535,21 +652,23 @@ describe('what the record says of where the request stands', () => {
     const html = render(
       purchaseRequestDetail({
         lines: [
-          requestLine({ qty: 10, cancelledQty: 4 }),
+          requestLine({ qty: 10, cancelledQty: 4, orderedQty: 1 }),
           requestLine({ lineId: 'l-2', itemCode: 'ITM-00002', qty: 5 }),
         ],
       }),
     );
     expect(headings(html)).toEqual(
-      ['itemCode', 'item', 'unit', 'qty', 'cut', 'remaining', 'notes'].map((column) =>
+      ['itemCode', 'item', 'unit', 'qty', 'cut', 'remaining', 'ordered', 'notes'].map((column) =>
         ar(`${P}.lines.${column}`),
       ),
     );
     const cut = rowOf(html, 'ITM-00001');
     expect(cut[0]).toContain('dir="ltr"');
-    expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['10', '4', '6']);
+    // What is on purchase orders is part of what remains, never taken off it (P4.W1).
+    expect(cut.slice(3, 7).map(text)).toEqual(['10', '4', '6', '1']);
     const whole = rowOf(html, 'ITM-00002');
     expect(text(whole[4] ?? '')).toBe('—');
+    expect(text(whole[6] ?? '')).toBe('—');
   });
 
   it('marks a non-stock item’s line as the editor does, and a stock or unknown kind not at all (G1; the owner’s answer of 2026-11-29)', () => {
@@ -605,7 +724,7 @@ describe('what the record says of where the request stands', () => {
     );
     const day = (at: string): string => formatDate(at, 'ar');
     const rounds = html.slice(html.indexOf(`>${ar(`${P}.sections.rounds`)}</h3>`));
-    expect(rounds).toContain('data-request-round="1"');
+    expect(rounds).toContain('data-approval-round="1"');
     expect(rounds).toContain(translate('ar', 'approvals.step', { n: '1' }));
     expect(rounds).toContain('مدير الفرع');
     expect(rounds).toContain(ar('approvals.outcome.approved'));
@@ -634,6 +753,35 @@ describe('what the record says of where the request stands', () => {
   });
 });
 
+describe('an answer that comes after its dialog was closed', () => {
+  afterEach(() => {
+    state.open = null;
+  });
+
+  it('closes its own dialog, and leaves alone the one opened since', () => {
+    for (const [key, watched] of [
+      ['submit', SubmitPurchaseRequestDialog],
+      ['decide', DecidePurchaseRequestDialog],
+      ['return', ReturnPurchaseRequestDialog],
+      ['cancel', CancelPurchaseRequestDialog],
+      ['withdraw', CancelPurchaseRequestDialog],
+      ['cancelRemainder', CancelPurchaseRequestRemainderDialog],
+    ] as const) {
+      state.open = key;
+      render(purchaseRequestDetail(), [VIEW, APPROVE, CANCEL]);
+      const props = vi.mocked<(props: never) => JSX.Element>(watched).mock.lastCall?.[0] as
+        { open: boolean; onClose: () => void } | undefined;
+      expect(props?.open, key).toBe(true);
+      state.open = 'edit';
+      props?.onClose();
+      expect(state.open, key).toBe('edit');
+      state.open = key;
+      props?.onClose();
+      expect(state.open, key).toBeNull();
+    }
+  });
+});
+
 describe('a re-read of the record that fails', () => {
   const PENDING = purchaseRequestDetail({
     availableActions: [act('decide', APPROVE), act('return', APPROVE), act('cancel', CANCEL)],
@@ -644,6 +792,7 @@ describe('a re-read of the record that fails', () => {
     vi.mocked(DecidePurchaseRequestDialog),
     vi.mocked(ReturnPurchaseRequestDialog),
     vi.mocked(CancelPurchaseRequestDialog),
+    vi.mocked(CancelPurchaseRequestRemainderDialog),
     vi.mocked(PurchaseRequestAttachments),
   ] as const;
   /** Whether each dialog, and the files' card, was told the last read came to nothing. */
@@ -672,7 +821,7 @@ describe('a re-read of the record that fails', () => {
     expect(html.indexOf(line)).toBeGreaterThan(-1);
     expect(html.indexOf(line)).toBeLessThan(html.indexOf(`>${ar(`${P}.sections.request`)}</h3>`));
     // Each dialog is told, so a moved version is not said to be on the page.
-    expect(told()).toEqual([true, true, true, true, true]);
+    expect(told()).toEqual([true, true, true, true, true, true]);
     const retry = state.buttons.find((props) => props.children === ar('common.retry'));
     (retry?.onClick as (() => void) | undefined)?.();
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('pr-1'));
@@ -682,9 +831,9 @@ describe('a re-read of the record that fails', () => {
     const read = render(PENDING, [VIEW, APPROVE]);
     expect(read).not.toContain('data-request-unread');
     expect(read).not.toContain(ar('common.retry'));
-    expect(told()).toEqual([false, false, false, false, false]);
+    expect(told()).toEqual([false, false, false, false, false, false]);
     // Nor before a read still out has answered, which no drawing here holds.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(5);
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(6);
   });
 
   it('takes it away once it is refused: it is out of the reader’s reach', () => {
@@ -748,7 +897,6 @@ describe('the act dialogs', () => {
     expect(DIALOGS).toContain('{approving && request.lines.length > 0 && (');
     // What is sent is the library's, held to the contracts there (lib/purchase-request-form.spec).
     expect(DIALOGS).toContain('const body = decisionBody(decision, comment, request, cuts);');
-    expect(DIALOGS).toContain('if (body === null) return;');
     expect(DIALOGS).toContain('await decide.mutateAsync({ id: request.id, body });');
     // A rejection asks its reason; cuts that would leave nothing hold the confirm and say why.
     expect(DIALOGS).toContain(
@@ -829,23 +977,25 @@ describe('the act dialogs', () => {
       ACT_DIALOGS.indexOf('const useClosedWhenActGone'),
       ACT_DIALOGS.indexOf('}, [open, failure, record, key]);'),
     );
-    expect(hook).toContain('if (!actGoneAfterRefusal(open, failure, record, key)) return;');
+    expect(hook).toContain(
+      'if (failure === null || !actGoneAfterRefusal(open, failure, record, key)) return;',
+    );
     // The toast cuts its title to one line and wraps its description: the sentence is the
     // description, under a title short enough to be read whole on a phone.
-    expect(hook).toMatch(
-      /toast\.error\(t\('administration\.purchaseRequests\.refusals\.movedTitle'\), moved\);\n\s+onClose\(\);/u,
-    );
+    expect(hook).toMatch(/say\(t, failure, moved\);\n\s+onClose\(\);/u);
+    expect(ACT_DIALOGS).toContain('toast.error(t(`${REFUSALS}.movedTitle`), moved);');
     for (const locale of ['en', 'ar'] as const) {
       expect(translate(locale, `${P}.refusals.movedTitle`).length, locale).toBeLessThanOrEqual(40);
     }
     // Watched by each of the four, for the act its button named.
     expect(
-      DIALOGS.match(
-        /useClosedWhenActGone\(open, failure, request, '(submit|decide|return)', t\(`\$\{P\}\.refusals\.moved`\), onClose\);/gu,
+      DIALOGS.replace(/\s+/gu, '').match(
+        /useClosedWhenActGone\(open,failure,request,'(submit|decide|return)',t\(`\$\{P\}\.refusals\.moved`\),onClose,sayGoneOrDone,?\);/gu,
       ),
     ).toHaveLength(3);
+    // A cancel says an order holds it, where that is why (`cancelGoneFor`; P4.3).
     expect(DIALOGS).toContain(
-      'useClosedWhenActGone(open, failure, request, act, t(`${P}.refusals.moved`), onClose);',
+      'useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);',
     );
     // The sentence says the page now shows where the request stands — no «reload» left to do.
     expect(ar(`${P}.refusals.moved`)).not.toContain('تحميل');
@@ -856,8 +1006,8 @@ describe('the act dialogs', () => {
   it('keeps a refusal in the dialog in the reader’s words, and a stale press its typing', () => {
     // What is said of a moved version, and when, is the dialogs' own spec's
     // (components/purchase-request-action-dialogs.spec).
-    // The typing is cleared on opening only, never by a re-read underneath.
-    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(!?open\)/gu)?.length).toBe(4);
+    // The typing is cleared on closing only, never by a re-read underneath; the submission has none.
+    expect(DIALOGS.match(/useEffect\(\(\) => \{\n\s+if \(open\) return;/gu)?.length).toBe(3);
     // A refusal is brought into view above a body that may have scrolled — a hundred cut rows.
     const reveal = FRAME.slice(FRAME.indexOf('const alertRef'), FRAME.indexOf('}, [error]);'));
     expect(reveal).toContain(
@@ -905,6 +1055,32 @@ describe('the act dialogs', () => {
     expect(FRAME).toContain('}, [error]);');
   });
 
+  it('names the orders that hold a cancel by their numbers, whole, and links none (P4.W1)', () => {
+    const ordered = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'blocked', 422, [
+      { field: 'lines.0.orderedQty', code: 'ordered', message: 'PO-2026-000004, PO-2026-000009' },
+      { field: 'lines.1.orderedQty', code: 'ordered', message: 'PO-2026-000009' },
+    ]);
+    const t = (key: string, params?: Record<string, string | number>): string =>
+      translate('ar', key, params);
+    const html = renderScreen({
+      element: <RefusalSentences sentences={requestRefusalSentences(ordered, 'ar', t)} />,
+      route: '/',
+      path: '/',
+      keys: [VIEW, 'administrationPurchaseOrder.view', 'administrationRfq.view'],
+    });
+    for (const n of ['PO-2026-000004', 'PO-2026-000009']) {
+      expect(
+        html.split(`<span dir="ltr" class="whitespace-nowrap font-mono">${n}</span>`),
+      ).toHaveLength(2);
+    }
+    // The refusal names orders this reader may not open, so none is a link.
+    expect(html).not.toContain('<a ');
+    expect(text(html)).toBe(
+      ar(`${P}.refusals.orderedBy`, { numbers: 'PO-2026-000004، PO-2026-000009' }),
+    );
+    expect(text(html)).toBe(requestRefusalAlert(ordered, 'ar', t));
+  });
+
   it('moves the focus into a dialog that opens, and back to its opener when it closes', () => {
     // The shared `Dialog` does neither (cross-module finding 13); the frame does, for the module's
     // dialogs. With no DOM in the suite the effects are read in source, and the choices they make
@@ -923,7 +1099,7 @@ describe('the act dialogs', () => {
     // as it mounts — an effect would run after it and keep that button instead.
     const hook = FRAME.slice(
       FRAME.indexOf('export const useOpenerFocus'),
-      FRAME.indexOf('export const AdministrationDialogFrame'),
+      FRAME.indexOf('export interface FormDialogProps'),
     );
     expect(hook).toContain(
       'const opener = useMemo(() => (open ? focusedElement() : null), [open]);',
@@ -944,8 +1120,11 @@ describe('the act dialogs', () => {
     expect(closingFocus(null, false, fallback)).toBe(fallback);
     expect(closingFocus(off, false, null)).toBeNull();
 
-    const control = (shown: boolean): HTMLElement =>
-      ({ offsetParent: shown ? {} : null }) as unknown as HTMLElement;
+    const control = (shown: boolean, inAlert = false): HTMLElement =>
+      ({
+        offsetParent: shown ? {} : null,
+        closest: (selector: string) => (inAlert && selector === '[role="alert"]' ? {} : null),
+      }) as unknown as HTMLElement;
     const attributes: Record<string, string> = {};
     const heading = {
       setAttribute: (name: string, value: string) => {
@@ -967,6 +1146,8 @@ describe('the act dialogs', () => {
     // The first control the reader can see: a hidden file input is passed over.
     const reason = control(true);
     expect(openingFocus(body([control(false), reason, control(true)]))).toBe(reason);
+    // So is a link in the alert of the last opening, which is still drawn and goes at once.
+    expect(openingFocus(body([control(true, true), reason]))).toBe(reason);
     expect(asked[0]).toContain('textarea:not([disabled])');
     expect(asked[0]).toContain('button:not([disabled])');
     // A body with no control — a submission, a draft's withdrawal — focuses the heading, made
@@ -1052,7 +1233,7 @@ describe('the request’s files', () => {
       /<AddFileDialog\s+open=\{adding\}\s+onClose=\{\(\) => setAdding\(false\)\}\s+request=\{request\}/u,
     );
     expect(FILES).toMatch(
-      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(\) => setRemoving\(null\)\}/u,
+      /<RemoveFileDialog\s+request=\{request\}\s+file=\{removing\}\s+onClose=\{\(asked\) =>/u,
     );
     // A refused press re-read the record (422 INVALID_TRANSITION, 409 STALE_DOCUMENT); once that
     // record lists no edit and no submit enabled — or, for a removal, no longer lists the file —
@@ -1090,13 +1271,13 @@ describe('the request’s files', () => {
     // No refusal, or no dialog open: nothing to close.
     expect(fileWriteGoneAfterRefusal(true, null, sent)).toBe(false);
     expect(fileWriteGoneAfterRefusal(false, refused, sent)).toBe(false);
-    expect(FILES).toContain(
-      'useClosedWhenWriteGone(fileWriteGoneAfterRefusal(open, failure, request), onClose);',
+    // What each then says, and of a press no answer came to, is `purchase-request-file-dialogs.spec.tsx`'s.
+    expect(FILES).toMatch(
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(open, failure, request\),\s*failure,\s*onClose,\s*\);/u,
     );
     expect(FILES).toMatch(
-      /useClosedWhenWriteGone\(\s*fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*onClose,\s*\);/u,
+      /useClosedWhenWriteGone\(\s*!landed && fileWriteGoneAfterRefusal\(file !== null, failure, request, file\?\.attachmentId\),\s*failure,\s*close,\s*\);/u,
     );
-    expect(FILES).toContain('toast.error(t(`${REFUSALS}.movedTitle`), t(`${REFUSALS}.moved`));');
     // Only what opens them is the record's to offer.
     expect(FILES).toContain('const offersAdd = mayChange && !full;');
     expect(FILES).toContain('{...(offersAdd');
@@ -1107,9 +1288,9 @@ describe('the request’s files', () => {
     // to the button that opened them as they close; a removed file's row takes its button with
     // it, so the removal then hands the focus to «إرفاق ملف». The add dialog is drawn by the
     // module's frame, which moves it in and back itself (P2.W1).
-    expect(
-      FILES.match(/<Button variant="secondary" autoFocus onClick=\{onClose\}>/gu),
-    ).toHaveLength(1);
+    expect(FILES.match(/<Button variant="secondary" autoFocus onClick=\{close\}>/gu)).toHaveLength(
+      1,
+    );
     expect(VIEWER).toContain(
       '<Button variant="secondary" autoFocus={movesFocus} onClick={onClose}>',
     );
@@ -1120,7 +1301,7 @@ describe('the request’s files', () => {
     expect(FILES).not.toMatch(/movesFocus|namesFile/u);
     expect(FILES).toContain('const focus = useOpenerFocus(file !== null, addButton);');
     expect(FILES).toMatch(
-      /toast\.success\(t\(`\$\{P\}\.removed`\)\);\s*focus\.openerLeaves\(\);\s*onClose\(\);/u,
+      /toast\.success\(t\(`\$\{P\}\.removed`\)\);[^;]*if \(asked\.current === file\.attachmentId\) focus\.openerLeaves\(\);\s*close\(\);/u,
     );
     expect(FILES).toContain('addButton={() => removalFocus(cardRef.current)}');
     expect(FILES).toContain('<div ref={cardRef}>');
@@ -1176,7 +1357,8 @@ describe('the request’s files', () => {
     for (const unread of [false, true]) {
       expect(fileRefusal(full, unread, 'ar', t)).toBe(errorMessage(full, 'ar'));
     }
-    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(1);
+    // And so, of the page or not, is one that comes after its dialog was closed.
+    expect(FILES.match(/errorMessage\(/gu)).toHaveLength(3);
   });
 
   it('titles the viewer by its act, the label wrapping beneath it and the file’s name above the file', () => {
@@ -1272,7 +1454,7 @@ describe('the request’s files', () => {
     expect(QUERIES).toContain(
       'return scanRecheckDelay(query.state.data?.attachments, now - wait.since);',
     );
-    expect(FILES.match(/version: request\.version,/gu)).toHaveLength(2);
+    expect(FILES.match(/version: request\.version\b/gu)).toHaveLength(2);
     // A file of another type is refused before it is sent: the picker checks only its size.
     expect(requestFileAllowed({ type: 'application/pdf' })).toBe(true);
     expect(requestFileAllowed({ type: 'image/webp' })).toBe(true);

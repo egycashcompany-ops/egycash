@@ -13,7 +13,7 @@ import {
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
-import { normalizeArabic } from '../../shared/arabic';
+import { normalizeArabic, westernDigits } from '../../shared/arabic';
 import {
   EmployeeModel,
   byLinkedUserId,
@@ -75,7 +75,14 @@ export interface EmployeeListFilter {
 /** What the reporting lines read of an employed person (`findForReportingSystem`). */
 export type ReportingEmployeeFacts = Pick<
   EmployeeDoc,
-  '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
+  | '_id'
+  | 'code'
+  | 'status'
+  | 'userId'
+  | 'branchId'
+  | 'operatingBranchId'
+  | 'departmentId'
+  | 'sectionId'
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
   employment: Pick<
@@ -289,7 +296,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
             $set: {
               'employment.personalManagerId': oid(line.personalManagerId),
               'employment.personalManagerFrom': line.from ?? null,
-              ...(line.managerId === undefined ? {} : { 'employment.managerId': oid(line.managerId) }),
+              ...(line.managerId === undefined
+                ? {}
+                : { 'employment.managerId': oid(line.managerId) }),
               updatedBy: new Types.ObjectId(by),
             },
           },
@@ -382,7 +391,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (distinct.length === 0) return [];
     return this.model
       .find({ code: { $in: distinct } })
-      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .select(
+        'code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId',
+      )
       .lean<EmployeeDoc[]>()
       .exec();
   }
@@ -1207,6 +1218,17 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * Each word typed is any part of the code or of the name, in any order: «2815», «٢٨١٥», or a first
+   * and a family name without the one between them.
+   */
+  private everyWordOf(search: string): QueryFilter<EmployeeDoc>[] {
+    return westernDigits(normalizeArabic(search))
+      .split(' ')
+      .filter((word) => word !== '')
+      .map((word) => this.buildFilter({ search: word }));
+  }
+
+  /**
    * EVERY employee a filter and a scope reach, UNPAGED — the daily sheet's register.
    *
    * WHY IT EXISTS, and it is a bug fix rather than a convenience. The sheet called `listEmployees`
@@ -1249,8 +1271,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     cap: number,
     scope?: ScopeSelector,
   ): Promise<EmployeeDoc[]> {
+    const { search, ...rest } = filter;
     const clauses: QueryFilter<EmployeeDoc>[] = [
-      this.buildFilter(filter),
+      this.buildFilter(rest),
+      ...this.everyWordOf(search ?? ''),
       { isDeleted: false },
       // The one authority for the hierarchy — the same filter every paged read is scoped by.
       this.scopeFilter(scope),

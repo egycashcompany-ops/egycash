@@ -5,7 +5,8 @@
 // the issue and its yearly number, the close of bidding, the cancel once issued, and the request's
 // paper with the signatories in force. P3.5: the procurement policy, its one row and its default,
 // two saves meeting on it, and the signatories saved under its key. P3.8: whom the close of bidding
-// tells, and the daily reminder of a response day that is over.
+// tells, and the daily reminder of a response day that is over. P4.2: each band's approval number, and
+// its chains as the policy's page reads them.
 //
 // What a mocked spec cannot see: the RFQ filed on the branch its creator's own employee works in,
 // under the top bar's choice; what a source says read from the request it names, within the caller's
@@ -26,10 +27,10 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationPolicyBand,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
-  type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationUploadDto,
   type AdministrationRfqAwardSheetPaperDto,
@@ -40,6 +41,7 @@ import {
   type AdministrationSettingKey,
   type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
+  type ApprovalWorkflowDto,
   type CreateRoleAssignment,
   type DataScope,
   type EventEnvelope,
@@ -461,6 +463,7 @@ describe('a draft from chosen lines (P3 plan §4.1, §4.2)', () => {
       awardedByUserId: null,
       awardSignedCopy: null,
       papers: ['request'],
+      orders: [],
       availableActions: [
         { key: 'edit', permission: EDIT, enabled: true, reason: null },
         { key: 'issue', permission: CREATE, enabled: true, reason: null },
@@ -1561,7 +1564,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return data<AdministrationProcurementPolicyDto>(res);
   };
-  const save = (version: number, quotationBands: readonly AdministrationQuotationBand[]) =>
+  const save = (version: number, quotationBands: readonly AdministrationPolicyBand[]) =>
     as(keeper.token).patch('/procurement-policy', { version, quotationBands });
   const saved = async (
     ...args: Parameters<typeof save>
@@ -1570,10 +1573,13 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     return data<AdministrationProcurementPolicyDto>(res);
   };
-  const upTo = (limit: number, below: number, above: number): AdministrationQuotationBand[] => [
-    { upTo: limit, minimumQuotations: below },
-    { upTo: null, minimumQuotations: above },
+  /** Two bands as they are sent: the open one keeps the shipped band's approval number (P4.2). */
+  const upTo = (limit: number, below: number, above: number): AdministrationPolicyBand[] => [
+    { upTo: limit, minimumQuotations: below, approvalBand: 2 },
+    { upTo: null, minimumQuotations: above, approvalBand: 1 },
   ];
+  /** The default, as a page that read it sends it back. */
+  const SHIPPED_BANDS = DEFAULT_QUOTATION_BANDS.map((band) => ({ ...band, approvalBand: 1 }));
   const rows = () => AdministrationProcurementPolicyModel.find({}).lean().exec();
   /** The policy's own trail, or the signatory settings', oldest first. */
   const trailOf = (moduleId: string, entityType: string, entityId: string | RegExp) =>
@@ -1600,7 +1606,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
     };
     const shipped = {
       key: 'organization',
-      quotationBands: [{ upToMinor: null, minimumQuotations: 3 }],
+      quotationBands: [{ upToMinor: null, minimumQuotations: 3, approvalBand: 1 }],
       currency: 'EGP',
       createdBy: null,
       __v: 0,
@@ -1612,7 +1618,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       expect(others).toEqual([]);
       await seedAdministration();
       expect(await rows()).toEqual([first]);
-      await saved(0, DEFAULT_QUOTATION_BANDS);
+      await saved(0, SHIPPED_BANDS);
       expect(await rows()).toEqual([first]);
 
       await saved(0, upTo(50_000, 1, 3));
@@ -1626,7 +1632,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       await unseeded();
       const answers = await Promise.all([read(), read(), read(), read()]);
       for (const answer of answers) {
-        expect(answer).toMatchObject({ quotationBands: DEFAULT_QUOTATION_BANDS, version: 0 });
+        expect(answer).toMatchObject({ quotationBands: SHIPPED_BANDS, version: 0 });
       }
       const [row, ...others] = await rows();
       expect(row).toMatchObject(shipped);
@@ -1643,7 +1649,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       ).mockImplementationOnce(async () => {
         await administrationProcurementPolicyService.ensure();
       });
-      expect(await read()).toMatchObject({ quotationBands: DEFAULT_QUOTATION_BANDS, version: 0 });
+      expect(await read()).toMatchObject({ quotationBands: SHIPPED_BANDS, version: 0 });
       expect(await rows()).toHaveLength(1);
     });
   });
@@ -1664,8 +1670,8 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       const [row] = await rows();
       expect(row).toMatchObject({
         quotationBands: [
-          { upToMinor: 100_025, minimumQuotations: 2 },
-          { upToMinor: null, minimumQuotations: 4 },
+          { upToMinor: 100_025, minimumQuotations: 2, approvalBand: 2 },
+          { upToMinor: null, minimumQuotations: 4, approvalBand: 1 },
         ],
         updatedBy: new Types.ObjectId(keeper.id),
       });
@@ -1681,15 +1687,25 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       });
       // The same bands again change nothing, the version included: no open page is told of a save
       // that leaves no row, and its next one must not be refused for it.
-      expect(await saved(after.version, after.quotationBands)).toEqual(after);
+      expect(await saved(after.version, upTo(1_000.25, 2, 4))).toEqual(after);
       expect(await rows()).toEqual([row]);
       expect((await edits()).slice(trailBefore)).toHaveLength(1);
     });
 
-    it('are refused out of order or without an open band: 400, and the policy stands', async () => {
+    it('are refused out of order, without an open band or without their numbers: 400, and the policy stands', async () => {
       const { version } = await read();
       const before = await rows();
-      const band = (limit: number | null) => ({ upTo: limit, minimumQuotations: 3 });
+      const band = (limit: number | null) => ({
+        upTo: limit,
+        minimumQuotations: 3,
+        approvalBand: null,
+      });
+      // What a page loaded before the approval numbers sends: it would move every band off its chain.
+      const unnumbered = await as(keeper.token).patch('/procurement-policy', {
+        version,
+        quotationBands: DEFAULT_QUOTATION_BANDS,
+      });
+      refused(unnumbered, 400, 'VALIDATION_FAILED');
       for (const bands of [
         [],
         [band(100)],
@@ -1699,6 +1715,77 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
         refused(await save(version, bands), 400, 'VALIDATION_FAILED');
       }
       expect(await rows()).toEqual(before);
+    });
+
+    it('show who approves a band’s orders, set on the platform’s own screen, to a keeper who may not open it (P4.2)', async () => {
+      const chains = (token: string) =>
+        request(world.app)
+          .get('/api/v1/platform/approvals')
+          .set('Authorization', `Bearer ${token}`);
+      const chained = async (band: number, isActive = true): Promise<string> => {
+        const res = await request(world.app)
+          .put('/api/v1/platform/approvals')
+          .set('Authorization', `Bearer ${world.adminToken}`)
+          .send({
+            requestType: `administration.purchaseOrder.band${band}`,
+            departmentCatalogId: null,
+            branchId: null,
+            steps: [
+              {
+                permissionKey: 'administrationPurchaseOrder.approve',
+                level: 'organization',
+                label: { ar: 'المدير العام', en: 'General manager' },
+              },
+            ],
+            isActive,
+            basedOn: null,
+          });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return data<ApprovalWorkflowDto>(res).id;
+      };
+      const opened = await saved((await read()).version, SHIPPED_BANDS);
+      expect(opened.quotationBands).toMatchObject([{ approvalBand: 1, chains: [] }]);
+      const set = [await chained(1), await chained(2, false)];
+      expect((await chains(keeper.token)).status).toBe(403);
+
+      // A band added now: neither band 1's chain nor band 2's, switched off, becomes its own.
+      const { quotationBands } = await saved(opened.version, [
+        { upTo: 5_000, minimumQuotations: 1, approvalBand: null },
+        ...SHIPPED_BANDS,
+      ]);
+      expect(quotationBands).toEqual([
+        { upTo: 5_000, minimumQuotations: 1, approvalBand: 3, chains: [] },
+        {
+          upTo: null,
+          minimumQuotations: 3,
+          approvalBand: 1,
+          chains: [
+            {
+              department: null,
+              branch: null,
+              rungs: [
+                { level: 'organization', label: { ar: 'المدير العام', en: 'General manager' } },
+              ],
+            },
+          ],
+        },
+      ]);
+      expect((await read()).quotationBands).toEqual(quotationBands);
+      // Nor when a page left open sends band 2 under its old number, after somebody removed it.
+      const without = await saved((await read()).version, SHIPPED_BANDS);
+      const back = await saved(without.version, [
+        { upTo: 5_000, minimumQuotations: 1, approvalBand: 2 },
+        ...SHIPPED_BANDS,
+      ]);
+      expect(back.quotationBands).toEqual(quotationBands);
+
+      for (const id of set) {
+        const res = await request(world.app)
+          .delete(`/api/v1/platform/approvals/${id}`)
+          .set('Authorization', `Bearer ${world.adminToken}`);
+        expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
+      }
+      expect((await read()).quotationBands.map(({ chains: left }) => left)).toEqual([[], []]);
     });
 
     it('a save against a version the policy has left is 409, and writes nothing', async () => {
@@ -1962,7 +2049,7 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
         as(token).get('/procurement-policy'),
         as(token).patch('/procurement-policy', {
           version,
-          quotationBands: DEFAULT_QUOTATION_BANDS,
+          quotationBands: SHIPPED_BANDS,
         }),
         as(token).patch('/procurement-policy/signatories', {
           signatories: [{ role: 'procurementOfficer', name: 'اسم' }],
@@ -2288,6 +2375,51 @@ describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', ()
     const passed = await cancelPr(pr);
     expect(passed.status, JSON.stringify(passed.body)).toBe(200);
     expect(data<AdministrationPurchaseRequestDetailDto>(passed).status).toBe('cancelled');
+  });
+
+  it('what is left of it: a line an RFQ holds refuses, and a line none holds may be cancelled (P4.3; P4 plan §7.7)', async () => {
+    const pr = await approved([
+      { itemId: paper.id, qty: 10 },
+      { itemId: pens.id, qty: 4 },
+    ]);
+    // Something of the first line is ordered already, as an order would leave it.
+    await AdministrationPurchaseRequestModel.collection.updateOne(
+      { _id: new Types.ObjectId(pr.id) },
+      { $set: { 'lines.0.orderedQty': 6, orderStatus: 'partiallyOrdered' } },
+    );
+    const held = await draft(officer, { lines: [{ sources: [source(pr, 2)] }] });
+    const cancelLeft = (version: number, lines?: { lineId: string | undefined; qty: number }[]) =>
+      as(manager.token).post(`/purchase-requests/${pr.id}/cancel-remainder`, {
+        version,
+        reason: 'الباقي متوفر',
+        ...(lines === undefined ? {} : { lines }),
+      });
+    const [papers, penLine] = pr.lines;
+    for (const res of [
+      await cancelLeft(pr.version),
+      await cancelLeft(pr.version, [{ lineId: papers?.lineId, qty: 1 }]),
+    ]) {
+      refused(res, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [`rfqs.${held.id}:cited`]);
+    }
+    // More asked than is open of a line that is also held: one answer says both (P4 plan §4.2).
+    refused(
+      await cancelLeft(pr.version, [{ lineId: papers?.lineId, qty: 5 }]),
+      422,
+      'ADMINISTRATION_TRANSITION_BLOCKED',
+      ['lines.0.qty:qtyTooLarge', `rfqs.${held.id}:cited`],
+    );
+    const passed = await cancelLeft(pr.version, [{ lineId: penLine?.lineId, qty: 4 }]);
+    expect(passed.status, JSON.stringify(passed.body)).toBe(200);
+    // Awarded, it holds nothing: what the award did not choose may go.
+    await plant(held.id, { status: 'awarded', number: 'RFQ-2025-000013' });
+    const rest = await cancelLeft(pr.version + 1);
+    expect(rest.status, JSON.stringify(rest.body)).toBe(200);
+    const after = data<AdministrationPurchaseRequestDetailDto>(rest);
+    expect(after.lines.map((line) => [line.orderedQty, line.cancelledQty])).toEqual([
+      [6, 4],
+      [0, 4],
+    ]);
+    expect(after).toMatchObject({ status: 'approved', orderStatus: 'fullyOrdered' });
   });
 });
 

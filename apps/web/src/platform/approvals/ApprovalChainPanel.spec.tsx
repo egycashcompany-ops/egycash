@@ -77,7 +77,7 @@ describe('what the reader is shown about the chain', () => {
     expect(markup).toContain('مدير الإدارة في الفرع');
     expect(markup).toContain('المدير العام للإدارة');
     expect(markup).toContain('على مستوى الشركة');
-    expect(markup).toContain('الطلب متوقف عند هذه الخطوة حاليًا');
+    expect(markup).toContain('بانتظار القرار في هذه الخطوة');
   });
 
   // The three «nobody decided this» outcomes are the reason the trail exists in this shape: a
@@ -110,7 +110,7 @@ describe('what the reader is shown about the chain', () => {
         })}
       />,
     );
-    expect(markup).toContain('لم يصل إليها الطلب');
+    expect(markup).toContain('لم يصل إليها الدور');
     expect(markup).not.toContain('لا يوجد أحد على هذه الخطوة');
   });
 

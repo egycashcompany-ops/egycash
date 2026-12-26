@@ -52,13 +52,21 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.
   'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
-  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, and whoever issued
-  // it, once its response day is over. It opens under `administrationRfq.view`.
+  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, whoever issued it,
+  // once its response day is over, and whoever may write its order, once it is awarded (P4.8). It opens
+  // under `administrationRfq.view`.
   'administration/rfq': (id) => `/administration/rfqs/${id}`,
+  // A purchase order's record (P4.W1, P4.8): its approvers, its buyer and whoever may issue it. It opens
+  // under `.view` or `.approve`, as a request's does.
+  'administration/purchaseOrder': (id) => `/administration/purchase-orders/${id}`,
   // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
+  // A contract and an annex of one: its approvers, whoever submitted it and those who sign are told of
+  // it, and each opens under `marketingContract.view` (marketing-module-design.md §12.2).
+  'marketing/contract': (id) => `/marketing/contracts/${id}`,
+  'marketing/annex': (id) => `/marketing/contracts/annexes/${id}`,
   // The secretariat's note on a waiting request: the page that shows the note beside the request.
   'executive/decision': () => '/executive/decisions',
   // The ATM crew plan went out, or its reader's own row changed: «تشغيلتي» is a card of the home page,

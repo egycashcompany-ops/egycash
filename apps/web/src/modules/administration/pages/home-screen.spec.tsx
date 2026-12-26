@@ -4,7 +4,8 @@
 // a reader who holds none; and no placeholder anywhere — not the shared `ModuleHome`, whose activity
 // card is one. From P2.W2 the purchase requests' tile and their two counts — awaiting approval
 // under `.view`, awaiting a decision within reach under `.approve` — and an approver who holds the
-// approve key alone finds that count rather than the no-access panel (P2 plan §9.2).
+// approve key alone finds that count rather than the no-access panel (P2 plan §9.2). From P4.W3 the
+// same of the purchase orders' approver.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,11 +13,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   awaitingDecisionKey,
   itemListKey,
+  purchaseOrdersAwaitingDecisionKey,
   purchaseRequestListKey,
   supplierListKey,
   warehouseListKey,
 } from '../api/administration-keys';
 import { useAdministrationItems } from '../api/catalog-queries';
+import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
   usePurchaseRequestsAwaitingDecision,
@@ -24,6 +27,7 @@ import {
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { ar, item, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
 import { supplier } from '../supplier-fixtures';
+import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import {
   ADMINISTRATION_SHORTCUTS,
@@ -67,10 +71,20 @@ vi.mock('../api/purchase-requests-queries', async () => {
     ),
   };
 });
+vi.mock('../api/purchase-orders-queries', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../api/purchase-orders-queries');
+  return {
+    ...actual,
+    usePurchaseOrdersAwaitingDecision: vi.fn(
+      actual.usePurchaseOrdersAwaitingDecision as (...args: unknown[]) => unknown,
+    ),
+  };
+});
 const itemRead = vi.mocked(useAdministrationItems);
 const warehouseRead = vi.mocked(useAdministrationWarehouses);
 const pendingRead = vi.mocked(usePurchaseRequests);
 const awaitingRead = vi.mocked(usePurchaseRequestsAwaitingDecision);
+const ordersAwaitingRead = vi.mocked(usePurchaseOrdersAwaitingDecision);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'AdministrationHomePage.tsx'), 'utf8');
@@ -85,6 +99,7 @@ const render = (
     [supplierListKey(COUNT), pageOf([supplier()], 42)],
     [purchaseRequestListKey(PENDING_REQUESTS_PARAMS), pageOf([requestRow()], 9)],
     [awaitingDecisionKey(AWAITING_DECISION_PARAMS), pageOf([requestRow()], 4)],
+    [purchaseOrdersAwaitingDecisionKey(AWAITING_DECISION_PARAMS), pageOf([orderAwaiting()], 3)],
   ],
   failing: readonly (readonly unknown[])[] = [],
 ): string =>
@@ -100,6 +115,8 @@ const render = (
 const PR_VIEW = 'administrationPurchaseRequest.view';
 const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_VIEW = 'administrationRfq.view';
+const PO_VIEW = 'administrationPurchaseOrder.view';
+const PO_APPROVE = 'administrationPurchaseOrder.approve';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -110,6 +127,8 @@ const ALL = [
   PR_VIEW,
   PR_APPROVE,
   RFQ_VIEW,
+  PO_VIEW,
+  PO_APPROVE,
   POLICY_MANAGE,
 ];
 
@@ -183,12 +202,14 @@ describe('the Administrative Affairs home', () => {
       suppliers: '/administration/suppliers?active=true',
       purchaseRequests: '/administration/purchase-requests?status=pendingApproval',
       awaitingDecision: '/administration/purchase-requests/awaiting-decision',
+      ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
     });
     expect(html).toContain('href="/administration/warehouses?active=true"');
     expect(html).toContain('href="/administration/items?active=true"');
     expect(html).toContain('href="/administration/suppliers?active=true"');
     expect(html).toContain('href="/administration/purchase-requests?status=pendingApproval"');
     expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
+    expect(html).toContain('href="/administration/purchase-orders/awaiting-decision"');
   });
 
   it('gives the purchase requests their tile and the count awaiting approval, under the read key (P2.W2)', () => {
@@ -209,6 +230,33 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain(ar('administration.home.noAccessTitle'));
     // What is still to be bought is opened from the two registers, never from here.
     expect(render(ALL)).not.toContain('awaiting-sourcing');
+  });
+
+  it('gives the purchase orders their tile, after the requests for quotation, and no count under the read key (P4.W1)', () => {
+    const html = render([PO_VIEW]);
+    expect(html).toContain('href="/administration/purchase-orders"');
+    expect(html).toContain(ar('administration.home.cards.purchaseOrders'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/purchase-orders')).toBe(
+      tiles.indexOf('/administration/rfqs') + 1,
+    );
+  });
+
+  it('counts the orders awaiting a decision within the reader’s reach, under the approve key alone (P4.W3)', () => {
+    const html = render([PO_APPROVE]);
+    expect(text(html)).toContain(`${ar('administration.home.ordersAwaitingDecision')}3`);
+    expect(html).toContain('href="/administration/purchase-orders/awaiting-decision"');
+    // Whoever approves orders and does not read them has no register to open, and has this count.
+    expect(html).not.toContain('href="/administration/purchase-orders"');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(html).not.toContain(ar('administration.home.awaitingDecision'));
+    // The last of the counts, after the requests'.
+    const all = render(ALL);
+    expect(all.indexOf(ar('administration.home.ordersAwaitingDecision'))).toBeGreaterThan(
+      all.indexOf(ar('administration.home.awaitingDecision')),
+    );
   });
 
   it('gives the procurement policy its tile, the last, and no count: it is one record (P3.W3)', () => {
@@ -235,7 +283,7 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain(ar('administration.home.pendingPurchaseRequests'));
   });
 
-  it('asks the requests’ counts with their own params, each only under the key its read takes', () => {
+  it('asks the documents’ counts with their own params, each only under the key its read takes', () => {
     // Not `COUNT_PARAMS`: the request list refuses `isActive`; the awaiting list takes a page only.
     expect(PENDING_REQUESTS_PARAMS).toEqual({ page: 1, pageSize: 1, status: 'pendingApproval' });
     expect(AWAITING_DECISION_PARAMS).toEqual({ page: 1, pageSize: 1 });
@@ -246,16 +294,24 @@ describe('the Administrative Affairs home', () => {
     expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     pendingRead.mockClear();
     awaitingRead.mockClear();
+    ordersAwaitingRead.mockClear();
     render([PR_APPROVE]);
     expect(awaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     expect(pendingRead).not.toHaveBeenCalledWith(PENDING_REQUESTS_PARAMS, true);
+    expect(ordersAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, false);
+    expect(ordersAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    // The orders' own, under theirs (P4.W3).
+    awaitingRead.mockClear();
+    render([PO_APPROVE]);
+    expect(ordersAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
   });
 
-  it('lays the counts two a row and three from xl wherever a request count is drawn, three from lg otherwise, so no name is cut', () => {
+  it('lays the counts two a row and three from xl wherever a document’s count is drawn, three from lg otherwise, so no name is cut', () => {
     const grid = (html: string): string =>
       /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
     const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
-    // However many counts stand beside it: five; four (the auditor, procurement); one or two (the
+    // However many counts stand beside it: six; five (the auditor, procurement); one or two (the
     // requester, the approve-only reader).
     expect(grid(render(ALL))).toBe(REQUEST_GRID);
     expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(REQUEST_GRID);
@@ -263,6 +319,7 @@ describe('the Administrative Affairs home', () => {
     expect(grid(render([PR_VIEW, 'administrationItem.view']))).toBe(REQUEST_GRID);
     expect(grid(render([PR_VIEW]))).toBe(REQUEST_GRID);
     expect(grid(render([PR_APPROVE]))).toBe(REQUEST_GRID);
+    expect(grid(render([PO_APPROVE]))).toBe(REQUEST_GRID);
     // The registers' counts alone, three at most, sit three a row: a fourth column would stand
     // empty and cut the English «Active warehouses» at 1024 px (measured live).
     const REGISTERS_GRID = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3';
@@ -287,6 +344,10 @@ describe('the Administrative Affairs home', () => {
     );
     expect(html).toContain(ar('administration.home.countUnavailable'));
     expect(text(html)).toContain(`${ar('administration.home.activeItems')}3`);
+    const orders = purchaseOrdersAwaitingDecisionKey(AWAITING_DECISION_PARAMS);
+    expect(render([PO_APPROVE], [], [orders])).toContain(
+      ar('administration.home.countUnavailable'),
+    );
   });
 
   it('tells a reader who holds none of the screens so', () => {

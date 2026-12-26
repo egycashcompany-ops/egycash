@@ -1960,6 +1960,8 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
 | P3's three working defaults (P3 re-detail §16, criterion 15) | kept as built: an award stores why each offer that did not count did not; nobody is reminded in the place of an RFQ's issuer who has left or moved to other work; a close with no offer left to award tells nobody | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
+| The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
+| Delivery (Status, §18), the start of Phase 5 | P5 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, P3's criterion 15 and P4's criterion 17 (the owner's acceptance on staging) still owed | 2026-12-24 | «أه كمل» |
 
 ---
 
@@ -5771,6 +5773,613 @@ Repository-wide findings outside this module are listed for the owner in
   only once this is deployed (RK-29): the worker checks an audit job against the verbs it knows, so one that predates a
   verb refuses the job. The verb stays out of `REALTIME_BROADCAST_ACTIONS`, since the order's own branch signal
   refreshes its screens. A web spec pins that it is declared, and that its words are not an export's.
+  - *Rollback* (RK-30): revert the change, but never once a row or a waiting job holds the verb (§15 of the re-detail).
+- **P4.1 built** (2026-12-23). The lifts of the P4 re-detail's §1.4 item 7 and §13.1, with no change of behavior: the
+  same refusals in the same order, the same filters and writes, the same audit rows. Eight new files under
+  `apps/api/src/modules/administration/shared/` hold what the purchase request and the RFQ had each for itself, and
+  `document-number.ts` there and `people/placement.ts` take one function each. Where the code had to choose, or shows
+  more than the re-detail says:
+  - *The chain's writes are a repository base.* `ApprovalHostRepository` (`shared/approval-host.ts`) holds the one
+    conditional write of a trail, on the version read, the statuses that wait and the round as it was read, and its two
+    callers: the append of a decision and the archive of a round. The purchase request's repository extends it and says
+    which statuses wait. Each act takes an optional session for the order, whose decision gives quantities back to its
+    requests in one transaction; no caller passes one yet.
+  - *A signed copy is a flow with a host.* `SignedPapers` (`shared/signed-papers.ts`) files, withdraws and reads one
+    document's copy. The document gives it what is its own: how it is judged, its conditional write, the wait for its
+    collection, the upload under its literal entity pair, which the realtime scan still finds, and its audit row. The
+    RFQ's award sheet is the first.
+  - *The scans that read source text now read the shared files*, and pin what they pinned: one writer of a request's
+    status, the trail's filter, A1 before B1, the order of a signed copy's steps. One case is new, in
+    `administration-indexes.spec.ts`: a signed copy waits for its document's collection before a byte is stored. It
+    names the hosts, so an order that files its copy joins it.
+  - *No test was lost.* Thirteen cases of `purchase-request-rules.spec.ts` and three of
+    `purchase-request-sweeps.spec.ts` moved with their functions; `rfq-files.spec.ts` and `rfq-export.spec.ts` are as
+    they were, and run the shared flow through the RFQ. The review compared every function with the one it came from.
+  - *Rollback* (RK-30): revert the change, once what stands on it is reverted. It writes nothing of its own and migrates
+    nothing.
+- **P4.2 built** (2026-12-23). A band's approval number, the ten approval types, the key
+  `administrationPurchaseOrder.approve` with its page, and each band's chains on the policy's page, as the P4
+  re-detail's §6.4 and §9.1 say. The page is declared with no screen behind it and no navigation row, which come with
+  P4.W1. Where the code had to choose, or shows more than the re-detail says:
+  - *The rules are one pure file.* `policy-bands.ts` reads a row that has no number as its place, finds the band of a
+    total, and numbers the bands of a save. The service reads which numbers have a chain, active or not, and hands them
+    in.
+  - *A band put in the middle.* The page adds a row before the open one alone, and a limit must rise, so a band goes in
+    the middle by typing its limit over the next one's and that one's in the new row. The new row then takes the number
+    of the stored band it now is, and the row typed over is looked at the same way. The review found that, before this,
+    each later band's chain went to the band below it, which is what §1.4 item 3 has the numbers for.
+  - *A band whose row was taken out* is the row typed over with its limit: whoever takes out the wrong row and types
+    its limit over the one left has mended the slip, and each order goes to the desk it went to. So the first band
+    raised to the second's limit, with the second taken out, sends the second's number. Any other row whose limit moved
+    keeps its own.
+  - *What a press sent stays with its row.* A stale save that finds a policy whose limits moved meanwhile keeps the
+    numbers it was pressed with, whether the policy is someone else's or an earlier save of the reader's own. The two
+    rules above come before that: a row pressed with the limit that a band no row holds has by now takes that band's
+    number, and a row without one takes the number of the band at just its limit, even from the row that holds it. The
+    numbers that earlier save stored are handed to the rows it sent before any limit of the newer policy is looked at.
+    Without that, a new band it had stored seemed to belong to no row, and its number went to a row typed over with its
+    limit since.
+  - *No save goes by itself on a path the page did not show.* A stale save over an earlier one of the reader's own goes
+    again by itself, but not where a band would now stand under another number than the one it was shown with at the
+    press, or, shown with none, under one that has a chain: the rows are drawn again, each with its own desks, and wait
+    for a new Save. Where the press held just the bands that earlier save had stored, there is nothing left to send: it
+    is said to be saved, and the rows are drawn with their own desks.
+  - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
+    left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
+    as.
+  - *A chain names a place that was deleted.* The platform's list of chains read a deleted department or branch as none,
+    which means every one: the policy's page would have said that a band is covered while its orders are refused.
+    `approvalService` now reads the name in any state, as other records of a retired place do, and `/system/approvals`
+    gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
+  - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
+    again, for the reader who holds `approval.configure`.
+  - *Rollback* (RK-30): revert the change, once P4.4 and what stands on it are reverted; no migration. A band's number
+    is a field that older code does not read, and a save of the policy made by older code drops it: once the change is
+    back the bands are numbered by their places again, so the chains are then looked over beside them. A chain set for a
+    band stays, and nothing asks for it. The next start takes `administrationPurchaseOrder.approve` off the affairs
+    manager's ready-made role.
+- **P4.3 built** (2026-12-23). What orders take of a purchase request and give back, and the cancel of what is left of
+  one, as the P4 re-detail's §4.4, §7.5 and §7.7 say. No order calls either yet: P4.5a gives back and P4.5b claims.
+  Where the code had to choose, or shows more than the re-detail says:
+  - *A claim counts the lines that pass.* The database reads a comparison with a line that is not there as true, so the
+    claim's filter asks that exactly one line with that id has the quantity open.
+  - *One helper moves a line's counter.* An approver's cut, the claim, the give-back and this cancel each move a
+    counter through an array filter by line id, so the four are written once.
+  - *The claim does not say which line failed.* It throws one error, a stale document's, and the order that asked reads
+    its sources again to answer, as §7.5 has it.
+  - *A cancel of what is left that loses to an order* is judged again on the lines as they stand: it answers that more
+    was asked than is open, with what is open, or that nothing is. Only a change that leaves its quantities good answers
+    409.
+  - *The act with no button.* The record's answer lists it from this slice, and the screens draw no button before P4.W3,
+    which builds its dialog. The record draws the acts it names, as the RFQ's does.
+  - *The words of `ordered`* are said once, of the request, however many of its lines are ordered. The orders' numbers
+    in that refusal come with P4.4, which has the orders to ask. The cancel's dialog closes once the record no longer
+    lists the act, and it closes with these words, not with «the request changed», where an order is why.
+  - *Files §13 does not list:* `purchase-request-citations.ts`, whose header names this cancel too; and, brought forward
+    from P4.W3 so that no screen says a wrong thing meanwhile, the web's `PurchaseRequestActionDialogs.tsx`,
+    `PurchaseRequestDetailPage.tsx` and `lib/purchase-request-view.ts`.
+  - *Rollback* (RK-30): revert the change. No counter is raised before P4.5b, so no request holds an ordered quantity.
+    The cancel of what is left refuses every request while nothing is ordered, so it has written nothing to keep or
+    clean.
+- **P4.4 built** (2026-12-23). A purchase order's draft, written from an award, changed and cancelled; the register and
+  the record; what may be ordered of an award now; and what the orders answer to the item, the warehouse, the request
+  and the RFQ they name, as the P4 re-detail's §4, §6 and §7.8 say. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *Reverse questions go through registries.* A request, an RFQ, an item and a warehouse never import the orders: each
+    asks what the orders registered with it (`purchase-request-orders.ts`, `rfq-orders.ts`, the item locks and the
+    warehouse holds).
+  - *An edit that leaves the lines out refuses nothing in them.* It keeps them as they are and reads their names again,
+    so a request cut or a warehouse retired since does not stop the buyer from saving a word. A line sent again is
+    judged as it stands now, and the submission judges them all.
+  - *The quotation's words are the draft's* unless the body says others: a term or a note left out copies the
+    quotation's, and `null` writes none.
+  - *What may be ordered has two doors.* For a new draft it asks `.create` and an RFQ the caller may open; for the draft
+    being edited, `.edit` on the order, and reads its RFQ without a scope, since the order cites it already. That second
+    answer holds the draft's own quotation alone: whoever edits an order need not be able to open its RFQ, and an order
+    never changes its quotation.
+  - *What is wrong with the lines, the note and the total comes in one answer*, as §4.2 step 6 asks. The final total is
+    judged once every line names an offer, since until then it has no price to add up.
+  - *A draft's cancel is the only one here.* It holds no quantity, so it is one conditional write. An order past its
+    draft answers 422 until P4.5a, whose cancel gives back what it holds.
+  - *The mark of §6.2 has a reader's end:* an order that was rejected or cancelled carries nothing, so its own record
+    shows no mark, and a draft is counted on its own record alone.
+  - *Snapshots of a warehouse* are read by a small file of the warehouses' feature, `warehouse-snapshots.ts`. The shape
+    in which a document keeps its paper's signatories moved to `shared/signatory-snapshot.ts`, which the RFQ's model
+    now shares.
+  - *The test of an offer's last day* moved from the quotations' lifecycle to `shared/cairo-day.ts`: the order asks it
+    too, and no feature but the RFQ's imports the quotations'.
+  - *The RFQ's comparison* answers what is still to buy of each line until the RFQ ends, and null after (§6.7); the
+    award's dialog says it from P4.W1.
+  - *Files §13 does not list:* beside the four named above, `purchase-order-award.ts`, what an award still offers an
+    order; `purchase-order-readers.ts`, who may open an order named on another record; `grantsOver` in
+    `shared/branch-scope.ts`, what a reader's keys do on a document of a branch; `people/placement.ts`, which also
+    answers the department's name; `rfq-rules.ts`, what is still to buy; `quotation-lifecycle.ts` and `rfq.model.ts`,
+    whose pieces moved; the warehouses' `index.ts` and `warehouse-rules.ts`; and the `purchaseOrders` subtree of the
+    web's `administration-keys.ts`, brought forward from P4.W1 because the topic's row in the invalidation registry
+    names it.
+  - *Rollback* (RK-30): revert the change. It adds a collection, `administration_purchase_orders`, with its indexes and
+    its year's counter, and four keys in four ready-made roles; no migration. A draft written meanwhile holds nothing of
+    a request and stays unread in its collection. The next start takes the keys off the ready-made roles.
+- **P4.5a built** (2026-12-24). The ways out of a submitted order: its decisions rung by rung on its band's chain, its
+  return for amendment, and its cancel, each giving back what it held in the act's own transaction; the current round
+  and the archived ones on the record; the list of what awaits a decision; pair B3; and three events, as the P4
+  re-detail's §4, §7.5, §7.6 and §10.3 say. No order can be submitted yet, so nothing in use reaches them: the tests
+  submit theirs through the claim and the chain themselves. Where the code had to choose, or shows more than the
+  re-detail says:
+  - *An act names itself to the pairs.* The request's two calls said whether B1 binds; each now names the act, and one
+    table says which pairs bind it: a decision A1, B1 and B3, a return A1 alone. Whoever two pairs bar is told the first
+    of them in that order.
+  - *One judgement of a decision's button and a return's* (`shared/chain-acts.ts`), moved from the request's rules, so
+    the two documents show one reason for one situation: out of reach, then the pairs, then the rung.
+  - *An override stands in for `.approve` on a decision and a return,* the load inside them included, and opens no
+    record: whoever holds it and may not open orders decides, and is answered 204.
+  - *A cancel gives back what each source still holds,* not what the order bought: the remainder's cancel (P4.7) will
+    have given back part already, from the newest need first, and `heldSourcesOf` counts it.
+  - *The trail names what was given back:* the request, its line, the item and the quantity, once for each source, on
+    the rejection's row, the return's and the cancel's alike. A request's own trail says nothing of it; its record shows
+    the quantity open again, and the order still listed under its new status.
+  - *What moved is said to both screens.* Each act that gives back signals the orders and, for each request written,
+    that request's branch.
+  - *An order whose department left its branch* opens with no trail, and its decision and return answer 422 `copyMoved`,
+    which is typed now for both documents. Its cancel is not asked about the department, so it always has a way out.
+  - *Files §13 does not give this slice:* `shared/chain-acts.ts`, above; the request's rules, lifecycle and service,
+    which ask it now and name the act to the pairs; and `purchase-order-readers.ts`, whether one key finds an order.
+  - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration, and no order can have used it.
+    Once P4.5b is in use, a revert of this one takes P4.5b with it, and what live orders hold stays held; P4.5b alone
+    may be reverted (§15 of the re-detail).
+- **P4.5b built** (2026-12-24). An order's submission (PO2): the draft judged whole again, then its number, its claims
+  on the requests and on the award, and its band's chain, all in one transaction or not at all; and the event
+  `administration.purchaseOrder.submitted`, as the P4 re-detail's §4.2, §4.4, §6.4, §7.5, §7.6, §7.8 and §8.4 say.
+  From here an order can be sent, decided, returned and cancelled over the API; its paper and its issue come in P4.6,
+  its screens in P4.W1 to P4.W4. Where the code had to choose, or shows more than the re-detail says:
+  - *The draft is stored again as it is judged:* the names of its branch, supplier, items and warehouses, and its
+    totals, are read on the day it is sent. The prices stay the award's.
+  - *Everything a draft lacks is told at once,* beside what its lines are refused for: no line, a line without a
+    warehouse, a delivery day missing or past, an offer that has expired without the word that its price still holds.
+    What it names that was retired since is told after those, all of it together.
+  - *The band is named to whoever is refused,* by the number of its chain on «مسارات الموافقة», since a buyer reads no
+    policy.
+  - *Whoever made the award is taken off the first step,* with the creator and the submitter: were they alone on it, the
+    order would wait for somebody who may not decide it (pair B3), so it is refused as `noEligibleApprover`.
+  - *What a submission loses to another act is said by a second reading:* the status, the version, then each line with
+    what is left of it. Two submissions of one award meet on the RFQ's row, so the second counts what the first took;
+    its number is not used up.
+  - *The RFQ's version moves with each submission* of its award, so its screen is signalled too, on its own branch.
+  - *The measurement P2 still owes* (`scripts/measure-purchase-request-contention.mjs`) goes on to ten orders of one
+    award sent at once, when it is given a buyer and an awarded RFQ (P4-R4). Run against a local server, with twenty
+    requests claimed by each, the slowest took 1.6 seconds; the staging run is still to do.
+  - *Files §13 does not give this slice:* `shared/approvals.ts`, whose refusal of a chain names an order's band, and
+    which takes off a step whomever the document's own pairs bar; `shared/separation-of-duties.ts`, which names them for
+    an act; and `shared/signatories.ts`, which reads the roles one paper needs.
+  - *Rollback* (RK-30): revert the change. It adds no field, index, key or migration. Orders sent meanwhile keep their
+    number, their claims and their round, and P4.5a, which stays, still decides, returns and cancels them; a returned
+    one waits as a draft that nothing can send. Reverting P4.5a too would strand what they hold, so they are cancelled
+    before that (§15 of the re-detail).
+- **P4.6 built** (2026-12-24). An order's paper, its issue to the supplier (PO6) and the copy that comes back signed, as
+  the P4 re-detail's §4.2, §7.3, §7.4, §8.1 to §8.4, §9 and §10 say, with the event
+  `administration.purchaseOrder.issued` and the keys `.print` and `.issue`. Its screens come in P4.W4. Where the code
+  had to choose, or shows more than the re-detail says:
+  - *A line's warehouse keeps its branch's name too,* read with the warehouse's own at each save and at the submission.
+    The paper prints it, and reads nothing but the order (§8.3).
+  - *What prints is one function,* `printsAs`: a preview, a record, or nothing. The act, its counter and the offer on
+    the record read it, and the counter's filter repeats it. An order cancelled between the reading and the count is
+    counted, and prints as cancelled, since the paper is composed from what the count answered.
+  - *A preview is composed and not counted:* no write, no audit row. A draft's shows the signatories in force, and any
+    other those its submission stored.
+  - *`PO_ISSUABLE`* (approved) stands beside the guard sets of §7.4, which has no name for the issue's own.
+  - *A lost issue is answered by a second reading of the order,* as a submission is: what it became, or a newer version.
+    A print asks no version, and nothing an approved order becomes takes its paper away, so one that finds no order is a
+    404.
+  - *The authorizer of an order's files tells a delete apart from a write* (`understandsDelete`, ADR-023), so an
+    ordinary delete through Files is refused too once the order is closed; the re-detail refused it on the order's own
+    route alone. Files asks its archive (`file.edit`) and its audited purge (`file.purge`) as a write, which a closed
+    order allows for the replacement of §8.2: they stay open to whoever holds that key and `.issue` both, the exposure
+    that §1.4 item 17 of the re-detail takes over from P3. While an order names no copy, a file left under it by an
+    upload that a cancel overtook may be removed, in any status; beside a copy that the order names, it stays in Files
+    as history.
+  - *A line's note is not on the paper:* the list of §8.3 has none. The order's own notes are.
+  - *Files §13 does not give this slice:* `shared/file-http.ts`, which holds the upload and the inline answer that the
+    supplier's, the request's and the RFQ's controllers each wrote for themselves; `shared/signed-papers.ts`, which
+    tells its host whether a copy is filed or withdrawn, since the two are open in different statuses; and
+    `warehouses/warehouses/warehouse-snapshots.ts` and `warehouse.service.ts`, whose reading of a branch's name moved
+    from the second to the first.
+  - *Rollback* (RK-30): revert the change. It adds two keys, which the boot takes back out of the two ready-made buying
+    roles, one event, and the branch's name on a line's warehouse; no index and no migration. An order submitted while
+    it is reverted keeps no such name, and its paper prints the warehouse without its branch from then on. Orders issued
+    meanwhile stay issued, and P4.5a, which stays, still cancels them. Their signed copies stay in Files, where only its
+    own keys guard them until this is back, since the order's authorizer went with the change.
+- **P4.7 built** (2026-12-24). The cancel of what is left of an order (OD-26 A), and the register as a CSV file (OD-60
+  A), as the P4 re-detail's §4.2, §4.4, §7.5, §8.5 and §9 say, with the key `.export`. Their screens come in P4.W3 and
+  P4.W4. Where the code had to choose, or shows more than the re-detail says:
+  - *The trail names each line cut by its item and its store,* since an item may be split by warehouse, and then two
+    lines of one order hold the same item.
+  - *A cancel of a remainder that another one overtook is judged again on what is left now:* it is told the quantity
+    left, or a newer version where its own lines would still fit. It never lands on figures that its sender did not see.
+  - *A line's room is asked in the write too,* received quantities included, though nothing receives before P5.
+  - *An issue's event and a cancel's name no warehouse or branch whose lines were all cancelled before them,* since
+    nothing goes there any more. `lineCount` still counts every line of the order.
+  - *The record and the paper both say what was cancelled, in money, as `cancelledTotal`.* One function works it out, in
+    `administration.mappers.ts`. The record names the last cancel of a remainder, as a purchase request's does, and the
+    trail has each.
+  - *In the file, a draft with no line yet has one row,* its line's cells empty, since the register shows it. Its
+    status, its headings and its names are in the language of the reader's account, and its buyers are named by the
+    platform's directory. A file is named by the Cairo day it was taken on.
+  - *Files §13 does not give this slice:* `shared/line-moves.ts`, which moves a line's counter within its room, taken
+    from the purchase request's repository and its claim; `shared/csv-cells.ts` and `procurement/rfqs/rfq-export.ts`,
+    since both files now build their columns with the same few lines; `purchase-order-paper.ts`, whose sum of what was
+    cancelled is now the mappers' one function; `purchase-order-events.ts`, for the lines cancelled whole; and the
+    comment of `apps/api/src/shared/utils/stream-rows.ts`, which names who shares it.
+  - *Rollback* (RK-30): revert the change. It adds one key, which the boot takes back out of the auditor's ready-made
+    role, and no field, event, index or migration. Quantities cancelled meanwhile stay cancelled, since P4.5a's cancel
+    and P4.6's paper already count them.
+- **P4.W1 built** (2026-12-24). The purchase orders have their register and their record, as the P4 re-detail's §9.2,
+  §9.4 and §13.2 say, with a draft's cancel, the navigation row «أوامر الشراء» with its new `cart` icon and the home
+  page's tile. The requests' and the RFQs' records list their orders. No route, key or contract of the API changes.
+  Where the code had to choose, or shows more than the re-detail says:
+  - *An act that no screen runs yet draws nothing.* The API lists every act an order takes; `PURCHASE_ORDER_RECORD_ACTS`
+    picks the ones these screens can run, here a draft's cancel alone. An order submitted since is not cancelled from
+    here: its cancel says more to whoever presses it, so it comes with P4.W3, and a dialog left open on a draft that
+    was submitted meanwhile closes, saying why.
+  - *A draft goes by the word «مسودة»,* and one cancelled before it took a number by «بلا رقم», as in the module's two
+    other registers, where the re-detail asked for a dash.
+  - *The branch shows only to whoever reads more than one,* as the re-detail asks. The two other registers always show
+    it, and stay as they are.
+  - *What was taken of a draft since* is asked for whoever may edit it, since the award's reading is given to nobody
+    else (§7.8). It is judged by the submission's own two rules, over the whole order, and marks a line without
+    refusing anything. Its reading fails apart from the order's: the lines' card says so with a retry of its own, and a
+    refusal because the draft moved reads the order again. A purchase request's own signal does not read an order
+    again, so a quantity cancelled there reaches an open draft's mark at its next read.
+  - *A filter by supplier* that an address holds is said on a chip to whoever may not search suppliers, so no list is
+    narrowed unsaid. The picker keeps the filter bar to one line (`ReferencePicker`'s `inBar`).
+  - *What each request still holds of a line* is worked out in the browser, by the server's rule (OD-25): the record
+    sends the cancelled quantity of the line, not of each source.
+  - *A refused cancel of a request names its orders,* from the refusal, or from the record's own list where the refusal
+    named none. The names may include an order that its reader cannot open, as the API's refusal does already.
+  - *Lifted:* `DocumentFacts.tsx` and `EarlierRounds.tsx`, from the records of a request and an RFQ, whose drawing does
+    not change.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P4.W2 built** (2026-12-24). A purchase order is written from its award, edited while it is a draft and submitted, as
+  the P4 re-detail's §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *Submit stands on the draft's record,* not in the editor: every act of an order comes from its record, and what is
+    submitted is the stored draft. The dialog checks nothing before the press; the server answers in turn: first all that
+    the draft lacks, in one answer, then what it names that is retired, then that somebody can decide it. The dialog
+    names each line by its item.
+  - *"Write the order" is drawn from the award's reading* (§7.8), once for each supplier with something left. A supplier
+    who already has a draft keeps the button, since a draft holds nothing (P4Q-8).
+  - *A draft may be saved with no line, no date and no warehouse,* as the API allows; the form says beside the date, and
+    at each line that has no warehouse yet, that the submission asks for them. A quantity above what is left stops the
+    save of a new order, and of a draft whose lines changed; on a draft whose lines stand as they were it is marked and
+    lets the save through, as the API judges it (§7.3).
+  - *A line is never taken off the form, but left out of the order:* its row stays, marked «غير مدرج في الأمر», so that
+    it can be put back. While a line has two rows or more, any of them can be taken off.
+  - *One warehouse for every line* is a box over the lines: a pick there goes to them all at once, and it shows the
+    warehouse they share. Splitting a line and this box are offered to whoever may search warehouses.
+  - *After a stale save* the form is laid over the order as it now is, box by box and source by source, so neither
+    buyer's work is undone. A line the other one removed stays removed, and the alert says so; one that the reader's
+    own save took off, whose answer was lost, stays when they have ordered it again.
+  - *A new order whose save was never answered* may be stored already, and the API has no key to tell the second press
+    from the first: the alert says so and links to the orders of that request for quotation. The link opens a tab of its
+    own, so that what was typed waits; the quotation's editor, which has the same alert since P3, now does so too.
+  - *The picker of a warehouse finds one by code and name,* since `GET /warehouses` searches nothing else, and shows the
+    branch. It offers what the reader reaches under the branch chosen in the top bar; the store of a stored line stays
+    said to whoever may not search.
+  - *Lifted:* `Figure`, from the quotation's editor into `DocumentFacts.tsx`; the quotation form's readers of a typed
+    amount are shared with this form. The module's dialogs can now write each thing they were refused for on a line of
+    its own; the order's submission does.
+  - *Review:* read by others, in the code and on the running app, it had no defect above a minor one. What they found is
+    fixed, but for three things: the empty table of the shared `DataTable` (row 24 of the cross-module findings); the
+    one refused read of what is left that follows each submission, which the read's own comment explains; and «في مكان
+    آخر», the words the five editors share, said of a reader's own save whose answer was lost.
+  - *Rollback* (RK-30): revert the change. Drafts written meanwhile stay, readable and cancellable from P4.W1's pages.
+- **P4.W3 built** (2026-12-24). An order is decided on, returned, and cancelled whole or in part from its record; the
+  orders that await a decision have their page; and a request offers the cancel of what is left to buy, as the P4
+  re-detail's §7.7, §9.2, §9.4 and §13.2 say. No route, key or contract of the API changes. Where the code had to
+  choose, or does other than the re-detail says:
+  - *An act asks what the order's status asks,* and by the order as it now stands: a draft submitted while its cancel is
+    open keeps the dialog, which then asks for a reason and says that the quantities go back.
+  - *A dialog closes by itself only after a press.* When a refused press finds the act gone, it closes and says that the
+    order moved on. When a press was never confirmed and the order, read again, shows it in the reader's name, it closes
+    as done and points to the page. The cancel of a part can be done twice, so there the reading must also show the
+    quantities that were sent, and only after a press that no answer came to. On the order as read again a press would
+    cancel as much once more, so the dialog closes as that reading shows the cancel, and never offers its confirm over
+    it. Before the reading answers, the confirm waits: a press then carries the old version, which the API refuses.
+  - *A decision is made on the order as the page shows it.* Its dialog reads the live order, and its press carries the
+    version on the page: an order returned, changed and submitted again under the open dialog would have been approved
+    as it had become. The dialog now says that the order changed and asks for the choice again. The purchase request's
+    decision (P2) had the same gap, and has the same answer.
+  - *One press at a time,* in every dialog on the module's frame: the confirm waits from the click until the press has
+    been answered and told. A double click sent the act twice, and the API refused the second. A click after the answer
+    and before its telling carried the version just read, and could have cancelled a part twice.
+  - *Why a decision is held is written under its buttons,* in the approval panel or the page's header, on the order and
+    on the request, beside the button's title, which a phone never shows.
+  - *The awaiting page names the lines and the branch too.* §6.7 lists the lines; the branch shows by the register's
+    rule, asked of the `.approve` grant, so that an approver who may not open the register still sees it. "Waiting
+    since" counts Cairo days from when the current step began to wait; the order of the list is that of submission, so
+    the column need not descend.
+  - *Read anew on returning to the tab:* the awaiting list and the order's record. An approver without `.view` gets no
+    signal of a change (§10.1). The request's own approvers are left as P2 made them: no list of theirs is read so.
+  - *A part's cancel of an order needs something left on it,* as the API asks (§4.4): the dialog holds the confirm and
+    points to the order's own cancel; with one unit left the act is listed, disabled, with that reason.
+  - *The act that cancels part of an order* is «إلغاء جزء من أمر الشراء»; a request's is «إلغاء المتبقي للشراء», since
+    what the orders hold of it stays.
+  - *Lifted:* the decision's choice and the reason, from the request's dialogs into `DecideFields.tsx`; the refusals of
+    both cancels of a part are worded in one place. `lib/remainder-form.ts`, which holds the rules of the boxes, is not
+    in §13.2's list.
+  - *The home's* count of requests says in English that it counts requests, beside the orders' count; the Arabic did
+    already.
+  - *Rollback* (RK-30): revert the change. What was decided, returned or cancelled meanwhile stays, and P4.W1's pages
+    read it.
+- **P4.8 built** (2026-12-24). Whom an order's acts tell, its approvers' daily reminder, and its place on senior
+  management's page, as the P4 re-detail's §11 says: eleven templates, the scheduled task
+  `administration.purchaseOrderApprovals`, the desk `administration.purchaseOrder` and the figure
+  `purchaseOrdersAwaiting`. Where the code had to choose, or does other than the re-detail says:
+  - *The words of five notices* differ from the re-detail's, and §11.1 is corrected. A cancelled remainder is
+    quantities that had not been ordered yet, and not "what had not been ordered yet", since part of what is left may be
+    cancelled and the rest stay to be bought (§7.7). An award says that an order can be written for each supplier it was
+    made to, since an order is of one supplier's offer. An issued order no longer says in English that what was
+    requested has been ordered, since it may hold a part of it. In Arabic an RFQ is what is awarded, and an order's
+    steps are «مسار الموافقة», as its screens say.
+  - *Whose requests an order tells of:* those it still holds something of when it is issued or cancelled. A request
+    whose whole part was cancelled out of the order first is no longer in it, and hears nothing of what follows.
+  - *One notice per request and order* holds because an order is issued once and cancelled once. The two that tell a
+    requester of an order therefore carry no key against repeats, unlike the reminder and the stuck notice, which a
+    second run of the task would send again. A cancelled remainder carries none either, for another reason: one request
+    may have several, and each is told.
+  - *An order stopped twice at one rung in one day* (returned, submitted again, and stopped there again) is told of the
+    second time only the next morning: the key holds the rung and the day, as a request's does, and not the round.
+  - *The request's own rules are shared with the order:* who hears that nobody can decide, the key that tells a stop
+    once, and the page of waiting documents the daily run reads. They are now in `shared/notices.ts` and
+    `shared/approval-host.ts`.
+  - *A row on management's page* names the buyer in the place of the requester and no department: the one an order keeps
+    is the buyers' own, held for its approval unit alone. The supplier and the total go to whoever's own `.view` or
+    `.approve` reaches the order (OD-73 A).
+  - *The dialog that decides there* says all that the row says: the number, the buyer, the supplier and the total. Two
+    orders of two lines each share a title, and the decision cannot be taken back. Its buttons and its answers name no
+    kind of document («اعتماد», «تم الاعتماد»), where they said «الطلب». Both hold for every module's requests there.
+  - *An order's own acts mark management's page to be read again* in the tab they were done in, and a decision taken on
+    that page marks what the tab holds of the request's module. Elsewhere the order's signal re-reads the page for
+    whoever holds `.view`, and the five-minute read for anyone else. The figure is read anew every five minutes, as the
+    others are.
+  - *A note beside an order opens the order*, and one beside a purchase request the request, by the desk's `recordOf`.
+    It opened the page itself, which an order's approver need not have the key of, and named no request. A leave
+    request's note still opens the page: that desk is the human resources module's.
+  - *A decision refused on that page* says that the list has been refreshed, and one on an order sent again meanwhile
+    that it is to be opened again from there. The module's own words send the reader to load a record again, and that
+    page has none; the shared toast, which said them beside the dialog, no longer comes with a decision or a note.
+  - *An answer keeps to the request it was given for,* whatever its module: the dialog may be closed, and opened
+    again, while a press is out. The first one's answer is then told by a toast that names it. Before, it closed the
+    second dialog, or said there that its request was no longer waiting. The page's follow-ups and appointments, which
+    are no request's, keep both faults; they are listed for their owners with P4.W4's findings.
+  - *The printed brief* cuts a supplier's name at 24 letters, so that five orders keep the one page it promises.
+  - *A suspended login is still told* as one who may issue or write orders, or may step in, until its roles are taken
+    away: the platform's list of a key's holders does not ask whether an account is active, though that of a rung's
+    approvers does. The same was so of the requests' and the RFQs' notices. It is row 25 of the findings below, for the
+    platform's owners.
+  - *Rollback* (RK-30): revert the change. The acts tell nobody again, and approvers find what waits on the awaiting
+    page. The templates already seeded stay, unused, and notices already sent stay readable; one that opens an order
+    loses its link.
+- **P4.W4 built** (2026-12-24). An order is printed and issued to its supplier from its record, the copy its supplier
+  signed is kept there, and the register is taken away as a file, as the P4 re-detail's §8, §9.4 and §13.2 say. No
+  route, key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The paper stands in two columns,* the supplier beside the order and the money beside the terms, where the RFQ's
+    papers have one fact under another. An order of up to about three lines is then usually signed on the page that
+    lists them; in one column, one of two lines ran to a second page that held only the approvals and the signatures.
+    Long terms, long names of stores or a cancelled part can still push a short order to a second page. The totals,
+    the terms, the approvals and the signatures then go there together, so whoever signs sees what the order comes to.
+    Only terms and notes near their longest (more than about 2,600 characters in all) part them: the signatures then
+    stand alone on the last page, over the order's number.
+  - *The foot of every page names the order,* before the copy's words and the page's number out of how many, so a loose
+    page of prices is still its order's (§8.3 had the words and the page alone).
+  - *An order cancelled whole says nothing of a part cancelled before that,* on its paper and in its page's totals: the
+    part's figures alone would read as all that was cancelled.
+  - *The first print asks nothing; from the second on* a dialog says how many there were and when the last was. A tab
+    the browser blocked is said so, and nothing is counted. A print that may have been counted though no paper came of
+    it is said so too: the next one is then a copy. So is one whose tab the reader closed before the paper came. The
+    next press goes by the highest number the server answered with, before the page has been read again; and after a
+    print that may have been counted it asks, and says that the number shown may be too low, until then.
+  - *The issue warns, and does not wait:* an order whose paper was not printed since its approval, or was last printed
+    before a part of it was cancelled, says so over a confirm that stays open.
+  - *Both cancels of an issued order* now ask for the paper to be printed after the cancel and sent to the supplier,
+    where they only said to tell them (§8.3).
+  - *The signed copy's card is the RFQ's,* moved to `SignedCopyCard.tsx`, with each document's words and calls handed
+    in. It shows on an issued order, with a copy or without, and later while the order holds one. A filing that no
+    answer came to is told by the new file's size, since its name does not come back as it was sent. If the reader
+    presses again before that is known and is refused for a moved version, the dialog says that the order moved, not
+    that the copy was filed (until the change below). The award sheet's copy is read again after a lost answer too, and
+    its removal is sent once by a double click, as every other act's is since P4.W3.
+  - *A refusal that comes after its dialog was closed is told,* by a message that names the act and the document and
+    says why, for every act on an order or a request, and both signed copies. A dialog can be closed while its press is
+    out, and until now only the answer that took the act was told. One no answer came to is called not confirmed, since
+    it may have been done; one refused for a moved version says only that the document changed, since the reader may be
+    on another's page by then. Whichever way it went, it closes no other dialog opened since. The acts on an RFQ and
+    its quotations, the award, and a request's files kept what they did until the change below.
+  - *Lifted:* the table, the facts, the signature blocks and their rules, from the RFQ's papers into
+    `lib/administration-letterhead.ts`. The request's and the award sheet's papers print as they did.
+  - *Not fitted:* an amount above 999,999,999.99, which the contract allows, is wider than its column, as on the award
+    sheet.
+  - *Rollback* (RK-30): revert the change. The counts of prints, the issues and the signed copies stay stored, and
+    P4.W1's pages read the order.
+- **The same of P3's dialogs and a request's files** (2026-12-24), after P4.W4. An RFQ's issue, close and cancel, its
+  award, a quotation's withdrawal and its new file, and a request's file added or removed told nothing of a refusal
+  that came after the dialog was closed, and a late answer on the RFQ's page or a quotation's row closed whichever
+  dialog was open. Each now does as P4.W4's do. The message names a draft RFQ by its subject, a quotation by its RFQ's
+  number and its supplier, and a file to remove by its label; a draft request has nothing yet to be named by.
+  - *Each opening of a dialog is its own.* A refusal that finds the dialog open again is told by the message too, and is
+    not shown in it: whoever opened it again has pressed nothing there yet. The orders' dialogs now do the same. One
+    file's refusal is not shown over the question about the next. And an act that can be done again (a file added, a
+    quotation's new file, a signed copy, the cancel of a part) no longer closes, as it lands, its own dialog opened
+    again meanwhile for the next one.
+  - *What was entered* is let go as the dialog closes, not as it opens again. A moved version alone keeps it, since its
+    words ask the reader to try again: refused before the dialog was closed, or after, the reason, the comment, the file
+    and the award's choices are there at the next opening. A decision's own answer and the quantities it cuts, and those
+    of the cancel of a part, are entered anew over the document as it then is. Nothing is put back under a dialog that
+    is open by then.
+  - *A file no answer came to is told by the request,* once it is read again: the new file of that label and size is
+    attached, or the file to remove is gone. The dialog closes and says so, where it asked for the same press again. Any
+    other act on a request, an RFQ or a quotation that is offered no more after a lost answer is not called refused: it
+    may be what took it away. A press made again before the record was read is refused for what the first one changed,
+    the version or the status. The dialog still remembers that the first may have landed: without that, a request's file
+    could be attached twice, and a signed copy that was filed was not said to be.
+  - *What the second reading of P4.W4 found*, in the running app. An act on a purchase request or an RFQ that no answer
+    came to did not read the document again, so that the page the reader was sent to look at could still show it as it
+    was, where the live signals did not reach it either. It does now, as an order's acts do. After a print that may have
+    been counted, the question before the next one no longer gives the day of an earlier print, and once a later print
+    has its number the count is in no doubt.
+  - *Accepted.* What the page knows of a print that its record does not say yet is kept while the page is open. Left
+    while the record cannot be read, and opened again, it goes by the record. A quotation's new file whose answer was
+    lost may be sent once more: the same file takes its own place. A request's file whose answer was lost, and whose
+    label the reader then changed before pressing again, is not recognised as attached, and may be attached under both.
+    After a lost answer, a second press refused for a reason of its own once the dialog was closed is told as not
+    confirmed, without that reason. And a dialog opened while another act of the same document is still out stays open
+    once that act lands, though its own is offered no more, as it does when someone else has acted: its press is
+    refused, changes nothing, and closes it saying so.
+  - *Rollback* (RK-30): revert the change. P4.W4 stands without it.
+- **P4 built, its acceptance owed** (2026-12-24). Purchase orders are merged, in the fourteen slices of the re-detail's §3
+  ([administration-module-phase-4.md](administration-module-phase-4.md)), from an award to an order that is approved,
+  printed, issued to its supplier and filed with the copy they signed. Its criteria (§16 there) 1 to 16 are met as they
+  now read. 17, the owner's acceptance on staging, is not: a "P4 closed" entry records it here, with their words, when
+  it is given.
+  - *How the criteria were checked.* Four readers read the code and the specs against each criterion's own words, 127
+    clauses that held as they stood and 40 that they questioned. None is a fault of the code. Where a clause was held by
+    reading alone, or by a test weaker than it, it got a test if one could tell a fault: the three rows of the machine
+    that wait for a receipt, with `closed` and the received quantity that nothing writes; pair B1 refused to a delegate
+    who decided the step below; the award read by whoever holds the order's `.approve` alone; a request stored before
+    P4's fields existed; and the general manager's ready-made role, which carries no key of another module. The words of
+    the eleven notices were compared with §11.1's table by reading, and a spec would only repeat them.
+  - *What the check corrected in the words.* Criterion 11 left out Files' own archive and audited purge, which take a
+    signed copy away for whoever holds Files' keys beside the order's `.issue`, as its §1.4 item 17 says and accepts.
+    Criterion 12 left out the order's `.print` and `.export`, each of which gives amounts without `.view`, and the audit
+    log; the ready-made roles that hold either hold `.view` too. §15 said that the seed's log always shows the five
+    indexes, that a role over a branch is told of nothing, and that one rehearsal discharges all that is owed on
+    staging. Two rollback notes of this section were true on their day and are not now: P4.3's, that no request holds an
+    ordered quantity, and P4.4's, that a draft holds nothing. §15's order of reverts there is the one to follow.
+  - *Pins that others moved too* (its §12.3). HR's slices since `27e2cc50` added a navigation row, two pages, a setting
+    and three keys, and Marketing's first slice its own, so the counts stand higher than the table's; the module's own
+    shares are as planned: 9 rows, 1 page and 8 keys more. The orders' cases of senior management's page are in
+    `administration-purchase-orders.spec.ts`, beside the acts that make them, and not in `executive.spec.ts`.
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#990) 11.2 / 60.2, P4.0 (#991) 10.4 / 56.6, P4.1 (#994) 9.3 / 53.0,
+    P4.2 (#1013) 10.1 / 55.0, P4.3 (#1015) 10.3 / 53.5, P4.4 (#1016) 9.4 / 53.4, P4.5a (#1017) 10.6 / 56.5, P4.5b
+    (#1018) 9.1 / 51.3, P4.6 (#1019) 11.3 / 55.6, P4.7 (#1021) 10.1 / 54.9, P4.W1 (#1023) 9.4 / 54.1, P4.W2 (#1024)
+    10.9 / 53.1, P4.W3 (#1031) 9.4 / 53.9, P4.8 (#1034) 9.3 / 51.4, P4.W4 (#1035) 10.1 / 56.3 and the change after it
+    (#1036) 10.2 / 57.8. A run stays near ten minutes.
+  - *Order of the merges* (criterion 1, RK-29). P4.0 was merged on 2026-12-23 and its first writer, P4.6, fifteen hours
+    later. That it was deployed first is in the host's log, not here.
+  - *The owner's answers.* One, on 2026-12-24, to the allowlist's entry (§16.12). None yet to P4Q-1 to P4Q-9.
+  - *To put to the owner with the close's report:* the nine working defaults of the re-detail's §2, the first of them
+    being that a real order cannot be received in ECMS before P5; the readings of its §1.2, with the two that depart, an
+    order that records no channel and one that carries two company signatures and the supplier's; the paper in two
+    columns (P4.W4 above); and §15's list before the first real order.
+  - *Owed before the acceptance.* On staging, §15's set-up and one rehearsal from a request to the signed copy, with a
+    chain of two steps at least, and with the general manager's page. In production, the list of who holds the four
+    ready-made roles the phase widened, asked for since 2026-12-22 and not recorded.
+  - *Still owed from before.* P3's criterion 15, with one exported comparison opened in Microsoft Excel itself; P2's 8,
+    the contention run on staging, and 15; and Phase 1's 9. The order register's file waits for Excel too (criterion
+    13): one of 942 rows opened in LibreOffice 24.2 with its Arabic, its amounts as numbers and its days as dates.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
+- **P5 re-detailed** (2026-12-25). Phase 5, goods receipts, supplier returns, opening balances, stock adjustments and
+  the stock ledger behind them, is re-detailed in [administration-module-phase-5.md](administration-module-phase-5.md),
+  as §18 and §21 ask, under the owner's adoption of every recommended default (§16.12) and their word to start it, «أه
+  كمل». Its drift check read `main` at `98809ba34`. It plans nineteen code pull requests, P5.1 to P5.12, with P5.3 in
+  two parts, and P5.W1 to P5.W6, after a decision record of the ledger, ADR-050, which is merged before the first of
+  them. It raised nine business questions, P5Q-1 to P5Q-9; each is built as a working default, its own recommendation.
+  The owner is told of all nine as the re-detail merges and again at the close, and no store starts before three of them
+  are answered: whether stock adjustments ship in this phase (§18.1 A11, which §16.12 never logged), how goods that came
+  before it are received, and when a store starts. The last slice, P5.12, holds that in code: until it is merged no
+  ready-made role can start a store. The details the adopted defaults leave open are settled in its §1.2, each with the
+  rejected reading, its reason and the cost of changing it later; four depart from the adopted words or from §6.5:
+  nobody is sent a digest of what is below its minimum (OD-61 A), a cancelled adjustment is not printed (OD-58 (i)), the
+  affairs manager's role gets the opening balance's key too (OD-78 A), and whoever writes an opening sees its costs
+  (OD-73 A).
+  - *The design review*, Full preset, on 2026-12-24 and 2026-12-25, had two rounds and a second run of its last stage:
+    122 findings, no Blocker; one was dropped, since it asked for this entry and the row of §16.12, and every other that
+    was valid is fixed, none contested or left open (the re-detail's §18).
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.3 or §1.5: an entry
+    error on an order that was ended short leaves it closed and gives the quantity back to the requests; a quantity
+    given back to a closed request does not reopen it, and its requester is told that a new one is needed; a document's
+    store is chosen once; a create carries no key against a second press; what corrects a posted document ships before
+    what posts it; the two keys that start a store join the ready-made roles in a slice of their own; low stock is a
+    filter of the stock list, not a report; the lists' files are taken from the lists' own routes; no nightly check runs
+    before P9; and the daily sweeps of the three documents that wait on a chain share one body.
+  - *Corrections to the frozen text.* P5 reads these as shown, and the re-detail cites them as C1 to C32; the design
+    files are not edited:
+    - C1: §4.3.2, §4.3.3, §5.7 and §18.2 write the events of a posted receipt and return reliably; they are in-process,
+      as §8.2's catalog says, since nothing listens, so PC-1 is not needed.
+    - C2: §5.6, §8.2 and §10.2 let a remainder cancel that leaves nothing to come close the order; it is refused, and
+      names the cancel or the short-close.
+    - C3: §5.12 tests `notReceived` first; "nothing is to come on any line" is tested before it.
+    - C4: P4's plan puts "nothing was ever received" in the cancel's own write; it is asked of the receipts inside the
+      act's transaction.
+    - C5: §5.4's race-free close needs every request an order still held something of to be written, one that gets
+      nothing back too.
+    - C6 and C7: §13.4, §14.5 and §18.3 make low stock a report, and take the lists' files from `/reports`; it is the
+      stock list filtered, and each list's file has its own route.
+    - C8: §11.2 and §11.4 give a receipt's files two categories; each document has one.
+    - C9: §2.6 gives an opening a `source` and prints its as-of date; it has neither, since OD-68 B loads no file and an
+      opening has no paper.
+    - C10: §4.3.2 and §7.10 show a unit price on the keeper's list to whoever may see the order; it shows none.
+    - C11: §2.4.2's `MOVEMENT_LEGS` holds fourteen kinds; the code's holds the six P5 writes.
+    - C12: §2.4.1, §2.4.3, §2.4.4 and §4.3.2 give a movement `counterpartWarehouseId`, a balance `inTransitQty`, and a
+      frozen row its refusal; P7 adds all three.
+    - C13: §2.4.4 ensures the balance rows by an upsert; those that exist are read, and only the missing are inserted.
+    - C14: §9.3 signals a request only when a receipt closes it; each request of the order is signaled whenever the
+      order's status changes.
+    - C15: §6.6's pair for an opening has no id; it is `OB1`.
+    - C16: §2.5's and §2.6's fields and indexes gain or lose the ones the re-detail's §6 names, each with its reader.
+    - C17: §4.3.7 lets the engine's audit row stay for a decision that never landed; the module writes that row itself,
+      after its commit.
+    - C18: §2.1, §2.6 and §15.3.3 keep `signatories` on a store's paper; each name is a field beside its id, and the
+      named keeper's employee id brings the documents into HR's census.
+    - C19: §20's ADR-039 is ADR-050.
+    - C20: §18.2's `go_live_runs` is not built (OD-68 B).
+    - C21: §18.1 A3 ships notices with each approval type; those of adjustments ship in P5.11, before a chain is set.
+    - C22: §2.4.4's `{ have, asked }` is a detail's `field`, `code` and `message`, as the API's details are.
+    - C23: §14.9's cap of 50,000 rows and the receiving list's required range are left out, as on the orders' file.
+    - C24: §11.4 rules out an authorizer that knows the status; the four documents have one, as P4's order has.
+    - C25: §3.6's graph gains the arrow from `warehouses/stock` to the orders, for what is on order.
+    - C26: §11.2 and §15.3.6 split `administration-signed-papers`; OD-77 A keeps both kinds for ever, so it is not
+      split.
+    - C27: §17's RK-33 answers a slow posting with a series per branch; the legs go in one `bulkWrite` first.
+    - C28: P4's plan makes a request's remainder cancel one write; it is a transaction, since it may close the request.
+    - C29: §2.4.8 puts right a balance that disagrees with its movements by an adjustment; an adjustment moves both
+      alike, so an operator's command does it, once the owner approves.
+    - C30: §4.3.2 and §7.10 read an order's receipts under the order's `.view`; `.approve` reads them too, as it reads
+      the order.
+    - C31: §4.3.2 says that an adjustment never corrects a receipt; it does where nothing else can, for goods that came
+      on an order since ended short.
+    - C32: P4's plan has a receipts' refusal take the place of the tick «لم يصل من المورد شيء مما سيُلغى.»; the tick
+      stays, since goods with no receipt yet are known to the reader alone.
+  - *Pins that moved.* §16.12's one new row moves every later line of this file by one, and this entry moves what
+    follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
+    file.
+- **P5.1 built** (2026-12-25). The stock ledger, as the P5 re-detail's §6.1, §6.2 and §7.6 and ADR-050 say: the
+  movements, the balances, the one function that writes both, the lint block and the specs that keep its door, the
+  first movement's mark on an item, and what the four documents share (the machine of a document that posts once, the
+  counters of a document's lines, a counter's `ensure` that writes only when there is something to raise). No route, no
+  key and no screen: nothing posts before P5.3b. Where the code had to choose, or does other than the re-detail says:
+  - *A refusal is explained inside the transaction,* not after it was undone (§7.6, corrected there). The rows are read
+    on the posting's own session, and what the posting had moved so far is taken off them first. So every short line,
+    and every item that had moved already, is judged from the stock as it stood before the document, and a short line is
+    named with what the lines before it left, as `shortLines` will answer for an adjustment before it is posted. No
+    second read can find another stock.
+  - *A line that hands over what its kind does not keep is stopped as a bug of ours:* a cost on a return, an adjustment
+    or a write-off, a reason on a receipt or an opening, or a cost without its currency (§6.1; ADR-050 decision 9). A
+    movement cannot be put right after.
+  - *A line of a unit that changed is refused too when it moves nothing,* as a receipt's of a service: its receipt would
+    keep the old unit's word. The store alone is not asked for such a line (§7.6, step 2).
+  - *The two owners' functions answer rows that are missing by leaving them out;* the ledger answers 404. Neither can
+    happen from a screen, since items and stores are never deleted.
+  - *An item that first moves in two stores by one posting is raised once,* since all items are written in one write. An
+    edit needs only that the version moved.
+  - *`shortLines` is not exported from the folder yet:* the adjustment that asks it comes with P5.3b.
+  - *The races between a posting and an edit of its item,* of its unit and of whether it is stocked, are held here at
+    the ledger, with the edit made through its route between the rows and the transaction. The documents' own hooks come
+    with each of them (§12.2).
+  - *A file §13 does not give this slice:* `procurement/purchase-requests/purchase-request-progress.ts`, whose private
+    `everyLineHolds` is now the shared one of `shared/line-moves.ts`, with the same filter.
+  - *Rollback* (RK-30): revert the change. The two collections stay, empty, and nothing reads them. Once a document has
+    posted, the ledger is not reverted (§15).
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

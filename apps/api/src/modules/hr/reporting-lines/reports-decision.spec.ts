@@ -16,7 +16,11 @@ import {
   type ReportsChoice,
 } from './reports-decision';
 
-const to = (toPlaceId: string): ReportingLine => ({ toPlaceId, isTop: false, exceptions: [] });
+const to = (...toPlaceIds: string[]): ReportingLine => ({
+  toPlaceIds,
+  isTop: false,
+  exceptions: [],
+});
 const box = (jobTitleId: string, line: ReportingLine | null): ReportingBox => ({
   id: `b-${jobTitleId}`,
   jobTitleId,
@@ -25,7 +29,7 @@ const box = (jobTitleId: string, line: ReportingLine | null): ReportingBox => ({
   line,
 });
 const boxes = [
-  box('gm', { toPlaceId: null, isTop: true, exceptions: [] }),
+  box('gm', { toPlaceIds: [], isTop: true, exceptions: [] }),
   box('itm', to('b-gm')),
   box('head', to('b-itm')),
   box('lead', to('b-itm')),
@@ -103,6 +107,19 @@ describe('whom a manager’s move concerns', () => {
     );
     expect(managerReports(shared, 'head')).toEqual({ sole: ['t3'], sharedCount: 2 });
     expect(managerReports(alone, 't1')).toEqual({ sole: [], sharedCount: 0 });
+  });
+
+  it('counts the holder of another job they answer to as a colleague', () => {
+    const both = {
+      ...company(),
+      boxes: boxes.map((entry) =>
+        entry.id === 'b-tech' ? { ...entry, line: to('b-head', 'b-itm') } : entry,
+      ),
+    };
+    expect(managerReports(resolveReporting(both), 'head')).toEqual({ sole: [], sharedCount: 3 });
+    // With the head gone they answer to the IT manager alone.
+    const left = resolveReporting(without(both, 'head'));
+    expect(managerReports(left, 'itm')).toEqual({ sole: TEAM, sharedCount: 0 });
   });
 });
 

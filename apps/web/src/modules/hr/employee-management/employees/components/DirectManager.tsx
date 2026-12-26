@@ -1,5 +1,5 @@
 // «المدير المباشر» on a profile, as the server worked it out from the org chart (P-ORG-4 §4.8): who
-// holds the job above, with their job and branch; «شاغر» when nobody does; or why there is nobody to
+// holds the jobs above, with their job and branch; «شاغر» when nobody does; or why there is nobody to
 // name, so an empty line can be put right where it is wrong. Under it, once requests go by the chart,
 // who receives them when it is not the manager: a vacant job or one with no account passes them up.
 import { type EmployeeReportingDto, type Locale } from '@ecms/contracts';
@@ -44,13 +44,18 @@ export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }
 const Managers = ({ reporting }: { reporting: EmployeeReportingDto }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { managers, gap, superiorJob } = reporting;
+  const { managers, gap, superiorJobs } = reporting;
 
   if (managers.count === 0) {
     return gap === 'vacant' ? (
       <>
         {t('employees.reporting.vacant')}
-        {superiorJob !== null && <span className={NOTE}>{localized(superiorJob.job, locale)}</span>}
+        {/* Two of the jobs above may share a title, in two sections: it is said once. */}
+        {[...new Set(superiorJobs.map(({ job }) => localized(job, locale)))].map((job) => (
+          <span key={job} className={NOTE}>
+            {job}
+          </span>
+        ))}
       </>
     ) : (
       <>—{gap !== null && <span className={NOTE}>{t(`employees.reporting.gap.${gap}`)}</span>}</>

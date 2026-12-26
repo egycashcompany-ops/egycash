@@ -338,6 +338,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'fingerprint',
         permission: 'attendanceFingerprint.register',
       },
+      // «الحسابات والبصمة»: who activated their login, and who punched. Reads only.
+      {
+        en: 'Accounts and Punches',
+        ar: 'الحسابات والبصمة',
+        route: '/attendance/accounts',
+        icon: 'monitor',
+        permission: 'attendanceAccount.view',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {
@@ -1559,6 +1567,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'chat',
         permission: 'administrationRfq.view',
       },
+      // The register of the purchase orders (P4.W1) — what was ordered of each supplier, for how much
+      // and by when. An order's record is opened from here, and from the request and the RFQ behind it.
+      {
+        en: 'Purchase orders',
+        ar: 'أوامر الشراء',
+        route: '/administration/purchase-orders',
+        icon: 'cart',
+        permission: 'administrationPurchaseOrder.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {
@@ -1835,6 +1852,47 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         // `shield` above, which are the papers the department keeps.
         icon: 'box',
         permission: 'equipmentMovement.view',
+      },
+    ],
+  },
+  {
+    // Marketing and Contracts — the department «إدارة التسويق والتعاقدات» (docs/12-planning/
+    // marketing-module-design.md §10): whom the company contracts with, and the lists its contracts
+    // and prices are written from. Last, after Security Administration (32), for the reason given
+    // there. A client's own page and a contract's are opened from their registers and have no row.
+    en: 'Marketing and Contracts',
+    ar: 'إدارة التسويق والتعاقدات',
+    // Two hands: the contract the department exists to make.
+    icon: 'handshake',
+    sortOrder: 33,
+    apps: [
+      {
+        en: 'Clients',
+        ar: 'العملاء',
+        route: '/marketing/clients',
+        icon: 'company',
+        permission: 'marketingClient.view',
+      },
+      {
+        en: 'Contracts',
+        ar: 'العقود',
+        route: '/marketing/contracts',
+        icon: 'file',
+        permission: 'marketingContract.view',
+      },
+      {
+        en: 'Branch areas',
+        ar: 'تعيين المناطق',
+        route: '/marketing/branch-areas',
+        icon: 'pin',
+        permission: 'marketingCatalog.view',
+      },
+      {
+        en: 'Reference lists',
+        ar: 'البيانات المرجعية',
+        route: '/marketing/setup',
+        icon: 'tag',
+        permission: 'marketingCatalog.view',
       },
     ],
   },

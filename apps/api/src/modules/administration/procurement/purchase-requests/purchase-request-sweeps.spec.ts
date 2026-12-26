@@ -41,7 +41,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('./purchase-request.repository', () => ({
-  PENDING_APPROVAL_PAGE: 100,
   administrationPurchaseRequestRepository: { pendingApprovalAfter: mocks.after, ...mocks.writes },
 }));
 vi.mock('../../../../platform/approvals', () => ({
@@ -68,7 +67,7 @@ vi.mock('../../../../infrastructure/logging/logger', () => ({
   logger: { warn: mocks.warn, info: mocks.info, error: vi.fn(), debug: vi.fn() },
 }));
 
-const { purchaseRequestSweeps, remindsOn, waitBeganAt } = await import('./purchase-request-sweeps');
+const { purchaseRequestSweeps } = await import('./purchase-request-sweeps');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (relative: string): string => readFileSync(join(HERE, relative), 'utf8');
@@ -189,38 +188,6 @@ describe('the declaration (P2 plan §11.2)', () => {
     expect(declaration).toContain("ownerService: 'administration'");
     expect(declaration).toContain('await purchaseRequestSweeps.run();');
     expect(declaration).not.toContain('retry');
-  });
-});
-
-describe('when a wait began (P2 plan §11.2)', () => {
-  it('is the round’s latest decision, else the submission', () => {
-    const submittedAt = new Date('2026-11-20T08:00:00.000Z');
-    expect(waitBeganAt({ submittedAt, approvalSteps: [] })).toEqual(submittedAt);
-    expect(
-      waitBeganAt({
-        submittedAt,
-        approvalSteps: [
-          entry(0, APPROVER, '2026-11-26T09:00:00.000Z'),
-          entry(1, SECOND, '2026-11-27T09:00:00.000Z'),
-        ],
-      } as unknown as AdministrationPurchaseRequestDoc),
-    ).toEqual(new Date('2026-11-27T09:00:00.000Z'));
-    expect(waitBeganAt({ submittedAt: null, approvalSteps: [] })).toBeNull();
-  });
-
-  it.each([
-    // Cairo is UTC+2 in November and UTC+3 in summer: the day turns at Cairo's midnight.
-    ['2026-11-28T21:59:59.999Z', '2026-11-29', true],
-    ['2026-11-28T22:00:00.000Z', '2026-11-29', false],
-    ['2026-07-15T20:59:59.999Z', '2026-07-16', true],
-    ['2026-07-15T21:00:00.000Z', '2026-07-16', false],
-    ['2026-11-29T05:00:00.000Z', '2026-11-29', false],
-  ])('a wait begun at %s is reminded on %s: %s', (at, today, reminded) => {
-    expect(remindsOn({ submittedAt: new Date(at), approvalSteps: [] }, today)).toBe(reminded);
-  });
-
-  it('a request with no wait on record is never reminded', () => {
-    expect(remindsOn({ submittedAt: null, approvalSteps: [] }, TODAY)).toBe(false);
   });
 });
 
@@ -500,13 +467,17 @@ describe('a run (P2 plan §11.2)', () => {
     );
   });
 
-  it('the page read is the repository’s: pending only, after the cursor, in `_id` order, 100 rows, unscoped', () => {
-    const source = read('purchase-request.repository.ts');
+  // One read for every document on a chain since the orders have a sweep too (P4.8).
+  it('the page read is the repositories’ base: pending only, after the cursor, in `_id` order, 100 rows, unscoped', () => {
+    expect(read('purchase-request.repository.ts')).toContain(
+      'awaitingDecision = statusesWhere(APPROVAL_PENDING)',
+    );
+    const source = read('../../shared/approval-host.ts');
     expect(source).toContain('export const PENDING_APPROVAL_PAGE = 100;');
     const method = source.slice(source.indexOf('async pendingApprovalAfter('));
     const body = method.slice(0, method.indexOf('\n  }\n'));
     expect(body).toContain('this.baseFilter(undefined, {');
-    expect(body).toContain('status: { $in: statusesWhere(APPROVAL_PENDING) }');
+    expect(body).toContain('status: { $in: [...this.awaitingDecision] }');
     expect(body).toContain('_id: { $gt: lastId }');
     expect(body).toContain('.sort({ _id: 1 })');
     expect(body).toContain('.limit(PENDING_APPROVAL_PAGE)');

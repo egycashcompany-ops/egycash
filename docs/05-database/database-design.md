@@ -552,14 +552,16 @@ No branch: any employee may punch inside any active area. An outline is held to 
 ```jsonc
 { "employeeId": "…", "userId": "…", "employeeBranchId": "…",  // the reader's axis
   "status": "active|revoked",                    // active the moment the employee registers it
-  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },
-  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,
+  "keyId": "…", "publicKey": { "kty": "EC", "crv": "P-256", "x": "…", "y": "…" },  // one browser's
+  "credentialId": "base64url", "credentialPublicKey": "base64url COSE", "counter": 0,  // the phone's
   "transports": ["internal"], "label": "Samsung SM-A546E · Chrome 131",
   "platform": "android|ios|other", "registeredAt": "…", "lastPunchAt": null,
   "revokedAt": null, "revokedBy": null, "reason": null, /* + standard fields */ }
 ```
 No approval step: HR's one action is to remove a phone (`revoked`, with a reason), after which
-the employee registers the next one. Indexes: `ux_active_employee` `{employeeId}` unique,
+the employee registers the next one. `keyId`, `publicKey` and `label` are replaced, on the same
+document, when the registered phone confirms itself in another browser with `credentialId`
+(attendance design §18). Indexes: `ux_active_employee` `{employeeId}` unique,
 partial on `status: 'active'` (one active phone a person); `ux_active_keyId` `{keyId}` unique,
 partial on `status: 'active'` (one person a phone: the key is the phone's, so a phone registered
 to somebody else is refused, and free again once HR removes that registration);
@@ -860,6 +862,150 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
 - What the secretariat wrote on a request that another module owns. `byName` is the writer's name on
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
+
+## 4D. Administrative Affairs — purchase orders and the stock ledger
+
+Module `administration` ([design](../12-planning/administration-module-design.md) §2.5; the fields one
+by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6 and
+[Phase 5](../12-planning/administration-module-phase-5.md) §6;
+[ADR-050](../03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md)). Its collections are
+prefixed `administration_` and their indexes are built at boot
+(`modules/administration/administration-indexes.ts`), in every environment.
+
+### administration_purchase_orders
+```
+{ number: 'PO-YYYY-NNNNNN'|null, status, receiptStatus, branchId, departmentId (reference only),
+  rfqId, quotationId, awardedByUserId, supplierId, supplier (snapshot),
+  lines: [{ quotationLineId, rfqLineId, sources: [{ purchaseRequestId, prLineId, qty }], itemId, qty,
+            unitPriceMinor, lineTotalMinor, deliveryWarehouseId|null, receivedQty, cancelledQty }],
+  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor, …, + base fields }
+```
+- Money is in minor units. `totalMinor` is the lines alone, which picks the approval band; what the
+  supplier is paid is `finalTotalMinor`.
+- A draft that was never submitted has no number, and no draft holds anything of a purchase request.
+  From its submission until it is returned or ends without buying, what its lines hold is counted in
+  the requests' `lines.orderedQty`.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
+- `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
+  `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
+  award's.
+
+### administration_stock_movements  *(append-only)*
+```
+{ warehouseId, itemId, branchId,
+  kind: openingBalance|goodsReceipt|supplierReturn|adjustmentIn|adjustmentOut|writeOff,
+  bucket: 'onHand', direction: in|out, qty,
+  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment, docId, docNumber, lineId },
+  at, moveSeq, byUserId, reasonCode|null, reason|null, unitCostMinor|null, currency|null, + base fields }
+```
+- One row for each quantity that came into a store or went out of it, written by the posting of a document
+  and never changed or deleted. `qty` is a whole number from 1, in the item's unit; `direction` follows
+  from the kind and the bucket.
+- `at` is the instant of the posting. `moveSeq` is the movement's place among those of its store and item,
+  from 1: the order of a store's card, since the clocks of two servers may disagree.
+- `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
+  what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
+  list; `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a
+  second posting is refused by its document's own status.
+
+### administration_stock_balances  *(the ledger's projection)*
+```
+{ warehouseId, itemId, branchId, onHandQty, lastMovementAt|null, moveSeq, createdAt, updatedAt }
+```
+- What a store holds of an item: the sum of its movements, moved in the transaction that writes them and
+  never edited, so it has no version and no base fields. A quantity going out is subtracted only while the
+  row holds that much, so `onHandQty` is never below 0.
+- `lastMovementAt: null`: the row was made before its first use and has never moved, so it still takes an
+  opening balance.
+- `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
+  an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
+
+## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
+
+Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.7,
+[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md),
+[ADR-049](../03-decisions/ADR-049-marketing-prices-the-work.md)). Its collections are
+prefixed `marketing_` and their indexes are built at boot (`modules/marketing/marketing-indexes.ts`), in
+every environment. A client or a row of a list is never deleted: `isActive: false` retires it. Of the
+contracts and annexes only a draft is, softly, and its price table with it.
+
+### marketing_clients
+```
+{ code: 'CL-NNNNN', name: { ar, en }, nameKey, kind: bank|company|fund, address|null, taxNumber|null,
+  commercialRegistry|null, contacts: [{ name, role|null, phone|null, email|null }],
+  links: [{ source: operationsBank|atmBank|goldCompany, sourceId }],
+  papers: [{ paperId, kindId, fileId, label, fileName, mime, size, addedByUserId, addedAt }],
+  notes|null, isActive, + base fields }
+```
+- `links` names a client's rows in the three older lists. Those rows belong to Operations, ATM and Gold,
+  and their names are asked for through `platform/clients`, never stored here.
+- `ux_code` — unique over every row: a code is never used again.
+- `ux_name_key` — unique on the folded Arabic name, partial on `{ isDeleted: false }`.
+- `ux_link` — unique on `{ 'links.source': 1, 'links.sourceId': 1 }`, so a row is one client's at most;
+  partial on an object id, so any number of clients has no link.
+
+### marketing_services / marketing_areas / marketing_paper_kinds
+```
+{ name: { ar, en }, nameKey, sortOrder, isActive, + base fields }   // a service also has its `line`
+                                                                    // an area, `insideAreaId`|null
+```
+- `insideAreaId` is set when the area is added and never changes; a price for the area around it is this
+  one's too, unless a row names it.
+- `ux_name_key` in each, as above. The areas' fold also leaves out a leading «ال».
+
+### marketing_branch_areas
+```
+{ branchId (operations_bank_branches), areaId|null, + base fields }
+```
+- One row a branch, made when an area is first set; an area taken off leaves the row with none.
+- `ux_branch` — unique on `{ branchId: 1 }`.
+
+### marketing_contracts
+```
+{ code: 'MC-NNNNN', clientId, serviceIds[], title, clientReference|null,
+  startsOn, termMonths|null, endsOn, annexEndsOn|null, terminatedOn|null, terminationReason|null,
+  renewal: { mode, noticeDays|null, increaseBasisPoints|null, note|null }, vatBasisPoints|null,
+  paymentTerms|null, penalties|null, notes|null,
+  ourSignatory|null, clientSignatories: [{ name, role|null }],
+  // shared with an annex
+  status: draft|underApproval|approved|active|terminated, signedOn|null,
+  papers: [{ paperId, kindId|null, fileId, label, fileName, mime, size, isSignedCopy, … }],
+  submittedByUserId|null, submittedByName|null, submittedAt|null,
+  approvals[], approvalWorkflowId|null, approvalChainShape[], approvalRounds[],
+  activationNo|null, registered, version, + base fields }
+```
+- Days are `YYYY-MM-DD` text. Percentages are whole hundredths of a percent.
+- `activationNo` is the order in which documents became active, from one counter for both collections.
+  Taking it is what makes two activations wait for each other, so two contracts of a client never cover
+  one service on one day.
+- Every write is held to `version`; a save of the price table moves its document's version too.
+- `ux_code` — unique over every row. `ix_client_status`, `ix_status_submitted`.
+
+### marketing_annexes
+```
+{ contractId, no, kind, subject, notes|null, effectiveFrom, newEndsOn|null, + what a contract shares }
+```
+- `ux_contract_no` — unique on `{ contractId: 1, no: 1 }`, partial on `{ isDeleted: false }`, so a
+  deleted draft gives its number back. `ix_status_submitted`.
+
+### marketing_price_tables
+```
+{ contractId, annexId|null, basedOnTableId|null,
+  units: [{ key, name, roundUp, measure: amount|cartons, cartons|null, sizeMinor|null, currencyId|null,
+            covers|null, coveredCurrencyIds[] }],
+  rows: [{ key, name, serviceId, route: { fromAreaIds[], toAreaIds[], bothWays }|null,
+           fixed: { amountMinor, currencyId }|null,
+           lines: [{ unitKey, charge, priceMinor, currencyId, minimumUnits,
+                     first: { units, priceMinor }|null }] }], + base fields }
+```
+- One complete table a document, with no state and no date of its own: both are its document's.
+- Money is whole hundredths. A `route` of null is one price everywhere.
+- `currencyId` names a row of Operations' currencies, read through `platform/currencies`.
+- `ux_contract_annex` — unique on `{ contractId: 1, annexId: 1 }`, partial on `{ isDeleted: false }`.
+
+### marketing_counters
+- The counters of the clients' and the contracts' codes and of `activationNo`, on the shared shape
+  (`shared/base/counter.ts`).
 
 ## 5. Data lifecycle & operations
 

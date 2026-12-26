@@ -16,11 +16,8 @@ import {
   type DocumentNumberSeries,
 } from '../../shared/document-number';
 import { statusesWhere } from '../../shared/lifecycle';
-import {
-  AdministrationRfqModel,
-  type AdministrationRfqDoc,
-  type AdministrationRfqFileLinkSub,
-} from './rfq.model';
+import { type AdministrationFileLinkSub } from '../../shared/file-link';
+import { AdministrationRfqModel, type AdministrationRfqDoc } from './rfq.model';
 import { invalidTransition } from './rfq-rules';
 
 /** What a citation is read from: the RFQ's number and status, its sources, and what it awarded. */
@@ -103,7 +100,7 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
   async linkSignedCopy(
     id: string,
     read: { version: number; from: AdministrationRfqGuardSet },
-    awardSignedCopy: AdministrationRfqFileLinkSub | null,
+    awardSignedCopy: AdministrationFileLinkSub | null,
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationRfqDoc | null> {
@@ -116,12 +113,13 @@ class AdministrationRfqRepository extends BaseRepository<AdministrationRfqDoc> {
    * quotation's act and its RFQ's meet on one row: no quotation lands on an RFQ that has moved on,
    * and a close or a cancel judged before the quotation came in misses its version. The version is
    * raised and never asked, so two officers may record two suppliers' offers at once. False when it
-   * matched nothing.
+   * matched nothing. An undefined `scope` is the system's own: the submission of an order, which
+   * cites the RFQ already (P4 plan §7.8).
    */
   async touch(
     id: string,
     from: readonly AdministrationRfqStatus[],
-    scope: ScopeSelector,
+    scope: ScopeSelector | undefined,
     session: ClientSession,
   ): Promise<boolean> {
     const { matchedCount } = await this.model

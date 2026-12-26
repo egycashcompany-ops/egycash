@@ -6,7 +6,9 @@
 // also invalidates the month on «حضوري», which now has a new row to show.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  PHONE_DESKTOP_SITE_HEADER,
   type AttendanceAreaDto,
+  type ConfirmMobileDevice,
   type CreateAttendanceArea,
   type MobileAttendanceDeviceDto,
   type MobileDeviceCreationOptionsDto,
@@ -23,6 +25,7 @@ import {
   type UpdateAttendanceArea,
 } from '@ecms/contracts';
 import {
+  api,
   buildQuery,
   del,
   get,
@@ -32,28 +35,42 @@ import {
   type QueryParams,
 } from '../../../../shared/lib/api-client';
 import { listKey } from '../../../../shared/lib/query-keys';
+import { desktopSitePhone } from './lib/this-device';
 
 const MODULE = 'hr';
 const BASE = '/hr/attendance';
 
 // ── Raw calls ───────────────────────────────────────────────────────────────
 
+/** A write from the employee's own phone, which says so when its browser names a computer instead. */
+const postFromPhone = <T>(path: string, body: unknown): Promise<T> =>
+  api<T>(`${BASE}/mobile/me${path}`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    ...(desktopSitePhone() === null ? {} : { headers: { [PHONE_DESKTOP_SITE_HEADER]: '1' } }),
+  });
+
 export const getMyMobileAttendance = (): Promise<MyMobileAttendanceDto> =>
   get<MyMobileAttendanceDto>(`${BASE}/mobile/me`);
 
 /** The fingerprint credential is made on the phone against this challenge. */
 export const mobileDeviceOptions = (): Promise<MobileDeviceCreationOptionsDto> =>
-  post<MobileDeviceCreationOptionsDto>(`${BASE}/mobile/me/device/options`, {});
+  postFromPhone<MobileDeviceCreationOptionsDto>('/device/options', {});
 export const registerMobileDevice = (body: RegisterMobileDevice): Promise<MyMobileAttendanceDto> =>
-  post<MyMobileAttendanceDto>(`${BASE}/mobile/me/device`, body);
+  postFromPhone<MyMobileAttendanceDto>('/device', body);
+/** The registered phone, in a browser that does not hold its key — asked before the tap. */
+export const mobileDeviceConfirmOptions = (): Promise<MobilePunchOptionsDto> =>
+  postFromPhone<MobilePunchOptionsDto>('/device/confirm/options', {});
+export const confirmMobileDevice = (body: ConfirmMobileDevice): Promise<MyMobileAttendanceDto> =>
+  postFromPhone<MyMobileAttendanceDto>('/device/confirm', body);
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
 export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
-  post<MobilePunchOptionsDto>(`${BASE}/mobile/me/punch/options`, body);
+  postFromPhone<MobilePunchOptionsDto>('/punch/options', body);
 /** The card's day as it now stands, and what became of the punch (`outcome`). */
 export const mobilePunch = (body: MobilePunch): Promise<MobilePunchResultDto> =>
-  post<MobilePunchResultDto>(`${BASE}/mobile/me/punch`, body);
+  postFromPhone<MobilePunchResultDto>('/punch', body);
 export const reportClientPunchRefusal = (body: ReportClientPunchRefusal): Promise<void> =>
-  post<void>(`${BASE}/mobile/me/attempts`, body);
+  postFromPhone<void>('/attempts', body);
 
 export const listAttendanceAreas = (): Promise<AttendanceAreaDto[]> =>
   get<AttendanceAreaDto[]>(`${BASE}/areas`);

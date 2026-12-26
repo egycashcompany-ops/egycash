@@ -21,14 +21,19 @@
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //
-// A branch's documents (the RFQ, P3.2) are read with the warehouses' fail-closed rule: no
-// department and no owner of their own, so a department grant reads its branch's and `own` nothing
-// (P3 plan §6.7).
+// A branch's documents (the RFQ, P3.2; the purchase order, P4.4) are read with the warehouses'
+// fail-closed rule: no department and no owner narrows them, so a department grant reads its branch's
+// and `own` nothing (P3 plan §6.7). The order names its creator's department copy, for whom a chain's
+// unit rung asks, and never narrows a read by it.
 //
 // A document's children (the quotation, P3.4) have no reach of their own. Their branch is their
 // parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
 // for one. So their reads name the parent and take no selector, and no other feature calls them. The
 // fail-closed rule still stands in the repository, for the day somebody hands it one.
+//
+// The ledger (P5.1) carries its store's branch and nobody's key: no service writes through its
+// repository and no act loads one of its rows. The same fail-closed rule stands in it, for the lists
+// and cards that read it (P5 plan §7.1).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +46,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * `branch`, options `{ branchField: 'branchId' }`: a branch record, read fail-closed (§7.2);
  * `document`: a document of a department copy, read over its branch, its copy and its requester;
  * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2);
- * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7).
+ * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7);
+ * `ledger`: the stock movements, read fail-closed by their stores' branch and never written again
+ * (P5 plan §6.1).
  */
 const REPOSITORIES = [
   {
@@ -102,6 +109,20 @@ const REPOSITORIES = [
     options: "{ branchField: 'branchId' }",
   },
   {
+    file: 'procurement/purchase-orders/purchase-order.repository.ts',
+    collection: 'administration_purchase_orders',
+    model: 'AdministrationPurchaseOrderModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/stock/stock-movement.repository.ts',
+    collection: 'administration_stock_movements',
+    model: 'AdministrationStockMovementModel',
+    kind: 'ledger',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
     file: 'warehouses/warehouses/warehouse.repository.ts',
     collection: 'administration_warehouses',
     model: 'AdministrationWarehouseModel',
@@ -119,6 +140,10 @@ const REFERENCE_ONLY_DEPARTMENTS = [
   {
     model: 'warehouses/warehouses/warehouse.model.ts',
     why: 'the owning department of a store grants nothing while OD-10 keeps it reference-only (i)',
+  },
+  {
+    model: 'procurement/purchase-orders/purchase-order.model.ts',
+    why: 'the unit of its approval chain, never of a read: one department buys for all (P3Q-2)',
   },
 ] as const;
 
@@ -259,6 +284,29 @@ describe('branch records are read fail-closed (§7.2)', () => {
   });
 });
 
+describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
+  const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
+
+  it('is one, and has no service: the posting alone writes it (`stock-guards.spec.ts`)', () => {
+    expect(others).toEqual([]);
+    expect(sources().filter((file) => file.startsWith('warehouses/stock/'))).toEqual(
+      expect.not.arrayContaining([expect.stringMatching(/\.(service|controller|routes)\.ts$/)]),
+    );
+  });
+
+  it('answers every scoped read with the shared fail-closed rule, and narrows by nothing else', () => {
+    const source = read(ledger?.file ?? '');
+    expect(source).toContain('protected override scopeFilter(');
+    expect(source).toContain('return branchScopeMatch(selector)');
+    expect(source).toContain(
+      "import { branchScopeMatch } from '../../../../shared/base/branch-scope';",
+    );
+    for (const option of ['departmentField', 'sectionField', 'ownerUserField', 'hasAssignees']) {
+      expect(source, option).not.toContain(option);
+    }
+  });
+});
+
 describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
   const documents = REPOSITORIES.filter((row) => row.kind === 'document');
 
@@ -311,13 +359,56 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
 });
 
 describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
+  const RFQ = 'procurement/rfqs/rfq.repository.ts';
+  const ORDER = 'procurement/purchase-orders/purchase-order.repository.ts';
+  /**
+   * What each document's service does, in its order: its loads by id with the selector of each, the
+   * key of each act that writes one it loaded, and how many of its writes move a status.
+   */
+  const ACTS = {
+    // The reads' under `.view`, the comparison's file under the export key (P3.7); then what an act
+    // loads, and what a missed write reads again, under the key the act names — the edit key's, from
+    // P3.3 the create key's too, for the issue, and from P3.6 the award's.
+    [RFQ]: {
+      loads: [
+        'id, scopeSelector(ctx, VIEW)',
+        'id, scopeSelector(ctx, EXPORT)',
+        'id, scope',
+        'id, scope',
+      ],
+      acts: ['EDIT', 'CREATE', 'EDIT', 'AWARD', 'EDIT'],
+      // The award's and the cancel's run in the transaction that settles the quotations too (P3.4,
+      // P3.6).
+      moves: 3,
+    },
+    // The record under each key that reads one, and the draft whose award its editor reads (P4.4);
+    // from P4.5a what a decision or a return is asked of, under `.approve`, then the override's. The one
+    // read by its id alone tells management's page whom to send a note to, and its answer never reaches
+    // the caller (P4.8).
+    [ORDER]: {
+      loads: [
+        'id, scopeSelector(ctx, key)',
+        'id',
+        'purchaseOrderId, scopeSelector(ctx, EDIT)',
+        'id, scope',
+        'id, scope',
+        'id, scope',
+        'id, scope',
+      ],
+      // A submission reads its order again when it lost to another act (P4.5b); the second cancel is
+      // of what is left (P4.7).
+      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
+      moves: 3,
+    },
+  } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
 
-  it('there is one so far — the RFQ, which stores no department', () => {
-    expect(documents.map((row) => row.collection)).toEqual(['administration_rfqs']);
-    for (const row of documents) {
-      expect(read(row.file.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
-    }
+  it('there are two — the RFQ, which stores no department, and the purchase order', () => {
+    expect(documents.map((row) => row.collection)).toEqual([
+      'administration_rfqs',
+      'administration_purchase_orders',
+    ]);
+    expect(read(RFQ.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
   });
 
   it.each(documents)('$file answers every scoped read with the shared fail-closed rule', (row) => {
@@ -336,23 +427,15 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     '$file is loaded under the act’s own key, and written within its reach',
     (row) => {
       const service = read(row.file.replace('.repository.ts', '.service.ts'));
+      const expected = ACTS[row.file];
       expect(service).not.toContain('widestScopeSelector');
-      // Every load names a selector: the reads' under `.view`, the acts' under the key each names —
-      // the edit key's, from P3.3 the create key's too, for the issue, from P3.6 the award's, and
-      // from P3.7 the comparison's file under the export key. A missed write is read again under the
-      // act's own.
       const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
-      expect(loads).toEqual([
-        'id, scopeSelector(ctx, VIEW)',
-        'id, scopeSelector(ctx, EXPORT)',
-        'id, scope',
-        'id, scope',
-      ]);
+      expect(loads).toEqual(expected.loads);
       expect(service).toMatch(
         /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
       );
       const acts = [...service.matchAll(/this\.loadFor\((\w+), /g)].map((m) => m[1]);
-      expect(acts).toEqual(['EDIT', 'CREATE', 'EDIT', 'AWARD', 'EDIT']);
+      expect(acts).toEqual(expected.acts);
       expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
       // Every write asks the key's reach over the branch, and carries its version and its scope.
       expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
@@ -360,25 +443,15 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
-      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,6}\);/g)].map(
+      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4,8}\)[;,]/g)].map(
         (m) => m[0],
       );
-      // The award's and the cancel's run in the transaction that settles the quotations too (P3.4,
-      // P3.6).
-      expect(moves).toHaveLength(3);
+      expect(moves).toHaveLength(expected.moves);
       for (const move of moves) {
         expect(move).toMatch(
-          /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\);$/,
+          /version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*(session,\s*)?\)[;,]$/,
         );
       }
-      // The signed copy's link is the files' own, loaded under the award's key and held to its scope.
-      const files = read(row.file.replace('.repository.ts', '-files.ts'));
-      expect(files).toContain('const target = await rfqUnder(ctx, AWARD, id);');
-      expect(files).toContain('repository.linkSignedCopy(id, read, link, ctx.userId, scope)');
-      // The touch-write of a quotation's act is held to its scope too (P3 plan §4.2).
-      const touches = [...service.matchAll(/repository\.touch\(([^;]*?)\)\)/g)].map((m) => m[1]);
-      expect(touches).toHaveLength(3);
-      for (const touch of touches) expect(touch).toMatch(/^id, .+, scope, session$/);
       // The create files under the top bar's choice, or not at all.
       expect(service).toContain(
         "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",
@@ -386,9 +459,63 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     },
   );
 
+  it('an RFQ’s signed copy and its touch-writes are held to the act’s scope too', () => {
+    // The signed copy's link is the files' own, loaded under the award's key (P3.6).
+    const files = read(RFQ.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('const { rfq, scope } = await rfqUnder(ctx, AWARD, id);');
+    expect(files).toContain('repository.linkSignedCopy(String(rfq._id), read, link, by, scope)');
+    // The touch-write of a quotation's act (P3 plan §4.2).
+    const service = read(RFQ.replace('.repository.ts', '.service.ts'));
+    const touches = [...service.matchAll(/repository\.touch\(([^;]*?)\)\)/g)].map((m) => m[1]);
+    expect(touches).toHaveLength(3);
+    for (const touch of touches) expect(touch).toMatch(/^id, .+, scope, session$/);
+    // Of what an order cites, the one without a scope (P4 plan §7.8).
+    const reader = read('procurement/rfqs/rfq-award-reader.ts');
+    expect(reader).toContain('repository.touch(rfqId, [AWARDED], undefined, session)');
+  });
+
+  it('an order’s print and its signed copy are held to the act’s scope too (P4.6)', () => {
+    const service = read(ORDER.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
+    expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
+    expect(read(ORDER)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+    const files = read(ORDER.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(ISSUE, STARTS_FROM[act], id, input, ctx);');
+    expect(files).toContain('repository.linkSignedCopy(String(order._id), read, link, by, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, ISSUE))');
+    expect(files).toContain('keyReachesBranch(ctx, ISSUE, String(order.branchId))');
+  });
+
+  it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {
+    const service = read(ORDER.replace('.repository.ts', '.service.ts'));
+    expect(service).toMatch(
+      /repository\.cancelRemainderWrite\(\s*id,[\s\S]*?\{ set, cuts \},\s*ctx\.userId,\s*scope,\s*session,\s*\)/,
+    );
+    expect(service).toContain(
+      'return repository.toExport(this.registerFilter(query), scopeSelector(ctx, EXPORT));',
+    );
+    const repository = read(ORDER);
+    expect(repository).toMatch(/async cancelRemainderWrite\([\s\S]*?this\.baseFilter\(scope, \{/);
+    // The orders and their buyers are both found through the one filter.
+    expect(repository).toMatch(
+      /toExport\([\s\S]*?const found = this\.baseFilter\(scope, filter\);[\s\S]*?\.find\(found\)[\s\S]*?\.distinct\('createdBy', found\)/,
+    );
+  });
+
+  it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {
+    const service = read(ORDER.replace('.repository.ts', '.service.ts'));
+    // `ofRfq` reads without a scope: what is left of an offer binds the company. The submission's
+    // counts them again in its own transaction (P4.5b).
+    expect(service.match(/repository\.ofRfq\(/g)).toHaveLength(4);
+    expect(service).toContain('repository.ofRfq(rfqId, session)');
+    expect(service).toMatch(/const opens = opensOrdersOf\(ctx\);[\s\S]*?&& opens\(branchId\)/);
+  });
+
   it.each(documents)('$file writes its branch once, at the create', (row) => {
     const service = read(row.file.replace('.repository.ts', '.service.ts'));
-    expect(service.match(/branchId: new Types\.ObjectId\(/g)).toHaveLength(1);
+    expect(service.match(/\bbranchId: new Types\.ObjectId\(/g)).toHaveLength(1);
     expect(service).not.toMatch(/set\.branchId/);
   });
 });
@@ -426,9 +553,11 @@ describe('a document’s children are read under their parent (P3 plan §6.7)', 
     expect(new Set(asked)).toEqual(new Set(['rfqId']));
   });
 
-  it('the RFQ’s feature alone calls it, after its own load', () => {
+  it('the RFQ’s feature alone reads it, after its own load', () => {
     const callers = sources().filter((file) => read(file).includes("'../quotations/index'"));
     expect(callers.sort()).toEqual([
+      // What an order reads of an award (P4.4), of the RFQ it has just loaded.
+      'procurement/rfqs/rfq-award-reader.ts',
       // Pure: it is handed the quotations, and reads none (P3.6).
       'procurement/rfqs/rfq-comparison.ts',
       'procurement/rfqs/rfq-files.ts',

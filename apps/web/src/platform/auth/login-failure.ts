@@ -19,6 +19,7 @@
 //
 // Pure on purpose: there is no jsdom in this suite, so the decision lives here where every code
 // can be asserted by name, and the screen only renders what it returns.
+import { AnotherServersAnswer } from '../../shared/lib/api-client';
 
 /** The shape this reads off an `ApiError` without importing it (it is a class; this is data). */
 export interface FailureLike {
@@ -78,15 +79,21 @@ const unexpected = (requestId: unknown): LoginFailure =>
  * instructions — telling somebody to check a connection that is working wastes their time.
  */
 export const loginFailure = (error: unknown, online: boolean): LoginFailure => {
-  // NOTHING CAME BACK. `fetch` rejects with a TypeError for a dead connection, a refused socket
-  // and a DNS failure alike, so the browser's own idea of being online is what separates them.
   if (!online) return { key: 'platform.auth.login.offline' };
-  if (error instanceof TypeError) return { key: 'platform.auth.login.unreachable' };
 
-  // SOMETHING CAME BACK, BUT NOT OURS. `response.json()` throws a SyntaxError when a proxy or a
-  // restarting container answers with an HTML error page instead of the API envelope. That is a
-  // server fault, and must not read to the person as though their password had been refused.
-  if (error instanceof SyntaxError) return { key: 'platform.auth.login.serverError' };
+  // SOMETHING CAME BACK, BUT NOT OURS. A proxy or a restarting container answers with an HTML error
+  // page (`response.json()` throws a SyntaxError) or with JSON of its own (`AnotherServersAnswer`)
+  // instead of the API envelope. That is a server fault: it must not read to the person as though
+  // their password had been refused, nor as though their own connection were down.
+  if (error instanceof SyntaxError || error instanceof AnotherServersAnswer) {
+    return { key: 'platform.auth.login.serverError' };
+  }
+
+  // NOTHING CAME BACK. `fetch` rejects with a TypeError for a dead connection, a refused socket
+  // and a DNS failure alike, so the browser's own idea of being online is what separates them. The
+  // sentence names the phone's connection: it used to say the service might be restarting, and
+  // people read a network that had dropped as the system being down (owner, 2026-12-26).
+  if (error instanceof TypeError) return { key: 'platform.auth.login.unreachable' };
 
   if (typeof error !== 'object' || error === null) return unexpected(undefined);
   const { code, status, requestId } = error as FailureLike;

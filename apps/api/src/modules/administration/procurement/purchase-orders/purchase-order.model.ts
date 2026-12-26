@@ -38,6 +38,7 @@ import {
 } from '../../shared/approval-trail';
 import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
 import { signatorySchema, type AdministrationSignatorySub } from '../../shared/signatory-snapshot';
+import { localized, optionalLocalized, warehouseSnapSchema } from '../../shared/snapshot-schemas';
 // `import type`: the mappers read this model's document, so a runtime import here would load whole
 // features under everything that maps a document.
 import type { AdministrationWarehouseSnap } from '../../warehouses/warehouses/index';
@@ -165,30 +166,12 @@ export interface AdministrationPurchaseOrderDoc extends BaseDocFields {
   remainderCancelReason: string | null;
 }
 
-/** A localized copy that is always there. */
-const localized = () => ({
-  ar: { type: String, required: true },
-  en: { type: String, required: true },
-});
-
-/** A localized copy that may be null: a unit no longer on file, a warehouse's branch. */
-const optionalLocalized = () => ({ ar: { type: String }, en: { type: String } });
-
 const sourceSchema = new Schema<AdministrationPurchaseOrderSourceSub>(
   {
     purchaseRequestId: { type: Schema.Types.ObjectId, required: true },
     purchaseRequestNumber: { type: String, default: null },
     prLineId: { type: Schema.Types.ObjectId, required: true },
     qty: { type: Number, required: true, min: 1 },
-  },
-  { _id: false },
-);
-
-const warehouseSnapSchema = new Schema<AdministrationWarehouseSnap>(
-  {
-    code: { type: String, required: true },
-    name: localized(),
-    branchName: optionalLocalized(),
   },
   { _id: false },
 );

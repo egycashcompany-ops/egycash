@@ -551,6 +551,21 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     expect(requestRefusalAlert(lines, 'ar', t, (place) => 'line' in place)).toBe(
       errorMessage(lines, 'ar'),
     );
+    // Once the editor is gone no line is numbered: its item says which, where it is known.
+    const items = [undefined, 'أقلام'];
+    const itemOf = (line: number): string | undefined => items[line];
+    expect(requestRefusalAlert(lines, 'ar', t, undefined, itemOf)).toBe(
+      t('administration.rfqs.refusals.onItem', {
+        item: 'أقلام',
+        words: t(`${R}.itemInactive`),
+      }),
+    );
+    const first = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines.0.itemId', code: 'itemInactive' },
+    ]);
+    expect(requestRefusalAlert(first, 'ar', t, undefined, itemOf)).toBe(
+      t(`${R}.onLine`, { n: '1', words: t(`${R}.itemInactive`) }),
+    );
   });
 });
 

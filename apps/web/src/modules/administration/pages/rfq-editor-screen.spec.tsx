@@ -3,7 +3,8 @@
 // each line with its item as text, its total and one box a source; the invited suppliers as chips
 // and the box that adds one; a hundred sources and twenty suppliers at most, said; no form where the
 // server offers no edit; Save enabled, a refusal beside what it names until the reader has answered it,
-// a stale save rebased, a half-typed time never saved as none, and what a save says once it lands.
+// a stale save rebased, a half-typed time never saved as none, and what a save says once it lands; one
+// press sending one save, and one answered after the reader left said in a toast, taking them nowhere.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the page's own states in the case (`PageState`), and the form, its boxes and
@@ -59,11 +60,14 @@ const page = vi.hoisted(() => ({
   navigate: vi.fn(),
   boxes: [] as Drawn[],
   buttons: [] as Drawn[],
+  here: { current: true },
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
+    // Whether the reader is on the page still is the case's to say: no effect runs here.
+    useRef: (initial: unknown) => (initial === true ? page.here : actual.useRef(initial)),
     useState: (initial: unknown) => {
       const at = seeds.list.findIndex((seed) => seed.when(initial));
       const [seed] = at === -1 ? [] : seeds.list.splice(at, 1);
@@ -253,6 +257,9 @@ const inputWith = (html: string, attribute: string): string =>
   [...html.matchAll(/<input\b[^>]*>/gu)].map((m) => m[0]).find((tag) => tag.includes(attribute)) ??
   '';
 
+beforeEach(() => {
+  page.here.current = true;
+});
 afterEach(() => {
   seeds.list = [];
 });
@@ -784,8 +791,191 @@ describe('a save', () => {
   });
 });
 
+const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409);
+/** An answer the case gives when it wants to. */
+const waiting = <T,>() => {
+  const at = {} as { resolve: (value: T) => void; reject: (reason: unknown) => void };
+  const promise = new Promise<T>((resolve, reject) => Object.assign(at, { resolve, reject }));
+  return { promise, ...at };
+};
+
+describe('a save, its press and its page', () => {
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  /** Lets every answer already given reach the page. */
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+  const toastOf = (title: 'notDoneTitle' | 'unconfirmedTitle'): string =>
+    ar(`${PR}.refusals.${title}`, { act: ar(`${P}.editor.editTitle`) });
+  /** A draft has no number: its subject names it. */
+  const NAMED = `${isolatedLabel(DRAFT.subject ?? '')}: `;
+  const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
+  beforeEach(() => {
+    for (const mock of [update, reread]) mock.mockReset();
+    for (const mock of [said, failed, page.navigate]) mock.mockClear();
+  });
+
+  it('sends one alone of two presses, however soon the second comes', async () => {
+    const saving = waiting<AdministrationRfqDetailDto | undefined>();
+    update.mockReturnValue(saving.promise);
+    drawn(pageState());
+    // Both of the same drawing: the button is not drawn as busy yet.
+    page.submit?.();
+    page.submit?.();
+    await settled();
+    page.submit?.();
+    saving.resolve(DRAFT);
+    await settled();
+    // Taken, the page is on its way out: a press before it is gone would be judged by an old version.
+    page.submit?.();
+    await settled();
+    expect(update).toHaveBeenCalledOnce();
+    expect(page.navigate).toHaveBeenCalledOnce();
+    // Drawn again, the button waits by itself.
+    expect(SOURCE).toContain('loading={update.isPending || rereading}');
+  });
+
+  it('taken after the reader left says so, and takes them nowhere', async () => {
+    for (const [answer, words] of [
+      [DRAFT, [ar(`${P}.updated`)]],
+      // Out of their reach by then, they are told: the home is not where they were going either.
+      [undefined, [ar(`${P}.updated`), ar(`${P}.outcomes.gone`)]],
+    ] as const) {
+      const saving = waiting<AdministrationRfqDetailDto | undefined>();
+      update.mockReturnValue(saving.promise);
+      said.mockClear();
+      page.here.current = true;
+      drawn(pageState());
+      page.submit?.();
+      page.here.current = false;
+      saving.resolve(answer);
+      await settled();
+      expect(said.mock.calls).toEqual([words]);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('refused or unanswered after they left is said by its name with why, and put on no page', async () => {
+    // Its second line is of another request than its first.
+    const base = rfqDraft({
+      ...DRAFT,
+      lines: DRAFT.lines.map((line, at) =>
+        at === 0
+          ? line
+          : {
+              ...line,
+              sources: line.sources.map((source) => ({
+                ...source,
+                purchaseRequestNumber: 'PR-2026-000021',
+              })),
+            },
+      ),
+    });
+    const stored = rfqFormFrom(base);
+    // The first line and the first supplier are taken off, so the server's first are the draft's second.
+    const form = {
+      ...stored,
+      lines: stored.lines.slice(1),
+      suppliers: stored.suppliers.slice(1),
+    };
+    const item = isolatedLabel('أقلام جاف');
+    const number = isolatedLabel('PR-2026-000021');
+    const word = (key: string, params?: Record<string, string>): string =>
+      ar(`${P}.refusals.${key}`, params);
+    const refusal = blocked([{ field: 'lines.0.sources.0', code: 'notSourceable' }]);
+    const notSourceable = word('onSource', { item, number, words: word('notSourceable') });
+    for (const [opened, error, title, words] of [
+      // Nothing it sent can be seen any more, so each is said by its name.
+      [
+        base,
+        blocked(
+          [
+            { field: 'supplierIds.0', code: 'inactive' },
+            { field: 'lines.0.itemId', code: 'inactive' },
+          ],
+          ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        ),
+        'notDoneTitle',
+        [
+          `${NAMED}${word('supplierInactive', { name: isolatedLabel('المورد الثاني') })}`,
+          word('onItem', { item, words: word('itemInactive') }),
+        ].join(' '),
+      ],
+      [base, refusal, 'notDoneTitle', `${NAMED}${notSourceable}`],
+      // Nothing names a draft of no subject.
+      [{ ...base, subject: null }, refusal, 'notDoneTitle', notSourceable],
+      [base, crashed, 'unconfirmedTitle', `${NAMED}${ar(`${PR}.refusals.unconfirmed`)}`],
+    ] as const) {
+      const saving = waiting<AdministrationRfqDetailDto | undefined>();
+      update.mockReturnValue(saving.promise);
+      failed.mockClear();
+      page.here.current = true;
+      const held = pageState({ base: opened, form });
+      drawn(held);
+      page.submit?.();
+      page.here.current = false;
+      const left = { ...held };
+      saving.reject(error);
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(toastOf(title), words);
+      expect(held).toEqual(left);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale to a reader who left is said once, and the RFQ is not read for them', async () => {
+    const moved = [toastOf('notDoneTitle'), `${NAMED}${ar(`${PR}.refusals.movedBefore`)}`] as const;
+    const saving = waiting<AdministrationRfqDetailDto | undefined>();
+    update.mockReturnValue(saving.promise);
+    drawn(pageState());
+    page.submit?.();
+    page.here.current = false;
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+    expect(reread).not.toHaveBeenCalled();
+    // Left while it was being read again, whether it could be or not: nothing is put on the page.
+    for (const answer of ['resolve', 'reject'] as const) {
+      const reading = waiting<AdministrationRfqDetailDto>();
+      update.mockReset().mockRejectedValue(stale);
+      reread.mockReset().mockReturnValue(reading.promise);
+      failed.mockClear();
+      page.here.current = true;
+      const held = pageState();
+      drawn(held);
+      page.submit?.();
+      await vi.waitFor(() => expect(reread).toHaveBeenCalledOnce());
+      page.here.current = false;
+      const left = { ...held };
+      reading[answer]({ ...DRAFT, version: DRAFT.version + 1 });
+      await settled();
+      expect(failed).toHaveBeenCalledExactlyOnceWith(...moved);
+      expect(held).toEqual(left);
+    }
+    expect(page.navigate).not.toHaveBeenCalled();
+  });
+
+  it('refused as stale after one no answer came to is not called refused: that one may be what moved it', async () => {
+    const state = pageState();
+    update.mockRejectedValueOnce(crashed);
+    drawn(state);
+    page.submit?.();
+    await settled();
+    const saving = waiting<AdministrationRfqDetailDto | undefined>();
+    update.mockReturnValue(saving.promise);
+    drawn(state);
+    page.submit?.();
+    page.here.current = false;
+    saving.reject(stale);
+    await settled();
+    expect(failed).toHaveBeenCalledExactlyOnceWith(
+      toastOf('unconfirmedTitle'),
+      `${NAMED}${ar(`${PR}.refusals.unconfirmed`)}`,
+    );
+  });
+});
+
 describe('a stale save', () => {
-  const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409);
   /** The draft as another buyer left it: a line, a supplier and the notes of their own. */
   const THEIRS = rfqDraft({
     ...DRAFT,
@@ -802,12 +992,6 @@ describe('a stale save', () => {
   const sourcesOf = (form: RfqForm): string[] =>
     form.lines.flatMap((line) => line.sources.map((source) => source.prLineId));
   const suppliersOf = (form: RfqForm): string[] => form.suppliers.map((one) => one.supplierId);
-  /** An answer the case gives when it wants to. */
-  const waiting = <T,>() => {
-    const at = {} as { resolve: (value: T) => void; reject: (reason: unknown) => void };
-    const promise = new Promise<T>((resolve, reject) => Object.assign(at, { resolve, reject }));
-    return { promise, ...at };
-  };
   /** The page once this reader has changed the subject, invited a supplier and added a line. */
   const changedHere = (): PageState => {
     const state = pageState();

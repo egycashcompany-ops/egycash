@@ -10,7 +10,8 @@
 // supplier's signal each reach them. `procurementPolicy` is for the policy topic (P3.5), which reaches
 // `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
 // and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
-// record too, which name it.
+// record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
+// whose names and minimums its lists show (P5.2).
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -36,6 +37,8 @@ export const administrationKeys = {
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
   /** The purchase orders' register, each one's record, and what its draft may take (P4.W1). */
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
+  /** What each store holds of each item, and the movements that made it so (P5.2). */
+  stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

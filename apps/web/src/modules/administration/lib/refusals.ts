@@ -97,7 +97,8 @@ const wording = (code: string, detail: ApiErrorDetail): [RefusalField, string] |
       return isOneOf(ADMINISTRATION_DEACTIVATION_PROBLEMS, detail.code)
         ? ['isActive', `administration.refusals.deactivation.${detail.code}`]
         : null;
-    // An item's unit, which a document line already names in it (design §2.3.4; P2 plan §4.4).
+    // An item's unit, which a document line already names in it, or in which something of it has moved
+    // (design §2.3.4; P2 plan §4.4; P5.2).
     case ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED:
       return detail.field === 'unitId' && isOneOf(ADMINISTRATION_ITEM_UNIT_LOCKS, detail.code)
         ? ['unitId', 'administration.refusals.unitLocked']

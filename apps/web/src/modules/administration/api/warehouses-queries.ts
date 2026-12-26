@@ -89,8 +89,14 @@ export const useRereadWarehouse = (): ((id: string) => Promise<AdministrationWar
     });
 };
 
-/** A warehouse is shown on its register and the home's count, both under `warehouses`. */
-export const WAREHOUSE_SUBTREES = [administrationKeys.warehouses] as const;
+/**
+ * A warehouse is shown on its register and the home's count, both under `warehouses`, and named in the
+ * stock's lists (P5.2).
+ */
+export const WAREHOUSE_SUBTREES = [
+  administrationKeys.warehouses,
+  administrationKeys.stock,
+] as const;
 
 export const useCreateWarehouse = () =>
   useAdministrationWrite(

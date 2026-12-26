@@ -25,6 +25,7 @@ import {
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
+import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
@@ -33,6 +34,7 @@ import {
   PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
+import { WAREHOUSE_SUBTREES } from './api/warehouses-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
@@ -72,7 +74,7 @@ describe('the supplier screens’ realtime rows', () => {
     expect(subtreesOf('useCreateUnit')).toBe('CATALOG_SUBTREES');
     expect(subtreesOf('useUpdateUnit')).toBe('CATALOG_SUBTREES');
     expect(CATALOG_QUERIES).toMatch(
-      /const CATALOG_SUBTREES = \[administrationKeys\.catalogs, administrationKeys\.items\] as const;/u,
+      /const CATALOG_SUBTREES = \[\s*administrationKeys\.catalogs,\s*administrationKeys\.items,\s*administrationKeys\.stock,?\s*\] as const;/u,
     );
   });
 });
@@ -326,11 +328,12 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for, their RFQ’s record and what waits on senior management on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
+      [...administrationKeys.stock],
       // The subtree `useExecutiveDecisions` reads under (P4.8).
       ['executive', 'decisions'],
     ]);
@@ -341,6 +344,38 @@ describe('the purchase order’s realtime row', () => {
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
     );
     expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
+  });
+});
+
+// P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
+// Its lists' screens come with P5.W1.
+describe('the stock’s realtime row', () => {
+  const stock = [...administrationKeys.stock];
+
+  it('refetches the stock alone on its own signal: a document’s own topic moves the document', () => {
+    expect(keysForTopic('administration.stock')).toEqual([stock]);
+  });
+
+  it('is reached by what its rows name — the item, its unit, the store — by an order, for what is still to come, and by nothing else', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(stock)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.catalogItem',
+      'administration.item',
+      'administration.purchaseOrder',
+      'administration.stock',
+      'administration.warehouse',
+    ]);
+    // Each says what its own writes re-read.
+    for (const [topic, subtrees] of [
+      ['administration.catalogItem', CATALOG_SUBTREES],
+      ['administration.item', ITEM_SUBTREES],
+      ['administration.purchaseOrder', PURCHASE_ORDER_SUBTREES],
+      ['administration.warehouse', WAREHOUSE_SUBTREES],
+    ] as const) {
+      expect(keysForTopic(topic), topic).toEqual(subtrees.map((key) => [...key]));
+    }
   });
 });
 

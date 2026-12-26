@@ -244,14 +244,16 @@ export interface AdministrationAvailableActionDto {
 
 /**
  * Why an item's base unit may not change now (`ADMINISTRATION_ITEM_UNIT_LOCKED`'s detail `code`,
- * design §2.3.4): a document line names the item in that unit. A purchase request's line from
- * P2.2, an RFQ's from P3.2 and a purchase order's from P4.4; the receipt, issue and count lines join
- * with their phases, each as its checker registers.
+ * design §2.3.4): a document line names the item in that unit, or stock moved in it. A purchase
+ * request's line from P2.2, an RFQ's from P3.2, a purchase order's from P4.4, and from P5.2 a stock
+ * movement, whatever document wrote it. The last also keeps whether the item is a stock item
+ * (`ADMINISTRATION_ITEM_KIND_LOCKED`).
  */
 export const ADMINISTRATION_ITEM_UNIT_LOCKS = [
   'purchaseRequestLine',
   'rfqLine',
   'purchaseOrderLine',
+  'stockMovement',
 ] as const;
 export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)[number];
 

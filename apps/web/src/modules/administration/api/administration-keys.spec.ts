@@ -230,14 +230,19 @@ describe('the module’s query keys', () => {
   });
 
   it('re-read, on each write, exactly the subtrees its row is shown in', () => {
-    expect(CATALOG_SUBTREES).toEqual([administrationKeys.catalogs, administrationKeys.items]);
+    // The stock's rows name an item with its unit and its minimum, and the store (P5.2).
+    expect(CATALOG_SUBTREES).toEqual([
+      administrationKeys.catalogs,
+      administrationKeys.items,
+      administrationKeys.stock,
+    ]);
     expect(CATEGORY_SUBTREES).toEqual([
       administrationKeys.catalogs,
       administrationKeys.items,
       administrationKeys.suppliers,
     ]);
-    expect(ITEM_SUBTREES).toEqual([administrationKeys.items]);
-    expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses]);
+    expect(ITEM_SUBTREES).toEqual([administrationKeys.items, administrationKeys.stock]);
+    expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses, administrationKeys.stock]);
     expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     // An RFQ is shown beside the request lines it cites too, in what awaits sourcing (P3.W1).
     expect(RFQ_SUBTREES).toEqual([administrationKeys.rfqs, administrationKeys.purchaseRequests]);
@@ -255,6 +260,7 @@ describe('the module’s query keys', () => {
       purchaseRequests: ['administration', 'purchaseRequests'],
       rfqs: ['administration', 'rfqs'],
       purchaseOrders: ['administration', 'purchaseOrders'],
+      stock: ['administration', 'stock'],
     });
   });
 });
@@ -269,7 +275,7 @@ describe('a write’s answer', () => {
   it('re-reads every subtree on a success', () => {
     const { qc, reread } = spied();
     writeCallbacks(qc, CATALOG_SUBTREES).onSuccess();
-    expect(reread()).toEqual([administrationKeys.catalogs, administrationKeys.items]);
+    expect(reread()).toEqual([...CATALOG_SUBTREES]);
   });
 
   it('re-reads them on a stale refusal, so the screen behind the form shows the row as it is', () => {
@@ -277,7 +283,7 @@ describe('a write’s answer', () => {
     writeCallbacks(qc, ITEM_SUBTREES).onError(
       new ApiError(ErrorCodes.STALE_DOCUMENT, 'moved', 409),
     );
-    expect(reread()).toEqual([administrationKeys.items]);
+    expect(reread()).toEqual([...ITEM_SUBTREES]);
   });
 
   it('re-reads nothing on any other refusal — nothing was written', () => {
@@ -453,6 +459,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.purchaseOrders,
     administrationKeys.purchaseRequests,
     administrationKeys.rfqs,
+    // What is on order, beside what the stores hold (P5.2).
+    administrationKeys.stock,
     // What waits on senior management, whose page lists the company's rung (P4.8).
     ['executive', 'decisions'],
   ];

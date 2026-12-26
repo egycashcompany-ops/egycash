@@ -285,6 +285,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures
+  come from the documents that move stock, whose screens come next, so the lists stay empty until the first
+  of them is posted.
+  - «المخزون» is in the menu and on the module's home page: each item in each store, with what is on hand,
+    its minimum and the day it last moved. It is searched by the item's code or name, and filtered by
+    store, by category, or by what is at or under its minimum or has run out. With either of these two,
+    whoever sees purchase orders sees what is on its way.
+  - The page says that what was issued on paper is not taken off the balance until a stock adjustment
+    records it.
+  - «حركة المخزون», from its header or from a row, lists what came in and went out: when, by which
+    document, by whom and why. It opens on the last 30 days, or, from a row that last moved before them,
+    on that day and what followed. For one item it adds up what each kind of movement came to.
+  - An item's page shows what each store holds of it, to whoever may read the stock, under the same
+    sentence on what was issued on paper.
+  - When stock of an item has moved, the refusal to change whether it is a stock item is said beside that
+    box.
 - **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.2 to §4.4, §7.3, §7.6). It has no screen yet, and
   **nothing can be submitted before an approval chain for stock adjustments is set** on

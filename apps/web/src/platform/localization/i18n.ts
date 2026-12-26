@@ -20441,6 +20441,9 @@ const en: Record<string, string> = {
   'administration.items.sections.identity': 'Item',
   'administration.items.sections.levels': 'Stock levels',
   'administration.items.levelsCaption': 'In whole units of the item’s unit',
+  'administration.items.sections.stock': 'Stock in warehouses',
+  'administration.items.stock.empty':
+    'No movement of this item yet in a warehouse within your reach and the branch chosen in the top bar.',
   'administration.catalogs.tab.unit': 'Units of measure',
   'administration.catalogs.tab.category': 'Item categories',
   'administration.catalogs.columns.actions': 'Actions',
@@ -20552,6 +20555,8 @@ const en: Record<string, string> = {
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
     'A purchase request, a request for quotation or a purchase order already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
+  'administration.refusals.kindLocked':
+    'Stock of this item has moved, so it stays a stock item — tick this box again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -20856,6 +20861,7 @@ const en: Record<string, string> = {
     'Adding a line needs the right to raise purchase requests or to view items.',
   'administration.items.picker.clearPick': 'Clear the item',
   'administration.items.picker.nonStock': 'Non-stock',
+  'administration.items.picker.noStocked': 'No stocked item matches.',
   // The purchase requests' second web slice (P2.W2): the awaiting-decision list, the register's
   // grouped counts, the request's files, the home's tile and counts, and the item's kind.
   'administration.purchaseRequests.awaiting.title': 'Awaiting decision',
@@ -21678,6 +21684,73 @@ const en: Record<string, string> = {
     'On the whole quotation: {{amount}} — enter this order’s own tax, or 0.',
   'administration.purchaseOrders.editor.draftKept':
     'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
+  // The stock (P5.W1a): what each warehouse holds, the movements that made it so, and the reasons an
+  // adjustment gives, which a movement repeats (administration-module-phase-5.md §9.4).
+  'administration.nav.stock': 'Stock',
+  'administration.home.cards.stock':
+    'What each warehouse holds of each item, and every movement in and out.',
+  'administration.stock.issuedOnPaper':
+    'What was issued on paper is not taken off the balance until a stock adjustment records it.',
+  'administration.stock.searchPlaceholder': 'Item code or name',
+  'administration.stock.columns.itemCode': 'Item code',
+  'administration.stock.columns.item': 'Item',
+  'administration.stock.columns.warehouse': 'Warehouse',
+  'administration.stock.columns.unit': 'Unit',
+  'administration.stock.columns.onHand': 'On hand',
+  'administration.stock.columns.minQty': 'Minimum',
+  'administration.stock.columns.lastMovement': 'Last movement',
+  'administration.stock.columns.onOrder': 'On order',
+  'administration.stock.belowMin': 'At or below minimum',
+  'administration.stock.filters.level': 'Level',
+  'administration.stock.filters.warehouse': 'A chosen warehouse',
+  'administration.stock.filters.warehousePlaceholder': 'Warehouse code or name',
+  'administration.stock.filters.warehouseNone':
+    'No warehouse matches within your reach and the branch chosen in the top bar.',
+  'administration.stock.filters.item': 'A chosen item',
+  'administration.stock.filters.itemIs': 'Item:',
+  'administration.stock.filters.itemNoAccess': 'Filtering by item needs the right to view items.',
+  'administration.stock.level.all': 'All balances',
+  'administration.stock.level.low': 'At or below minimum',
+  'administration.stock.level.out': 'Out of stock',
+  'administration.stock.empty.none':
+    'No balances yet — an item enters a warehouse by a goods receipt, an opening balance or a stock adjustment.',
+  'administration.stock.empty.filtered': 'No balances match these filters.',
+  'administration.stock.empty.low':
+    'No item is at or below its minimum. Not listed here: an item with no minimum, one that has not entered a warehouse yet, and one that is retired or in a retired warehouse.',
+  'administration.stock.kind.openingBalance': 'Opening balance',
+  'administration.stock.kind.goodsReceipt': 'Receipt',
+  'administration.stock.kind.supplierReturn': 'Supplier return',
+  'administration.stock.kind.adjustmentIn': 'Adjustment in',
+  'administration.stock.kind.adjustmentOut': 'Adjustment out',
+  'administration.stock.kind.writeOff': 'Write-off',
+  'administration.stock.movements.title': 'Stock movements',
+  'administration.stock.movements.allKinds': 'All movements',
+  'administration.stock.movements.searchPlaceholder': 'Document number',
+  'administration.stock.movements.filters.from': 'From',
+  'administration.stock.movements.filters.to': 'To',
+  'administration.stock.movements.columns.at': 'Date',
+  'administration.stock.movements.columns.document': 'Document',
+  'administration.stock.movements.columns.kind': 'Movement',
+  'administration.stock.movements.columns.in': 'In',
+  'administration.stock.movements.columns.out': 'Out',
+  'administration.stock.movements.columns.by': 'By',
+  'administration.stock.movements.columns.reason': 'Reason',
+  'administration.stock.movements.columns.unitCost': 'Unit cost before tax',
+  'administration.stock.movements.empty': 'No movements in this period.',
+  'administration.stock.movements.emptyFiltered': 'No movements match these filters in this period.',
+  'administration.stock.movements.rangeOrder':
+    'The start date is after the end date — choose a start date on or before the end date.',
+  'administration.stock.movements.rangeTooLong':
+    'The period is longer than {{max}} days — narrow it.',
+  'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'Late opening balance',
+  'administration.stockAdjustments.lineReasons.replacement': 'Replacement of returned goods',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'Entry correction',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'Issued on paper',
+  'administration.stockAdjustments.lineReasons.damaged': 'Damaged',
+  'administration.stockAdjustments.lineReasons.expired': 'Expired',
+  'administration.stockAdjustments.lineReasons.lost': 'Lost',
+  'administration.stockAdjustments.lineReasons.other': 'Other',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -42280,6 +42353,9 @@ const ar: Record<string, string> = {
   'administration.items.sections.identity': 'الصنف',
   'administration.items.sections.levels': 'حدود المخزون',
   'administration.items.levelsCaption': 'بوحدات صحيحة من وحدة الصنف',
+  'administration.items.sections.stock': 'الرصيد في المخازن',
+  'administration.items.stock.empty':
+    'لا توجد حركة لهذا الصنف بعد في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
   'administration.catalogs.tab.unit': 'وحدات القياس',
   'administration.catalogs.tab.category': 'تصنيفات الأصناف',
   'administration.catalogs.columns.actions': 'الإجراءات',
@@ -42385,6 +42461,8 @@ const ar: Record<string, string> = {
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
     'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+  'administration.refusals.kindLocked':
+    'لهذا الصنف حركة في المخزون، فيبقى صنفًا مخزنيًا — حدِّد هذه الخانة من جديد، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -42683,6 +42761,7 @@ const ar: Record<string, string> = {
     'تتطلب إضافة بند صلاحية إنشاء طلبات الشراء أو عرض الأصناف.',
   'administration.items.picker.clearPick': 'إزالة الصنف المختار',
   'administration.items.picker.nonStock': 'غير مخزني',
+  'administration.items.picker.noStocked': 'لا يوجد صنف مخزني مطابق.',
   // طلبات الشراء (P2.W2): ما ينتظر القرار، وأرقام السجل، ومرفقات الطلب، وبطاقة الرئيسية وأعدادها، ونوع الصنف.
   'administration.purchaseRequests.awaiting.title': 'بانتظار القرار',
   'administration.purchaseRequests.awaiting.empty': 'لا يوجد طلب شراء ضمن نطاقك بانتظار قرار.',
@@ -43472,6 +43551,70 @@ const ar: Record<string, string> = {
     'على العرض كله: {{amount}} — أدخل ضريبة هذا الأمر وحده، أو 0.',
   'administration.purchaseOrders.editor.draftKept':
     'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
+  // المخزون (P5.W1a): أرصدة المخازن وحركتها، وأسباب التسوية التي تظهر في الحركة.
+  'administration.nav.stock': 'المخزون',
+  'administration.home.cards.stock': 'رصيد كل صنف في كل مخزن، وكل حركة واردة أو صادرة.',
+  'administration.stock.issuedOnPaper':
+    'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
+  'administration.stock.searchPlaceholder': 'كود الصنف أو اسمه',
+  'administration.stock.columns.itemCode': 'كود الصنف',
+  'administration.stock.columns.item': 'الصنف',
+  'administration.stock.columns.warehouse': 'المخزن',
+  'administration.stock.columns.unit': 'الوحدة',
+  'administration.stock.columns.onHand': 'الرصيد',
+  'administration.stock.columns.minQty': 'الحد الأدنى',
+  'administration.stock.columns.lastMovement': 'آخر حركة',
+  'administration.stock.columns.onOrder': 'قيد التوريد',
+  'administration.stock.belowMin': 'بلغ الحد الأدنى',
+  'administration.stock.filters.level': 'المستوى',
+  'administration.stock.filters.warehouse': 'مخزن محدَّد',
+  'administration.stock.filters.warehousePlaceholder': 'كود المخزن أو اسمه',
+  'administration.stock.filters.warehouseNone':
+    'لا يوجد مخزن مطابق ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+  'administration.stock.filters.item': 'صنف محدَّد',
+  'administration.stock.filters.itemIs': 'الصنف:',
+  'administration.stock.filters.itemNoAccess': 'تتطلب التصفية بالصنف صلاحية عرض الأصناف.',
+  'administration.stock.level.all': 'كل الأرصدة',
+  'administration.stock.level.low': 'بلغ الحد الأدنى',
+  'administration.stock.level.out': 'نفد الرصيد',
+  'administration.stock.empty.none':
+    'لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.',
+  'administration.stock.empty.filtered': 'لا توجد أرصدة مطابقة لعوامل التصفية.',
+  'administration.stock.empty.low':
+    'لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.',
+  'administration.stock.kind.openingBalance': 'رصيد افتتاحي',
+  'administration.stock.kind.goodsReceipt': 'توريد',
+  'administration.stock.kind.supplierReturn': 'مرتجع مشتريات',
+  'administration.stock.kind.adjustmentIn': 'تسوية بالزيادة',
+  'administration.stock.kind.adjustmentOut': 'تسوية بالنقص',
+  'administration.stock.kind.writeOff': 'هالك',
+  'administration.stock.movements.title': 'حركة المخزون',
+  'administration.stock.movements.allKinds': 'كل الحركات',
+  'administration.stock.movements.searchPlaceholder': 'رقم المستند',
+  'administration.stock.movements.filters.from': 'من تاريخ',
+  'administration.stock.movements.filters.to': 'إلى تاريخ',
+  'administration.stock.movements.columns.at': 'التاريخ',
+  'administration.stock.movements.columns.document': 'المستند',
+  'administration.stock.movements.columns.kind': 'الحركة',
+  'administration.stock.movements.columns.in': 'وارد',
+  'administration.stock.movements.columns.out': 'صادر',
+  'administration.stock.movements.columns.by': 'بواسطة',
+  'administration.stock.movements.columns.reason': 'السبب',
+  'administration.stock.movements.columns.unitCost': 'تكلفة الوحدة قبل الضريبة',
+  'administration.stock.movements.empty': 'لا توجد حركات في هذه الفترة.',
+  'administration.stock.movements.emptyFiltered': 'لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.',
+  'administration.stock.movements.rangeOrder':
+    'تاريخ البداية بعد تاريخ النهاية — اجعل تاريخ البداية سابقًا لتاريخ النهاية أو مساويًا له.',
+  'administration.stock.movements.rangeTooLong': 'الفترة أطول من {{max}} يومًا — ضيِّق الفترة.',
+  'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
+  'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'تصحيح إدخال',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'صُرف على الورق',
+  'administration.stockAdjustments.lineReasons.damaged': 'تلف',
+  'administration.stockAdjustments.lineReasons.expired': 'انتهاء صلاحية',
+  'administration.stockAdjustments.lineReasons.lost': 'فقد',
+  'administration.stockAdjustments.lineReasons.other': 'أخرى',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

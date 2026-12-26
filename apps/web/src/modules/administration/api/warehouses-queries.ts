@@ -47,6 +47,27 @@ export const useWarehouseSearch = (search: string, enabled: boolean) =>
   });
 
 /**
+ * The search of a list's store filter (P5.W1a): the picker's, over retired warehouses too, since what
+ * moved in one stays. Under `warehouses`, as the picker's.
+ */
+export const useWarehouseFilterSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: warehouseListKey({ picker: search, all: true }),
+    queryFn: () => api.listWarehouses({ search, page: 1, pageSize: api.WAREHOUSE_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/** One warehouse, retired or not: what names the store a filter holds when no row does (P5.W1a). */
+export const useAdministrationWarehouse = (id: string) =>
+  useQuery({
+    queryKey: warehouseKey(id),
+    queryFn: () => api.getWarehouse(id),
+    enabled: id !== '',
+    retry: false,
+  });
+
+/**
  * What the reader may do per branch. It follows the top bar's choice (`canView`, `canCreate`), so
  * it is read again when the screen mounts rather than kept for the session.
  */

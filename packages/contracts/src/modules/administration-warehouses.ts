@@ -259,7 +259,7 @@ export type AdministrationStockLegProblem = (typeof ADMINISTRATION_STOCK_LEG_PRO
 // ── What the stock lists read (phase-5 §4.1, §6.12, §7.14) ──
 
 /**
- * What the balances are filtered to, among the items and the stores still in use: «تحت الحد الأدنى», on
+ * What the balances are filtered to, among the items and the stores still in use: «بلغ الحد الأدنى», on
  * hand at or under the item's own minimum, so an item with none is never in it; «نفد الرصيد», nothing on
  * hand, with a minimum or without.
  */

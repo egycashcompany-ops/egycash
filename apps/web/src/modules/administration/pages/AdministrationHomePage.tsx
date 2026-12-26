@@ -19,8 +19,9 @@
 // no-access panel shows only when there is neither a tile nor a count.
 //
 // The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so does the procurement
-// policy (P3.W3), which is one record. The purchase orders add a tile (P4.W1) and the count of those
-// awaiting a decision (P4.W3, P4 plan §9.2), which their approver too has alone.
+// policy (P3.W3), which is one record, and the stock (P5.W1a, P5 plan §9.4). The purchase orders add a
+// tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2), which their approver
+// too has alone.
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -38,6 +39,7 @@ import {
   ClipboardIcon,
   CogIcon,
   InboxIcon,
+  LayersIcon,
   TagIcon,
   WarehouseIcon,
 } from '../../../shared/ui/icons';
@@ -111,6 +113,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     descKey: 'administration.home.cards.purchaseOrders',
     icon: CartIcon,
     permission: 'administrationPurchaseOrder.view',
+  },
+  {
+    to: '/administration/stock',
+    titleKey: 'administration.nav.stock',
+    descKey: 'administration.home.cards.stock',
+    icon: LayersIcon,
+    permission: 'administrationStock.view',
   },
   {
     to: '/administration/procurement-policy',

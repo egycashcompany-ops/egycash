@@ -232,6 +232,9 @@ describe('the item form', () => {
     expect(edit.indexOf(kind)).toBeLessThan(
       edit.indexOf(ar('administration.items.fields.isActive')),
     );
+    // Open even for an item that has moved, which the form is not told: Save's refusal says it.
+    const box = /<input[^>]*data-item-stock-tracked=""[^>]*>/u.exec(edit)?.[0] ?? 'disabled';
+    expect(box).not.toContain('disabled');
   });
 
   it('offers Active on an edit only, and names the record it edits', () => {
@@ -291,12 +294,24 @@ describe('the item form', () => {
       new ApiError(ErrorCodes.ADMINISTRATION_SUBCATEGORY_REQUIRED, '', 422, [
         { field: 'categoryId', code: 'subcategoryRequired', message: '' },
       ]),
+      new ApiError(ErrorCodes.ADMINISTRATION_ITEM_KIND_LOCKED, '', 422, [
+        { field: 'stockTracked', code: 'stockMovement', message: '' },
+      ]),
     ];
     const named = new Set(refusals.flatMap((refusal) => Object.keys(refusalFieldKeys(refusal))));
     expect([...named].sort()).toEqual(
-      ['barcode', 'categoryId', 'maxQty', 'minQty', 'nameAr', 'reorderPointQty', 'unitId'].sort(),
+      [
+        'barcode',
+        'categoryId',
+        'maxQty',
+        'minQty',
+        'nameAr',
+        'reorderPointQty',
+        'stockTracked',
+        'unitId',
+      ].sort(),
     );
-    for (const field of ['nameAr', 'categoryId', 'unitId']) {
+    for (const field of ['nameAr', 'categoryId', 'unitId', 'stockTracked']) {
       expect(FORM, field).toContain(`error={refusedWord('${field}')}`);
     }
     // The barcode: the form's own check first (a space inside), then the server's word.

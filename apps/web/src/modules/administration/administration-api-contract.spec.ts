@@ -30,6 +30,7 @@ const REQUEST_CLIENT = client('purchase-requests-api.ts');
 const RFQ_CLIENT = client('rfqs-api.ts');
 const POLICY_CLIENT = client('procurement-policy-api.ts');
 const ORDER_CLIENT = client('purchase-orders-api.ts');
+const STOCK_CLIENT = client('stock-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -47,7 +48,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the ten routers the client targets', () => {
+  it('mounts the twelve routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -58,12 +59,18 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
-    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3)
-    // and the purchase orders' (P4.W1), and may the RFQs' (P3.W1).
+    // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
+    // the purchase orders' (P4.W1) and the stock's two (P5.W1a), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-orders',\s*router:/u);
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-balances',\s*router: buildAdministrationStockBalancesRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/stock-movements',\s*router: buildAdministrationStockMovementsRouter\(\)/u,
+    );
   });
 
   it('units: list, create, update — no delete — and the client calls exactly those', () => {
@@ -485,10 +492,36 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
+  it('the stock: what each store holds and what moved, both read and nothing else (P5.W1a)', () => {
+    // One list a router, each under the key its pages are guarded by.
+    const routes = read('warehouses/stock/stock.routes.ts');
+    expect([...declared(routes)]).toEqual(['get /']);
+    expect(routes.match(/router\.get\(/gu)).toHaveLength(2);
+    expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
+      'administrationStock.view',
+      'administrationStock.view',
+    ]);
+    expect(STOCK_CLIENT).toContain(
+      'getPage<AdministrationStockBalanceDto>(`/administration/stock-balances${buildQuery(params)}`)',
+    );
+    // Read with its own `meta`, which carries one item's totals.
+    expect(STOCK_CLIENT).toMatch(
+      /getWithMeta<\s*AdministrationStockMovementDto\[\],\s*AdministrationStockMovementsMeta\s*>\(`\/administration\/stock-movements\$\{buildQuery\(params\)\}`\)/u,
+    );
+    expect(STOCK_CLIENT.match(/`\/administration\//gu)).toHaveLength(2);
+    expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
     // The supplier's, the request's, the RFQ's and the order's one DELETE each remove a file's link
     // (pinned above).
-    for (const source of [CATALOG_CLIENT, WAREHOUSE_CLIENT, PEOPLE_CLIENT, POLICY_CLIENT]) {
+    for (const source of [
+      CATALOG_CLIENT,
+      WAREHOUSE_CLIENT,
+      PEOPLE_CLIENT,
+      POLICY_CLIENT,
+      STOCK_CLIENT,
+    ]) {
       expect(source).not.toMatch(/\bdel</u);
     }
   });

@@ -117,6 +117,7 @@ const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_VIEW = 'administrationRfq.view';
 const PO_VIEW = 'administrationPurchaseOrder.view';
 const PO_APPROVE = 'administrationPurchaseOrder.approve';
+const STOCK_VIEW = 'administrationStock.view';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -129,6 +130,7 @@ const ALL = [
   RFQ_VIEW,
   PO_VIEW,
   PO_APPROVE,
+  STOCK_VIEW,
   POLICY_MANAGE,
 ];
 
@@ -257,6 +259,22 @@ describe('the Administrative Affairs home', () => {
     expect(all.indexOf(ar('administration.home.ordersAwaitingDecision'))).toBeGreaterThan(
       all.indexOf(ar('administration.home.awaitingDecision')),
     );
+  });
+
+  it('gives the stock its tile, after the purchase orders, and no count (P5.W1a)', () => {
+    const html = render([STOCK_VIEW]);
+    expect(html).toContain('href="/administration/stock"');
+    expect(html).toContain(ar('administration.nav.stock'));
+    expect(html).toContain(ar('administration.home.cards.stock'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/stock')).toBe(
+      tiles.indexOf('/administration/purchase-orders') + 1,
+    );
+    // And it is no other key's; the movements open from the balances, never from here.
+    expect(render(ALL.filter((key) => key !== STOCK_VIEW))).not.toContain('/administration/stock');
+    expect(render(ALL)).not.toContain('/administration/stock/movements');
   });
 
   it('gives the procurement policy its tile, the last, and no count: it is one record (P3.W3)', () => {

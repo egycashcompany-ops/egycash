@@ -1576,6 +1576,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'cart',
         permission: 'administrationPurchaseOrder.view',
       },
+      // What each warehouse holds of each item (P5.W1a). The movements that made it so are opened from
+      // here and have no row (OD-62 A).
+      {
+        en: 'Stock',
+        ar: 'المخزون',
+        route: '/administration/stock',
+        icon: 'layers',
+        permission: 'administrationStock.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

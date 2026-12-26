@@ -311,13 +311,14 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names the locks a document line puts on an item’s unit so far: a purchase request’s, an RFQ’s and an order’s', () => {
-    // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit;
-    // the receipt, issue and count lines join with their phases.
+  it('names what locks an item’s unit: the line of a purchase request, an RFQ or an order, and a stock movement', () => {
+    // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit. The
+    // documents that move stock are answered for by the movement each of them writes (P5.2).
     expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual([
       'purchaseRequestLine',
       'rfqLine',
       'purchaseOrderLine',
+      'stockMovement',
     ]);
   });
 });

@@ -318,6 +318,10 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // branch (`signalPurchaseOrder`), so a branch-scoped buyer's room hears it. An approver who holds
   // `.approve` alone joins no room, and refreshes on navigation until PC-7.
   'administration.purchaseOrder': { permission: 'administrationPurchaseOrder.view' },
+  // What the stores hold (P5 plan §10.1), by branch: a posting that moved stock sends one `update` for
+  // each branch it moved (`signalStock`), so a keeper's room hears it. No audit row names it: a
+  // movement is the record itself.
+  'administration.stock': { permission: 'administrationStock.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

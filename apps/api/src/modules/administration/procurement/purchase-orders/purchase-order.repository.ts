@@ -5,6 +5,7 @@ import {
   PO_HOLDS_WAREHOUSE,
   PO_LOCKS_ITEM_UNIT,
   PO_PRINTS_RECORD,
+  PO_RECEIVABLE,
   type AdministrationPurchaseOrderGuardSet,
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
@@ -35,6 +36,19 @@ export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
   '_id' | 'number' | 'status' | 'branchId' | 'rfqId' | 'lines'
 >;
+
+/** The stores and the items a page of the stock asks about. */
+export interface PurchaseOrderToComeOf {
+  warehouses: readonly { id: Types.ObjectId; branchId: Types.ObjectId }[];
+  itemIds: readonly Types.ObjectId[];
+}
+
+/** How much of an item is on its way to a store. */
+export interface PurchaseOrderToCome {
+  warehouseId: Types.ObjectId;
+  itemId: Types.ObjectId;
+  qty: number;
+}
 
 /**
  * The orders of one RFQ, as `ix_rfq` answers them: the index is partial on the id's type, and an
@@ -304,6 +318,47 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       'lines.deliveryWarehouseId': new Types.ObjectId(warehouseId),
       status: { $in: statusesWhere(PO_HOLDS_WAREHOUSE) },
     });
+  }
+
+  /**
+   * What is still to come of each item to each warehouse, over the lines that name one of `itemIds` and
+   * one of the warehouses: on issued orders within `scope`, a line's quantity less what arrived and what
+   * was cancelled of it (P5 plan §7.14). The warehouses' branches are what `ix_delivery_receipt` finds
+   * the orders by. A pair that nothing is coming for is absent.
+   */
+  async toCome(
+    { warehouses, itemIds }: PurchaseOrderToComeOf,
+    scope: ScopeSelector,
+  ): Promise<PurchaseOrderToCome[]> {
+    const named = {
+      'lines.deliveryWarehouseId': { $in: warehouses.map(({ id }) => id) },
+      'lines.itemId': { $in: [...itemIds] },
+    };
+    const rows = await this.model
+      .aggregate<{ _id: Pick<PurchaseOrderToCome, 'warehouseId' | 'itemId'>; qty: number }>([
+        {
+          $match: this.baseFilter(scope, {
+            'lines.deliveryBranchId': { $in: warehouses.map(({ branchId }) => branchId) },
+            status: { $in: statusesWhere(PO_RECEIVABLE) },
+            ...named,
+          }),
+        },
+        { $unwind: '$lines' },
+        { $match: named },
+        {
+          $group: {
+            _id: { warehouseId: '$lines.deliveryWarehouseId', itemId: '$lines.itemId' },
+            qty: {
+              $sum: {
+                $subtract: ['$lines.qty', { $add: ['$lines.receivedQty', '$lines.cancelledQty'] }],
+              },
+            },
+          },
+        },
+        { $match: { qty: { $gt: 0 } } },
+      ])
+      .exec();
+    return rows.map(({ _id, qty }) => ({ ..._id, qty }));
   }
 }
 

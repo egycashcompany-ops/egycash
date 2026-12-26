@@ -3391,6 +3391,23 @@ const en: Record<string, string> = {
     'Your location is too rough (±{{meters}} m). Turn on precise location.',
   'attendance.mobile.location.ok': 'Location found, accurate to {{meters}} m',
   'attendance.mobile.location.retry': 'Try again',
+  'attendance.mobile.allow.show': 'How to allow location access',
+  'attendance.mobile.allow.android.site':
+    'Open the browser you use the system in (such as Chrome), even if you open the system from its own icon. Press the three dots, then “Settings”, “Site settings” and “Location”.',
+  'attendance.mobile.allow.android.choose':
+    'Find this system’s address among the blocked sites, press it, then choose “Allow”.',
+  'attendance.mobile.allow.android.phone':
+    'Open the phone’s settings, then “Location”, and make sure it is on. Then open “App permissions”, choose the browser, and allow it while using the app.',
+  'attendance.mobile.allow.ios.services':
+    'Open “Settings”, then “Privacy & Security”, then “Location Services”, and make sure they are on.',
+  'attendance.mobile.allow.ios.browser':
+    'Choose the browser you open the system in, “Safari Websites” or “Chrome”, then choose “While Using the App”.',
+  'attendance.mobile.allow.ios.safari':
+    'If your browser is Safari, go back to “Settings” and open “Safari” (it may be under “Apps”), then “Location”, and choose “Ask”.',
+  'attendance.mobile.allow.reopen':
+    'Close the system and open it again. If you are asked about your location, choose “Allow”.',
+  'attendance.mobile.allow.still':
+    'The names of these settings can differ from one phone to another. If your location is still blocked, contact HR.',
   'attendance.mobile.precise.show': 'How to turn on precise location',
   'attendance.mobile.precise.android.appInfo':
     'Press and hold the icon of your browser (such as Chrome), even if you open the system from its own icon. Then choose “App info”.',
@@ -20620,7 +20637,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit — choose that unit again, or close without saving.',
+    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -25803,6 +25820,23 @@ const ar: Record<string, string> = {
     'موقعك غير دقيق بما يكفي (±{{meters}} م). فعّل الموقع الدقيق.',
   'attendance.mobile.location.ok': 'تم تحديد موقعك بدقة {{meters}} م',
   'attendance.mobile.location.retry': 'إعادة المحاولة',
+  'attendance.mobile.allow.show': 'كيف أسمح باستخدام الموقع؟',
+  'attendance.mobile.allow.android.site':
+    'افتح المتصفح الذي تستخدم النظام منه (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة. اضغط النقاط الثلاث، ثم «الإعدادات»، ثم «إعدادات الموقع الإلكتروني»، ثم «الموقع الجغرافي».',
+  'attendance.mobile.allow.android.choose':
+    'ابحث عن عنوان هذا النظام بين المواقع المحظورة، واضغط عليه، ثم اختر «السماح».',
+  'attendance.mobile.allow.android.phone':
+    'افتح إعدادات الموبايل، ثم «الموقع الجغرافي»، وتأكد أنه مفعّل. ثم افتح «أذونات التطبيقات»، واختر المتصفح، واسمح له به أثناء استخدام التطبيق.',
+  'attendance.mobile.allow.ios.services':
+    'افتح «الإعدادات»، ثم «الخصوصية والأمن»، ثم «خدمات الموقع»، وتأكد أنها مفعّلة.',
+  'attendance.mobile.allow.ios.browser':
+    'اختر المتصفح الذي تفتح منه النظام، «مواقع Safari» أو «Chrome»، ثم اختر «أثناء استخدام التطبيق».',
+  'attendance.mobile.allow.ios.safari':
+    'إن كان متصفحك Safari، فارجع إلى «الإعدادات»، وافتح «Safari» (وقد تجده داخل «التطبيقات»)، ثم «الموقع»، واختر «السؤال».',
+  'attendance.mobile.allow.reopen':
+    'أغلق النظام ثم افتحه من جديد. وإذا سُئلت عن استخدام الموقع، فاختر «السماح».',
+  'attendance.mobile.allow.still':
+    'قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر. وإذا ظل الموقع محظورًا، فتواصل مع الموارد البشرية.',
   'attendance.mobile.precise.show': 'كيف أفعّل الموقع الدقيق؟',
   'attendance.mobile.precise.android.appInfo':
     'اضغط مطوّلًا على أيقونة المتصفح (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة، ثم اختر «معلومات عن التطبيق».',
@@ -42520,7 +42554,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',

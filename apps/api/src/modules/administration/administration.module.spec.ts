@@ -94,6 +94,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.edit',
       'administrationRfq.export',
       'administrationRfq.view',
+      'administrationStock.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
       'administrationSupplier.view',
@@ -103,7 +104,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
     // suppliers (40), the purchase requests (50), the RFQs (60, P3.2), the purchase orders (65,
-    // P4.2) and the procurement policy (70, P3.5).
+    // P4.2), the stock (66, P5.2) and the procurement policy (70, P3.5).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -112,9 +113,12 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.purchase-requests',
       'administration.rfqs',
       'administration.purchase-orders',
+      'administration.stock',
       'administration.procurement-policy',
     ]);
-    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 65, 70]);
+    expect(administrationPages.map((p) => p.sortOrder)).toEqual([
+      10, 20, 30, 40, 50, 60, 65, 66, 70,
+    ]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -124,6 +128,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/purchase-orders',
       '/administration/purchase-requests',
       '/administration/rfqs',
+      '/administration/stock-balances',
+      '/administration/stock-movements',
       '/administration/suppliers',
       '/administration/warehouses',
     ]);
@@ -452,6 +458,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationWarehouse.view',
       'administrationItem.view',
       'administrationSupplier.view',
+      'administrationStock.view',
     ]);
     // OD-04 A keeps the supplier writes central: the officer reads the register, never writes it.
     expect(bundle('administration-procurement-officer')?.permissionKeys).toEqual([
@@ -480,7 +487,25 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.create',
       'administrationSupplier.edit',
       'administrationProcurementPolicy.manage',
+      'administrationStock.view',
     ]);
+  });
+
+  it('reads the stock in four bundles, and gives none that keeps it the key that shows a price (P5 plan §9.1, §9.3)', () => {
+    const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+      b.permissionKeys.includes('administrationStock.view'),
+    );
+    expect(holders.map((b) => b.key)).toEqual([
+      'administration-storekeeper',
+      'administration-affairs-manager',
+      'administration-master-data',
+      'administration-auditor',
+    ]);
+    // A movement says what it cost to whoever sees the whole company's orders, and to nobody else.
+    const orders = bundle('administration-storekeeper')?.permissionKeys.filter((key) =>
+      key.startsWith('administrationPurchaseOrder.'),
+    );
+    expect(orders).toEqual([]);
   });
 
   it('gives a department’s focal point the request’s three draft keys, and nothing else (OD-16 A, P2.2)', () => {
@@ -739,6 +764,12 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies the stock on its view key — signalled with the branch whose stock moved (P5.2)', () => {
+    expect(REALTIME_TOPICS['administration.stock']).toEqual({
+      permission: 'administrationStock.view',
+    });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -753,6 +784,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.purchaseRequest',
       'administration.quotation',
       'administration.rfq',
+      'administration.stock',
       'administration.supplier',
       'administration.warehouse',
     ]);
@@ -1097,11 +1129,56 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
       /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'purchaseOrderLine' : null,/,
     );
     expect(read('procurement/purchase-orders/purchase-order-warehouse-hold.ts')).toMatch(
-      /registerWarehouseHoldChecker\(async \(warehouseId\) =>\s*\(await repository\.namesWarehouse\(warehouseId\)\) \? 'openDocument' : null,/,
+      /registerWarehouseHoldChecker\('openDocument', \(warehouseId\) =>\s*repository\.namesWarehouse\(warehouseId\),/,
     );
     const citations = read('procurement/purchase-orders/purchase-order-citations.ts');
     expect(citations).toContain('registerPurchaseOrderCitationReader(async');
     expect(citations).toContain('registerRfqOrderReader(async');
+  });
+});
+
+describe('the stock routes (P5 plan §4.1)', () => {
+  it('read two lists under the one key, and write nothing', () => {
+    const source = read('warehouses/stock/stock.routes.ts');
+    const routes = [...source.matchAll(/router\.(\w+)\(\s*'([^']*)'([\s\S]*?)\n {2}\);/g)];
+    expect(routes.map(([, method, path]) => `${method ?? ''} ${path ?? ''}`)).toEqual([
+      'get /',
+      'get /',
+    ]);
+    expect(routes.map(([, , , body]) => /handler|list\w+/i.exec(body ?? '')?.[0])).toEqual([
+      'ListAdministrationStockBalancesQuerySchema',
+      'ListAdministrationStockMovementsQuerySchema',
+    ]);
+    for (const [, , , body] of routes) {
+      expect(body).toContain('authenticate');
+      expect(body).toContain("authorize('administrationStock.view')");
+    }
+  });
+
+  it('open a movement’s document by its own keys, each named here until its slice declares it', () => {
+    const service = read('warehouses/stock/stock.service.ts');
+    const table = /STOCK_DOCUMENT_READ_KEYS[\s\S]*?= \{([\s\S]*?)\n\};/.exec(service)?.[1] ?? '';
+    const asked = [...table.matchAll(/'(administration\w+\.\w+)'/g)].map((m) => m[1] ?? '');
+    const declared = administrationPermissions.map((p) => p.key as string);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((key) => !declared.includes(key))).toEqual([
+      // P5.6, P5.7 and P5.3a: until then no movement of theirs exists, and nobody holds the key.
+      'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ]);
+  });
+
+  it('register what the ledger answers the items and the warehouses as its index loads (design §3.6)', () => {
+    const index = read('warehouses/stock/index.ts');
+    for (const file of ['holds', 'item-lock']) expect(index).toContain(`import './stock-${file}';`);
+    expect(read('warehouses/stock/stock-holds.ts')).toContain(
+      "registerWarehouseHoldChecker('holdsStock', holdsStock);",
+    );
+    expect(read('warehouses/stock/stock-item-lock.ts')).toMatch(
+      /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'stockMovement' : null,/,
+    );
   });
 });
 

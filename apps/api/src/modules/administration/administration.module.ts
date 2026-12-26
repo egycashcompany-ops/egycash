@@ -20,7 +20,8 @@
 // P3.6 adds their comparison and their award, its key and the signed award sheet, there too. P3.8
 // adds their own daily sweep, the second scheduled task (P3 plan §11). P4.4 adds the purchase orders,
 // four keys beside the approval key P4.2 declared for the bands' chains, and their router (P4 plan
-// §9.1): drafts written from an RFQ's award, changed and cancelled.
+// §9.1): drafts written from an RFQ's award, changed and cancelled. P5.2 adds the stock's two lists,
+// their key and their page (P5 plan §9.1), over the ledger of P5.1.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -52,6 +53,10 @@ import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
 } from './procurement/suppliers';
+import {
+  buildAdministrationStockBalancesRouter,
+  buildAdministrationStockMovementsRouter,
+} from './warehouses/stock/index';
 import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/index';
 // The module's approval request types register as the manifest loads, beside its permissions
 // (design §6.4): a chain can name only a type the engine knows, and a key the type offers.
@@ -211,6 +216,23 @@ const purchaseOrderPermissions = declarePermissions(
   'administration.purchase-orders',
 );
 
+// The stock (P5 plan §9.1; design §6.2): `view` reads what each store holds and the movements that made
+// it so, fail-closed by the store's branch (§7.2). Nothing is written under it: a document's own key
+// posts what moves. Worded for what it reads, since the page is named «المخزون» and the stores «المخازن».
+const stockPermissions = declarePermissions(
+  'administration',
+  'administrationStock',
+  { en: 'Stock', ar: 'المخزون' },
+  [],
+  [
+    {
+      action: 'view',
+      name: { en: 'View stock balances and movements', ar: 'عرض أرصدة المخزون وحركته' },
+    },
+  ],
+  'administration.stock',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -239,6 +261,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...purchaseRequestPermissions,
   ...rfqPermissions,
   ...purchaseOrderPermissions,
+  ...stockPermissions,
   ...procurementPolicyPermissions,
 ];
 
@@ -293,6 +316,13 @@ export const administrationPages: PageDef[] = [
     sortOrder: 65,
   },
   {
+    id: 'administration.stock',
+    moduleId: 'administration',
+    name: { en: 'Stock', ar: 'المخزون' },
+    route: '/administration/stock',
+    sortOrder: 66,
+  },
+  {
     id: 'administration.procurement-policy',
     moduleId: 'administration',
     name: { en: 'Procurement policy', ar: 'سياسة المشتريات' },
@@ -327,6 +357,14 @@ export const administrationModule: ModuleManifest = {
     {
       prefix: '/administration/purchase-orders',
       router: buildAdministrationPurchaseOrdersRouter(),
+    },
+    {
+      prefix: '/administration/stock-balances',
+      router: buildAdministrationStockBalancesRouter(),
+    },
+    {
+      prefix: '/administration/stock-movements',
+      router: buildAdministrationStockMovementsRouter(),
     },
     {
       prefix: '/administration/procurement-policy',

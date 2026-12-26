@@ -20,6 +20,13 @@ its entry here in the same PR.
   steps that say what is still missing, and the dashboard gathers unconfirmed work behind «يحتاج انتباهك». The
   vaults, the vault settings, the keys and the customer portal look as they did.
 - **A bank shows its own logo** beside its name on the gold screens when no logo was uploaded for it.
+- **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
+  Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
+  not the way there. A question mark in a circle, with its question, now opens the steps in place.
+  - They are the phone's own, Android's or the iPhone's, and cover both places that can block it: the
+    browser's answer for this site, and the phone's own permission.
+  - They stay open while the person goes to the settings and comes back.
+  - «كيف أفعّل الموقع الدقيق؟» wears the same sign.
 - **Contracts and prices in «إدارة التسويق والتعاقدات»** (owner, 2026-12-24: «ابدأ المرحلة الثانية العقود
   والأسعار»), the module's second phase. No shipment is priced yet: that is a later phase.
   - «العقود»: a contract with a client, for one service or more, with its days, its renewal, its terms, its
@@ -287,6 +294,19 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what the stores hold.** P5.2 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §7.14), over the ledger below. It has no screen
+  yet, and its lists stay empty until the first document moves stock.
+  - What each store holds of each item, with the item's minimum: all of it, what is at or under its minimum, or
+    what has run out. The last two leave out retired items and stores, and say what is on its way on issued
+    orders.
+  - Every movement by its days, with the document it came from. For one item it adds up what came in and what
+    went out, by kind.
+  - One new permission, «عرض أرصدة المخزون وحركته», reads both, for the stores of the reader's branch. The
+    roles «أمين المخزن», «مدير الشئون الإدارية», «مسؤول البيانات الأساسية» and «المراجع الداخلي» have it from
+    this update. What a movement cost is shown only to whoever sees the purchase orders of the whole company.
+  - A store that holds stock cannot be retired. Once an item has moved in a store, its unit and whether it is
+    a stock item can no longer change.
 - **Administrative Affairs: the stock ledger.** P5.1 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §6.1, §6.2, §7.6), after ADR-050. Nothing on any
   screen changes yet: no document moves stock before the next parts of the phase.

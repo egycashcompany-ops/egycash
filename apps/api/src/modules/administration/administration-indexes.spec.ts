@@ -320,6 +320,8 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_supplier_status: { supplierId: 1, status: 1 },
       ix_rfq: { rfqId: 1 },
       ix_pr: { 'lines.sources.purchaseRequestId': 1 },
+      // What is on its way to a branch's stores (P5.2).
+      ix_delivery_receipt: { 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 },
     });
   });
 
@@ -352,6 +354,7 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_warehouse_item_at: { warehouseId: 1, itemId: 1, at: 1, _id: 1 },
       ix_item_at: { itemId: 1, at: 1 },
       ix_branch_at: { branchId: 1, at: -1 },
+      ix_at: { at: -1, _id: -1 },
       ix_source: { 'source.docType': 1, 'source.docId': 1 },
     });
     expect(indexesOf('AdministrationStockBalance')).toEqual({
@@ -515,12 +518,22 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
 
   it('finds the read-only services and only them outside that list', () => {
     const others = files('.service.ts').filter((service) => !writingServices().includes(service));
-    expect(others).toEqual(['people/people.service.ts']);
+    expect(others).toEqual([
+      'people/people.service.ts',
+      join('warehouses', 'stock', 'stock.service.ts'),
+    ]);
     // The people read the directory, and the organization's job titles and departments by id for
     // a document's snapshot (P2.2) — none of the module's own repositories, and nothing written.
     expect(read('people/people.service.ts')).not.toMatch(
       /administration\w*Repository|\brepository\.|ensureCollection|\.create\(|updateById|findOneAndUpdate/,
     );
+    // The stock's lists are read through `stock-reads.ts`: what a store holds changes only as a
+    // document is posted (P5 plan §7.6).
+    for (const file of ['stock.service.ts', 'stock-reads.ts']) {
+      expect(read(join('warehouses', 'stock', file)), file).not.toMatch(
+        /postStockLegs|ensureStockRows|moveBalance|insertLegs|\.create\(|\.update\w*\(|\.insert\w*\(|findOneAndUpdate|\$(merge|out)\b/,
+      );
+    }
   });
 
   // Those services, and the files' links, which write a supplier, a purchase request or an RFQ

@@ -97,7 +97,7 @@ const useAwaitingPage = (): { params: { page: number; pageSize: number }; patch:
 /** What each document's list is drawn in. */
 const AwaitingBoard = <Row extends { id: string }>({
   of,
-  query: { data, isLoading, isPlaceholderData, isError, error, refetch },
+  query: { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch },
   columns,
   page,
   patch,
@@ -106,6 +106,7 @@ const AwaitingBoard = <Row extends { id: string }>({
   query: {
     data: { items: Row[]; meta: PageMeta } | undefined;
     isLoading: boolean;
+    isFetching: boolean;
     isPlaceholderData: boolean;
     isError: boolean;
     error: unknown;
@@ -120,12 +121,13 @@ const AwaitingBoard = <Row extends { id: string }>({
   const navigate = useNavigate();
   const register = REGISTERS[of];
   // The last row of the last page, once decided, would leave a page that says nothing waits. Replaced in
-  // the address, so that Back does not lead to the emptied page again.
+  // the address, so that Back does not lead to the emptied page again. An empty answer kept from before is
+  // read again first: more may wait there by now.
   useBackToLastPage({
     page,
     rows: data?.items.length ?? 0,
     totalPages: data?.meta.totalPages ?? 1,
-    settled: data !== undefined && !isPlaceholderData && !isError,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
     onPage: (next) => patch({ page: next === 1 ? null : String(next) }, { replace: true }),
   });
 
@@ -150,7 +152,7 @@ const AwaitingBoard = <Row extends { id: string }>({
             columns={columns}
             rows={data?.items ?? []}
             rowKey={(row) => row.id}
-            loading={isLoading}
+            loading={isLoading || (isPlaceholderData && data?.items.length === 0)}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(row) => navigate(`${register.path}/${row.id}`)}

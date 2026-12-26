@@ -245,6 +245,15 @@ describe('the decision on an adjustment', () => {
     expect(decide).toHaveBeenCalledOnce();
   });
 
+  it('marks a line whose item is counted otherwise since: the approver reads 40 pieces, not 40 boxes', () => {
+    const now = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Case' } };
+    choose('approved');
+    const html = drawn({ ...WAITING, lines: [{ ...lineIn, unitNow: now }, lineOut, lineWriteOff] });
+    expect(html.match(/data-adjustment-unit=""/gu)).toHaveLength(1);
+    expect(html).toContain(ar(`${P}.lines.unitNow`, { unit: '\u2068كرتونة\u2069' }));
+    expect(html).toContain(`${formatNumber(lineIn.qty, 'ar')} ${lineIn.unitName?.ar ?? ''}`);
+  });
+
   it('asks for the choice, and for the reason of a rejection', () => {
     expect(held()).toBe(true);
     choose('approved');

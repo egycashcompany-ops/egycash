@@ -372,7 +372,7 @@ describe('the period', () => {
   it('writes a day that is not its own into the address, and takes one off that is, or is left empty', () => {
     render('?q=ADJ&from=2026-12-01&to=2026-12-10&page=3');
     const after = (name: 'from' | 'to', act: 'onBlur' | 'onChange', value: string): string => {
-      day(name)?.[act]?.({ target: { value } } as never);
+      day(name)?.[act]?.({ target: { value, validity: { badInput: false } } } as never);
       return String(goTo.mock.lastCall?.[0]);
     };
     expect(after('from', 'onChange', '2026-12-05')).toBe('q=ADJ&from=2026-12-05&to=2026-12-10');
@@ -399,7 +399,9 @@ describe('the period', () => {
     expect([day('from')?.value, day('to')?.value]).toEqual(['', OPENS_ON.to]);
     // Left with a year unfinished, it goes back to the day the list is of, and the address stands.
     goTo.mockClear();
-    day('from')?.onBlur?.({ target: { value: '0202-12-01' } } as never);
+    day('from')?.onBlur?.({
+      target: { value: '0202-12-01', validity: { badInput: false } },
+    } as never);
     expect(held.typed[0]).toBeNull();
     expect(goTo).not.toHaveBeenCalled();
   });

@@ -352,11 +352,16 @@ describe('its filters', () => {
     expect([day('from')?.max, day('to')?.min]).toEqual(['2026-12-31', '2026-12-01']);
     const type = (name: 'from' | 'to', value: string): void =>
       day(name)?.onChange?.({ target: { value } } as never);
+    const leave = (name: 'from' | 'to'): void =>
+      day(name)?.onBlur?.({ target: { value: '', validity: { badInput: false } } } as never);
     const without = (key: string): string =>
       at
         .split('&')
         .filter((one) => !one.startsWith(`${key}=`))
         .join('&');
+    // A date being typed asks nothing until its year is whole.
+    for (const value of ['', '0002-11-01', '0202-11-01']) type('from', value);
+    expect(goTo).not.toHaveBeenCalled();
     for (const [change, address] of [
       [() => search?.onChange('ورق'), `${at.replace('q=PO', 'q=ورق')}&size=50`],
       [() => search?.onChange(''), `${without('q')}&size=50`],
@@ -371,7 +376,7 @@ describe('its filters', () => {
       ],
       [() => picker?.onChange('', '', undefined as never), `${without('supplier')}&size=50`],
       [() => type('from', '2026-11-01'), `${at.replace('2026-12-01', '2026-11-01')}&size=50`],
-      [() => type('to', ''), `${without('to')}&size=50`],
+      [() => leave('to'), `${without('to')}&size=50`],
       [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
       [() => pages?.onPageChange(3), `${at}&page=3&size=50`],
       [() => pages?.onPageSizeChange?.(100), `${at}&size=100`],

@@ -35,7 +35,6 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
-import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
@@ -50,6 +49,7 @@ import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
 import { useAdministrationSupplier, useSupplierFilterSearch } from '../api/suppliers-queries';
+import { DayBox } from '../components/DayBox';
 import { LinkChip } from '../components/LinkChip';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
@@ -368,30 +368,19 @@ export const PurchaseOrdersPage = (): JSX.Element => {
               />
             </div>
           )}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.from`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.from`)}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.to`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.toLabel`)}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t(`${P}.filters.from`)}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t(`${P}.filters.to`)}
+            name={t(`${P}.filters.toLabel`)}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
           {rfqId !== '' && (
             <LinkChip
               of="rfq"

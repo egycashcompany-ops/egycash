@@ -21813,6 +21813,8 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.lines.onHandNow': 'On hand now: {{qty}} {{unit}}',
   'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
   'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
+  'administration.stockAdjustments.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before anything is posted.',
   'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
   'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
   'administration.stockAdjustments.acts.return': 'Return for amendment',
@@ -43823,6 +43825,8 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
   'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
   'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
+  'administration.stockAdjustments.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل.',
   'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
   'administration.stockAdjustments.acts.decide': 'البت في التسوية',
   'administration.stockAdjustments.acts.return': 'إعادة للتعديل',

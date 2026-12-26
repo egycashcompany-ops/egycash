@@ -294,7 +294,8 @@ its entry here in the same PR.
     by store or by the days it was written on.
   - An adjustment's page shows its lines, each with its kind, its quantity and its reason, the steps of its
     approval with the earlier rounds, and its files. While it is a draft or waits, a line that takes stock out
-    shows what the store holds of the item now, and is marked when that is not enough.
+    shows what the store holds of the item now, and is marked when that is not enough. A line is marked too when
+    its item is no longer counted in the unit its quantity was written in.
   - It is submitted, approved or rejected, returned for amendment and cancelled from that page. An act that is
     held back says why beside it. Before an approval is pressed, the window says that the last one changes the
     store's balances, and that the adjustment can never be edited after it.
@@ -304,6 +305,8 @@ its entry here in the same PR.
     the home page. That list, and those of the purchase requests and orders, go back to the last page there
     is once a page's last row is decided.
   - In «حركة المخزون» the number of an adjustment opens it, for whoever may read it.
+  - In the registers of the purchase requests and the orders, a typed «تاريخ الإنشاء» changes the list once
+    it is complete, not at each digit of its year.
 - **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures
   come from the documents that move stock, whose screens come next, so the lists stay empty until the first

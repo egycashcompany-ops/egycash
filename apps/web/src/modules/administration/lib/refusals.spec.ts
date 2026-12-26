@@ -1382,6 +1382,7 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b)', 
     [BLOCKED, 'attachments', 'evidenceMissing', `${P}.evidenceMissing`, null],
     [BLOCKED, 'departmentId', 'copyMoved', `${P}.copyMoved`, null],
     [INACTIVE, 'warehouseId', 'inactive', `${P}.warehouseInactive`, { warehouse: true }],
+    [BLOCKED, 'lines.2.itemId', 'unitChanged', `${P}.unitChanged`, { line: 2, part: 'itemId' }],
     // What the posting finds changed since its lines were written.
     [UNIT, 'lines.2.itemId', 'unitChanged', `${P}.unitChanged`, { line: 2, part: 'itemId' }],
   ] as const;

@@ -261,6 +261,7 @@ describe('the module’s query keys', () => {
       rfqs: ['administration', 'rfqs'],
       purchaseOrders: ['administration', 'purchaseOrders'],
       stock: ['administration', 'stock'],
+      stockAdjustments: ['administration', 'stockAdjustments'],
     });
   });
 });

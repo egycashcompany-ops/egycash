@@ -922,6 +922,27 @@ prefixed `administration_` and their indexes are built at boot
 - `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
   an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
 
+### administration_stock_adjustments
+```
+{ number: 'ADJ-YYYY-NNNNNN'|null, businessDate|null, status: draft|pendingApproval|posted|rejected|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), departmentId|null (reference only), notes|null,
+  lines: [{ _id, kind: adjustmentIn|adjustmentOut|writeOff, itemId, itemCode, itemName, unitId, unitName|null,
+            qty, reasonCode, reason|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, approvalRequestType|null, approvalWorkflowId|null, approvalChainShape, approvalSteps,
+  approvalRounds, submittedAt|null, submittedBy|null, submittedByName|null, keeperEmployeeId|null,
+  keeperName|null, …, + base fields }
+```
+- What puts a store's figures right. A draft moves nothing: its lines become movements with its last approval,
+  and never change afterwards. Until P5.3b nothing is submitted, so an adjustment is a draft or cancelled.
+- `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope
+  field. `departmentId` is the store's, kept for the Unit its approval is read by.
+- An item may stand on several lines, so a line's `_id` is what an edit keeps it by. The attachments change
+  while it is a draft and never afterwards.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the first
+  submission. `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }`
+  what was posted in a store.
+
 ## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
 
 Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.7,

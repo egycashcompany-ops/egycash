@@ -379,6 +379,18 @@ describe('the stock’s realtime row', () => {
   });
 });
 
+// P5.3a: the adjustments' topic; their screens come in P5.W1.
+describe('the stock adjustment’s realtime row', () => {
+  it('refetches the adjustments alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    const adjustments = [...administrationKeys.stockAdjustments];
+    expect(keysForTopic('administration.stockAdjustment')).toEqual([adjustments]);
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(adjustments)),
+    );
+    expect(reaching).toEqual(['administration.stockAdjustment']);
+  });
+});
+
 // P2.W1: a request's register and record refresh on its branch signal (P2 plan §10.1), the topic the
 // API signals after every audited act; the requester holds department-scope `.view`, so joins the
 // branch room. Every act's own write re-reads the same subtree, so a reader with realtime down

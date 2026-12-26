@@ -52,6 +52,22 @@ class AdministrationWarehouseRepository extends BaseRepository<AdministrationWar
     return this.findOne({ branchId: new Types.ObjectId(branchId), nameKey, ...others(exceptId) });
   }
 
+  /** Every store in use of these branches, or of the company, by code: what a writer picks from. */
+  async activeIn(branches: 'all' | readonly string[]): Promise<AdministrationWarehouseDoc[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          isActive: true,
+          ...(branches === 'all'
+            ? {}
+            : { branchId: { $in: branches.map((id) => new Types.ObjectId(id)) } }),
+        }),
+      )
+      .sort({ code: 1 })
+      .lean<AdministrationWarehouseDoc[]>()
+      .exec();
+  }
+
   /** What a posting asks of the warehouses it moves stock in, retired ones included. */
   async postingFacts(
     ids: readonly string[],

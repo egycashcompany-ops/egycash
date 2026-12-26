@@ -162,10 +162,13 @@ describe('the seed', () => {
     expect(
       Object.fromEntries(roles.map((role) => [role.key, [...role.permissionKeys].sort()])),
     ).toEqual({
-      // P5.2: what the stores hold, to the keeper and three of the others (P5 plan §9.1).
+      // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
+      // the keeper writes, and the manager and the auditor read (P5 plan §9.1).
       'administration-storekeeper': [
         'administrationItem.view',
         'administrationStock.view',
+        'administrationStockAdjustment.create',
+        'administrationStockAdjustment.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
@@ -220,6 +223,7 @@ describe('the seed', () => {
         'administrationPurchaseRequest.view',
         'administrationRfq.view',
         'administrationStock.view',
+        'administrationStockAdjustment.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
@@ -246,6 +250,7 @@ describe('the seed', () => {
         'administrationRfq.export',
         'administrationRfq.view',
         'administrationStock.view',
+        'administrationStockAdjustment.view',
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],

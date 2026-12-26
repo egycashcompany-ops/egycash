@@ -322,6 +322,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // each branch it moved (`signalStock`), so a keeper's room hears it. No audit row names it: a
   // movement is the record itself.
   'administration.stock': { permission: 'administrationStock.view' },
+  // Stock adjustments (P5 plan §10.1), by their stores' branches, as an order's.
+  'administration.stockAdjustment': { permission: 'administrationStockAdjustment.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

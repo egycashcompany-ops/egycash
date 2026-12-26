@@ -19,11 +19,11 @@ import {
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
+import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, type LineMove } from '../../shared/line-moves';
 import {
   AdministrationPurchaseRequestModel,
-  type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './purchase-request.model';
 import { invalidTransition } from './purchase-request-rules';
@@ -346,7 +346,7 @@ class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<Adm
   async pushAttachment(
     id: string,
     version: number,
-    entry: AdministrationPurchaseRequestAttachmentSub,
+    entry: AdministrationAttachmentSub,
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationPurchaseRequestDoc | null> {

@@ -195,7 +195,7 @@ describe('one function moves a balance (decision 2)', () => {
 
   it('the documents that post are listed here, and the list grows with its slice', () => {
     // P5.1 brings the ledger before any document: the four of `ADMINISTRATION_STOCK_DOCUMENT_KINDS`
-    // join from P5.3a to P5.7, one line each.
+    // join from P5.3b to P5.7, one line each.
     expect(naming(/\bpostStockLegs\b/)).toEqual([`${STOCK}/index.ts`, `${STOCK}/stock-posting.ts`]);
   });
 });

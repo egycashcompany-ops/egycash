@@ -121,6 +121,11 @@ class AdministrationItemService {
     }
     if (query.unitId !== undefined) filter.unitId = new Types.ObjectId(query.unitId);
     if (query.isActive !== undefined) filter.isActive = query.isActive;
+    // A row written before the field existed is a stock item (P2.1), so the stock items are the ones
+    // that do not say otherwise.
+    if (query.stockTracked !== undefined) {
+      filter.stockTracked = query.stockTracked ? { $ne: false } : false;
+    }
     // A scan types the barcode whole, so the register finds its item by it (§19.4).
     const search = masterSearchClause(query.search, ['barcode']);
     if (search !== null) filter.$or = search;

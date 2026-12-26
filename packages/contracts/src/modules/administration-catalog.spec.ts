@@ -340,10 +340,17 @@ describe('items', () => {
     expect(ListAdministrationItemsQuerySchema.safeParse({ pageSize: 101 }).success).toBe(false);
     expect(ListAdministrationItemsQuerySchema.safeParse({ branchId: oid(3) }).success).toBe(false);
     expect(ListAdministrationItemsQuerySchema.safeParse({ categoryId: 'x' }).success).toBe(false);
-    expect(
-      ListAdministrationItemsQuerySchema.safeParse({ stockTracked: 'false' }).success,
-      'no filter by kind in P2',
-    ).toBe(false);
+  });
+
+  it('asks for the items the stores keep, or for the others (P5.3a)', () => {
+    const kept = (stockTracked: unknown) =>
+      ListAdministrationItemsQuerySchema.safeParse({ stockTracked }).data?.stockTracked;
+    expect(kept('true')).toBe(true);
+    expect(kept('false')).toBe(false);
+    expect(ListAdministrationItemsQuerySchema.parse({})).not.toHaveProperty('stockTracked');
+    expect(ListAdministrationItemsQuerySchema.safeParse({ stockTracked: 'any' }).success).toBe(
+      false,
+    );
   });
 });
 

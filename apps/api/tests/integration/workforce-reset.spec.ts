@@ -223,6 +223,8 @@ describe('a dry run', () => {
     expect(report.untouched.map((u) => u.collection)).toEqual([
       // A purchase request names its requester, and the RFQ, the PO and the receipt cite it.
       'administration_purchase_requests',
+      // A stock adjustment names its store's keeper, and the ledger cites it.
+      'administration_stock_adjustments',
       // A warehouse names its keeper and outlives them: the ledger and the store documents cite it.
       'administration_warehouses',
       'atm_maintenances',
@@ -382,9 +384,10 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other twenty-one are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
-    // «مسؤولو المواقف», nineteen until Compliance's folders and «seen» log named employees).
-    expect(report.untouched).toHaveLength(21);
+    // The other twenty-two are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
+    // «مسؤولو المواقف», nineteen until Compliance's folders and «seen» log named employees, twenty-one
+    // until the stock adjustments, P5.3a).
+    expect(report.untouched).toHaveLength(22);
   }, 240_000);
 });
 

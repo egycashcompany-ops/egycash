@@ -337,6 +337,17 @@ describe('what the posting says before it is pressed', () => {
     expect(moves(unknown)).toHaveLength(1);
   });
 
+  it('goes by what the posting did, once somebody else posted it under the open dialog', () => {
+    const [paper, pens] = receiptPosted().lines;
+    if (paper === undefined || pens === undefined) throw new Error('the receipt has two lines');
+    // Who keeps an item is told of a draft alone: both lines say null of it now.
+    expect([paper.stockTracked, pens.stockTracked]).toEqual([null, null]);
+    const html = drawn('post', receiptPosted({ lines: [paper, { ...pens, movedStock: false }] }));
+    expect(moves(html)).toHaveLength(1);
+    expect(saysIn(html)).toEqual(['body']);
+    expect(html).toContain(d('notKept'));
+  });
+
   it('says of a draft with no line that it has none, and leaves the refusal to the server', () => {
     const html = drawn('post', receiptDraft({ lines: [] }));
     expect(html).toContain(ar(`${P}.noLines`));
@@ -613,6 +624,19 @@ describe('an act refused for a receipt that moved', () => {
       state.held = [];
     }
   });
+
+  it('marks no line as over what is to come once its order has ended: nothing is to come of any', () => {
+    const html = drawn(
+      'post',
+      receiptDraft({
+        purchaseOrderStatus: 'closed',
+        availableActions: ENDED_ORDER_ACTS,
+        lines: [receiptLine({ toComeQty: 0 })],
+      }),
+    );
+    expect(moves(html)).toHaveLength(1);
+    expect(html).not.toContain('data-receipt-mark');
+  });
 });
 
 describe('a posting no answer came to', () => {
@@ -635,6 +659,17 @@ describe('a posting no answer came to', () => {
     // Told once: the next opening is on a clean dialog.
     settled('post', done('post'), false);
     expect(state.held[LOST]).toBeNull();
+  });
+
+  it('closes the dialog opened again where the reading shows the receipt cancelled, and says it moved on', async () => {
+    await refusedWith('post', lost);
+    settled('post', DRAFT, false, { rereading: true });
+    drawn('post', DRAFT, { rereading: true });
+    expect(settled('post', receiptCancelled({ version: 9 }))).toBe(1);
+    expect(failed.mock.calls).toEqual([
+      [ar(`${REQUEST}.refusals.movedTitle`), ar(`${P}.refusals.moved`)],
+    ]);
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('is still not known after a press that never left, without a network', async () => {

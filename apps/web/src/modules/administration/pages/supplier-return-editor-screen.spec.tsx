@@ -795,6 +795,7 @@ describe('the lines', () => {
     expect(under(other, WORDS(2))).toEqual(['slate', ar(`${E}.neededToPost`)]);
     // As long as the contract takes them, and no longer.
     expect(box(WORDS(2))).toMatchObject({ dir: 'auto', maxLength: 1000 });
+    expect(box(NOTES)).toMatchObject({ dir: 'auto', maxLength: 2000 });
     expect(under(typedOn(creating, [[WORDS(2), 'لون غير مطلوب']]), WORDS(2))).toBeNull();
     typedOn(creating, [[REASON(2), 'damaged']]);
     expect(boxAt(WORDS(2))).toBeUndefined();
@@ -874,6 +875,9 @@ describe('a form once it is open', () => {
       'amber',
       ar(`${P}.lines.overReturnable`, { qty: digits(4) }),
     ]);
+    readLeft.mockResolvedValue(LEFT);
+    press(RETRY);
+    await vi.waitFor(() => expect(readLeft).toHaveBeenCalledExactlyOnceWith('gr-1'));
     create.mockResolvedValue(DRAFT);
     await pressSave();
     expect(create).toHaveBeenCalledOnce();
@@ -891,6 +895,22 @@ describe('a form once it is open', () => {
     const html = editing(DRAFT, { left: fewer });
     expect(keysOf(html)).toEqual(['gl-1', 'gl-2']);
     expect(text(cardOf(html, 'gl-1'))).toContain(ar(`${P}.lines.returnableIs`, { qty: digits(3) }));
+    expect(quantities()).toEqual(['5', '3']);
+  });
+
+  it('follows the draft read again where what is left was never read, and not the draft it opened on', () => {
+    const never = { left: 'unread', failing: [LEFT_AT], failure: crashed } as const;
+    editing(DRAFT, never);
+    // Another return of the same receipt was posted meanwhile: two are left of the five written here.
+    const [paper, pens] = DRAFT.lines;
+    if (paper === undefined || pens === undefined) throw new Error('the draft has two lines');
+    const now = returnDraft({ version: 4, lines: [{ ...paper, returnableQty: 2 }, pens] });
+    const html = editing(now, never);
+    expect(text(cardOf(html, 'gl-1'))).toContain(ar(`${P}.lines.returnableIs`, { qty: digits(2) }));
+    expect(under(html, QTY(1))).toEqual([
+      'amber',
+      ar(`${P}.lines.overReturnable`, { qty: digits(2) }),
+    ]);
     expect(quantities()).toEqual(['5', '3']);
   });
 

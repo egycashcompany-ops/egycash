@@ -246,9 +246,9 @@ export const PostGoodsReceiptDialog = ({
   const { lines, warehouse, purchaseOrderStatus } = receipt;
   const accepted = lines.filter(({ acceptedQty }) => acceptedQty > 0);
   // One whose item is on file no more is listed too: nothing says that no store keeps it, and its posting
-  // is refused.
+  // is refused. Once somebody posted it under the open dialog, a line says what that posting did.
   const added = accepted
-    .filter(({ stockTracked }) => stockTracked !== false)
+    .filter(({ stockTracked, movedStock }) => (movedStock ?? stockTracked) !== false)
     .map((line) => ({ ...line, qty: line.acceptedQty }));
 
   return (

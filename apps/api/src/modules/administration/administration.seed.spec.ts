@@ -366,38 +366,78 @@ describe('the notices of an order, and of a request whose items were ordered (P4
 });
 
 describe('the notices of a stock adjustment (P5 plan §11.1; P5.11a)', () => {
+  // Word for word: the seed writes a template once and never again, so one shipped wrong stays wrong.
   it.each([
     [
       'StockAdjustmentAwaitingDecision',
       'approval',
-      'تسوية مخزنية بانتظار قرارك',
-      'Stock adjustment awaiting your decision',
+      ['تسوية مخزنية بانتظار قرارك', 'التسوية المخزنية {{number}} بانتظار قرارك.'],
+      [
+        'Stock adjustment awaiting your decision',
+        'Stock adjustment {{number}} is awaiting your decision.',
+      ],
     ],
     [
       'StockAdjustmentReminder',
       'approval',
-      'تسوية مخزنية ما زالت بانتظار قرارك',
-      'Stock adjustment still awaiting your decision',
+      ['تسوية مخزنية ما زالت بانتظار قرارك', 'التسوية المخزنية {{number}} ما زالت بانتظار قرارك.'],
+      [
+        'Stock adjustment still awaiting your decision',
+        'Stock adjustment {{number}} is still awaiting your decision.',
+      ],
     ],
     [
       'StockAdjustmentStuck',
       'approval',
-      'تسوية مخزنية لا يوجد من يبت فيها',
-      'Stock adjustment with nobody to decide it',
+      [
+        'تسوية مخزنية لا يوجد من يبت فيها',
+        'التسوية المخزنية {{number}} متوقفة، ولا يوجد الآن في مسار الموافقة عليها من يستطيع البت فيها.',
+      ],
+      [
+        'Stock adjustment with nobody to decide it',
+        'Stock adjustment {{number}} is waiting, and nobody on its approval chain can decide it now.',
+      ],
     ],
-    ['StockAdjustmentApproved', 'workflow', 'تم اعتماد تسوية مخزنية', 'Stock adjustment approved'],
-    ['StockAdjustmentRejected', 'workflow', 'تم رفض تسوية مخزنية', 'Stock adjustment rejected'],
+    [
+      'StockAdjustmentApproved',
+      'workflow',
+      ['تم اعتماد تسوية مخزنية', 'تم اعتماد التسوية المخزنية {{number}} وتحديث أرصدة المخزن.'],
+      [
+        'Stock adjustment approved',
+        "Stock adjustment {{number}} was approved, and the warehouse's balances were updated.",
+      ],
+    ],
+    [
+      'StockAdjustmentRejected',
+      'workflow',
+      ['تم رفض تسوية مخزنية', 'تم رفض التسوية المخزنية {{number}}، ولم تتغير أرصدة المخزن.'],
+      [
+        'Stock adjustment rejected',
+        "Stock adjustment {{number}} was rejected. The warehouse's balances did not change.",
+      ],
+    ],
     [
       'StockAdjustmentReturned',
       'workflow',
-      'أُعيدت تسوية مخزنية للتعديل',
-      'Stock adjustment returned for amendment',
+      ['أُعيدت تسوية مخزنية للتعديل', 'أُعيدت إليك التسوية المخزنية {{number}} لتعديلها.'],
+      [
+        'Stock adjustment returned for amendment',
+        'Stock adjustment {{number}} was returned to you for amendment.',
+      ],
     ],
-    ['StockAdjustmentCancelled', 'workflow', 'تم إلغاء تسوية مخزنية', 'Stock adjustment cancelled'],
+    [
+      'StockAdjustmentCancelled',
+      'workflow',
+      ['تم إلغاء تسوية مخزنية', 'تم إلغاء التسوية المخزنية {{number}} التي كانت بانتظار قرارك.'],
+      [
+        'Stock adjustment cancelled',
+        'Stock adjustment {{number}}, which was awaiting your decision, was cancelled.',
+      ],
+    ],
   ])(
-    '%s is seeded in-app and by email, in its category, interpolating the number alone, under the plan’s own subject',
+    '%s is seeded in-app and by email, in its category, interpolating the number alone, in the plan’s own words',
     (member, category, ar, en) => {
-      expect([wordsOf(member).ar[0], wordsOf(member).en[0]]).toEqual([ar, en]);
+      expect(wordsOf(member)).toEqual({ ar, en });
       expect(ensured(member)).toEqual({
         variables: ['number', 'number'],
         declared: true,

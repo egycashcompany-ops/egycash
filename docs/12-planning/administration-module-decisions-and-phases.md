@@ -6879,6 +6879,11 @@ Repository-wide findings outside this module are listed for the owner in
   - *One that awaits its decision is told of to people, never to a key:* the engine names its approvers. A store with no
     department goes to its branch's chain, or to the company's. One whose department has left the branch tells nobody,
     and the sweep's log names it.
+  - *Nobody can decide one of a store with no department:* while a department's rung is left on its chain, those who may
+    step in over the whole company are told, and not those over its branch alone, for no act on that rung is theirs
+    (found in review). Where that rung stands empty below the branch's, they are not told either, though they may act on
+    the branch's: the rungs are counted from the first unsettled one, and the P2 plan accepts that limit (§1.2, item 24).
+    A request and an order always have a department.
   - *An act tells after its audit row, and before its event.* A posting signals the stock first, and what it says of an
     item below its minimum comes last. An act's notice that could not be sent is not sent again, as those of P2 to P4
     are not. The next morning's reminder makes good the approvers'.
@@ -6895,6 +6900,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *On paper a long warehouse name is cut* as an order's supplier is, so that the row stays one line.
   - *The adjustment's signal re-reads management's page* for whoever holds `.view`, and the five-minute read for anyone
     else, as the order's.
+  - *A page of «الإدارة العليا» left open over the deploy is reloaded once.* The older page does not know the new figure:
+    where it shows Administrative Affairs' own, the next read of them ends on the error screen, whose button reloads.
+    The orders' figure did the same. The guard against it is the page's owners' (row 29 of the findings below).
   - *Until a chain is set on `/system/approvals` nothing of this is sent:* no adjustment can be submitted (P5 re-detail
     §15).
   - *Still owed:* the fact that P5Q-2 asks for, before any store starts. P5Q-1 and P5Q-9 were answered on 2026-12-27

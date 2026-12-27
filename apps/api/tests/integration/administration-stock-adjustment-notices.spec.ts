@@ -388,6 +388,20 @@ describe('once nobody on its chain can decide it (P5 plan §11.1; P2 plan §8.6)
     answered(await returned(overrider, passed));
     expect((await told(doc)).returned).toEqual([sole.id]);
   });
+
+  it('of a store that names no department, and not whoever may step in over its branch alone: no act on its department’s rung is theirs', async () => {
+    const inB = { branchId: world.branchBId };
+    await writeChain({ departmentCatalogId: null, ...inB }, ['branch', 'unit']);
+    const approver = await person('approver-b', [APPROVE], 'branch', inB, { branchIds: [] });
+    const overB = await person('over-b', [OVERRIDE, VIEW], 'branch', inB, { branchIds: [] });
+    const { doc } = await taking(9, 1, inB, company);
+    const waits = answered(await submit(doc, company));
+    const passed = answered(await decide(approver, waits, 'approved'));
+    expect((await told(doc)).stuck).toEqual(ids({ id: world.adminId }, overrider));
+    const notTheirs = 'ADMINISTRATION_APPROVAL_NOT_YOUR_STEP';
+    refused(await decide(overB, passed, 'approved'), 422, notTheirs);
+    refused(await returned(overB, passed), 422, notTheirs);
+  });
 });
 
 describe('each morning of a wait (P5 plan §11.2)', () => {

@@ -161,7 +161,7 @@ The first table holds those that leave P5 nothing to choose.
 | OD-73 A, an opening's cost | **Departs.** Whoever may write an opening sees its costs, for they type them; the master-data administrator holds no key of the orders | Null for a writer without the orders' key: they could neither check nor correct what was typed | One condition |
 | OD-84 B | A return with the reason `entryError` always gives the quantity back to the order, and reopens an order that the wrong receipt had closed. One return is either an entry error or a real one, never both | Both on one document: its paper would tell the supplier that goods came back which never came | Nothing stored; one rule |
 | OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting is measured on staging, five receipts of a hundred lines at once (§12.4); the other figures stay assumptions | Waiting for figures | If the measurement fails, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
-| Design §18.1 A11, adjustments in P5 | Recommended by the design, and in no row of design §16.12. Built as a working default (P5Q-1) | Counting it as adopted: the design asks for the owner's word | — |
+| Design §18.1 A11, adjustments in P5 | Recommended by the design. Built as a working default (P5Q-1), and adopted by the owner's answer of 2026-12-27 (design §16.12; corrected that day) | Counting it as adopted before that answer: the design asks for the owner's word | — |
 
 ### 1.3 Decisions taken here
 
@@ -2337,7 +2337,7 @@ opens nothing until the change is back.
 - **To stop receiving** without any of these. At once, with no deploy: the storekeeper's role is taken from its holders,
   on the users' page. To last: `administrationGoodsReceipt.create` is taken off the role in code, or P5.12 is reverted,
   which takes the opening's key off its roles too and stops the notice of late deliveries. *Rejected:* the revert of
-  P5.8, which P5.W5, P5.W4 and P5.9 to P5.11 stand on.
+  P5.8, which P5.W5, P5.W4, P5.9, P5.10 and P5.11b stand on.
 - **A revert of P5.3b strands the adjustments that wait for a decision.** They hold no stock, and are decided when the
   change is back.
 - A posting is never undone by hand on the database: §7.2 says what corrects each.

@@ -70,9 +70,9 @@ built, so it does not. Opening it takes the third role beside the second: a mana
 return to the code's list at every boot, so a key added to السكرتارية by hand would not last.
 
 No role here carries another module's approval key. A general manager who is to approve purchase
-requests, purchase orders and leave holds `administrationPurchaseRequest.approve`,
-`administrationPurchaseOrder.approve` and the leave approval too, at organization scope, as on those
-modules' own screens.
+requests, purchase orders, stock adjustments and leave holds `administrationPurchaseRequest.approve`,
+`administrationPurchaseOrder.approve`, `administrationStockAdjustment.approve` and the leave approval
+too, at organization scope, as on those modules' own screens.
 
 ## 4. The figures
 

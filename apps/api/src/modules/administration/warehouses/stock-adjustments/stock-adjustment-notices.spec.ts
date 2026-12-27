@@ -35,6 +35,7 @@ const DECIDER = '64a0000000000000000000a3';
 const APPROVER = '64a0000000000000000000a4';
 const DIRECTOR = '64a0000000000000000000a5';
 const BRANCH = '64a0000000000000000000b1';
+const DEPARTMENT = '64a0000000000000000000d1';
 const NUMBER = 'ADJ-2026-000001';
 const [VIEW, APPROVE] = [
   'administrationStockAdjustment.view',
@@ -56,6 +57,7 @@ const adjustment = (
     _id: id(ADJUSTMENT),
     number: NUMBER,
     branchId: id(BRANCH),
+    departmentId: id(DEPARTMENT),
     warehouse: { code: 'WH-1', name: { ar: 'مخزن المطبوعات', en: 'Stationery warehouse' } },
     lines: [{ itemCode: 'ITM-00001', qty: 7, reason: 'تلف' }],
     notes: 'بعد جرد الشهر',
@@ -176,6 +178,26 @@ describe('nobody can decide it', () => {
     expect(new Set(mocks.holders.mock.calls.map(([, scope]) => scope as string))).toEqual(
       new Set(['branch']),
     );
+  });
+
+  it('of a store that names no department, asks the organization’s holders while a department’s rung is left, and the branch’s once only the branch’s is', async () => {
+    holding({
+      [`approval.override branch ${BRANCH}`]: [APPROVER],
+      [`${VIEW} branch ${BRANCH}`]: [APPROVER],
+      'approval.override organization': [DIRECTOR],
+      [`${VIEW} organization`]: [DIRECTOR],
+    });
+    const chain = [rung('unit'), rung('branch')];
+    for (const firstUnsettled of [0, 1]) {
+      await sendStuck(adjustment({ departmentId: null, approvalChainShape: chain }), {
+        ...STOP,
+        firstUnsettled,
+      });
+    }
+    expect(mocks.notify.mock.calls.map(([input]) => (input as { to: unknown }).to)).toEqual([
+      { userIds: [DIRECTOR] },
+      { userIds: [APPROVER] },
+    ]);
   });
 
   it('sends nothing when none of them is left to tell', async () => {

@@ -83,6 +83,7 @@ export const sendStuck = async (
   const told = await stuckReaders(
     stuckAudienceOf({
       branchId: doc.branchId,
+      departmentId: doc.departmentId,
       chain: doc.approvalChainShape,
       firstUnsettled: stop.firstUnsettled,
     }),

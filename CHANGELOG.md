@@ -307,6 +307,8 @@ its entry here in the same PR.
   - «تسويات مخزنية بانتظار الاعتماد» is a new figure of Administrative Affairs on the same module's pages, for the
     whole company and by branch.
   - No message shows a quantity or a price: each names the adjustment by its number and opens it.
+  - A page of «الإدارة العليا» left open from before this release needs one reload. Until then it may end on the error
+    screen when it reads Administrative Affairs' figures again, and that screen's own button reloads it.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
   edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no

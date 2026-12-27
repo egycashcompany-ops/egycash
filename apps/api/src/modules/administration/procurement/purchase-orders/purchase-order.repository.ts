@@ -30,6 +30,8 @@ import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { escapeRegExp, masterSearchClause } from '../../shared/master-data';
+import { readForReport, type ReportRead } from '../../shared/report-read';
+import { type WHOLE_READ } from '../../shared/whole-read';
 import { invalidTransition } from './purchase-order-rules';
 import {
   AdministrationPurchaseOrderModel,
@@ -42,6 +44,11 @@ export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
   '_id' | 'number' | 'status' | 'receiptStatus' | 'branchId' | 'rfqId' | 'lines'
 >;
+
+/** An order as the integrity report reads it: how much of each line it says arrived. */
+export type ReportedPurchaseOrder = Pick<AdministrationPurchaseOrderDoc, '_id' | 'number'> & {
+  lines: Pick<AdministrationPurchaseOrderLineSub, '_id' | 'itemId' | 'receivedQty'>[];
+};
 
 /** What a cancel of what is left sets: its own stamps, or the order's end when it takes all of it. */
 export type PurchaseOrderRemainderSet =
@@ -405,11 +412,12 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
   /**
    * Every order citing one of these purchase requests, in any status, newest first and unscoped: the
    * queue and the request's cancel ask for the company, not for a reader, and so does whatever would
-   * close the request, in its own transaction. Served by `ix_pr`.
+   * close the request, in its own transaction. Served by `ix_pr`. `limits` are the integrity report's.
    */
   async citing(
     purchaseRequestIds: readonly string[],
     session?: ClientSession,
+    limits: Partial<typeof WHOLE_READ> = {},
   ): Promise<PurchaseOrderCitationRow[]> {
     return this.model
       .find(
@@ -420,6 +428,7 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
         }),
       )
       .select({ number: 1, status: 1, receiptStatus: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .setOptions(limits)
       .session(session ?? null)
       .sort({ _id: -1 })
       .lean<PurchaseOrderCitationRow[]>()
@@ -637,6 +646,16 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
+  }
+
+  /** Every order, whoever bought it, for the integrity report. */
+  async forReport(read: ReportRead): Promise<ReportedPurchaseOrder[]> {
+    return readForReport(this.model, this.baseFilter(), read, [
+      'number',
+      'lines._id',
+      'lines.itemId',
+      'lines.receivedQty',
+    ]);
   }
 }
 

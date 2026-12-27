@@ -13,6 +13,8 @@
 // is left of it, an RFQ's award and cancel, a quotation's recording and withdrawal and its file's
 // replacement, an adjustment's submission and the decision that posts it, and the posting of an opening
 // balance, of a goods receipt and of a supplier return stop before they open theirs (P3 plan §1.4 item 13).
+// One point is before no write: the integrity report's stands between its two reads of the stock, where a
+// posting that lands looks like a difference (P5 plan §7.15).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -43,7 +45,8 @@ export type AdministrationHookPoint =
   | 'goodsReceipt.print.beforeWrite'
   | 'goodsReceipt.signedCopy.beforeWrite'
   | 'supplierReturn.post.beforeWrite'
-  | 'supplierReturn.signedCopy.beforeWrite';
+  | 'supplierReturn.signedCopy.beforeWrite'
+  | 'stockIntegrity.balances.betweenReads';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

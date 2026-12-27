@@ -51,6 +51,9 @@ export {
 // Management's desk, which the manifest registers, and the daily sweep it schedules (P4 plan §11).
 export { registerPurchaseOrderDesk } from './purchase-order-desk';
 export { purchaseOrderFileAuthorizer } from './purchase-order-files';
+// What the orders say they received, and what they hold of the requests, which the integrity report adds up
+// (P5.10b).
+export { heldOfRequests, receivedCounters } from './purchase-order-reports';
 export { buildAdministrationPurchaseOrdersRouter } from './purchase-order.routes';
 export { ensurePurchaseOrderNumberCounter, purchaseOrderWithin } from './purchase-order.service';
 export { purchaseOrderSweeps } from './purchase-order-sweeps';

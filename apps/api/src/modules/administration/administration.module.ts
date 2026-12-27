@@ -30,7 +30,8 @@
 // stores of whoever writes them. P5.7a adds the supplier returns, as drafts: their two keys, their page,
 // their router and their evidence's authorizer, and what they answer to the receipts they are written on;
 // and P5.7b their posting. P5.8a adds the posting of the receipts. P5.11a adds what the adjustments tell:
-// the fourth scheduled task, and their desk on senior management's page.
+// the fourth scheduled task, and their desk on senior management's page. P5.10b adds the reports' router,
+// under the stock's own keys: the cards of an item and of a store, and their files.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -62,6 +63,7 @@ import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
 } from './procurement/suppliers';
+import { buildAdministrationReportsRouter } from './reports/index';
 import {
   buildAdministrationGoodsReceiptsRouter,
   goodsReceiptFileAuthorizer,
@@ -524,6 +526,7 @@ export const administrationModule: ModuleManifest = {
       prefix: '/administration/stock-adjustments',
       router: buildAdministrationStockAdjustmentsRouter(),
     },
+    { prefix: '/administration/reports', router: buildAdministrationReportsRouter() },
     {
       prefix: '/administration/procurement-policy',
       router: buildAdministrationProcurementPolicyRouter(),

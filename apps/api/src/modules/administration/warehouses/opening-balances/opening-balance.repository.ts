@@ -16,11 +16,19 @@ import {
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './opening-balance-rules';
 import {
   AdministrationOpeningBalanceModel,
   type AdministrationOpeningBalanceDoc,
+  type AdministrationOpeningBalanceLineSub,
 } from './opening-balance.model';
+
+/** An opening as the integrity report reads it: what it moved. No cost. */
+export type ReportedOpeningBalance = Pick<
+  AdministrationOpeningBalanceDoc,
+  '_id' | 'number' | 'warehouseId'
+> & { lines: Pick<AdministrationOpeningBalanceLineSub, '_id' | 'itemId' | 'qty'>[] };
 
 class AdministrationOpeningBalanceRepository extends BaseRepository<AdministrationOpeningBalanceDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -95,6 +103,20 @@ class AdministrationOpeningBalanceRepository extends BaseRepository<Administrati
       warehouseId: new Types.ObjectId(warehouseId),
       status: { $in: statusesWhere(POSTING_HOLDS_WAREHOUSE) },
     });
+  }
+
+  /** The openings that `filter` finds, whoever asks and in whatever branch, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationOpeningBalanceDoc>,
+  ): Promise<ReportedOpeningBalance[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+    ]);
   }
 
   // ── Its files (P5 plan §4.3) ─────────────────────────────────────────────────

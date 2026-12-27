@@ -25,5 +25,13 @@ export {
   type AdministrationGoodsReceiptDoc,
   type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
+// What the module's reports ask (P5.10b): whom a receipt's goods came from, which an item's card says; and
+// what the receipts moved, accepted and had returned, which the integrity report adds up.
+export {
+  acceptedOfOrders,
+  postedReceiptLines,
+  returnedCounters,
+  suppliersOfGoodsReceipts,
+} from './goods-receipt-reports';
 export { buildAdministrationGoodsReceiptsRouter } from './goods-receipt.routes';
 export { ensureGoodsReceiptNumberCounter } from './goods-receipt.service';

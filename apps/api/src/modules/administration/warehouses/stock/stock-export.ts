@@ -100,7 +100,7 @@ export const REASON_WORDS: Readonly<{
 };
 
 /** The ledger holds a reason as text, so one without words here is written as its code. */
-const reasonWord = (
+export const reasonWord = (
   { kind, reasonCode }: Pick<AdministrationStockMovementDoc, 'kind' | 'reasonCode'>,
   locale: Locale,
 ): string => {

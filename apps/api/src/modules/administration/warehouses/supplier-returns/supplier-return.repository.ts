@@ -20,6 +20,7 @@ import {
 } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './supplier-return-rules';
 import {
   AdministrationSupplierReturnModel,
@@ -32,6 +33,20 @@ export type SupplierReturnRef = Pick<
   AdministrationSupplierReturnDoc,
   '_id' | 'number' | 'branchId' | 'goodsReceiptId' | 'gaveBack' | 'postedAt'
 > & { lines: Pick<AdministrationSupplierReturnLineSub, 'reasonCode'>[] };
+
+/** A return as the integrity report reads it: what it moved. No price. */
+export type ReportedSupplierReturn = Pick<
+  AdministrationSupplierReturnDoc,
+  '_id' | 'number' | 'warehouseId'
+> & {
+  lines: Pick<AdministrationSupplierReturnLineSub, '_id' | 'itemId' | 'qty' | 'movedStock'>[];
+};
+
+/** A return, and whom its goods went back to. */
+export type SuppliedReturn = Pick<
+  AdministrationSupplierReturnDoc,
+  '_id' | 'supplierId' | 'supplier'
+>;
 
 class AdministrationSupplierReturnRepository extends BaseRepository<AdministrationSupplierReturnDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -141,6 +156,76 @@ class AdministrationSupplierReturnRepository extends BaseRepository<Administrati
       .sort({ postedAt: 1, _id: 1 })
       .lean<SupplierReturnRef[]>()
       .exec();
+  }
+
+  /** Whom the goods of these returns went back to, whoever asks and in whatever branch. */
+  async suppliersOf(ids: readonly string[]): Promise<SuppliedReturn[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .select({ supplierId: 1, supplier: 1 })
+      .lean<SuppliedReturn[]>()
+      .exec();
+  }
+
+  /** The returns that `filter` finds, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationSupplierReturnDoc>,
+  ): Promise<ReportedSupplierReturn[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+      'lines.movedStock',
+    ]);
+  }
+
+  /**
+   * What went back of each line of these orders, by its id, on every return posted of them whose order got it
+   * back. Served by `ix_po`.
+   */
+  async givenBackOn(
+    purchaseOrderIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return this.sumOfPosted(
+      {
+        purchaseOrderId: { $in: purchaseOrderIds.map((id) => new Types.ObjectId(id)) },
+        gaveBack: true,
+      },
+      'poLineId',
+      session,
+    );
+  }
+
+  /** What went back of each line of these receipts, by its id. Served by `ix_receipt`. */
+  async returnedOn(
+    goodsReceiptIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return this.sumOfPosted(
+      { goodsReceiptId: { $in: goodsReceiptIds.map((id) => new Types.ObjectId(id)) } },
+      'grnLineId',
+      session,
+    );
+  }
+
+  private sumOfPosted(
+    filter: QueryFilter<AdministrationSupplierReturnDoc>,
+    by: 'poLineId' | 'grnLineId',
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return sumOfLines(
+      this.model,
+      this.baseFilter(undefined, {
+        ...filter,
+        status: { $in: statusesWhere(POSTING_IS_POSTED) },
+      }),
+      { by, qty: 'qty' },
+      session,
+    );
   }
 
   // ── Its files (P5 plan §4.3) ─────────────────────────────────────────────────

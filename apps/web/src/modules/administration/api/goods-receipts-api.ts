@@ -1,8 +1,8 @@
 // The goods receipts' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/goods-receipts/goods-receipt.routes.ts` serves and a
-// screen asks for: the register, what is due at the stores the reader receives in, the record, a draft's
-// cancel, and its papers. A draft's create and edit come with their form (P5.W3b). No receipt is deleted:
-// each ends in a terminal status, and the one DELETE here takes a file off a draft.
+// screen asks for: the register, what is due at the stores the reader receives in, the record, a draft
+// written and edited, its cancel, and its papers. No receipt is deleted: each ends in a terminal status, and
+// the one DELETE here takes a file off a draft.
 //
 // A write answers the receipt it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -12,7 +12,9 @@ import {
   type AdministrationGoodsReceiptDto,
   type AdministrationReceivableOrderDto,
   type CancelAdministrationStockDocument,
+  type CreateAdministrationGoodsReceipt,
   type Paginated,
+  type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -20,6 +22,7 @@ import {
   fetchBlob,
   get,
   getPage,
+  patch,
   post,
   upload,
 } from '../../../shared/lib/api-client';
@@ -42,6 +45,22 @@ export const listReceivable = (
 /** One receipt's record, with the acts this reader sees on it. */
 export const getGoodsReceipt = (id: string): Promise<AdministrationGoodsReceiptDetailDto> =>
   get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`);
+
+/** A new draft, on one order at one store. No body when its writer may not read it: a 204. */
+export const createGoodsReceipt = (
+  body: CreateAdministrationGoodsReceipt,
+): Promise<AdministrationGoodsReceiptDetailDto | undefined> =>
+  post<AdministrationGoodsReceiptDetailDto | undefined>('/administration/goods-receipts', body);
+
+/** A draft's edit, with the version it was read at: a field left out is kept. No body for a 204. */
+export const updateGoodsReceipt = (
+  id: string,
+  body: UpdateAdministrationGoodsReceipt,
+): Promise<AdministrationGoodsReceiptDetailDto | undefined> =>
+  patch<AdministrationGoodsReceiptDetailDto | undefined>(
+    `/administration/goods-receipts/${id}`,
+    body,
+  );
 
 /** The cancel of a draft, final. No body for a 204. */
 export const cancelGoodsReceipt = (

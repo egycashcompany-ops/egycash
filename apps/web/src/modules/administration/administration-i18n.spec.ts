@@ -44,6 +44,7 @@ import {
   OPENING_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
+  RECEIPT_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
   REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
@@ -396,7 +397,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ].map((word) => `administration.openingBalances.${word}`),
   },
   // A goods receipt's acts and why the API holds one of them, why goods are refused, what its cancel
-  // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a).
+  // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a); what
+  // its form says, and what a refused save is told (P5.W3b).
   {
     name: 'goods receipt act',
     keys: ADMINISTRATION_GOODS_RECEIPT_ACTIONS.map(
@@ -426,9 +428,41 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (word) => `administration.goodsReceipts.dialogs.cancel.${word}`,
     ),
   },
+  { name: 'a goods receipt refusal’s detail', keys: RECEIPT_REFUSAL_KEYS },
   {
     name: 'an empty register of receipts',
-    keys: ['filtered', 'none'].map((word) => `administration.goodsReceipts.empty.${word}`),
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.goodsReceipts.empty.${word}`,
+    ),
+  },
+  {
+    name: 'a receipt’s editor, and the way into it',
+    keys: [
+      'receivable.record',
+      'receivable.recordOf',
+      'editor.newTitle',
+      'editor.draftOnly',
+      'editor.startsFromOrder',
+      'editor.linesHint',
+      'editor.neededToPost',
+      'editor.notEditable',
+      'editor.movedOn',
+      'editor.record',
+      'editor.orderEnded',
+      'editor.recordUnknown',
+      'editor.drafts',
+      'editor.stale',
+      'editor.staleUnread',
+      'editor.unread',
+      'editor.dueUnread',
+      'editor.dueNeverRead',
+      'editor.emptyOrder',
+      'errors.delivered',
+      'errors.accepted',
+      'errors.acceptedOverDelivered',
+      'lines.toComeIs',
+      'lines.surplus',
+    ].map((word) => `administration.goodsReceipts.${word}`),
   },
   {
     name: 'what is said above a draft receipt',
@@ -604,6 +638,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'openingBalances.outcomes.cancelled',
       // P5.W3a.
       'goodsReceipts.outcomes.cancelled',
+      // P5.W3b.
+      'goodsReceipts.updated',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -725,6 +761,13 @@ describe('the stock’s words that would mislead by another', () => {
       'You approved this purchase order, so you may not post its goods receipt.',
     ],
     ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
+    // P5.W3b.
+    ['goodsReceipts.receivable.record', 'تسجيل الاستلام', 'Record the receipt'],
+    [
+      'goodsReceipts.editor.startsFromOrder',
+      'يبدأ إذن الاستلام من أمر شراء ومخزن',
+      'A goods receipt starts from a purchase order and a warehouse',
+    ],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
@@ -743,6 +786,16 @@ describe('the stock’s words that would mislead by another', () => {
       expect(translate(locale, 'administration.goodsReceipts.lines.reasonWordsMissing')).toContain(
         translate(locale, 'administration.goodsReceipts.rejectionReasons.other'),
       );
+    }
+  });
+
+  it('name, for more than was to come, the reason as its list does, and the lines due by their title (P5.W3b)', () => {
+    for (const locale of LOCALES) {
+      const say = (key: string): string => translate(locale, `administration.goodsReceipts.${key}`);
+      expect(say('lines.surplus')).toContain(say('rejectionReasons.surplus'));
+      for (const key of ['empty.noneCreate', 'refusals.otherWarehouse']) {
+        expect(say(key), key).toContain(say('receivable.title'));
+      }
     }
   });
 

@@ -7,8 +7,8 @@
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
 // procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
 // P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
-// P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come —
-// each route behind the key its endpoint takes:
+// P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
+// P5.W3b their editor — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -59,8 +59,12 @@
 //   /administration/goods-receipts               administrationGoodsReceipt.view       P5.W3a
 //   /administration/goods-receipts/receivable    administrationGoodsReceipt.create     P5.W3a
 //                                                (from the register, the home's count)
+//   /administration/goods-receipts/new           administrationGoodsReceipt.view,      P5.W3b
+//                                                nesting .create (from the lines due)
 //   /administration/goods-receipts/:id           administrationGoodsReceipt.view       P5.W3a
 //                                                (from the register, a draft due, a movement)
+//   /administration/goods-receipts/:id/edit      administrationGoodsReceipt.view,      P5.W3b
+//                                                nesting .create (from the record)
 //   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
 //   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
 //                                                (from the register, the home's count) P5.W1b
@@ -73,14 +77,15 @@
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment and an
-// opening balance are the six documents whose editor is a page, since each holds up to a hundred lines (P2
-// plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit, decide, return and cancel,
-// issue and close the bidding, replace a quotation's file and withdraw it, post — are dialogs on the
-// record. A request for quotation has no `new`: it is made from the queue's lines. A quotation has one, and
-// is read on its RFQ's record alone. An order's `new` names the award it is written from in its address. An
-// adjustment and an opening are each edited under the key that writes them, for they have no other. Every
-// key is this module's own: no route gates on another module's key.
+// request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment, an opening
+// balance and a goods receipt are the seven documents whose editor is a page, since each holds up to a
+// hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit, decide,
+// return and cancel, issue and close the bidding, replace a quotation's file and withdraw it, post — are
+// dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines. A quotation
+// has one, and is read on its RFQ's record alone. An order's `new` names the award it is written from in its
+// address, and a receipt's the order and the store it is of. An adjustment, an opening and a receipt are each
+// edited under the key that writes them, for they have no other. Every key is this module's own: no route
+// gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -90,6 +95,7 @@ import { AwaitingDecisionPage } from './pages/AwaitingDecisionPage';
 import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { GoodsReceiptDetailPage } from './pages/GoodsReceiptDetailPage';
+import { GoodsReceiptEditorPage } from './pages/GoodsReceiptEditorPage';
 import { GoodsReceiptsPage } from './pages/GoodsReceiptsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
@@ -386,8 +392,8 @@ export default function AdministrationRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* The literal `receivable` before `:id`, which would swallow it. It lists orders, so it opens
-            under the key that receives them, whoever reads the receipts. */}
+        {/* The literals `receivable` and `new` before `:id`, which would swallow them. The first lists
+            orders, so it opens under the key that receives them, whoever reads the receipts. */}
         <Route
           path="goods-receipts/receivable"
           element={
@@ -397,10 +403,30 @@ export default function AdministrationRoutes(): JSX.Element {
           }
         />
         <Route
+          path="goods-receipts/new"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <RequirePermission permission="administrationGoodsReceipt.create">
+                <GoodsReceiptEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
           path="goods-receipts/:id"
           element={
             <RequirePermission permission="administrationGoodsReceipt.view">
               <GoodsReceiptDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts/:id/edit"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <RequirePermission permission="administrationGoodsReceipt.create">
+                <GoodsReceiptEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

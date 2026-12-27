@@ -1,12 +1,12 @@
-// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3a): the register and what is due
-// asked for as the page hands them; the record asking again while a file of it is being scanned, for no
-// signal says that a scan has answered; and each write handing the API what the screen handed it. What each
-// re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have no
-// DOM, so each hook is called for the options it hands the query or the mutation, over an api client that is
-// watched.
+// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3a, P5.W3b): the register and what
+// is due asked for as the page hands them; the record asking again while a file of it is being scanned, for
+// no signal says that a scan has answered; and each write handing the API what the screen handed it. What
+// each re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs
+// have no DOM, so each hook is called for the options it hands the query or the mutation, over an api client
+// that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
-import { del, fetchBlob, get, getPage, post, upload } from '../../../shared/lib/api-client';
+import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
 import {
   receiptCancelled,
   receiptDraft,
@@ -26,17 +26,21 @@ import { fetchGoodsReceiptAttachment } from './goods-receipts-api';
 import {
   useAddGoodsReceiptAttachment,
   useCancelGoodsReceipt,
+  useCreateGoodsReceipt,
   useGoodsReceipt,
   useGoodsReceipts,
   useReceivable,
   useRemoveGoodsReceiptAttachment,
+  useRereadGoodsReceipt,
+  useUpdateGoodsReceipt,
 } from './goods-receipts-queries';
 
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<object>()),
   useQuery: (options: unknown) => options,
   useMutation: (options: unknown) => options,
-  useQueryClient: () => ({}),
+  // The re-read is proved over a real client in `administration-keys.spec.ts`; here, what it asks for.
+  useQueryClient: () => ({ fetchQuery: ({ queryFn }: ReadOptions) => queryFn() }),
 }));
 vi.mock('../../../shared/lib/api-client', async (original) => ({
   ...(await original<typeof clientModule>()),
@@ -44,6 +48,7 @@ vi.mock('../../../shared/lib/api-client', async (original) => ({
   fetchBlob: vi.fn(),
   get: vi.fn(),
   getPage: vi.fn(),
+  patch: vi.fn(),
   post: vi.fn(),
   upload: vi.fn(),
 }));
@@ -63,7 +68,9 @@ const askedPage = (): string => decodeURIComponent(String(vi.mocked(getPage).moc
 const START = Date.parse('2026-12-22T09:00:00.000Z');
 
 beforeEach(() => {
-  for (const call of [del, fetchBlob, get, getPage, post, upload]) vi.mocked(call).mockReset();
+  for (const call of [del, fetchBlob, get, getPage, patch, post, upload]) {
+    vi.mocked(call).mockReset();
+  }
   vi.useFakeTimers();
   vi.setSystemTime(START);
 });
@@ -114,6 +121,12 @@ describe('the reads', () => {
     expect(optionsOf(useGoodsReceipt('')).enabled).toBe(false);
   });
 
+  it('ask for it by its id once more after a stale save, for its form to be laid over', async () => {
+    vi.mocked(get).mockResolvedValueOnce(receiptDraft({ version: 3 }));
+    await expect(useRereadGoodsReceipt()('gr-1')).resolves.toEqual(receiptDraft({ version: 3 }));
+    expect(get).toHaveBeenCalledExactlyOnceWith('/administration/goods-receipts/gr-1');
+  });
+
   it('ask for it again while a file is being scanned: soon at first, then less often, and no more once it answered', () => {
     const { refetchInterval, refetchIntervalInBackground } = optionsOf(useGoodsReceipt('gr-1'));
     const query = { state: { data: undefined as unknown } };
@@ -157,6 +170,29 @@ describe('the item filter’s search', () => {
 describe('a write hands the API what the screen handed it', () => {
   const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
     (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
+
+  it('a new draft: the order, the store and what came, and `undefined` to whoever may not read it', async () => {
+    const body = {
+      purchaseOrderId: 'po-1',
+      warehouseId: 'w-1',
+      deliveryNoteNo: 'DN-78',
+      lines: [{ poLineId: 'pl-1', deliveredQty: 50, acceptedQty: 50 }],
+    };
+    vi.mocked(post).mockResolvedValueOnce(receiptDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useCreateGoodsReceipt, body)).resolves.toEqual(receiptDraft());
+    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/goods-receipts', body);
+    await expect(press(useCreateGoodsReceipt, body)).resolves.toBeUndefined();
+  });
+
+  it('a draft’s edit: what changed and the version it was read at, and `undefined` as the create', async () => {
+    const body = { deliveryNoteNo: null, version: 2 };
+    vi.mocked(patch).mockResolvedValueOnce(receiptDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useUpdateGoodsReceipt, { id: 'gr-1', body })).resolves.toEqual(
+      receiptDraft(),
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/administration/goods-receipts/gr-1', body);
+    await expect(press(useUpdateGoodsReceipt, { id: 'gr-1', body })).resolves.toBeUndefined();
+  });
 
   it('the cancel, and `undefined` to whoever may not read what it wrote', async () => {
     const body = { version: 2 };

@@ -11,15 +11,17 @@
 // no price stands here for anybody (§9.3). Whoever may not read the receipts gets neither a link to one nor
 // the crumb to their register.
 //
+// A RECEIPT STARTS HERE, from an order at a store: the button on each group's name opens the form on the two.
+// The form asks for `.view` before `.create`, so whoever holds the second alone is not sent to a page that
+// would refuse them.
+//
 // THE DRAFTS already written of an order at a store stand under its name: they hold none of its lines back,
 // and a second receipt of the same goods is what they warn of.
 //
 // Its filters are the server's, URL-synced and remembered across visits. THE ORDER comes from a link alone:
 // it is the link's question, so it is a chip, and is not remembered.
-//
-// Nothing is recorded from here yet: that button comes with the receipt's form (P5.W3b).
 import { useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   type AdministrationReceivableLineDto,
   type AdministrationReceivableOrderDto,
@@ -30,6 +32,7 @@ import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Badge } from '../../../shared/ui/Badge';
+import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -39,6 +42,7 @@ import { formatNumber, localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useReceivable } from '../api/goods-receipts-queries';
+import { isolatedLabel } from '../components/DocumentAttachments';
 import { writerOf } from '../components/GoodsReceiptNotes';
 import { LinkChip } from '../components/LinkChip';
 import { OrderChip } from '../components/OrderChip';
@@ -77,12 +81,13 @@ const groupId = ({ purchaseOrderId, warehouse }: AdministrationReceivableOrderDt
 const GROUP_LABEL_WIDTH = 'max-w-[calc(100vw-8rem)]';
 
 /**
- * An order at a store, named over its lines: its number, who brings it, to which store and by when; and
- * under them, each draft receipt already written of it there.
+ * An order at a store, named over its lines: its number, who brings it, to which store and by when, and the
+ * way to record what came of it; and under them, each draft receipt already written of it there.
  */
 const GroupLabel = ({ group }: { group: AdministrationReceivableOrderDto }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { warehouse, expectedDeliveryAt } = group;
   const mayRead = can('administrationGoodsReceipt.view');
@@ -109,6 +114,25 @@ const GroupLabel = ({ group }: { group: AdministrationReceivableOrderDto }): JSX
           <Badge size="sm" tone="danger" className="whitespace-nowrap">
             {t(`${P}.receivable.late`)}
           </Badge>
+        )}
+        {mayRead && can('administrationGoodsReceipt.create') && (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0"
+            // Every group has one, so its name says which order and which store it is of.
+            aria-label={t(`${P}.receivable.recordOf`, {
+              number: isolatedLabel(group.purchaseOrderNumber),
+              store: isolatedLabel(localized(warehouse.name, locale)),
+            })}
+            onClick={() =>
+              navigate(
+                `/administration/goods-receipts/new?purchaseOrderId=${group.purchaseOrderId}&warehouseId=${group.warehouse.warehouseId}`,
+              )
+            }
+          >
+            {t(`${P}.receivable.record`)}
+          </Button>
         )}
       </span>
       {group.drafts.map(({ id, writtenBy, day }) => {

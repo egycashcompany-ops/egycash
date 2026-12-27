@@ -154,10 +154,20 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/GoodsReceiptsPage.tsx',
     link: /navigate\('\/administration\/goods-receipts\/receivable'\)/u,
   },
+  // A new receipt's form, opened from the lines due, on the order and the store it is of (P5.W3b).
+  '/administration/goods-receipts/new': {
+    page: 'pages/ReceivableLinesPage.tsx',
+    link: /`\/administration\/goods-receipts\/new\?purchaseOrderId=\$\{group\.purchaseOrderId\}&warehouseId=\$\{group\.warehouse\.warehouseId\}`/u,
+  },
   // A receipt's record, opened from its register's row — and from a movement (P5.W3a).
   '/administration/goods-receipts/:id': {
     page: 'pages/GoodsReceiptsPage.tsx',
     link: /navigate\(`\/administration\/goods-receipts\/\$\{receipt\.id\}`\)/u,
+  },
+  // A draft's form, opened from its record's edit act (P5.W3b).
+  '/administration/goods-receipts/:id/edit': {
+    page: 'pages/GoodsReceiptDetailPage.tsx',
+    link: /navigate\(`\/administration\/goods-receipts\/\$\{receipt\.id\}\/edit`\)/u,
   },
   // The adjustments awaiting a decision within the reader's reach, opened from the register's action
   // and the home's count, as the orders' are (P5.W1b).

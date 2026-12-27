@@ -4,7 +4,7 @@
 // rows scroll. A row opens its record; every act on a receipt is there.
 //
 // NO «NEW» HERE: a receipt starts from an order and a store, so from what is still to come, which the
-// header opens for whoever may receive.
+// header opens for whoever may receive; an empty register sends them there too.
 //
 // Its filters are the server's, URL-synced and remembered across visits: the start of a number, several
 // statuses at once, one store, one supplier, one item, and the days of the posting. A draft was posted on
@@ -279,6 +279,12 @@ export const GoodsReceiptsPage = (): JSX.Element => {
     },
   ];
 
+  const empty = hasActiveFilters
+    ? 'filtered'
+    : can('administrationGoodsReceipt.create')
+      ? 'noneCreate'
+      : 'none';
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -458,7 +464,7 @@ export const GoodsReceiptsPage = (): JSX.Element => {
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(receipt) => navigate(`/administration/goods-receipts/${receipt.id}`)}
-            empty={t(`${P}.empty.${hasActiveFilters ? 'filtered' : 'none'}`)}
+            empty={t(`${P}.empty.${empty}`)}
             stickyHead
           />
         </div>

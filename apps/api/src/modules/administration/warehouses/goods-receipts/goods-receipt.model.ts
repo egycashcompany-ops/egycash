@@ -30,7 +30,12 @@ import {
   type AdministrationAttachmentSub,
   type AdministrationFileLinkSub,
 } from '../../shared/file-link';
-import { localized, optionalLocalized, warehouseSnapSchema } from '../../shared/snapshot-schemas';
+import {
+  localized,
+  optionalLocalized,
+  supplierSnapSchema,
+  warehouseSnapSchema,
+} from '../../shared/snapshot-schemas';
 // `import type`: the mappers read this model's document, so a runtime import here would load whole
 // features under everything that maps a document.
 import type { AdministrationSupplierPartySnap } from '../../procurement/suppliers/index';
@@ -137,13 +142,7 @@ const goodsReceiptSchema = new Schema<AdministrationGoodsReceiptDoc>(
     purchaseOrderNumber: { type: String, required: true },
     purchaseOrderBranchId: { type: Schema.Types.ObjectId, required: true },
     supplierId: { type: Schema.Types.ObjectId, required: true },
-    supplier: {
-      code: { type: String, required: true },
-      name: localized(),
-      taxNumber: { type: String, default: null },
-      commercialRegistry: { type: String, default: null },
-      address: { type: String, default: null },
-    },
+    supplier: { type: supplierSnapSchema, required: true },
     currency: { type: String, required: true },
     deliveryNoteNo: { type: String, default: null },
     notes: { type: String, default: null },

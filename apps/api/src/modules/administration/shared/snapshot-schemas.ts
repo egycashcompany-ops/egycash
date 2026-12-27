@@ -1,4 +1,5 @@
-// What a document copies of the store it is written on (design §2.1), as every one of them stores it.
+// What a document copies of the store it is written on, and of the supplier its goods came from (design
+// §2.1), as every one of them stores it.
 import { Schema } from 'mongoose';
 import { type LocalizedString } from '@ecms/contracts';
 
@@ -24,6 +25,24 @@ export const warehouseSnapSchema = new Schema<{
     code: { type: String, required: true },
     name: localized(),
     branchName: optionalLocalized(),
+  },
+  { _id: false },
+);
+
+/** The supplier as the order names them, with what a paper says of them; never bank data. */
+export const supplierSnapSchema = new Schema<{
+  code: string;
+  name: LocalizedString;
+  taxNumber: string | null;
+  commercialRegistry: string | null;
+  address: string | null;
+}>(
+  {
+    code: { type: String, required: true },
+    name: localized(),
+    taxNumber: { type: String, default: null },
+    commercialRegistry: { type: String, default: null },
+    address: { type: String, default: null },
   },
   { _id: false },
 );

@@ -340,7 +340,7 @@ class AdministrationStockAdjustmentService {
       branch: store.branch,
       departmentId,
       keeperEmployeeId,
-      keeperName: await nameOfKeeper(keeperEmployeeId),
+      keeperName: await administrationPeopleService.nameOfKeeper(keeperEmployeeId),
       approvalRequestType: STOCK_ADJUSTMENT_APPROVAL_TYPE,
       approvalWorkflowId: new Types.ObjectId(pin.workflowId),
       approvalChainShape: [...pin.steps],
@@ -716,12 +716,5 @@ class AdministrationStockAdjustmentService {
     });
   }
 }
-
-/** Its store's keeper as HR names them now, for the paper; null where it has none, or HR names nobody. */
-const nameOfKeeper = async (employeeId: Types.ObjectId | null): Promise<string | null> => {
-  if (employeeId === null) return null;
-  const id = String(employeeId);
-  return (await administrationPeopleService.keepers([id])).get(id)?.fullNameAr ?? null;
-};
 
 export const administrationStockAdjustmentService = new AdministrationStockAdjustmentService();

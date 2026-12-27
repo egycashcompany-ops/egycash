@@ -294,6 +294,15 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the module's lists, mended.** Two faults of the module's lists.
+  - A search that holds a hidden character, as text pasted from another program may, no longer fails. The character
+    reads as a space, and one searched for alone is no search. A space in a search also finds a tab, or a wider gap, in
+    a stored name.
+  - When nothing is left on the page a reader is on, the list goes back to its last page. Another branch chosen in the
+    top bar may leave a list so, or the last row of the page once it no longer matches the filters. The list used to
+    say that it holds nothing, though its earlier pages held rows. The browser's Back does not lead to the emptied page
+    again. No list says that it is empty by the answer of another page, or while a page past its first is being read
+    again. The goods receipts, and what awaits a decision or a delivery, did so already.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
   edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no

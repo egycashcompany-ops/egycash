@@ -3388,6 +3388,12 @@ describe('the register (P4 plan §4.1)', () => {
     expect(await found(`&search=${encodeURIComponent('النخيل')}`)).toEqual([third.id]);
     // A character the search would otherwise read as a pattern is only itself.
     expect(await found('&search=.')).toEqual([]);
+    // One that MongoDB refuses in a pattern is read as a space.
+    for (const cut of ['%00', '%E2%80%A8']) {
+      expect(await found(`&search=${cut}stationers${cut}`), cut).toEqual([third.id]);
+      const none = await found(`&purchaseRequestId=${from.pr.id}&search=${cut}`);
+      expect(none, cut).toEqual([second.id, first.id]);
+    }
   });
 
   it('takes no other parameter, and no other status: 400', async () => {

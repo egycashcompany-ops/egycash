@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
@@ -44,6 +45,7 @@ import { openingBalanceListKey } from '../api/administration-keys';
 import { useOpeningBalances } from '../api/opening-balances-queries';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import {
   ar,
@@ -58,7 +60,9 @@ import {
 import { STORE, openingRow } from '../stock-fixtures';
 import { OpeningBalancesPage } from './OpeningBalancesPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
@@ -69,6 +73,10 @@ vi.mock('react-router-dom', async (importOriginal) => {
     useNavigate: () => navigate,
     useSearchParams: () => [actual.useSearchParams()[0], goTo],
   };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 vi.mock('../api/opening-balances-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
@@ -465,6 +473,23 @@ describe('a row, an empty register and a failed read', () => {
     list.over = { data: pageOf([DRAFT]), isLoading: false, isPlaceholderData: true };
     render(`${PATH}?status=draft`, []);
     expect(table().loading).toBe(false);
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(useOpeningBalances),
+      draw: (query) => render(`${PATH}${query}`, []),
+      kept: 'status=draft',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls the register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(useOpeningBalances),
+      draw: (page) => render(`${PATH}?page=${page}`, []),
+      row: DRAFT,
+    });
   });
 
   it('says a failed read in the table, with a retry, and never that the register is empty', () => {

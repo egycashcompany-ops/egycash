@@ -1,9 +1,9 @@
 // Administrative Affairs — what the whole module shares (docs/12-planning/administration-module-design.md
 // §2.8, §11.4, §19.4): the master codes (P1a.2, the supplier's in P1b.1), the yearly document
 // numbers (P2.1), the people it names (P1a.3), the bound every typed attachment list keeps
-// (P1b.1), what every document shares from P2.2 — its lines' cap, the acts its record offers and
-// the locks its lines put on an item — and from P2.3 why a document may not go to its approval
-// chain, the module's events and its notices. An item is «ITM-00001» and a supplier «SUP-00001»
+// (P1b.1), the one search of its lists, what every document shares from P2.2 — its lines' cap, the
+// acts its record offers and the locks its lines put on an item — and from P2.3 why a document may not
+// go to its approval chain, the module's events and its notices. An item is «ITM-00001» and a supplier «SUP-00001»
 // (OD-05 A), generated, global, permanent and never reused, the way IT's asset and consumable
 // codes are; a purchase request is «PR-2026-000001». The formatters and the parsers live here, not
 // in the API, because a screen reads a code or a number too (a scanned label, a search) — IT's
@@ -159,6 +159,26 @@ export const parseAdministrationNumber = (
   return formatAdministrationNumber(kind, year, seq) === value ? { kind, year, seq } : null;
 };
 
+// ── Search — what a person types to find a row (§19.4) ─────────────────────
+//
+// Every search of the module ends in a pattern that MongoDB matches, and MongoDB refuses one that holds
+// a NUL, U+2028 or U+2029: the reader was answered a 500.
+
+/** Never part of what a person looks for: the control characters and the two separators. */
+const NOT_SEARCHED = /[\p{Cc}\u2028\u2029]+/gu;
+
+/**
+ * The `search` of each list and picker of the module, of `max` characters at most. A run of what nobody
+ * looks for reads as one space before the trim and the bound, so a search of nothing else is no search.
+ */
+export const administrationSearch = (max: number) =>
+  z
+    .string()
+    .overwrite((typed) => typed.replace(NOT_SEARCHED, ' '))
+    .trim()
+    .check(utf16Max(max))
+    .optional();
+
 // ── People — the employees the module names (design §7.8) ───────────────────
 //
 // A warehouse names its keeper (OD-10 keeper (i)), and from P2 documents name their requesters and
@@ -182,7 +202,7 @@ export type AdministrationPersonStatus = (typeof ADMINISTRATION_PERSON_STATUSES)
  * reference never names a leaver — so the query has no status. `branchId` narrows to one branch.
  */
 export const ListAdministrationPeopleQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(100)).optional(),
+  search: administrationSearch(100),
   branchId: objectId().optional(),
   sortBy: z.enum(['name', 'code']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),

@@ -42,6 +42,7 @@ import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationDaySchema,
+  administrationSearch,
   type AdministrationAvailableActionDto,
   type AdministrationSignatoryDto,
 } from './administration.js';
@@ -284,7 +285,7 @@ export type UpdateAdministrationSupplier = z.infer<typeof UpdateAdministrationSu
  * level down.
  */
 export const ListAdministrationSuppliersQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   categoryId: objectId().optional(),
   isActive: booleanQuery().optional(),
 }).strict();
@@ -730,7 +731,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SORTS = [
  */
 export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySchema.extend({
   sortBy: z.enum(ADMINISTRATION_PURCHASE_REQUEST_SORTS).default('createdAt'),
-  search: z.string().trim().check(utf16Max(100)).optional(),
+  search: administrationSearch(100),
   status: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_STATUSES)),
   orderStatus: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
@@ -1431,7 +1432,7 @@ export const ListAdministrationRfqsQuerySchema = PaginationQuerySchema.pick({
 })
   .extend({
     status: listQuery(z.enum(ADMINISTRATION_RFQ_STATUSES)),
-    search: z.string().trim().check(utf16Max(200)).optional(),
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationRfqsQuery = z.infer<typeof ListAdministrationRfqsQuerySchema>;
@@ -2649,7 +2650,7 @@ export const ListAdministrationPurchaseOrdersQuerySchema = PaginationQuerySchema
     purchaseRequestId: objectId().optional(),
     from: AdministrationDaySchema.optional(),
     to: AdministrationDaySchema.optional(),
-    search: z.string().trim().check(utf16Max(200)).optional(),
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationPurchaseOrdersQuery = z.infer<

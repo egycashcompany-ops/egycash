@@ -14,7 +14,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as QueriesModule from '../api/purchase-requests-queries';
 import {
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
   type AdministrationPurchaseRequestSummaryDto,
@@ -25,19 +29,40 @@ import {
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
 } from '../api/administration-keys';
+import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { errorMessage } from '../../../shared/lib/errors';
 import { BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
+import { DataTable } from '../../../shared/ui/DataTable';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
+import { answerOnce, expectOwnAnswerFirst, expectWayBack, pageTold } from '../last-page-fixtures';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { PurchaseRequestsPage } from './PurchaseRequestsPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/purchase-requests-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, usePurchaseRequests: vi.fn(actual.usePurchaseRequests) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
 });
 vi.mock('../../../shared/ui/MultiSelect', async (importOriginal) => {
   const actual = await importOriginal<typeof MultiSelectModule>();
@@ -336,7 +361,7 @@ describe('the register’s filters — each narrows the server’s answer', () =
     );
     expect(html).not.toContain('PR-2026-000014');
     expect(html).not.toContain(ar('administration.purchaseRequests.empty.filtered'));
-    expect(SOURCE).toContain('loading={isLoading || waitingForDepartments}');
+    expect(vi.mocked(DataTable).mock.lastCall?.[0].loading).toBe(true);
     // Nor does the select guess: it holds the key, said as loading.
     expect(html).toContain(
       `<option value="catalog:cat-adm" selected="">${ar('common.loading')}</option>`,
@@ -475,6 +500,40 @@ describe('the register’s empty and failed lists', () => {
     expect(SOURCE).toContain(': refetch())}');
     expect(html).toContain(ar('common.error.title'));
     expect(html).toContain(ar('common.retry'));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(usePurchaseRequests),
+      draw: (query) => render([VIEW], `/administration/purchase-requests${query}`, []),
+      kept: 'status=draft',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(usePurchaseRequests),
+      draw: (page) => render([VIEW], `/administration/purchase-requests?page=${page}`, []),
+      row: DRAFT,
+    });
+  });
+
+  it('takes what is kept while the departments are unread for no answer, and shows their own error', () => {
+    for (const [failing, waits] of [
+      [[], true],
+      [[departmentNamesKey()], false],
+    ] as const) {
+      answerOnce(vi.mocked(usePurchaseRequests), pageOf([]));
+      render([VIEW], '/administration/purchase-requests?dept=gone&page=2', [], failing, null);
+      expect(pageTold()).toMatchObject({ page: 2, settled: false });
+      const table = vi.mocked(DataTable).mock.lastCall?.[0];
+      expect([table?.loading, table?.error === undefined]).toEqual([waits, waits]);
+      // Nor is it waited for, kept from another question though it is: the retry stays in view.
+      answerOnce(vi.mocked(usePurchaseRequests), pageOf([]), { isPlaceholderData: true });
+      render([VIEW], '/administration/purchase-requests?dept=gone&page=2', [], failing, null);
+      expect(vi.mocked(DataTable).mock.lastCall?.[0].loading).toBe(waits);
+    }
   });
 });
 

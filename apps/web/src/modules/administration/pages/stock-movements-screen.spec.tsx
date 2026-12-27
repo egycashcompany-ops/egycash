@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
@@ -43,14 +44,21 @@ import { type StockMovementsPage as MovementsPage } from '../api/stock-api';
 import { useStockMovements } from '../api/stock-queries';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { ar, headings, item, renderScreen, rowOf, text, warehouse } from '../screen-fixtures';
 import { movementRow, movementsPage } from '../stock-fixtures';
 import { StockMovementsPage } from './StockMovementsPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 /**
  * What is kept from one drawing to the next: the two picks, the store's and then the item's, and what the
@@ -726,6 +734,23 @@ describe('an empty list and a failed read', () => {
     // A page with rows stays on the screen.
     kept(movementsPage([IN]));
     expect(render('?q=ADJ', [])).toContain('ADJ-2026-000001');
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(useStockMovements),
+      draw: (query) => render(query, []),
+      kept: 'kind=writeOff',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls the period empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(useStockMovements),
+      draw: (page) => render(`?page=${page}`, []),
+      row: IN,
+    });
   });
 
   it('says a failed read in the table, with a retry, and never that the period holds none', () => {

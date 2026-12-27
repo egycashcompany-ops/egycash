@@ -142,6 +142,11 @@ describe('the register (P5 plan §4.1)', () => {
       [company, { search: 'dnx7' }, []],
       [company, { search: 'd..7' }, []],
       [company, { search: '7-a' }, []],
+      // What MongoDB refuses in a pattern is read as a space, and alone is no search.
+      [company, { search: '\u0000dn.7' }, [2]],
+      [company, { search: 'dn.7\u2028' }, [2]],
+      [company, { search: 'dn\u0000.7' }, []],
+      [company, { search: '\u2028\u0000' }, [5, 4, 3, 2, 1, 0]],
       [mona, { search: order.number, itemId: paper.id, status: 'draft' }, [2]],
     ] as const) {
       expect(await ours(who, query), JSON.stringify(query)).toEqual(found);

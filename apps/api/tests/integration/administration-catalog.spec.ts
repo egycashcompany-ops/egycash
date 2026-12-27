@@ -888,6 +888,44 @@ describe('items (§2.3.4; OD-05 A codes)', () => {
     ).toEqual([tape.id]);
   });
 
+  it('reads a control character or a line separator of a search as a space, on each of the three lists', async () => {
+    const [box, group, tray] = [
+      await unit({ name: { ar: 'علبة ورق', en: 'Paper box' } }),
+      await category({ name: { ar: 'أدوات مكتب', en: 'Desk tools' } }),
+      await item({ name: { ar: 'حامل أوراق', en: 'Paper tray' } }),
+    ];
+    // MongoDB refuses a pattern with any of the three: the answer was a 500.
+    for (const cut of ['%00', '%E2%80%A8', '%E2%80%A9']) {
+      for (const [path, words, id] of [
+        ['/catalog-items?kind=unit&', `paper${cut}box`, box.id],
+        ['/item-categories?', `desk${cut}${cut}tools${cut}`, group.id],
+        ['/items?', `${cut}paper${cut}tray`, tray.id],
+      ] as const) {
+        const found = await api.get(`${path}search=${words}`);
+        expect(found.status, `${path}${words}: ${JSON.stringify(found.body)}`).toBe(200);
+        expect(data<{ id: string }[]>(found).map((row) => row.id)).toEqual([id]);
+        // Nothing else typed is no search: the whole list, as without one.
+        const { data: rows, meta } = (await api.get(path)).body as { data: unknown; meta: unknown };
+        const none = await api.get(`${path}search=${cut}`);
+        expect(none.body, `${path}${cut}`).toMatchObject({ data: rows, meta });
+      }
+    }
+  });
+
+  it('finds a name stored with a control character by its own text, and by a space in its place', async () => {
+    // A field keeps the tab of two cells pasted from a sheet, and the search reads a tab as a space.
+    const ink = await item({ name: { ar: 'محبرة حمراء', en: 'HP\t26A\u0001\u0085red' } });
+    for (const search of ['HP\t26A\u0001\u0085red', 'hp 26a red', '26A red']) {
+      const found = await api.get(`/items?search=${encodeURIComponent(search)}`);
+      expect(found.status, JSON.stringify([search, found.body])).toBe(200);
+      const rows = data<AdministrationItemDto[]>(found);
+      expect(
+        rows.map((row) => row.id),
+        JSON.stringify(search),
+      ).toEqual([ink.id]);
+    }
+  });
+
   it('filters by category — a top-level category holds its subcategories’ items — by unit and by status', async () => {
     const top = await category();
     const sub = await category({ parentId: top.id });

@@ -50,6 +50,7 @@ import {
   formatNumber,
   localized,
 } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem, useStockedItemSearch } from '../api/catalog-queries';
 import { useStockMovements } from '../api/stock-queries';
@@ -100,14 +101,18 @@ export const StockMovementsPage = (): JSX.Element => {
   const { from, to } = readStockRange({ from: sp.get('from'), to: sp.get('to') }, today);
   const problem = stockRangeProblem({ from, to });
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters =
     [search, warehouseId, itemId, kind].some((value) => value !== '') ||
@@ -125,10 +130,8 @@ export const StockMovementsPage = (): JSX.Element => {
     from,
     to,
   };
-  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useStockMovements(
-    params,
-    problem === null,
-  );
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useStockMovements(params, problem === null);
   // `data` stays the answer before this one while the next is out, and while a refused period keeps it
   // from being asked: its rows still name what the address holds, and are not drawn under a refusal. One
   // with no row leaves the names to the records, and cannot say that this address finds none.
@@ -139,6 +142,16 @@ export const StockMovementsPage = (): JSX.Element => {
     id: warehouseId,
     ofRow: rows.find((movement) => movement.warehouseId === warehouseId)?.warehouseName,
     noRow,
+  });
+
+  // Choosing a branch in the top bar keeps the page and leaves fewer: a page past the last one would say that
+  // nothing moved. Replaced in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
   });
 
   // The item's name, as the store's: the pick supplies it, kept WITH the id it was picked for, else a
@@ -436,7 +449,8 @@ export const StockMovementsPage = (): JSX.Element => {
               columns={columns}
               rows={rows}
               rowKey={(movement) => movement.id}
-              loading={isLoading || (isPlaceholderData && noRow)}
+              // An empty answer is said only once it is this page's own, and is not being asked again.
+              loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
               error={isError ? error : undefined}
               onRetry={() => void refetch()}
               empty={t(

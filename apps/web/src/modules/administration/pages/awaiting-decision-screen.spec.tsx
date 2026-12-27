@@ -565,6 +565,8 @@ describe('any of the three lists', () => {
       const pager = vi.mocked(Pagination).mock.lastCall?.[0];
       pager?.onPageChange(3);
       expect(address()).toBe('page=3&size=50');
+      // Pushed, so that Back undoes it.
+      expect(goTo.mock.lastCall?.[1]).toBeUndefined();
       // Another size starts over: the page it was on may not be there.
       pager?.onPageSizeChange?.(100);
       expect(address()).toBe('size=100');

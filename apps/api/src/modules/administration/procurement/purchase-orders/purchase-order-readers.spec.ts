@@ -1,9 +1,11 @@
 // Who may open an order (P4 plan §4.1, §12.1), as every list that names one asks it: `.view` or
-// `.approve`, each over its own reach, narrowed by the top bar as the record's read is.
+// `.approve`, each over its own reach, narrowed by the top bar as the record's read is. And who approved
+// one (P5 plan §7.12), as its goods receipts ask it.
+import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import type { AuthContext } from '../../../../shared/types';
 import { findsBranchOf } from '../../shared/branch-scope';
-import { PURCHASE_ORDER_READ_KEYS, opensOrdersOf } from './purchase-order-readers';
+import { PURCHASE_ORDER_READ_KEYS, approversOf, opensOrdersOf } from './purchase-order-readers';
 
 const [VIEW, APPROVE] = PURCHASE_ORDER_READ_KEYS;
 const [HERE, THERE] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
@@ -63,5 +65,44 @@ describe('who opens an order', () => {
     expect(by(APPROVE)).toEqual([true, false]);
     expect(by(VIEW)).toEqual([true, true]);
     expect(by('approval.override')).toEqual([false, false]);
+  });
+});
+
+describe('who approved an order (design §6.6, A2)', () => {
+  const [FIRST, SECOND, OTHER] = [
+    '64a0000000000000000000a1',
+    '64a0000000000000000000a2',
+    '64a0000000000000000000a3',
+  ];
+  type Entry = Parameters<typeof approversOf>[0]['approvalSteps'][number];
+  const step = (deciderUserId: string | null, outcome: Entry['outcome'] = 'approved'): Entry => ({
+    outcome,
+    deciderUserId: deciderUserId === null ? null : new Types.ObjectId(deciderUserId),
+  });
+
+  it('is whoever decided a rung for it, in the round that stands and in every one before it, each once', () => {
+    expect(
+      approversOf({
+        approvalRounds: [{ steps: [step(FIRST)] }, { steps: [step(SECOND), step(FIRST)] }],
+        approvalSteps: [step(OTHER), step(SECOND)],
+      }),
+    ).toEqual([FIRST, SECOND, OTHER]);
+    expect(approversOf({ approvalRounds: [], approvalSteps: [] })).toEqual([]);
+  });
+
+  it('is nobody who refused it or was passed over, and nobody at all where a rung was settled with no person', () => {
+    expect(
+      approversOf({
+        approvalRounds: [{ steps: [step(FIRST, 'rejected'), step(null)] }],
+        approvalSteps: [step(SECOND, 'rejected'), step(null)],
+      }),
+    ).toEqual([]);
+    // Who refused it once and approved it later did approve it.
+    expect(
+      approversOf({
+        approvalRounds: [{ steps: [step(FIRST, 'rejected')] }],
+        approvalSteps: [step(FIRST)],
+      }),
+    ).toEqual([FIRST]);
   });
 });

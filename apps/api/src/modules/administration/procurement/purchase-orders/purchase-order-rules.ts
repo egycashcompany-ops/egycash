@@ -450,7 +450,7 @@ interface RemainderLine extends LineProgress {
 }
 
 /** What is still to come of a line: ordered, and neither received nor cancelled. */
-const toCome = ({ qty, receivedQty, cancelledQty }: LineProgress): number =>
+export const toCome = ({ qty, receivedQty, cancelledQty }: LineProgress): number =>
   qty - receivedQty - cancelledQty;
 
 const allToCome = (lines: readonly LineProgress[]): number =>

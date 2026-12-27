@@ -423,6 +423,18 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       .exec();
     return rows.map(({ _id, qty }) => ({ ..._id, qty }));
   }
+
+  /**
+   * An order as a goods receipt meets it, whatever its status and whoever bought it: the receipt is
+   * scoped by the stores the lines go to, which its own service asks, and not by the buyer's branch.
+   */
+  async forReceiving(id: string): Promise<AdministrationPurchaseOrderDoc | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
 }
 
 export const administrationPurchaseOrderRepository = new AdministrationPurchaseOrderRepository();

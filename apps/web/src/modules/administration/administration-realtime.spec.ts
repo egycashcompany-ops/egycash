@@ -332,22 +332,28 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order and what waits on senior management on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order, what a receipt says is still to come and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
       [...administrationKeys.stock],
+      // A draft receipt's record says what its order still awaits (P5.6).
+      [...administrationKeys.goodsReceipts],
       // The subtree `useExecutiveDecisions` reads under (P4.8).
       ['executive', 'decisions'],
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+  it('is reached by a supplier’s signal, since an order names its supplier, by a receipt’s, since its record says what stands on it, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
     );
-    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.purchaseOrder',
+      'administration.supplier',
+    ]);
   });
 });
 
@@ -427,6 +433,28 @@ describe('the opening balance’s realtime row', () => {
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(openings)),
     );
     expect(reaching).toEqual(['administration.openingBalance']);
+  });
+});
+
+// P5.6: the receipts' topic; their screens come in P5.W3.
+describe('the goods receipt’s realtime row', () => {
+  const receipts = [...administrationKeys.goodsReceipts];
+
+  it('refetches the receipts, and the orders they are written on: an order says what stands on it', () => {
+    expect(keysForTopic('administration.goodsReceipt')).toEqual([
+      receipts,
+      [...administrationKeys.purchaseOrders],
+    ]);
+  });
+
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.purchaseOrder',
+    ]);
   });
 });
 

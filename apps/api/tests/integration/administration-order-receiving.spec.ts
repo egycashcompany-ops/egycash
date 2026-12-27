@@ -399,14 +399,14 @@ describe('a receipt beside another, and beside an act on its order', () => {
     const { order } = await alone(5);
     let draft = '';
     const drafts = async (): Promise<void> => {
-      draft = await draftReceipt(order, here.storeA, 'منى');
+      draft = await draftReceipt(order, here.storeA, here.mona);
     };
     setAdministrationHookForTests('purchaseOrder.cancel.beforeWrite', drafts);
     refused(await cancel(order), 422, BLOCKED, [`receipts:draft:${draft}`]);
     const { order: other } = await alone(5);
     await receive(other, [[0, 1]]);
     setAdministrationHookForTests('purchaseOrder.close.beforeWrite', async () => {
-      draft = await draftReceipt(other, here.storeA, 'هالة');
+      draft = await draftReceipt(other, here.storeA, here.hala);
     });
     refused(await close(await read(other)), 422, BLOCKED, [`receipts:draft:${draft}`]);
   });

@@ -1,13 +1,12 @@
 // What the two suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
 // whoever may end their orders and two stores; an order brought by the module's own routes to wherever a
-// case begins; what a goods receipt and a supplier return will do to it; and what is held after every
+// case begins; what a goods receipt does to it and a supplier return will; and what is held after every
 // case. `administration-order-closing.spec.ts` has the acts that end an order and the close of its
 // requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it.
 //
-// No goods receipt exists before P5.6, so these cases keep their own, in a collection of the test: written
-// in the transaction that moves the order, as a posting will, and read for the orders' registry in the
-// transaction of whoever asks.
-import { Types, connection, type ClientSession } from 'mongoose';
+// The goods receipts are real rows, and what the orders are told of them is the receipts' own answer. No
+// route posts one before P5.8, so `receive` writes it here, in the transaction that moves the order.
+import { Types, type ClientSession } from 'mongoose';
 import request from 'supertest';
 import { expect, vi } from 'vitest';
 import {
@@ -27,6 +26,7 @@ import {
   type DataScope,
   type EntityChangedPayload,
   type EventEnvelope,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { emitToRoom } from '../../../src/infrastructure/realtime/socket-server';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
@@ -34,10 +34,10 @@ import { subscribe } from '../../../src/platform/kernel/event-bus';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
 import { rbacService } from '../../../src/platform/rbac';
 import { RoleModel } from '../../../src/platform/rbac/role.model';
+import { UserModel } from '../../../src/platform/users/user.model';
 import {
   giveBackReceivedLines,
   receivePurchaseOrderLines,
-  registerPurchaseOrderReceiptReader,
   type GivenBackOrder,
   type ReceivedOrder,
 } from '../../../src/modules/administration/procurement/purchase-orders';
@@ -46,10 +46,18 @@ import { AdministrationPurchaseOrderModel } from '../../../src/modules/administr
 import { registerPurchaseOrderClaimReader } from '../../../src/modules/administration/procurement/purchase-requests';
 import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { purchaseOrderApprovalType } from '../../../src/modules/administration/shared/approvals';
+import { cairoYmd } from '../../../src/modules/administration/shared/cairo-day';
 import {
   setAdministrationHookForTests,
   type AdministrationHookPoint,
 } from '../../../src/modules/administration/shared/test-hooks';
+import {
+  linesFrom,
+  orderFactsOf,
+} from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt-rules';
+import { AdministrationGoodsReceiptModel } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt.model';
+import { administrationGoodsReceiptRepository } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt.repository';
+import { warehouseToFileOn } from '../../../src/modules/administration/warehouses/warehouses';
 import { AppError } from '../../../src/shared/errors';
 import {
   administrationApi,
@@ -66,6 +74,8 @@ import {
 export const VIEW = 'administrationPurchaseOrder.view';
 export const APPROVE = 'administrationPurchaseOrder.approve';
 export const CLOSE = 'administrationPurchaseOrder.close';
+export const RECEIPTS = 'administrationGoodsReceipt.view';
+export const RECEIVE = 'administrationGoodsReceipt.create';
 export const BLOCKED = 'ADMINISTRATION_TRANSITION_BLOCKED';
 export const NOT_IN_STATUS = 'ADMINISTRATION_INVALID_TRANSITION';
 export const STALE = 'STALE_DOCUMENT';
@@ -79,6 +89,10 @@ export interface Person {
   id: string;
   email: string;
   token: string;
+}
+/** Someone with a name of their own: the fixtures call every account alike. */
+export interface Named extends Person {
+  name: LocalizedString;
 }
 export interface Place {
   branchId: string;
@@ -102,8 +116,11 @@ export interface ClosingWorld {
   /** Whoever asks for the goods, one a branch. */
   focalA: Person;
   focalB: Person;
-  /** Who will post the receipts: a keeper of B, whom no order's branch concerns. */
+  /** Who posts the receipts: a keeper of B, whom no order's branch concerns. */
   keeper: Person;
+  /** Who writes them, by name: whoever keeps A's store, and B's. */
+  mona: Named;
+  hala: Named;
 }
 
 let here: ClosingWorld;
@@ -357,17 +374,8 @@ export const plant = async (
   await MODELS[of].collection.updateOne({ _id: new Types.ObjectId(id) }, update);
 };
 
-// ── The goods receipts and the returns that P5.6 to P5.8 will write ─────────
+// ── The goods receipts, and the returns that P5.7 will write ────────────────
 
-interface Receipt {
-  purchaseOrderId: string;
-  /** Null on a draft. */
-  number: string | null;
-  warehouseCode: string;
-  writtenBy: string;
-  day: string;
-}
-const receipts = () => connection.collection<Receipt>('test_goods_receipts');
 let unread: Error | null = null;
 /** What the receipts answer until the case ends: that they cannot be read. */
 export const receiptsUnread = (error: Error): void => {
@@ -400,17 +408,17 @@ const count = (
   }
 };
 
-const postedNow = (order: { id: string }): Receipt => ({
-  purchaseOrderId: order.id,
-  number: `GRN-TEST-${next()}`,
-  warehouseCode: here.storeA.code,
-  writtenBy: 'أمين المخزن',
-  day: '2026-12-26',
-});
+/** The store a receipt is filed on, as its draft copies it. */
+const storeOf = async ({ id }: { id: string }) => {
+  const filed = await warehouseToFileOn(id);
+  if (filed === null) throw new Error('the store is on file');
+  const { warehouseId, snap: warehouse, branchId, branch } = filed;
+  return { warehouseId, warehouse, branchId, branch };
+};
 /**
- * A goods receipt posted: itself, then what it accepted of the order's lines, by their place, in one
- * transaction. The place of a line on the receipt is its own, or the third of the three. `fail` is what
- * a later step of the posting throws.
+ * A goods receipt posted: what it accepted of the order's lines, by their place, then itself, in one
+ * transaction. The place of a line on the receipt is its own, or the third of the three; one that
+ * accepted nothing had a unit delivered. `fail` is what a later step of the posting throws.
  */
 export const receive = async (
   order: Pick<Detail, 'id' | 'lines'>,
@@ -420,28 +428,45 @@ export const receive = async (
     at = new Date(),
     fail,
   }: { store?: { id: string }; at?: Date; fail?: Error } = {},
-): Promise<ReceivedOrder & { number: string }> => {
-  const receipt = postedNow(order);
+): Promise<ReceivedOrder & { number: string; receiptId: string }> => {
+  const [filed, keeper] = [await storeOf(store), new Types.ObjectId(here.keeper.id)];
+  // Of a year gone by: none of them is a number that this year's series gave.
+  const number = `GRN-2024-${next().padStart(6, '0')}`;
+  const lines = accepted.map(([place, acceptedQty]) => ({
+    poLineId: order.lines[place]?.lineId ?? String(new Types.ObjectId()),
+    deliveredQty: Math.max(1, acceptedQty),
+    acceptedQty,
+    ...(acceptedQty === 0 ? { reasonCode: 'damaged' as const } : {}),
+  }));
   const moved = await unitOfWork(async (session) => {
-    await receipts().insertOne({ ...receipt }, { session });
     const done = await receivePurchaseOrderLines(
       {
         purchaseOrderId: order.id,
         warehouseId: store.id,
-        lines: accepted.map(([place, acceptedQty, index], i) => ({
-          index: index ?? i,
-          poLineId: order.lines[place]?.lineId ?? String(new Types.ObjectId()),
+        lines: lines.map(({ poLineId, acceptedQty }, i) => ({
+          index: accepted[i]?.[2] ?? i,
+          poLineId,
           acceptedQty,
         })),
       },
       { userId: here.keeper.id, at },
       session,
     );
+    const [receipt] = await AdministrationGoodsReceiptModel.create(
+      [
+        {
+          ...{ ...filed, ...orderFactsOf(done.order), lines: linesFrom(done.order, lines, []) },
+          ...{ status: 'posted', number, businessDate: new Date(`${cairoYmd(at)}T00:00:00.000Z`) },
+          ...{ postedAt: at, postedByUserId: keeper, createdBy: keeper, updatedBy: keeper },
+        },
+      ],
+      { session },
+    );
     if (fail !== undefined) throw fail;
-    return done;
+    return { ...done, receiptId: String(receipt?._id) };
   });
   count(order, accepted, 1);
-  return { ...moved, number: receipt.number ?? '' };
+  return { ...moved, number };
 };
 /** A supplier return posted, of real goods or of an entry error. The receipt stays posted. */
 export const giveBack = async (
@@ -463,18 +488,31 @@ export const giveBack = async (
   if (moved.gaveBack) count(order, back, -1);
   return moved;
 };
+/** What a refusal says of a draft at a store, begun today unless the case says when. */
+export const draftSaid = (
+  { code }: { code: string },
+  { name }: Named,
+  begun = new Date(),
+): string => `${code} · ${name.ar} · ${cairoYmd(begun)}`;
 /** A receipt still in draft at a store, by whom: what a refusal says of it. */
 export const draftReceipt = async (
   order: { id: string },
-  { code }: AdministrationWarehouseDto,
-  writtenBy: string,
+  store: AdministrationWarehouseDto,
+  writer: Named,
 ): Promise<string> => {
-  const draft = { ...postedNow(order), number: null, warehouseCode: code, writtenBy };
-  await receipts().insertOne(draft);
-  return `${code} · ${writtenBy} · ${draft.day}`;
+  const row = await AdministrationGoodsReceiptModel.create({
+    ...(await storeOf(store)),
+    ...orderFactsOf(await stored(order)),
+    createdBy: new Types.ObjectId(writer.id),
+  });
+  return draftSaid(store, writer, row.createdAt);
 };
+/** As their writers cancel them: each stays on file, and stops nothing more. */
 export const dropDrafts = async ({ id }: { id: string }): Promise<void> => {
-  await receipts().deleteMany({ purchaseOrderId: id, number: null });
+  await AdministrationGoodsReceiptModel.updateMany(
+    { purchaseOrderId: id, status: 'draft' },
+    { $set: { status: 'cancelled', cancelledAt: new Date() } },
+  ).exec();
 };
 
 // ── What an act leaves behind ───────────────────────────────────────────────
@@ -489,10 +527,8 @@ export const eventsSince = (from: number, ...of: readonly { id: string }[]) =>
   });
 export const heardSoFar = (): number => heard.length;
 
-export const trail = async (
-  entityType: 'purchaseOrder' | 'purchaseRequest',
-  { id }: { id: string },
-) =>
+type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt';
+export const trail = async (entityType: Told, { id }: { id: string }) =>
   (
     await AuditLogModel.find({
       'entityRef.moduleId': 'administration',
@@ -505,11 +541,7 @@ export const trail = async (
   ).map(({ action, actor, changes }) => ({ action, by: String(actor.userId), changes }));
 
 /** The rooms a record is told in: the company's, then its own branch's. */
-export const roomsOf = (
-  entity: 'purchaseOrder' | 'purchaseRequest',
-  { id }: { id: string },
-  branchId: string,
-): string[] => {
+export const roomsOf = (entity: Told, { id }: { id: string }, branchId: string): string[] => {
   const topic = `administration.${entity}`;
   return [topicRoom(topic), branchTopicRoom(topic, branchId)].map((room) => `${id} ${room}`);
 };
@@ -676,6 +708,9 @@ export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => 
   here.focalA = await signIn('focal-a', asks, 'department', here.atA);
   here.focalB = await signIn('focal-b', asks, 'department', here.atB);
   here.keeper = await signIn('keeper', [], 'own', here.atB);
+  const writes = [RECEIPTS, RECEIVE];
+  here.mona = await called(await signIn('mona', writes, 'branch', here.atA), ['منى', 'Mona']);
+  here.hala = await called(await signIn('hala', writes, 'branch', here.atB), ['هالة', 'Hala']);
 
   // One rung over the company, for the one band the policy opens with.
   answered(
@@ -692,19 +727,17 @@ export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => 
       }),
   );
 
-  await connection.createCollection('test_goods_receipts');
-  registerPurchaseOrderReceiptReader(async (purchaseOrderId, session) => {
+  // No collection is made, nor an index built, inside the transaction that writes the first receipt.
+  await administrationGoodsReceiptRepository.ensureCollection();
+  // Who asks after an order's receipts, until a case says that they cannot be read. Watched beneath the
+  // reader that the module registers as it loads: one registered here would stand in for a missing one.
+  const standingOn = administrationGoodsReceiptRepository.standingOn.bind(
+    administrationGoodsReceiptRepository,
+  );
+  administrationGoodsReceiptRepository.standingOn = (purchaseOrderId, session) => {
     questions.push({ of: purchaseOrderId, within: inside(session) });
-    if (unread !== null) throw unread;
-    const rows = await receipts()
-      .find({ purchaseOrderId }, session === undefined ? {} : { session })
-      .sort({ _id: 1 })
-      .toArray();
-    return {
-      posted: rows.findLast(({ number }) => number !== null)?.number ?? null,
-      drafts: rows.filter(({ number }) => number === null),
-    };
-  });
+    return unread === null ? standingOn(purchaseOrderId, session) : Promise.reject(unread);
+  };
   // Beside the orders' own reader: it claims nothing, and says who asked.
   registerPurchaseOrderClaimReader((purchaseRequestIds, session) => {
     for (const of of purchaseRequestIds) questions.push({ of, within: inside(session) });
@@ -735,4 +768,16 @@ export const signIn = async (
     signed.id,
   );
   return signed;
+};
+/** The same person under a name of their own. */
+export const called = async <T extends Person>(
+  who: T,
+  [ar, en]: readonly [ar: string, en: string],
+): Promise<T & Named> => {
+  const family = { ar: 'سالم', en: 'Salem' };
+  await UserModel.updateOne(
+    { _id: who.id },
+    { $set: { 'profile.firstName': { ar, en }, 'profile.lastName': family } },
+  ).exec();
+  return { ...who, name: { ar: `${ar} ${family.ar}`, en: `${en} ${family.en}` } };
 };

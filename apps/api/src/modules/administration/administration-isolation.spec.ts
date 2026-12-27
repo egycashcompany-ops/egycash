@@ -231,6 +231,29 @@ describe('the feature graph inside the module (§3.6)', () => {
     );
   });
 
+  it('`goods-receipts` imports the order, the supplier, the store and the items it copies, and none of them imports it: the order asks it through a registry (P5 plan §7.10, §12.3)', () => {
+    const RECEIPTS = 'warehouses/goods-receipts';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RECEIPTS && entry.to !== RECEIPTS)
+        .map((entry) => entry.to),
+    );
+    // Not the ledger: a draft moves nothing, and its posting brings that import (P5.8).
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'procurement/purchase-orders',
+      'procurement/suppliers',
+      'shared',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RECEIPTS && entry.from !== RECEIPTS)
+      .map((entry) => entry.from);
+    // The module's root alone, for its router, its counter, its category and its files.
+    expect([...new Set(importers)]).toEqual(['']);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

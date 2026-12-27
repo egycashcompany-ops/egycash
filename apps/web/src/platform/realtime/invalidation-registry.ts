@@ -786,13 +786,14 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   // A purchase order moves its own screens, those of the requests it buys for — their record and the
   // queue's hint — its RFQ's record, which lists it, the stock's list of what is low, which says what is
-  // on order (P5.2), and senior management's page, where one at the company's rung waits (P4 plan
-  // §10.1).
+  // on order (P5.2), the receipts written on it, whose drafts say what is still to come (P5.6), and
+  // senior management's page, where one at the company's rung waits (P4 plan §10.1).
   'administration.purchaseOrder': [
     ['administration', 'purchaseOrders'],
     ['administration', 'purchaseRequests'],
     ['administration', 'rfqs'],
     ['administration', 'stock'],
+    ['administration', 'goodsReceipts'],
     ['executive', 'decisions'],
   ],
   // What the stores hold moves the stock's lists (P5 plan §10.1).
@@ -802,6 +803,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'administration.stockAdjustment': [['administration', 'stockAdjustments']],
   // An opening balance, the same.
   'administration.openingBalance': [['administration', 'openingBalances']],
+  // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6).
+  'administration.goodsReceipt': [
+    ['administration', 'goodsReceipts'],
+    ['administration', 'purchaseOrders'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

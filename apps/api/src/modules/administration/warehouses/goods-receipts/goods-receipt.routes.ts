@@ -1,0 +1,100 @@
+// Goods receipts (P5 plan §4.1): `administrationGoodsReceipt.view` reads the register, a record and its
+// files, within its branch; `administrationGoodsReceipt.create` writes a draft on an order and a store it
+// delivers to, changes it, files what came with the goods and cancels it, each asked of the store's branch
+// by the service. The posting's route comes with P5.8. No receipt is deleted: it ends in a terminal status,
+// and the DELETE here takes a file's link off.
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
+  AddAdministrationStockDocumentFileSchema,
+  AdministrationStockDocumentFileVersionSchema,
+  CancelAdministrationStockDocumentSchema,
+  CreateAdministrationGoodsReceiptSchema,
+  ListAdministrationGoodsReceiptsQuerySchema,
+  UpdateAdministrationGoodsReceiptSchema,
+  objectId,
+} from '@ecms/contracts';
+import { authenticate } from '../../../../platform/auth';
+import { authorize } from '../../../../platform/rbac';
+import { asyncHandler, validate } from '../../../../platform/web';
+import { multipartUpload } from '../../shared/file-upload';
+import {
+  addAdministrationGoodsReceiptAttachment,
+  cancelAdministrationGoodsReceipt,
+  createAdministrationGoodsReceipt,
+  getAdministrationGoodsReceipt,
+  getAdministrationGoodsReceiptAttachment,
+  listAdministrationGoodsReceipts,
+  removeAdministrationGoodsReceiptAttachment,
+  updateAdministrationGoodsReceipt,
+} from './goods-receipt.controller';
+
+const IdParamSchema = z.object({ id: objectId() }).strict();
+const AttachmentParamSchema = z.object({ id: objectId(), attachmentId: objectId() }).strict();
+
+export const buildAdministrationGoodsReceiptsRouter = (): Router => {
+  const router = Router();
+  router.get(
+    '/',
+    authenticate,
+    authorize('administrationGoodsReceipt.view'),
+    validate({ query: ListAdministrationGoodsReceiptsQuerySchema }),
+    asyncHandler(listAdministrationGoodsReceipts),
+  );
+  router.get(
+    '/:id',
+    authenticate,
+    authorize('administrationGoodsReceipt.view'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(getAdministrationGoodsReceipt),
+  );
+  router.post(
+    '/',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({ body: CreateAdministrationGoodsReceiptSchema }),
+    asyncHandler(createAdministrationGoodsReceipt),
+  );
+  router.patch(
+    '/:id',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({ params: IdParamSchema, body: UpdateAdministrationGoodsReceiptSchema }),
+    asyncHandler(updateAdministrationGoodsReceipt),
+  );
+  router.post(
+    '/:id/cancel',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({ params: IdParamSchema, body: CancelAdministrationStockDocumentSchema }),
+    asyncHandler(cancelAdministrationGoodsReceipt),
+  );
+  // The multipart part comes first, so its text fields are the body the schema reads.
+  router.post(
+    '/:id/attachments',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    multipartUpload(ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB),
+    validate({ params: IdParamSchema, body: AddAdministrationStockDocumentFileSchema }),
+    asyncHandler(addAdministrationGoodsReceiptAttachment),
+  );
+  router.get(
+    '/:id/attachments/:attachmentId',
+    authenticate,
+    authorize('administrationGoodsReceipt.view'),
+    validate({ params: AttachmentParamSchema }),
+    asyncHandler(getAdministrationGoodsReceiptAttachment),
+  );
+  router.delete(
+    '/:id/attachments/:attachmentId',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({
+      params: AttachmentParamSchema,
+      query: AdministrationStockDocumentFileVersionSchema,
+    }),
+    asyncHandler(removeAdministrationGoodsReceiptAttachment),
+  );
+  return router;
+};

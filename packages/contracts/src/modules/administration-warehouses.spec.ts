@@ -11,11 +11,14 @@ import {
   ADJ_CONTENT_EDITABLE,
   ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
+  ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_REJECTION_REASONS,
   ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
@@ -37,10 +40,12 @@ import {
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockAdjustmentSchema,
   CancelAdministrationStockDocumentSchema,
+  CreateAdministrationGoodsReceiptSchema,
   CreateAdministrationOpeningBalanceSchema,
   CreateAdministrationStockAdjustmentSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
+  ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
@@ -51,9 +56,11 @@ import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   POSTING_IS_POSTED,
+  POSTING_STANDS,
   PostAdministrationStockDocumentSchema,
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
+  UpdateAdministrationGoodsReceiptSchema,
   UpdateAdministrationOpeningBalanceSchema,
   UpdateAdministrationStockAdjustmentSchema,
   UpdateAdministrationWarehouseSchema,
@@ -385,7 +392,12 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
 
   it('is a draft, posted or cancelled, and each guard set answers for every one of them', () => {
     expect(ADMINISTRATION_POSTING_STATUSES).toEqual(['draft', 'posted', 'cancelled']);
-    for (const set of [POSTING_CONTENT_EDITABLE, POSTING_IS_POSTED, POSTING_HOLDS_WAREHOUSE]) {
+    for (const set of [
+      POSTING_CONTENT_EDITABLE,
+      POSTING_IS_POSTED,
+      POSTING_HOLDS_WAREHOUSE,
+      POSTING_STANDS,
+    ]) {
       expect(Object.keys(set)).toEqual([...ADMINISTRATION_POSTING_STATUSES]);
     }
   });
@@ -394,6 +406,10 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
     expect(answers(POSTING_CONTENT_EDITABLE)).toEqual(['draft']);
     expect(answers(POSTING_IS_POSTED)).toEqual(['posted']);
     expect(answers(POSTING_HOLDS_WAREHOUSE)).toEqual(['draft']);
+  });
+
+  it('counts for its order and its supplier until it is cancelled', () => {
+    expect(answers(POSTING_STANDS)).toEqual(['draft', 'posted']);
   });
 
   it('is posted, and its draft cancelled, under a version and nothing else: the number, the instant and the end are the server’s', () => {
@@ -888,6 +904,196 @@ describe('an opening balance (P5 plan §4.1, §6.6; P5.4)', () => {
       { sortBy: 'number' },
       { branchId: oid(2) },
       { itemId: oid(5) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+});
+
+describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
+  const line = { poLineId: oid(5), deliveredQty: 10, acceptedQty: 7, reasonCode: 'damaged' };
+  const whole = { poLineId: oid(6), deliveredQty: 4, acceptedQty: 4 };
+  const body = { purchaseOrderId: oid(1), warehouseId: oid(2), lines: [line, whole] };
+  const create = CreateAdministrationGoodsReceiptSchema;
+  const update = UpdateAdministrationGoodsReceiptSchema;
+  /** Where a body of one such line is refused, on a create and on an edit alike. */
+  const refusedAt = (sent: object) => {
+    const lines = [sent];
+    const [made, edited] = [
+      create.safeParse({ ...body, lines }),
+      update.safeParse({ version: 0, lines }),
+    ].map((result) => (result.success ? [] : result.error.issues.map((i) => i.path.join('.'))));
+    expect(edited).toEqual(made);
+    return made;
+  };
+
+  it('names why goods are refused, its acts, and why it is not begun', () => {
+    expect(ADMINISTRATION_REJECTION_REASONS).toEqual([
+      'damaged',
+      'offSpec',
+      'expired',
+      'surplus',
+      'other',
+    ]);
+    // Its posting joins with its route (P5.8).
+    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
+  });
+
+  it('takes an order, a store, the note’s number, notes and lines, trimmed; a draft may hold no line yet', () => {
+    expect(create.parse(body)).toEqual(body);
+    const bare = { ...body, deliveryNoteNo: null, notes: null, lines: [] };
+    expect(create.parse(bare)).toEqual(bare);
+    expect(
+      create.parse({
+        ...body,
+        deliveryNoteNo: ' 4471/ب ',
+        notes: ' وصلت على دفعتين ',
+        lines: [{ ...line, reason: ' كرتونة مبللة ', notes: ' الرف 2 ' }],
+      }),
+    ).toEqual({
+      ...body,
+      deliveryNoteNo: '4471/ب',
+      notes: 'وصلت على دفعتين',
+      lines: [{ ...line, reason: 'كرتونة مبللة', notes: 'الرف 2' }],
+    });
+    for (const missing of ['purchaseOrderId', 'warehouseId', 'lines']) {
+      const rest = Object.fromEntries(Object.entries(body).filter(([key]) => key !== missing));
+      expect(create.safeParse(rest).success, missing).toBe(false);
+    }
+  });
+
+  it('delivers from one to a million, and accepts from none to all of it', () => {
+    for (const [deliveredQty, acceptedQty, refused] of [
+      [1, 1, []],
+      [1, 0, []],
+      [1_000_000, 1_000_000, []],
+      [1_000_000, 0, []],
+      [0, 0, ['lines.0.deliveredQty']],
+      [1_000_001, 1, ['lines.0.deliveredQty']],
+      [5, -1, ['lines.0.acceptedQty']],
+      [5, 1.5, ['lines.0.acceptedQty']],
+      [5, '3', ['lines.0.acceptedQty']],
+      [5, 6, ['lines.0.acceptedQty']],
+    ] as const) {
+      expect(
+        refusedAt({ poLineId: oid(5), deliveredQty, acceptedQty }),
+        `${String(deliveredQty)} · ${String(acceptedQty)}`,
+      ).toEqual(refused);
+    }
+  });
+
+  it('takes a reason for goods that were refused alone, and a draft that does not give one yet', () => {
+    const refusedPart = { poLineId: oid(5), deliveredQty: 10, acceptedQty: 7 };
+    for (const extra of [
+      {},
+      { reasonCode: 'surplus' },
+      { reasonCode: 'other' },
+      { reason: 'كرتونة مبللة' },
+      { reasonCode: 'other', reason: 'كرتونة مبللة' },
+    ]) {
+      expect(refusedAt({ ...refusedPart, ...extra }), JSON.stringify(extra)).toEqual([]);
+    }
+    expect(refusedAt({ ...whole, reasonCode: 'damaged' })).toEqual(['lines.0.reasonCode']);
+    expect(refusedAt({ ...whole, reason: 'كرتونة مبللة' })).toEqual(['lines.0.reason']);
+    expect(refusedAt({ ...whole, reasonCode: 'other', reason: 'كرتونة مبللة' })).toEqual([
+      'lines.0.reasonCode',
+      'lines.0.reason',
+    ]);
+    // More accepted than delivered is the one fault there: nothing can be said yet of what was refused.
+    expect(refusedAt({ ...line, acceptedQty: 11 })).toEqual(['lines.0.acceptedQty']);
+    expect(refusedAt({ ...line, reasonCode: 'lost' })).toEqual(['lines.0.reasonCode']);
+  });
+
+  it('refuses what the server sets: the branch, the supplier, the item, its unit, its price and what was refused', () => {
+    for (const extra of [
+      { branchId: oid(2) },
+      { supplierId: oid(3) },
+      { currency: 'EGP' },
+      { number: 'GRN-2026-000001' },
+      { status: 'posted' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+    }
+    for (const extra of [
+      { lineId: oid(9) },
+      { itemId: oid(9) },
+      { unitId: oid(9) },
+      // By the name it is stored under, too.
+      { unitPrice: 100 },
+      { unitPriceMinor: 100 },
+      { rejectedQty: 3 },
+    ]) {
+      expect(refusedAt({ ...line, ...extra }), JSON.stringify(extra)).toEqual(['lines.0']);
+    }
+  });
+
+  it('holds a hundred lines, and leaves a line named twice to the server, which says which one', () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...line, poLineId: oid(i + 1) }));
+    expect(create.safeParse({ ...body, lines: lines(100) }).success).toBe(true);
+    expect(create.safeParse({ ...body, lines: lines(101) }).success).toBe(false);
+    expect(update.safeParse({ version: 0, lines: lines(101) }).success).toBe(false);
+    expect(refusedAt(line)).toEqual([]);
+    expect(create.safeParse({ ...body, lines: [line, line] }).success).toBe(true);
+    for (const [field, max] of [
+      ['reason', 1000],
+      ['notes', 500],
+    ] as const) {
+      expect(refusedAt({ ...line, [field]: 'أ'.repeat(max) })).toEqual([]);
+      expect(refusedAt({ ...line, [field]: 'أ'.repeat(max + 1) })).toEqual([`lines.0.${field}`]);
+    }
+    for (const [deliveryNoteNo, taken] of [
+      ['أ'.repeat(100), true],
+      ['أ'.repeat(101), false],
+      ['  ', false],
+    ] as const) {
+      expect(create.safeParse({ ...body, deliveryNoteNo }).success).toBe(taken);
+      expect(update.safeParse({ version: 0, deliveryNoteNo }).success).toBe(taken);
+    }
+  });
+
+  it('edits under a version: what is left out is kept, null clears, and the order and the store never change', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    const edit = { version: 4, deliveryNoteNo: null, notes: null, lines: [line] };
+    expect(update.parse(edit)).toEqual(edit);
+    for (const refused of [
+      { lines: [] },
+      { version: -1 },
+      { version: 4, purchaseOrderId: oid(1) },
+      { version: 4, warehouseId: oid(2) },
+      { version: 4, supplierId: oid(3) },
+      { version: 4, lines: null },
+    ]) {
+      expect(update.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is listed by status, store, supplier, order, item, days of posting and number, newest first and in no other order', () => {
+    const query = ListAdministrationGoodsReceiptsQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    const filters = {
+      warehouseId: oid(2),
+      supplierId: oid(3),
+      purchaseOrderId: oid(1),
+      itemId: oid(5),
+      from: '2026-01-01',
+      to: '2026-01-31',
+    };
+    expect(query.parse({ ...filters, status: 'draft,posted', search: ' po-2026 ' })).toEqual({
+      ...filters,
+      status: ['draft', 'posted'],
+      search: 'po-2026',
+      page: 1,
+      pageSize: 25,
+    });
+    for (const refused of [
+      { status: 'pendingApproval' },
+      { from: '2026-02-30' },
+      { supplierId: 'SUP-00001' },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+      { search: 'x'.repeat(201) },
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }

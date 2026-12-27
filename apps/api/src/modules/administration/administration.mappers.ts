@@ -11,6 +11,8 @@ import {
   type AdministrationApprovalRoundDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
+  type AdministrationGoodsReceiptDetailDto,
+  type AdministrationGoodsReceiptDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationLineUnitDto,
@@ -107,6 +109,8 @@ import {
 import { type AdministrationAttachmentSub } from './shared/file-link';
 import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
+import type { AdministrationGoodsReceiptDoc } from './warehouses/goods-receipts/goods-receipt.model';
+import type { GoodsReceiptRecord } from './warehouses/goods-receipts/goods-receipt.service';
 import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
 import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
@@ -1105,6 +1109,84 @@ export const toAdministrationOpeningBalanceDetailDto = (
   })),
   showsCosts,
   preparedBy: preparers,
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
+// ── Goods receipts (P5 plan §6.12) ──────────────────────────────────────────
+
+/** A row of the receipts' register, its store as the receipt last copied it. It says no price. */
+export const toAdministrationGoodsReceiptDto = (
+  doc: AdministrationGoodsReceiptDoc,
+): AdministrationGoodsReceiptDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  purchaseOrderId: String(doc.purchaseOrderId),
+  purchaseOrderNumber: doc.purchaseOrderNumber,
+  supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  deliveryNoteNo: doc.deliveryNoteNo,
+  lineCount: doc.lines.length,
+  hasRejected: doc.lines.some(({ rejectedQty }) => rejectedQty > 0),
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its lines, each of a draft with what is to come of the order's line now and the unit
+ * its item is counted in now, where the order's is another, what its order says, what else is in draft and
+ * what else came under the same note's number, its files with their scan states, every act's stamp, and
+ * `actions`, the server's answer for this reader of what they may do now.
+ */
+export const toAdministrationGoodsReceiptDetailDto = (
+  doc: AdministrationGoodsReceiptDoc,
+  {
+    order,
+    units,
+    otherDrafts,
+    sameNoteReceipts,
+    scanStates,
+  }: GoodsReceiptRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationGoodsReceiptDetailDto => ({
+  ...toAdministrationGoodsReceiptDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    deliveredQty: line.qty,
+    acceptedQty: line.acceptedQty,
+    rejectedQty: line.rejectedQty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    toComeQty: order?.toCome.get(String(line.poLineId)) ?? null,
+    unitNow: unitSince(line, units),
+  })),
+  purchaseOrderStatus: order?.status ?? null,
+  expectedDeliveryAt: dayOrNull(order?.expectedDeliveryAt ?? null),
+  mayPost: order?.mayPost ?? null,
+  otherDrafts,
+  sameNoteReceipts,
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),

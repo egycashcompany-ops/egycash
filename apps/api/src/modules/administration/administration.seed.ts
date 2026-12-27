@@ -5,10 +5,11 @@
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
 //      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
-//      adjustment's (P5.3a) and the opening balance's (P5.4), raised to its highest number;
+//      adjustment's (P5.3a), the opening balance's (P5.4) and the goods receipt's (P5.6), raised to its
+//      highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
-//      the suppliers' quotations (P3.4), the signed papers (P3.6) and the evidence of what puts stock
-//      right (P5.3a), before any upload asks for one;
+//      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
+//      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
 //   4. its notification templates, the purchase request's (P2 plan §11.1), the RFQ's (P3 plan §11,
 //      P3.8) and the purchase order's (P4 plan §11.1, P4.8), before any act sends one — a send whose
 //      template is missing is swallowed, so it would tell nobody and say nothing (RK-22);
@@ -42,6 +43,10 @@ import {
 } from './procurement/suppliers';
 import { ensureEvidenceCategory } from './shared/evidence';
 import { ensureSignedPapersCategory } from './shared/signed-papers';
+import {
+  ensureDeliveryDocumentsCategory,
+  ensureGoodsReceiptNumberCounter,
+} from './warehouses/goods-receipts/index';
 import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
 import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
 
@@ -406,6 +411,14 @@ export const seedAdministration = async (): Promise<void> => {
     );
   }
   try {
+    await ensureGoodsReceiptNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the goods-receipt number counter was not ensured',
+    );
+  }
+  try {
     await ensureSupplierDocumentsCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the supplier papers category was not ensured');
@@ -432,6 +445,14 @@ export const seedAdministration = async (): Promise<void> => {
     await ensureEvidenceCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the evidence category was not ensured');
+  }
+  try {
+    await ensureDeliveryDocumentsCategory();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the delivery documents category was not ensured',
+    );
   }
   try {
     await ensurePurchaseRequestTemplates();

@@ -89,6 +89,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'purchaseOrder',
   'stockAdjustment',
   'openingBalance',
+  'goodsReceipt',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -99,6 +100,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   purchaseOrder: 'PO',
   stockAdjustment: 'ADJ',
   openingBalance: 'OB',
+  goodsReceipt: 'GRN',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -203,8 +205,8 @@ export interface AdministrationPersonDto {
 /**
  * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers, a
  * purchase request's files, the evidence of a stock adjustment (P5.3) and of an opening balance
- * (P5.4), a receipt's later. It bounds the record's size and keeps one list inside a single read of its
- * files' scan states (§11.5); the write that would add one more is refused
+ * (P5.4), and what came with a goods receipt (P5.6). It bounds the record's size and keeps one list
+ * inside a single read of its files' scan states (§11.5); the write that would add one more is refused
  * (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the bound so two racing adds cannot both
  * pass it.
  */
@@ -245,6 +247,20 @@ export const ADMINISTRATION_EVIDENCE_MIMES = ADMINISTRATION_REQUEST_ATTACHMENT_M
 
 /** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
 export const ADMINISTRATION_EVIDENCE_MAX_MB = 10;
+
+// ── What came with a delivery — `administration-delivery-documents` (design §11.2; P5.6) ──
+
+/**
+ * The file category of a goods receipt's papers, and of nothing else: the supplier's delivery note, the
+ * packing list, photographs of the goods that were refused.
+ */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_FILE_CATEGORY = 'administration-delivery-documents';
+
+/** PDF and images only (OD-76 (i)), as a request's own files. */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_MIMES = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB = 10;
 
 // ── What every document shares (design §2.1, §5.1.4; P2.2) ─────────────────
 

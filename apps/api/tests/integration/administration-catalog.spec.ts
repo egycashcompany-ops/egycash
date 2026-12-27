@@ -163,9 +163,11 @@ describe('the seed', () => {
       Object.fromEntries(roles.map((role) => [role.key, [...role.permissionKeys].sort()])),
     ).toEqual({
       // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
-      // the keeper writes, and the manager and the auditor read (P5 plan §9.1). P5.4's key, which posts
-      // an opening balance, is in no role until the owner says whose it is (P5.12; P5Q-8).
+      // the keeper writes, and the manager and the auditor read (P5 plan §9.1); P5.6a: the goods
+      // receipts, to be read by five. P5.4's key, which posts an opening balance, and P5.6a's, which
+      // writes a goods receipt, are in no role until the owner says whose they are (P5.12; P5Q-8).
       'administration-storekeeper': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationStock.view',
         'administrationStockAdjustment.create',
@@ -183,6 +185,7 @@ describe('the seed', () => {
       // P4.4: the purchase order's the same way, its cancel the manager's alone (OD-28 A); P4.6: its
       // print and its issue, the buyers'.
       'administration-procurement-officer': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.create',
         'administrationPurchaseOrder.edit',
@@ -199,6 +202,7 @@ describe('the seed', () => {
       // P2.5: the request's cancel, the procurement manager's own (design §6.5). P3.6: the award,
       // theirs alone, and never beside the policy's key (OD-21).
       'administration-procurement-manager': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.close',
         'administrationPurchaseOrder.create',
@@ -218,6 +222,7 @@ describe('the seed', () => {
       // P4.2: the purchase order's approve too, as every approve key (design §6.5); P5.3b: the
       // stock adjustment's.
       'administration-affairs-manager': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.approve',
         'administrationPurchaseOrder.view',
@@ -246,6 +251,7 @@ describe('the seed', () => {
         'administrationWarehouse.view',
       ],
       'administration-auditor': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.export',
         'administrationPurchaseOrder.view',

@@ -168,6 +168,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationPurchaseRequest.ux_number',
   'AdministrationRfq.ux_number',
   'AdministrationPurchaseOrder.ux_number',
+  'AdministrationGoodsReceipt.ux_number',
   'AdministrationOpeningBalance.ux_number',
   'AdministrationStockAdjustment.ux_number',
 ]);
@@ -358,6 +359,28 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('a goods receipt’s register, its store’s postings, its order’s receipts and its supplier’s have their indexes (P5 plan §6.4)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationGoodsReceipt')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_po: { purchaseOrderId: 1 },
+      ix_supplier_posted: { supplierId: 1, postedAt: -1 },
+    });
+    // Whole, but for the number's: a partial one would leave a cancel of the order to scan.
+    expect(
+      indexes
+        .filter(([, options]) => options?.partialFilterExpression !== undefined)
+        .map(([, options]) => options?.name),
+    ).toEqual(['ux_number']);
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -470,7 +493,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’ and the evidence’s file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’, the evidence’s and the deliveries’ file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -484,6 +507,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const adjustments = body.indexOf('await ensureStockAdjustmentNumberCounter();');
     // The year's opening-balance series (P5.4): each posting raises it again first.
     const openings = body.indexOf('await ensureOpeningBalanceNumberCounter();');
+    // The year's goods-receipt series (P5.6a): each posting raises it again first (P5.8).
+    const receipts = body.indexOf('await ensureGoodsReceiptNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -493,6 +518,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const signedPapers = body.indexOf('await ensureSignedPapersCategory();');
     // What a document that puts stock right rests on (P5.3a), ensured again by a first upload too.
     const evidence = body.indexOf('await ensureEvidenceCategory();');
+    // What comes with a delivery (P5.6a), ensured again by a first upload too.
+    const deliveries = body.indexOf('await ensureDeliveryDocumentsCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     // The RFQs' two (P3.8; P3 plan §11): a step of its own, so neither feature's failure is the other's.
@@ -508,12 +535,14 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(orders).toBeGreaterThan(rfqs);
     expect(adjustments).toBeGreaterThan(orders);
     expect(openings).toBeGreaterThan(adjustments);
-    expect(category).toBeGreaterThan(openings);
+    expect(receipts).toBeGreaterThan(openings);
+    expect(category).toBeGreaterThan(receipts);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
     expect(evidence).toBeGreaterThan(signedPapers);
-    expect(templates).toBeGreaterThan(evidence);
+    expect(deliveries).toBeGreaterThan(evidence);
+    expect(templates).toBeGreaterThan(deliveries);
     expect(rfqTemplates).toBeGreaterThan(templates);
     expect(policy).toBeGreaterThan(rfqTemplates);
     expect(roles).toBeGreaterThan(policy);
@@ -525,12 +554,14 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [rfqs, orders],
       [orders, adjustments],
       [adjustments, openings],
-      [openings, category],
+      [openings, receipts],
+      [receipts, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
       [signedPapers, evidence],
-      [evidence, templates],
+      [evidence, deliveries],
+      [deliveries, templates],
       [templates, rfqTemplates],
       [rfqTemplates, policy],
       [policy, roles],
@@ -718,6 +749,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
     const calls = {
       'procurement/purchase-requests/purchase-request-files.ts': list,
+      'warehouses/goods-receipts/goods-receipt-files.ts': list,
       'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': [
         ...list,

@@ -294,6 +294,25 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
+  in one delivery, «إذن استلام». It has no screen yet, and **no ready-made role can write one**: until the stores
+  start, only an account that holds every permission can, or a role made by hand.
+  - A goods receipt is written on one purchase order that was sent to its supplier, and on one store that the order
+    delivers to. For each line that came it says how much was delivered, how much was accepted, and why the rest was
+    refused: damaged, not as ordered, expired, more than was ordered, or another reason in words.
+  - No more is accepted than is still to come on the line, and nothing of an item that is no longer in use.
+  - It takes the supplier's own number of the delivery note, and up to 20 files, PDF or images. When the same note
+    number was already used for that supplier, in any store, the receipt says so and is saved all the same.
+  - Whoever receives for a store writes on any order that delivers to it, whichever branch bought the goods, and needs
+    no permission on purchase orders. The receipt shows no prices.
+  - A draft adds nothing to the stock and changes nothing of the order. While it stands its store cannot be retired,
+    and its order can be neither cancelled nor closed: the answer names the store, whoever wrote the draft and its day.
+    Any colleague who may write in that store can change it or cancel it.
+  - Posting a receipt, which puts the goods into the stock, comes in a later slice.
+  - Two new permissions: «عرض أذون الاستلام», which the storekeeper, the procurement officer and manager, the
+    Administrative Affairs manager and the internal auditor now have; and «تسجيل أذون الاستلام وترحيلها», which no role
+    has yet.
 - **Administrative Affairs: how a purchase order ends once its goods come.** P5.5 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). It has no screen yet, and
   **nothing changes until goods receipts exist**, in a slice after this one: «أمر شراء» and «طلب شراء» work as they

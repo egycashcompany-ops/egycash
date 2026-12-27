@@ -1,0 +1,397 @@
+// The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.10): each refusal of its own with its code, the
+// field it stands at and its word; what it keeps of its order, and what its lines copy of the order's; how
+// it names another receipt to a reader who may open it and to one who may not; what it answers an order
+// that asks what stands on it, a posted receipt among it though nothing posts one yet (P5.8); and what a
+// record offers a reader, by the key they hold and where it writes. What the order refuses is the orders'
+// own `receivingRefusal`, tested with them.
+import {
+  ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+  ADMINISTRATION_POSTING_STATUSES,
+  type AdministrationGoodsReceiptLine,
+  type LocalizedString,
+} from '@ecms/contracts';
+import { Types } from 'mongoose';
+import { describe, expect, it } from 'vitest';
+import { InternalError, type AppError } from '../../../../shared/errors';
+import {
+  draftRefOf,
+  goodsReceiptActions,
+  invalidTransition,
+  linesFrom,
+  noteOf,
+  orderFactsOf,
+  otherWarehouseRefusal,
+  retiredItemsRefusal,
+  standingOnOrder,
+} from './goods-receipt-rules';
+
+/** A refusal as the screen reads it: its status and code, then each `field · code`. */
+const told = (refusal: AppError | null): string[] | null =>
+  refusal === null
+    ? null
+    : [
+        `${String(refusal.httpStatus)} ${refusal.code}`,
+        ...(refusal.details ?? []).map(({ field, code }) => `${field ?? ''} · ${code}`),
+      ];
+const id = (hex: string) => new Types.ObjectId(hex);
+
+const CREATE = 'administrationGoodsReceipt.create';
+const [CAIRO, GIZA] = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
+const [PENS, PAPER, TONER] = [
+  '64a0000000000000000000a1',
+  '64a0000000000000000000a2',
+  '64a0000000000000000000a3',
+];
+const ORDER = id('64a0000000000000000000c1');
+
+describe('the refusals', () => {
+  it('names the status an act may not start from', () => {
+    expect(told(invalidTransition('cancelled'))).toEqual([
+      '422 ADMINISTRATION_INVALID_TRANSITION',
+      'status · cancelled',
+    ]);
+  });
+
+  it('is written on a store that a line of the order goes to, whatever its lines, in the contract’s word', () => {
+    const order = { lines: [CAIRO, null, CAIRO].map((store) => ({ deliveryWarehouseId: store })) };
+    expect(otherWarehouseRefusal(order, CAIRO)).toBeNull();
+    const [word] = ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS;
+    for (const elsewhere of [order, { lines: [] }]) {
+      expect(told(otherWarehouseRefusal(elsewhere, GIZA))).toEqual([
+        '422 ADMINISTRATION_TRANSITION_BLOCKED',
+        `warehouseId · ${word}`,
+      ]);
+    }
+  });
+
+  it('takes no retired item in, names every line that would at its own place, and none that was refused whole (OD-70 A)', () => {
+    const line = (acceptedQty: number, isActive: boolean) => ({ acceptedQty, isActive });
+    expect(retiredItemsRefusal([])).toBeNull();
+    expect(retiredItemsRefusal([line(4, true), line(0, false)])).toBeNull();
+    const places = [line(0, false), line(4, true), line(1, false), line(0, false), line(9, false)];
+    expect(told(retiredItemsRefusal(places))).toEqual([
+      '422 ADMINISTRATION_REFERENCE_INACTIVE',
+      'lines.2.itemId · inactive',
+      'lines.4.itemId · inactive',
+    ]);
+  });
+});
+
+describe('what a receipt keeps of its order (P5 plan §6.4)', () => {
+  const order = {
+    _id: ORDER,
+    number: 'PO-2026-000004',
+    branchId: id('64a0000000000000000000b2'),
+    supplierId: id('64a0000000000000000000f1'),
+    supplier: {
+      code: 'SUP-00001',
+      name: { ar: 'النور', en: 'Al Nour' },
+      taxNumber: null,
+      commercialRegistry: null,
+      address: null,
+    },
+    currency: 'EGP',
+  };
+
+  it('is which one, whose and of whom, the buyer’s branch under a name that no reach is asked of', () => {
+    expect(orderFactsOf(order)).toEqual({
+      purchaseOrderId: ORDER,
+      purchaseOrderNumber: 'PO-2026-000004',
+      purchaseOrderBranchId: order.branchId,
+      supplierId: order.supplierId,
+      supplier: order.supplier,
+      currency: 'EGP',
+    });
+  });
+
+  it('is our own fault of an order with no number: none that is issued lacks one', () => {
+    expect(() => orderFactsOf({ ...order, number: null })).toThrow(InternalError);
+  });
+});
+
+describe('the lines a save stores (P5 plan §6.4)', () => {
+  type Ordered = Parameters<typeof linesFrom>[0]['lines'][number];
+  const [PIECE, REAM] = [id('64a0000000000000000000e1'), id('64a0000000000000000000e2')];
+  const ordered = (line: string, over: object = {}): Ordered =>
+    ({
+      _id: id(line),
+      itemId: id(`${line.slice(0, 22)}ff`),
+      itemCode: 'ITM-00001',
+      itemName: { ar: 'أقلام جاف', en: 'Ball pens' },
+      unitId: PIECE,
+      unitName: { ar: 'قطعة', en: 'Piece' },
+      qty: 40,
+      receivedQty: 0,
+      cancelledQty: 0,
+      unitPriceMinor: 18_550,
+      ...over,
+    }) as unknown as Ordered;
+  const order = {
+    _id: ORDER,
+    lines: [
+      ordered(PENS),
+      ordered(PAPER, { itemCode: 'ITM-00002', unitId: REAM, unitName: null, unitPriceMinor: 0 }),
+      ordered(TONER),
+    ],
+  };
+  const sent = (
+    poLineId: string,
+    over: Partial<AdministrationGoodsReceiptLine> = {},
+  ): AdministrationGoodsReceiptLine => ({ poLineId, deliveredQty: 10, acceptedQty: 10, ...over });
+
+  it('copy the order’s line, its item, its unit and its price, and count what was refused themselves', () => {
+    const [line] = linesFrom(
+      order,
+      [
+        sent(PENS, {
+          acceptedQty: 7,
+          reasonCode: 'other',
+          reason: 'كرتونة مبللة',
+          notes: 'الرف 2',
+        }),
+      ],
+      [],
+    );
+    expect(line).toEqual({
+      _id: expect.any(Types.ObjectId) as Types.ObjectId,
+      poLineId: id(PENS),
+      itemId: order.lines[0]?.itemId,
+      itemCode: 'ITM-00001',
+      itemName: { ar: 'أقلام جاف', en: 'Ball pens' },
+      unitId: PIECE,
+      unitName: { ar: 'قطعة', en: 'Piece' },
+      qty: 10,
+      acceptedQty: 7,
+      rejectedQty: 3,
+      reasonCode: 'other',
+      reason: 'كرتونة مبللة',
+      notes: 'الرف 2',
+      returnedQty: 0,
+      unitPriceMinor: 18_550,
+      movedStock: null,
+    });
+  });
+
+  it('stand as they were sent and in that order, one refused whole and a surplus among them, and say nothing that was not said', () => {
+    const lines = linesFrom(
+      order,
+      [
+        sent(TONER, { acceptedQty: 0 }),
+        sent(PENS, { deliveredQty: 45, acceptedQty: 40 }),
+        sent(PAPER),
+      ],
+      [],
+    );
+    expect(
+      lines.map((line) => [String(line.poLineId), line.qty, line.acceptedQty, line.rejectedQty]),
+    ).toEqual([
+      [TONER, 10, 0, 10],
+      [PENS, 45, 40, 5],
+      [PAPER, 10, 10, 0],
+    ]);
+    // Goods refused with no reason yet are a draft's right (P5 plan §4.4).
+    expect(lines.map(({ reasonCode, reason, notes }) => [reasonCode, reason, notes])).toEqual(
+      lines.map(() => [null, null, null]),
+    );
+    expect(lines[2]).toMatchObject({ unitId: REAM, unitName: null, unitPriceMinor: 0 });
+  });
+
+  it('keep their ids by the order’s line, however it is spelled and wherever it is sent, and a new one takes its own', () => {
+    const [pens, paper] = [new Types.ObjectId(), new Types.ObjectId()];
+    const stored = [
+      { _id: pens, poLineId: id(PENS) },
+      { _id: paper, poLineId: id(PAPER) },
+    ];
+    const [toner, kept] = linesFrom(order, [sent(TONER), sent(PENS.toUpperCase())], stored);
+    expect(kept?._id).toBe(pens);
+    expect(kept?.poLineId).toEqual(id(PENS));
+    expect([String(pens), String(paper)]).not.toContain(String(toner?._id));
+    expect(linesFrom(order, [], stored)).toEqual([]);
+  });
+
+  it('are our own fault where the order has no such line: it refuses one first', () => {
+    expect(() => linesFrom(order, [sent('64a0000000000000000000a9')], [])).toThrow(InternalError);
+  });
+});
+
+/** Whoever wrote the receipts below, as the directory has them. */
+const [MONA, HALA, NAMELESS, GONE] = [
+  '64a0000000000000000000f1',
+  '64a0000000000000000000f2',
+  '64a0000000000000000000f3',
+  '64a0000000000000000000f4',
+];
+const writers = new Map<string, { displayName: LocalizedString }>([
+  [MONA, { displayName: { ar: 'منى سمير', en: 'Mona Samir' } }],
+  [HALA, { displayName: { ar: '', en: 'Hala Adel' } }],
+  [NAMELESS, { displayName: { ar: '', en: '' } }],
+]);
+/** A draft of MONA's as a read answers it, with one thing beside it that the read does not ask for. */
+const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
+  const row = {
+    _id: new Types.ObjectId(),
+    number: null,
+    status: 'draft' as const,
+    branchId: id('64a0000000000000000000b1'),
+    warehouseId: id(CAIRO),
+    purchaseOrderId: ORDER,
+    postedAt: null,
+    // Half past midnight in Cairo, of the day after.
+    createdAt: new Date('2026-12-25T22:30:00.000Z'),
+    createdBy: id(MONA),
+    // Whoever saved it last is not whoever wrote it.
+    updatedBy: id(HALA),
+    warehouse: { code: 'CAI-01' },
+    ...over,
+  };
+  return row;
+};
+
+describe('how a record names another receipt (P5 plan §6.12)', () => {
+  it('a draft, by whoever began it and its Cairo day, or by nobody once their account is gone', () => {
+    const draft = ref();
+    expect(draftRefOf(draft, writers)).toEqual({
+      id: String(draft._id),
+      writtenBy: { ar: 'منى سمير', en: 'Mona Samir' },
+      day: '2026-12-26',
+    });
+    expect(draftRefOf(ref({ createdBy: id(GONE) }), writers).writtenBy).toBeNull();
+  });
+
+  it('one under the same note’s number, whole to whoever may open it', () => {
+    const posted = ref({ status: 'posted', number: 'GRN-2026-000007' });
+    expect(noteOf(posted, writers, true)).toEqual({
+      opens: true,
+      id: String(posted._id),
+      number: 'GRN-2026-000007',
+      status: 'posted',
+      writtenBy: { ar: 'منى سمير', en: 'Mona Samir' },
+      day: '2026-12-26',
+    });
+  });
+
+  it('…and to anyone else by its number and its status alone: not which, not who, not when, not where', () => {
+    expect(noteOf(ref({ status: 'posted', number: 'GRN-2026-000007' }), writers, false)).toEqual({
+      opens: false,
+      id: null,
+      number: 'GRN-2026-000007',
+      status: 'posted',
+      writtenBy: null,
+      day: null,
+    });
+    expect(noteOf(ref(), writers, false)).toEqual({
+      opens: false,
+      id: null,
+      number: null,
+      status: 'draft',
+      writtenBy: null,
+      day: null,
+    });
+  });
+});
+
+describe('what stands on an order, as the acts that end it are told (P5 plan §7.10)', () => {
+  const posted = (number: string, day: string, over: Parameters<typeof ref>[0] = {}) =>
+    ref({ status: 'posted', number, postedAt: new Date(`${day}T09:00:00.000Z`), ...over });
+  const NEWEST = 'GRN-2026-000002';
+
+  it('is nothing of an order that no receipt was written on, nor of one whose receipts were cancelled', () => {
+    expect(standingOnOrder([], writers)).toEqual({ posted: null, drafts: [] });
+    expect(standingOnOrder([ref({ status: 'cancelled' })], writers)).toEqual({
+      posted: null,
+      drafts: [],
+    });
+  });
+
+  it('is each draft by its store, whoever began it and its Cairo day, in the order they were read', () => {
+    const later = ref({
+      createdAt: new Date('2026-12-26T09:00:00.000Z'),
+      createdBy: id(HALA),
+      warehouse: { code: 'GIZ-02' },
+    });
+    expect(standingOnOrder([ref(), later], writers)).toEqual({
+      posted: null,
+      drafts: [
+        { warehouseCode: 'CAI-01', writtenBy: 'منى سمير', day: '2026-12-26' },
+        // No Arabic name on file.
+        { warehouseCode: 'GIZ-02', writtenBy: 'Hala Adel', day: '2026-12-26' },
+      ],
+    });
+  });
+
+  it('says a dash for a writer who has no name, or no account: a missing name holds nobody back', () => {
+    const { drafts } = standingOnOrder(
+      [ref({ createdBy: id(NAMELESS) }), ref({ createdBy: id(GONE) })],
+      writers,
+    );
+    expect(drafts.map(({ writtenBy }) => writtenBy)).toEqual(['—', '—']);
+  });
+
+  it('names the latest posted by the instant it was posted, neither by its number nor by when it was begun', () => {
+    const refs = [
+      posted('GRN-2026-000009', '2026-12-20', { createdAt: new Date('2026-12-20T08:00:00.000Z') }),
+      posted(NEWEST, '2026-12-24', { createdAt: new Date('2026-12-01T08:00:00.000Z') }),
+      posted('GRN-2026-000005', '2026-12-22', { createdAt: new Date('2026-12-22T08:00:00.000Z') }),
+    ];
+    for (const read of [refs, [...refs].reverse()]) {
+      expect(standingOnOrder(read, writers)).toEqual({ posted: NEWEST, drafts: [] });
+    }
+  });
+
+  it('…and of two posted at one instant the one written last, however they were read', () => {
+    const refs = [
+      posted('GRN-2026-000001', '2026-12-24', { _id: id('64a0000000000000000000a1') }),
+      posted(NEWEST, '2026-12-24', { _id: id('64a0000000000000000000a2') }),
+    ];
+    for (const read of [refs, [...refs].reverse()]) {
+      expect(standingOnOrder(read, writers).posted).toBe(NEWEST);
+    }
+  });
+
+  it('says both at once, and a cancelled one beside them not at all', () => {
+    const refs = [ref({ status: 'cancelled' }), posted(NEWEST, '2026-12-24'), ref()];
+    expect(standingOnOrder(refs, writers)).toEqual({
+      posted: NEWEST,
+      drafts: [{ warehouseCode: 'CAI-01', writtenBy: 'منى سمير', day: '2026-12-26' }],
+    });
+  });
+
+  it('never reads a posted receipt that has no number as none: its order would be cancelled over goods in the store', () => {
+    const broken = ref({ status: 'posted', postedAt: new Date('2026-12-24T09:00:00.000Z') });
+    expect(() => standingOnOrder([broken], writers)).toThrow(InternalError);
+  });
+});
+
+describe('what a record offers (P5 plan §4.4)', () => {
+  const offered = (
+    status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
+    [holds, reaches]: [boolean, boolean] = [true, true],
+  ) =>
+    goodsReceiptActions(
+      { status },
+      { holds: (key) => holds && key === CREATE, reaches: (key) => reaches && key === CREATE },
+    );
+
+  it('offers a draft’s edit and its cancel to whoever writes in its branch, and nothing once it has ended', () => {
+    const enabled = { permission: CREATE, enabled: true, reason: null };
+    const answers = ADMINISTRATION_POSTING_STATUSES.map((status) => [status, offered(status)]);
+    expect(Object.fromEntries(answers)).toEqual({
+      draft: [
+        { key: 'edit', ...enabled },
+        { key: 'cancel', ...enabled },
+      ],
+      posted: [],
+      cancelled: [],
+    });
+  });
+
+  it('says that a key which does not write there is out of reach, and shows a reader without it no act', () => {
+    expect(
+      offered('draft', [true, false]).map(({ key, enabled, reason }) => [key, enabled, reason]),
+    ).toEqual([
+      ['edit', false, 'outOfReach'],
+      ['cancel', false, 'outOfReach'],
+    ]);
+    expect(offered('draft', [false, false])).toEqual([]);
+  });
+});

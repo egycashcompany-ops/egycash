@@ -19,6 +19,9 @@ import { ADMINISTRATION_STOCK_DOCUMENT_KINDS } from './administration-warehouses
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
+  ADMINISTRATION_DELIVERY_DOCUMENT_FILE_CATEGORY,
+  ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
+  ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
   ADMINISTRATION_DOCUMENT_KINDS,
   ADMINISTRATION_DOCUMENT_PREFIXES,
   ADMINISTRATION_MASTER_CODE_DIGITS,
@@ -142,6 +145,7 @@ describe('the yearly document numbers', () => {
       'purchaseOrder',
       'stockAdjustment',
       'openingBalance',
+      'goodsReceipt',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
@@ -149,6 +153,7 @@ describe('the yearly document numbers', () => {
       purchaseOrder: 'PO',
       stockAdjustment: 'ADJ',
       openingBalance: 'OB',
+      goodsReceipt: 'GRN',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -191,6 +196,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('openingBalance', 2026, 1)).toBe('OB-2026-000001');
     expect(parseAdministrationNumber('OB-2026-000001')).toEqual({
       kind: 'openingBalance',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a goods receipt «GRN-2026-000001», and reads it as one (P5.6)', () => {
+    expect(formatAdministrationNumber('goodsReceipt', 2026, 1)).toBe('GRN-2026-000001');
+    expect(parseAdministrationNumber('GRN-2026-000001')).toEqual({
+      kind: 'goodsReceipt',
       year: 2026,
       seq: 1,
     });
@@ -250,7 +264,7 @@ describe('the yearly document numbers', () => {
     ['a five-digit year', 'PR-20260-000001'],
     ['a year padded from three digits', 'PR-0999-000001'],
     ['no year', 'PR-000001'],
-    ['an unknown prefix', 'GRN-2026-000001'],
+    ['an unknown prefix', 'XX-2026-000001'],
     ['a master code’s prefix', 'ITM-2026-000001'],
     ['lower case', 'pr-2026-000001'],
     ['a space', 'PR-2026- 000001'],
@@ -352,6 +366,20 @@ describe('the request attachments’ category (P2.6)', () => {
       'image/webp',
     ]);
     expect(ADMINISTRATION_EVIDENCE_MAX_MB).toBe(10);
+  });
+
+  it('keeps what came with a delivery in a third, under the same rules (P5.6)', () => {
+    expect(ADMINISTRATION_DELIVERY_DOCUMENT_FILE_CATEGORY).toBe(
+      'administration-delivery-documents',
+    );
+    expect(ADMINISTRATION_DELIVERY_DOCUMENT_FILE_CATEGORY).toMatch(/^[a-z][a-z0-9-]{1,49}$/);
+    expect([...ADMINISTRATION_DELIVERY_DOCUMENT_MIMES]).toEqual([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    expect(ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB).toBe(10);
   });
 });
 

@@ -1,7 +1,8 @@
 // What goods receipts move of an order (P5 plan §7.8, §7.9, §12.1): what a posted receipt asks of the
 // database, field by field, and why it is refused when that misses; when it closes the order, and that
 // the requests are settled only then; and what goods that go back do to an order that still receives,
-// to one that a receipt closed and to one that ended short. The filters run against a real database,
+// to one that a receipt closed and to one that ended short. And the order as a receipt's draft reads it,
+// whole and under nobody's scope. The filters run against a real database,
 // in real transactions, in `tests/integration/administration-order-closing.spec.ts`.
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   moveReceived: vi.fn(),
   storeReceipt: vi.fn(),
   inTransaction: vi.fn(),
+  forReceiving: vi.fn(),
   settle: vi.fn(),
   giveBack: vi.fn(),
   openClaimsOf: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock('./purchase-order.repository', () => ({
     moveReceived: mocks.moveReceived,
     storeReceipt: mocks.storeReceipt,
     inTransaction: mocks.inTransaction,
+    forReceiving: mocks.forReceiving,
   },
 }));
 vi.mock('../purchase-requests/index', () => ({
@@ -32,7 +35,7 @@ vi.mock('../purchase-requests/index', () => ({
 }));
 vi.mock('./purchase-order-citations', () => ({ openClaimsOf: mocks.openClaimsOf }));
 
-const { giveBackReceivedLines, receivePurchaseOrderLines } =
+const { giveBackReceivedLines, purchaseOrderForReceipt, receivePurchaseOrderLines } =
   await import('./purchase-order-receiving');
 
 const ORDER = '64a0000000000000000000c1';
@@ -88,6 +91,14 @@ const receive = (...lines: [index: number, poLineId: string, acceptedQty: number
     by,
     session,
   );
+
+it('a draft reads the order whole, whatever its status, or none: whom to tell of it is the receipt’s to ask', async () => {
+  for (const found of [order('issued', line()), order('cancelled'), null]) {
+    mocks.forReceiving.mockResolvedValue(found);
+    expect(await purchaseOrderForReceipt(ORDER)).toBe(found);
+  }
+  expect(mocks.forReceiving).toHaveBeenCalledWith(ORDER);
+});
 
 describe('a posted receipt', () => {
   /** The one condition a line of the order meets to take `qty` more. */

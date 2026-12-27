@@ -14,11 +14,13 @@ import {
   ADMINISTRATION_STOCK_LEVEL_FIELDS,
   ErrorCodes,
   parseAdministrationNumber,
+  type AdministrationGoodsReceiptDraftProblem,
   type AdministrationOpeningBalanceDraftProblem,
   type AdministrationOpeningBalancePostProblem,
   type AdministrationPurchaseOrderCancelProblem,
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
+  type AdministrationPurchaseOrderReceiveProblem,
   type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationPurchaseRequestCancelProblem,
@@ -1861,6 +1863,134 @@ export const OPENING_REFUSAL_KEYS: readonly string[] = [
   `${OPENING}.alreadyMoved`,
   `${OPENING}.unitChanged`,
   'administration.openingBalances.reasons.separationOfDuties',
+  `${REQUEST}.onLine`,
+  `${RFQ}.onItem`,
+];
+
+// ── A goods receipt's refusals (P5 plan §4.2, §7.4; P5.W3b) ─────────────────
+//
+// Saving a draft asks its order whether it still takes goods, whether each line is due at the receipt's
+// store, and whether no more is accepted than is left to come. An item retired since may be delivered,
+// but none of it accepted, so its words belong beside what was accepted, as those of too much do.
+
+const RECEIPT = 'administration.goodsReceipts.refusals';
+
+/** Where one detail of a receipt's refusal is said: on a line the save sent, by its place among them. */
+export interface ReceiptRefusalPlace {
+  line: number;
+  part: 'acceptedQty' | 'itemId' | 'poLineId';
+}
+
+export interface ReceiptRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for the order, the store and its branch, which no box of the form shows. */
+  place: ReceiptRefusalPlace | null;
+  /** What is still to come of the line, which the words name. */
+  left?: number;
+}
+
+const ELSEWHERE = 'otherWarehouse' satisfies AdministrationGoodsReceiptDraftProblem &
+  AdministrationPurchaseOrderReceiveProblem;
+const NOT_RECEIVABLE = 'notReceivable' satisfies AdministrationPurchaseOrderReceiveProblem;
+const OVER_TO_COME = 'qtyTooLarge' satisfies AdministrationPurchaseOrderReceiveProblem;
+const RECEIPT_LINE_IDS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly AdministrationPurchaseOrderReceiveProblem[];
+
+const RECEIPT_LINE_DETAIL = /^lines\.(\d+)\.(acceptedQty|itemId|poLineId)$/u;
+
+/** What is left of a line that accepts more: the server's words and the form's own, before it is asked. */
+export const overToComeWord = (
+  left: number,
+  place: ReceiptRefusalPlace | null = null,
+): ReceiptRefusalWord =>
+  left === 0
+    ? { key: `${RECEIPT}.qtyNone`, place }
+    : { key: `${RECEIPT}.qtyTooLarge`, place, left };
+
+const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWord | null => {
+  const field = detail.field ?? '';
+  const is = (at: string, problem: string): boolean => field === at && detail.code === problem;
+  const at = RECEIPT_LINE_DETAIL.exec(field);
+  const place =
+    at === null ? null : { line: Number(at[1]), part: at[2] as ReceiptRefusalPlace['part'] };
+  switch (code) {
+    case ErrorCodes.VALIDATION_FAILED:
+      return is('branchId', 'OUT_OF_REACH')
+        ? { key: `${ADJUSTMENT}.branchOutOfReach`, place: null }
+        : null;
+    case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
+      return place?.part === 'itemId' && detail.code === RETIRED
+        ? { key: `${RECEIPT}.itemInactive`, place }
+        : null;
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      if (is('purchaseOrderId', NOT_RECEIVABLE)) {
+        return { key: `${RECEIPT}.notReceivable`, place: null };
+      }
+      if (is('warehouseId', ELSEWHERE)) return { key: `${RECEIPT}.otherWarehouse`, place: null };
+      if (place?.part === 'poLineId') {
+        if (detail.code === ELSEWHERE) return { key: `${RECEIPT}.lineOtherWarehouse`, place };
+        return isOneOf(RECEIPT_LINE_IDS, detail.code)
+          ? { key: `${RECEIPT}.${detail.code}`, place }
+          : null;
+      }
+      if (place?.part !== 'acceptedQty' || detail.code !== OVER_TO_COME) return null;
+      const left = carriedNumber(detail);
+      return left === null ? null : overToComeWord(left, place);
+    }
+    default:
+      return null;
+  }
+};
+
+/** Every detail of a receipt's refusal this module words, each with its place, in the order sent. */
+export const receiptRefusalWords = (error: unknown): ReceiptRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => receiptWording(error.code, detail) ?? []);
+};
+
+/** One detail in words: what is still to come of its line stands inside its sentence. */
+export const receiptRefusalSentence = (
+  { key, left }: ReceiptRefusalWord,
+  locale: Locale,
+  t: Translate,
+): string => t(key, left === undefined ? {} : { qty: formatNumber(left, locale) });
+
+/** The first detail placed there, for the box that draws it. */
+export const receiptRefusalAt = (
+  words: readonly ReceiptRefusalWord[],
+  place: ReceiptRefusalPlace,
+): ReceiptRefusalWord | undefined =>
+  words.find((word) => word.place?.line === place.line && word.place.part === place.part);
+
+/** The alert's sentence for a receipt's refusal. */
+export const receiptRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  options: StockAlertOptions<ReceiptRefusalPlace> = {},
+): string =>
+  stockRefusalAlert(
+    error,
+    receiptRefusalWords(error),
+    (word) => receiptRefusalSentence(word, locale, t),
+    locale,
+    t,
+    options,
+  );
+
+/** Every catalog key `receiptRefusalAlert` can say — what the module's i18n spec checks. */
+export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
+  `${ADJUSTMENT}.branchOutOfReach`,
+  `${RECEIPT}.notReceivable`,
+  `${RECEIPT}.otherWarehouse`,
+  ...RECEIPT_LINE_IDS.map((code) => `${RECEIPT}.${code}`),
+  `${RECEIPT}.lineOtherWarehouse`,
+  `${RECEIPT}.qtyTooLarge`,
+  `${RECEIPT}.qtyNone`,
+  `${RECEIPT}.itemInactive`,
   `${REQUEST}.onLine`,
   `${RFQ}.onItem`,
 ];

@@ -10,6 +10,9 @@
 // A RECEIPT OUT OF THE READER'S REACH IS SAID AND NOT OPENED: its number where it has one, and both causes,
 // their permission and the branch chosen in the top bar, for the server does not say which of the two it was;
 // with no writer, no day and no link.
+//
+// ON A FORM A LINK OPENS IN A TAB OF ITS OWN (`apart`), so that nothing typed there is left; on the record it
+// stays in the same one.
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -43,10 +46,14 @@ export const writerOf = (writtenBy: LocalizedString | null): string | null => {
 };
 
 /** The way to the receipt a sentence names, in the sentence, so it wraps with it on a phone. */
-const OpenReceipt = ({ id }: { id: string }): JSX.Element => {
+const OpenReceipt = ({ id, apart }: { id: string; apart: boolean }): JSX.Element => {
   const t = useT();
   return (
-    <Link to={`/administration/goods-receipts/${id}`} className="font-medium underline">
+    <Link
+      to={`/administration/goods-receipts/${id}`}
+      {...(apart ? { target: '_blank', rel: 'noreferrer' } : {})}
+      className="font-medium underline"
+    >
       {t(`${P}.notes.open`)}
     </Link>
   );
@@ -57,10 +64,13 @@ export const GoodsReceiptNotes = ({
   mayPost,
   otherDrafts,
   sameNoteReceipts,
+  apart = false,
   className = '',
 }: Pick<AdministrationGoodsReceiptDetailDto, 'mayPost' | 'otherDrafts' | 'sameNoteReceipts'> & {
   /** What this draft is, first of all, in the page's own words; null where the page says nothing. */
   what: { of: string; words: string } | null;
+  /** Whether its links open in a tab of their own, as over a form that holds what was typed. */
+  apart?: boolean;
   className?: string;
 }): JSX.Element | null => {
   const t = useT();
@@ -108,7 +118,7 @@ export const GoodsReceiptNotes = ({
       {approved && <Note of="approver">{t(`${P}.notes.approver`)}</Note>}
       {otherDrafts.map((draft) => (
         <Note key={draft.id} of="otherDraft">
-          {draftWords(draft)} <OpenReceipt id={draft.id} />
+          {draftWords(draft)} <OpenReceipt id={draft.id} apart={apart} />
         </Note>
       ))}
       {sameNoteReceipts.map((other, i) => (
@@ -118,7 +128,7 @@ export const GoodsReceiptNotes = ({
           {other.opens && other.id !== null && (
             <>
               {' '}
-              <OpenReceipt id={other.id} />
+              <OpenReceipt id={other.id} apart={apart} />
             </>
           )}
         </Note>

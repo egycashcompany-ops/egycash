@@ -6,9 +6,8 @@
 // buyer reads there why their order cannot be. Once the order takes no more goods, that is what is said in its
 // place: the draft can only be cancelled.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's cancel, a dialog here. Its edit is listed too
-// and has no page before P5.W3b, so no button stands for it (`goodsReceiptActs`). An act that is held says why
-// in words under the buttons: a title is read with a mouse alone.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its cancel, a
+// dialog here. An act that is held says why in words under the buttons: a title is read with a mouse alone.
 //
 // WHAT IS STILL TO COME OF A LINE is shown on a draft alone, as it is now: other receipts of the order may
 // have been posted since. What the posting will ask for is marked under it, and refuses nothing.
@@ -21,7 +20,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The record holds account
 // ids, whose names are the platform directory's. An account gone, or not yet read, is a dash.
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
   ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
@@ -37,6 +36,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { fetchGoodsReceiptAttachment } from '../api/goods-receipts-api';
@@ -78,8 +78,8 @@ const ORDER = 'administration.purchaseOrders';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open. */
-type OpenAct = GoodsReceiptAct['key'] | null;
+/** Which act's dialog is open; the edit has a page of its own. */
+type OpenAct = Exclude<GoodsReceiptAct['key'], 'edit'> | null;
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null): string | null => nameOf(useDirectoryProfile(id).data);
@@ -365,6 +365,7 @@ const DraftNotes = ({
 /** One receipt's record, mounted for one id: no dialog of it outlives it. */
 const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const navigate = useNavigate();
   const { data: receipt, isPending, isFetching, isPaused, error, refetch } = useGoodsReceipt(id);
   const [open, setOpen] = useState<OpenAct>(null);
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
@@ -400,16 +401,28 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   const reasons = [...new Set(acts.flatMap((act) => reasonOf(act) ?? []))];
   const actButton = (act: GoodsReceiptAct): JSX.Element => {
     const why = reasonOf(act);
+    const common = {
+      size: 'sm' as const,
+      variant: 'secondary' as const,
+      disabled: !act.enabled,
+      'data-receipt-act': act.key,
+      ...(why === undefined ? {} : { title: why }),
+    };
+    if (act.key === 'edit') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          leftIcon={<EditIcon className="h-4 w-4" />}
+          onClick={() => navigate(`/administration/goods-receipts/${receipt.id}/edit`)}
+        >
+          {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    const dialogKey = act.key;
     return (
-      <Button
-        key={act.key}
-        size="sm"
-        variant="secondary"
-        disabled={!act.enabled}
-        data-receipt-act={act.key}
-        {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
-      >
+      <Button key={act.key} {...common} onClick={() => setOpen(dialogKey)}>
         {t(`${P}.acts.${act.key}`)}
       </Button>
     );

@@ -1,6 +1,7 @@
 // What the card of one line looks like on a stock document's form, whichever document it is on (P5 plan
 // §9.4): the card with its number and its bin, its item, its quantity and its notes. Lifted out of the
-// adjustment's line (P5.W1c) for the opening balance's (P5.W2); each lays them out with its own boxes.
+// adjustment's line (P5.W1c) for the opening balance's (P5.W2) and the goods receipt's (P5.W3b), whose lines
+// are its order's, so its card has no bin; each lays them out with its own boxes.
 //
 // They hold nothing and read nothing: the editor owns the form and its refusals, and hands each its own.
 //
@@ -60,7 +61,8 @@ export const StockLineCard = ({
   n: string;
   /** What was refused of the line itself. */
   word?: string | undefined;
-  onRemove: () => void;
+  /** Takes the line off the form; left out where the lines are not the writer's to take off. */
+  onRemove?: (() => void) | undefined;
   children: ReactNode;
 }): JSX.Element => {
   const t = useT();
@@ -75,15 +77,17 @@ export const StockLineCard = ({
           <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
             {t(`${REQUEST}.editor.line`, { n })}
           </span>
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label={removes}
-            title={removes}
-            onClick={onRemove}
-          >
-            <TrashIcon className="h-4 w-4" />
-          </Button>
+          {onRemove !== undefined && (
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={removes}
+              title={removes}
+              onClick={onRemove}
+            >
+              <TrashIcon className="h-4 w-4" />
+            </Button>
+          )}
         </div>
         {word !== undefined && <p className="text-xs text-red-600 dark:text-red-400">{word}</p>}
       </div>

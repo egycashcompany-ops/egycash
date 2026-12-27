@@ -6807,6 +6807,51 @@ Repository-wide findings outside this module are listed for the owner in
   - *What the buyer reads of a refused cancel stays* until P5.W4 makes it true: to post the draft or to cancel it.
   - *Rollback* (RK-30): revert the change. The drafts stay, and the API reads and cancels them; but one that stands
     still holds its order's cancel back, and no screen cancels it then.
+- **P5.W3b built** (2026-12-27). The form that writes a goods receipt and edits its draft, as the P5 re-detail's §9.4
+  and §13.2 say: one form on two pages with no navigation row, opened by «تسجيل الاستلام» on the lines due and by the
+  record's edit. An empty register now sends whoever may write one to the lines due. P5.W3 is whole with it. No route,
+  key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The cards are the order's lines,* as the server lists what is due, then what the draft holds of lines due there no
+    more. None is added or taken off: one left empty did not come, and is not sent. A receipt with no line at all is
+    saved, for a draft may wait for its count.
+  - *What is accepted follows what was delivered until somebody types in its box.* From there on 0 is an answer, and an
+    emptied box asks for a number; it follows again only once both boxes are empty, so no typed figure vanishes. What a
+    stored draft says was accepted is somebody's own, and follows nothing.
+  - *What is still to come is said only where it is known.* An order that ended, one delivered whole, and one of another
+    branch than the top bar's are all read as nothing at all, so the card then says nothing of it, never 0, and no save
+    is held for it.
+  - *Save waits for the two counts alone.* More accepted than is still to come holds it only where the save sends the
+    lines: whoever mends the note's number answers for no line of an older day, which the server does not judge either.
+    Nor does it hold where the last reading of what is due failed, for its figures may be old: the server is asked.
+  - *The reason is never chosen for the writer, and holds no save* (§9.4, corrected there): a draft may lack it, and the
+    posting will ask for it. More delivered than is still to come is marked, and the mark names «زائد عن المطلوب». Once
+    nothing is refused the reason's boxes go and keep their text, and none of it is sent.
+  - *An edit sends what changed,* its lines whole once any of them differs, their order aside. A Save that changes
+    nothing sends nothing, as an opening's (P5.W2).
+  - *Two saves of a draft meet by the order's line.* What was delivered with what was accepted is one value, so that one
+    side's accepted never ends above the other's delivered; the reason with its words is another.
+  - *A refusal is found by the order's line among those that were sent,* for its number there is not its card's. A count
+    that nobody typed follows a newer reading by itself, and may be right again before its writer has looked: the red
+    box over the form then still says why nothing was saved, until they type.
+  - *A save refused for its order, its store or a retired item reads the receipts again too:* the figures that the form
+    judged by are not those that the server did.
+  - *A form that is open stays open.* A reading that brings nothing more, or fails, takes away nothing that was typed. A
+    stored draft opens on its own lines where what is due cannot be read, and says so over them.
+  - *Once its order takes no more goods a draft cannot be saved,* and the form says so with the order's status. The
+    server lists the edit of such a draft all the same, as P5.W3a found; P5.8 is to list it with its reason.
+  - *Above the form stands what stands above the record,* by the same `GoodsReceiptNotes.tsx`, and its links open in a
+    tab of their own, so that nothing typed is left. That the note's number is on another receipt is known of a stored
+    draft alone, and said while its box holds the number that was read: no route answers for a number being typed. A new
+    receipt hears of it on its record, right after its first save (§9.4, corrected there).
+  - *«تسجيل الاستلام» needs both of the receipt's keys,* as the form's route does. Whoever holds `.create` alone reads
+    what is due and has no button to a page that would refuse them.
+  - *What the stock documents' forms share takes the receipt too* (§13.2, corrected there): the red box and the save
+    that answers one press as they were, and the card of a line, which now may leave its bin out, where the lines are
+    not the writer's to take off. `quotation-form.ts` exports its reading of a whole number.
+  - *P5.W4 takes two sentences out:* `goodsReceipts.draftNote`, above a draft's record, and
+    `goodsReceipts.editor.draftOnly`, above a new form. Both say that the system does not post a receipt yet.
+  - *Rollback* (RK-30): revert the change. The drafts stay, the record shows them and cancels them, and the API edits
+    them. With P5.W3a reverted too no screen cancels one, and a draft that stands holds its order's cancel back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

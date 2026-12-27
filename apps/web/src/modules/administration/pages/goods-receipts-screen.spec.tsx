@@ -647,8 +647,9 @@ describe('a row, an empty register, an emptied page and a failed read', () => {
       return table().empty;
     };
     expect(said()).toBe(ar(`${P}.empty.none`));
-    // Nothing is recorded from the lines due yet, so nobody is sent there to start one.
-    expect(said('', {}, [VIEW, CREATE])).toBe(ar(`${P}.empty.none`));
+    // Whoever may write one is told where a receipt starts.
+    expect(said('', {}, [VIEW, CREATE])).toBe(ar(`${P}.empty.noneCreate`));
+    expect(said('?q=GRN', { search: 'GRN' }, [VIEW, CREATE])).toBe(ar(`${P}.empty.filtered`));
     expect(Pagination).not.toHaveBeenCalled();
     for (const [query, asked] of [
       ['q=GRN', { search: 'GRN' }],

@@ -7,7 +7,8 @@
 // THE POSTING TAKES STOCK OUT, and no act takes it back. So its dialog says first what leaves the balance
 // and why, goods that go back or a receipt put right; then what becomes of the quantity on the order, in the
 // record's own sentence; then how much, line by line. What never entered the balance takes nothing off it:
-// such a line is not listed, and where no line did, that is what is said. No cost is named (OD-37 A).
+// such a line is not listed, and where no line did, that is what is said. A draft with no line says that it
+// has none. No cost is named (OD-37 A).
 //   • A PRESS NO ANSWER CAME TO is not sent again on the same reading, over a close too: it may have
 //     landed. The confirm waits until the record is read again, and stays shut while that reading has
 //     failed. Where the record then shows it posted, the dialog closes and says in whose name it stands.
@@ -240,12 +241,12 @@ export const PostSupplierReturnDialog = ({
 
   const { lines, warehouse } = supplierReturn;
   const moving = lines.filter(({ movedStock }) => movedStock);
-  const nothingMoves = lines.length > 0 && moving.length === 0;
-  const body = nothingMoves
-    ? 'nothingMoves'
-    : returnKindOf(lines) === 'correction'
-      ? 'bodyCorrection'
-      : 'body';
+  const body =
+    moving.length === 0
+      ? 'nothingMoves'
+      : returnKindOf(lines) === 'correction'
+        ? 'bodyCorrection'
+        : 'body';
 
   return (
     <AdministrationDialogFrame
@@ -260,7 +261,9 @@ export const PostSupplierReturnDialog = ({
       saveLabel={t(`${P}.acts.post`)}
       saveDisabled={unread || held}
     >
-      <p className={SENTENCE}>{t(`${P}.dialogs.post.${body}`)}</p>
+      <p className={SENTENCE}>
+        {t(lines.length === 0 ? `${P}.noLines` : `${P}.dialogs.post.${body}`)}
+      </p>
       {effect !== null && (
         <p className={SENTENCE} data-return-post-effect="">
           {effect}

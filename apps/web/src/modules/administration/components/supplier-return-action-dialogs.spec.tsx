@@ -323,10 +323,12 @@ describe('what the posting says before it is pressed', () => {
     }
   });
 
-  it('says nothing of what moves on a draft with no line yet, neither that nothing does', () => {
+  it('says of a draft with no line that it has none, and neither what moves nor that nothing does', () => {
     const html = drawn('post', returnDraft({ lines: [] }));
-    expect(html).toContain(d('body'));
-    for (const other of ['nothingMoves', 'notKept']) expect(html, other).not.toContain(d(other));
+    expect(html).toContain(ar(`${P}.noLines`));
+    for (const other of ['body', 'bodyCorrection', 'nothingMoves', 'notKept']) {
+      expect(html, other).not.toContain(d(other));
+    }
     expect(html).not.toContain('data-return-moves');
     expect(text(sumOf(html))).not.toContain(
       ar('administration.openingBalances.dialogs.post.items'),
@@ -588,6 +590,17 @@ describe('a posting no answer came to', () => {
     // Told once: the next opening is on a clean dialog.
     settled('post', done('post'), false);
     expect(state.held[LOST]).toBeNull();
+  });
+
+  it('closes the dialog opened again where the reading shows the return cancelled, and says it moved on', async () => {
+    await refusedWith('post', lost);
+    settled('post', DRAFT, false, { rereading: true });
+    drawn('post', DRAFT, { rereading: true });
+    expect(settled('post', returnCancelled({ version: 9 }))).toBe(1);
+    expect(failed.mock.calls).toEqual([
+      [ar(`${REQUEST}.refusals.movedTitle`), ar(`${P}.refusals.moved`)],
+    ]);
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('is still not known after a press that never left, without a network', async () => {

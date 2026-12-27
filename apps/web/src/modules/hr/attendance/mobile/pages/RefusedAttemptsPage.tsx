@@ -14,8 +14,12 @@
 // (today included) and is sent to the server as the instants those days begin and end in Cairo —
 // not the browser's zone, which on a laptop set to UTC would move every boundary by two or three
 // hours. It is deliberately not remembered: a reviewer coming back tomorrow wants this week again,
-// not last Tuesday's narrowing. The reason is remembered; the employee is not (tomorrow's question
-// is about somebody else).
+// not last Tuesday's narrowing. The reason is remembered; the employee and the area are not
+// (tomorrow's question is about somebody else, or somewhere else).
+//
+// Above the list, the refusals outside every area are gathered by the nearest one (`RefusedByArea`),
+// and picking an area there narrows the list to it. The gathering is the period's alone: it is the
+// answer to «is this area drawn right?», which one employee or another reason says nothing about.
 //
 // The total in the summary is the server's count for the whole period — never a tally of the page
 // on screen, which would undercount the moment there is a second page.
@@ -55,7 +59,12 @@ import { useOnClickOutside } from '../../../../../shared/lib/useOnClickOutside';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
 import { formatDate } from '../../../../../shared/lib/format';
 import { searchEmployees } from '../../api/attendance-api';
-import { useAttendanceAreas, useRefusedPunchAttempts } from '../mobile-attendance-api';
+import {
+  useAttendanceAreas,
+  useRefusedAttemptsByArea,
+  useRefusedPunchAttempts,
+} from '../mobile-attendance-api';
+import { RefusedByArea } from '../components/RefusedByArea';
 import {
   ATTEMPT_REASON_TONE,
   AttemptDetailDialog,
@@ -172,11 +181,13 @@ export const refusedAttemptsParams = ({
   range,
   reason = '',
   employeeId = '',
+  areaId = '',
   page = 1,
 }: {
   range: AttemptRange;
   reason?: MobilePunchRefusal | '';
   employeeId?: string;
+  areaId?: string;
   page?: number;
 }): Record<string, string | number> => ({
   from: cairoDayStartIso(range.from),
@@ -185,6 +196,13 @@ export const refusedAttemptsParams = ({
   pageSize: REFUSED_ATTEMPTS_PAGE_SIZE,
   ...(reason === '' ? {} : { reason }),
   ...(employeeId === '' ? {} : { employeeId }),
+  ...(areaId === '' ? {} : { areaId }),
+});
+
+/** The period, as the summary by area asks for it. */
+export const refusedByAreaParams = (range: AttemptRange): Record<string, string> => ({
+  from: cairoDayStartIso(range.from),
+  to: cairoDayEndIso(range.to),
 });
 
 // ── Words ───────────────────────────────────────────────────────────────────
@@ -378,6 +396,11 @@ export const RefusedAttemptsPage = (): JSX.Element => {
   const reason: MobilePunchRefusal | '' = isReason(reasonParam) ? reasonParam : '';
   const employeeParam = sp.get('employee') ?? '';
   const employeeId = OBJECT_ID.test(employeeParam) ? employeeParam : '';
+  // Only a refusal outside every area has a nearest one: beside another reason, however the address
+  // came to hold both, an area would leave an empty list with nothing on screen saying why.
+  const aboutAreas = reason === '' || reason === 'outsideAreas';
+  const areaParam = sp.get('area') ?? '';
+  const areaId = aboutAreas && OBJECT_ID.test(areaParam) ? areaParam : '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
 
   // A date is written to the URL only when it differs from the default, so a bare arrival still
@@ -395,7 +418,9 @@ export const RefusedAttemptsPage = (): JSX.Element => {
     const to = YMD.test(value) && value <= today ? value : standard.to;
     setRange({ from: to < range.from ? to : range.from, to });
   };
-  const setReason = (value: string): void => patch({ reason: value });
+  const setReason = (value: string): void =>
+    patch({ reason: value, ...(value === '' || value === 'outsideAreas' ? {} : { area: null }) });
+  const setArea = (value: string): void => patch({ area: value });
   const setPage = (next: number): void => patch({ page: next <= 1 ? null : String(next) }, false);
 
   // The chosen person's name, as picked. A link or a reload brings only the id; the rows then
@@ -411,8 +436,10 @@ export const RefusedAttemptsPage = (): JSX.Element => {
   };
 
   const attempts = useRefusedPunchAttempts(
-    refusedAttemptsParams({ range, reason, employeeId, page }),
+    refusedAttemptsParams({ range, reason, employeeId, areaId, page }),
   );
+  const byArea = useRefusedAttemptsByArea(refusedByAreaParams(range), aboutAreas);
+  const areaRows = byArea.data ?? [];
   const areas = useAttendanceAreas();
   const [open, setOpen] = useState<RefusedPunchAttemptDto | null>(null);
 
@@ -430,7 +457,7 @@ export const RefusedAttemptsPage = (): JSX.Element => {
         : t('attendance.attempts.filter.chosenEmployee');
 
   const rangeChanged = range.from !== standard.from || range.to !== standard.to;
-  const filtered = rangeChanged || reason !== '' || employeeId !== '';
+  const filtered = rangeChanged || reason !== '' || employeeId !== '' || areaId !== '';
   const noActiveArea = areas.data !== undefined && !areas.data.some((area) => area.isActive);
 
   const columns: Column<RefusedPunchAttemptDto>[] = [
@@ -616,7 +643,7 @@ export const RefusedAttemptsPage = (): JSX.Element => {
           hasActiveFilters={filtered}
           onClear={() => {
             setPicked(null);
-            patch({ from: null, to: null, reason: null, employee: null });
+            patch({ from: null, to: null, reason: null, employee: null, area: null });
           }}
         >
           <FilterField
@@ -685,7 +712,56 @@ export const RefusedAttemptsPage = (): JSX.Element => {
               onClear={clearEmployee}
             />
           </FilterField>
+          {aboutAreas && (areaRows.some((row) => row.area !== null) || areaId !== '') && (
+            <FilterField
+              label={t('attendance.attempts.filter.area')}
+              active={areaId !== ''}
+              className="w-full sm:w-60"
+            >
+              <Select
+                value={areaId}
+                onChange={(event) => setArea(event.target.value)}
+                aria-label={t('attendance.attempts.filter.area')}
+              >
+                <option value="">{t('attendance.attempts.filter.allAreas')}</option>
+                {areaRows.map((row) =>
+                  row.area === null ? null : (
+                    <option key={row.area.id} value={row.area.id}>
+                      {row.area.name}
+                    </option>
+                  ),
+                )}
+                {/* A period in which that area refused nobody: named by the areas themselves, for a
+                    reader who may see them. */}
+                {areaId !== '' && !areaRows.some((row) => row.area?.id === areaId) && (
+                  <option value={areaId}>
+                    {areas.data?.find((area) => area.id === areaId)?.name ??
+                      t('attendance.attempts.filter.chosenArea')}
+                  </option>
+                )}
+              </Select>
+            </FilterField>
+          )}
         </FilterBar>
+
+        {aboutAreas &&
+          employeeId === '' &&
+          (byArea.isLoading || byArea.isError || areaRows.length > 0) && (
+            <div
+              aria-busy={byArea.isPlaceholderData}
+              className={cn('transition-opacity', byArea.isPlaceholderData && 'opacity-60')}
+            >
+              <RefusedByArea
+                rows={areaRows}
+                loading={byArea.isLoading}
+                error={byArea.isError ? byArea.error : undefined}
+                onRetry={() => void byArea.refetch()}
+                since={cairoDayStartIso(range.from)}
+                areaId={areaId}
+                onPick={setArea}
+              />
+            </div>
+          )}
 
         <div data-attempt-summary className="flex flex-wrap items-center gap-2">
           {attempts.isLoading || settling ? (

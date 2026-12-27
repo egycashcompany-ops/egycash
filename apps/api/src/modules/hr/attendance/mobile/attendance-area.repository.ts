@@ -3,6 +3,13 @@ import { Types } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { AttendanceAreaModel, type AttendanceAreaDoc } from './attendance-area.model';
 
+/** An area as it is now, to whoever holds only its id. */
+export interface PresentArea {
+  name: string;
+  state: 'active' | 'paused' | 'removed';
+  changedAt: Date;
+}
+
 class AttendanceAreaRepository extends BaseRepository<AttendanceAreaDoc> {
   constructor() {
     // NO BRANCH AXIS, and that is a decision: an employee of any branch may punch inside any
@@ -44,6 +51,31 @@ class AttendanceAreaRepository extends BaseRepository<AttendanceAreaDoc> {
       .lean<Pick<AttendanceAreaDoc, '_id' | 'name'>[]>()
       .exec();
     return new Map(rows.map((row) => [String(row._id), row.name]));
+  }
+
+  /**
+   * The areas behind these ids as they stand now, removed ones included — for what was measured
+   * against them before HR may have redrawn, paused or removed them.
+   */
+  async presentByIdsSystem(ids: readonly string[]): Promise<Map<string, PresentArea>> {
+    const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return new Map();
+    const rows = await AttendanceAreaModel.find(
+      { _id: { $in: valid.map((id) => new Types.ObjectId(id)) } },
+      { name: 1, isActive: 1, isDeleted: 1, updatedAt: 1 },
+    )
+      .lean<Pick<AttendanceAreaDoc, '_id' | 'name' | 'isActive' | 'isDeleted' | 'updatedAt'>[]>()
+      .exec();
+    return new Map(
+      rows.map((row) => [
+        String(row._id),
+        {
+          name: row.name,
+          state: row.isDeleted ? 'removed' : row.isActive ? 'active' : 'paused',
+          changedAt: row.updatedAt,
+        },
+      ]),
+    );
   }
 }
 

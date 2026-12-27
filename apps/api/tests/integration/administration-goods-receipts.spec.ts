@@ -2,7 +2,8 @@
 // §7.2, §12.2; P5.6a; ADR-050): who writes one and who reads it, the draft of what came on an order, its
 // edit and its cancel, what came with the goods, and what its record says of its order. The register, and
 // what a draft holds open of its order and its store, are
-// `administration-goods-receipt-holds.spec.ts`'s, over the same world.
+// `administration-goods-receipt-holds.spec.ts`'s, over the same world; and its posting, which who may ask
+// for is here, is `administration-goods-receipt-postings.spec.ts`'s.
 //
 // What a mocked spec cannot see: a key asked of the store's branch, whoever bought; the order in which an
 // act is refused, over rows that are really there; what is copied of an order, and kept; and the
@@ -45,6 +46,7 @@ import {
   orderOf,
   paperOf,
   plantReceipt,
+  post,
   receiptsHeldAfterEach,
   receiptsOf,
   rowOf,
@@ -65,6 +67,7 @@ import {
   STALE,
   actsOf,
   answered,
+  arrives,
   as,
   cancel,
   close,
@@ -73,7 +76,6 @@ import {
   leaves,
   need,
   read,
-  receive,
   refused,
   roomsOf,
   stored as storedOrder,
@@ -160,6 +162,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     creates: (who: { token: string }) => write(who, order, here.storeA),
     writes: [
       (who: { token: string }) => edit(who, doc, { notes: 'x' }),
+      (who: { token: string }) => post(who, doc),
       (who: { token: string }) => letGo(who, doc),
       (who: { token: string }) => attach(who, doc),
       (who: { token: string }) => takeOff(who, doc),
@@ -187,12 +190,16 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
         }
       }
       expect((await as({ token: 'none' }).get(BASE)).status).toBe(401);
-      expect(actsOf(await shown(doc, here.mona))).toEqual(['edit:on', 'cancel:on']);
+      expect(actsOf(await shown(doc, here.mona))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await shown(doc, here.reader))).toEqual([]);
       // A department's holder finds what is in their branch, and their key writes in none.
       refused(await creates(here.unit), 404, 'NOT_FOUND');
       for (const one of writes) refused(await one(here.unit), 403, 'FORBIDDEN');
-      expect(actsOf(await shown(doc, here.unit))).toEqual(['edit:outOfReach', 'cancel:outOfReach']);
+      expect(actsOf(await shown(doc, here.unit))).toEqual([
+        'edit:outOfReach',
+        'post:outOfReach',
+        'cancel:outOfReach',
+      ]);
     });
     expect(await receiptsOf(order)).toBe(1);
   });
@@ -228,6 +235,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     for (const res of [
       await as(company, atA.branchId).get(at(doc)),
       await edit(company, doc, { notes: 'x' }, atA.branchId),
+      await post(company, doc, atA.branchId),
       await letGo(company, doc, atA.branchId),
       await attach(company, doc, { activeBranchId: atA.branchId }),
     ]) {
@@ -319,9 +327,10 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
       version: 0,
     };
     const lineId = expect.any(String) as string;
+    const noPrice = { unitPrice: null, lineValue: null };
     expect(doc).toEqual({
       ...row,
-      businessDate: null,
+      ...{ businessDate: null, currency: null },
       notes: 'مع السائق',
       lines: [
         {
@@ -331,7 +340,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 6, acceptedQty: 4, rejectedQty: 2 },
           ...{ reasonCode: 'damaged', reason: 'كسر في العبوة', notes: 'رف 3' },
           ...{ toComeQty: 6, unitNow: null },
-          ...{ movedStock: null, returnedQty: null, returnableQty: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null, ...noPrice },
         },
         {
           lineId,
@@ -340,7 +349,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 12, acceptedQty: 10, rejectedQty: 2 },
           ...{ reasonCode: 'surplus', reason: null, notes: null },
           ...{ toComeQty: 10, unitNow: null },
-          ...{ movedStock: null, returnedQty: null, returnableQty: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null, ...noPrice },
         },
       ],
       purchaseOrderStatus: 'issued',
@@ -348,7 +357,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
       mayPost: true,
       ...{ otherDrafts: [], sameNoteReceipts: [], returns: [], attachments: [] },
       ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
-      availableActions: ['edit', 'cancel'].map((key) => ({
+      availableActions: ['edit', 'post', 'cancel'].map((key) => ({
         key,
         permission: 'administrationGoodsReceipt.create',
         enabled: true,
@@ -517,7 +526,7 @@ describe('what refuses a draft, and in what order (P5 plan §4.2, §4.4)', () =>
       [toner, 4, storeB],
       [pen, 5],
     ]);
-    await receive(order, [[0, 7]]);
+    await arrives(order, [[0, 7]]);
     const lines: Lines = [
       came(order, 2, 9, 5),
       came(order, 0, 8, 4),
@@ -710,20 +719,23 @@ describe('a draft changed (P5 plan §4.2)', () => {
     ['cancelled', cancel],
     ['closed short', close],
   ] as const)(
-    'left on an order that was %s as it was saved, it is changed no more, with lines or without, and is let go of',
+    'left on an order that was %s as it was saved, it is changed no more, with lines or without, nor posted, and is let go of',
     async (_, ends) => {
       const { mona } = here;
       const order = await twoStores();
-      if (ends === close) await receive(order, [[0, 7]]);
+      if (ends === close) await arrives(order, [[0, 7]]);
       const doc = await endedUnder(order, ends, [came(order, 0, 3)]);
       const { status } = await read(order);
       expect(doc).toMatchObject({ status: 'draft', purchaseOrderStatus: status });
       expect(doc.lines).toMatchObject([{ acceptedQty: 3, toComeQty: 0 }]);
-      expect(actsOf(doc)).toEqual(['edit:on', 'cancel:on']);
+      expect(actsOf(doc)).toEqual(['edit:notReceivable', 'post:notReceivable', 'cancel:on']);
       await untouched(doc, async () => {
         for (const body of [{ notes: 'x' }, { lines: [] }, { lines: [came(order, 0, 1)] }]) {
           refused(await edit(mona, doc, body), 422, BLOCKED, NOT_RECEIVABLE);
         }
+        refused(await post(mona, doc), 422, BLOCKED, [
+          `${String(NOT_RECEIVABLE)}:goods are received only on an issued purchase order`,
+        ]);
       });
       await leaves({ orders: [order] }, async () => {
         expect(got(await letGo(mona, doc)).status).toBe('cancelled');
@@ -772,20 +784,27 @@ describe('a cancel, and what has ended', () => {
   it('nothing is written on one that is posted or cancelled, by any of its routes, at any version', async () => {
     const { karim, mona } = here;
     const order = await twoStores();
-    const { receiptId } = await receive(order, [[0, 6]]);
-    const posted = await shown({ id: receiptId });
+    const posted = await arrives(order, [[0, 6]]);
     expect(posted).toMatchObject({
       ...{ status: 'posted', lineCount: 1, hasRejected: false, mayPost: null, otherDrafts: [] },
       ...{ purchaseOrderStatus: null, expectedDeliveryAt: null, sameNoteReceipts: [] },
-      availableActions: [],
+      ...{ version: 1, postedByUserId: mona.id, currency: null, availableActions: [] },
     });
-    expect(posted.lines).toMatchObject([{ acceptedQty: 6, toComeQty: null, unitNow: null }]);
+    // Its keeper reads no order, so neither do they read its prices.
+    expect(posted.lines).toMatchObject([
+      {
+        ...{ acceptedQty: 6, toComeQty: null, unitNow: null, unitPrice: null, lineValue: null },
+        ...{ movedStock: true, returnedQty: 0, returnableQty: 6 },
+      },
+    ]);
+    expect(await shown(posted)).toEqual(posted);
     const filed = got(await attach(mona, await begun(order)), 201);
     for (const ended of [posted, got(await letGo(mona, filed))]) {
       await untouched(ended, async () => {
         for (const doc of [ended, { ...ended, version: 9 }]) {
           for (const res of [
             await edit(karim, doc, { notes: 'x' }),
+            await post(karim, doc),
             await letGo(karim, doc),
             await attach(karim, doc),
             await takeOff(karim, doc),

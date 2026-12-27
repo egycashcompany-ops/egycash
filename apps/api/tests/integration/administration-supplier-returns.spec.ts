@@ -264,19 +264,18 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
 
 describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
   it('copies its receipt’s lines and its store, in the order they were sent, and moves nothing of its receipt or its order, neither of whom is told', async () => {
-    const { amira, atA, paper, pen, storeA, toner } = here;
+    const { amira, atA, paper, storeA, toner, visit } = here;
     const receipt = await received(
       await orderOf([
         [paper, 10],
         [toner, 4],
-        [pen, 6],
+        [visit, 6],
       ]),
       [
         [0, 8],
         [1, 4],
         [2, 6],
       ],
-      { kept: (place) => place !== 2 },
     );
     const { order } = receipt;
     const [from, asItCame] = [heardSoFar(), await receiptRowOf(receipt)];
@@ -334,7 +333,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
       lines: [
         {
           ...{ lineId, grnLineId: receipt.lines[2]?.lineId, poLineId: order.lines[2]?.lineId },
-          ...{ itemId: pen.id, itemCode: pen.code, itemName: pen.name, ...unit },
+          ...{ itemId: visit.id, itemCode: visit.code, itemName: visit.name, ...unit },
           ...{ qty: 2, reasonCode: 'other', reason: 'لون غير المتفق عليه', notes: 'رف 3' },
           // No store keeps it: what moved none in moves none out.
           ...{ movedStock: false, returnableQty: 6, ...noPrice },
@@ -390,7 +389,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
             field: 'lines',
             old: null,
             new: [
-              summed(2, pen.code, 2, {
+              summed(2, visit.code, 2, {
                 ...{ reasonCode: 'other', reason: 'لون غير المتفق عليه', notes: 'رف 3' },
               }),
               summed(0, paper.code, 8, { reasonCode: 'expired', reason: 'انتهت قبل شهر' }),

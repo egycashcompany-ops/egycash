@@ -13,7 +13,12 @@ import type * as SocketServer from '../../src/infrastructure/realtime/socket-ser
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
 import { administrationGoodsReceiptRepository as receipts } from '../../src/modules/administration/warehouses/goods-receipts/goods-receipt.repository';
 import { stopAdministration } from './helpers/administration-fixtures';
-import { orderOf, plantReceipt } from './helpers/goods-receipt-world';
+import {
+  begun as receiptBegun,
+  came,
+  orderOf,
+  posted as receiptPosted,
+} from './helpers/goods-receipt-world';
 import {
   NOT_IN_STATUS,
   answered,
@@ -173,15 +178,19 @@ describe('one draft, and two acts on it', () => {
 
 describe('two returns of one receipt', () => {
   it('that ask for more of a line than there is: one is posted, and the other is told what is left and stays a draft', async () => {
-    const { amira, company, paper, toner } = here;
-    const receipt = await arrived([
+    const { amira, company, paper, storeA, toner } = here;
+    const order = await orderOf([
       [toner, 3],
       [paper, 5],
     ]);
     // A fourth toner was delivered and refused at the door, so it never was the store's to give back.
-    await plantReceipt(receipt, {
-      ...{ 'lines.0.qty': 4, 'lines.0.rejectedQty': 1, 'lines.0.reasonCode': 'damaged' },
-    });
+    const { id, number, lines } = await receiptPosted(
+      await receiptBegun(order, [
+        came(order, 0, 4, 3, { reasonCode: 'damaged' }),
+        came(order, 1, 5),
+      ]),
+    );
+    const receipt = { id, number: String(number), order, storeId: storeA.id, lines };
     const docs = [
       await begun(receipt, [back(receipt, 0, 1), back(receipt, 1, 4)]),
       await begun(receipt, [back(receipt, 0, 1), back(receipt, 1, 3)]),
@@ -232,11 +241,11 @@ describe('two returns of one receipt', () => {
       [0, 6],
       [1, 6],
     ] as const;
-    const came = on === 1 ? await received(order, all) : await received(order, [all[0]]);
-    const other = on === 1 ? came : await received(order, [all[1]]);
+    const first = on === 1 ? await received(order, all) : await received(order, [all[0]]);
+    const other = on === 1 ? first : await received(order, [all[1]]);
     return {
       order,
-      goods: await begun(came, [back(came, 0, 2)]),
+      goods: await begun(first, [back(first, 0, 2)]),
       correction: await begun(other, [back(other, on === 1 ? 1 : 0, 3, entryError)]),
     };
   };

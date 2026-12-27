@@ -146,7 +146,7 @@ describe('the register (P5 plan §4.1)', () => {
       [company, { search: number.toLowerCase() }, [0]],
       [company, { search: ' srn-2024-' }, [1, 0]],
       [company, { search: theirs.number }, [4, 1]],
-      [company, { search: 'grn-2024' }, [4, 3, 2, 1, 0]],
+      [company, { search: 'grn-' }, [4, 3, 2, 1, 0]],
       [company, { search: number.slice(4) }, []],
       [company, { search: '.*' }, []],
       [amira, { search: ours.number, goodsReceiptId: ours.id, status: 'draft' }, [2]],
@@ -465,11 +465,18 @@ describe('who sees a price (P5 plan §9.3; OD-73 A)', () => {
     expect(await priced(doc)).toEqual(
       readers.map(([who, sees]) => (sees ? [who, 'EGP', [50, 150]] : [who, null, [null, null]])),
     );
-    // The receipt's own record says none, to whomever.
+    // The receipt's own record says them to whoever reads that order, and to nobody else.
     const all = [RECEIPTS, RETURN, RETURNS, VIEW];
     const reads = await signIn('p-reads', all, 'organization', here.atB);
+    for (const [who, currency, unitPrice, lineValue] of [
+      [reads, 'EGP', 50, 200],
+      [here.hala, null, null, null],
+    ] as const) {
+      const record = await receiptShown(receipt, who);
+      expect(record).toMatchObject({ currency, lines: [{ unitPrice, lineValue }] });
+    }
+    // What is left to return of it, and the register of its returns, say none, to whomever.
     const raw = JSON.stringify([
-      await receiptShown(receipt, reads),
       await leftOf(reads, receipt),
       answered(await as(reads).get(`${BASE}?goodsReceiptId=${receipt.id}`)),
     ]);
@@ -479,7 +486,7 @@ describe('who sees a price (P5 plan §9.3; OD-73 A)', () => {
 
 describe('what a draft holds of its store (OD-70 B)', () => {
   it('it does not retire under one, and does once the draft is let go of or posted; what came in there may still go back', async () => {
-    const { amira, atA, paper, pen, world } = here;
+    const { amira, atA, paper, visit, world } = here;
     const store = await made<AdministrationWarehouseDto>('/warehouses', {
       code: 'SR-HELD',
       name: { ar: 'مخزن يغلق', en: 'A store that closes' },
@@ -495,14 +502,11 @@ describe('what a draft holds of its store (OD-70 B)', () => {
       if (res.status === 200) ({ version } = answered<AdministrationWarehouseDto>(res));
       return res;
     };
-    const receipt = await arrived(
-      [
-        [paper, 5, store],
-        [pen, 3, store],
-      ],
-      // The pens moved nothing as they came: the store holds the paper alone.
-      { kept: (place) => place === 0 },
-    );
+    // The visits move nothing as they come: the store holds the paper alone.
+    const receipt = await arrived([
+      [paper, 5, store],
+      [visit, 3, store],
+    ]);
     const held = async (...by: string[]) => {
       refused(
         await active(false),

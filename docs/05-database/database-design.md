@@ -886,9 +886,11 @@ prefixed `administration_` and their indexes are built at boot
 - A draft that was never submitted has no number, and no draft holds anything of a purchase request.
   From its submission until it is returned or ends without buying, what its lines hold is counted in
   the requests' `lines.orderedQty`.
-- `lines.receivedQty` is what the stores accepted and did not send back. `purchase-order-receiving.ts` alone writes it,
-  as goods receipts and returns are posted, and `receiptStatus` with it: `notReceived`, `partiallyReceived`, or
-  `fullyReceived` once nothing is to come on any line (`qty − cancelledQty − receivedQty`).
+- `lines.receivedQty` is what the stores accepted, less what a return gave back to the order: any return while the
+  order is issued, and once it has closed only one that corrects a receipt entered in error. So goods sent back after
+  the close stay counted in it. `purchase-order-receiving.ts` alone writes it, as goods receipts and returns are posted,
+  and `receiptStatus` with it: `notReceived`, `partiallyReceived`, or `fullyReceived` once nothing is to come on any
+  line (`qty − cancelledQty − receivedQty`).
 - An order closes when nothing more is to come. The receipt that brings the last of it leaves `closedByUserId` and
   `closeReason` null; a person who ends it short is stored in them, what never came joins `lines.cancelledQty`, and
   `receiptStatus` reads `fullyReceived`. All three are absent on an order saved before P5.5 (2026-12-26).

@@ -477,6 +477,8 @@ describe('who may close it, and what refuses first (P4 plan §4.2, §9.3)', () =
       refused(await close(now, closerOfUnit), 403, 'FORBIDDEN');
     });
     expect(endsOf(await read(order, here.officer))).toEqual([]);
+    // The receipts are read for whoever may end the order alone.
+    expect(await askedBy(order, () => read(order, here.officer))).toEqual([]);
     expect(endsOf(await read(order, closerOfUnit))).toEqual([
       'close:outOfReach',
       'cancelRemainder:outOfReach',

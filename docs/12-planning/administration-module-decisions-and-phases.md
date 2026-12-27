@@ -6622,6 +6622,8 @@ Repository-wide findings outside this module are listed for the owner in
   - *The question to the receipts is a registry of one reader,* the last that registers (§7.10), and not a list as the
     one beside it: two answers to "was a receipt ever posted?" could not be told apart. It fails when its reader fails,
     and is never read as "none".
+  - *The cancel and the short-close ask that question after their own write,* in its transaction (§7.10, added there): an
+    order that the last receipt closed meanwhile is said to be closed, whatever draft stands on it.
   - *A receipt already posted is named by the number of the latest,* one reversed since among them; and a draft by its
     store's code, whoever wrote it and its day, in one line, since the refusal's `message` is one string. The plan gives
     neither, and P5.6, which writes the answer, settles both.

@@ -1298,6 +1298,12 @@ export interface AdministrationGoodsReceiptLineDto {
    * unit to be put back. Null where they agree, and once it has ended.
    */
   unitNow: AdministrationLineUnitDto | null;
+  /**
+   * Whether a store keeps its item now: posting the draft adds what it accepted to the balance, and of an
+   * item that no store keeps it moves none. Null where the item is no longer on file, and once the receipt
+   * has ended: of a posted one `movedStock` says what the posting did.
+   */
+  stockTracked: boolean | null;
   /** Whether its posting moved the stock: of an item that no store keeps, it moved none. Null until then. */
   movedStock: boolean | null;
   /** What posted returns took back of what was accepted. Null until the receipt is posted. */

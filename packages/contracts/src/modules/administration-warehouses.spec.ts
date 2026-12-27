@@ -1023,7 +1023,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
     expect(refusedAt({ ...line, reasonCode: 'lost' })).toEqual(['lines.0.reasonCode']);
   });
 
-  it('refuses what the server sets: the branch, the supplier, the item, its unit, its price and what was refused', () => {
+  it('refuses what the server sets: the branch, the supplier, the item, its unit, its price, what was refused and whether a store keeps it', () => {
     for (const extra of [
       { branchId: oid(2) },
       { supplierId: oid(3) },
@@ -1041,6 +1041,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       { unitPrice: 100 },
       { unitPriceMinor: 100 },
       { rejectedQty: 3 },
+      { stockTracked: true },
     ]) {
       expect(refusedAt({ ...line, ...extra }), JSON.stringify(extra)).toEqual(['lines.0']);
     }

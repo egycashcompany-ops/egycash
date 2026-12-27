@@ -404,16 +404,16 @@ export const auditPurchaseOrderReceived = async (
 
 /**
  * What a posted supplier return leaves on the order its goods came on, after its commit (P5 plan §10.1,
- * §10.2): nothing at all where the order got nothing back. A reopened order takes one `statusChange` row,
- * with the return's id and number; any other keeps its status, and the return's own row says what it did.
- * An order that had ended also tells each branch its goods were to go to, and every request it cites, for
- * `requests` names those written alone.
+ * §10.2). Its signal always, also where it got nothing back: the order's page names the returns of its
+ * receipts, and its buyer may be in no other room that hears of one. A reopened order takes one
+ * `statusChange` row, with the return's id and number; any other keeps its status, and the return's own
+ * row says what it did. An order that had ended and got its quantity back also tells each branch its
+ * goods were to go to, and every request it cites, for `requests` names those written alone.
  */
 export const auditReceivedLinesGivenBack = async (
   { before, order, gaveBack, reopened }: GivenBackOrder,
   supplierReturn: { id: string; number: string },
 ): Promise<void> => {
-  if (!gaveBack) return;
   if (reopened) {
     await recordAct(order, 'statusChange', [
       ...diffChanges({ status: before.status }, { status: order.status }),
@@ -422,7 +422,7 @@ export const auditReceivedLinesGivenBack = async (
   } else {
     signalPurchaseOrder(String(order._id), String(order.branchId));
   }
-  if (PO_RECEIVABLE[before.status]) return;
+  if (!gaveBack || PO_RECEIVABLE[before.status]) return;
   signalDeliveries(before);
   await signalPurchaseRequests(citedRequestIds(before.lines));
 };

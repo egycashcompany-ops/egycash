@@ -1154,18 +1154,20 @@ export const toAdministrationGoodsReceiptDto = (
 });
 
 /**
- * The record: the row, its lines, each of a draft with what is to come of the order's line now and the unit
- * its item is counted in now, where the order's is another, and each of a posted receipt with what went back
- * of it and what is left to return, what its order says, what else is in draft and what else came under the
- * same note's number, its posted returns, its files with their scan states, every act's stamp, and
- * `actions`, the server's answer for this reader of what they may do now. The prices and their currency are
- * null together to whoever may not see them, and to everybody until it is posted (§9.3).
+ * The record: the row, its lines, each of a draft with what is to come of the order's line now, the
+ * unit its item is counted in now, where the order's is another, and whether a store keeps it now, and
+ * each of a posted receipt with what went back of it and what is left to return, what its order says,
+ * what else is in draft and what else came under the same note's number, its posted returns, its files
+ * with their scan states, every act's stamp, and `actions`, the server's answer for this reader of what
+ * they may do now. The prices and their currency are null together to whoever may not see them, and to
+ * everybody until it is posted (§9.3).
  */
 export const toAdministrationGoodsReceiptDetailDto = (
   doc: AdministrationGoodsReceiptDoc,
   {
     order,
     units,
+    stockTracked,
     otherDrafts,
     sameNoteReceipts,
     returnable,
@@ -1195,6 +1197,7 @@ export const toAdministrationGoodsReceiptDetailDto = (
     notes: line.notes,
     toComeQty: order?.toCome.get(String(line.poLineId)) ?? null,
     unitNow: unitSince(line, units),
+    stockTracked: stockTracked?.get(String(line.itemId)) ?? null,
     movedStock: line.movedStock,
     returnedQty: returnable === null ? null : line.returnedQty,
     returnableQty: returnable?.get(String(line._id)) ?? null,

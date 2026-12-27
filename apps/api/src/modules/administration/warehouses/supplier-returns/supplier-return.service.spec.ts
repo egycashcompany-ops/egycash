@@ -725,6 +725,16 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     expect(mocks.signalStock).toHaveBeenCalledTimes(1);
   });
 
+  it('tells its order of it though it gave nothing back to it: that order’s page names its returns', async () => {
+    const none = given({ gaveBack: false });
+    mocks.giveBack.mockResolvedValue(none);
+    expect((await post()).gaveBack).toBe(false);
+    expect(mocks.orderTold.mock.calls).toEqual([[none, { id: RETURN, number: NUMBER }]]);
+    // And the other rooms as any other posting does.
+    expect(mocks.signalStock.mock.calls).toEqual([[CAIRO_BRANCH]]);
+    expect(mocks.signalReceipt.mock.calls).toEqual([[RECEIPT, CAIRO_BRANCH]]);
+  });
+
   it('one whose transaction the database runs again answers with the attempt that stood, and tells once', async () => {
     mocks.unitOfWork.mockImplementation(async (work: (session: object) => Promise<unknown>) => {
       await work(SESSION);

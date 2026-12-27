@@ -224,14 +224,19 @@ const store = (warehouseId: string) => ({
   snap: { code: 'CAI-01', name: names('المخزن كما يسمى الآن'), branchName: names('القاهرة') },
   isActive: true,
 });
-/** The items as they are now: renamed, and counted in another unit than the order's. */
-const itemsNow = (retired: string[] = []) =>
+/** The items as they are now: renamed, and counted in another unit than the order's. `unkept` in no store. */
+const itemsNow = (retired: string[] = [], unkept: string[] = []) =>
   new Map(
     [PEN, REAM, CARTRIDGE].map((item) => [
       item,
       {
         item: { _id: id(item), unitId: id(BOX), isActive: !retired.includes(item) },
-        snap: { itemCode: 'ITM-00001', itemName: names('كما يسمى الآن'), unitName: names('علبة') },
+        snap: {
+          itemCode: 'ITM-00001',
+          itemName: names('كما يسمى الآن'),
+          unitName: names('علبة'),
+          stockTracked: !unkept.includes(item),
+        },
       },
     ]),
   );
@@ -1000,6 +1005,22 @@ describe('the record (P5 plan §6.12)', () => {
     expect([otherDrafts, sameNoteReceipts]).toEqual([[], []]);
   });
 
+  it('of a draft says whether a store keeps each line’s item now, in the one read of its items, and nothing of an item that is gone', async () => {
+    const [line] = receipt().lines;
+    // Of the item, whatever was accepted of it: here none.
+    const doc = receipt({
+      lines: [REAM, PEN, CARTRIDGE].map((item) => ({ ...line, itemId: id(item), acceptedQty: 0 })),
+    });
+    const items = itemsNow([PEN], [REAM]);
+    items.delete(CARTRIDGE);
+    mocks.items.mockResolvedValue(items);
+    const record = { ...(await opened(doc)), scanStates: new Map() };
+    const { lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
+    // Retired is not unkept: its posting is refused for that, and says so itself.
+    expect(lines.map(({ stockTracked }) => stockTracked)).toEqual([false, true, null]);
+    expect(mocks.items.mock.calls).toEqual([[[REAM, PEN, CARTRIDGE]]]);
+  });
+
   it('awaits nothing of an order that receives no more', async () => {
     mocks.order.mockResolvedValue(order({ status: 'closed' }));
     const { order: now } = await opened();
@@ -1081,7 +1102,10 @@ describe('the record (P5 plan §6.12)', () => {
   });
 
   it('says none of it once the receipt has ended, and reads none of it: of a posted one, what is left to return', async () => {
-    const ended = { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
+    const ended = {
+      ...{ order: null, units: null, stockTracked: null },
+      ...{ otherDrafts: [], sameNoteReceipts: [] },
+    };
     const cancelled = { ...ended, returnable: null, returns: [], showsPrices: false };
     expect(await opened(receipt({ status: 'cancelled' }))).toEqual(cancelled);
     expect(mocks.returns).not.toHaveBeenCalled();
@@ -1133,6 +1157,8 @@ describe('the record (P5 plan §6.12)', () => {
       expect(dto.lines).toEqual([
         expect.objectContaining({ movedStock: false, returnedQty: 4, returnableQty: 1 }),
       ]);
+      // What its posting did is its own word, and not repeated as what its item is now.
+      expect(dto.lines[0]?.stockTracked).toBeNull();
       return dto.returns;
     };
     const named = [
@@ -1271,6 +1297,7 @@ describe('the record (P5 plan §6.12)', () => {
           notes: null,
           toComeQty: 6,
           unitNow: { unitId: BOX, unitName: names('علبة') },
+          stockTracked: true,
           movedStock: null,
           returnedQty: null,
           returnableQty: null,
@@ -1305,7 +1332,10 @@ describe('the record (P5 plan §6.12)', () => {
     expect(await leaves(receipt({ attachments }))).toEqual(draft);
     const ended = {
       ...draft,
-      lines: draft.lines.map((line) => ({ ...line, toComeQty: null, unitNow: null })),
+      lines: draft.lines.map((line) => ({
+        ...line,
+        ...{ toComeQty: null, unitNow: null, stockTracked: null },
+      })),
       purchaseOrderStatus: null,
       expectedDeliveryAt: null,
       mayPost: null,

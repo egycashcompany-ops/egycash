@@ -23,14 +23,12 @@ import {
   type AdministrationPurchaseOrderDto,
   type AdministrationPurchaseOrderStatus,
   type Locale,
-  type LocalizedString,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
-import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
@@ -48,12 +46,11 @@ import { exportPurchaseOrders } from '../api/purchase-orders-api';
 import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
-import { useAdministrationSupplier, useSupplierFilterSearch } from '../api/suppliers-queries';
 import { DayBox } from '../components/DayBox';
 import { LinkChip } from '../components/LinkChip';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
-import { SUPPLIER_PICKER_GRANT } from '../components/SupplierPicker';
+import { useSupplierFilter } from '../components/SupplierFilter';
 import { purchaseOrderUnnumberedKey, seesSeveralBranches } from '../lib/purchase-order-view';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
 
@@ -127,25 +124,16 @@ export const PurchaseOrdersPage = (): JSX.Element => {
   const params = useMemo(() => ({ page, pageSize, ...filters }), [page, pageSize, filters]);
   const { data, isLoading, isError, error, refetch } = usePurchaseOrders(params);
 
-  // A chip's words: the pick supplies the supplier's name, kept WITH the id it was picked for, so back
-  // and forward name the address and not the last pick, and in both languages, as the top bar changes
-  // them over an open page. A link or a remembered filter holds the id alone: a row of it says the name,
-  // and with no row its own record is asked, by whoever may read it. Until one says it, no name is said.
+  // A chip's words: a link or a remembered filter holds an id alone. A row of it says the name, and with
+  // no row its own record is asked, by whoever may read it. Until one says it, no name is said.
   const rows = data?.items ?? [];
   const noRow = data !== undefined && rows.length === 0;
-  const maySearchSuppliers = can(SUPPLIER_PICKER_GRANT);
-  const [picked, setPicked] = useState<{ id: string; name: LocalizedString | null }>({
-    id: '',
-    name: null,
+  const supplier = useSupplierFilter({
+    id: supplierId,
+    ofRow: rows.find((order) => order.supplier.supplierId === supplierId)?.supplier.name,
+    noRow,
+    unnamed: t(`${P}.filters.supplier`),
   });
-  const pickedName = picked.id === supplierId ? picked.name : null;
-  const ofRow = rows.find((order) => order.supplier.supplierId === supplierId);
-  const supplier = useAdministrationSupplier(
-    noRow && pickedName === null && maySearchSuppliers ? supplierId : '',
-  );
-  const supplierName = pickedName ?? ofRow?.supplier.name ?? supplier.data?.name;
-  const supplierLabel =
-    supplierName === undefined ? t(`${P}.filters.supplier`) : localized(supplierName, locale);
 
   const rfq = useRfq(noRow && can('administrationRfq.view') ? rfqId : '');
   const rfqNumber = rows.find((order) => order.rfqId === rfqId)?.rfqNumber ?? rfq.data?.number;
@@ -321,49 +309,21 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             onChange={(values) => patch({ status: values.length === 0 ? null : values.join(',') })}
           />
           {/* A SEARCH, retired suppliers included: the orders placed with one stay. */}
-          {supplierId !== '' && !maySearchSuppliers ? (
+          {supplierId !== '' && !supplier.allowed ? (
             <LinkChip
               of="supplier"
-              label={supplierLabel}
+              label={supplier.label}
               clearLabel={t('administration.rfqs.suppliers.clearPick')}
               onClear={() => patch({ supplier: null })}
             />
           ) : (
             <div className="w-64">
               <ReferencePicker
-                inBar
-                value={supplierId}
-                valueLabel={supplierLabel}
-                onChange={(id, _label, row) => {
-                  setPicked({ id, name: row?.name ?? null });
-                  patch({ supplier: id || null });
-                }}
-                allowed={maySearchSuppliers}
-                useSearch={useSupplierFilterSearch}
+                {...supplier.box}
                 searchLabel={t(`${P}.columns.supplier`)}
-                rowId={(one) => one.id}
-                rowLabel={(one) => localized(one.name, locale)}
-                renderRow={(one) => (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span>{localized(one.name, locale)}</span>
-                      {!one.isActive && (
-                        <Badge size="sm">{t('administration.status.inactive')}</Badge>
-                      )}
-                    </span>
-                    <span
-                      className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                      dir="ltr"
-                    >
-                      {one.code}
-                    </span>
-                  </>
-                )}
-                texts={{
-                  placeholder: `${P}.filters.supplierPlaceholder`,
-                  noResults: `${P}.filters.supplierNone`,
-                  noAccess: `${P}.filters.supplierNoAccess`,
-                  clearPick: 'administration.rfqs.suppliers.clearPick',
+                onChange={(id, _label, row) => {
+                  supplier.pick(id, row);
+                  patch({ supplier: id || null });
                 }}
               />
             </div>

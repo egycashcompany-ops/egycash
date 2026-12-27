@@ -1585,9 +1585,18 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'layers',
         permission: 'administrationStock.view',
       },
+      // The register of what came to each store on its purchase orders (P5.W3a). A receipt's record and
+      // what is still to come are opened from here.
+      {
+        en: 'Goods receipts',
+        ar: 'أذون الاستلام',
+        route: '/administration/goods-receipts',
+        icon: 'inbox',
+        permission: 'administrationGoodsReceipt.view',
+      },
       // The register of what puts a store's figures right (P5.W1b). A new adjustment, an adjustment's
-      // record and what awaits a decision are opened from here. The receipts and the supplier returns
-      // join between the two, each with its screens.
+      // record and what awaits a decision are opened from here. The supplier returns join between the
+      // receipts and these, with their screens.
       {
         en: 'Stock adjustments',
         ar: 'التسويات المخزنية',

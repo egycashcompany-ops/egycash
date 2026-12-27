@@ -175,6 +175,7 @@ describe('where a balance’s row leads', () => {
 describe('a movement’s document', () => {
   it('is a link to its record where its kind has a page, and text until then, whatever the reader may open', () => {
     expect(STOCK_DOCUMENT_PATHS).toEqual({
+      goodsReceipt: '/administration/goods-receipts',
       openingBalance: '/administration/stock/opening-balances',
       stockAdjustment: '/administration/stock-adjustments',
     });
@@ -184,7 +185,7 @@ describe('a movement’s document', () => {
         stockDocumentPath({ kind, id: 'd-1', number: 'X-2026-000001', opens: true }),
       ]),
     ).toEqual([
-      ['goodsReceipt', null],
+      ['goodsReceipt', '/administration/goods-receipts/d-1'],
       ['supplierReturn', null],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],

@@ -122,6 +122,7 @@ vi.mock('../components/ReferencePicker', async (importOriginal) => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseOrdersPage.tsx'), 'utf8');
+const SUPPLIER_FILTER = readFileSync(join(HERE, '../components/SupplierFilter.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseOrder.view';
 const APPROVE = 'administrationPurchaseOrder.approve';
@@ -461,8 +462,9 @@ describe('the supplier’s filter', () => {
     render(at, [none], [VIEW, SUPPLIERS]);
     expect(label()).toBe(ar(`${P}.filters.supplier`));
     // A pick is kept in both languages, with the id it was picked for: back to another supplier names it.
-    expect(SOURCE).toContain('const pickedName = picked.id === supplierId ? picked.name : null;');
-    expect(SOURCE).toContain('setPicked({ id, name: row?.name ?? null });');
+    expect(SOURCE).toContain('supplier.pick(id, row);');
+    expect(SUPPLIER_FILTER).toContain('const pickedName = picked.id === id ? picked.name : null;');
+    expect(SUPPLIER_FILTER).toContain('setPicked({ id: pickedId, name: row?.name ?? null })');
   });
 });
 

@@ -6764,6 +6764,49 @@ Repository-wide findings outside this module are listed for the owner in
     all 607, unless the top bar names one, or the filter an order or a supplier. Accepted while the orders are few.
     `receiptStatus`, the index's third key, is not asked: an issued order always has something to come.
   - *Rollback* (RK-30; §15 there): revert the change. It writes nothing; it reads and it signals.
+- **P5.W3a built** (2026-12-27). The goods receipts on screen, but for their form, as the P5 re-detail's §9.2 to §9.4 and
+  §13.2 say: what is due at the reader's stores, «بانتظار التوريد»; the register «أذون الاستلام»; and the record, with
+  the supplier's papers and a draft's cancel. With them come the navigation row, the home page's tile, the count of what
+  is due, and the link from a movement to the receipt that made it. They stand on what P5.6 built: no route, key or
+  contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *P5.W3 is two pull requests* (§3, corrected there). No screen begins a receipt or edits one before the form, P5.W3b,
+    which merges right after. Until then the lines due have no «تسجيل الاستلام», the register says of an empty list only
+    that there is none, and the record draws nothing for the edit that the server lists. The sentence above a draft says
+    already that it can be edited; it loses those words if the form is held up by more than a day.
+  - *No button posts a receipt, and none stands disabled in its place.* A draft says it instead, first of all and to
+    every reader: nothing entered the store by it, the system does not post it yet, and its order cannot be cancelled
+    while it stands. The buyer reads there why their order cannot be. P5.W4 takes the sentence out.
+  - *Once its order takes no more goods, a draft says only that,* with the order's status, and to cancel it. The server
+    lists the edit of such a draft all the same, and refuses it; P5.8, which opens those rules again, is to list it with
+    its reason. A status that is null says nothing of the order.
+  - *What the posting will ask for is marked on the line,* and refuses nothing: more accepted than is still to come now,
+    goods refused with no reason, «أخرى» with no words, and an item counted in another unit since. What is still to come
+    is a column of a draft alone, and one that is not known is a dash and never 0.
+  - *A receipt out of the reader's reach is said, and not opened:* that the same note number stands on it, with its
+    number where it has one, and with no writer, no day and no link. The sentence names both causes, the reader's
+    permission and the branch chosen in the top bar, since the server narrows by both and does not say which it was.
+  - *Whoever approved the order is told only that they may not post its receipt* (§9.4, corrected there), and not that
+    they may write it: the ready-made role that approves orders holds no `.create`, and an order that has ended takes
+    no receipt from anybody.
+  - *The receipts' register goes back to its last page* from one past it, as the lines due do: choosing a branch in the
+    top bar keeps the page's number. The module's other registers do not yet, and say there that they hold nothing.
+  - *The lines due say what was cancelled too* (§9.4, corrected there), under what was ordered, or the figures would not
+    add up. A group's heading names no branch, and does not say that its reader approved the order: the record does.
+  - *The order's number is text on both lists,* since whoever keeps a store holds no key of orders. The record links it
+    for whoever may read orders.
+  - *The order a link asks about is a chip,* and is not remembered. Where no row names it, its own record is asked, by
+    whoever may read orders alone.
+  - *The filters find what was retired:* a supplier, by the box of the orders' register, which draws what it drew; and
+    any item, one that no store keeps among them.
+  - *What is due is read again when its reader comes back to the page,* since a holder of `.create` without `.view`
+    hears no signal; and so is a record, whose draft shows what is still to come.
+  - *Three files that §13.2 did not name* (added there): `GoodsReceiptNotes.tsx`, what is said above a draft, which the
+    form will say too; `OrderChip.tsx`; and `SupplierFilter.tsx`, lifted from the orders' register.
+  - *A page remembers no filter that it says it leaves out.* `remembered-filters-coverage.spec.ts` checks it now, for
+    every module: the order remembered on the receipts' register had passed it.
+  - *What the buyer reads of a refused cancel stays* until P5.W4 makes it true: to post the draft or to cancel it.
+  - *Rollback* (RK-30): revert the change. The drafts stay, and the API reads and cancels them; but one that stands
+    still holds its order's cancel back, and no screen cancels it then.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -7,7 +7,8 @@
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
 // procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
 // P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
-// P5.W1c their editor, P5.W2 the opening balances — each route behind the key its endpoint takes:
+// P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come —
+// each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -55,6 +56,11 @@
 //                                                (from the register, a movement)
 //   /administration/stock/opening-balances/:id/edit  administrationStock.view, nesting P5.W2
 //                                                .openBalance (from the record)
+//   /administration/goods-receipts               administrationGoodsReceipt.view       P5.W3a
+//   /administration/goods-receipts/receivable    administrationGoodsReceipt.create     P5.W3a
+//                                                (from the register, the home's count)
+//   /administration/goods-receipts/:id           administrationGoodsReceipt.view       P5.W3a
+//                                                (from the register, a draft due, a movement)
 //   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
 //   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
 //                                                (from the register, the home's count) P5.W1b
@@ -83,6 +89,8 @@ import { AdministrationHomePage } from './pages/AdministrationHomePage';
 import { AwaitingDecisionPage } from './pages/AwaitingDecisionPage';
 import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
+import { GoodsReceiptDetailPage } from './pages/GoodsReceiptDetailPage';
+import { GoodsReceiptsPage } from './pages/GoodsReceiptsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
@@ -96,6 +104,7 @@ import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
 import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
 import { QuotationEditorPage } from './pages/QuotationEditorPage';
+import { ReceivableLinesPage } from './pages/ReceivableLinesPage';
 import { RfqDetailPage } from './pages/RfqDetailPage';
 import { RfqEditorPage } from './pages/RfqEditorPage';
 import { RfqsPage } from './pages/RfqsPage';
@@ -366,6 +375,32 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationStock.openBalance">
                 <OpeningBalanceEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <GoodsReceiptsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `receivable` before `:id`, which would swallow it. It lists orders, so it opens
+            under the key that receives them, whoever reads the receipts. */}
+        <Route
+          path="goods-receipts/receivable"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.create">
+              <ReceivableLinesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts/:id"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <GoodsReceiptDetailPage />
             </RequirePermission>
           }
         />

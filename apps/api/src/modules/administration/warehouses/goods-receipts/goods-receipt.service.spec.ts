@@ -1153,7 +1153,7 @@ describe('the record (P5 plan §6.12)', () => {
       const record = await opened(doc, caller({ [VIEW]: 'organization', ...permissions }));
       const dto = toAdministrationGoodsReceiptDetailDto(
         doc,
-        { ...record, scanStates: new Map() },
+        { ...record, scanStates: new Map(), signedCopyScan: null },
         [],
       );
       // What is left is the receipt's own, whoever opens its returns.
@@ -1187,7 +1187,11 @@ describe('the record (P5 plan §6.12)', () => {
     ) => {
       const doc = receipt({ status });
       const ctx = caller({ [VIEW]: 'organization', ...permissions }, over);
-      const record = { ...(await opened(doc, ctx)), scanStates: new Map() };
+      const record = {
+        ...(await opened(doc, ctx)),
+        scanStates: new Map(),
+        signedCopyScan: null,
+      };
       const { currency, lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
       return [currency, lines[0]?.unitPrice, lines[0]?.lineValue];
     };
@@ -1254,7 +1258,7 @@ describe('the record (P5 plan §6.12)', () => {
       ['cancel', false],
     ]);
     expect(await offered(receipt(), caller({ [VIEW]: 'organization' }))).toEqual([]);
-    expect(await offered(receipt({ status: 'posted' }), keeper())).toEqual([]);
+    expect(await offered(receipt({ status: 'posted' }), keeper())).toEqual([['signedCopy', true]]);
     // A return of it is under another key, and reaches where that one does.
     const returns = caller({ 'administrationSupplierReturn.create': 'branch' });
     expect(await offered(receipt({ status: 'posted' }), returns)).toEqual([['return', true]]);
@@ -1267,7 +1271,11 @@ describe('the record (P5 plan §6.12)', () => {
     const leaves = async (doc: AdministrationGoodsReceiptDoc) =>
       toAdministrationGoodsReceiptDetailDto(
         doc,
-        { ...(await opened(doc)), scanStates: new Map([[String(paper), 'clean' as const]]) },
+        {
+          ...(await opened(doc)),
+          scanStates: new Map([[String(paper), 'clean' as const]]),
+          signedCopyScan: 'pending',
+        },
         [],
       );
     const at = '2026-12-26T08:00:00.000Z';
@@ -1352,6 +1360,7 @@ describe('the record (P5 plan §6.12)', () => {
           scanStatus: 'clean',
         },
       ],
+      signedCopy: null,
       printCount: 0,
       lastPrintedAt: null,
       postedByUserId: null,
@@ -1370,6 +1379,12 @@ describe('the record (P5 plan §6.12)', () => {
       expectedDeliveryAt: null,
       mayPost: null,
     };
+    const copy = {
+      fileId: '64a0000000000000000000ef',
+      fileName: 'إذن موقّع.pdf',
+      mime: 'application/pdf',
+      size: 5,
+    };
     const cancelled = { cancelledAt: new Date(at), cancelledByUserId: id(APPROVER) };
     expect(await leaves(receipt({ attachments, status: 'cancelled', ...cancelled }))).toEqual({
       ...ended,
@@ -1382,6 +1397,7 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: new Date('2026-12-26T00:00:00.000Z'),
       postedAt: new Date(at),
       postedByUserId: id(KEEPER),
+      signedCopy: { ...copy, fileId: id(copy.fileId), uploadedAt: new Date(at) },
       printCount: 2,
       lastPrintedAt: new Date('2026-12-27T09:30:00.000Z'),
     };
@@ -1394,6 +1410,7 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: '2026-12-26',
       postedAt: at,
       postedByUserId: KEEPER,
+      signedCopy: { ...copy, uploadedAt: at, scanStatus: 'pending' },
       printCount: 2,
       lastPrintedAt: '2026-12-27T09:30:00.000Z',
     });

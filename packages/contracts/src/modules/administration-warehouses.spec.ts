@@ -976,6 +976,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       'post',
       'cancel',
       'print',
+      'signedCopy',
       'return',
     ]);
     expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
@@ -1198,7 +1199,13 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
       'entryError',
       'other',
     ]);
-    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'post', 'cancel', 'print']);
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+    ]);
     expect(ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS).toEqual([
       'notPosted',
       'unknownLine',

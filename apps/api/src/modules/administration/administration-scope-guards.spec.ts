@@ -813,6 +813,61 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(files).toContain('repository.linkSignedCopy(String(doc._id), read, link, by, scope)');
   });
 
+  it.each([
+    ['a receipt', RECEIPT],
+    ['a return', RETURN],
+  ])('the signed copy of %s is held to the act’s scope too (P5.9)', (_, file) => {
+    const files = read(file.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain(
+      'const { before, scope } = await service.loadFor(CREATE, POSTING_IS_POSTED, id, input, ctx);',
+    );
+    expect(files).toContain('repository.linkSignedCopy(String(doc._id), read, link, by, scope)');
+  });
+
+  it.each([
+    ['a receipt', RECEIPT, 'GoodsReceipt'],
+    ['a return', RETURN, 'SupplierReturn'],
+  ])(
+    'the signed copy of %s is opened by whoever opens the record, which says its scan state, and its writes answer a caller who may not with no body (P5.9)',
+    (_, file, name) => {
+      const routes = read(file.replace('.repository.ts', '.routes.ts'));
+      const controller = read(file.replace('.repository.ts', '.controller.ts'));
+      const named = (text: string): string => {
+        const from = controller.slice(controller.indexOf(`const ${text} = async (`));
+        const body = from.slice(0, from.indexOf('\n};\n'));
+        expect(body.length, `the scan found \`${text}\``).toBeGreaterThan(100);
+        return body;
+      };
+      const answers = {
+        get: 'sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));',
+        file: 'await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));',
+        withdraw: 'await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));',
+      };
+      for (const [method, act, asks] of [
+        ['get', 'get', ['signedCopy.', 'service.']],
+        ['post', 'file', ['signedCopy.']],
+        ['delete', 'withdraw', ['signedCopy.']],
+      ] as const) {
+        const handler = `${act}Administration${name}SignedCopy`;
+        expect(routes, method).toMatch(
+          new RegExp(
+            `router\\.${method}\\(\\s*'/:id/signed-copy',(?:(?!router\\.)[\\s\\S])*asyncHandler\\(${handler}\\)`,
+          ),
+        );
+        const body = named(handler);
+        expect(body, act).toContain(answers[act]);
+        expect(body.match(/\bservice\.|\bsignedCopy\.|\bdetail\(|\bok\(|\bres\./g), act).toEqual(
+          asks,
+        );
+      }
+      expect(named('detail')).toContain('signedCopy.scan(doc),');
+      expect(named('detail')).toContain('{ ...record, scanStates, signedCopyScan },');
+      expect(named('answerWrite')).toMatch(
+        /if \(\(await service\.readable\(String\(doc\._id\), ctx\)\) === null\) \{\s*noContent\(res\);\s*return;\s*\}/,
+      );
+    },
+  );
+
   it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {
     const service = read(ORDER.replace('.repository.ts', '.service.ts'));
     expect(service).toMatch(

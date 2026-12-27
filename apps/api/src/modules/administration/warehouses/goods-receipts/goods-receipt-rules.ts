@@ -465,8 +465,8 @@ const heldByOrder = (
  * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
  * disabled with `outOfReach` when that key does not write in its store's branch, and else by what its
  * order says, in the order in which the act itself would refuse. A posting is offered of a draft whose
- * lines would be refused, for the refusal says what they lack. A print asks nothing of the order. A return
- * is offered while something is left to give back.
+ * lines would be refused, for the refusal says what they lack. A print and a signed copy ask nothing of the
+ * order. A return is offered while something is left to give back.
  */
 export const goodsReceiptActions = (
   receipt: ReturningReceipt,

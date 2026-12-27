@@ -66,16 +66,16 @@ describe('spec 9: one writer of a receipt’s status', () => {
   it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has four of its own', () => {
     const calls =
       /\brepository\.(create|updateById|moveStatus|storeMovedStock|recordPrint|softDeleteById|restoreById|createManyUnordered)\(/;
-    const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
+    const links = /\brepository\.(pushAttachment|pullAttachment|linkSignedCopy)\(/;
     const returns = /\brepository\.moveReturned\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => returns.test(read(file)))).toEqual([RETURNING]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the first, whether each line moved stock is kept by the second, a print counts by
-    // the third, and what a return takes back of the lines is raised by the fourth; a draft's files are
-    // added or taken off by the shared link write.
+    // A status moves by the first, and the signed copy's link with it, which moves none; whether each line
+    // moved stock is kept by the second, a print counts by the third, and what a return takes back of the
+    // lines is raised by the fourth; a draft's files are added or taken off by the shared link write.
     expect(repository.match(raw)).toEqual([
       '.findOneAndUpdate(',
       '.updateOne(',
@@ -83,6 +83,9 @@ describe('spec 9: one writer of a receipt’s status', () => {
       '.findOneAndUpdate(',
     ]);
     expect(body(repository, 'private async linkWrite')).toContain('return writeLink(');
+    expect(body(repository, 'async linkSignedCopy')).toContain(
+      'return this.moveStatus(id, read, { signedCopy }, by, scope);',
+    );
     expect(service).not.toContain('AdministrationGoodsReceiptModel');
     // A receipt is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
@@ -126,7 +129,11 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.8, §10)', () => {
       // The rules name the ledger's types alone, for the legs that the posting hands it.
       const code = read(file).replace(/^import type [^;]+;$/gm, '');
       expect(code, file).not.toMatch(
-        /\.\.\/stock\/|receivePurchaseOrderLines|giveBackReceivedLines|unitOfWork|runAdministrationHook/,
+        /\.\.\/stock\/|receivePurchaseOrderLines|giveBackReceivedLines|unitOfWork/,
+      );
+      // And the files one, before the signed copy's link.
+      expect(code.match(/runAdministrationHook\([^)]*\)/g) ?? [], file).toEqual(
+        file === FILES ? ["runAdministrationHook('goodsReceipt.signedCopy.beforeWrite')"] : [],
       );
     }
     // No act of a receipt is a notice, and what its posting emits is one file's to say.

@@ -195,7 +195,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims eight file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods, the supplier return for its evidence (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7)', () => {
+  it('claims eight file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods and its signed copy, the supplier return for its evidence and its signed copy (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
@@ -1572,7 +1572,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its thirteen, each under its keys and its schema, and deletes no receipt', () => {
+  it('serves its sixteen, each under its keys and its schema, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1598,13 +1598,21 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       'POST /:id/print administrationGoodsReceipt.print PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationGoodsReceipt.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationGoodsReceipt.view ',
-      // It takes a file's link off a draft: no receipt is ever deleted.
+      // Each takes a file's link off, a draft's or the signed copy's: no receipt is ever deleted.
       'DELETE /:id/attachments/:attachmentId administrationGoodsReceipt.create AdministrationStockDocumentFileVersionSchema',
+      'GET /:id/signed-copy administrationGoodsReceipt.view ',
+      'POST /:id/signed-copy administrationGoodsReceipt.create AdministrationStockDocumentFileVersionSchema',
+      'DELETE /:id/signed-copy administrationGoodsReceipt.create AdministrationStockDocumentFileVersionSchema',
     ]);
     // The key is asked before a byte of the file is read.
-    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
-      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB\),\s*validate\(/,
-    );
+    for (const [path, limit] of [
+      ['/:id/attachments', 'ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB'],
+      ['/:id/signed-copy', 'ADMINISTRATION_SIGNED_PAPER_MAX_MB'],
+    ] as const) {
+      expect(routes.find((r) => r.path === path && r.method === 'post')?.body, path).toMatch(
+        new RegExp(`authorize\\([^)]*\\),\\s*multipartUpload\\(${limit}\\),\\s*validate\\(`),
+      );
+    }
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       const params = route.path.includes(':attachmentId')
@@ -1634,7 +1642,7 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its ten, each under its key and its schema, and deletes no return', () => {
+  it('serves its thirteen, each under its key and its schema, and deletes no return', () => {
     expect(
       routes.map((r) =>
         [
@@ -1655,13 +1663,21 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
       'POST /:id/print administrationSupplierReturn.view PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationSupplierReturn.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationSupplierReturn.view ',
-      // It takes a file's link off a draft: no return is ever deleted.
+      // Each takes a file's link off, a draft's or the signed copy's: no return is ever deleted.
       'DELETE /:id/attachments/:attachmentId administrationSupplierReturn.create AdministrationStockDocumentFileVersionSchema',
+      'GET /:id/signed-copy administrationSupplierReturn.view ',
+      'POST /:id/signed-copy administrationSupplierReturn.create AdministrationStockDocumentFileVersionSchema',
+      'DELETE /:id/signed-copy administrationSupplierReturn.create AdministrationStockDocumentFileVersionSchema',
     ]);
     // The key is asked before a byte of the file is read.
-    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
-      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
-    );
+    for (const [path, limit] of [
+      ['/:id/attachments', 'ADMINISTRATION_EVIDENCE_MAX_MB'],
+      ['/:id/signed-copy', 'ADMINISTRATION_SIGNED_PAPER_MAX_MB'],
+    ] as const) {
+      expect(routes.find((r) => r.path === path && r.method === 'post')?.body, path).toMatch(
+        new RegExp(`authorize\\([^)]*\\),\\s*multipartUpload\\(${limit}\\),\\s*validate\\(`),
+      );
+    }
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
       const params = route.path.includes(':attachmentId')

@@ -756,7 +756,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
       { holds: (key) => holds && key === CREATE, reaches: (key) => reaches && key === CREATE },
     );
 
-  it('offers a draft’s edit, its posting and its cancel to whoever writes in its branch, and nothing under that key once it has ended', () => {
+  it('offers a draft’s edit, its posting and its cancel to whoever writes in its branch, and the signed copy alone under that key once it is posted', () => {
     const enabled = { permission: CREATE, enabled: true, reason: null };
     const answers = ADMINISTRATION_POSTING_STATUSES.map((status) => [status, offered(status)]);
     expect(Object.fromEntries(answers)).toEqual({
@@ -765,7 +765,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
         { key: 'post', ...enabled },
         { key: 'cancel', ...enabled },
       ],
-      posted: [],
+      posted: [{ key: 'signedCopy', ...enabled }],
       cancelled: [],
     });
   });
@@ -778,10 +778,20 @@ describe('what a record offers (P5 plan §4.4)', () => {
       ['post', false, 'outOfReach'],
       ['cancel', false, 'outOfReach'],
     ]);
-    expect(offered('draft', [false, false])).toEqual([]);
+    expect(offered('posted', [true, false])).toEqual([
+      { key: 'signedCopy', permission: CREATE, enabled: false, reason: 'outOfReach' },
+    ]);
+    for (const status of ['draft', 'posted'] as const) {
+      expect(offered(status, [false, false]), status).toEqual([]);
+    }
   });
 
   const closed = { status: 'closed' } as const;
+  it('files the signed copy whatever became of the order, and whoever approved that', () => {
+    for (const order of [TAKES, APPROVED, { ...closed, mayPost: false }]) {
+      expect(offered('posted', [true, true], order)).toEqual(offered('posted'));
+    }
+  });
   it.each<[string, boolean, Order, (string | null)[]]>([
     ['an order that takes goods holds nothing', true, TAKES, [null, null, null]],
     [
@@ -885,7 +895,8 @@ describe('what a record offers (P5 plan §4.4)', () => {
       expect(act([7, 6])).toEqual(offer);
       expect(act([7, 7]), 'all of it went back').toEqual([]);
       expect(act([0, 0]), 'nothing was accepted').toEqual([]);
-      expect(act([7, 0], [[CREATE], [CREATE]]), 'the key of receipts').toEqual([]);
+      const ofReceipts = act([7, 0], [[CREATE], [CREATE]]);
+      expect(ofReceipts.map(({ key }) => key)).toEqual(['signedCopy']);
       for (const status of ['draft', 'cancelled'] as const) {
         expect(act([7, 0], [[RETURN], [RETURN]], status), status).toEqual([]);
       }
@@ -893,6 +904,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
 
     it('is out of reach where that key does not write, wherever the key of receipts does', () => {
       expect(act([7, 0], [[RETURN, CREATE], [CREATE]])).toEqual([
+        { key: 'signedCopy', permission: CREATE, enabled: true, reason: null },
         { key: 'return', permission: RETURN, enabled: false, reason: 'outOfReach' },
       ]);
     });

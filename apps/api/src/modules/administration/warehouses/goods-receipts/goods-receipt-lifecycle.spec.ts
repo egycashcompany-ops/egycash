@@ -47,7 +47,7 @@ describe('the table (P5 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, in its order: those that change it from a draft alone, its paper while it stands, and a return once it is posted', () => {
+it('a record offers the acts of the contract, in its order: those that change it from a draft alone, its paper while it stands, and its signed copy and a return once it is posted', () => {
   expect(GOODS_RECEIPT_ACTS.map(({ key }) => key)).toEqual([
     ...ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ]);
@@ -56,14 +56,17 @@ it('a record offers the acts of the contract, in its order: those that change it
     { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
     { key: 'print', from: statusesWhere(POSTING_STANDS) },
+    { key: 'signedCopy', from: statusesWhere(POSTING_IS_POSTED) },
     { key: 'return', from: statusesWhere(POSTING_IS_POSTED) },
   ]);
-  // Its paper is under a key of its own, which moves nothing; a return is another document, under its own.
+  // Its paper is under a key of its own, which moves nothing, and the signed copy of it under the one that
+  // writes the receipt; a return is another document, under its own.
   expect(GOODS_RECEIPT_ACT_KEYS).toEqual({
     edit: CREATE,
     post: CREATE,
     cancel: CREATE,
     print: 'administrationGoodsReceipt.print',
+    signedCopy: CREATE,
     return: 'administrationSupplierReturn.create',
   });
   expect(TABLE.map((row) => row.permission)).not.toContain(PRINT);

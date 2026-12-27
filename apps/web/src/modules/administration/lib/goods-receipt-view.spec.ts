@@ -42,8 +42,8 @@ describe('the record’s buttons', () => {
     expect(goodsReceiptActs(receiptDraft({ availableActions: listed }))).toEqual([
       act('cancel', CREATE),
     ]);
-    // Nor its paper, a draft's or a posted one's, before P5.W6.
-    const prints = [act('print', 'administrationGoodsReceipt.print')];
+    // Nor its paper, a draft's or a posted one's, nor the signed copy of it, before P5.W6.
+    const prints = [act('print', 'administrationGoodsReceipt.print'), act('signedCopy', CREATE)];
     expect(goodsReceiptActs(receiptDraft({ availableActions: prints }))).toEqual([]);
     expect(goodsReceiptActs(receiptPosted({ availableActions: prints }))).toEqual([]);
     expect(goodsReceiptActs(receiptPosted())).toEqual([]);

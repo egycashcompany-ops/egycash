@@ -301,9 +301,10 @@ const stockAdjustmentPermissions = declarePermissions(
 // Goods receipts (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
 // fail-closed by the store's branch (§7.2), and says no price: what a posted one cost is for whoever also
 // reads its order (§9.3); `create` writes a draft on an order that delivers to a store of its reach, and
-// changes, posts and cancels one, whoever began it (OD-10 A), without the keys of the orders. Whoever
-// approved an order posts none of its receipts, whatever they hold (A2). `print` previews a draft's paper
-// and prints a posted one's, counted; the forms of a return and of an adjustment are their readers'.
+// changes, posts and cancels one, whoever began it (OD-10 A), and files the copy that was signed, without
+// the keys of the orders. Whoever approved an order posts none of its receipts, whatever they hold (A2).
+// `print` previews a draft's paper and prints a posted one's, counted; the forms of a return and of an
+// adjustment are their readers'.
 const goodsReceiptPermissions = declarePermissions(
   'administration',
   'administrationGoodsReceipt',
@@ -322,7 +323,8 @@ const goodsReceiptPermissions = declarePermissions(
 
 // Supplier returns (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
 // fail-closed by the store's branch (§7.2); `create` writes a draft on a posted receipt of a store of its
-// reach, and changes, posts and cancels one, whoever began it (OD-10 A), without the key of the receipts.
+// reach, and changes, posts and cancels one, whoever began it (OD-10 A), and files the copy that was signed,
+// without the key of the receipts.
 const supplierReturnPermissions = declarePermissions(
   'administration',
   'administrationSupplierReturn',
@@ -596,8 +598,8 @@ export const administrationModule: ModuleManifest = {
   // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), an
   // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
   // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), what came with a
-  // delivery under `administration/goodsReceipt` (P5.6), and a return's evidence under
-  // `administration/supplierReturn` (P5.7).
+  // delivery and the receipt's signed copy under `administration/goodsReceipt` (P5.6, P5.9), and a return's
+  // evidence and its signed copy under `administration/supplierReturn` (P5.7, P5.9).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,

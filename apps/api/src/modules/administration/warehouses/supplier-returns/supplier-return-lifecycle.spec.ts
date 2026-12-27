@@ -46,7 +46,7 @@ describe('the table (P5 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, in its order: those that change it from a draft alone, and its form once it is posted', () => {
+it('a record offers the acts of the contract, in its order: those that change it from a draft alone, and its form and the signed copy of it once it is posted', () => {
   expect(SUPPLIER_RETURN_ACTS.map(({ key }) => key)).toEqual([
     ...ADMINISTRATION_SUPPLIER_RETURN_ACTIONS,
   ]);
@@ -55,13 +55,15 @@ it('a record offers the acts of the contract, in its order: those that change it
     { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
     { key: 'print', from: statusesWhere(POSTING_IS_POSTED) },
+    { key: 'signedCopy', from: statusesWhere(POSTING_IS_POSTED) },
   ]);
-  // The form moves no status, and is under the key that reads.
+  // The form moves no status, and is under the key that reads; the signed copy of it, under the one that writes.
   expect(SUPPLIER_RETURN_ACT_KEYS).toEqual({
     edit: CREATE,
     post: CREATE,
     cancel: CREATE,
     print: VIEW,
+    signedCopy: CREATE,
   });
   expect(TABLE.map((row) => row.permission)).not.toContain(VIEW);
   for (const act of ['post', 'cancel']) {

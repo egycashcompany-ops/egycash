@@ -41,7 +41,9 @@ export type AdministrationHookPoint =
   | 'openingBalance.post.beforeWrite'
   | 'goodsReceipt.post.beforeWrite'
   | 'goodsReceipt.print.beforeWrite'
-  | 'supplierReturn.post.beforeWrite';
+  | 'goodsReceipt.signedCopy.beforeWrite'
+  | 'supplierReturn.post.beforeWrite'
+  | 'supplierReturn.signedCopy.beforeWrite';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

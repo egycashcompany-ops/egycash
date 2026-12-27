@@ -1,8 +1,8 @@
 // A return's trail (P5 plan §10): the literal ref the realtime registry scans for; a `create` row of its
 // facts, its lines summarized and no price among them; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
-// taken off; a `return` row of a posting, with which requests got a line back where any did; a `cancel`
-// row; and after each row one `update` signal carrying the store's branch, which a
+// taken off, and of the signed copy; a `return` row of a posting, with which requests got a line back
+// where any did; a `cancel` row; and after each row one `update` signal carrying the store's branch, which a
 // branch's room hears and the audit row alone never reaches. A draft tells neither its receipt nor its
 // order of itself. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
@@ -23,6 +23,7 @@ const {
   auditSupplierReturnCreated,
   auditSupplierReturnEdited,
   auditSupplierReturnPosted,
+  auditSupplierReturnSignedCopy,
   supplierReturnEntityRef,
   supplierReturnSnapshot,
 } = await import('./supplier-return-audit');
@@ -251,5 +252,23 @@ describe('the rows', () => {
     vi.resetAllMocks();
     await auditSupplierReturnAttachmentRemoved(supplierReturn(), entry);
     oneRow('update', [{ field: 'attachment', old: value, new: null }]);
+  });
+
+  it('a signed copy filed, replaced or withdrawn says its file, old and new', async () => {
+    const [first, second] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+    const holding = (fileId: string | null) =>
+      supplierReturn({
+        status: 'posted',
+        signedCopy: fileId === null ? null : { fileId: new Types.ObjectId(fileId) },
+      });
+    for (const [old, now] of [
+      [null, first],
+      [first, second],
+      [second, null],
+    ] as const) {
+      vi.resetAllMocks();
+      await auditSupplierReturnSignedCopy(holding(old), holding(now));
+      oneRow('update', [{ field: 'signedCopy', old, new: now }]);
+    }
   });
 });

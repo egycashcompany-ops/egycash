@@ -181,3 +181,15 @@ export const auditGoodsReceiptAttachmentRemoved = async (
     { field: 'attachment', old: attachmentFieldValue(entry), new: null },
   ]);
 };
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditGoodsReceiptSignedCopy = async (
+  before: AdministrationGoodsReceiptDoc,
+  after: AdministrationGoodsReceiptDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationGoodsReceiptDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
+};

@@ -1,7 +1,7 @@
 // The goods receipt's state machine (P5 plan §7.2) — PURE: no database, no clock, no request. Its table is
 // that of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes
-// it, posts it and cancels it. Beside its own acts the record offers its paper and the return of it, which
-// move no status here.
+// it, posts it and cancels it. Beside its own acts the record offers its paper, the copy of it that was
+// signed, and the return of it, which move no status here.
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
@@ -33,6 +33,7 @@ export const GOODS_RECEIPT_ACTS: readonly ActDef<
   { key: 'cancel', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
   // A preview of a draft, then the paper of record; `printsAs` says which.
   { key: 'print', from: statusesWhere(POSTING_STANDS) },
+  { key: 'signedCopy', from: statusesWhere(POSTING_IS_POSTED) },
   { key: 'return', from: statusesWhere(POSTING_IS_POSTED) },
 ];
 
@@ -42,5 +43,6 @@ export const GOODS_RECEIPT_ACT_KEYS: Readonly<Record<AdministrationGoodsReceiptA
   post: CREATE,
   cancel: CREATE,
   print: PRINT,
+  signedCopy: CREATE,
   return: RETURN,
 };

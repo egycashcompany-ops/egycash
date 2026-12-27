@@ -536,8 +536,8 @@ class AdministrationGoodsReceiptService {
 
   /**
    * The receipt an act of `key` writes, from one of the statuses in `from`, held to the plan's order
-   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`goods-receipt-files.ts`), but for the
-   * version, which the list's own flow holds.
+   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`goods-receipt-files.ts`), its list but for
+   * the version, which the list's own flow holds.
    */
   async loadFor(
     key: string,

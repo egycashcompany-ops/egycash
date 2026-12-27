@@ -146,6 +146,7 @@ export const receiptDraft = (
   sameNoteReceipts: [],
   returns: [],
   attachments: [evidenceFile({ label: 'إذن تسليم المورد', fileName: 'delivery-note.pdf' })],
+  signedCopy: null,
   printCount: 0,
   lastPrintedAt: null,
   postedByUserId: null,

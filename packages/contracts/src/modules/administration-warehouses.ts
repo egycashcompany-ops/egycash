@@ -1175,6 +1175,7 @@ export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = [
   'post',
   'cancel',
   'print',
+  'signedCopy',
   'return',
 ] as const;
 export type AdministrationGoodsReceiptAction =
@@ -1452,6 +1453,8 @@ export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoods
   /** Its posted returns, oldest first; empty with none, and until the receipt is posted. */
   returns: AdministrationGoodsReceiptReturnDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /** Its paper as it was signed, once it is posted; null until it is filed. */
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
   /** How many papers of record were printed, and when the last one was; a preview is not counted. */
   printCount: number;
   lastPrintedAt: string | null;
@@ -1599,7 +1602,13 @@ export type AdministrationSupplierReturnReason =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_REASONS)[number];
 
 /** The acts a return's record may offer (phase-5 §4.4). */
-export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'post', 'cancel', 'print'] as const;
+export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = [
+  'edit',
+  'post',
+  'cancel',
+  'print',
+  'signedCopy',
+] as const;
 export type AdministrationSupplierReturnAction =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_ACTIONS)[number];
 
@@ -1784,6 +1793,8 @@ export interface AdministrationSupplierReturnDetailDto extends AdministrationSup
   currency: string | null;
   lines: AdministrationSupplierReturnLineDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /** Its form as it was signed, once it is posted; null until it is filed. */
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
   postedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;

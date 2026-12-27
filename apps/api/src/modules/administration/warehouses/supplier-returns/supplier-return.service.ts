@@ -432,8 +432,8 @@ class AdministrationSupplierReturnService {
 
   /**
    * The return an act of `key` writes, from one of the statuses in `from`, held to the plan's order
-   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`supplier-return-files.ts`), but for the
-   * version, which the list's own flow holds.
+   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`supplier-return-files.ts`), its evidence
+   * but for the version, which the list's own flow holds.
    */
   async loadFor(
     key: string,

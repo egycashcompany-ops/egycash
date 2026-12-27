@@ -909,12 +909,18 @@ describe('the record (P5 plan §6.12)', () => {
       ['cancel', false],
     ]);
     expect(offered(supplierReturn(), caller({ [VIEW]: 'organization' }))).toEqual([]);
-    // Once it is posted its form is left, for whoever reads it, a department's reader too.
-    expect(offered(supplierReturn(posted), keeper())).toEqual([['print', true]]);
+    // Once it is posted its form is left, for whoever reads it, a department's reader too; and the signed
+    // copy of it, for whoever writes there.
+    expect(offered(supplierReturn(posted), keeper())).toEqual([
+      ['print', true],
+      ['signedCopy', true],
+    ]);
     expect(offered(supplierReturn(posted), caller({ [VIEW]: 'department' }))).toEqual([
       ['print', true],
     ]);
-    expect(offered(supplierReturn(posted), caller({ [CREATE]: 'organization' }))).toEqual([]);
+    expect(offered(supplierReturn(posted), caller({ [CREATE]: 'organization' }))).toEqual([
+      ['signedCopy', true],
+    ]);
   });
 
   it('prints the form of a posted one to whoever finds it, a department’s reader too, and writes nothing', async () => {
@@ -949,7 +955,8 @@ describe('the record (P5 plan §6.12)', () => {
       const doc = supplierReturn(over);
       const record = await service.recordOf(doc, ctx);
       const scanStates = new Map([[String(photo), 'clean' as const]]);
-      return toAdministrationSupplierReturnDetailDto(doc, { ...record, scanStates }, []);
+      const read = { ...record, scanStates, signedCopyScan: 'pending' as const };
+      return toAdministrationSupplierReturnDetailDto(doc, read, []);
     };
     const at = '2026-12-26T08:00:00.000Z';
     const attachments = [
@@ -1016,6 +1023,7 @@ describe('the record (P5 plan §6.12)', () => {
           scanStatus: 'clean',
         },
       ],
+      signedCopy: null,
       postedByUserId: null,
       cancelledAt: null,
       cancelledByUserId: null,
@@ -1031,6 +1039,13 @@ describe('the record (P5 plan §6.12)', () => {
       cancelledAt: at,
       cancelledByUserId: KEEPER,
     });
+    const copy = {
+      fileId: '64a0000000000000000000ef',
+      fileName: 'مرتجع موقّع.pdf',
+      mime: 'application/pdf',
+      size: 5,
+    };
+    const signedCopy = { ...copy, fileId: id(copy.fileId), uploadedAt: new Date(at) };
     const said = {
       ...draft,
       status: 'posted',
@@ -1040,9 +1055,10 @@ describe('the record (P5 plan §6.12)', () => {
       postedByUserId: KEEPER,
       gaveBack: false,
       lines: ended,
+      signedCopy: { ...copy, uploadedAt: at, scanStatus: 'pending' },
     };
-    expect(await leaves({ attachments, ...posted }, keeper())).toEqual(said);
-    expect(await leaves({ attachments, ...posted }, company)).toEqual({
+    expect(await leaves({ attachments, ...posted, signedCopy }, keeper())).toEqual(said);
+    expect(await leaves({ attachments, ...posted, signedCopy }, company)).toEqual({
       ...said,
       currency: 'EGP',
       lines: [{ ...line, returnableQty: null, unitPrice: 185.5, lineValue: 556.5 }],

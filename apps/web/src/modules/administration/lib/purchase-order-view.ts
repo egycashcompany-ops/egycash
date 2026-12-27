@@ -2,9 +2,11 @@
 // rule without a browser, after `lib/rfq-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run:
-//     the edit, the submission, the decisions, the print, the issue and the two cancels (P4.W1 to
-//     P4.W4); the signed copy's is its card's. A decision and a return stand in the approval panel
-//     while it offers them, as a purchase request's do.
+//     the edit, the submission, the decisions, the print, the issue, the two cancels (P4.W1 to P4.W4)
+//     and the short-close (P5.W5b); the signed copy's is its card's. A decision and a return stand in the
+//     approval panel while it offers them, as a purchase request's do.
+//   • WHICH ACT ENDS AN ORDER is the server's word too, by the one of the two it lists: the words that send
+//     a reader to it go by that, and never by a quantity (P5.W5b).
 //   • WHAT HAS ARRIVED OF AN ORDER is the server's word for it, said only of one that was sent to its
 //     supplier; and whether it is late, which nobody sends, is the server's own test (P5.W5a).
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
@@ -34,7 +36,7 @@ import {
   type MeDto,
 } from '@ecms/contracts';
 import { type Tone } from '../../../shared/ui/Badge';
-import { panelOffers } from './purchase-request-view';
+import { actOf, panelOffers } from './purchase-request-view';
 
 // ── Words and tones ─────────────────────────────────────────────────────────
 
@@ -137,6 +139,7 @@ export const PURCHASE_ORDER_RECORD_ACTS = [
   'print',
   'issue',
   'cancel',
+  'close',
   'cancelRemainder',
 ] as const satisfies readonly AdministrationPurchaseOrderAction[];
 
@@ -173,6 +176,27 @@ export const purchaseOrderActs = ({
     offers && (key === 'decide' || key === 'return');
   return { header: acts.filter((act) => !inPanel(act)), panel: acts.filter(inPanel) };
 };
+
+/**
+ * The act that ends an order: its short-close where the record lists it, held or not, else its cancel.
+ * Never by what was received: after a receipt that accepted nothing that is nothing, and the order is
+ * ended short all the same.
+ */
+export const endingActOf = (
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'availableActions'>,
+): 'cancel' | 'close' => (actOf(order, 'close') === undefined ? 'cancel' : 'close');
+
+/**
+ * The key that words why an act is held. That one unit is all that is to come has two wordings, since it
+ * sends the reader to the act that ends the order.
+ */
+export const purchaseOrderReasonKey = (
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'availableActions'>,
+  reason: string,
+): string =>
+  `administration.purchaseOrders.reasons.${
+    reason === 'nothingLeft' && endingActOf(order) === 'close' ? 'nothingLeftClose' : reason
+  }`;
 
 // ── The issue and the signed copy (P4.W4) ───────────────────────────────────
 

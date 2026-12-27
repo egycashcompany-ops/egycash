@@ -264,7 +264,13 @@ describe('what was cancelled of it', () => {
   it('stands under the line it was cut from, with what stays, beside figures that did not move', () => {
     const html = paper(CUT);
     const [, cut, whole] = rowsOf(html);
-    expect(cut?.slice(3, 6)).toEqual(['1,250 الملغى: 1,200 المتبقي: 50', '125.00', '156,250.00']);
+    expect(cut?.slice(3, 6)).toEqual([
+      '1,250 الملغى: 1,200 بعد الإلغاء: 50',
+      '125.00',
+      '156,250.00',
+    ]);
+    // Ordered less cancelled, whatever has come since: the paper must not promise it as still to come.
+    expect(says(html)).not.toContain('المتبقي');
     expect(whole?.[3]).toBe('10');
     expect(sheet(html).match(/<span class="cut">/gu)).toHaveLength(2);
     const sums = between(html, '<div class="facts money">', '<div class="facts terms">');

@@ -84,6 +84,7 @@ import {
   actPurchaseOrderCallbacks,
   cancelPurchaseOrderRemainderCallbacks,
   createPurchaseOrderCallbacks,
+  endPurchaseOrderCallbacks,
   printPurchaseOrderCallbacks,
   purchaseOrderSignedCopyCallbacks,
   rereadPurchaseOrder,
@@ -633,6 +634,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
       submitPurchaseOrderCallbacks,
       // What is left of a line may have been cancelled, or received, since (P4.W3).
       cancelPurchaseOrderRemainderCallbacks,
+      // A store may have posted a receipt on the order, or drafted one, since (P5.W5b).
+      endPurchaseOrderCallbacks,
     ]) {
       const after = (error?: Error): unknown[] => {
         const qc = new QueryClient();
@@ -669,7 +672,7 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     expect(after(INTERNAL, 500)).toEqual([]);
   });
 
-  it('re-reads after a decision, a return, an issue or a cancel on what says the order moved, and on what may have landed (P4.W3, P4.W4)', () => {
+  it('re-reads after a decision, a return or an issue on what says the order moved, and on what may have landed (P4.W3, P4.W4)', () => {
     const after = (error?: Error): unknown[] => {
       const qc = new QueryClient();
       return rereads(actPurchaseOrderCallbacks(qc), qc, error);

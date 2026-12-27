@@ -3,8 +3,9 @@
 // document's lines, words and refusals, after the decision's cut quantities
 // (`PurchaseRequestActionDialogs.tsx`).
 //
-// AN ORDER'S BOXES OPEN EMPTY, since all of what is left is the order's own cancel, which the dialog
-// says and never sends. A REQUEST'S OPEN FILLED with all that is left to buy, the act asked for most
+// AN ORDER'S BOXES OPEN EMPTY, since all that is still to come is for the act that ends the order: its
+// cancel, or its short-close once goods came on it (P5.W5b). The dialog says which, by what the record
+// lists, and never sends it. A REQUEST'S OPEN FILLED with all that is left to buy, the act asked for most
 // often: whoever keeps a part lowers a box, or clears it.
 //
 // AN UNTOUCHED BOX FOLLOWS THE RECORD when a refusal has read it again, and one typed in stays as typed,
@@ -36,6 +37,7 @@ import { Field, Input } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { useCancelPurchaseOrderRemainder } from '../api/purchase-orders-queries';
 import { useCancelPurchaseRequestRemainder } from '../api/purchase-requests-queries';
+import { endingActOf, purchaseOrderReasonKey } from '../lib/purchase-order-view';
 import { actOf, remainderGoneFor } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
@@ -61,8 +63,10 @@ import {
 } from '../lib/remainder-form';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { ReasonField } from './DecideFields';
+import { LineFacts, OrderLineStore, orderLineFacts } from './OrderLineFacts';
 import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
+  ClosedRequestsNotice,
   IssuedNotice,
   NotArrived,
   sayPurchaseOrderOutcome,
@@ -126,6 +130,7 @@ const RemainderDialog = ({
   all,
   leavesNothing,
   issued,
+  notice,
   words,
   send,
   sending,
@@ -144,6 +149,8 @@ const RemainderDialog = ({
   leavesNothing: (cuts: readonly { lineId: string; qty: number }[]) => string | null;
   /** The supplier holds the order: said here, and that nothing of the part has arrived is asked. */
   issued: boolean;
+  /** What else is to be known before the lines. */
+  notice?: ReactNode;
   words: {
     title: string;
     body: string;
@@ -294,23 +301,12 @@ const RemainderDialog = ({
         data-remainder-line={line.lineId}
         className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800 sm:flex-row sm:items-start"
       >
-        <div className="min-w-0 flex-1 text-sm">
-          <p className="text-slate-800 dark:text-slate-100">
-            {line.itemName}{' '}
-            <span
-              className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-              dir="ltr"
-            >
-              {line.itemCode}
-            </span>
-          </p>
-          <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-            {line.facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
-            {line.store}
-          </p>
-        </div>
+        <LineFacts
+          itemName={line.itemName}
+          itemCode={line.itemCode}
+          facts={line.facts}
+          store={line.store}
+        />
         {hasBox(line) && (
           <Field
             label={label}
@@ -357,7 +353,8 @@ const RemainderDialog = ({
       dismissLabel={t('common.close')}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{words.body}</p>
-      {issued && <IssuedNotice />}
+      {issued && <IssuedNotice words={t(`${P}.dialogs.cancel.issued`)} />}
+      {notice}
       <ol className="space-y-3">{rows.map(row)}</ol>
       {nothing !== null && (
         <p
@@ -392,7 +389,6 @@ export const CancelPurchaseOrderRemainderDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelPurchaseOrderRemainder();
-  const quantity = (qty: number): string => formatNumber(qty, locale);
   // One item may have a line for each warehouse, so the warehouse tells them apart; and where two lines
   // are of one item to one warehouse, the line's number does.
   const boxName = ({ itemName, deliveryWarehouse }: (typeof order.lines)[number]): string =>
@@ -403,34 +399,15 @@ export const CancelPurchaseOrderRemainderDialog = ({
   const names = order.lines.map(boxName);
   const rows = order.lines.map((line, at): RemainderRow => {
     const itemName = localized(line.itemName, locale);
-    const left = orderLineLeft(line);
-    const store = line.deliveryWarehouse;
     const name = names[at] ?? itemName;
     return {
       lineId: line.lineId,
-      left,
+      left: orderLineLeft(line),
       cancelled: line.cancelledQty,
       itemName,
       itemCode: line.itemCode,
-      facts: [
-        `${t(`${P}.lines.qty`)}: ${quantity(line.qty)}`,
-        ...(line.unitName === null
-          ? []
-          : [`${t(`${P}.lines.unit`)}: ${localized(line.unitName, locale)}`]),
-        ...(line.cancelledQty === 0
-          ? []
-          : [t(`${P}.lines.cancelled`, { qty: quantity(line.cancelledQty) })]),
-        t(`${P}.lines.left`, { qty: quantity(left) }),
-      ],
-      store: store !== null && (
-        <span>
-          {`${t(`${P}.lines.warehouse`)}: ${localized(store.name, locale)}`}{' '}
-          <span dir="ltr" className="whitespace-nowrap font-mono">
-            {store.code}
-          </span>
-          {store.branchName !== null && <> — {localized(store.branchName, locale)}</>}
-        </span>
-      ),
+      facts: orderLineFacts(line, locale, t),
+      store: <OrderLineStore line={line} />,
       boxOf:
         names.filter((other) => other === name).length === 1
           ? name
@@ -438,6 +415,7 @@ export const CancelPurchaseOrderRemainderDialog = ({
     };
   });
   const oneLeft = actOf(order, 'cancelRemainder')?.reason === 'nothingLeft';
+  const endsShort = endingActOf(order) === 'close';
   return (
     <RemainderDialog
       open={open}
@@ -447,16 +425,19 @@ export const CancelPurchaseOrderRemainderDialog = ({
       rows={rows}
       all={false}
       leavesNothing={(cuts) =>
-        remainderLeavesNothing(order.lines, cuts) ? t(`${P}.refusals.nothingLeft`) : null
+        remainderLeavesNothing(order.lines, cuts)
+          ? t(`${P}.refusals.${endsShort ? 'nothingLeftClose' : 'nothingLeft'}`)
+          : null
       }
       issued={order.status === 'issued'}
+      notice={<ClosedRequestsNotice order={order} />}
       words={{
         title: t(`${P}.acts.cancelRemainder`),
-        body: t(`${P}.dialogs.cancelRemainder.body`),
+        body: t(`${P}.dialogs.cancelRemainder.${endsShort ? 'bodyClose' : 'body'}`),
         reason: t(`${P}.fields.remainderCancelReason`),
         stale: t(`${P}.refusals.stale`),
         staleUnread: t(`${P}.refusals.staleUnread`),
-        gone: t(oneLeft ? `${P}.reasons.nothingLeft` : `${P}.refusals.moved`),
+        gone: t(oneLeft ? purchaseOrderReasonKey(order, 'nothingLeft') : `${P}.refusals.moved`),
         outcome: t(`${P}.outcomes.remainderCancelled`),
         landed: t(`${P}.dialogs.cancel.landed`),
       }}

@@ -69,6 +69,7 @@ export const renderScreen = ({
   failing = [],
   failure = new Error('boom'),
   me = {},
+  locale = 'ar',
 }: {
   element: ReactElement;
   route: string;
@@ -81,6 +82,8 @@ export const renderScreen = ({
   failure?: Error;
   /** What this reader has beside the keys: a home branch, for a rule that reads one. */
   me?: Partial<MeDto>;
+  /** The language it is read in. */
+  locale?: Locale;
 }): string => {
   const qc = new QueryClient({
     // `retryOnMount: false`, or a failed read would be shown as loading again on mount.
@@ -104,7 +107,7 @@ export const renderScreen = ({
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
-      locale: { locale: 'ar' as Locale, dir: 'rtl' as const },
+      locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: { ...meWith(keys), ...me }, status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },

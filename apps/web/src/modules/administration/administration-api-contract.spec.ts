@@ -431,7 +431,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
-  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw (P4.W1 to P4.W4)', () => {
+  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw, the short-close with them (P4.W1 to P4.W4, P5.W5b)', () => {
     const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -451,6 +451,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/signed-copy',
       'delete /:id/signed-copy',
       'post /:id/cancel',
+      'post /:id/close',
       'post /:id/cancel-remainder',
     ]) {
       expect(served.has(route), route).toBe(true);
@@ -469,9 +470,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       '`/administration/purchase-orders/award${buildQuery(query)}`',
       '`/administration/purchase-orders/export${buildQuery(filters)}`',
       "post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body)",
-      ...['submit', 'decide', 'return', 'print', 'issue', 'cancel', 'cancel-remainder'].map(
-        (act) => `\`/administration/purchase-orders/\${id}/${act}\``,
-      ),
+      ...[
+        'submit',
+        'decide',
+        'return',
+        'print',
+        'issue',
+        'cancel',
+        'close',
+        'cancel-remainder',
+      ].map((act) => `\`/administration/purchase-orders/\${id}/${act}\``),
       'fetchBlob(`/administration/purchase-orders/${id}/signed-copy`)',
     ]) {
       expect(ORDER_CLIENT, call).toContain(call);
@@ -482,7 +490,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A write answers 204 to who may write and not read.
     expect(
       ORDER_CLIENT.match(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/gu),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     // The print sends nothing, its body being strict and empty, and always answers its paper.
     expect(ORDER_CLIENT).toContain(
       'post<AdministrationPurchaseOrderPaperDto>(`/administration/purchase-orders/${id}/print`, {})',

@@ -132,6 +132,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (reason) => `administration.purchaseOrders.reasons.${reason}`,
     ),
   },
+  // Picked from `purchaseOrderReasonKey`, where the order is one to end short (P5.W5b).
+  {
+    name: 'a held cancel of the last unit to come',
+    keys: ['administration.purchaseOrders.reasons.nothingLeftClose'],
+  },
   // What has arrived of it (P5.W5a).
   {
     name: 'an order’s supply',
@@ -181,8 +186,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
   {
-    name: 'what became of an order’s submission, issue or cancel that no answer came to',
-    keys: ['submit', 'issue', 'cancel'].flatMap((act) =>
+    name: 'what became of an order’s submission, issue, cancel or short-close that no answer came to',
+    keys: ['submit', 'issue', 'cancel', 'close'].flatMap((act) =>
       ['landed', 'overtaken'].map((word) => `administration.purchaseOrders.dialogs.${act}.${word}`),
     ),
   },
@@ -646,6 +651,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.updated',
       'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
+      // P5.W5b.
+      'purchaseOrders.outcomes.closed',
       'purchaseOrders.outcomes.remainderCancelled',
       // P4.W4: the print's own title is the RFQ's, and so are the signed copy's two.
       'purchaseOrders.exportFailed',
@@ -877,6 +884,56 @@ describe('the stock’s words that would mislead by another', () => {
     ['supplierReturns.reasonCodes.expired', 'منتهي الصلاحية', 'Expired'],
     ['supplierReturns.reasonCodes.entryError', 'خطأ في إدخال الاستلام', 'Receipt typed wrong'],
     ['supplierReturns.reasonCodes.other', 'أخرى', 'Other'],
+    // How an order ends once goods came of it, and what its paper says of a cut (P5.W5b).
+    ['purchaseOrders.acts.close', 'إنهاء أمر الشراء', 'End purchase order'],
+    ['purchaseOrders.dialogs.close.title', 'إنهاء أمر الشراء', 'End the purchase order'],
+    [
+      'purchaseOrders.dialogs.close.body',
+      'لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.',
+      'What is still to come will not arrive. It is cancelled and goes back to the purchase requests, and the order closes for good.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.issued',
+      'صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
+      'This order was issued to the supplier — once it is ended, print it and send them that copy, which says what was cancelled.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.landed',
+      'هذا الإنهاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+      'This ending is recorded in your name — check the order on this page.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.overtaken',
+      'لم يؤكد الخادم إنهاءك أمر الشراء هذا، وقد أنهاه مستخدم آخر.',
+      'The server did not confirm your ending. Another user ended this order.',
+    ],
+    ['purchaseOrders.outcomes.closed', 'أُنهي أمر الشراء', 'Purchase order ended'],
+    [
+      'purchaseOrders.closedRequests',
+      'سبق إغلاق طلبات الشراء هذه: {{numbers}}. ما يُلغى من نصيبها لا يمكن شراؤه من جديد.',
+      'These purchase requests have closed already: {{numbers}}. What is cancelled of their part cannot be ordered again.',
+    ],
+    [
+      'purchaseOrders.dialogs.cancelRemainder.bodyClose',
+      'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغاء كل المتبقي توريده استخدم «إنهاء أمر الشراء».',
+      'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel all that is still to come, end the order.',
+    ],
+    [
+      'purchaseOrders.reasons.nothingLeftClose',
+      'لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة واحدة — استخدم «إنهاء أمر الشراء».',
+      'One unit is all that is still to come on this order — end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.nothingLeftClose',
+      'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
+      'This leaves nothing still to come on the order — end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.receiptNone',
+      'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',
+      'No goods receipt was posted on this order: cancel the order instead.',
+    ],
+    ['purchaseOrders.lines.left', 'بعد الإلغاء: {{qty}}', 'After the cancellation: {{qty}}'],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
@@ -896,6 +953,20 @@ describe('the stock’s words that would mislead by another', () => {
         translate(locale, 'administration.goodsReceipts.rejectionReasons.other'),
       );
     }
+  });
+
+  it('name, where they send the reader to the act that ends an order, that act by its own title (P5.W5b)', () => {
+    const say = (key: string): string => translate('ar', `administration.purchaseOrders.${key}`);
+    for (const key of [
+      'dialogs.cancelRemainder.bodyClose',
+      'reasons.nothingLeftClose',
+      'refusals.nothingLeftClose',
+      'refusals.receiptPosted',
+    ]) {
+      expect(say(key), key).toContain(`«${say('acts.close')}»`);
+    }
+    expect(say('refusals.receiptNone')).toContain(`«${say('acts.cancel')}»`);
+    expect(say('dialogs.close.title')).toBe(say('acts.close'));
   });
 
   it('name, for more than was to come, the reason as its list does, and the lines due by their title (P5.W3b)', () => {

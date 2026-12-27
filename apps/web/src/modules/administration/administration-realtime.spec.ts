@@ -301,8 +301,10 @@ describe('the purchase order’s realtime row', () => {
     ).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
     expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
-    // The decision, the return and the cancel (P4.W3) and the issue (P4.W4), then the cancel of a part.
-    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(4);
+    // The decision and the return (P4.W3) and the issue (P4.W4); the cancel and the short-close, which a
+    // receipt can refuse (P5.W5b); then the cancel of a part.
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    expect(ORDER_QUERIES.match(/\.\.\.endPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
   });
 

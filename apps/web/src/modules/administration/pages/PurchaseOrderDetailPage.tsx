@@ -4,10 +4,11 @@
 // earlier rounds where the purchase request's record puts them: in the grid's third column.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own; the print;
-// and the submission, the decision, the return, the issue and the two cancels, each a dialog here
-// (`purchaseOrderActs`). The decision and the return stand in the approval panel while it offers them,
-// else in the header. The copy the supplier signed has a card of its own under the approvals, for every
-// reader, which draws the act on it (`SignedCopyCard.tsx`).
+// and the submission, the decision, the return, the issue, the two cancels and the short-close, each a
+// dialog here (`purchaseOrderActs`). The decision and the return stand in the approval panel while it
+// offers them, else in the header. One held back says why in words under the buttons it stands among,
+// since a title is read with a mouse alone. The copy the supplier signed has a card of its own under the
+// approvals, for every reader, which draws the act on it (`SignedCopyCard.tsx`).
 //
 // THE PRINT OF AN APPROVED ORDER IS COUNTED, and a preview is not (P4 plan §8.3). The tab opens in the
 // click, before anything is asked, so a browser that blocks it leaves nothing counted. From the second
@@ -68,6 +69,7 @@ import {
   usePurchaseOrderAward,
 } from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
+import { ClosePurchaseOrderDialog } from '../components/ClosePurchaseOrderDialog';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
 import { OrderReceipts } from '../components/OrderReceipts';
@@ -88,6 +90,7 @@ import {
   heldBySource,
   purchaseOrderActs,
   purchaseOrderIsLate,
+  purchaseOrderReasonKey,
   purchaseOrderSupplyKey,
   purchaseOrderUnnumberedKey,
   remainingTotal,
@@ -842,19 +845,24 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   const printNow = (): Promise<void> =>
     printOrderAndSay(() => prints.counting(() => print.mutateAsync(order.id)), order, locale, t);
   const reasonOf = (act: PurchaseOrderAct): string | undefined =>
-    act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
-  /** Why the decision and the return are held, under them too: a title is read with a mouse alone. */
-  const chainReasons = [
-    ...new Set(
-      [...acts.panel, ...acts.header].flatMap((act) =>
-        act.key === 'decide' || act.key === 'return' ? (reasonOf(act) ?? []) : [],
-      ),
-    ),
-  ].map((reason) => (
-    <p key={reason} data-chain-reason="" className="text-xs text-slate-500 dark:text-slate-400">
-      {reason}
-    </p>
-  ));
+    act.enabled || act.reason === null ? undefined : t(purchaseOrderReasonKey(order, act.reason));
+  const ofChain = ({ key }: PurchaseOrderAct): boolean => key === 'decide' || key === 'return';
+  /** Why some acts are held, each reason once. */
+  const reasonsOf = (held: PurchaseOrderAct[]): string[] => [
+    ...new Set(held.flatMap((act) => reasonOf(act) ?? [])),
+  ];
+  const chainReasons = reasonsOf([...acts.panel, ...acts.header].filter(ofChain));
+  /** The chain's own, where its two acts stand in the header: the other acts there do not say them again. */
+  const chainAbove = acts.panel.length === 0 ? chainReasons : [];
+  const headerReasons = reasonsOf(acts.header.filter((act) => !ofChain(act))).filter(
+    (reason) => !chainAbove.includes(reason),
+  );
+  const reasonLines = (reasons: string[], mark: 'data-act-reason' | 'data-chain-reason') =>
+    reasons.map((reason) => (
+      <p key={reason} {...{ [mark]: '' }} className="text-xs text-slate-500 dark:text-slate-400">
+        {reason}
+      </p>
+    ));
   const actButton = (act: PurchaseOrderAct): JSX.Element => {
     const why = reasonOf(act);
     const common = {
@@ -937,8 +945,11 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
               actions: (
                 <>
                   {acts.header.map(actButton)}
-                  {acts.panel.length === 0 && chainReasons.length > 0 && (
-                    <div className="basis-full sm:text-end">{chainReasons}</div>
+                  {chainAbove.length + headerReasons.length > 0 && (
+                    <div className="basis-full sm:text-end">
+                      {reasonLines(chainAbove, 'data-chain-reason')}
+                      {reasonLines(headerReasons, 'data-act-reason')}
+                    </div>
                   )}
                 </>
               ),
@@ -1005,7 +1016,7 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
                   actions: (
                     <div className="space-y-2">
                       <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
-                      {chainReasons}
+                      {reasonLines(chainReasons, 'data-chain-reason')}
                     </div>
                   ),
                 })}
@@ -1063,6 +1074,13 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
       <CancelPurchaseOrderDialog
         open={open === 'cancel'}
         onClose={close('cancel')}
+        order={order}
+        unread={unread}
+        rereading={isFetching}
+      />
+      <ClosePurchaseOrderDialog
+        open={open === 'close'}
+        onClose={close('close')}
         order={order}
         unread={unread}
         rereading={isFetching}

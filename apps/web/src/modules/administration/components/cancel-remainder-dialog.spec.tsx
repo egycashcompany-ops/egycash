@@ -1,11 +1,12 @@
 // The cancel of a part, proven against what its dialog renders (OD-26 A, OD-28 A; P4 plan §7.7, §9.4;
 // P4.W3): a line for each of the document's, with its figures and what is left; a box where there is
-// something to cancel, empty on an order and filled on a request; what would leave nothing on an order
-// held, and said; the tick that nothing arrived asked of an issued order; the lines sent, each with its
-// quantity; a refusal beside its box while the box holds what was sent, or in the alert; a press that a box
-// or the lines themselves keep from being sent, shown to the reader; and a press that was never confirmed
-// waiting for the record, and closed as done where that shows what it sent, since pressed again it would
-// cancel as much once more.
+// something to cancel, empty on an order and filled on a request; what would leave nothing to come on an
+// order held, and said, with the act that ends it: its cancel, or its short-close where the record lists
+// that one (P5.W5b); the requests that have closed already, on an order alone; the tick that nothing
+// arrived asked of an issued order; the lines sent, each with its quantity; a refusal beside its box while
+// the box holds what was sent, or in the alert; a press that a box or the lines themselves keep from being
+// sent, shown to the reader; and a press that was never confirmed waiting for the record, and closed as
+// done where that shows what it sent, since pressed again it would cancel as much once more.
 //
 // The suite runs in node with no DOM, so nothing is typed in a page. React's `useState` is replaced by
 // one that keeps the dialog's four states in `state.held`, by their place in it, so a case sets what the
@@ -87,8 +88,10 @@ vi.mock('../api/purchase-requests-api', async (importOriginal) => ({
 }));
 
 const P = 'administration.purchaseOrders';
+const TO_COME = 'administration.goodsReceipts.lines.toComeIs';
 const REQUEST = 'administration.purchaseRequests';
-const O_CANCEL = 'administrationPurchaseOrder.cancel';
+/** One key for the cancel, the short-close and the cancel of a part. */
+const O_CLOSE = 'administrationPurchaseOrder.close';
 const R_CANCEL = 'administrationPurchaseRequest.cancel';
 const RFQ_VIEW = 'administrationRfq.view';
 const frame = vi.mocked(AdministrationDialogFrame);
@@ -127,9 +130,14 @@ const ORDER = orderDetail({
       receivedQty: 4,
     }),
   ],
-  availableActions: [act('cancel', O_CANCEL), act('cancelRemainder', O_CANCEL)],
+  availableActions: [act('cancel', O_CLOSE), act('cancelRemainder', O_CLOSE)],
 });
 const ISSUED = { ...ORDER, status: 'issued' as const };
+/** The same once a goods receipt was posted on it: it is ended short, and cancelled no more (P5.W5b). */
+const RECEIVED = {
+  ...ISSUED,
+  availableActions: [act('close', O_CLOSE), act('cancelRemainder', O_CLOSE)],
+};
 
 // An approved request: paper partly ordered, pens all of it.
 const [R_PAPER, R_PENS] = ['6500000000000000000000a1', '6500000000000000000000a2'] as const;
@@ -173,7 +181,7 @@ const drawn = (
       unread={unread}
       rereading={rereading}
     />,
-    [O_CANCEL],
+    [O_CLOSE],
   );
 const drawnRequest = (
   request: AdministrationPurchaseRequestDetailDto = REQUESTED,
@@ -235,14 +243,18 @@ describe('the cancel of a part of an order', () => {
       `${ar(`${P}.lines.qty`)}: ${n(10)}`,
       `${ar(`${P}.lines.unit`)}: رزمة`,
       translate('ar', `${P}.lines.cancelled`, { qty: n(2) }),
-      translate('ar', `${P}.lines.left`, { qty: n(8) }),
+      translate('ar', TO_COME, { qty: n(8) }),
       'CAI-01',
     ]) {
       expect(text(paper), said).toContain(text(said));
     }
+    // What is ordered less what was cancelled is the paper's word, which knows nothing of what came.
+    expect(text(html)).not.toContain(ar(`${P}.lines.left`).split('{{')[0] ?? '');
     const other = rowOf(html, OTHER_STORE);
-    // Nothing of it was cancelled, so nothing is said of that.
-    expect(text(other)).not.toContain(translate('ar', `${P}.lines.cancelled`, { qty: n(0) }));
+    // Nothing of it was cancelled, and nothing of it came, so nothing is said of either.
+    for (const said of ['cancelled', 'received']) {
+      expect(text(other), said).not.toContain(translate('ar', `${P}.lines.${said}`, { qty: n(0) }));
+    }
     expect(text(other)).toContain('ALX-01');
     const label = ar(`${P}.dialogs.cancelRemainder.qty`);
     expect(boxOf(paper)).toMatch(new RegExp(`aria-label="${label} — ورق تصوير — [^"]*CAI-01`, 'u'));
@@ -254,6 +266,8 @@ describe('the cancel of a part of an order', () => {
     // All of it came: a fact, and no box.
     const pens = rowOf(html, PENS);
     expect(text(pens)).toContain('أقلام جاف');
+    expect(text(pens)).toContain(translate('ar', `${P}.lines.received`, { qty: n(4) }));
+    expect(text(pens)).toContain(translate('ar', TO_COME, { qty: n(0) }));
     expect(pens).not.toContain('<input');
     expect(html).toContain(ar(`${P}.dialogs.cancelRemainder.body`));
     expect(frame.mock.lastCall?.[0].saveLabel).toBe(ar(`${P}.acts.cancelRemainder`));
@@ -333,25 +347,75 @@ describe('the cancel of a part of an order', () => {
     expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
   });
 
-  it('holds what would leave nothing on the order, and points to the order’s own cancel', () => {
-    // What came of the pens stays, so all of the rest may go; without them, it may not.
-    state.held = [{ [PAPER]: '8', [OTHER_STORE]: '5' }, 'سبب'];
-    expect(drawn()).not.toContain('data-remainder-nothing');
-    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
-    const unreceived = { ...ORDER, lines: ORDER.lines.slice(0, 2) };
-    const html = drawn(unreceived);
-    expect(html.split('data-remainder-nothing=""')[1]).toContain(ar(`${P}.refusals.nothingLeft`));
-    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
-    state.held = [{ [PAPER]: '7', [OTHER_STORE]: '5' }, 'سبب'];
-    expect(drawn(unreceived)).not.toContain('data-remainder-nothing');
-    expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
+  it('holds what would leave nothing to come on the order, and points to the act that ends it', () => {
+    const nothing = (html: string): string | undefined =>
+      html.split('data-remainder-nothing=""')[1]?.split('</p>')[0];
+    // What came of the pens is not still to come: all of the rest may not go, with them or without.
+    const all = { [PAPER]: '8', [OTHER_STORE]: '5' };
+    for (const lines of [ORDER.lines, ORDER.lines.slice(0, 2)]) {
+      state.held = [all, 'سبب', true];
+      expect(nothing(drawn({ ...ORDER, lines }))).toContain(ar(`${P}.refusals.nothingLeft`));
+      expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
+      expect(nothing(drawn({ ...RECEIVED, lines }))).toContain(
+        ar(`${P}.refusals.nothingLeftClose`),
+      );
+      expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
+      state.held = [{ ...all, [PAPER]: '7' }, 'سبب', true];
+      for (const order of [ORDER, RECEIVED]) {
+        expect(nothing(drawn({ ...order, lines }))).toBeUndefined();
+        expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
+      }
+    }
+  });
+
+  it('says what cancels all of it by the act the record lists, held or not, and never by what came (P5.W5b)', () => {
+    const [CANCELS, ENDS] = [
+      ar(`${P}.dialogs.cancelRemainder.body`),
+      ar(`${P}.dialogs.cancelRemainder.bodyClose`),
+    ];
+    // Some of its pens came, and the record lists its cancel.
+    expect(drawn(ISSUED)).toContain(CANCELS);
+    expect(drawn(ISSUED)).not.toContain(ENDS);
+    // A receipt that accepted nothing leaves nothing received, and the order is one to end short.
+    const none = RECEIVED.lines.map((line) => ({ ...line, receivedQty: 0 }));
+    for (const order of [
+      { ...RECEIVED, lines: none },
+      {
+        ...RECEIVED,
+        availableActions: [act('close', O_CLOSE, 'draftReceipt'), act('cancelRemainder', O_CLOSE)],
+      },
+    ]) {
+      expect(drawn(order)).toContain(ENDS);
+      expect(drawn(order)).not.toContain(CANCELS);
+    }
+  });
+
+  it('names the requests that have closed already, each number in one piece, while there are any (P5.W5b)', () => {
+    expect(drawn(RECEIVED)).not.toContain('data-order-closed-requests');
+    const html = drawn({ ...RECEIVED, closedRequests: ['PR-2026-000004', 'PR-2026-000009'] });
+    const notice = html.split('data-order-closed-requests=""')[1]?.split('</p>')[0] ?? '';
+    expect(notice).toContain(
+      translate('ar', `${P}.closedRequests`, {
+        numbers: '\u2068PR-2026-000004\u2069، \u2068PR-2026-000009\u2069',
+      }),
+    );
+    // Before the lines, whose quantities it is about.
+    expect(html.indexOf('data-order-closed-requests')).toBeLessThan(html.indexOf('<ol'));
+    expect(html.indexOf('data-order-closed-requests')).toBeGreaterThan(
+      html.indexOf('data-order-issued'),
+    );
   });
 
   it('asks, of an order the supplier holds, that nothing of the part has arrived', () => {
     expect(drawn()).not.toContain('data-order-issued');
     expect(drawn()).not.toContain(ar(`${P}.dialogs.cancel.notArrived`));
     const html = drawn(ISSUED);
-    expect(html).toContain('data-order-issued=""');
+    // The paper owed is of an order that a part was cancelled of, whichever act would end it.
+    for (const order of [ISSUED, RECEIVED]) {
+      expect(drawn(order).split('data-order-issued=""')[1]?.split('</p>')[0]).toContain(
+        ar(`${P}.dialogs.cancel.issued`),
+      );
+    }
     expect(html).toContain(ar(`${P}.dialogs.cancel.notArrived`));
     expect(frame.mock.lastCall?.[0].saveDisabled).toBe(true);
     state.held[TICKED] = true;
@@ -377,6 +441,7 @@ describe('the cancel of what is left to buy of a request', () => {
     expect(html).toContain(ar(`${REQUEST}.dialogs.cancelRemainder.body`));
     // A request is never issued, and what its orders hold is never nothing.
     expect(html).not.toContain('data-order-issued');
+    expect(html).not.toContain('data-order-closed-requests');
     expect(html).not.toContain('data-remainder-nothing');
     expect(frame.mock.lastCall?.[0].saveDisabled).toBe(false);
   });
@@ -488,6 +553,20 @@ describe('a refused press', () => {
     expect(alert).toContain(ar(`${P}.refusals.unknownLine`));
   });
 
+  it('points to the act the server names, over a record that still lists the other (P5.W5b)', async () => {
+    // A receipt was posted since the page was read: the answer knows it, and the record does not.
+    for (const [message, key] of [
+      ['close', 'nothingLeftClose'],
+      ['cancel', 'nothingLeft'],
+    ] as const) {
+      await pressedWith(refused([{ field: 'lines', code: 'nothingLeft', message }]));
+      for (const order of [ORDER, { ...ORDER, availableActions: RECEIVED.availableActions }]) {
+        expect(alertBox(drawn(order)), message).toBe(ar(`${P}.refusals.${key}`));
+      }
+      state.held = [];
+    }
+  });
+
   it('says nothing of a moved version, and waits, until the order has been read again', async () => {
     await pressedWith(stale);
     expect(alertBox(drawn(ORDER, { rereading: true }))).toBeNull();
@@ -519,20 +598,28 @@ describe('a refused press', () => {
     expect(settle()).toBe(0);
     const why = (): unknown => failed.mock.lastCall?.[1];
     const gone = { ...ORDER, version: 8 };
-    drawn({ ...gone, availableActions: [act('cancelRemainder', O_CANCEL, 'nothingLeft')] });
+    drawn({ ...gone, availableActions: [act('cancelRemainder', O_CLOSE, 'nothingLeft')] });
     expect(settle()).toBe(1);
     // One unit is left: a part of it cannot be cancelled, and the act is the order's own cancel.
     expect(why()).toBe(ar(`${P}.reasons.nothingLeft`));
     drawn({ ...gone, status: 'closed', availableActions: [] });
     expect(settle()).toBe(2);
     expect(why()).toBe(ar(`${P}.refusals.moved`));
+    // Or its short-close, once goods came on it (P5.W5b).
+    drawn({
+      ...gone,
+      status: 'issued',
+      availableActions: [act('close', O_CLOSE), act('cancelRemainder', O_CLOSE, 'nothingLeft')],
+    });
+    expect(settle()).toBe(3);
+    expect(why()).toBe(ar(`${P}.reasons.nothingLeftClose`));
     drawnRequest({
       ...REQUESTED,
       version: 6,
       lines: REQUESTED.lines.map((line) => ({ ...line, orderedQty: 0 })),
       availableActions: [act('cancel', R_CANCEL)],
     });
-    expect(settle()).toBe(3);
+    expect(settle()).toBe(4);
     expect(why()).toBe(ar(`${REQUEST}.refusals.nothingOrdered`));
     expect(told).not.toHaveBeenCalled();
   });

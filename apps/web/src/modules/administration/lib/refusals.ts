@@ -17,7 +17,9 @@ import {
   type AdministrationGoodsReceiptDraftProblem,
   type AdministrationOpeningBalanceDraftProblem,
   type AdministrationOpeningBalancePostProblem,
+  type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderCancelProblem,
+  type AdministrationPurchaseOrderCloseProblem,
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderReceiveProblem,
@@ -1092,7 +1094,9 @@ const ORDER_MISSING = 'missing' satisfies AdministrationPurchaseOrderSubmitProbl
 const ORDER_PAST = 'past' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationPurchaseOrderPrintProblem;
 const RECEIPT_POSTED = 'posted' satisfies AdministrationPurchaseOrderCancelProblem;
-const RECEIPT_DRAFT = 'draft' satisfies AdministrationPurchaseOrderCancelProblem;
+const RECEIPT_DRAFT = 'draft' satisfies AdministrationPurchaseOrderCancelProblem &
+  AdministrationPurchaseOrderCloseProblem;
+const RECEIPT_NONE = 'none' satisfies AdministrationPurchaseOrderCloseProblem;
 
 const ORDER_LINE_DETAIL =
   /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
@@ -1199,6 +1203,7 @@ const orderWording = (code: string, detail: ApiErrorDetail): OrderRefusalWord | 
       if (is('receipts', RECEIPT_DRAFT)) {
         return { key: `${ORDER}.receiptDraft`, place: null, said: detail.message };
       }
+      if (is('receipts', RECEIPT_NONE)) return { key: `${ORDER}.receiptNone`, place: null };
       return is('departmentId', COPY_MOVED) ? { key: `${ORDER}.copyMoved`, place: null } : null;
     }
     // A warehouse, an item or the supplier, retired since it was chosen.
@@ -1340,6 +1345,7 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${ORDER}.paperNotAvailable`,
   `${ORDER}.receiptPosted`,
   `${ORDER}.receiptDraft`,
+  `${ORDER}.receiptNone`,
   `${ORDER}.copyMoved`,
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${ORDER}.chain.${code}`),
   `${REQUEST}.onLine`,
@@ -1370,6 +1376,9 @@ const REMAINDER_WHOLE = {
   order: readonly AdministrationPurchaseOrderRemainderProblem[];
   request: readonly AdministrationPurchaseRequestRemainderProblem[];
 };
+
+/** What the server names, as that detail's message, where the act that ends the order is its short-close. */
+const ENDS_SHORT = 'close' satisfies AdministrationPurchaseOrderAction;
 
 /** Whose part is cancelled. */
 export type RemainderOf = keyof typeof REMAINDER_WHOLE;
@@ -1431,7 +1440,10 @@ const remainderWording = (
       : null;
   }
   if (field === 'lines' && isOneOf(REMAINDER_WHOLE[of], detail.code)) {
-    return { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
+    // By the server's word and not the record's: the page may show the order as it was before the answer.
+    return of === 'order' && detail.message === ENDS_SHORT
+      ? { key: `${ORDER}.nothingLeftClose`, place: null }
+      : { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
   }
   const rfqId = RFQ_DETAIL.exec(field)?.[1];
   if (of === 'request' && rfqId !== undefined && detail.code === REMAINDER_CITED) {
@@ -1506,6 +1518,7 @@ export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
   ...Object.values(REMAINDER_WORDS).flatMap((words) => Object.values(words)),
   `${ORDER}.duplicateLine`,
   ...REMAINDER_WHOLE.order.map((code) => `${ORDER}.${code}`),
+  `${ORDER}.nothingLeftClose`,
   ...REMAINDER_WHOLE.request.map((code) => `${REQUEST}.${code}`),
   `${REQUEST}.remainderCited`,
   `${REQUEST}.remainderCitedDraft`,

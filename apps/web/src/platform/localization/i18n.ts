@@ -21611,7 +21611,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.lines.qty': 'Quantity',
   'administration.purchaseOrders.lines.received': 'Received: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'Cancelled: {{qty}}',
-  'administration.purchaseOrders.lines.left': 'Left: {{qty}}',
+  'administration.purchaseOrders.lines.left': 'After the cancellation: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'Unit price before tax',
   'administration.purchaseOrders.lines.lineTotal': 'Line total before tax',
   'administration.purchaseOrders.lines.warehouse': 'Delivery warehouse',
@@ -21645,6 +21645,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities':
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.closedByReceipt': 'Closed when its delivery was complete',
+  'administration.purchaseOrders.closedRequests':
+    'These purchase requests have closed already: {{numbers}}. What is cancelled of their part cannot be ordered again.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseOrders.awaiting.empty':
@@ -21657,6 +21659,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.acts.print': 'Print purchase order',
   'administration.purchaseOrders.acts.issue': 'Issue to the supplier',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
+  'administration.purchaseOrders.acts.close': 'End purchase order',
   'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
@@ -21666,6 +21669,8 @@ const en: Record<string, string> = {
     'You stand on no approval step this purchase order waits on.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'One unit is left on this order — cancel the order itself.',
+  'administration.purchaseOrders.reasons.nothingLeftClose':
+    'One unit is all that is still to come on this order — end the order instead.',
   'administration.purchaseOrders.reasons.draftReceipt':
     'A draft goods receipt stands on this order: post it or cancel it first.',
   'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
@@ -21714,13 +21719,25 @@ const en: Record<string, string> = {
     'This cancellation is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this order.',
+  'administration.purchaseOrders.dialogs.close.title': 'End the purchase order',
+  'administration.purchaseOrders.dialogs.close.body':
+    'What is still to come will not arrive. It is cancelled and goes back to the purchase requests, and the order closes for good.',
+  'administration.purchaseOrders.dialogs.close.issued':
+    'This order was issued to the supplier — once it is ended, print it and send them that copy, which says what was cancelled.',
+  'administration.purchaseOrders.dialogs.close.landed':
+    'This ending is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.close.overtaken':
+    'The server did not confirm your ending. Another user ended this order.',
   'administration.purchaseOrders.dialogs.cancelRemainder.body':
     'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel it all, cancel the order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.bodyClose':
+    'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel all that is still to come, end the order.',
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
   'administration.purchaseOrders.updated': 'Purchase order saved',
   'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
   'administration.purchaseOrders.outcomes.issued': 'Purchase order issued',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
+  'administration.purchaseOrders.outcomes.closed': 'Purchase order ended',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
   'administration.purchaseOrders.paper.title': 'Purchase order',
@@ -21755,10 +21772,14 @@ const en: Record<string, string> = {
     'Nothing is left on this line to cancel.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'This leaves nothing on the order — cancel the order itself.',
+  'administration.purchaseOrders.refusals.nothingLeftClose':
+    'This leaves nothing still to come on the order — end the order instead.',
   'administration.purchaseOrders.refusals.receiptPosted':
     'A goods receipt was posted on this order: end the order instead.',
   'administration.purchaseOrders.refusals.receiptDraft':
     'A draft goods receipt stands on this order ({{receipt}}): post it or cancel it first.',
+  'administration.purchaseOrders.refusals.receiptNone':
+    'No goods receipt was posted on this order: cancel the order instead.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'This line is on the purchase order twice — keep it once.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -44117,7 +44138,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.lines.qty': 'الكمية',
   'administration.purchaseOrders.lines.received': 'المستلم: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'الملغى: {{qty}}',
-  'administration.purchaseOrders.lines.left': 'المتبقي: {{qty}}',
+  'administration.purchaseOrders.lines.left': 'بعد الإلغاء: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'سعر الوحدة قبل الضريبة',
   'administration.purchaseOrders.lines.lineTotal': 'إجمالي البند قبل الضريبة',
   'administration.purchaseOrders.lines.warehouse': 'مخزن التسليم',
@@ -44149,6 +44170,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedNotice': 'أُعيد أمر الشراء للتعديل',
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.closedByReceipt': 'أُغلق باكتمال توريده',
+  'administration.purchaseOrders.closedRequests':
+    'سبق إغلاق طلبات الشراء هذه: {{numbers}}. ما يُلغى من نصيبها لا يمكن شراؤه من جديد.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
@@ -44160,6 +44183,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.acts.print': 'طباعة أمر الشراء',
   'administration.purchaseOrders.acts.issue': 'إصدار للمورد',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
+  'administration.purchaseOrders.acts.close': 'إنهاء أمر الشراء',
   'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
@@ -44169,6 +44193,8 @@ const ar: Record<string, string> = {
     'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.reasons.nothingLeftClose':
+    'لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة واحدة — استخدم «إنهاء أمر الشراء».',
   'administration.purchaseOrders.reasons.draftReceipt':
     'على أمر الشراء مسودة إذن استلام — رحِّلها أو ألغِها أولًا.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
@@ -44215,13 +44241,25 @@ const ar: Record<string, string> = {
     'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.close.title': 'إنهاء أمر الشراء',
+  'administration.purchaseOrders.dialogs.close.body':
+    'لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.dialogs.close.issued':
+    'صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
+  'administration.purchaseOrders.dialogs.close.landed':
+    'هذا الإنهاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.close.overtaken':
+    'لم يؤكد الخادم إنهاءك أمر الشراء هذا، وقد أنهاه مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancelRemainder.body':
     'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.bodyClose':
+    'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغاء كل المتبقي توريده استخدم «إنهاء أمر الشراء».',
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
   'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
   'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
   'administration.purchaseOrders.outcomes.issued': 'صدر أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
+  'administration.purchaseOrders.outcomes.closed': 'أُنهي أمر الشراء',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
   'administration.purchaseOrders.paper.title': 'أمر شراء',
@@ -44254,10 +44292,14 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.refusals.nothingLeftClose':
+    'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
   'administration.purchaseOrders.refusals.receiptPosted':
     'رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء».',
   'administration.purchaseOrders.refusals.receiptDraft':
     'على أمر الشراء مسودة إذن استلام ({{receipt}}) — رحِّلها أو ألغِها أولًا.',
+  'administration.purchaseOrders.refusals.receiptNone':
+    'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',
   'administration.purchaseOrders.refusals.duplicateLine':
     'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
   'administration.purchaseOrders.refusals.duplicateSource':

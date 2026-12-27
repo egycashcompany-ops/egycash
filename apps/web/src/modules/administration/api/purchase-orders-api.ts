@@ -2,9 +2,10 @@
 // `apps/api/src/modules/administration/procurement/purchase-orders/purchase-order.routes.ts` serves
 // for the register, the record, what may still be ordered of an award and the cancel (P4.W1), for
 // writing a draft, editing it and submitting it (P4.W2), for what awaits a decision, the decision, the
-// return and the cancel of a part (P4.W3), and for the paper, the issue to the supplier, the copy they
-// sign and the register's file (P4.W4). No order is deleted: each ends in a terminal status, and the
-// one DELETE here takes off the signed copy's link.
+// return and the cancel of a part (P4.W3), for the paper, the issue to the supplier, the copy they
+// sign and the register's file (P4.W4), and for the short-close, which ends an order that goods came on
+// (P5.W5b). No order is deleted: each ends in a terminal status, and the one DELETE here takes off the
+// signed copy's link.
 //
 // A write answers the order it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which
@@ -20,6 +21,7 @@ import {
   type AdministrationPurchaseOrderPaperDto,
   type CancelAdministrationPurchaseOrder,
   type CancelAdministrationPurchaseOrderRemainder,
+  type CloseAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
   type IssueAdministrationPurchaseOrder,
@@ -133,6 +135,16 @@ export const cancelPurchaseOrder = (
 ): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
   post<AdministrationPurchaseOrderDetailDto | undefined>(
     `/administration/purchase-orders/${id}/cancel`,
+    body,
+  );
+
+/** The short-close, which cancels all that is still to come; `undefined` as the cancel's. */
+export const closePurchaseOrder = (
+  id: string,
+  body: CloseAdministrationPurchaseOrder,
+): Promise<AdministrationPurchaseOrderDetailDto | undefined> =>
+  post<AdministrationPurchaseOrderDetailDto | undefined>(
+    `/administration/purchase-orders/${id}/close`,
     body,
   );
 

@@ -1,16 +1,17 @@
 // One purchase order's record, proven against what it renders (P4 plan §9.4): its number, or the words
 // of an order without one, as the title under the module and the register; the acts drawn, as the
-// server listed them, the decision and the return in the approval panel while it offers them; the
-// facts, the totals in the order they add up with what was cancelled and what the order then comes to
-// under them, and each step it went through, how often it was printed last; its paper, printed at the press
-// and from the second one on behind a dialog, with what is said of a print that came to nothing; the
-// copy its supplier signed, for every reader; the award it came
-// from, with the mark of an order above its quotation and the award's other orders; each line, closed
-// and opened, with what came of it and is still to come, and what each request behind it holds; what of
-// a draft was taken since, asked only of a draft its reader may edit; a returned draft's notice; what has
-// arrived of an order that was sent: its supply, whether it is late, how it closed and its goods receipts,
-// whose failed read is their card's alone; and a record that outlives a re-read which failed, says so with
-// a retry, and goes once one is refused.
+// server listed them, the decision and the return in the approval panel while it offers them, the
+// short-close where the server lists it in place of the cancel, and why one is held in words under the
+// buttons it stands among; the facts, the totals in the order they add up with what was cancelled and what
+// the order then comes to under them, and each step it went through, how often it was printed last; its
+// paper, printed at the press and from the second one on behind a dialog, with what is said of a print that
+// came to nothing; the copy its supplier signed, for every reader; the award it came from, with the mark of
+// an order above its quotation and the award's other orders; each line, closed and opened, with what came
+// of it and is still to come, and what each request behind it holds; what of a draft was taken since, asked
+// only of a draft its reader may edit; a returned draft's notice; what has arrived of an order that was
+// sent: its supply, whether it is late, how it closed and its goods receipts, whose failed read is their
+// card's alone; and a record that outlives a re-read which failed, says so with a retry, and goes once one
+// is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open` and whether the lines are, and the buttons and
@@ -25,6 +26,7 @@ import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as ReceiptsQueriesModule from '../api/goods-receipts-queries';
 import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
+import type * as CloseDialogModule from '../components/ClosePurchaseOrderDialog';
 import type * as PrintDialogModule from '../components/PrintOrderDialog';
 import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
 import type * as SignedCopyModule from '../components/SignedCopyCard';
@@ -57,6 +59,7 @@ import { useOrderGoodsReceipts } from '../api/goods-receipts-queries';
 import * as ordersApi from '../api/purchase-orders-api';
 import { usePrintPurchaseOrder } from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
+import { ClosePurchaseOrderDialog } from '../components/ClosePurchaseOrderDialog';
 import { usePrintsSoFar } from '../components/PrintOrderDialog';
 import {
   CancelPurchaseOrderDialog,
@@ -157,6 +160,10 @@ vi.mock('../components/CancelRemainderDialog', async (importOriginal) => {
     CancelPurchaseOrderRemainderDialog: vi.fn(actual.CancelPurchaseOrderRemainderDialog),
   };
 });
+vi.mock('../components/ClosePurchaseOrderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof CloseDialogModule>();
+  return { ...actual, ClosePurchaseOrderDialog: vi.fn(actual.ClosePurchaseOrderDialog) };
+});
 vi.mock('../components/SubmitPurchaseOrderDialog', async (importOriginal) => {
   const actual = await importOriginal<typeof SubmitDialogModule>();
   return {
@@ -205,7 +212,8 @@ const QUERIES = readFileSync(join(HERE, '../api/purchase-orders-queries.ts'), 'u
 const VIEW = 'administrationPurchaseOrder.view';
 const EDIT = 'administrationPurchaseOrder.edit';
 const APPROVE = 'administrationPurchaseOrder.approve';
-const CANCEL = 'administrationPurchaseOrder.cancel';
+/** One key for the cancel, the short-close and the cancel of a part. */
+const CLOSE = 'administrationPurchaseOrder.close';
 const PRINT = 'administrationPurchaseOrder.print';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const RFQ_VIEW = 'administrationRfq.view';
@@ -388,7 +396,7 @@ describe('the order’s record', () => {
     await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
     // Each dialog is told so too, and the signed copy's card, and while the order is being read again,
     // which no drawing here holds. The print's dialog is told neither: it goes by no version.
-    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(7);
+    expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(8);
     expect(SOURCE).toMatch(
       /loading=\{\s+isFetching \|\| behind\?\.isFetching === true \|\| receiptsBehind\?\.isFetching === true\s+\}/u,
     );
@@ -407,8 +415,9 @@ describe('its acts', () => {
     'issue',
     'print',
     'cancel',
+    'close',
     'cancelRemainder',
-  ].map((key) => act(key, CANCEL));
+  ].map((key) => act(key, CLOSE));
   const DRAWN = [
     'edit',
     'submit',
@@ -417,6 +426,7 @@ describe('its acts', () => {
     'print',
     'issue',
     'cancel',
+    'close',
     'cancelRemainder',
   ];
   /** The acts drawn in the approval panel, by the key each button carries. */
@@ -428,9 +438,9 @@ describe('its acts', () => {
 
   it('are what the server listed of those the screen can run, whatever the status', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
-      const html = render(orderDetail({ status, availableActions: ALL }), [VIEW, CANCEL]);
+      const html = render(orderDetail({ status, availableActions: ALL }), [VIEW, CLOSE]);
       expect(actsDrawn(html), status).toEqual(DRAWN.map((key) => `${key}:on`));
-      expect(actsDrawn(render(orderDetail({ status }), [VIEW, CANCEL])), status).toEqual([]);
+      expect(actsDrawn(render(orderDetail({ status }), [VIEW, CLOSE])), status).toEqual([]);
     }
     // What the page is for stands out: the submission, the decision, then the issue; the rest stand
     // beside it.
@@ -439,7 +449,7 @@ describe('its acts', () => {
       page.buttons.find((props) => props['data-order-act'] === key)?.variant ?? 'primary';
     expect(DRAWN.filter((key) => look(key) === 'primary')).toEqual(['submit', 'decide', 'issue']);
     expect(DRAWN.filter((key) => look(key) !== 'primary').map(look)).toEqual(
-      Array.from({ length: 5 }, () => 'secondary'),
+      Array.from({ length: 6 }, () => 'secondary'),
     );
   });
 
@@ -451,10 +461,10 @@ describe('its acts', () => {
         availableActions: [
           act('decide', APPROVE, reason),
           act('return', APPROVE, reason),
-          act('cancel', CANCEL),
+          act('cancel', CLOSE),
         ],
       });
-    const offered = render(waiting({}), [VIEW, APPROVE, CANCEL]);
+    const offered = render(waiting({}), [VIEW, APPROVE, CLOSE]);
     expect(inPanel(offered)).toEqual(['decide', 'return']);
     // Each once: the header keeps the cancel alone.
     expect(actsDrawn(offered).sort()).toEqual(['cancel:on', 'decide:on', 'return:on']);
@@ -483,6 +493,7 @@ describe('its acts', () => {
       ['return', ReturnPurchaseOrderDialog],
       ['issue', IssuePurchaseOrderDialog],
       ['cancel', CancelPurchaseOrderDialog],
+      ['close', ClosePurchaseOrderDialog],
       ['cancelRemainder', CancelPurchaseOrderRemainderDialog],
     ] as const) {
       const dialog = vi.mocked(watched);
@@ -512,9 +523,9 @@ describe('its acts', () => {
   });
 
   it('are disabled with their reason in words, in both languages', () => {
-    const html = render(orderDraft({ availableActions: [act('cancel', CANCEL, 'outOfReach')] }), [
+    const html = render(orderDraft({ availableActions: [act('cancel', CLOSE, 'outOfReach')] }), [
       VIEW,
-      CANCEL,
+      CLOSE,
     ]);
     expect(actsDrawn(html)).toEqual(['cancel:off']);
     const held = act('submit', EDIT, 'outOfReach');
@@ -529,6 +540,82 @@ describe('its acts', () => {
     expect(actsDrawn(print)).toEqual(['print:off']);
     expect(print).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);
     expect(translate('en', `${P}.reasons.outOfReach`)).not.toBe(`${P}.reasons.outOfReach`);
+  });
+
+  /** The reasons that stand in words under the buttons: the header's own, and the chain's. */
+  const inWords = (html: string, mark = 'act'): string[] =>
+    [...html.matchAll(new RegExp(`data-${mark}-reason=""[^>]*>([^<]*)<`, 'gu'))].map(
+      (m) => m[1] ?? '',
+    );
+  const why = (reason: string): string => ar(`${P}.reasons.${reason}`);
+
+  it('say why each is held in words under the buttons, once, for no phone shows a title (P5.W5b)', () => {
+    const held = render(
+      orderDetail({
+        availableActions: [
+          act('print', PRINT, 'outOfReach'),
+          act('close', CLOSE, 'draftReceipt'),
+          act('cancelRemainder', CLOSE, 'outOfReach'),
+        ],
+      }),
+    );
+    expect(actsDrawn(held)).toEqual(['print:off', 'close:off', 'cancelRemainder:off']);
+    expect(inWords(held)).toEqual([why('outOfReach'), why('draftReceipt')]);
+    expect(held).toContain(`title="${why('draftReceipt')}"`);
+    // Under them, on a line of their own, however few the buttons are.
+    expect(held).toMatch(/<div class="basis-full [^"]*"><p data-act-reason/u);
+    // One that may be pressed says nothing, even were a reason to come with it, and takes up no line.
+    for (const availableActions of [
+      ALL,
+      [{ ...act('close', CLOSE, 'draftReceipt'), enabled: true }],
+    ]) {
+      const free = render(orderDetail({ availableActions }));
+      expect(inWords(free)).toEqual([]);
+      expect(free).not.toContain('basis-full');
+      expect(free).not.toContain(why('draftReceipt'));
+    }
+  });
+
+  it('point, held for the last unit to come, to the act that ends the order (P5.W5b)', () => {
+    const last = act('cancelRemainder', CLOSE, 'nothingLeft');
+    for (const [ends, reason] of [
+      [act('cancel', CLOSE), 'nothingLeft'],
+      [act('close', CLOSE), 'nothingLeftClose'],
+      [act('close', CLOSE, 'outOfReach'), 'nothingLeftClose'],
+    ] as const) {
+      const html = render(orderDetail({ availableActions: [ends, last] }));
+      expect(inWords(html)).toEqual([...(ends.enabled ? [] : [why('outOfReach')]), why(reason)]);
+      expect(html).toContain(`title="${why(reason)}"`);
+    }
+  });
+
+  it('say so beside their own buttons, whatever the approval panel says, and not twice in one place (P5.W5b)', () => {
+    const waiting = (viewerMayDecide: boolean) =>
+      render(
+        orderDetail({
+          status: 'pendingApproval',
+          approvalTrail: pendingTrail({ viewerMayDecide }),
+          availableActions: [
+            act('decide', APPROVE, 'outOfReach'),
+            act('return', APPROVE, 'outOfReach'),
+            act('print', PRINT, 'outOfReach'),
+            act('cancel', CLOSE, 'draftReceipt'),
+          ],
+        }),
+        [VIEW, APPROVE],
+      );
+    // The panel's two say theirs in it: the header's say their own under the header, the same words too.
+    const apart = waiting(true);
+    expect(inPanel(apart)).toEqual(['decide', 'return']);
+    expect(inWords(apart, 'chain')).toEqual([why('outOfReach')]);
+    expect(inWords(apart)).toEqual([why('outOfReach'), why('draftReceipt')]);
+    expect(apart.indexOf('data-act-reason')).toBeLessThan(apart.indexOf('data-chain-reason'));
+    // All four in the header: what the chain's say there is not said again beside it.
+    const together = waiting(false);
+    expect(inPanel(together)).toEqual([]);
+    expect(inWords(together, 'chain')).toEqual([why('outOfReach')]);
+    expect(inWords(together)).toEqual([why('draftReceipt')]);
+    expect(together.indexOf('data-chain-reason')).toBeLessThan(together.indexOf('data-act-reason'));
   });
 });
 

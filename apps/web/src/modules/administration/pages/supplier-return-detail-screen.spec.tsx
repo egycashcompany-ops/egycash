@@ -1,10 +1,10 @@
 // One supplier return's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W4a): its number, or
 // the words of one without, as the title under the register; the acts the server lists, the edit on a page of
-// its own (P5.W4b), and a posted one's paper (P5.W6a); its receipt, its order and its store, which of the two
-// it is, who wrote it and how it ended; what becomes of the quantity on the order, by the server's word alone
-// and asked only by whoever may ask; its files; and its lines, with what is left to return and what the
-// posting would refuse on a draft alone, and prices only where the server tells them. A record outlives a
-// re-read that failed, says so with a retry, and goes once one is refused.
+// its own (P5.W4b), and a posted one's paper, with the copy of it that was signed (P5.W6a); its receipt, its
+// order and its store, which of the two it is, who wrote it and how it ended; what becomes of the quantity on
+// the order, by the server's word alone and asked only by whoever may ask; its files; and its lines, with
+// what is left to return and what the posting would refuse on a draft alone, and prices only where the server
+// tells them. A record outlives a re-read that failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are watched: a case
@@ -22,6 +22,7 @@ import type * as QueriesModule from '../api/supplier-returns-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
 import type * as PrintModule from '../components/paper-print';
 import type * as ErrorModule from '../components/RecordErrorState';
+import type * as SignedCopiesModule from '../components/StockDocumentSignedCopies';
 import type * as DialogsModule from '../components/SupplierReturnActionDialogs';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
@@ -49,12 +50,14 @@ import { useSupplierReturn } from '../api/supplier-returns-queries';
 import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttachments';
 import { usePaperPrint } from '../components/paper-print';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { SupplierReturnSignedCopy } from '../components/StockDocumentSignedCopies';
 import {
   CancelSupplierReturnDialog,
   PostSupplierReturnDialog,
 } from '../components/SupplierReturnActionDialogs';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { act } from '../purchase-request-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import { STORE } from '../stock-fixtures';
 import {
@@ -127,6 +130,10 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
 vi.mock('../components/paper-print', async (importOriginal) => {
   const actual = await importOriginal<typeof PrintModule>();
   return { ...actual, usePaperPrint: vi.fn(actual.usePaperPrint) };
+});
+vi.mock('../components/StockDocumentSignedCopies', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignedCopiesModule>();
+  return { ...actual, SupplierReturnSignedCopy: vi.fn(actual.SupplierReturnSignedCopy) };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
@@ -409,12 +416,17 @@ describe('its acts', () => {
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
     const told = (): unknown[] =>
-      [PostSupplierReturnDialog, CancelSupplierReturnDialog, DocumentAttachments].map((watched) => {
+      [
+        PostSupplierReturnDialog,
+        CancelSupplierReturnDialog,
+        DocumentAttachments,
+        SupplierReturnSignedCopy,
+      ].map((watched) => {
         const { unread, rereading } = vi.mocked(watched as typeof CancelSupplierReturnDialog).mock
           .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
         return { unread, rereading };
       });
-    const all = (read: unknown): unknown[] => [read, read, read];
+    const all = (read: unknown): unknown[] => [read, read, read, read];
     render(returnDraft());
     expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(returnDraft(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
@@ -519,6 +531,44 @@ describe('its paper (P5.W6a)', () => {
     );
     expect(asked).not.toHaveBeenCalled();
     expect(reread).not.toHaveBeenCalled();
+  });
+});
+
+describe('its signed copy (P5.W6a)', () => {
+  const watched = vi.mocked(SupplierReturnSignedCopy);
+  const titled = (html: string): string[] =>
+    [...html.matchAll(/<h3[^>]*>([^<]*)</gu)].map(([, said]) => said ?? '');
+
+  it('has a card once it is posted, between its files and its lines, for whoever opened it', () => {
+    const html = render(returnPosted());
+    expect(html).toContain('data-return-signed-copy=""');
+    const cards = titled(html);
+    const at = cards.indexOf(ar(`${P}.signedCopy.title`));
+    expect(cards.slice(at - 1, at + 2)).toEqual([
+      ar(`${STOCK}.attachments.title`),
+      ar(`${P}.signedCopy.title`),
+      ar(`${STOCK}.sections.lines`),
+    ]);
+    expect(html).not.toContain('data-signed-copy-file');
+    for (const none of [returnDraft(), returnCancelled()]) {
+      expect(render(none), none.status).not.toContain(ar(`${P}.signedCopy.title`));
+    }
+  });
+
+  it('is filed from its card, and by no button of the header’s', () => {
+    const posted = returnPosted({ availableActions: [act('signedCopy', CREATE)] });
+    const html = render(posted, [VIEW, CREATE]);
+    expect(html).toContain('data-signed-copy-file');
+    expect(headerOf(html)).not.toContain('<button');
+    expect(watched.mock.lastCall?.[0].supplierReturn).toBe(posted);
+  });
+
+  it('reads the record again when the copy would not open', async () => {
+    const reread = vi.mocked(returnsApi.getSupplierReturn).mockResolvedValue(returnPosted());
+    render(returnPosted({ signedCopy: signedCopy() }));
+    expect(reread).not.toHaveBeenCalled();
+    watched.mock.lastCall?.[0].onRefused();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('sr-1'));
   });
 });
 

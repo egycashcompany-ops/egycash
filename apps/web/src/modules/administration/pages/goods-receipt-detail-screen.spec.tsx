@@ -1,10 +1,10 @@
 // One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
 // the words of one without, as the title under the register; the acts the server lists, the posting and the
-// return among them (P5.W4b), and its paper, a preview or one of record (P5.W6a); what a draft is warned of,
-// each only while it is true, and its reader's own approval of the order once;
-// its order, its store and the supplier's paper, who wrote it and how it ended; its files; its lines, with
-// what is still to come on a draft alone and what its posting will ask for under it, what went back of them
-// once something did, and their prices where the server tells them (P5.W4a); and its returns. A record
+// return among them (P5.W4b), and its paper, a preview or one of record, with the copy of it that was signed
+// (P5.W6a); what a draft is warned of, each only while it is true, and its reader's own approval of the order
+// once; its order, its store and the supplier's paper, who wrote it and how it ended; its files; its lines,
+// with what is still to come on a draft alone and what its posting will ask for under it, what went back of
+// them once something did, and their prices where the server tells them (P5.W4a); and its returns. A record
 // outlives a re-read that failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
@@ -22,6 +22,7 @@ import type * as FilesModule from '../components/DocumentAttachments';
 import type * as DialogsModule from '../components/GoodsReceiptActionDialogs';
 import type * as PrintDialogModule from '../components/PrintOrderDialog';
 import type * as ErrorModule from '../components/RecordErrorState';
+import type * as SignedCopiesModule from '../components/StockDocumentSignedCopies';
 import {
   ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
   ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
@@ -49,6 +50,7 @@ import {
 } from '../components/GoodsReceiptActionDialogs';
 import { usePrintsSoFar } from '../components/PrintOrderDialog';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { GoodsReceiptSignedCopy } from '../components/StockDocumentSignedCopies';
 import {
   ENDED_ORDER_ACTS,
   receiptCancelled,
@@ -62,6 +64,7 @@ import {
 import { formatYmd } from '../lib/purchase-request-view';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { act } from '../purchase-request-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
 import { GoodsReceiptDetailPage } from './GoodsReceiptDetailPage';
@@ -126,6 +129,10 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
 vi.mock('../components/PrintOrderDialog', async (importOriginal) => {
   const actual = await importOriginal<typeof PrintDialogModule>();
   return { ...actual, usePrintsSoFar: vi.fn(actual.usePrintsSoFar) };
+});
+vi.mock('../components/StockDocumentSignedCopies', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignedCopiesModule>();
+  return { ...actual, GoodsReceiptSignedCopy: vi.fn(actual.GoodsReceiptSignedCopy) };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
@@ -435,12 +442,17 @@ describe('its acts', () => {
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
     const told = (): unknown[] =>
-      [PostGoodsReceiptDialog, CancelGoodsReceiptDialog, DocumentAttachments].map((watched) => {
+      [
+        PostGoodsReceiptDialog,
+        CancelGoodsReceiptDialog,
+        DocumentAttachments,
+        GoodsReceiptSignedCopy,
+      ].map((watched) => {
         const { unread, rereading } = vi.mocked(watched as typeof CancelGoodsReceiptDialog).mock
           .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
         return { unread, rereading };
       });
-    const all = (read: unknown): unknown[] => [read, read, read];
+    const all = (read: unknown): unknown[] => [read, read, read, read];
     render(receiptDraft());
     expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(receiptDraft(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
@@ -648,6 +660,44 @@ describe('its paper (P5.W6a)', () => {
     ]);
     const unprinted = render();
     for (const label of counted) expect(unprinted).not.toContain(label);
+  });
+});
+
+describe('its signed copy (P5.W6a)', () => {
+  const watched = vi.mocked(GoodsReceiptSignedCopy);
+  const titled = (html: string): string[] =>
+    [...html.matchAll(/<h3[^>]*>([^<]*)</gu)].map(([, said]) => said ?? '');
+
+  it('has a card once it is posted, between its files and its lines, for whoever opened it', () => {
+    const html = render(receiptPosted());
+    expect(html).toContain('data-receipt-signed-copy=""');
+    const cards = titled(html);
+    const at = cards.indexOf(ar(`${P}.signedCopy.title`));
+    expect(cards.slice(at - 1, at + 2)).toEqual([
+      ar(`${P}.attachments.title`),
+      ar(`${P}.signedCopy.title`),
+      ar(`${STOCK}.sections.lines`),
+    ]);
+    expect(html).not.toContain('data-signed-copy-file');
+    for (const none of [receiptDraft(), receiptCancelled()]) {
+      expect(render(none), none.status).not.toContain(ar(`${P}.signedCopy.title`));
+    }
+  });
+
+  it('is filed from its card, and by no button of the header’s', () => {
+    const receipt = receiptPosted({ availableActions: [act('signedCopy', CREATE)] });
+    const html = render(receipt, [VIEW, CREATE]);
+    expect(html).toContain('data-signed-copy-file');
+    expect(headerOf(html)).not.toContain('<button');
+    expect(watched.mock.lastCall?.[0].receipt).toBe(receipt);
+  });
+
+  it('reads the record again when the copy would not open', async () => {
+    const reread = vi.mocked(receiptsApi.getGoodsReceipt).mockResolvedValue(receiptPosted());
+    render(receiptPosted({ signedCopy: signedCopy() }));
+    expect(reread).not.toHaveBeenCalled();
+    watched.mock.lastCall?.[0].onRefused();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('gr-1'));
   });
 });
 

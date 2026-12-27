@@ -10,6 +10,7 @@
 //   • WHAT IS WRITTEN OFF NEEDS SOMETHING TO SHOW FOR IT, by the submission's own rule (OD-76 A): a file
 //     that waits for its scan counts, and one found infected or gone does not.
 import {
+  ADJ_TAKES_SIGNED_COPY,
   directionOf,
   type AdministrationAvailableActionDto,
   type AdministrationStockAdjustmentAction,
@@ -93,6 +94,16 @@ export const stockAdjustmentActs = ({
     offers && (key === 'decide' || key === 'return');
   return { header: acts.filter((act) => !inPanel(act)), panel: acts.filter(inPanel) };
 };
+
+/**
+ * Whether the record has a card for the signed copy, as an order's: while the adjustment takes one, filed
+ * or not, and after that for the one it kept, on a draft it was returned to as on a rejected one.
+ */
+export const showsAdjustmentSignedCopy = ({
+  status,
+  signedCopy,
+}: Pick<AdministrationStockAdjustmentDetailDto, 'signedCopy' | 'status'>): boolean =>
+  ADJ_TAKES_SIGNED_COPY[status] || signedCopy !== null;
 
 // ── What the store is short of ──────────────────────────────────────────────
 

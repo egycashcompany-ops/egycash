@@ -716,7 +716,7 @@ export const RFQ_REFUSAL_KEYS: readonly string[] = [
 
 // ── A file that did not arrive (P3.W2) ──────────────────────────────────────
 
-/** What a multipart route of a document's files answers a request whose file part it could not read. */
+/** What a multipart route of the module answers for a file part that it could not read, or that is empty. */
 const FILE_PART_PROBLEMS = ['REQUIRED', 'INVALID'] as const;
 const FILE_MISSING = `${RFQ}.fileMissing`;
 
@@ -726,8 +726,8 @@ const filePartMissing = (code: string, detail: ApiErrorDetail): boolean =>
   isOneOf(FILE_PART_PROBLEMS, detail.code);
 
 /**
- * The word for a file that was sent and could not be read, for its box: a quotation's, or a signed
- * copy's.
+ * The word for a file that was sent and could not be read, or had nothing in it, for its box: a
+ * quotation's, a signed copy's, one attached to a document, or a supplier's paper.
  */
 export const fileMissingKey = (error: unknown): string | undefined =>
   error instanceof ApiError &&

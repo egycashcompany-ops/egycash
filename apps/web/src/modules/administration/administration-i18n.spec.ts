@@ -764,6 +764,10 @@ describe('a toast’s title is read whole on a phone', () => {
       // P5.W4b.
       'goodsReceipts.outcomes.posted',
       'supplierReturns.updated',
+      // P5.W6a.
+      'stock.exportFailed',
+      'stock.movements.exportFailed',
+      'goodsReceipts.exportFailed',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -903,6 +907,15 @@ describe('the stock’s words that would mislead by another', () => {
     ],
     ['stockAdjustments.paper.title', 'تسوية مخزنية', 'Stock adjustment'],
     ['stockAdjustments.paper.signature.submittedBy', 'مقدِّم التسوية', 'Submitted by'],
+    // And the copy of each once it is signed.
+    ['goodsReceipts.signedCopy.title', 'إذن الاستلام الموقّع', 'Signed goods receipt'],
+    ['supplierReturns.signedCopy.title', 'مرتجع المشتريات الموقّع', 'Signed supplier return'],
+    ['stockAdjustments.signedCopy.title', 'التسوية المخزنية الموقّعة', 'Signed stock adjustment'],
+    [
+      'stockAdjustments.signedCopy.stale',
+      'رُفعت هذه النسخة قبل آخر تقديم للتسوية، فقد لا تطابق ما قُدِّم بعدها.',
+      'This copy was filed before the stock adjustment was last submitted, so it may not match what was submitted since.',
+    ],
     // P5.W3b.
     ['goodsReceipts.receivable.record', 'تسجيل الاستلام', 'Record the receipt'],
     [

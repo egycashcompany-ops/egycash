@@ -2,8 +2,9 @@
 // row's title, and what the balance leaves out said whatever the list holds; its seven columns, and what
 // is on order only where the server says it; low by the server's own word, in colour and in words; each
 // filter sent by the server's names and written into the address; a store and an item named by whatever
-// can say them, each a chip where the reader has no box for it; a row that opens its movements; and the
-// three empty lists, and a failed one.
+// can say them, each a chip where the reader has no box for it; a row that opens its movements; the three
+// empty lists, and a failed one; and the file, for who holds its key, under the filters the list was asked
+// with (P5.W6a).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -30,18 +31,21 @@ import {
   type AdministrationStockBalanceDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Select } from '../../../shared/ui/form';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   itemKey,
   stockBalanceListKey,
   warehouseKey,
   wholeCatalogKey,
 } from '../api/administration-keys';
+import * as stockApi from '../api/stock-api';
 import { useStockBalances } from '../api/stock-queries';
 import { CatalogSelect } from '../components/CatalogSelect';
 import { LinkChip } from '../components/LinkChip';
@@ -68,17 +72,20 @@ const goTo = vi.hoisted(() =>
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
-/** The store last picked, kept from one drawing to the next. */
-const state = vi.hoisted(() => ({ picked: null as unknown }));
+/** The store last picked, and whether the file is being written, kept from one drawing to the next. */
+const state = vi.hoisted(() => ({ picked: null as unknown, exporting: false as unknown }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    // The store's pick is the one state here that starts as an object.
-    useState: (initial: unknown) =>
-      typeof initial === 'object' && initial !== null
-        ? [state.picked ?? initial, (next: unknown) => (state.picked = next)]
-        : actual.useState(initial),
+    // The store's pick is the one state here that starts as an object, and the page's own starts false.
+    useState: (initial: unknown) => {
+      if (typeof initial === 'object' && initial !== null)
+        return [state.picked ?? initial, (next: unknown) => (state.picked = next)];
+      return initial === false && /at StockPage /u.test(new Error().stack ?? '')
+        ? [state.exporting, (next: unknown) => (state.exporting = next)]
+        : actual.useState(initial);
+    },
   };
 });
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -93,6 +100,10 @@ vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
   const actual = await importOriginal<typeof LastPageModule>();
   return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
+vi.mock('../api/stock-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof stockApi>()),
+  exportStockBalances: vi.fn(),
+}));
 vi.mock('../api/stock-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof StockQueriesModule>();
   return {
@@ -225,7 +236,7 @@ const SEVEN = ['itemCode', 'item', 'warehouse', 'unit', 'onHand', 'minQty', 'las
 
 beforeEach(() => {
   list.over = {};
-  state.picked = null;
+  Object.assign(state, { picked: null, exporting: false });
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -640,5 +651,82 @@ describe('a row, an empty list and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render(PATH, [])])
       expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+  });
+});
+
+describe('the file (P5.W6a)', () => {
+  const EXPORT = 'administrationStock.export';
+  const words = `${ar('administration.rfqs.comparison.export')}</`;
+  const exportFile = vi.mocked(stockApi.exportStockBalances);
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const button = () =>
+    vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => 'data-stock-export' in props);
+  const press = (): void => button()?.onClick?.({} as never);
+
+  beforeEach(() => void exportFile.mockReset());
+
+  it('is offered to who holds its key, after the two lists beside this one, and of an empty list too', () => {
+    expect(render()).not.toContain(words);
+    const html = render(undefined, undefined, [VIEW, EXPORT]);
+    const balances = html.indexOf(`${ar('administration.openingBalances.title')}</`);
+    expect(balances).toBeGreaterThan(-1);
+    expect(html.indexOf(words)).toBeGreaterThan(balances);
+    // What the file holds of prices is its reader's keys to say, and no words of this page's.
+    expect(html).not.toMatch(/سعر|أسعار/u);
+    expect(render(PATH, [listed({}, [])], [VIEW, EXPORT])).toContain(words);
+    expect(button()?.disabled).toBeUndefined();
+  });
+
+  it('is of every balance the list’s filters find: the five of them, and never its page', () => {
+    exportFile.mockResolvedValue();
+    render(
+      `${PATH}?q=ورق&warehouse=w-1&category=c-1&item=i-1&level=low&page=2&size=50`,
+      [],
+      [VIEW, EXPORT, STORES, ITEMS],
+    );
+    press();
+    // The API refuses a page here: the query is strict.
+    expect(exportFile).toHaveBeenCalledExactlyOnceWith({
+      search: 'ورق',
+      warehouseId: 'w-1',
+      categoryId: 'c-1',
+      itemId: 'i-1',
+      level: 'low',
+    });
+    // A category the reader may not see is narrowed by in neither, and what the address has not is not sent.
+    render(`${PATH}?category=c-1`, [], [VIEW, EXPORT]);
+    press();
+    expect(exportFile).toHaveBeenLastCalledWith({});
+  });
+
+  it('is waited for, and says nothing once it came', async () => {
+    let written: () => void = () => undefined;
+    exportFile.mockImplementation(() => new Promise<void>((resolve) => (written = resolve)));
+    const draw = (): string => render(undefined, undefined, [VIEW, EXPORT]);
+    draw();
+    expect(button()?.loading).toBe(false);
+    press();
+    draw();
+    expect(button()?.loading).toBe(true);
+    written();
+    await vi.waitFor(() => expect(state.exporting).toBe(false));
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('says that none was written, and why, and may be asked for again', async () => {
+    const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    exportFile.mockRejectedValue(refusal);
+    render(undefined, undefined, [VIEW, EXPORT]);
+    press();
+    await vi.waitFor(() =>
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${P}.exportFailed`),
+        errorMessage(refusal, 'ar'),
+      ),
+    );
+    expect(state.exporting).toBe(false);
   });
 });

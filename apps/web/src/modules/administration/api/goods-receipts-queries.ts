@@ -12,10 +12,11 @@
 // just judged by. So does a posting refused for its order, for whoever approved it, for one of its items or
 // for its store: none of them raises the version. And so does an act no answer came to, which may have
 // landed. A row of the stock not ready is asked for again as it stands, and re-reads nothing. A print goes by
-// no version, and what refuses it says that the button offered was out of date.
+// no version, and what refuses it says that the button offered was out of date. The signed copy's two add
+// 404 `NOT_FOUND`, for another reader may have taken it off already.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
-// while one of its files is pending, as a request's does.
+// while one of its files or its signed copy is pending, as a request's does.
 //
 // WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: what is due at
 // their stores is read again on the return to the tab. So is a record, whose draft says what is still to
@@ -46,7 +47,7 @@ import {
 } from './administration-keys';
 import { useAdministrationAct } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
-import { scanDelay } from './rfqs-queries';
+import { documentScanDelay } from './rfqs-queries';
 import * as api from './goods-receipts-api';
 
 export const useGoodsReceipts = (params: AdministrationListParams) =>
@@ -89,22 +90,14 @@ export const useReturnableLines = (goodsReceiptId: string, enabled: boolean) =>
     refetchOnWindowFocus: true,
   });
 
-/** One receipt's record; while a file of it is being scanned, it asks again on the scan's own wait. */
+/** One receipt's record; while a file or its signed copy is scanned, it asks again on the scan's own wait. */
 export const useGoodsReceipt = (id: string) =>
   useQuery({
     queryKey: goodsReceiptKey(id),
     queryFn: () => api.getGoodsReceipt(id),
     enabled: id !== '',
     retry: false,
-    refetchInterval: (query) =>
-      scanDelay(
-        query,
-        (query.state.data?.attachments ?? []).map(({ attachmentId, scanStatus }) => ({
-          fileId: attachmentId,
-          scanStatus,
-        })),
-        Date.now(),
-      ),
+    refetchInterval: (query) => documentScanDelay(query, Date.now()),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -173,6 +166,12 @@ export const GOODS_RECEIPT_PRINT_REREADS = [
   ErrorCodes.NOT_FOUND,
 ] as const;
 
+/** The signed copy's: another reader may have taken it off already. */
+export const GOODS_RECEIPT_SIGNED_COPY_REREADS = [
+  ...GOODS_RECEIPT_ACT_REREADS,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
 // Not `useStockDocumentSave`, which forgets what the item box found: a receipt's lines are its order's.
 export const useCreateGoodsReceipt = () =>
   useAdministrationAct(
@@ -226,4 +225,18 @@ export const useRemoveGoodsReceiptAttachment = () =>
       api.removeGoodsReceiptAttachment(input),
     GOODS_RECEIPT_SUBTREES,
     GOODS_RECEIPT_ACT_REREADS,
+  );
+
+export const useFileGoodsReceiptSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; file: File; version: number }) => api.fileGoodsReceiptSignedCopy(input),
+    GOODS_RECEIPT_SUBTREES,
+    GOODS_RECEIPT_SIGNED_COPY_REREADS,
+  );
+
+export const useRemoveGoodsReceiptSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; version: number }) => api.removeGoodsReceiptSignedCopy(input),
+    GOODS_RECEIPT_SUBTREES,
+    GOODS_RECEIPT_SIGNED_COPY_REREADS,
   );

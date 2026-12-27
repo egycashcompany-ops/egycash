@@ -1,12 +1,13 @@
 // How the supplier returns' hooks read and write (P5 plan §4.1, §9.4; P5.W4): the register asked for as the
-// page hands it; the record by its id, once, again on the return to the tab, and while a file of it is being
-// scanned, for no signal says that a scan has answered; and each write handing the API what the screen handed
-// it. What each re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The
-// specs have no DOM, so each hook is called for the options it hands the query or the mutation, over an api
-// client that is watched.
+// page hands it; the record by its id, once, again on the return to the tab, and while a file of it or its
+// signed copy is being scanned, for no signal says that a scan has answered; and each write handing the API
+// what the screen handed it. What each re-reads after its answer is in `administration-keys.spec.ts` and
+// `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for the options it hands the query or
+// the mutation, over an api client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
 import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
+import { signedCopy } from '../rfq-fixtures';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
 import {
@@ -17,13 +18,19 @@ import {
   returnRow,
 } from '../supplier-return-fixtures';
 import { supplierReturnKey, supplierReturnListKey } from './administration-keys';
-import { fetchSupplierReturnAttachment, printSupplierReturn } from './supplier-returns-api';
+import {
+  fetchSupplierReturnAttachment,
+  fetchSupplierReturnSignedCopy,
+  printSupplierReturn,
+} from './supplier-returns-api';
 import {
   useAddSupplierReturnAttachment,
   useCancelSupplierReturn,
   useCreateSupplierReturn,
+  useFileSupplierReturnSignedCopy,
   usePostSupplierReturn,
   useRemoveSupplierReturnAttachment,
+  useRemoveSupplierReturnSignedCopy,
   useRereadSupplierReturn,
   useSupplierReturn,
   useSupplierReturns,
@@ -125,6 +132,28 @@ describe('the reads', () => {
     // A hidden tab waits for the reader's return, which reads it.
     expect(refetchIntervalInBackground).toBe(false);
   });
+
+  it('ask for it again while the signed copy is being scanned too, on one wait with its files (P5.W6a)', () => {
+    const { refetchInterval } = optionsOf(useSupplierReturn('sr-1'));
+    const query = { state: { data: undefined as unknown } };
+    const shows = (
+      scanStatus: 'blocked' | 'clean' | 'pending',
+      file: 'clean' | 'pending' = 'clean',
+    ): number | false => {
+      query.state.data = returnPosted({
+        attachments: [evidenceFile({ scanStatus: file })],
+        signedCopy: signedCopy({ scanStatus }),
+      });
+      return refetchInterval(query);
+    };
+    expect(shows('clean')).toBe(false);
+    expect(shows('pending')).toBe(5_000);
+    vi.setSystemTime(START + 20_000);
+    expect(shows('pending')).toBe(20_000);
+    expect(shows('clean')).toBe(false);
+    expect(shows('blocked')).toBe(false);
+    expect(shows('clean', 'pending')).toBe(5_000);
+  });
 });
 
 describe('a write hands the API what the screen handed it', () => {
@@ -200,6 +229,33 @@ describe('a write hands the API what the screen handed it', () => {
     void fetchSupplierReturnAttachment('sr-1', 'f-1');
     expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
       '/administration/supplier-returns/sr-1/attachments/f-1',
+    );
+  });
+
+  it('the signed copy filed, by the file and the record’s version alone (P5.W6a)', async () => {
+    const file = new File(['%PDF'], 'signed.pdf', { type: 'application/pdf' });
+    vi.mocked(upload).mockResolvedValueOnce(undefined);
+    const sent = { id: 'sr-1', file, version: 3 };
+    await expect(press(useFileSupplierReturnSignedCopy, sent)).resolves.toBeUndefined();
+    const [path, form] = vi.mocked(upload).mock.lastCall ?? [];
+    expect(path).toBe('/administration/supplier-returns/sr-1/signed-copy');
+    expect([...(form as FormData).entries()]).toEqual([
+      ['file', file],
+      ['version', '3'],
+    ]);
+  });
+
+  it('the signed copy taken off by that version, and its bytes read under the record', async () => {
+    vi.mocked(del).mockResolvedValueOnce(undefined);
+    await expect(
+      press(useRemoveSupplierReturnSignedCopy, { id: 'sr-1', version: 3 }),
+    ).resolves.toBeUndefined();
+    expect(del).toHaveBeenCalledExactlyOnceWith(
+      '/administration/supplier-returns/sr-1/signed-copy?version=3',
+    );
+    void fetchSupplierReturnSignedCopy('sr-1');
+    expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
+      '/administration/supplier-returns/sr-1/signed-copy',
     );
   });
 });

@@ -7,7 +7,9 @@
 // submission, the decision, the return and the cancel, each a dialog here (`stockAdjustmentActs`); and its
 // paper, a form nobody counts, so nothing is asked before it (P5 plan §8.1). The decision and the return
 // stand in the approval panel while it offers them, else in the header. AN ACT THAT IS HELD SAYS WHY IN
-// WORDS under the buttons: a title is read with a mouse alone.
+// WORDS under the buttons: a title is read with a mouse alone. The copy of the paper that was signed has a
+// card of its own under the approvals, for every reader, which draws the act on it
+// (`StockDocumentSignedCopies.tsx`): whoever decides sees there whether it is of what they decide on.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides adjustments opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -65,6 +67,7 @@ import {
   sayStockAdjustmentOutcome,
 } from '../components/StockAdjustmentActionDialogs';
 import { StockAdjustmentStatusBadge } from '../components/StockAdjustmentStatusBadge';
+import { StockAdjustmentSignedCopy } from '../components/StockDocumentSignedCopies';
 import { StockUnitMark } from '../components/StockMoves';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
 import { adjustmentRefusalAlert, readRefused } from '../lib/refusals';
@@ -72,6 +75,7 @@ import { printStockAdjustmentPaper } from '../lib/stock-adjustment-print';
 import {
   evidenceNeed,
   shortNow,
+  showsAdjustmentSignedCopy,
   stockAdjustmentActs,
   stockAdjustmentUnnumberedKey,
   type StockAdjustmentAct,
@@ -463,7 +467,10 @@ const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
   };
   const headerReasons = reasonsOf(acts.header);
   /** Something stands in the third column. */
-  const side = adjustment.approvalTrail !== null || adjustment.approvalRounds.length > 0;
+  const side =
+    adjustment.approvalTrail !== null ||
+    adjustment.approvalRounds.length > 0 ||
+    showsAdjustmentSignedCopy(adjustment);
   const beside = side ? 'lg:col-span-2' : 'lg:col-span-3';
 
   return (
@@ -533,24 +540,30 @@ const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <AdjustmentCard adjustment={adjustment} className={beside} />
 
-        {side && (
-          <div className="space-y-4 lg:row-span-2">
-            <ApprovalChainPanel
-              trail={adjustment.approvalTrail}
-              {...(acts.panel.length === 0
-                ? {}
-                : {
-                    actions: (
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
-                        {reasonsOf(acts.panel)}
-                      </div>
-                    ),
-                  })}
-            />
-            <EarlierRounds rounds={adjustment.approvalRounds} />
-          </div>
-        )}
+        {/* Out of sight while it holds nothing, and never taken away: the signed copy's dialogs belong to
+            its card, and one open on an adjustment returned meanwhile has yet to say why it closes. */}
+        <div className={side ? 'space-y-4 lg:row-span-2' : 'hidden'}>
+          <ApprovalChainPanel
+            trail={adjustment.approvalTrail}
+            {...(acts.panel.length === 0
+              ? {}
+              : {
+                  actions: (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">{acts.panel.map(actButton)}</div>
+                      {reasonsOf(acts.panel)}
+                    </div>
+                  ),
+                })}
+          />
+          <EarlierRounds rounds={adjustment.approvalRounds} />
+          <StockAdjustmentSignedCopy
+            adjustment={adjustment}
+            unread={unread}
+            rereading={rereading}
+            onRefused={() => void refetch()}
+          />
+        </div>
 
         <StockAdjustmentAttachments
           className={beside}

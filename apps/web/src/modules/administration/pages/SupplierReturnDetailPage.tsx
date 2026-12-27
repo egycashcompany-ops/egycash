@@ -4,7 +4,8 @@
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its posting
 // and its cancel, each a dialog here; of a posted return, its paper, a form nobody counts, so nothing is asked
 // before it (P5 plan §8.1). An act that is held says why in words under the buttons: a title is read with a
-// mouse alone.
+// mouse alone. The copy of that paper that was signed has a card of its own after the return's files, once it
+// is posted, for every reader, which draws the act on it (`StockDocumentSignedCopies.tsx`).
 //
 // WHICH OF THE TWO IT IS, goods that go back or a receipt put right, is said once a line gives its reason.
 //
@@ -55,6 +56,7 @@ import { Fact } from '../components/DocumentFacts';
 import { printFormAndSay, usePaperPrint } from '../components/paper-print';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { SupplierReturnSignedCopy } from '../components/StockDocumentSignedCopies';
 import {
   CancelSupplierReturnDialog,
   nameOfSupplierReturn,
@@ -513,6 +515,13 @@ const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
           unread={unread}
           rereading={rereading}
           onScanPending={() => void refetch()}
+        />
+
+        <SupplierReturnSignedCopy
+          supplierReturn={supplierReturn}
+          unread={unread}
+          rereading={rereading}
+          onRefused={() => void refetch()}
         />
 
         <LinesCard supplierReturn={supplierReturn} />

@@ -21890,6 +21890,7 @@ const en: Record<string, string> = {
   'administration.stock.empty.filtered': 'No balances match these filters.',
   'administration.stock.empty.low':
     'No item is at or below its minimum. Not listed here: an item with no minimum, one that has not entered a warehouse yet, and one that is retired or in a retired warehouse.',
+  'administration.stock.exportFailed': 'The stock balances were not exported',
   'administration.stock.kind.openingBalance': 'Opening balance',
   'administration.stock.kind.goodsReceipt': 'Receipt',
   'administration.stock.kind.supplierReturn': 'Supplier return',
@@ -21915,6 +21916,7 @@ const en: Record<string, string> = {
     'The start date is after the end date — choose a start date on or before the end date.',
   'administration.stock.movements.rangeTooLong':
     'The period is longer than {{max}} days — narrow it.',
+  'administration.stock.movements.exportFailed': 'The stock movements were not exported',
   'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
   'administration.stockAdjustments.lineReasons.lateOpening': 'Late opening balance',
   'administration.stockAdjustments.lineReasons.replacement': 'Replacement of returned goods',
@@ -22099,6 +22101,11 @@ const en: Record<string, string> = {
     'The file leaves this adjustment’s documents. It stays in the system’s records.',
   'administration.stockAdjustments.attachments.unconfirmed':
     'The server did not confirm this — check the supporting documents on this page.',
+  'administration.stockAdjustments.signedCopy.title': 'Signed stock adjustment',
+  'administration.stockAdjustments.signedCopy.removeBody':
+    'The signed copy is taken off the stock adjustment and can no longer be opened; another can be uploaded in its place.',
+  'administration.stockAdjustments.signedCopy.stale':
+    'This copy was filed before the stock adjustment was last submitted, so it may not match what was submitted since.',
   'administration.stockAdjustments.editor.newTitle': 'New stock adjustment',
   'administration.stockAdjustments.editor.editTitle': 'Edit stock adjustment',
   'administration.stockAdjustments.editor.noLines':
@@ -22263,6 +22270,7 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.empty.none': 'No goods receipts yet.',
   'administration.goodsReceipts.empty.noneCreate':
     'No goods receipts yet — start from “Lines due”.',
+  'administration.goodsReceipts.exportFailed': 'The goods receipts were not exported',
   'administration.goodsReceipts.sections.receipt': 'Goods receipt',
   'administration.goodsReceipts.fields.deliveryNoteNo': 'Supplier’s delivery-note number',
   'administration.goodsReceipts.fields.writtenBy': 'Written by',
@@ -22393,6 +22401,9 @@ const en: Record<string, string> = {
     'The file leaves this goods receipt’s documents. It stays in the system’s records.',
   'administration.goodsReceipts.attachments.unconfirmed':
     'The server did not confirm this — check the delivery documents on this page.',
+  'administration.goodsReceipts.signedCopy.title': 'Signed goods receipt',
+  'administration.goodsReceipts.signedCopy.removeBody':
+    'The signed copy is taken off the goods receipt and can no longer be opened; another can be uploaded in its place.',
   'administration.goodsReceipts.returns.title': 'Returns of this goods receipt',
   'administration.goodsReceipts.updated': 'Goods receipt saved',
   'administration.goodsReceipts.errors.delivered':
@@ -22539,6 +22550,9 @@ const en: Record<string, string> = {
     'What the file is — such as a photo of the damage or the supplier’s receipt for the goods.',
   'administration.supplierReturns.attachments.removeBody':
     'The file leaves this supplier return’s documents. It stays in the system’s records.',
+  'administration.supplierReturns.signedCopy.title': 'Signed supplier return',
+  'administration.supplierReturns.signedCopy.removeBody':
+    'The signed copy is taken off the supplier return and can no longer be opened; another can be uploaded in its place.',
   'administration.supplierReturns.updated': 'Supplier return saved',
   'administration.supplierReturns.errors.qty':
     'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it goes back.',
@@ -44572,6 +44586,7 @@ const ar: Record<string, string> = {
   'administration.stock.empty.filtered': 'لا توجد أرصدة مطابقة لعوامل التصفية.',
   'administration.stock.empty.low':
     'لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.',
+  'administration.stock.exportFailed': 'لم تُصدَّر أرصدة المخزون',
   'administration.stock.kind.openingBalance': 'رصيد افتتاحي',
   'administration.stock.kind.goodsReceipt': 'توريد',
   'administration.stock.kind.supplierReturn': 'مرتجع مشتريات',
@@ -44596,6 +44611,7 @@ const ar: Record<string, string> = {
   'administration.stock.movements.rangeOrder':
     'تاريخ البداية بعد تاريخ النهاية — اجعل تاريخ البداية سابقًا لتاريخ النهاية أو مساويًا له.',
   'administration.stock.movements.rangeTooLong': 'الفترة أطول من {{max}} يومًا — ضيِّق الفترة.',
+  'administration.stock.movements.exportFailed': 'لم تُصدَّر حركة المخزون',
   'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
   'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
   'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',
@@ -44776,6 +44792,11 @@ const ar: Record<string, string> = {
     'يُزال الملف من مستندات هذه التسوية، ويبقى محفوظًا في سجلات النظام.',
   'administration.stockAdjustments.attachments.unconfirmed':
     'لم يؤكد الخادم هذا الإجراء — راجع المستندات المؤيدة في هذه الصفحة.',
+  'administration.stockAdjustments.signedCopy.title': 'التسوية المخزنية الموقّعة',
+  'administration.stockAdjustments.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من التسوية المخزنية ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.stockAdjustments.signedCopy.stale':
+    'رُفعت هذه النسخة قبل آخر تقديم للتسوية، فقد لا تطابق ما قُدِّم بعدها.',
   'administration.stockAdjustments.editor.newTitle': 'تسوية مخزنية جديدة',
   'administration.stockAdjustments.editor.editTitle': 'تعديل التسوية المخزنية',
   'administration.stockAdjustments.editor.noLines':
@@ -44934,6 +44955,7 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.empty.none': 'لا توجد أذون استلام بعد.',
   'administration.goodsReceipts.empty.noneCreate':
     'لا توجد أذون استلام بعد — ابدأ من «بانتظار التوريد».',
+  'administration.goodsReceipts.exportFailed': 'لم تُصدَّر أذون الاستلام',
   'administration.goodsReceipts.sections.receipt': 'بيانات إذن الاستلام',
   'administration.goodsReceipts.fields.deliveryNoteNo': 'رقم إذن تسليم المورد',
   'administration.goodsReceipts.fields.writtenBy': 'كتبه',
@@ -45059,6 +45081,9 @@ const ar: Record<string, string> = {
     'يُزال الملف من مستندات إذن الاستلام هذا، ويبقى محفوظًا في سجلات النظام.',
   'administration.goodsReceipts.attachments.unconfirmed':
     'لم يؤكد الخادم هذا الإجراء — راجع مستندات التوريد في هذه الصفحة.',
+  'administration.goodsReceipts.signedCopy.title': 'إذن الاستلام الموقّع',
+  'administration.goodsReceipts.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من إذن الاستلام ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
   'administration.goodsReceipts.returns.title': 'مرتجعات هذا الإذن',
   'administration.goodsReceipts.updated': 'حُفظ إذن الاستلام',
   'administration.goodsReceipts.errors.delivered':
@@ -45199,6 +45224,9 @@ const ar: Record<string, string> = {
     'ما هذا الملف — مثل صورة التلف أو إيصال المورد باستلام المرتجع.',
   'administration.supplierReturns.attachments.removeBody':
     'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
+  'administration.supplierReturns.signedCopy.title': 'مرتجع المشتريات الموقّع',
+  'administration.supplierReturns.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من مرتجع المشتريات ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
   'administration.supplierReturns.updated': 'حُفظ مرتجع المشتريات',
   'administration.supplierReturns.errors.qty':
     'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يُرجَع منه شيء.',

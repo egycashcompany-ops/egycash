@@ -11,13 +11,14 @@
 // return refused for what the store has or where the department lies: neither raises the version. And so
 // does an act no answer came to, which may have landed: a create and an edit too, whose editor keeps what
 // it sent for the next save to settle. The files' two add nothing: a file taken off already has raised the
-// version, which the server judges first.
+// version, which the server judges first. The signed copy's two add 404 `NOT_FOUND`, for another reader may
+// have taken it off already.
 //
 // A create and an edit re-read the items too: one refused for an item, of another unit or no longer
 // stocked, sends its writer back to the item box, which must not offer what it read before.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
-// while one of its files is pending, as a request's does.
+// while one of its files or its signed copy is pending, as a request's does.
 //
 // WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: what awaits
 // their decision and the record they decide on are read again on the return to the tab.
@@ -45,7 +46,7 @@ import {
 } from './administration-keys';
 import { useAdministrationAct, useStockDocumentSave } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
-import { scanDelay } from './rfqs-queries';
+import { documentScanDelay } from './rfqs-queries';
 import * as api from './stock-adjustments-api';
 
 export const useStockAdjustments = (params: AdministrationListParams) =>
@@ -68,22 +69,14 @@ export const useStockAdjustmentsAwaitingDecision = (
     refetchOnWindowFocus: true,
   });
 
-/** One adjustment's record; while a file of it is being scanned, it asks again on the scan's own wait. */
+/** One adjustment's record; while a file or its signed copy is scanned, it asks again on the scan's own wait. */
 export const useStockAdjustment = (id: string) =>
   useQuery({
     queryKey: stockAdjustmentKey(id),
     queryFn: () => api.getStockAdjustment(id),
     enabled: id !== '',
     retry: false,
-    refetchInterval: (query) =>
-      scanDelay(
-        query,
-        (query.state.data?.attachments ?? []).map(({ attachmentId, scanStatus }) => ({
-          fileId: attachmentId,
-          scanStatus,
-        })),
-        Date.now(),
-      ),
+    refetchInterval: (query) => documentScanDelay(query, Date.now()),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -153,6 +146,12 @@ export const STOCK_ADJUSTMENT_SAVE_REREADS = [
   ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
 ] as const;
 
+/** The signed copy's: another reader may have taken it off already. */
+export const STOCK_ADJUSTMENT_SIGNED_COPY_REREADS = [
+  ...STOCK_ADJUSTMENT_ACT_REREADS,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
 export const useCreateStockAdjustment = () =>
   useStockDocumentSave(
     (body: CreateAdministrationStockAdjustment) => api.createStockAdjustment(body),
@@ -213,4 +212,19 @@ export const useRemoveStockAdjustmentAttachment = () =>
       api.removeStockAdjustmentAttachment(input),
     STOCK_ADJUSTMENT_SUBTREES,
     STOCK_ADJUSTMENT_ACT_REREADS,
+  );
+
+export const useFileStockAdjustmentSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; file: File; version: number }) =>
+      api.fileStockAdjustmentSignedCopy(input),
+    STOCK_ADJUSTMENT_SUBTREES,
+    STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+  );
+
+export const useRemoveStockAdjustmentSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; version: number }) => api.removeStockAdjustmentSignedCopy(input),
+    STOCK_ADJUSTMENT_SUBTREES,
+    STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
   );

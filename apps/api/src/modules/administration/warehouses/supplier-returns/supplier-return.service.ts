@@ -47,6 +47,7 @@ import { administrationPeopleService } from '../../people/index';
 import {
   auditReceivedLinesGivenBack,
   giveBackReceivedLines,
+  notifyRequestersGivenBack,
   purchaseOrdersReady,
   seesOrderPrices,
 } from '../../procurement/purchase-orders/index';
@@ -84,6 +85,7 @@ import {
 } from './supplier-return-audit';
 import { announceSupplierReturnPosted } from './supplier-return-events';
 import { CREATE, VIEW } from './supplier-return-lifecycle';
+import { notifyBuyerReturned } from './supplier-return-notices';
 import { supplierReturnPaper } from './supplier-return-paper';
 import {
   correctsReceipt,
@@ -395,6 +397,8 @@ class AdministrationSupplierReturnService {
     await auditReceivedLinesGivenBack(given, { id: String(after._id), number: source.docNumber });
     for (const branchId of moved.branches) signalStock(branchId);
     signalGoodsReceipt(String(after.goodsReceiptId), String(after.branchId));
+    await notifyBuyerReturned(given.order);
+    await notifyRequestersGivenBack(given);
     await announceSupplierReturnPosted(after);
     const { warehouseId, warehouse, branchId } = after;
     await announceItemsBelowMin(

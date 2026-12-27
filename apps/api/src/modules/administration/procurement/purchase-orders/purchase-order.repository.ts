@@ -39,6 +39,9 @@ import {
   type AdministrationPurchaseOrderLineSub,
 } from './purchase-order.model';
 
+/** One page of the orders the late deliveries' sweep reads; a full page means there may be another. */
+export const LATE_ORDER_PAGE = 100;
+
 /** What a citation is read from: the order's number, how far it is, its branch, award and sources. */
 export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
@@ -634,6 +637,26 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
         totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
       },
     };
+  }
+
+  /**
+   * One page of the orders that still receive and have a delivery date, after `lastId` in `_id` order and
+   * unscoped: the late deliveries' sweep acts for nobody (P5 plan §11.2). By an `_id` cursor, as the RFQs'
+   * sweep reads its own. No index serves it, so each morning's run walks the whole collection.
+   */
+  async datedAfter(lastId: Types.ObjectId | null): Promise<AdministrationPurchaseOrderDoc[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          status: { $in: statusesWhere(PO_RECEIVABLE) },
+          expectedDeliveryAt: { $ne: null },
+          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+        }),
+      )
+      .sort({ _id: 1 })
+      .limit(LATE_ORDER_PAGE)
+      .lean<AdministrationPurchaseOrderDoc[]>()
+      .exec();
   }
 
   /**

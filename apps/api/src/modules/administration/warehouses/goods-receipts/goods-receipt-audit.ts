@@ -3,7 +3,8 @@
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The opening balance's shape. A draft begun, or let go of, signals its order too, whose
 // record says by it which act ends the order. What a posting did to that order the orders' own file tells,
-// its signal among it, and the posting's event is `goods-receipt-events.ts`'s. It is no notice.
+// its signal among it, the posting's event is `goods-receipt-events.ts`'s, and whom it tells
+// `goods-receipt-notices.ts`'s.
 import { type AdministrationPurchaseOrderReceiptStatus, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';

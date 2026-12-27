@@ -58,6 +58,7 @@ import {
   announcePurchaseOrderReceived,
   approversOf,
   auditPurchaseOrderReceived,
+  notifyRequestersReceived,
   purchaseOrderForReceipt,
   purchaseOrdersReady,
   receivePurchaseOrderLines,
@@ -88,6 +89,7 @@ import {
 import { announceGoodsReceiptPosted } from './goods-receipt-events';
 import { type GoodsReceiptsFound } from './goods-receipt-export';
 import { CREATE, EXPORT, PRINT, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
+import { notifyBuyerReceived } from './goods-receipt-notices';
 import { goodsReceiptPaper } from './goods-receipt-paper';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
@@ -491,6 +493,8 @@ class AdministrationGoodsReceiptService {
     await auditGoodsReceiptPosted(before, after, receiptStatus);
     await auditPurchaseOrderReceived(received, { id: String(docId), number: docNumber });
     for (const branchId of moved.branches) signalStock(branchId);
+    await notifyBuyerReceived(received.order);
+    await notifyRequestersReceived(received.order, receivedOf(after).lines);
     await announceGoodsReceiptPosted(after, receiptStatus);
     await announcePurchaseOrderReceived(received);
     return after;

@@ -72,6 +72,10 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A stock adjustment's record (P5.W1b, P5.11a): its approvers and whoever wrote it. It opens under
   // `.view` or `.approve`, as an order's does.
   'administration/stockAdjustment': (id) => `/administration/stock-adjustments/${id}`,
+  // A delivery that is late, to whoever receives at the stores it is to come to (P5.11b): the id is its
+  // purchase order's, and the page what is due of that order there, for a keeper may not open an order.
+  'administration/deliveryDue': (id) =>
+    `/administration/goods-receipts/receivable?purchaseOrderId=${id}`,
   // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».

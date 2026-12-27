@@ -66,6 +66,15 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/administration/stock-adjustments/${ID}`);
   });
 
+  it('opens a late delivery on what is due of its order, never the order, which a keeper may not open', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'deliveryDue', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/goods-receipts/receivable?purchaseOrderId=${ID}`);
+  });
+
   it('opens an employee task on its own page, the route the IT screens declare', () => {
     // FR-23: the four notices of a task — given, awaiting confirmation, returned, commented — open
     // the task, never the inbox.

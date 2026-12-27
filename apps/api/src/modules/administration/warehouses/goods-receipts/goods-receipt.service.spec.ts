@@ -42,6 +42,8 @@ const mocks = vi.hoisted(() => ({
   receive: vi.fn(),
   orderAudited: vi.fn(),
   orderAnnounced: vi.fn(),
+  buyerTold: vi.fn(),
+  requestersTold: vi.fn(),
   keeperName: vi.fn(),
   counter: vi.fn(),
   seq: vi.fn(),
@@ -73,6 +75,7 @@ vi.mock('./goods-receipt-audit', () => ({
   auditGoodsReceiptPosted: mocks.posted,
 }));
 vi.mock('./goods-receipt-events', () => ({ announceGoodsReceiptPosted: mocks.announced }));
+vi.mock('./goods-receipt-notices', () => ({ notifyBuyerReceived: mocks.buyerTold }));
 vi.mock('./goods-receipt-returns', () => ({ goodsReceiptReturnsOf: mocks.returns }));
 vi.mock('../../procurement/purchase-orders/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -81,6 +84,7 @@ vi.mock('../../procurement/purchase-orders/index', async (importOriginal) => ({
   receivePurchaseOrderLines: mocks.receive,
   auditPurchaseOrderReceived: mocks.orderAudited,
   announcePurchaseOrderReceived: mocks.orderAnnounced,
+  notifyRequestersReceived: mocks.requestersTold,
 }));
 vi.mock('../../people/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -767,6 +771,16 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
     expect(mocks.signalStock).not.toHaveBeenCalled();
   });
 
+  it('tells its order’s buyer of one that accepted nothing too', async () => {
+    const refused = [line({ acceptedQty: 0 })];
+    mocks.findById.mockResolvedValue(receipt({ lines: refused }));
+    mocks.moveStatus.mockImplementation(async (_id: string, _head: object, set: object) =>
+      receipt({ lines: refused, __v: 3, ...set }),
+    );
+    await post();
+    expect(mocks.buyerTold.mock.calls).toEqual([[order({ receiptStatus: 'partiallyReceived' })]]);
+  });
+
   it('…and one that another act overtook as it wrote is told why, and tells nobody', async () => {
     mocks.moveStatus.mockResolvedValue(null);
     for (const [found, told] of [
@@ -777,7 +791,7 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
       mocks.findById.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(found);
       expect(await refusal(post())).toEqual(told);
     }
-    for (const told of [mocks.receive, mocks.legs, mocks.posted, mocks.announced])
+    for (const told of [mocks.receive, mocks.legs, mocks.posted, mocks.buyerTold, mocks.announced])
       expect(told).not.toHaveBeenCalled();
   });
 
@@ -791,7 +805,11 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
     await expect(post()).rejects.toBe(ofStock);
     expect(mocks.storeMovedStock).not.toHaveBeenCalled();
     const { posted, orderAudited, signalStock, announced, orderAnnounced } = mocks;
-    for (const told of [posted, orderAudited, signalStock, announced, orderAnnounced])
+    const { buyerTold, requestersTold } = mocks;
+    for (const told of [
+      ...[posted, orderAudited, signalStock],
+      ...[buyerTold, requestersTold, announced, orderAnnounced],
+    ])
       expect(told).not.toHaveBeenCalled();
   });
 
@@ -813,6 +831,8 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
         ['its row', mocks.posted],
         ['its order’s rows', mocks.orderAudited],
         ['the stock', mocks.signalStock],
+        ['its order’s buyer', mocks.buyerTold],
+        ['its order’s requesters', mocks.requestersTold],
         ['its event', mocks.announced],
         ['its order’s events', mocks.orderAnnounced],
       ] as const) {
@@ -853,6 +873,8 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
         'its row',
         'its order’s rows',
         'the stock',
+        'its order’s buyer',
+        'its order’s requesters',
         'its event',
         'its order’s events',
       ]);
@@ -860,6 +882,17 @@ describe('a posting (P5 plan §7.7, §7.8)', () => {
       // Its order's row names it as the database spells it.
       expect(mocks.orderAudited.mock.calls).toEqual([
         [received, { id: RECEIPT, number: 'GRN-2026-000013' }],
+      ]);
+      // Of the order as the last attempt left it, and with what each line accepted, none of it too.
+      expect(mocks.buyerTold.mock.calls).toEqual([[received?.order]]);
+      expect(mocks.requestersTold.mock.calls).toEqual([
+        [
+          received?.order,
+          [
+            { index: 0, poLineId: PENS, acceptedQty: 5 },
+            { index: 1, poLineId: PAPER, acceptedQty: 0 },
+          ],
+        ],
       ]);
       expect(mocks.announced.mock.calls).toEqual([[after, 'partiallyReceived']]);
       expect(mocks.orderAnnounced.mock.calls).toEqual([[received]]);

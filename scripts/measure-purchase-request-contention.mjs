@@ -12,6 +12,11 @@
 // numbered for good. Point it at staging, never at production. Nothing here cancels them — a cancel
 // is P2.5's act, and a submitted request is cancelled by a holder of its key, from the register.
 //
+// DRY RUN IS THE DEFAULT, as in the CLIs that write for good: it checks what it was given, says where it
+// would write and what, and stops. `--write` does it. A shell that runs as production is refused, as the
+// demo seed refuses it; but an API says to nobody which environment it is, so the address it prints is
+// the operator's to read.
+//
 // THE CLAIM (P4 plan P4-R4). An order's submission takes its number the same way, then writes its RFQ
 // and every request it buys for, twice each. Given one buyer and an RFQ awarded on staging, the run goes
 // on to draft ten orders from that award, each one unit of every line it still has ten of, and submits
@@ -27,30 +32,62 @@
 // Each focal point must already be set up as P2 plan §2 says: the department requester bundle over
 // their own department copy, an employee record HR links to their login, and an approval chain
 // with somebody other than them on its first staffed rung. Ten focal points, because a draft is its
-// requester's alone (P2 plan §1.2 item 22). Their tokens and the URL come from the environment and
-// are never printed.
+// requester's alone (P2 plan §1.2 item 22). The tokens and the URL come from the environment, and no
+// token is ever printed.
+//
+// THE GOODS (P5 plan §12.4; RK-33). A goods receipt's posting writes a leg, a balance and a cost for every
+// line, its order and a number of its own series, in one transaction. Given five keepers and an issued order
+// for each, the run goes on to draft five receipts of a hundred lines, one unit of each, and posts them at
+// once. The threshold is the same. Without those, this half is said to be unmeasured; given them, each order
+// is read before anything is written, so that one that cannot be received whole ends the run.
+//
+// THE RECEIPTS ARE FOR GOOD: a posted one is never cancelled, and an item it moved can never take an opening
+// balance in that store. So they are staging's alone, and never the stores or the items of the rehearsal.
+// One that is refused stays a draft, and its order cannot be ended until its keeper cancels it.
+// Made by hand first: five issued orders, each of a hundred lines of items kept in stock, all to one store
+// (each its own store, or all five the same); and five keepers who approved none of them, holding
+// `administrationGoodsReceipt.create` and `.view` over that store's branch, and `administrationItem.view`,
+// through a role made for it, since no ready-made one holds the first.
 //
 //   ECMS_STAGING_URL=https://ecms-staging.example \
 //   ECMS_FOCAL_TOKENS=<token1>,<token2>,…,<token10> \
 //   ECMS_BUYER_TOKEN=<token> ECMS_AWARDED_RFQ_ID=<id> \
-//   node scripts/measure-purchase-request-contention.mjs
+//   ECMS_KEEPER_TOKENS=<token1>,…,<token5> ECMS_ISSUED_ORDER_IDS=<id1>,…,<id5> \
+//   node scripts/measure-purchase-request-contention.mjs [--write]
 //
-// Exit code 0 = in each half that ran, all ten committed and the slowest within 5 s; 1 = a miss, with
-// every figure printed.
+// Exit code 0 = in each half that ran, all ten, or all five receipts, committed and the slowest within
+// 5 s, or a dry run that found nothing wrong; 1 = a miss, with every figure printed, or a check that failed.
 import { performance } from 'node:perf_hooks';
 
 const baseUrl = (process.env.ECMS_STAGING_URL ?? '').replace(/\/+$/, '');
-const tokens = (process.env.ECMS_FOCAL_TOKENS ?? '')
-  .split(',')
-  .map((token) => token.trim())
-  .filter((token) => token !== '');
+const listOf = (value) =>
+  (value ?? '')
+    .split(',')
+    .map((one) => one.trim())
+    .filter((one) => one !== '');
+const tokens = listOf(process.env.ECMS_FOCAL_TOKENS);
 const buyerToken = (process.env.ECMS_BUYER_TOKEN ?? '').trim();
 const awardedRfqId = (process.env.ECMS_AWARDED_RFQ_ID ?? '').trim();
+const keeperTokens = listOf(process.env.ECMS_KEEPER_TOKENS);
+const issuedOrderIds = listOf(process.env.ECMS_ISSUED_ORDER_IDS);
 const timeoutMs = Number(process.env.ECMS_TIMEOUT_MS ?? 180_000);
 
 const REQUESTS = 10;
+const RECEIPTS = 5;
 const LINES = 100;
 const THRESHOLD_MS = 5_000;
+
+if (process.env.NODE_ENV === 'production') {
+  process.stderr.write('The contention measurement never runs against production.\n');
+  process.exit(1);
+}
+const args = process.argv.slice(2);
+if (args.some((arg) => arg !== '--write')) {
+  // A mistyped `--wirte` would run a dry run that its operator takes for a write.
+  process.stderr.write('It takes --write and nothing else.\n');
+  process.exit(1);
+}
+const write = args.includes('--write');
 
 if (baseUrl === '' || tokens.length !== REQUESTS) {
   process.stderr.write(
@@ -61,6 +98,18 @@ if (baseUrl === '' || tokens.length !== REQUESTS) {
 if ((buyerToken === '') !== (awardedRfqId === '')) {
   process.stderr.write(
     'ECMS_BUYER_TOKEN and ECMS_AWARDED_RFQ_ID are given together, or neither.\n',
+  );
+  process.exit(1);
+}
+if (
+  keeperTokens.length + issuedOrderIds.length > 0 &&
+  (keeperTokens.length !== RECEIPTS ||
+    issuedOrderIds.length !== RECEIPTS ||
+    new Set(issuedOrderIds).size !== RECEIPTS)
+) {
+  process.stderr.write(
+    `ECMS_KEEPER_TOKENS and ECMS_ISSUED_ORDER_IDS are given together, ${String(RECEIPTS)} of each and ` +
+      'every order another one, or neither.\n',
   );
   process.exit(1);
 }
@@ -94,7 +143,7 @@ const refusalOf = (body) => {
   return details === '' ? String(error.code) : `${String(error.code)} (${details})`;
 };
 
-process.stdout.write('purchase-request contention — staging\n');
+process.stdout.write(`purchase-request contention — ${new URL(baseUrl).origin}\n`);
 
 /** What each of the ten orders will buy — one unit of every line the award still has ten of — or why none can. */
 const offerToOrder = async () => {
@@ -124,9 +173,65 @@ const offerToOrder = async () => {
     : offer;
 };
 
+/**
+ * What the keepers will receive: a unit of each of a hundred lines of each order, all to one store, posted by
+ * a keeper who may; or why one cannot be. An item that is not kept in stock moves nothing, and a retired one
+ * refuses its receipt, so with either the postings measured would be shorter than a hundred lines.
+ */
+const receiptsToPost = async () => {
+  const receipts = [];
+  const seen = new Set();
+  for (const [index, token] of keeperTokens.entries()) {
+    const who = `keeper ${String(index + 1)}`;
+    // A draft is answered with no record, so with no id to post, to a keeper who may not read receipts.
+    const readable = await call(token, 'GET', '/goods-receipts?pageSize=1');
+    if (readable.status !== 200) {
+      return `${who} may read no receipts: ${String(readable.status)} ${refusalOf(readable.body)}`;
+    }
+    const purchaseOrderId = issuedOrderIds[index];
+    const due = await call(
+      token,
+      'GET',
+      `/goods-receipts/receivable?purchaseOrderId=${purchaseOrderId}&pageSize=100`,
+    );
+    if (due.status !== 200) {
+      return `${who}, what is due of the order: ${String(due.status)} ${refusalOf(due.body)}`;
+    }
+    const store = due.body.data.find(
+      (one) => one.lines.filter(({ toComeQty }) => toComeQty >= 1).length >= LINES,
+    );
+    if (store === undefined) {
+      return `${who}: the order has no ${String(LINES)} lines to come at one store they receive in`;
+    }
+    if (!store.mayPost) return `${who} approved the order, and may not post a receipt of it`;
+    const lines = store.lines.filter(({ toComeQty }) => toComeQty >= 1).slice(0, LINES);
+    for (const { itemId, itemCode } of lines) {
+      if (seen.has(itemId)) continue;
+      const item = await call(token, 'GET', `/items/${itemId}`);
+      if (item.status !== 200) {
+        return `${who}, item ${itemCode}: ${String(item.status)} ${refusalOf(item.body)}`;
+      }
+      const { stockTracked, isActive } = item.body.data;
+      if (!stockTracked || !isActive) {
+        return `${who}: item ${itemCode} is ${isActive ? 'not kept in stock' : 'retired'}`;
+      }
+      seen.add(itemId);
+    }
+    receipts.push({
+      token,
+      purchaseOrderId,
+      warehouseId: store.warehouse.warehouseId,
+      lines: lines.map(({ poLineId }) => ({ poLineId, deliveredQty: 1, acceptedQty: 1 })),
+    });
+  }
+  return receipts;
+};
+
 const offer = buyerToken === '' ? null : await offerToOrder();
-if (typeof offer === 'string') {
-  process.stdout.write(`  ✗ ${offer}; nothing was written\n`);
+const receipts = keeperTokens.length === 0 ? null : await receiptsToPost();
+for (const found of [offer, receipts]) {
+  if (typeof found !== 'string') continue;
+  process.stdout.write(`  ✗ ${found}; nothing was written\n`);
   process.exit(1);
 }
 
@@ -136,7 +241,7 @@ const items = await call(tokens[0], 'GET', '/items?isActive=true&pageSize=100');
 const itemIds = (items.body?.data ?? []).map((item) => item.id);
 if (items.status !== 200 || itemIds.length === 0) {
   process.stdout.write(
-    `  ✗ no active item to name: ${String(items.status)} ${refusalOf(items.body)}\n`,
+    `  ✗ no active item to name: ${String(items.status)} ${refusalOf(items.body)}; nothing was written\n`,
   );
   process.exit(1);
 }
@@ -144,6 +249,30 @@ const lines = Array.from({ length: LINES }, (_, i) => ({
   itemId: itemIds[i % itemIds.length],
   qty: 1,
 }));
+
+const stores = new Set((receipts ?? []).map(({ warehouseId }) => warehouseId)).size;
+process.stdout.write(
+  [
+    `  ${write ? 'writes' : 'would write'} there for good:`,
+    `    ${String(REQUESTS)} purchase requests of ${String(LINES)} lines, submitted`,
+    ...(offer === null
+      ? []
+      : [
+          `    ${String(REQUESTS)} purchase orders of ${String(offer.lines.length)} lines on that award, submitted`,
+        ]),
+    ...(receipts === null
+      ? []
+      : [
+          `    ${String(RECEIPTS)} goods receipts of ${String(LINES)} lines, posted into ` +
+            `${stores === 1 ? 'one store' : `${String(stores)} stores`}: they can never be cancelled`,
+        ]),
+    '',
+  ].join('\n'),
+);
+if (!write) {
+  process.stdout.write('  DRY RUN — nothing was written. Re-run with --write to do it.\n');
+  process.exit(0);
+}
 
 // One draft per focal point, made one after another: only the submissions are measured.
 const drafts = [];
@@ -165,17 +294,18 @@ process.stdout.write(
 );
 
 /**
- * Submits ten documents at the same moment and says what became of each; true when all ten committed,
- * their numbers follow one another and the slowest came within the threshold.
+ * Sends the act that numbers each document, `act` on the route and `noun` in what is said of it, for all of
+ * them at the same moment, and says what became of each; true when all committed, their numbers follow one
+ * another and the slowest came within the threshold.
  */
-const submitAtOnce = async (path, submissions) => {
+const numberAtOnce = async (path, { act, noun }, submissions) => {
   const started = performance.now();
   const results = await Promise.all(
     submissions.map(async ({ token, id, version }) => {
       const from = performance.now();
       const took = () => performance.now() - from;
       try {
-        const { status, body } = await call(token, 'POST', `${path}/${id}/submit`, { version });
+        const { status, body } = await call(token, 'POST', `${path}/${id}/${act}`, { version });
         return status === 200
           ? { ms: took(), number: body.data.number, refusal: null }
           : { ms: took(), number: null, refusal: `${String(status)} ${refusalOf(body)}` };
@@ -188,7 +318,7 @@ const submitAtOnce = async (path, submissions) => {
 
   for (const [index, { ms, number, refusal }] of results.entries()) {
     process.stdout.write(
-      `  submission ${String(index + 1).padStart(2, ' ')}: ${ms.toFixed(0).padStart(6, ' ')} ms  ${
+      `  ${noun} ${String(index + 1).padStart(2, ' ')}: ${ms.toFixed(0).padStart(6, ' ')} ms  ${
         number ?? `refused ${refusal}`
       }\n`,
     );
@@ -209,7 +339,8 @@ const submitAtOnce = async (path, submissions) => {
   return committed.length === submissions.length && slowest <= THRESHOLD_MS && consecutive;
 };
 
-const met = await submitAtOnce('/purchase-requests', drafts);
+const SUBMISSION = { act: 'submit', noun: 'submission' };
+const met = await numberAtOnce('/purchase-requests', SUBMISSION, drafts);
 process.stdout.write(met ? '  ✓ criterion 8 met\n' : '  ✗ criterion 8 missed\n');
 
 /** Ten drafts of that offer, or why one was refused. */
@@ -250,8 +381,49 @@ if (offer === null) {
     process.stdout.write(`  ✗ ${orders}\n`);
     claimsMet = false;
   } else {
-    claimsMet = await submitAtOnce('/purchase-orders', orders);
+    claimsMet = await numberAtOnce('/purchase-orders', SUBMISSION, orders);
     process.stdout.write(claimsMet ? '  ✓ P4-R4 held\n' : '  ✗ P4-R4 missed\n');
   }
 }
-process.exit(met && claimsMet ? 0 : 1);
+
+/** Those five as drafts, each its keeper's, or why one was refused. */
+const receiptDrafts = async () => {
+  const made = [];
+  for (const { token, ...body } of receipts) {
+    const created = await call(token, 'POST', '/goods-receipts', body);
+    if (created.status !== 201) {
+      return created.status === 204
+        ? `receipt ${String(made.length + 1)}: drafted, but its keeper may not read it, so it was not posted`
+        : `receipt ${String(made.length + 1)}: draft refused, ${String(created.status)} ${refusalOf(created.body)}`;
+    }
+    const { id, version } = created.body.data;
+    made.push({ token, id, version });
+  }
+  process.stdout.write(
+    `  ${String(RECEIPTS)} receipts of ${String(LINES)} lines drafted for ` +
+      `${stores === 1 ? 'one store' : `${String(stores)} stores`}; posting at once\n`,
+  );
+  return made;
+};
+
+let goodsMet = true;
+if (receipts === null) {
+  process.stdout.write(
+    '  – the goods receipts were not measured: no keepers and no issued orders were given\n',
+  );
+} else {
+  const made = await receiptDrafts();
+  if (typeof made === 'string') {
+    process.stdout.write(`  ✗ ${made}\n`);
+    goodsMet = false;
+  } else {
+    goodsMet = await numberAtOnce('/goods-receipts', { act: 'post', noun: 'posting' }, made);
+    process.stdout.write(
+      goodsMet
+        ? '  ✓ RK-33 held\n'
+        : '  ✗ RK-33 missed: first the legs of a posting in one bulkWrite; and only if that is not ' +
+            'enough, a series per branch before the first store starts (P5 plan §7.16)\n',
+    );
+  }
+}
+process.exit(met && claimsMet && goodsMet ? 0 : 1);

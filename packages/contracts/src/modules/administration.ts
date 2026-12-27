@@ -768,7 +768,10 @@ export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationIte
  * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
  * order, and a request's requester of what was ordered or cancelled of it. The stock adjustment's seven
  * (P5.11a; phase-5 §11.1), an order's in its own words: what asks for a decision goes to whom it waits
- * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it.
+ * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it. And what
+ * the deliveries of an order tell (P5.11b): its buyer, of each receipt and return posted on it and once its
+ * delivery date has passed; whoever receives at a store that something late is still to come to; and the
+ * requesters it bought for, of what arrived for them and of what will not.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -804,6 +807,13 @@ export const AdministrationTemplates = {
   StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
   StockAdjustmentReturned: 'administration.stockAdjustment.returned',
   StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  // P5.11b: what arrived of an order, what went back of it, and what is late.
+  PurchaseOrderGoodsReceived: 'administration.purchaseOrder.goodsReceived',
+  PurchaseOrderGoodsReturned: 'administration.purchaseOrder.goodsReturned',
+  PurchaseOrderDeliveryLate: 'administration.purchaseOrder.deliveryLate',
+  DeliveryDueLate: 'administration.deliveryDue.late',
+  PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
+  PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

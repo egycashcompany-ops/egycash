@@ -661,6 +661,14 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     });
   });
 
+  it('keeps the id of a keeper whom the directory no longer names, beside no name', async () => {
+    mocks.nameOfKeeper.mockResolvedValue(null);
+    await post();
+    expect(mocks.moveStatus.mock.calls[0]?.[2]).toMatchObject({
+      ...{ keeperEmployeeId: KEPT_BY, keeperName: null },
+    });
+  });
+
   it('gives every line back to its receipt and its order, and to the stock what came into it, at one instant and in one transaction', async () => {
     await post();
     const act = { userId: KEEPER, at: AT };

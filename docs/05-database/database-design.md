@@ -1012,8 +1012,9 @@ prefixed `administration_` and their indexes are built at boot
   retiring.
 - Its posting takes the number, for good, in the one transaction that raises the receipt's `returnedQty`, gives the
   order back what it still can and its requests with it, and writes the movements, whose `at` is `postedAt`. The number,
-  `businessDate`, the names and `gaveBack` never change afterwards. Until then they are null, as `signedCopy` is until
-  the paper is signed.
+  `businessDate` and `gaveBack` never change afterwards, nor do the two names, except that HR's permanent delete of a
+  person rewrites theirs and leaves the id beside it. Until the posting they are null, as `signedCopy` is until the
+  paper is signed.
 - `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
   store without a keeper leaves both fields of the keeper null.
 - `goodsReceiptId` is named at the create and never changes, and with it the store, the order, the supplier and the

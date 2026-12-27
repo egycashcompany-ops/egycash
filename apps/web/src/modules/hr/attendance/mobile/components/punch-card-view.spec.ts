@@ -5,7 +5,11 @@
 // هيتحسب متأخر ! بس هنسجلها عادى»). Each case below names the day, the phone and the location, and
 // pins the one card that follows — no phone, no fingerprint and no GPS needed.
 import { describe, expect, it } from 'vitest';
-import { type MyMobileAttendanceDto, type MyPunchDto } from '@ecms/contracts';
+import {
+  type MobilePunchPlaceDto,
+  type MyMobileAttendanceDto,
+  type MyPunchDto,
+} from '@ecms/contracts';
 import { type FixResult } from '../lib/geolocation';
 import {
   cairoClock,
@@ -73,6 +77,7 @@ const input = (over: Partial<PunchCardInput> = {}): PunchCardInput => ({
   permission: 'granted',
   locationRequested: false,
   fixResult: fix(12),
+  place: null,
   now: NOW,
   busy: null,
   refusal: null,
@@ -503,6 +508,68 @@ describe('the location — the button lives only when it is good', () => {
 
   it('believes the position over a permission read before the person answered', () => {
     expect(locationOf('prompt', true, fix(12), NOW)).toEqual({ state: 'ok', meters: 12 });
+  });
+});
+
+describe('inside an area or not, said before the press', () => {
+  const outside = (distanceMeters: number): MobilePunchPlaceDto => ({
+    inside: false,
+    area: { name: 'فرع المعادي', distanceMeters },
+  });
+  const inside: MobilePunchPlaceDto = {
+    inside: true,
+    area: { name: 'فرع المعادي', distanceMeters: 0 },
+  };
+
+  it('claims nothing until the server has said, and never holds the button for it', () => {
+    const view = ready(derivePunchCard(input()));
+    expect(view.place).toBeNull();
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('says inside, or how far outside — and a press from outside stays possible: HR keeps it', () => {
+    expect(ready(derivePunchCard(input({ place: inside }))).place).toEqual({
+      state: 'inside',
+      area: 'فرع المعادي',
+    });
+    const view = ready(derivePunchCard(input({ place: outside(340) })));
+    expect(view.place).toEqual({
+      state: 'outside',
+      area: 'فرع المعادي',
+      meters: 340,
+      mayBeInside: false,
+    });
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('knows when the phone’s own error reaches the area: waiting may do, walking may not', () => {
+    const rough = (place: MobilePunchPlaceDto) =>
+      ready(derivePunchCard(input({ fixResult: fix(80), place }))).place;
+    expect(rough(outside(60))).toMatchObject({ mayBeInside: true });
+    expect(rough(outside(80))).toMatchObject({ mayBeInside: true });
+    expect(rough(outside(81))).toMatchObject({ mayBeInside: false });
+  });
+
+  it('says when there is no area to be inside of', () => {
+    const place: MobilePunchPlaceDto = { inside: false, area: null };
+    expect(ready(derivePunchCard(input({ place }))).place).toEqual({ state: 'noArea' });
+  });
+
+  it('says nothing over a position that is old or too rough: the location speaks first', () => {
+    for (const fixResult of [fix(900), fix(12, new Date(NOW.getTime() - 30 * 60_000)), null]) {
+      expect(ready(derivePunchCard(input({ fixResult, place: inside }))).place).toBeNull();
+    }
+  });
+
+  it('goes on saying that a press recorded nothing, inside or not, until the next one', () => {
+    // Somebody who walks in while the fingerprint is asked for is refused for where they pressed:
+    // a green card alone would send them away believing they had checked in.
+    for (const place of [outside(30), null, inside]) {
+      expect(ready(derivePunchCard(input({ refusal: 'outsideAreas', place }))).problem).toEqual({
+        kind: 'refusal',
+        reason: 'outsideAreas',
+      });
+    }
   });
 });
 

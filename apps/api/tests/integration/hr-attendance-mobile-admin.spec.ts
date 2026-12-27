@@ -18,6 +18,7 @@ import {
   type AttendanceAreaDto,
   type EmployeeDto,
   type MobileAttendanceDeviceDto,
+  type RefusedAttemptsByAreaDto,
   type RefusedPunchAttemptDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -557,5 +558,136 @@ describe('«محاولات الحضور المرفوضة» — the refused attem
     expect((res.body.data as RefusedPunchAttemptDto[]).map((r) => r.reason)).toEqual([
       'lowAccuracy',
     ]);
+  });
+});
+
+describe('the refused attempts, gathered by area', () => {
+  const MAADI = new Types.ObjectId();
+  const PERIOD = 'from=2026-10-01T00:00:00.000Z&to=2026-10-31T23:59:59.999Z';
+  const byArea = async (token: string, query = PERIOD) => {
+    const res = await call('get', `/hr/attendance/punch-attempts/by-area?${query}`, token);
+    expect(res.status).toBe(200);
+    return res.body.data as RefusedAttemptsByAreaDto[];
+  };
+
+  beforeAll(async () => {
+    const outside = (
+      employee: EmployeeDto,
+      branchId: string,
+      at: string,
+      distanceMeters: number | null,
+      reason: MobilePunchRefusal = 'outsideAreas',
+    ) =>
+      PunchAttemptModel.create({
+        employeeId: new Types.ObjectId(employee.id),
+        userId: new Types.ObjectId(),
+        employeeBranchId: new Types.ObjectId(branchId),
+        at: new Date(at),
+        kind: 'in',
+        reason,
+        position: { lat: 30.06, lng: 31.25, accuracyMeters: 14, fixedAt: new Date(at) },
+        nearestArea:
+          distanceMeters === null ? null : { id: MAADI, name: 'فرع المعادي', distanceMeters },
+        deviceId: null,
+        deviceLabel: null,
+        keyId: null,
+        ip: null,
+        userAgent: null,
+      });
+    // One morning, written out of order: the first press at 06:55 is the day's, not the last one.
+    await outside(hqEmployee, HQ, '2026-10-05T05:10:00.000Z', 45);
+    await outside(hqEmployee, HQ, '2026-10-05T04:55:00.000Z', 260);
+    // 23:50 and 00:10 in Cairo are two days, whatever the date is in London.
+    await outside(alexEmployee, ALEX, '2026-10-06T20:50:00.000Z', 900);
+    await outside(alexEmployee, ALEX, '2026-10-06T21:10:00.000Z', 30);
+    await outside(alexEmployee, ALEX, '2026-10-07T05:00:00.000Z', 30);
+    await outside(hqEmployee, HQ, '2026-10-08T05:00:00.000Z', null);
+    // Neither of these is about an area.
+    await outside(hqEmployee, HQ, '2026-10-05T05:11:00.000Z', null, 'fingerprintFailed');
+    await outside(hqEmployee, HQ, '2026-11-01T05:00:00.000Z', 5);
+  });
+
+  it('counts each person once, at the first press of their Cairo days', async () => {
+    expect(await byArea(adminToken)).toEqual([
+      {
+        // No area of that id was ever stored: it is named by the attempts, and is not there now.
+        area: { id: String(MAADI), name: 'فرع المعادي', state: 'removed', changedAt: null },
+        attempts: 5,
+        employees: 2,
+        // 260 for one; 900 and 30 for the other, whose middle day (the lower of two) is 30.
+        byDistance: { near: 1, middle: 1, far: 0 },
+        typicalDistanceMeters: 30,
+        typicalAccuracyMeters: 14,
+        tight: false,
+      },
+      {
+        area: null,
+        attempts: 1,
+        employees: 1,
+        byDistance: { near: 0, middle: 0, far: 0 },
+        typicalDistanceMeters: null,
+        typicalAccuracyMeters: 14,
+        tight: false,
+      },
+    ]);
+  });
+
+  it('says how each area stands now: changed since, paused, removed', async () => {
+    const drawn = await call('post', '/hr/attendance/areas', adminToken).send({
+      name: 'منطقة الملخص',
+      shape: 'circle',
+      center: { lat: 30.2, lng: 31.4 },
+      radiusMeters: 60,
+    });
+    expect(drawn.status).toBe(201);
+    const { id, updatedAt } = drawn.body.data as AttendanceAreaDto;
+    await PunchAttemptModel.create({
+      employeeId: new Types.ObjectId(hqEmployee.id),
+      userId: new Types.ObjectId(),
+      employeeBranchId: new Types.ObjectId(HQ),
+      at: new Date('2026-09-05T05:00:00.000Z'),
+      kind: 'in',
+      reason: 'outsideAreas',
+      position: { lat: 30.2, lng: 31.4, accuracyMeters: 9, fixedAt: new Date() },
+      nearestArea: { id: new Types.ObjectId(id), name: 'الاسم القديم', distanceMeters: 44 },
+      deviceId: null,
+      deviceLabel: null,
+      keyId: null,
+      ip: null,
+      userAgent: null,
+    });
+    const now = async () =>
+      (await byArea(adminToken, 'from=2026-09-01T00:00:00.000Z&to=2026-09-30T00:00:00.000Z'))[0]
+        ?.area;
+    expect(await now()).toEqual({
+      id,
+      name: 'منطقة الملخص',
+      state: 'active',
+      changedAt: updatedAt,
+    });
+    await call('patch', `/hr/attendance/areas/${id}`, adminToken).send({ isActive: false });
+    expect((await now())?.state).toBe('paused');
+    await call('delete', `/hr/attendance/areas/${id}`, adminToken);
+    expect((await now())?.state).toBe('removed');
+  });
+
+  it('counts for a branch reader only the people of their branch', async () => {
+    expect(await byArea(alexReaderToken)).toMatchObject([{ attempts: 3, employees: 1 }]);
+  });
+
+  it('narrows the list to the attempts nearest to one area', async () => {
+    const res = await call(
+      'get',
+      `/hr/attendance/punch-attempts?${PERIOD}&areaId=${String(MAADI)}`,
+      adminToken,
+    );
+    const rows = res.body.data as RefusedPunchAttemptDto[];
+    expect(rows).toHaveLength(5);
+    expect(new Set(rows.map((r) => r.nearestArea?.id))).toEqual(new Set([String(MAADI)]));
+  });
+
+  it('takes a period and nothing else', async () => {
+    const res = await call('get', '/hr/attendance/punch-attempts/by-area?reason=x', adminToken);
+    expect(res.status).toBe(400);
   });
 });

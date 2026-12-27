@@ -23,6 +23,7 @@ import {
   nearestArea,
   originOf,
   phoneRecordedOf,
+  placeAgainstAreas,
   positionRefusal,
   punchCountsOn,
   punchHeldBack,
@@ -362,6 +363,36 @@ describe('the areas — inside, with the edge tolerance the GPS needs', () => {
     expect(areaForPunch(north(CENTER, 60), 20, [circle, square])?.area.name).toBe('square');
     expect(areaForPunch(north(CENTER, 60), 5, [circle, square])).toBeNull();
     expect(areaForPunch(CENTER, 10, [])).toBeNull();
+  });
+
+  it('says before the press exactly what the punch would find, at every distance and accuracy', () => {
+    const areas = [
+      { ...CIRCLE, name: 'circle' },
+      { ...SQUARE, name: 'square', points: SQUARE.points.map((p) => east(p, 600)) },
+    ];
+    for (let meters = 0; meters <= 400; meters += 5) {
+      for (const accuracy of [1, 5, 10, 24, 25, 26, 60, 100]) {
+        const point = north(CENTER, meters);
+        const place = placeAgainstAreas(point, accuracy, areas);
+        const accepted = areaForPunch(point, accuracy, areas);
+        expect(place.inside).toBe(accepted !== null);
+        expect(place.area?.name).toBe(nearestArea(point, areas)?.area.name);
+      }
+    }
+  });
+
+  it('names the nearest area with whole metres, and none when none is active', () => {
+    const areas = [{ ...CIRCLE, name: 'المقر الرئيسي' }];
+    expect(placeAgainstAreas(north(CENTER, 340.4), 10, areas)).toEqual({
+      inside: false,
+      area: { name: 'المقر الرئيسي', distanceMeters: 240 },
+    });
+    // Past the rim, within what the server forgives: inside, and still so many metres from it.
+    expect(placeAgainstAreas(north(CENTER, 110), 15, areas)).toEqual({
+      inside: true,
+      area: { name: 'المقر الرئيسي', distanceMeters: 10 },
+    });
+    expect(placeAgainstAreas(CENTER, 10, [])).toEqual({ inside: false, area: null });
   });
 
   it('the first of two areas that both contain the point wins (stable order, stable answer)', () => {

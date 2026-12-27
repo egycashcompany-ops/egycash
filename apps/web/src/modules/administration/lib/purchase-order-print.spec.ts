@@ -271,17 +271,17 @@ describe('what was cancelled of it', () => {
     expect(sums).toContain(`صافي قيمة الأمر قبل الضريبة: ${money(157500)}`);
     expect(sums).toContain(`إجمالي الأمر: ${money(1482)}`);
     expect(sums).toMatch(
-      /قيمة الكميات الملغاة قبل الضريبة: .* قيمة المتبقي في الأمر قبل الضريبة: /u,
+      /قيمة الكميات الملغاة قبل الضريبة: .* قيمة الأمر بعد الإلغاء قبل الضريبة: /u,
     );
     expect(sums).toContain(`قيمة الكميات الملغاة قبل الضريبة: ${money(150000)}`);
-    expect(sums).toContain(`قيمة المتبقي في الأمر قبل الضريبة: ${money(7500)}`);
+    expect(sums).toContain(`قيمة الأمر بعد الإلغاء قبل الضريبة: ${money(7500)}`);
   });
 
   it('is not spoken of on an order cancelled whole since: its part alone would read as all of it', () => {
     const html = paper({ ...CUT, status: 'cancelled', cancelledAt: '2026-12-22T09:00:00.000Z' });
     expect(rowsOf(html)[1]?.[3]).toBe('1,250');
     expect(sheet(html)).not.toContain('class="cut"');
-    for (const word of ['الملغى', 'الملغاة', 'المتبقي'])
+    for (const word of ['الملغى', 'الملغاة', 'المتبقي', 'بعد الإلغاء'])
       expect(says(html), word).not.toContain(word);
     expect(says(html)).toContain(`إجمالي الأمر: ${money(1482)}`);
   });
@@ -290,6 +290,7 @@ describe('what was cancelled of it', () => {
     expect(sheet(paper())).not.toContain('class="cut"');
     expect(says(paper())).not.toContain('الملغاة');
     expect(says(paper())).not.toContain('المتبقي');
+    expect(says(paper())).not.toContain('بعد الإلغاء');
   });
 });
 

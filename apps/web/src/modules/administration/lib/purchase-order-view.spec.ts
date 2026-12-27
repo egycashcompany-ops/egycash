@@ -2,12 +2,14 @@
 // pill each status wears, the words of an order without a number, whose cancel asks a reason, when a
 // list says the branch and how long an order has waited; the acts drawn here, as the server listed
 // them, and which of them stand in the approval panel; what the issue warns of the paper, and when the
-// signed copy has a card (P4.W4); which decision or return on the record is this reader's; what each
-// request behind a line still holds, the newest losing first; what is still on order; and what of a
-// draft was taken since, over the whole order and by the submission's own two rules.
+// signed copy has a card (P4.W4); which orders say what has arrived of them, and which are late (P5.W5a);
+// which decision or return on the record is this reader's; what each request behind a line still holds, the
+// newest losing first; what the order comes to after a part of it was cancelled; and what of a draft was
+// taken since, over the whole order and by the submission's own two rules.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_COUNTS_AS_ORDERED,
   PO_TAKES_SIGNED_COPY,
@@ -30,11 +32,14 @@ import {
   issueWarning,
   purchaseOrderActs,
   purchaseOrderCancelNeedsReason,
+  purchaseOrderIsLate,
+  purchaseOrderSupplyKey,
   purchaseOrderUnnumberedKey,
   remainingTotal,
   returnedByReaderSince,
   seesSeveralBranches,
   showsSignedCopy,
+  showsSupply,
   stillOrdered,
   stillToOrder,
   takenSince,
@@ -149,6 +154,57 @@ describe('how long an order has waited', () => {
 
   it('is nothing for a clock behind the server’s', () => {
     expect(waitedDays('2026-12-21T09:00:00.000Z', new Date('2026-12-20T09:00:00.000Z'))).toBe(0);
+  });
+});
+
+describe('what has arrived of an order (P5.W5a)', () => {
+  it('is said once it was sent, and after it closed, and of no other', () => {
+    expect(
+      ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => showsSupply({ status })),
+    ).toEqual(['issued', 'closed']);
+  });
+
+  it('goes by the server’s own word, and by none where a row carries none', () => {
+    for (const receiptStatus of ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES) {
+      for (const status of ['issued', 'closed'] as const) {
+        expect(purchaseOrderSupplyKey({ status, receiptStatus })).toBe(
+          `administration.purchaseOrders.receiptStatus.${receiptStatus}`,
+        );
+      }
+      // The server keeps one on an order that was never sent too.
+      for (const status of ['draft', 'approved', 'cancelled'] as const) {
+        expect(purchaseOrderSupplyKey({ status, receiptStatus }), status).toBeNull();
+      }
+    }
+    // An RFQ's orders.
+    expect(purchaseOrderSupplyKey({ status: 'issued' })).toBeNull();
+  });
+});
+
+describe('an order that is late (P5.W5a)', () => {
+  const due = (
+    expectedDeliveryAt: string | null,
+    now: string,
+    status: AdministrationPurchaseOrderStatus = 'issued',
+  ): boolean => purchaseOrderIsLate({ status, expectedDeliveryAt }, new Date(now));
+
+  it('is so from the day after its delivery day, by the calendar in Cairo', () => {
+    expect(due('2027-01-10', '2027-01-09T12:00:00.000Z')).toBe(false);
+    // The day itself, to its last minute there.
+    expect(due('2027-01-10', '2027-01-10T12:00:00.000Z')).toBe(false);
+    expect(due('2027-01-10', '2027-01-10T21:59:00.000Z')).toBe(false);
+    // Half past midnight in Cairo, while it is still the day itself by UTC.
+    expect(due('2027-01-10', '2027-01-10T22:30:00.000Z')).toBe(true);
+    expect(due('2027-01-10', '2027-01-11T12:00:00.000Z')).toBe(true);
+  });
+
+  it('is never one that names no day, nor one that is not on its way', () => {
+    expect(due(null, '2027-01-11T12:00:00.000Z')).toBe(false);
+    expect(
+      ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) =>
+        due('2027-01-10', '2027-01-11T12:00:00.000Z', status),
+      ),
+    ).toEqual(['issued']);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   goodsReceiptListKey,
   openingBalanceKey,
   openingBalanceListKey,
+  orderGoodsReceiptsKey,
   procurementPolicyKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
@@ -478,18 +479,19 @@ describe('the goods receipt’s realtime row', () => {
     ]);
   });
 
-  it('reaches the register, what is due at the stores and every record', () => {
+  it('reaches the register, what is due at the stores, an order’s receipts and every record', () => {
     for (const key of [
       goodsReceiptListKey({ page: 1 }),
       receivableKey({ page: 1 }),
+      orderGoodsReceiptsKey('po-1'),
       goodsReceiptKey('gr-1'),
     ]) {
       expect(key.slice(0, 2)).toEqual(receipts);
     }
   });
 
-  it('is joined by no holder of `.create` alone, so what is due is read again on the return to the tab', () => {
-    for (const read of ['useReceivable', 'useGoodsReceipt']) {
+  it('is joined by no holder of `.create` alone, nor an order’s by one of its `.approve` alone, so what they read is read again on the return to the tab', () => {
+    for (const read of ['useReceivable', 'useGoodsReceipt', 'useOrderGoodsReceipts']) {
       const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
       expect(at, read).toBeGreaterThan(-1);
       expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(

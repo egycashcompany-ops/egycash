@@ -1,14 +1,16 @@
 // One purchase order's record, proven against what it renders (P4 plan §9.4): its number, or the words
 // of an order without one, as the title under the module and the register; the acts drawn, as the
 // server listed them, the decision and the return in the approval panel while it offers them; the
-// facts, the totals in the order they add up with what was cancelled and what is still on order under
-// them, and each step it went through, how often it was printed last; its paper, printed at the press
+// facts, the totals in the order they add up with what was cancelled and what the order then comes to
+// under them, and each step it went through, how often it was printed last; its paper, printed at the press
 // and from the second one on behind a dialog, with what is said of a print that came to nothing; the
 // copy its supplier signed, for every reader; the award it came
 // from, with the mark of an order above its quotation and the award's other orders; each line, closed
-// and opened, with what each request behind it holds; what of a draft was taken since, asked only of
-// a draft its reader may edit; a returned draft's notice; and a record that outlives a re-read which
-// failed, says so with a retry, and goes once one is refused.
+// and opened, with what came of it and is still to come, and what each request behind it holds; what of
+// a draft was taken since, asked only of a draft its reader may edit; a returned draft's notice; what has
+// arrived of an order that was sent: its supply, whether it is late, how it closed and its goods receipts,
+// whose failed read is their card's alone; and a record that outlives a re-read which failed, says so with
+// a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open` and whether the lines are, and the buttons and
@@ -17,9 +19,10 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as ReceiptsQueriesModule from '../api/goods-receipts-queries';
 import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as RemainderDialogModule from '../components/CancelRemainderDialog';
 import type * as PrintDialogModule from '../components/PrintOrderDialog';
@@ -27,9 +30,11 @@ import type * as DialogsModule from '../components/PurchaseOrderActionDialogs';
 import type * as SignedCopyModule from '../components/SignedCopyCard';
 import type * as SubmitDialogModule from '../components/SubmitPurchaseOrderDialog';
 import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ErrorCodes,
   PO_PRINTS_RECORD,
+  type AdministrationOrderGoodsReceiptDto,
   type AdministrationPurchaseOrderAwardDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderPaperDto,
@@ -42,7 +47,13 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { purchaseOrderAwardKey, purchaseOrderKey } from '../api/administration-keys';
+import {
+  orderGoodsReceiptsKey,
+  purchaseOrderAwardKey,
+  purchaseOrderKey,
+} from '../api/administration-keys';
+import * as receiptsApi from '../api/goods-receipts-api';
+import { useOrderGoodsReceipts } from '../api/goods-receipts-queries';
 import * as ordersApi from '../api/purchase-orders-api';
 import { usePrintPurchaseOrder } from '../api/purchase-orders-queries';
 import { CancelPurchaseOrderRemainderDialog } from '../components/CancelRemainderDialog';
@@ -55,14 +66,17 @@ import {
 } from '../components/PurchaseOrderActionDialogs';
 import { PurchaseOrderSignedCopy } from '../components/SignedCopyCard';
 import { SubmitPurchaseOrderDialog } from '../components/SubmitPurchaseOrderDialog';
+import { orderReceipt } from '../goods-receipt-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import { act, pendingTrail } from '../purchase-request-fixtures';
 import {
   awardLine,
   awardSource,
   orderAward,
+  orderCompleted,
   orderDetail,
   orderDraft,
+  orderEnded,
   orderLine,
   orderPaper,
   orderReturned,
@@ -171,6 +185,14 @@ vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
   return { ...actual, usePrintPurchaseOrder: vi.fn(actual.usePrintPurchaseOrder) };
 });
+vi.mock('../api/goods-receipts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof receiptsApi>()),
+  listOrderGoodsReceipts: vi.fn(),
+}));
+vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReceiptsQueriesModule>();
+  return { ...actual, useOrderGoodsReceipts: vi.fn(actual.useOrderGoodsReceipts) };
+});
 vi.mock('../../../shared/lib/print-window', () => ({
   openPrintWindow: vi.fn(),
   writePrintWindow: vi.fn(),
@@ -188,8 +210,10 @@ const PRINT = 'administrationPurchaseOrder.print';
 const ISSUE = 'administrationPurchaseOrder.issue';
 const RFQ_VIEW = 'administrationRfq.view';
 const P = 'administration.purchaseOrders';
+const G = 'administration.goodsReceipts';
 const R = 'administration.rfqs';
 const AWARD_KEY = purchaseOrderAwardKey('rfq-1', 'po-1');
+const RECEIPTS_KEY = orderGoodsReceiptsKey('po-1');
 
 type Seed = readonly (readonly [readonly unknown[], unknown])[];
 /** A person as the platform's directory answers for them. */
@@ -219,6 +243,8 @@ const render = (
     failure,
     award,
     awardFailure,
+    receipts,
+    receiptsFailure,
   }: {
     more?: Seed;
     /** What the last read of the order met, over the one held: a re-read that came to nothing. */
@@ -226,6 +252,9 @@ const render = (
     /** What may still be ordered of its award, as the draft's own read answered it. */
     award?: AdministrationPurchaseOrderAwardDto;
     awardFailure?: Error;
+    /** The order's goods receipts, as their own read answered them. */
+    receipts?: AdministrationOrderGoodsReceiptDto[];
+    receiptsFailure?: Error;
   } = {},
 ): string => {
   state.asked = false;
@@ -239,6 +268,7 @@ const render = (
     seed: [
       ...(order === null ? [] : [[purchaseOrderKey('po-1'), order] as const]),
       ...(award === undefined ? [] : [[AWARD_KEY, award] as const]),
+      ...(receipts === undefined ? [] : [[RECEIPTS_KEY, receipts] as const]),
       BUYER,
       MANAGER,
       HEAD,
@@ -247,8 +277,9 @@ const render = (
     failing: [
       ...(order === null || failure !== undefined ? [purchaseOrderKey('po-1')] : []),
       ...(awardFailure === undefined ? [] : [AWARD_KEY]),
+      ...(receiptsFailure === undefined ? [] : [RECEIPTS_KEY]),
     ],
-    failure: failure ?? awardFailure ?? new Error('boom'),
+    failure: failure ?? awardFailure ?? receiptsFailure ?? new Error('boom'),
   });
 };
 
@@ -263,6 +294,13 @@ const fact = (html: string, label: string): string => {
   const at = html.indexOf(`>${label}</dt>`);
   expect(at, label).toBeGreaterThan(-1);
   return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[1] ?? '';
+};
+/** What stands under the value of the fact that says `label`: its note, or nothing. */
+const noteOf = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  const [, under = ''] = (html.slice(at).split('</div>')[0] ?? '').split('</dd>');
+  return text(under);
 };
 /** The facts of the `<dl>` that carries `marker`, as label and value. */
 const factsOf = (html: string, marker: string): [string, string][] =>
@@ -290,7 +328,10 @@ beforeEach(() => {
   state.open = null;
   state.lines = false;
   vi.clearAllMocks();
+  // Before the fixtures' delivery day, whatever day it is here.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T09:00:00.000Z') });
 });
+afterEach(() => vi.useRealTimers());
 
 describe('the order’s record', () => {
   it('is titled with its number, under the module and the register, its status beside it', () => {
@@ -348,7 +389,9 @@ describe('the order’s record', () => {
     // Each dialog is told so too, and the signed copy's card, and while the order is being read again,
     // which no drawing here holds. The print's dialog is told neither: it goes by no version.
     expect(SOURCE.match(/unread=\{unread\}\s+rereading=\{isFetching\}/gu)).toHaveLength(7);
-    expect(SOURCE).toContain('loading={isFetching || behind?.isFetching === true}');
+    expect(SOURCE).toMatch(
+      /loading=\{\s+isFetching \|\| behind\?\.isFetching === true \|\| receiptsBehind\?\.isFetching === true\s+\}/u,
+    );
     const read = render();
     expect(read).not.toContain('data-order-unread');
     expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(false);
@@ -868,7 +911,7 @@ describe('what it says of the order', () => {
     ]);
   });
 
-  it('keeps the totals as approved, and says what was cancelled and what is still on order', () => {
+  it('keeps the totals as approved, and says what was cancelled and what the order then comes to', () => {
     const cut = orderDetail({ cancelledTotal: 375 });
     const said = (order: AdministrationPurchaseOrderDetailDto): [string, string][] =>
       factsOf(render(order), 'data-order-totals=""').slice(3);
@@ -965,6 +1008,39 @@ describe('what it says of the order', () => {
       [f('decidedBy'), 'كريم فؤاد'],
       [f('rejectionReason'), 'السعر مرتفع'],
     ]);
+  });
+
+  it('says last how it closed: ended short, by whom and why, or by a receipt, which is no act of anybody', () => {
+    const last = (order: AdministrationPurchaseOrderDetailDto): [string, string][] => {
+      const steps = factsOf(render(order), 'data-order-stamps=""');
+      return steps.slice(steps.findIndex(([label]) => label === f('closedAt')));
+    };
+    const closed = formatDate('2026-12-26T10:00:00.000Z', 'ar');
+    expect(last(orderEnded())).toEqual([
+      [f('closedAt'), closed],
+      // As the server names them: the account is another's in the directory of these cases.
+      [f('closedBy'), 'ليلى سامي'],
+      [f('closeReason'), 'توقف المورد عن التوريد'],
+    ]);
+    // In the reader's own language, and every drawing here is in Arabic.
+    expect(SOURCE).toContain('localized(order.closedByName, locale)');
+    // Whoever ended it may be gone; the reason stays, so it is still an order that somebody ended.
+    expect(last(orderEnded({ closedByName: null }))[1]).toEqual([f('closedBy'), '—']);
+    expect(noteOf(render(orderEnded()), f('closedAt'))).toBe('');
+    expect(last(orderCompleted())).toEqual([[f('closedAt'), closed]]);
+    expect(noteOf(render(orderCompleted()), f('closedAt'))).toBe(ar(`${P}.closedByReceipt`));
+    // The rest of the order cancelled, then all that was left of it received.
+    const after = orderCompleted({
+      remainderCancelledAt: '2026-12-22T09:00:00.000Z',
+      remainderCancelledByUserId: 'u-manager',
+      remainderCancelReason: 'اعتذر المورد عن الباقي',
+    });
+    expect(last(after)).toHaveLength(1);
+    expect(render(after)).toContain(`>${f('remainderCancelledAt')}</dt>`);
+    // Not closed, or open again since a receipt was corrected.
+    for (const order of [orderDetail(), orderDetail({ receiptStatus: 'partiallyReceived' })]) {
+      expect(render(order)).not.toContain(`>${f('closedAt')}</dt>`);
+    }
   });
 
   it('puts the chain and the earlier rounds beside it, and takes the row where there is neither', () => {
@@ -1181,20 +1257,43 @@ describe('its lines', () => {
     );
   });
 
-  it('say beside a quantity what was cancelled of it, and what is left while the order lives', () => {
-    const cut = [orderLine({ cancelledQty: 3 })];
-    const said = (status: 'cancelled' | 'issued'): string[] =>
+  it('say beside a quantity what came of it, what was cancelled, and what is still to come while it may', () => {
+    const received = (qty: string): string => ar(`${P}.lines.received`, { qty });
+    const cancelled = (qty: string): string => ar(`${P}.lines.cancelled`, { qty });
+    const toCome = (qty: string): string => ar(`${G}.lines.toComeIs`, { qty });
+    const said = (
+      status: AdministrationPurchaseOrderStatus,
+      line: Partial<Parameters<typeof orderLine>[0]>,
+    ): string[] =>
       [
-        ...(rowOf(render(orderDetail({ status, lines: cut })), 'ITM-00001')[3] ?? '').matchAll(
-          /<span[^>]*>([^<]*)<\/span>/gu,
-        ),
+        ...(
+          rowOf(render(orderDetail({ status, lines: [orderLine(line)] })), 'ITM-00001')[3] ?? ''
+        ).matchAll(/<span[^>]*>([^<]*)<\/span>/gu),
       ].map((m) => m[1] ?? '');
-    expect(said('issued')).toEqual([
-      '10',
-      ar(`${P}.lines.cancelled`, { qty: '3' }),
-      ar(`${P}.lines.left`, { qty: '7' }),
+    // Nothing came and nothing was cancelled: the quantity says it all.
+    expect(said('issued', {})).toEqual(['10']);
+    expect(said('issued', { cancelledQty: 3 })).toEqual(['10', cancelled('3'), toCome('7')]);
+    expect(said('issued', { receivedQty: 4 })).toEqual(['10', received('4'), toCome('6')]);
+    const both = { receivedQty: 4, cancelledQty: 3 };
+    expect(said('issued', both)).toEqual(['10', received('4'), cancelled('3'), toCome('3')]);
+    // One line of several may be whole while the order waits for the others.
+    expect(said('issued', { receivedQty: 10 })).toEqual(['10', received('10'), toCome('0')]);
+    // In the reader's figures, as the quantity itself.
+    expect(said('issued', { qty: 2500, receivedQty: 1250 })).toEqual([
+      '2,500',
+      received('1,250'),
+      toCome('1,250'),
     ]);
-    expect(said('cancelled')).toEqual(['10', ar(`${P}.lines.cancelled`, { qty: '3' })]);
+    // A part cancelled before the order was sent.
+    expect(said('approved', { cancelledQty: 3 })).toEqual(['10', cancelled('3'), toCome('7')]);
+    // Of an order that ended nothing is to come, nor of one that closed.
+    expect(said('cancelled', { cancelledQty: 3 })).toEqual(['10', cancelled('3')]);
+    expect(said('closed', { receivedQty: 4, cancelledQty: 6 })).toEqual([
+      '10',
+      received('4'),
+      cancelled('6'),
+    ]);
+    expect(said('closed', { receivedQty: 10 })).toEqual(['10', received('10')]);
   });
 
   it('name each request it buys for, opened by whoever may read one', () => {
@@ -1375,5 +1474,158 @@ describe('what of a draft was taken since', () => {
     }
     // Nor does the global handler toast it.
     expect(HOOK).toContain('meta: { pageShows: draftMoved },');
+  });
+});
+
+describe('what has arrived of it (P5.W5a)', () => {
+  const TITLE = ar('administration.nav.goodsReceipts');
+  const LATE = ar(`${G}.receivable.late`);
+  const NONE = ar(`${P}.receipts.none`);
+  const BEHIND = ar(`${P}.receipts.behind`);
+  const offline = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const watched = vi.mocked(useOrderGoodsReceipts);
+  const read = vi.mocked(receiptsApi.listOrderGoodsReceipts);
+  const reread = vi.mocked(ordersApi.getPurchaseOrder);
+  const receipts = [orderReceipt()];
+  const SENT: AdministrationPurchaseOrderStatus[] = ['issued', 'closed'];
+
+  it('is said in words of an order that was sent, and of no other', () => {
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      for (const receiptStatus of ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES) {
+        const html = render(orderDetail({ status, receiptStatus }), [VIEW], { receipts: [] });
+        const name = `${status} ${receiptStatus}`;
+        if (SENT.includes(status)) {
+          expect(fact(html, f('supply')), name).toBe(ar(`${P}.receiptStatus.${receiptStatus}`));
+          // Right after the day it was to come.
+          const labels = [...html.matchAll(/<dt[^>]*>([^<]*)<\/dt>/gu)].map((m) => m[1]);
+          expect(labels[labels.indexOf(f('delivery')) + 1], name).toBe(f('supply'));
+        } else {
+          expect(html, name).not.toContain(`>${f('supply')}</dt>`);
+          expect(html, name).not.toContain(ar(`${P}.receiptStatus.${receiptStatus}`));
+        }
+        // The card, and what it asks for, go with it.
+        expect(html.includes(`>${TITLE}</h3>`), name).toBe(SENT.includes(status));
+        expect(watched, name).toHaveBeenLastCalledWith('po-1', SENT.includes(status));
+      }
+    }
+    // Nor are they asked for before the order is known to have been sent.
+    render(null);
+    expect(watched).toHaveBeenLastCalledWith('po-1', false);
+  });
+
+  it('is late under its delivery day once that day has passed, on an order still to come', () => {
+    const said = (now: string, order: AdministrationPurchaseOrderDetailDto): [string, string] => {
+      vi.setSystemTime(new Date(now));
+      const html = render(order);
+      return [text(fact(html, f('delivery'))), noteOf(html, f('delivery'))];
+    };
+    const day = formatYmd('2027-01-10', 'ar');
+    expect(said('2027-01-10T12:00:00.000Z', orderDetail())).toEqual([day, '']);
+    // Late by Cairo's day, which has begun by 22:30 UTC.
+    expect(said('2027-01-10T22:30:00.000Z', orderDetail())).toEqual([day, LATE]);
+    const partly = orderDetail({ receiptStatus: 'partiallyReceived' });
+    expect(said('2027-02-01T09:00:00.000Z', partly)).toEqual([day, LATE]);
+    for (const order of [orderEnded(), orderCompleted(), orderDetail({ status: 'approved' })]) {
+      expect(said('2027-02-01T09:00:00.000Z', order), order.status).toEqual([day, '']);
+    }
+    const undated = orderDetail({ expectedDeliveryAt: null });
+    expect(said('2027-02-01T09:00:00.000Z', undated)).toEqual(['—', '']);
+  });
+
+  it('is in a card of its own, last on the page, for whoever may open the order', () => {
+    for (const key of [VIEW, APPROVE]) {
+      const html = render(orderDetail(), [key], { receipts });
+      expect(card(html, TITLE), key).toContain('GRN-2026-000001');
+      expect(html.lastIndexOf('</h3>'), key).toBe(
+        html.indexOf(`>${TITLE}</h3>`) + TITLE.length + 1,
+      );
+      expect(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`)).toBeLessThan(
+        html.indexOf(`>${TITLE}</h3>`),
+      );
+      // It takes the whole row, as the lines do, and leaves the others where they stood.
+      expect(html.match(/lg:col-span-3/gu), key).toHaveLength(2);
+      expect(html.match(/lg:col-span-2/gu), key).toHaveLength(2);
+    }
+    expect(card(render(orderDetail(), [VIEW], { receipts: [] }), TITLE)).toContain(NONE);
+  });
+
+  it('is said to be unread by its own card, with a retry of its own, and never of the order or the lines', async () => {
+    read.mockResolvedValue(receipts);
+    const never = render(orderDetail(), [VIEW], { receiptsFailure: offline });
+    expect(card(never, TITLE)).toContain(ar('common.retry'));
+    expect(never).not.toContain(BEHIND);
+    const behind = render(orderDetail(), [VIEW], { receipts, receiptsFailure: offline });
+    expect(card(behind, TITLE)).toContain('GRN-2026-000001');
+    expect(card(behind, TITLE)).toContain(BEHIND);
+    for (const html of [never, behind]) {
+      expect(html).not.toContain('data-order-unread');
+      expect(html).not.toContain(ar(`${P}.unread`));
+      expect(html).not.toContain('data-order-left-unread');
+    }
+    // Nor are the dialogs told that the order was not read.
+    expect(vi.mocked(CancelPurchaseOrderDialog).mock.lastCall?.[0].unread).toBe(false);
+    expect(vi.mocked(PurchaseOrderSignedCopy).mock.lastCall?.[0].unread).toBe(false);
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('po-1'));
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('is asked for again by the page’s own retry when neither came, and left alone when it did', async () => {
+    read.mockResolvedValue(receipts);
+    reread.mockResolvedValue(orderDetail());
+    const html = render(orderDetail(), [VIEW], {
+      receipts,
+      failure: offline,
+      receiptsFailure: offline,
+    });
+    // The page's alert stands first, and the card says its own.
+    expect(html.indexOf('data-order-unread')).toBeLessThan(html.indexOf(BEHIND));
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('po-1'));
+    read.mockClear();
+    reread.mockClear();
+    render(orderDetail(), [VIEW], { receipts, failure: offline });
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('po-1'));
+    expect(read).not.toHaveBeenCalled();
+    // Nor a list that was refused, which no drawing here holds beside an order that merely failed: refused
+    // again, it would have the page ask for the order twice.
+    expect(SOURCE).toContain(
+      'asksReceipts && receipts.error !== null && !readRefused(receipts.error) ? receipts : null;',
+    );
+  });
+
+  it('asks for the order again, once for each refusal, and shows nothing the card held', async () => {
+    reread.mockResolvedValue(orderDetail());
+    const settle = (
+      receiptsFailure: Error,
+      order: AdministrationPurchaseOrderDetailDto = orderDetail(),
+    ): string => {
+      const html = render(order, [VIEW], { receipts, receiptsFailure });
+      for (const effect of state.effects) effect();
+      return html;
+    };
+    settle(offline);
+    // What a draft was once answered is not its own any more.
+    settle(new ApiError(ErrorCodes.NOT_FOUND, 'x', 404), orderDraft());
+    expect(reread).not.toHaveBeenCalled();
+    let asked = 0;
+    for (const [code, status] of [
+      [ErrorCodes.FORBIDDEN, 403],
+      [ErrorCodes.NOT_FOUND, 404],
+    ] as const) {
+      const html = settle(new ApiError(code, 'x', status));
+      asked += 1;
+      await vi.waitFor(() => expect(reread).toHaveBeenCalledTimes(asked));
+      expect(html).not.toContain('GRN-2026-000001');
+      expect(html).not.toContain(BEHIND);
+      // The record is still read, so the card says why it is empty.
+      expect(card(html, TITLE)).toContain(ar('common.retry'));
+    }
+    // By its error, so the order's own re-read asks for nothing more.
+    expect(SOURCE).toMatch(
+      /if \(asksReceipts && readRefused\(receipts\.error\)\) void refetch\(\);\n {2}\}, \[receipts\.error\]\);/u,
+    );
   });
 });

@@ -1,8 +1,8 @@
 // The goods receipts' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/goods-receipts/goods-receipt.routes.ts` serves and a
-// screen asks for: the register, what is due at the stores the reader receives in, the record, a draft
-// written and edited, its cancel, and its papers. No receipt is deleted: each ends in a terminal status, and
-// the one DELETE here takes a file off a draft.
+// screen asks for: the register, what is due at the stores the reader receives in, the record, an order's
+// receipts, a draft written and edited, its cancel, and its papers. No receipt is deleted: each ends in a
+// terminal status, and the one DELETE here takes a file off a draft.
 //
 // A write answers the receipt it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -10,6 +10,7 @@
 import {
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
+  type AdministrationOrderGoodsReceiptDto,
   type AdministrationReceivableOrderDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
@@ -45,6 +46,13 @@ export const listReceivable = (
 /** One receipt's record, with the acts this reader sees on it. */
 export const getGoodsReceipt = (id: string): Promise<AdministrationGoodsReceiptDetailDto> =>
   get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`);
+
+/**
+ * An order's draft and posted receipts, for whoever reads or approves orders. The id is the ORDER's. One
+ * that the reader may not open is among them, without its id.
+ */
+export const listOrderGoodsReceipts = (id: string): Promise<AdministrationOrderGoodsReceiptDto[]> =>
+  get<AdministrationOrderGoodsReceiptDto[]>(`/administration/goods-receipts/of-order/${id}`);
 
 /** A new draft, on one order at one store. No body when its writer may not read it: a 204. */
 export const createGoodsReceipt = (

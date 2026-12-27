@@ -1,17 +1,17 @@
 // The register of the purchase orders, proven against what it renders (P4 plan §9.4): the module's
-// board frame under the sidebar row's title, with no «new»; the eight columns in order, and the branch
-// among them for whoever reads more than one; an order without a number said in words, its total, its
-// day and its buyer by name; each filter sent to the server and written into the address; the RFQ and
-// the purchase request a link asked about each a chip, named where its number can be read and taken off
-// by its own button; a row, an empty register and a failed read; and the file, for who holds its key,
-// under the filters the list was asked with (P4.W4).
+// board frame under the sidebar row's title, with no «new»; the nine columns in order, and the branch
+// among them for whoever reads more than one; an order without a number said in words, what has arrived
+// of one that was sent, its total, its day, late once it passed, and its buyer by name; each filter sent
+// to the server and written into the address; the RFQ and the purchase request a link asked about each a
+// chip, named where its number can be read and taken off by its own button; a row, an empty register and
+// a failed read; and the file, for who holds its key, under the filters the list was asked with (P4.W4).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
 import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
@@ -24,7 +24,13 @@ import type * as SearchInputModule from '../../../shared/ui/SearchInput';
 import type * as FormModule from '../../../shared/ui/form';
 import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as ReferencePickerModule from '../components/ReferencePicker';
-import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, ErrorCodes, type MeDto } from '@ecms/contracts';
+import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  ErrorCodes,
+  type AdministrationPurchaseOrderDto,
+  type MeDto,
+} from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -209,9 +215,25 @@ const render = (
 const reaching = (branchIds: string[]): Partial<MeDto> =>
   ({ permissions: { [VIEW]: 'branch' }, branchId: branchIds[0], branchIds }) as Partial<MeDto>;
 
-const EIGHT = [
+/** The last drawing's list of several choices, by what it is of: there are two in the bar. */
+const choices = (label: string) =>
+  vi
+    .mocked(MultiSelect)
+    .mock.calls.map(([props]) => props)
+    .findLast((props) => props.label === label);
+const statuses = () => choices(ar('administration.status.filterAll'));
+const supplies = () => choices(ar(`${P}.columns.supply`));
+
+beforeEach(() => {
+  // Before the fixtures' delivery day, whatever day it is here.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T09:00:00.000Z') });
+});
+afterEach(() => vi.useRealTimers());
+
+const NINE = [
   'number',
   'status',
+  'supply',
   'supplier',
   'rfq',
   'finalTotal',
@@ -247,13 +269,13 @@ describe('the register of purchase orders', () => {
   it('says of one branch’s orders no branch, and names it to whoever reads several', () => {
     const head = (me: Partial<MeDto>): string[] =>
       headings(render(undefined, undefined, undefined, { me }));
-    expect(head(reaching(['b-1']))).toEqual(EIGHT);
-    const nine = [...EIGHT.slice(0, 3), ar(`${P}.columns.branch`), ...EIGHT.slice(3)];
-    expect(head(reaching(['b-1', 'b-2']))).toEqual(nine);
+    expect(head(reaching(['b-1']))).toEqual(NINE);
+    const ten = [...NINE.slice(0, 4), ar(`${P}.columns.branch`), ...NINE.slice(4)];
+    expect(head(reaching(['b-1', 'b-2']))).toEqual(ten);
     // Everybody's, for the organization's reader, until one branch is chosen in the top bar.
-    expect(headings(render())).toEqual(nine);
-    expect(text(rowOf(render(), 'PO-2026-000007')[3] ?? '')).toBe('فرع القاهرة');
-    expect(withBranchChosen(() => headings(render()))).toEqual(EIGHT);
+    expect(headings(render())).toEqual(ten);
+    expect(text(rowOf(render(), 'PO-2026-000007')[4] ?? '')).toBe('فرع القاهرة');
+    expect(withBranchChosen(() => headings(render()))).toEqual(NINE);
   });
 
   it('shows in each cell what it is, in its own direction', () => {
@@ -263,15 +285,63 @@ describe('the register of purchase orders', () => {
     );
     expect(cells[0]).toMatch(/<span class="[^"]*font-mono[^"]*" dir="ltr">PO-2026-000007<\/span>/u);
     expect(text(cells[1] ?? '')).toBe(ar(`${P}.status.issued`));
-    expect(cells[2]).toBe('<span dir="auto">المورد الأول</span>');
-    expect(cells[3]).toMatch(
+    // In words alone: the status keeps the row's one colour.
+    expect(cells[2]).toBe(ar(`${P}.receiptStatus.notReceived`));
+    expect(cells[3]).toBe('<span dir="auto">المورد الأول</span>');
+    expect(cells[4]).toMatch(
       /<span class="[^"]*font-mono[^"]*" dir="ltr">RFQ-2026-000007<\/span>/u,
     );
-    expect(cells[4]).toContain('tabular-nums');
-    expect(text(cells[4] ?? '')).toBe(formatMoney(1482, 'EGP', 'ar'));
-    expect(text(cells[5] ?? '')).toBe(formatYmd('2027-01-10', 'ar'));
-    expect(cells[6]).toBe('<span dir="auto">هبة سالم</span>');
-    expect(text(cells[7] ?? '')).toBe(formatDate('2026-12-18T09:00:00.000Z', 'ar'));
+    expect(cells[5]).toContain('tabular-nums');
+    expect(text(cells[5] ?? '')).toBe(formatMoney(1482, 'EGP', 'ar'));
+    expect(text(cells[6] ?? '')).toBe(formatYmd('2027-01-10', 'ar'));
+    expect(cells[7]).toBe('<span dir="auto">هبة سالم</span>');
+    expect(text(cells[8] ?? '')).toBe(formatDate('2026-12-18T09:00:00.000Z', 'ar'));
+  });
+
+  /** The cells of the one order in the register, for a reader of one branch. */
+  const cellsOf = (over: Partial<AdministrationPurchaseOrderDto>): string[] =>
+    rowOf(
+      render(
+        undefined,
+        [[purchaseOrderListKey(FIRST_PAGE), pageOf([orderRow(over)])], BUYER],
+        undefined,
+        { me: reaching(['b-1']) },
+      ),
+      'PO-2026-000007',
+    );
+
+  it('says what has arrived of an order that was sent, and a dash for any other (P5.W5a)', () => {
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      for (const receiptStatus of ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES) {
+        expect(cellsOf({ status, receiptStatus })[2], `${status} ${receiptStatus}`).toBe(
+          status === 'issued' || status === 'closed'
+            ? ar(`${P}.receiptStatus.${receiptStatus}`)
+            : '—',
+        );
+      }
+    }
+  });
+
+  it('marks as late, beside its day, an order still to come whose day has passed (P5.W5a)', () => {
+    const late = ar('administration.goodsReceipts.receivable.late');
+    const day = formatYmd('2027-01-10', 'ar');
+    const said = (now: string, over: Partial<AdministrationPurchaseOrderDto> = {}): string => {
+      vi.setSystemTime(new Date(now));
+      return cellsOf(over)[6] ?? '';
+    };
+    expect(text(said('2027-01-10T12:00:00.000Z'))).toBe(day);
+    // Cairo's next day has begun by 22:30 UTC.
+    const marked = said('2027-01-10T22:30:00.000Z');
+    expect(text(marked)).toBe(`${day}${late}`);
+    // In red, to be found down the column, and never broken in two.
+    const badge = new RegExp(`<span class="([^"]*)">${late}</`, 'u').exec(marked)?.[1] ?? '';
+    expect(badge).toContain('bg-red-100');
+    expect(badge).toContain('whitespace-nowrap');
+    const after = '2027-02-01T09:00:00.000Z';
+    expect(text(said(after, { receiptStatus: 'partiallyReceived' }))).toBe(`${day}${late}`);
+    // One that closed waits for nothing, and one never sent was never on its way.
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((one) => one !== 'issued'))
+      expect(text(said(after, { status })), status).toBe(day);
   });
 
   it('says an order without a number in words, and a dash for what it does not say yet', () => {
@@ -279,17 +349,20 @@ describe('the register of purchase orders', () => {
     const draft = rowOf(html, ar(`${P}.unnumbered`));
     expect(draft[0]).not.toContain('dir="ltr"');
     expect(text(draft[0] ?? '')).toBe(ar(`${P}.unnumbered`));
-    expect([3, 5, 6].map((cell) => text(draft[cell] ?? ''))).toEqual(['—', '—', '—']);
+    // Its supply among them, though the server keeps one.
+    expect(DRAFT.receiptStatus).toBe('notReceived');
+    expect([2, 4, 6, 7].map((cell) => text(draft[cell] ?? ''))).toEqual(['—', '—', '—', '—']);
     const cancelled = rowOf(html, 'المورد الثاني');
     expect(text(cancelled[0] ?? '')).toBe(ar(`${P}.noNumber`));
     expect(text(cancelled[1] ?? '')).toBe(ar(`${P}.status.cancelled`));
   });
 });
 
-const FILTERED = `${PATH}?q=PO-2026&status=issued,nonsense,draft&supplier=s-1&from=2026-12-01&to=2026-12-31&rfqId=rfq-1&purchaseRequestId=pr-1`;
+const FILTERED = `${PATH}?q=PO-2026&status=issued,nonsense,draft&supply=partiallyReceived,nonsense&supplier=s-1&from=2026-12-01&to=2026-12-31&rfqId=rfq-1&purchaseRequestId=pr-1`;
 const ASKED = {
   search: 'PO-2026',
   status: 'issued,draft',
+  receiptStatus: 'partiallyReceived',
   supplierId: 's-1',
   rfqId: 'rfq-1',
   purchaseRequestId: 'pr-1',
@@ -298,18 +371,24 @@ const ASKED = {
 };
 
 describe('its filters', () => {
-  it('are sent by the server’s own names, a word that is no status left out', () => {
+  it('are sent by the server’s own names, a word that none of them has left out', () => {
     const html = render(FILTERED, [
       [purchaseOrderListKey({ ...FIRST_PAGE, ...ASKED }), pageOf([ISSUED])],
     ]);
     expect(html).toContain('PO-2026-000007');
     expect(html).toContain(`placeholder="${ar(`${P}.searchPlaceholder`)}"`);
-    const states = vi.mocked(MultiSelect).mock.lastCall?.[0];
-    expect(states?.options.map(({ value }) => value)).toEqual([
+    expect(statuses()?.options.map(({ value }) => value)).toEqual([
       ...ADMINISTRATION_PURCHASE_ORDER_STATUSES,
     ]);
+    expect(supplies()?.options).toEqual(
+      ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES.map((value) => ({
+        value,
+        label: ar(`${P}.receiptStatus.${value}`),
+      })),
+    );
     // Each control shows what the address holds, so no list is narrowed unsaid.
-    expect(states?.value).toEqual(['issued', 'draft']);
+    expect(statuses()?.value).toEqual(['issued', 'draft']);
+    expect(supplies()?.value).toEqual(['partiallyReceived']);
     const search = vi
       .mocked(SearchInput)
       .mock.calls.map(([props]) => props)
@@ -325,15 +404,20 @@ describe('its filters', () => {
 
   it('are kept across visits by one constant: never the page, nor what one link asked about', () => {
     expect(SOURCE).toContain(
-      "const REMEMBERED_FILTERS = ['q', 'status', 'supplier', 'from', 'to', 'size'] as const;",
+      "const REMEMBERED_FILTERS = ['q', 'status', 'supply', 'supplier', 'from', 'to', 'size'] as const;",
     );
     expect(SOURCE).toContain('useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);');
+    // One left out of what the question is made anew for would change the address, and not the list.
+    expect(SOURCE).toContain(
+      '[search, status, supply, supplierId, rfqId, purchaseRequestId, from, to],',
+    );
   });
 
   it('each change the address, from its first page again, and a page or its size alone', () => {
     goTo.mockClear();
     vi.mocked(Input).mockClear();
-    const at = 'q=PO&status=issued&supplier=s-1&from=2026-12-01&to=2026-12-31&rfqId=rfq-1';
+    const at =
+      'q=PO&status=issued&supply=notReceived&supplier=s-1&from=2026-12-01&to=2026-12-31&rfqId=rfq-1';
     render(
       `${PATH}?${at}&page=2&size=50`,
       [
@@ -343,6 +427,7 @@ describe('its filters', () => {
             pageSize: 50,
             search: 'PO',
             status: 'issued',
+            receiptStatus: 'notReceived',
             supplierId: 's-1',
             rfqId: 'rfq-1',
             from: '2026-12-01',
@@ -353,7 +438,17 @@ describe('its filters', () => {
       ],
       [VIEW, SUPPLIERS],
     );
-    const states = vi.mocked(MultiSelect).mock.lastCall?.[0];
+    const [states, supply] = [statuses(), supplies()];
+    // As the columns stand: the status, what has arrived, then the supplier.
+    const last = (calls: readonly number[], back: number): number => calls.at(-back) ?? 0;
+    const lists = vi.mocked(MultiSelect).mock;
+    expect(lists.calls.slice(-2).map(([props]) => props.label)).toEqual([
+      states?.label,
+      supply?.label,
+    ]);
+    expect(last(lists.invocationCallOrder, 1)).toBeLessThan(
+      last(vi.mocked(ReferencePicker).mock.invocationCallOrder, 1),
+    );
     const search = vi
       .mocked(SearchInput)
       .mock.calls.map(([props]) => props)
@@ -391,6 +486,11 @@ describe('its filters', () => {
       ],
       [() => states?.onChange([]), `${without('status')}&size=50`],
       [
+        () => supply?.onChange(['notReceived', 'partiallyReceived']),
+        `${at.replace('=notReceived', '=notReceived,partiallyReceived')}&size=50`,
+      ],
+      [() => supply?.onChange([]), `${without('supply')}&size=50`],
+      [
         () => picker?.onChange('s-9', 'مورد', chosen as never),
         `${at.replace('s-1', 's-9')}&size=50`,
       ],
@@ -404,7 +504,7 @@ describe('its filters', () => {
       change();
       expect(decodeURIComponent(String(goTo.mock.lastCall?.[0]))).toBe(address);
     }
-    expect(goTo).toHaveBeenCalledTimes(11);
+    expect(goTo).toHaveBeenCalledTimes(13);
     // What a link asked about goes with the rest.
     render(`${PATH}?purchaseRequestId=pr-1&size=50`, []);
     vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.();
@@ -554,6 +654,7 @@ describe('a row, an empty register and a failed read', () => {
     for (const [at, param] of [
       ['q=PO', { search: 'PO' }],
       ['status=closed', { status: 'closed' }],
+      ['supply=fullyReceived', { receiptStatus: 'fullyReceived' }],
       ['supplier=s-1', { supplierId: 's-1' }],
       ['rfqId=rfq-1', { rfqId: 'rfq-1' }],
       ['purchaseRequestId=pr-1', { purchaseRequestId: 'pr-1' }],
@@ -643,7 +744,7 @@ describe('the file (P4.W4)', () => {
     expect(button()?.disabled).toBeUndefined();
   });
 
-  it('is of every order the list’s filters find: the seven of them, and never its page', () => {
+  it('is of every order the list’s filters find: the eight of them, and never its page', () => {
     exportFile.mockResolvedValue();
     render(`${FILTERED}&page=2&size=50`, [], [VIEW, EXPORT]);
     press();

@@ -5,6 +5,8 @@
 //     the edit, the submission, the decisions, the print, the issue and the two cancels (P4.W1 to
 //     P4.W4); the signed copy's is its card's. A decision and a return stand in the approval panel
 //     while it offers them, as a purchase request's do.
+//   • WHAT HAS ARRIVED OF AN ORDER is the server's word for it, said only of one that was sent to its
+//     supplier; and whether it is late, which nobody sends, is the server's own test (P5.W5a).
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
 //     cancelled is taken off the newest request first. No figure of the record gives it.
 //   • WHETHER A DRAFT CAN STILL BE SUBMITTED AS IT STANDS is two rules, the submission's own: an offer
@@ -27,6 +29,7 @@ import {
   type AdministrationPurchaseOrderAwardOfferDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderStatus,
   type MeDto,
 } from '@ecms/contracts';
@@ -87,6 +90,41 @@ export const seesSeveralBranches = (
  */
 export const waitedDays = (since: string, now: Date): number =>
   Math.max(0, daysBetweenYmd(cairoYmd(new Date(since)), cairoYmd(now)));
+
+// ── What has arrived (P5.W5a) ───────────────────────────────────────────────
+
+/**
+ * Whether a screen says what has arrived of an order: once it was sent, and after it closed. The server
+ * keeps `notReceived` on one that was never sent, where it would read as goods still awaited.
+ */
+export const showsSupply = ({ status }: { status: AdministrationPurchaseOrderStatus }): boolean =>
+  status === 'issued' || status === 'closed';
+
+/** The word for what has arrived of an order, or null: too early to say, or a row that does not tell. */
+export const purchaseOrderSupplyKey = ({
+  status,
+  receiptStatus,
+}: {
+  status: AdministrationPurchaseOrderStatus;
+  /** An RFQ's orders carry none. */
+  receiptStatus?: AdministrationPurchaseOrderReceiptStatus;
+}): string | null =>
+  receiptStatus !== undefined && showsSupply({ status })
+    ? `administration.purchaseOrders.receiptStatus.${receiptStatus}`
+    : null;
+
+/**
+ * Whether an order's delivery day has passed, by the calendar in Cairo, with something still to come: once
+ * all of it came, it has closed. The day itself is not late, as the server judges what is due at a store.
+ */
+export const purchaseOrderIsLate = (
+  {
+    status,
+    expectedDeliveryAt,
+  }: Pick<AdministrationPurchaseOrderDetailDto, 'expectedDeliveryAt' | 'status'>,
+  now: Date,
+): boolean =>
+  status === 'issued' && expectedDeliveryAt !== null && expectedDeliveryAt < cairoYmd(now);
 
 // ── The acts ────────────────────────────────────────────────────────────────
 
@@ -218,7 +256,10 @@ export const heldBySource = ({
     .reverse();
 };
 
-/** What is still on order, before tax: the approved net total less what was cancelled since. */
+/**
+ * What the order comes to after what was cancelled of it, before tax: the approved net total less that. What
+ * has come of it is in it still.
+ */
 export const remainingTotal = ({
   netTotal,
   cancelledTotal,

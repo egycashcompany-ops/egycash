@@ -41,6 +41,7 @@ import {
   itemListKey,
   openingBalanceKey,
   openingBalanceListKey,
+  orderGoodsReceiptsKey,
   procurementPolicyKey,
   purchaseRequestKey,
   purchaseRequestListKey,
@@ -320,14 +321,20 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
-    // A receipt's signal reaches its register, its record and what is due, a page of neither the other's,
-    // and so does its order's; the stock's does not, nor an adjustment's (P5.W3a).
+    // A receipt's signal reaches its register, its record, what is due and an order's receipts (P5.W5a),
+    // none of them another's, and so does its order's; the stock's does not, nor an adjustment's (P5.W3a).
     const ofReceipts = [
       goodsReceiptListKey({ page: 1 }),
       receivableKey({ page: 1 }),
       goodsReceiptKey('gr-1'),
+      orderGoodsReceiptsKey('po-1'),
     ];
-    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(3);
+    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(4);
+    // Two orders' receipts are two lists, and a return's signal reaches each: they name what went back.
+    expect(orderGoodsReceiptsKey('po-1')).not.toEqual(orderGoodsReceiptsKey('po-2'));
+    // Nor are they kept as what is due of it, which answers another shape.
+    expect(orderGoodsReceiptsKey('po-1')).not.toContainEqual({ receivable: expect.anything() });
+    expect(reachedBy('administration.supplierReturn', orderGoodsReceiptsKey('po-1'))).toBe(true);
     for (const key of ofReceipts) {
       for (const topic of ['administration.goodsReceipt', 'administration.purchaseOrder']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);

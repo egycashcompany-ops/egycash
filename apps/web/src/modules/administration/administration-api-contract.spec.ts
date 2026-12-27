@@ -659,12 +659,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b)', () => {
+  it('the goods receipts: list, what is due, an order’s, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b, P5.W5a)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /receivable',
+      'get /of-order/:id',
       'get /:id',
       'post /',
       'patch /:id',
@@ -678,11 +679,14 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A literal registered after '/:id' would be read as a receipt's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/receivable')).toBeGreaterThan(-1);
-    expect(registered('/receivable')).toBeLessThan(registered('/:id'));
+    for (const literal of ['/receivable', '/of-order/:id']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       '`/administration/goods-receipts${buildQuery(params)}`',
       '`/administration/goods-receipts/receivable${buildQuery(params)}`',
+      '`/administration/goods-receipts/of-order/${id}`',
       'get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`)',
     ]) {
       expect(RECEIPT_CLIENT, call).toContain(call);

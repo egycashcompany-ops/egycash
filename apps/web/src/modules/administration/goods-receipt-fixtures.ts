@@ -1,10 +1,13 @@
 // The goods receipts the specs read (P5.W3a), as the API answers them: what an issued order still brings to
-// a store, a receipt's row in the register, and its record as a draft, posted and cancelled. Imported by
-// specs only. The names and numbers are invented: the repository is public.
+// a store, a receipt's row in the register, its record as a draft, posted and cancelled, and what an order's
+// own page is told of its receipts and their returns (P5.W5a). Imported by specs only. The names and numbers
+// are invented: the repository is public.
 import {
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
   type AdministrationGoodsReceiptLineDto,
+  type AdministrationGoodsReceiptReturnDto,
+  type AdministrationOrderGoodsReceiptDto,
   type AdministrationReceivableLineDto,
   type AdministrationReceivableOrderDto,
 } from '@ecms/contracts';
@@ -211,3 +214,34 @@ export const receiptCancelled = (
     lines: endedLines,
     ...over,
   });
+
+// ── On the order's own page (P5.W5a) ────────────────────────────────────────
+
+/** Goods sent back to the supplier while the order was open: their quantity is to come again. */
+export const receiptReturn = (
+  over: Partial<AdministrationGoodsReceiptReturnDto> = {},
+): AdministrationGoodsReceiptReturnDto => ({
+  opens: true,
+  id: 'sr-1',
+  number: 'SRN-2026-000001',
+  day: '2026-12-23',
+  gaveBack: true,
+  entryError: false,
+  reasons: ['damaged', 'offSpec'],
+  ...over,
+});
+
+/** A posted receipt that the reader may open, with nothing sent back. */
+export const orderReceipt = (
+  over: Partial<AdministrationOrderGoodsReceiptDto> = {},
+): AdministrationOrderGoodsReceiptDto => ({
+  opens: true,
+  id: 'gr-1',
+  number: 'GRN-2026-000001',
+  status: 'posted',
+  warehouse: STORE,
+  writtenBy: { ar: 'نادر حسني', en: 'Nader Hosny' },
+  day: '2026-12-20',
+  returns: [],
+  ...over,
+});

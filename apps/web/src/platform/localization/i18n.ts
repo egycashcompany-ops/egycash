@@ -20835,6 +20835,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.fields.remainderCancelledAt': 'Rest cancelled on',
   'administration.purchaseRequests.fields.remainderCancelledBy': 'Rest cancelled by',
   'administration.purchaseRequests.fields.remainderCancelReason': 'Reason for cancelling the rest',
+  'administration.purchaseRequests.fields.closedAt': 'Closed on',
   'administration.purchaseRequests.orderStatus.notOrdered': 'Not ordered',
   'administration.purchaseRequests.orderStatus.partiallyOrdered': 'Partly ordered',
   'administration.purchaseRequests.orderStatus.fullyOrdered': 'Fully ordered',
@@ -20904,7 +20905,7 @@ const en: Record<string, string> = {
     'A cancelled request stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'Withdraw the request',
   'administration.purchaseRequests.dialogs.cancelRemainder.body':
-    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all.',
+    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to buy and no order that holds any of it is still open.',
   'administration.purchaseRequests.dialogs.cancelRemainder.landed':
     'This cancellation is recorded in your name — check the request on this page.',
   'administration.purchaseRequests.outcomes.submitted': 'Request sent for approval',
@@ -21526,6 +21527,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.exportFailed': 'The purchase orders were not exported',
   'administration.purchaseOrders.columns.number': 'Number',
   'administration.purchaseOrders.columns.status': 'Status',
+  'administration.purchaseOrders.columns.supply': 'Supply',
   'administration.purchaseOrders.columns.supplier': 'Supplier',
   'administration.purchaseOrders.columns.branch': 'Branch',
   'administration.purchaseOrders.columns.rfq': 'RFQ',
@@ -21541,6 +21543,9 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.status.closed': 'Closed',
   'administration.purchaseOrders.status.rejected': 'Rejected',
   'administration.purchaseOrders.status.cancelled': 'Cancelled',
+  'administration.purchaseOrders.receiptStatus.notReceived': 'Nothing has arrived',
+  'administration.purchaseOrders.receiptStatus.partiallyReceived': 'Partly arrived',
+  'administration.purchaseOrders.receiptStatus.fullyReceived': 'Nothing left to come',
   'administration.purchaseOrders.filters.from': 'Created from',
   'administration.purchaseOrders.filters.to': 'Created to',
   'administration.purchaseOrders.filters.toLabel': 'Created to',
@@ -21566,6 +21571,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.businessDate': 'Order date',
   'administration.purchaseOrders.fields.createdAt': 'Created on',
   'administration.purchaseOrders.fields.delivery': 'Delivery date',
+  'administration.purchaseOrders.fields.supply': 'Supply',
   'administration.purchaseOrders.fields.deliveryTerms': 'Delivery terms',
   'administration.purchaseOrders.fields.paymentTerms': 'Payment terms',
   'administration.purchaseOrders.fields.notes': 'Notes',
@@ -21586,6 +21592,9 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'Partly cancelled on',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'Partly cancelled by',
   'administration.purchaseOrders.fields.remainderCancelReason': 'Reason for the partial cancellation',
+  'administration.purchaseOrders.fields.closedAt': 'Closed on',
+  'administration.purchaseOrders.fields.closedBy': 'Ended by',
+  'administration.purchaseOrders.fields.closeReason': 'Reason for ending it',
   'administration.purchaseOrders.fields.printCount': 'Times printed',
   'administration.purchaseOrders.fields.lastPrintedAt': 'Last printed on',
   'administration.purchaseOrders.totals.net': 'Order net total before tax',
@@ -21594,11 +21603,13 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.totals.final': 'Order total',
   'administration.purchaseOrders.totals.adjustmentNote': 'Reason for the order adjustment',
   'administration.purchaseOrders.totals.cancelled': 'Value of the cancelled quantities before tax',
-  'administration.purchaseOrders.totals.remaining': 'Still on order before tax',
+  'administration.purchaseOrders.totals.remaining':
+    'Order value after the cancellation, before tax',
   'administration.purchaseOrders.lines.itemCode': 'Item code',
   'administration.purchaseOrders.lines.item': 'Item',
   'administration.purchaseOrders.lines.unit': 'Unit',
   'administration.purchaseOrders.lines.qty': 'Quantity',
+  'administration.purchaseOrders.lines.received': 'Received: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'Cancelled: {{qty}}',
   'administration.purchaseOrders.lines.left': 'Left: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'Unit price before tax',
@@ -21606,7 +21617,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.lines.warehouse': 'Delivery warehouse',
   'administration.purchaseOrders.lines.sources': 'From purchase requests',
   'administration.purchaseOrders.lines.shares': 'Quantity per request',
-  'administration.purchaseOrders.lines.held': 'Still on order for it: {{qty}}',
+  'administration.purchaseOrders.lines.held': 'Its part of the order now: {{qty}}',
   'administration.purchaseOrders.lines.notes': 'Notes',
   'administration.purchaseOrders.lines.takenOffer': 'Only {{qty}} of the offered quantity is left.',
   'administration.purchaseOrders.lines.takenOfferNone': 'None of the offered quantity is left.',
@@ -21627,9 +21638,13 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.award.others': 'Other orders of the same award',
   'administration.purchaseOrders.citations.title': 'Purchase orders',
   'administration.purchaseOrders.citations.none': 'No purchase order within your reach yet.',
+  'administration.purchaseOrders.receipts.none': 'No goods receipt on this purchase order yet.',
+  'administration.purchaseOrders.receipts.behind':
+    'The goods receipts could not be read again — what shows here is from the last read, and may have changed since.',
   'administration.purchaseOrders.returnedNotice': 'Returned for amendment',
   'administration.purchaseOrders.returnedQuantities':
     'Its quantities went back to their purchase requests.',
+  'administration.purchaseOrders.closedByReceipt': 'Closed when its delivery was complete',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseOrders.awaiting.empty':
@@ -21718,6 +21733,8 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.signedCopy.title': 'Supplier’s signed copy',
   'administration.purchaseOrders.signedCopy.removeBody':
     'The signed copy is taken off the purchase order and can no longer be opened; another can be uploaded in its place.',
+  'administration.purchaseOrders.signedCopy.kept':
+    'This order has closed, so its signed copy can no longer be removed; it can still be replaced.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -22352,6 +22369,18 @@ const en: Record<string, string> = {
     'The purchase order’s lines due could not be read, so only this draft’s own lines are shown.',
   'administration.goodsReceipts.editor.emptyOrder':
     'There is nothing on this purchase order that you can receive for this warehouse now.',
+  // A supplier return (P5.W5a), as the receipt it takes back from names it: which of the two kinds it is,
+  // why, and what became of the quantity on the order (administration-module-phase-5.md §9.4).
+  'administration.supplierReturns.kinds.goods': 'Goods sent back to the supplier',
+  'administration.supplierReturns.kinds.correction': 'Correction of a receipt typed wrong',
+  'administration.supplierReturns.order.tookBack':
+    'The quantity was taken off what the order received.',
+  'administration.supplierReturns.order.unchanged': 'What the order received did not change.',
+  'administration.supplierReturns.reasonCodes.damaged': 'Damaged',
+  'administration.supplierReturns.reasonCodes.offSpec': 'Off specification',
+  'administration.supplierReturns.reasonCodes.expired': 'Expired',
+  'administration.supplierReturns.reasonCodes.entryError': 'Receipt typed wrong',
+  'administration.supplierReturns.reasonCodes.other': 'Other',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -43339,6 +43368,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.fields.remainderCancelledAt': 'تاريخ إلغاء المتبقي للشراء',
   'administration.purchaseRequests.fields.remainderCancelledBy': 'ألغى المتبقي للشراء',
   'administration.purchaseRequests.fields.remainderCancelReason': 'سبب إلغاء المتبقي للشراء',
+  'administration.purchaseRequests.fields.closedAt': 'تاريخ الإغلاق',
   'administration.purchaseRequests.orderStatus.notOrdered': 'غير مدرج في أوامر الشراء',
   'administration.purchaseRequests.orderStatus.partiallyOrdered': 'مدرج جزئيًا في أوامر الشراء',
   'administration.purchaseRequests.orderStatus.fullyOrdered': 'مدرج بالكامل في أوامر الشراء',
@@ -43406,7 +43436,7 @@ const ar: Record<string, string> = {
     'يبقى الطلب الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'سحب الطلب',
   'administration.purchaseRequests.dialogs.cancelRemainder.body':
-    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله.',
+    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُشترى، ولم يبقَ مفتوحًا أي أمر شراء يشمل شيئًا منه.',
   'administration.purchaseRequests.dialogs.cancelRemainder.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع الطلب في هذه الصفحة.',
   'administration.purchaseRequests.outcomes.submitted': 'أُرسل الطلب للاعتماد',
@@ -44004,6 +44034,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.exportFailed': 'لم تُصدَّر أوامر الشراء',
   'administration.purchaseOrders.columns.number': 'الرقم',
   'administration.purchaseOrders.columns.status': 'الحالة',
+  'administration.purchaseOrders.columns.supply': 'التوريد',
   'administration.purchaseOrders.columns.supplier': 'المورد',
   'administration.purchaseOrders.columns.branch': 'الفرع',
   'administration.purchaseOrders.columns.rfq': 'رقم طلب عروض الأسعار',
@@ -44019,6 +44050,9 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.status.closed': 'مغلق',
   'administration.purchaseOrders.status.rejected': 'مرفوض',
   'administration.purchaseOrders.status.cancelled': 'ملغى',
+  'administration.purchaseOrders.receiptStatus.notReceived': 'لم يصل منه شيء',
+  'administration.purchaseOrders.receiptStatus.partiallyReceived': 'وصل جزء منه',
+  'administration.purchaseOrders.receiptStatus.fullyReceived': 'لم يبقَ منه ما يُورَّد',
   'administration.purchaseOrders.filters.from': 'تاريخ الإنشاء من',
   'administration.purchaseOrders.filters.to': 'إلى',
   'administration.purchaseOrders.filters.toLabel': 'تاريخ الإنشاء إلى',
@@ -44044,6 +44078,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.businessDate': 'تاريخ الأمر',
   'administration.purchaseOrders.fields.createdAt': 'تاريخ الإنشاء',
   'administration.purchaseOrders.fields.delivery': 'موعد التسليم',
+  'administration.purchaseOrders.fields.supply': 'التوريد',
   'administration.purchaseOrders.fields.deliveryTerms': 'شروط التسليم',
   'administration.purchaseOrders.fields.paymentTerms': 'شروط الدفع',
   'administration.purchaseOrders.fields.notes': 'ملاحظات',
@@ -44064,6 +44099,9 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'تاريخ الإلغاء الجزئي',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'ألغى جزءًا منه',
   'administration.purchaseOrders.fields.remainderCancelReason': 'سبب الإلغاء الجزئي',
+  'administration.purchaseOrders.fields.closedAt': 'تاريخ الإغلاق',
+  'administration.purchaseOrders.fields.closedBy': 'أنهاه',
+  'administration.purchaseOrders.fields.closeReason': 'سبب الإنهاء',
   'administration.purchaseOrders.fields.printCount': 'عدد مرات الطباعة',
   'administration.purchaseOrders.fields.lastPrintedAt': 'تاريخ آخر طباعة',
   'administration.purchaseOrders.totals.net': 'صافي قيمة الأمر قبل الضريبة',
@@ -44072,11 +44110,12 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.totals.final': 'إجمالي الأمر',
   'administration.purchaseOrders.totals.adjustmentNote': 'سبب الخصم أو الإضافة',
   'administration.purchaseOrders.totals.cancelled': 'قيمة الكميات الملغاة قبل الضريبة',
-  'administration.purchaseOrders.totals.remaining': 'قيمة المتبقي في الأمر قبل الضريبة',
+  'administration.purchaseOrders.totals.remaining': 'قيمة الأمر بعد الإلغاء قبل الضريبة',
   'administration.purchaseOrders.lines.itemCode': 'كود الصنف',
   'administration.purchaseOrders.lines.item': 'الصنف',
   'administration.purchaseOrders.lines.unit': 'الوحدة',
   'administration.purchaseOrders.lines.qty': 'الكمية',
+  'administration.purchaseOrders.lines.received': 'المستلم: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'الملغى: {{qty}}',
   'administration.purchaseOrders.lines.left': 'المتبقي: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'سعر الوحدة قبل الضريبة',
@@ -44084,7 +44123,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.lines.warehouse': 'مخزن التسليم',
   'administration.purchaseOrders.lines.sources': 'من طلبات الشراء',
   'administration.purchaseOrders.lines.shares': 'كمية كل طلب',
-  'administration.purchaseOrders.lines.held': 'المتبقي له في الأمر: {{qty}}',
+  'administration.purchaseOrders.lines.held': 'نصيبه من الأمر الآن: {{qty}}',
   'administration.purchaseOrders.lines.notes': 'ملاحظات',
   'administration.purchaseOrders.lines.takenOffer': 'لم يتبقَّ من الكمية المعروضة إلا {{qty}}.',
   'administration.purchaseOrders.lines.takenOfferNone': 'لم يتبقَّ شيء من الكمية المعروضة.',
@@ -44104,8 +44143,12 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.award.others': 'أوامر الشراء الأخرى من الترسية نفسها',
   'administration.purchaseOrders.citations.title': 'أوامر الشراء',
   'administration.purchaseOrders.citations.none': 'لا يوجد أمر شراء ضمن نطاقك حتى الآن.',
+  'administration.purchaseOrders.receipts.none': 'لا يوجد إذن استلام على أمر الشراء هذا بعد.',
+  'administration.purchaseOrders.receipts.behind':
+    'تعذّرت قراءة أذون الاستلام من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.returnedNotice': 'أُعيد أمر الشراء للتعديل',
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.closedByReceipt': 'أُغلق باكتمال توريده',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
@@ -44191,6 +44234,8 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.signedCopy.title': 'النسخة الموقّعة من المورد',
   'administration.purchaseOrders.signedCopy.removeBody':
     'تُزال النسخة الموقّعة من أمر الشراء ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.purchaseOrders.signedCopy.kept':
+    'أُغلق أمر الشراء، فلا يمكن إزالة النسخة الموقّعة، ويمكن استبدالها.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -44801,6 +44846,16 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.',
   'administration.goodsReceipts.editor.emptyOrder':
     'لا يوجد في أمر الشراء هذا ما يمكنك استلامه الآن لهذا المخزن.',
+  // مرتجع المشتريات (P5.W5a) كما يظهر تحت إذن الاستلام: نوعه وأسبابه وأثره في أمر الشراء.
+  'administration.supplierReturns.kinds.goods': 'إرجاع بضاعة إلى المورد',
+  'administration.supplierReturns.kinds.correction': 'تصحيح خطأ في إدخال الاستلام',
+  'administration.supplierReturns.order.tookBack': 'خُصمت الكمية مما استُلم على أمر الشراء.',
+  'administration.supplierReturns.order.unchanged': 'لم يتغيّر ما استُلم على أمر الشراء.',
+  'administration.supplierReturns.reasonCodes.damaged': 'تالف',
+  'administration.supplierReturns.reasonCodes.offSpec': 'مخالف للمواصفات',
+  'administration.supplierReturns.reasonCodes.expired': 'منتهي الصلاحية',
+  'administration.supplierReturns.reasonCodes.entryError': 'خطأ في إدخال الاستلام',
+  'administration.supplierReturns.reasonCodes.other': 'أخرى',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

@@ -98,12 +98,12 @@ describe('the list, over every order (P5 plan §4.1; design §7.10)', () => {
   /** Whose orders come of a supplier other than everybody's: only the id is ever asked. */
   const OTHER_SUPPLIER = new Types.ObjectId();
   const [EARLY, DAY] = ['2099-03-01', '2099-03-02'];
-  /** A second store in A, whose code comes before the first's. */
+  /** A second store in A, whose code comes before the first's, and its name after. */
   let annex: AdministrationWarehouseDto;
   let board: Record<'undated' | 'first' | 'second' | 'wide' | 'there', Order>;
   const all = (): string[] => [
     'there · OC-ST-B: Toner 2',
-    'first · OC-ST-A: Glue 2',
+    'first · OC-ST-A: Glue 2, Paper 1',
     'second · OC-ST-A: Paper 1',
     'wide · DUE-ANNEX: Pen 3',
     'wide · OC-ST-A: Paper 6, Glue 5',
@@ -123,7 +123,7 @@ describe('the list, over every order (P5 plan §4.1; design §7.10)', () => {
     const { atA, glue, paper, pen, storeA, storeB, toner } = here;
     annex = await made('/warehouses', {
       code: 'DUE-ANNEX',
-      name: { ar: 'مخزن ملحق', en: 'Annex' },
+      name: { ar: 'مخزن ملحق', en: 'Zed annex' },
       branchId: atA.branchId,
       type: 'main',
     });
@@ -132,7 +132,15 @@ describe('the list, over every order (P5 plan §4.1; design §7.10)', () => {
     await plant('order', undated, { $set: { expectedDeliveryAt: null } });
     // Numbered as they are sent, which is not as they were written.
     const later = await draftOf([[paper, 1]], DAY);
-    const first = await orderOf([[glue, 2]], 'issued', DAY);
+    // Its lines are not in the order of their items' codes.
+    const first = await orderOf(
+      [
+        [glue, 2],
+        [paper, 1],
+      ],
+      'issued',
+      DAY,
+    );
     const second = await sent(later);
     const wide = await orderOf(
       [
@@ -300,8 +308,12 @@ describe('the list, over every order (P5 plan §4.1; design §7.10)', () => {
   it('is searched by the start of an order’s number, or by an item’s code or its name of now, and what is found is shown whole', async () => {
     const { company, hala, mona, paper, pen, storeA, toner } = here;
     const { wide } = board;
-    // Renamed since it was ordered, with letters that are often written otherwise.
-    here.pen = await change('/items', pen, { name: { ar: 'ممحاة إطارية', en: 'Eraser' } });
+    // Renamed since it was ordered, with letters that are often written otherwise; and retired, though
+    // what was ordered of it is still to come.
+    here.pen = await change('/items', pen, {
+      name: { ar: 'ممحاة إطارية', en: 'Eraser' },
+      isActive: false,
+    });
     for (const [who, search, found, query = {}] of [
       [company, wide.number, only(/wide/)],
       [company, ` ${wide.number.toLowerCase()} `, only(/wide/)],

@@ -265,10 +265,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `administration.stockAdjustments.acts.${act}`),
   },
   {
+    // An adjustment is written on no order.
     name: 'stock adjustment act reason',
-    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.map(
-      (reason) => `administration.stockAdjustments.reasons.${reason}`,
-    ),
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
+      (reason) => reason !== 'notReceivable',
+    ).map((reason) => `administration.stockAdjustments.reasons.${reason}`),
   },
   {
     name: 'a stock adjustment’s step',
@@ -350,10 +351,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   {
-    // Nobody decides an opening, so it waits on no rung.
+    // Nobody decides an opening, so it waits on no rung; and it is written on no order.
     name: 'opening balance act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason !== 'notYourStep',
+      (reason) => reason !== 'notYourStep' && reason !== 'notReceivable',
     ).map((reason) => `administration.openingBalances.reasons.${reason}`),
   },
   {
@@ -404,10 +405,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: GOODS_RECEIPT_RECORD_ACTS.map((act) => `administration.goodsReceipts.acts.${act}`),
   },
   {
-    // Nobody decides a receipt, and whoever approved the order is held from its posting alone (P5.W4).
+    // Nobody decides a receipt, and whoever approved the order is held from its posting alone, which has
+    // no button before P5.W4.
     name: 'goods receipt act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason === 'outOfReach',
+      (reason) => reason === 'outOfReach' || reason === 'notReceivable',
     ).map((reason) => `administration.goodsReceipts.reasons.${reason}`),
   },
   {
@@ -757,6 +759,11 @@ describe('the stock’s words that would mislead by another', () => {
       'goodsReceipts.notes.approver',
       'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
       'You approved this purchase order, so you may not post its goods receipt.',
+    ],
+    [
+      'goodsReceipts.reasons.notReceivable',
+      'لم يعد يُستلم شيء على أمر الشراء هذا.',
+      'Nothing is received on this purchase order any more.',
     ],
     ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
     // P5.W3b.

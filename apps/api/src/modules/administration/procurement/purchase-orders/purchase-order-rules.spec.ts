@@ -33,6 +33,7 @@ import {
   printsAs,
   purchaseOrderActions,
   receiptStatusOf,
+  receivingProblems,
   receivingRefusal,
   remainderCuts,
   remainderRefusal,
@@ -748,6 +749,43 @@ describe('what a goods receipt may add to an order (P5 plan §4.4, §7.8)', () =
         PO_RECEIVABLE[status] ? problems(['lines.0.acceptedQty', 'qtyTooLarge', '5']) : none,
       );
       expect(told?.details, status).toHaveLength(1);
+    }
+  });
+
+  it('is told as details alone too, for a posting that says more beside them: the refusal’s own, word for word, and none where all of it is taken', () => {
+    const at = (
+      order: Parameters<typeof receivingProblems>[0],
+      lines: Parameters<typeof receivingProblems>[1]['lines'],
+    ) => {
+      const received = { warehouseId: STORE, lines };
+      return [receivingProblems(order, received), receivingRefusal(order, received)] as const;
+    };
+    const tooMuch = { index: 0, poLineId: ONE, acceptedQty: 9 };
+    expect(at(issued, [{ ...tooMuch, acceptedQty: 5 }])).toEqual([[], null]);
+    const notTaken = 'this purchase order does not take the goods receipt as it stands';
+    const notIssued = 'goods are received only on an issued purchase order';
+    const closed = { ...issued, status: 'closed' as const };
+    const elsewhere = { index: 2, poLineId: OTHER, acceptedQty: 1 };
+    for (const [order, message, told] of [
+      [
+        issued,
+        notTaken,
+        [
+          ['lines.0.acceptedQty', 'qtyTooLarge', '5'],
+          ['lines.2.poLineId', 'otherWarehouse', notTaken],
+        ],
+      ],
+      [closed, notIssued, [['purchaseOrderId', 'notReceivable', notIssued]]],
+      [null, notIssued, [['purchaseOrderId', 'notReceivable', notIssued]]],
+    ] as const) {
+      const [details, refusal] = at(order, [tooMuch, elsewhere]);
+      expect(details.map((one) => [one.field, one.code, one.message])).toEqual(told);
+      expect(refusal).toMatchObject({
+        httpStatus: 422,
+        code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+        message,
+        details,
+      });
     }
   });
 });

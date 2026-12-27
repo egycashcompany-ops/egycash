@@ -69,6 +69,7 @@ const SAID: Readonly<Record<AdministrationSeparationOfDutiesPair, string>> = {
   B1: 'one person decides one rung of a round',
   B3: 'whoever chose the offer an order buys never decides it',
   OB1: 'whoever wrote or edited an opening balance never posts it',
+  A2: 'whoever approved an order never posts its goods receipt',
 };
 
 /** 403 `ADMINISTRATION_SEPARATION_OF_DUTIES`, `actor` · the pair. */

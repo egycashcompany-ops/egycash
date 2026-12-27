@@ -5,20 +5,21 @@
 // it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
 // refresh what they see of it. A submission signals its RFQ too, whose version it raised. And an act that
 // changes what an order sent is still to bring signals the branches of its stores (P5 plan §10.1), whose
-// keepers hold no key to orders either. A supplier return that gave goods back to an order is told here
-// too, for the return knows neither the order's stores nor its requests.
+// keepers hold no key to orders either. What a goods receipt brought to an order, and what a supplier
+// return gave back to it, are told here too, for neither knows the order's stores or its requests.
 import { PO_RECEIVABLE, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import {
+  auditPurchaseRequestClosed,
   signalPurchaseRequest,
   signalPurchaseRequests,
   type MovedPurchaseRequest,
 } from '../purchase-requests/index';
 import { signalRfq } from '../rfqs/index';
 import { citedRequestIds, deliveredTo, type HeldSource } from './purchase-order-progress';
-import type { GivenBackOrder } from './purchase-order-receiving';
+import type { GivenBackOrder, ReceivedOrder } from './purchase-order-receiving';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -154,7 +155,8 @@ const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities):
 /** One row of an act, what it moved included, then its signal and each written request's. */
 const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
-  action: 'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel',
+  action:
+    'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel' | 'complete',
   changes: AuditChange[],
   moved: MovedQuantities = { held: [], requests: [] },
   as: 'claimed' | 'givenBack' = 'givenBack',
@@ -368,6 +370,36 @@ export const auditPurchaseOrderCancelled = async (
     given,
   );
   if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
+};
+
+/**
+ * What a posted goods receipt leaves on its order, after its commit (P5 plan §10.1, §10.2). One that is
+ * still to receive takes no row: its status did not change, and the receipt's own row says what came. One
+ * that the receipt completed takes one `complete` row, with the receipt's id and number, and so does each
+ * request that closed with it; then each branch its goods went to is told, and every request it cites,
+ * for `requests` names those written alone. A receipt cancels nothing of its order, so the order as it is
+ * now names the same branches as it did before.
+ */
+export const auditPurchaseOrderReceived = async (
+  { order, closed, closedRequests }: ReceivedOrder,
+  goodsReceipt: { id: string; number: string },
+): Promise<void> => {
+  const id = String(order._id);
+  if (!closed) {
+    signalPurchaseOrder(id, String(order.branchId));
+    return;
+  }
+  await recordAct(order, 'complete', [
+    // Goods are received on an issued order alone.
+    { field: 'status', old: 'issued', new: order.status },
+    { field: 'goodsReceipt', old: null, new: { ...goodsReceipt } },
+  ]);
+  const purchaseOrder = { id, number: order.number };
+  for (const request of closedRequests) {
+    await auditPurchaseRequestClosed(request, { purchaseOrder });
+  }
+  signalDeliveries(order);
+  await signalPurchaseRequests(citedRequestIds(order.lines));
 };
 
 /**

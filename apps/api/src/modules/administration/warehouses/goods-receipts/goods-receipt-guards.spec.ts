@@ -3,8 +3,9 @@
 // place, a write that skips its version or its draft condition, a filter that spells statuses a guard set
 // already names, an order, a store or a price's branch that an edit changes, lines that an act stores
 // without asking the order first, an act that answers in another order than P5 plan §4.2's, what returns
-// took back written from a second place, or a draft that moves stock or tells anybody. How the service
-// answers is `goods-receipt.service.spec.ts`'s.
+// took back written from a second place, a posting that writes in another order than §7.7's or tells anybody
+// from inside its transaction, or another act than it that moves stock or an order. How the service answers
+// is `goods-receipt.service.spec.ts`'s.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,9 +62,9 @@ describe('spec 9: one writer of a receipt’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has two of its own', () => {
+  it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has three of its own', () => {
     const calls =
-      /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|moveStatus|storeMovedStock|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
     const returns = /\brepository\.moveReturned\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
@@ -71,37 +72,122 @@ describe('spec 9: one writer of a receipt’s status', () => {
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => returns.test(read(file)))).toEqual([RETURNING]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the first, and what a return takes back of the lines by the second; a draft's
-    // files are added or taken off by the shared link write.
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
+    // A status moves by the first, whether each line moved stock is kept by the second, and what a return
+    // takes back of the lines is raised by the third; a draft's files are added or taken off by the
+    // shared link write.
+    expect(repository.match(raw)).toEqual([
+      '.findOneAndUpdate(',
+      '.updateOne(',
+      '.findOneAndUpdate(',
+    ]);
     expect(body(repository, 'private async linkWrite')).toContain('return writeLink(');
     expect(service).not.toContain('AdministrationGoodsReceiptModel');
     // A receipt is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
   });
 
-  it('writes a status where an act of the table does, each once, and posts nothing yet (P5.8)', () => {
+  it('writes a status where an act of the table does, each once', () => {
     const written = (text: string) => [...text.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1]);
-    expect(written(service)).toHaveLength(2);
+    expect(written(service)).toHaveLength(3);
     expect(written(method('create'))).toEqual(['draft']);
+    expect(written(method('post'))).toEqual(['posted']);
     expect(written(method('cancel'))).toEqual(['cancelled']);
     expect(service).not.toMatch(/set\.status/);
     expect(repository).not.toMatch(/set\.status/);
   });
 });
 
-describe('a draft moves nothing and tells nobody (P5 plan §7.2, §10.3)', () => {
-  it('asks nothing of the ledger, raises no order, opens no transaction and is no event', () => {
-    for (const file of feature) {
-      expect(read(file), file).not.toMatch(
+describe('the posting (ADR-050; P5 plan §7.7, §7.8, §10)', () => {
+  const post = method('post');
+  const [outside = '', rest = ''] = post.split('unitOfWork(async (session) => {');
+  const inside = rest.slice(0, rest.indexOf('\n    });'));
+  const committed = rest.slice(rest.indexOf('\n    });'));
+
+  it('it alone moves stock and an order, takes a number, and tells anybody of it', () => {
+    // The service past its imports and its counter, without the one method.
+    const others = service
+      .slice(service.indexOf('export interface GoodsReceiptOrder'))
+      .replace(post, '');
+    expect(others).toContain('async cancel(');
+    expect(others).not.toContain('async post(');
+    expect(others).not.toMatch(
+      /StockLegs\(|StockRows\(|\bstockReady\(|receivePurchaseOrderLines\(|receivingProblems\(|unitOfWork\(|runAdministrationHook\(/,
+    );
+    expect(others).not.toMatch(
+      /nextNumber\(|businessDate:|postedAt:|keeperName:|movedStock|\bannounce\w*\(|\bsignal\w+\(/,
+    );
+    for (const file of feature.filter((name) => name !== SERVICE)) {
+      // The rules name the ledger's types alone, for the legs that the posting hands it.
+      const code = read(file).replace(/^import type [^;]+;$/gm, '');
+      expect(code, file).not.toMatch(
         /\.\.\/stock\/|receivePurchaseOrderLines|giveBackReceivedLines|unitOfWork|runAdministrationHook/,
       );
-      expect(read(file), file).not.toMatch(
-        /kernel\/event-bus|platform\/notifications|\bemit\(|\bannounce\w*\(|\bnotify\w*\(/,
-      );
     }
-    // Its number is the posting's to take: here its counter is only made ready.
-    expect(service).not.toMatch(/nextNumber|businessDate:|postedAt:/);
+    // No act of a receipt is a notice, and what its posting emits is one file's to say.
+    for (const file of feature) {
+      expect(read(file), file).not.toMatch(/platform\/notifications|\bnotify\w*\(/);
+    }
+    expect(feature.filter((file) => /kernel\/event-bus|\bemit\(/.test(read(file)))).toEqual([
+      `${FEATURE}goods-receipt-events.ts`,
+    ]);
+  });
+
+  it('asks the pair, then the order and the draft at once, tells its own status before what they refuse, then waits, names, numbers and makes the rows', () => {
+    inOrder(outside, [
+      'const { before, scope } = await standing();',
+      'purchaseOrderForReceipt(String(before.purchaseOrderId))',
+      "refuseIf(postingPairRefusal('A2', order === null ? [] : approversOf(order), ctx.userId));",
+      'postingRefusal(before, receivingProblems(order, receivedOf(before)))',
+      'if (refused !== null) {\n      await standing();\n      throw refused;\n    }',
+      'await repository.ensureCollection();',
+      'await purchaseOrdersReady();',
+      'warehouseToFileOn(String(before.warehouseId))',
+      'administrationPeopleService.nameOfKeeper(keeperEmployeeId)',
+      "documentNumberAt('goodsReceipt', new Date())",
+      'await ensureSeriesCounter(series);',
+      'await stockReady();',
+      'await ensureStockRows(',
+      "await runAdministrationHook('goodsReceipt.post.beforeWrite');",
+    ]);
+    expect(post.match(/purchaseOrderForReceipt\(/g)).toHaveLength(1);
+  });
+
+  it('takes its number, its status, its order’s lines and its stock together, in that order, and keeps which lines moved', () => {
+    inOrder(inside, [
+      'const at = new Date();',
+      'nextNumber(series.key, session)',
+      'repository.moveStatus(',
+      'if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);',
+      'receivePurchaseOrderLines(',
+      'postStockLegs(',
+      'repository.storeMovedStock(id, moved.posted, session)',
+    ]);
+    // Every line to the order, as the write itself just answered them, and none left out on the way.
+    expect(inside).toContain(
+      '{ purchaseOrderId: String(posted.purchaseOrderId), ...receivedOf(posted) },',
+    );
+    expect(inside).toMatch(/receiptLegsOf\(posted\),\s*receiptSourceOf\(posted\),/);
+    expect(post).not.toMatch(/\.filter\(|\bcrossed\b/);
+    // The attempt's one instant is the document's, its order's and its movements'.
+    expect(inside.match(/new Date\(/g)).toHaveLength(1);
+    expect(inside).toContain('postedAt: at,');
+    expect(inside).toContain('{ userId: ctx.userId, at },');
+    expect(inside).toContain('{ at, byUserId: by },');
+  });
+
+  it('tells nobody anything, runs no hook and swallows nothing inside its transaction, which may run twice', () => {
+    expect(inside).not.toMatch(
+      /\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|\bcatch\b/,
+    );
+    inOrder(committed, [
+      'await auditGoodsReceiptPosted(before, after, receiptStatus);',
+      'await auditPurchaseOrderReceived(received, {',
+      'signalStock(branchId)',
+      'await announceGoodsReceiptPosted(after, receiptStatus);',
+      'await announcePurchaseOrderReceived(received);',
+    ]);
+    // The order's signal is the orders' own, so that one posting says it once.
+    expect(service).not.toMatch(/signalPurchaseOrder/);
   });
 });
 
@@ -124,17 +210,23 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(method('loadFor')).toContain(
       'if (!from[before.status]) throw invalidTransition(before.status);',
     );
-    for (const act of ['update', 'cancel']) {
+    const load = 'this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);';
+    expect(method('cancel')).toContain(`const { before, scope } = await ${load}`);
+    // These two are asked it again, before what their order refuses is told.
+    for (const act of ['update', 'post']) {
       expect(method(act), act).toContain(
-        'const { before, scope } = await this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);',
+        `const standing = () => ${load}\n    const { before, scope } = await standing();`,
+      );
+      expect(method(act), act).toMatch(/await standing\(\);\s*throw refused;/);
+    }
+    for (const act of ['post', 'cancel']) {
+      expect(method(act), act).toContain(
+        '{ version: input.version, from: POSTING_CONTENT_EDITABLE },',
+      );
+      expect(method(act), act).toMatch(
+        /if \((?:after|posted) === null\) throw await this\.moveMiss\(id, POSTING_CONTENT_EDITABLE, scope\);/,
       );
     }
-    expect(method('cancel')).toContain(
-      '{ version: input.version, from: POSTING_CONTENT_EDITABLE },',
-    );
-    expect(method('cancel')).toContain(
-      'if (after === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);',
-    );
     expect(body(repository, 'async moveStatus')).toContain(
       'status: { $in: statusesWhere(read.from) },',
     );
@@ -177,6 +269,22 @@ describe('what others ask of the receipts (P5 plan §6.12, §7.10)', () => {
     expect(body(repository, 'async withNote')).toMatch(
       /this\.refsWhere\(\{\s*supplierId,\s*deliveryNoteNo,\s*_id: \{ \$ne: exceptId \},/,
     );
+  });
+});
+
+describe('what a posting keeps of its own movements (P5 plan §7.8)', () => {
+  it('is said on every line, by the lines’ ids and never by their places, on the posting’s session, and raises no version', () => {
+    const write = body(repository, 'async storeMovedStock');
+    expect(write).toContain('posted: ReadonlySet<string>,');
+    expect(write).toContain('{ _id: new Types.ObjectId(id) },');
+    expect(write).toContain(
+      "{ $set: { 'lines.$[moved].movedStock': true, 'lines.$[still].movedStock': false } },",
+    );
+    expect(write).toContain(
+      "{ arrayFilters: [{ 'moved._id': { $in: ids } }, { 'still._id': { $nin: ids } }], session },",
+    );
+    // The status was written, and the version raised, by the write before it in the same transaction.
+    expect(write).not.toContain('__v');
   });
 });
 
@@ -246,11 +354,13 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
     expect(updates[0]).toMatch(
       /^id, set, \{\s*by: ctx\.userId,\s*version: input\.version,\s*scope,/,
     );
+    // The posting's in the transaction that takes its number and moves its stock; a cancel's alone.
     const moves = [...service.matchAll(/repository\.moveStatus\(([\s\S]*?)\n {4,6}\);/g)];
-    expect(moves).toHaveLength(1);
-    expect(moves[0]?.[1]).toMatch(
-      /^\s*id,\s*\{ version: input\.version[\s\S]*ctx\.userId,\s*scope,$/,
+    expect(moves).toHaveLength(2);
+    expect(moves.map(([, args = '']) => /ctx\.userId,\s*scope,([\s\S]*)$/.exec(args)?.[1])).toEqual(
+      ['\n        session,', ''],
     );
+    for (const [, args] of moves) expect(args).toMatch(/^\s*id,\s*\{ version: input\.version/);
     expect(body(repository, 'async moveStatus')).toContain('__v: read.version,');
     expect(body(repository, 'private async linkWrite')).toContain('__v: version,');
   });
@@ -291,7 +401,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
 
   it('an edit reads its store and its order again after its load, and is audited after its write', () => {
     inOrder(method('update'), [
-      'this.loadFor(',
+      'await standing();',
       'warehouseToFileOn(String(before.warehouseId))',
       'purchaseOrderForReceipt(String(before.purchaseOrderId))',
       'this.linesJudged(order, before.warehouseId, input.lines ?? [], before.lines)',
@@ -322,5 +432,25 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'auditGoodsReceiptCancelled(',
     ]);
     expect(cancel).not.toMatch(/purchaseOrder|receivingRefusal|warehouseToFileOn/);
+  });
+
+  it('each route asks the service’s act of its own name, and a write’s answer is the record for whoever may open it alone', () => {
+    const controller = read(`${FEATURE}goods-receipt.controller.ts`);
+    const routes = read(`${FEATURE}goods-receipt.routes.ts`);
+    for (const [act, route] of [
+      ['create', "post\\(\\s*'/',"],
+      ['update', "patch\\(\\s*'/:id',"],
+      ['post', "post\\(\\s*'/:id/post',"],
+      ['cancel', "post\\(\\s*'/:id/cancel',"],
+    ] as const) {
+      const name = `${act}AdministrationGoodsReceipt`;
+      expect(routes, act).toMatch(
+        new RegExp(`router\\.${route}(?:(?!router\\.)[\\s\\S])*asyncHandler\\(${name}\\)`),
+      );
+      const [, rest = ''] = controller.split(`export const ${name} = `);
+      const handler = rest.slice(0, rest.indexOf('\n};\n'));
+      expect(handler, act).toContain(`await answerWrite(res, ctx, await service.${act}(`);
+      expect(handler.match(/\bservice\.|\banswerWrite\(|\bdetail\(|\bok\(/g), act).toHaveLength(2);
+    }
   });
 });

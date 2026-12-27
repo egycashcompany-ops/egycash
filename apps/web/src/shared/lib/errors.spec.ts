@@ -420,6 +420,15 @@ describe('errorMessage', () => {
     expect(said('ar')).not.toContain('القرار');
   });
 
+  // P5.8 — nor is a goods receipt posted by whoever approved the order that its goods came on.
+  it('words it for whoever posts a goods receipt of an order that they approved', () => {
+    const refused = new ApiError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 'x', 403);
+    expect(errorMessage(refused, 'en')).toContain(
+      'approved the purchase order whose goods receipt is to be posted',
+    );
+    expect(errorMessage(refused, 'ar')).toContain('من اعتمد أمر الشراء المطلوب ترحيل إذن استلامه');
+  });
+
   // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the
   // post's or the comment's writer, within 30 minutes) and who removes one (whoever added it or a
   // manager while the task is open, a manager only once it is closed). Its poster, refused on a

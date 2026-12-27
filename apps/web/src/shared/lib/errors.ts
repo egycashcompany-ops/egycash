@@ -285,7 +285,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // The decision's refusals (P2.4): a rejection's reason, and the separation of duties.
     ADMINISTRATION_REASON_REQUIRED: 'This needs a reason — write why, then try again.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'You cannot do this on this document: you raised or submitted it, have already decided another of its approval steps in this round, chose the offer this purchase order was written from, or wrote or edited the opening balance to be posted.',
+      'You cannot do this on this document: you raised or submitted it, have already decided another of its approval steps in this round, chose the offer this purchase order was written from, wrote or edited the opening balance to be posted, or approved the purchase order whose goods receipt is to be posted.',
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
@@ -544,7 +544,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لست على مستوى اعتماد ينتظره هذا المستند، ولا تمتد إليه صلاحية التجاوز لديك.',
     ADMINISTRATION_REASON_REQUIRED: 'يتطلب هذا الإجراء ذكر سببه — اكتب السبب ثم أعد المحاولة.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'لا يجوز لك اتخاذ هذا الإجراء: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه، أو من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله.',
+      'لا يجوز لك اتخاذ هذا الإجراء: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه، أو من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله، أو من اعتمد أمر الشراء المطلوب ترحيل إذن استلامه.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
       'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',

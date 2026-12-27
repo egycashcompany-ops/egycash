@@ -29,8 +29,8 @@
 // files' authorizer, and what they answer to the orders they are written on; and P5.6b what is due at the
 // stores of whoever writes them. P5.7a adds the supplier returns, as drafts: their two keys, their page,
 // their router and their evidence's authorizer, and what they answer to the receipts they are written on;
-// and P5.7b their posting. P5.11a adds what the adjustments tell: the fourth scheduled task, and their desk
-// on senior management's page.
+// and P5.7b their posting. P5.8a adds the posting of the receipts. P5.11a adds what the adjustments tell:
+// the fourth scheduled task, and their desk on senior management's page.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -299,10 +299,10 @@ const stockAdjustmentPermissions = declarePermissions(
 );
 
 // Goods receipts (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
-// fail-closed by the store's branch (§7.2), and says no price; `create` writes a draft on an order that
-// delivers to a store of its reach, and changes and cancels one, whoever began it (OD-10 A), without the
-// keys of the orders. It is the key that will post one too (P5.8), and its name says so from the start: a
-// key is granted by its name, and nobody asks again when the posting joins it.
+// fail-closed by the store's branch (§7.2), and says no price: what a posted one cost is for whoever also
+// reads its order (§9.3); `create` writes a draft on an order that delivers to a store of its reach, and
+// changes, posts and cancels one, whoever began it (OD-10 A), without the keys of the orders. Whoever
+// approved an order posts none of its receipts, whatever they hold (A2).
 const goodsReceiptPermissions = declarePermissions(
   'administration',
   'administrationGoodsReceipt',

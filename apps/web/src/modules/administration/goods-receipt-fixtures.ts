@@ -103,6 +103,8 @@ export const receiptLine = (
   movedStock: null,
   returnedQty: null,
   returnableQty: null,
+  unitPrice: null,
+  lineValue: null,
   ...over,
 });
 
@@ -131,6 +133,7 @@ export const receiptDraft = (
   ...receiptRow({ number: null, status: 'draft', postedAt: null, version: 2 }),
   businessDate: null,
   notes: 'وصلت مع سائق المورد',
+  currency: null,
   lines: [receiptLine(), receiptBoxes],
   purchaseOrderStatus: 'issued',
   expectedDeliveryAt: '2026-12-28',
@@ -142,9 +145,17 @@ export const receiptDraft = (
   postedByUserId: null,
   cancelledAt: null,
   cancelledByUserId: null,
-  availableActions: [act('edit', CREATE), act('cancel', CREATE)],
+  // As the server lists them: the posting has no button before P5.W4.
+  availableActions: [act('edit', CREATE), act('post', CREATE), act('cancel', CREATE)],
   ...over,
 });
+
+/** What it offers of a draft whose order takes no more goods: the cancel, by which the draft is let go. */
+export const ENDED_ORDER_ACTS = [
+  act('edit', CREATE, 'notReceivable'),
+  act('post', CREATE, 'notReceivable'),
+  act('cancel', CREATE),
+];
 
 /** What the server holds back of a receipt that ended: it is asked of a draft alone. */
 const ENDED = {

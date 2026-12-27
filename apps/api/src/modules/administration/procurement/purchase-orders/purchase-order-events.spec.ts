@@ -2,7 +2,8 @@
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P4.5: the
 // submission, the approval, the rejection and the cancel; P4.6: the issue; P5.5: the close, short or by
-// the last goods receipt. The bus is mocked; the catalog is the contracts' own.
+// the last goods receipt; P5.8: what a goods receipt did to its order. The bus is mocked, and the requests'
+// own helper; the catalog is the contracts' own.
 import {
   AdministrationEvents,
   AdministrationPurchaseOrderApprovedPayloadV1,
@@ -16,15 +17,21 @@ import {
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
+import type { ReceivedOrder } from './purchase-order-receiving';
 
-const mocks = vi.hoisted(() => ({ emit: vi.fn() }));
+const mocks = vi.hoisted(() => ({ emit: vi.fn(), closedRequest: vi.fn() }));
 vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
+// The index loads its whole feature; the event of a request that closed is all that is asked of it here.
+vi.mock('../purchase-requests/index', () => ({
+  announcePurchaseRequestClosed: mocks.closedRequest,
+}));
 
 const {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
   announcePurchaseOrderClosed,
   announcePurchaseOrderIssued,
+  announcePurchaseOrderReceived,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } = await import('./purchase-order-events');
@@ -184,6 +191,37 @@ describe('what a purchase order emits', () => {
     const closed = { ...order('closed'), receiptStatus: 'fullyReceived' as const };
     await announcePurchaseOrderClosed(order('issued'), { ...closed, closeReason: null });
     expect(emitted().payload).toMatchObject({ receiptStatus: 'fullyReceived', shortClosed: false });
+  });
+
+  it('a goods receipt: nothing of an order with more to come; of one it completed, the close, and then each request that closed with it, in order', async () => {
+    const closedRequests = ['r1', 'r2'].map((_id) => ({ _id }));
+    const received = (status: string, requests: object[] = []) =>
+      ({
+        order: { ...order(status), receiptStatus: 'fullyReceived', closeReason: null },
+        closed: status === 'closed',
+        requests: [],
+        closedRequests: requests,
+      }) as unknown as ReceivedOrder;
+    await announcePurchaseOrderReceived(received('issued'));
+    expect(mocks.emit).not.toHaveBeenCalled();
+    expect(mocks.closedRequest).not.toHaveBeenCalled();
+
+    await announcePurchaseOrderReceived(received('closed', closedRequests));
+    const sent = emitted();
+    expect(sent).toEqual({
+      name: AdministrationEvents.PurchaseOrderClosed,
+      payload: {
+        ...FACTS,
+        deliveryBranchIds: [String(BRANCH), String(ELSEWHERE)],
+        receiptStatus: 'fullyReceived',
+        shortClosed: false,
+      },
+    });
+    expect(AdministrationPurchaseOrderClosedPayloadV1.parse(sent.payload)).toEqual(sent.payload);
+    expect(mocks.closedRequest.mock.calls).toEqual(closedRequests.map((request) => [request]));
+    expect(mocks.emit.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.closedRequest.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it('names no warehouse and no branch whose lines were cancelled whole before then', async () => {

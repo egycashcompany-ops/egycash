@@ -1,19 +1,24 @@
-// A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.9, §7.10): the store it may be written on, the items
-// it may take in, what its lines copy of the order, what stands on an order, what is left to return of it
-// and why it would refuse a return, and what its record offers each reader. No database and no clock: the
-// service reads the facts, and these decide. What the order says of itself and of the lines is the orders'
-// `receivingRefusal`, said there once.
+// A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.8 to §7.10): the store it may be written on, the
+// items it may take in, what its lines copy of the order, why a draft of it is not posted, what its posting
+// hands to its order and to the stock ledger, what stands on an order, what is left to return of it and why
+// it would refuse a return, and what its record offers each reader. No database and no clock: the service
+// reads the facts, and these decide. What the order says of itself and of the lines is the orders'
+// `receivingProblems`, said there once.
 import {
   ErrorCodes,
+  PO_RECEIVABLE,
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
+  type AdministrationGoodsReceiptAction,
   type AdministrationGoodsReceiptDraftProblem,
   type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptPostProblem,
   type AdministrationGoodsReceiptReturnDto,
   type AdministrationPostingStatus,
+  type AdministrationPurchaseOrderStatus,
   type AdministrationStockDocumentActionReason,
   type AdministrationSupplierReturnDraftProblem,
   type ApiErrorDetail,
@@ -24,11 +29,13 @@ import { Types } from 'mongoose';
 import { AppError, InternalError } from '../../../../shared/errors';
 import { cairoYmd } from '../../shared/cairo-day';
 import { availableActions } from '../../shared/lifecycle';
-// `import type`: the orders' index and the model load the database, and nothing here asks it.
+// `import type`: the two indexes and the model load the database, and nothing here asks it.
 import type {
   AdministrationPurchaseOrderDoc,
   PurchaseOrderReceipts,
+  ReceivedLine,
 } from '../../procurement/purchase-orders/index';
+import type { StockLeg, StockSource } from '../stock/index';
 import { GOODS_RECEIPT_ACTS, GOODS_RECEIPT_ACT_KEYS } from './goods-receipt-lifecycle';
 import type { GoodsReceiptReturnRef } from './goods-receipt-returns';
 import type {
@@ -154,6 +161,105 @@ export const linesFrom = (
       movedStock: null,
     };
   });
+};
+
+/** What the receipt accepted, as its order is asked of it and takes it: every line, at its place. */
+export const receivedOf = ({
+  warehouseId,
+  lines,
+}: {
+  warehouseId: unknown;
+  lines: readonly Pick<AdministrationGoodsReceiptLineSub, 'poLineId' | 'acceptedQty'>[];
+}): { warehouseId: string; lines: ReceivedLine[] } => ({
+  warehouseId: String(warehouseId),
+  lines: lines.map(({ poLineId, acceptedQty }, index) => ({
+    index,
+    poLineId: String(poLineId),
+    acceptedQty,
+  })),
+});
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every rule a posting fails at once (P5 plan §4.4), or null: what
+ * its order refuses of it, `ofOrder`, and what the draft itself still lacks, a line, or why the goods it
+ * refused were refused, which a save does not ask.
+ */
+export const postingRefusal = (
+  {
+    lines,
+  }: {
+    lines: readonly Pick<
+      AdministrationGoodsReceiptLineSub,
+      'rejectedQty' | 'reasonCode' | 'reason'
+    >[];
+  },
+  ofOrder: readonly ApiErrorDetail[],
+): AppError | null => {
+  const problem = (
+    field: string,
+    code: AdministrationGoodsReceiptPostProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  const details = [
+    ...ofOrder,
+    ...(lines.length === 0 ? problem('lines', 'noLines', 'the goods receipt has no line') : []),
+    ...lines.flatMap(({ rejectedQty, reasonCode, reason }, i) => {
+      if (rejectedQty === 0) return [];
+      const at = `lines.${String(i)}`;
+      if (reasonCode === null) {
+        return problem(`${at}.reasonCode`, 'missing', 'goods that were refused say why');
+      }
+      return reasonCode === 'other' && (reason ?? '').trim() === ''
+        ? problem(`${at}.reason`, 'required', 'another reason is said in words')
+        : [];
+    }),
+  ];
+  return details.length === 0
+    ? null
+    : new AppError(
+        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        422,
+        'this goods receipt cannot be posted as it stands',
+        { details },
+      );
+};
+
+/**
+ * Its lines as the ledger takes them, each at its place in the receipt and at the order's price: those
+ * alone that accepted something. Whether a store keeps the item is the ledger's to ask.
+ */
+export const receiptLegsOf = ({
+  warehouseId,
+  currency,
+  lines,
+}: Pick<AdministrationGoodsReceiptDoc, 'warehouseId' | 'currency' | 'lines'>): StockLeg[] =>
+  lines
+    .map(({ _id, itemId, itemCode, unitId, acceptedQty, unitPriceMinor }, index): StockLeg => ({
+      index,
+      lineId: _id,
+      warehouseId,
+      itemId,
+      itemCode,
+      unitId,
+      kind: 'goodsReceipt',
+      qty: acceptedQty,
+      // Why the rest was refused is the receipt's to say: what never came in moves nothing.
+      reasonCode: null,
+      reason: null,
+      unitCostMinor: unitPriceMinor,
+      currency,
+    }))
+    .filter(({ qty }) => qty > 0);
+
+/** The receipt as its movements name it. Its number is taken in the transaction that posts it. */
+export const receiptSourceOf = ({
+  _id,
+  number,
+}: Pick<AdministrationGoodsReceiptDoc, '_id' | 'number'>): StockSource => {
+  if (number === null) {
+    throw new InternalError(new Error(`goods receipt ${String(_id)} is posted without a number`));
+  }
+  return { docType: 'goodsReceipt', docId: _id, docNumber: number };
 };
 
 /** Whoever wrote receipts, as the directory names them now. Nobody whose account is gone is among them. */
@@ -291,13 +397,34 @@ export const returnOf = (
   reasons: [...new Set(reasonCodes)],
 });
 
+/** What a draft's order says of its acts: null once the receipt has ended, and where the order cannot be read. */
+type OrderOfDraft = { status: AdministrationPurchaseOrderStatus; mayPost: boolean } | null;
+
+/**
+ * Why the order of a draft holds one of its acts back, or null: whoever approved it never posts its receipt
+ * (A2), and once it takes no more goods the draft is neither changed nor posted. Its cancel is how it is
+ * let go, whatever became of the order.
+ */
+const heldByOrder = (
+  act: AdministrationGoodsReceiptAction,
+  order: OrderOfDraft,
+): AdministrationStockDocumentActionReason | null => {
+  if (act === 'post' && order?.mayPost === false) return 'separationOfDuties';
+  return (act === 'edit' || act === 'post') && (order === null || !PO_RECEIVABLE[order.status])
+    ? 'notReceivable'
+    : null;
+};
+
 /**
  * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
- * disabled with `outOfReach` when that key does not write in its store's branch. A return is offered while
- * something is left to give back.
+ * disabled with `outOfReach` when that key does not write in its store's branch, and else by what its
+ * order says, in the order in which the act itself would refuse. A posting is offered of a draft whose
+ * lines would be refused, for the refusal says what they lack. A return is offered while something is left
+ * to give back.
  */
 export const goodsReceiptActions = (
   receipt: ReturningReceipt,
+  order: OrderOfDraft,
   { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
 ): AdministrationAvailableActionDto[] =>
   availableActions(GOODS_RECEIPT_ACTS, receipt.status, (act) => {
@@ -306,8 +433,6 @@ export const goodsReceiptActions = (
     if (act === 'return' && [...returnableOf(receipt).values()].every((qty) => qty <= 0)) {
       return null;
     }
-    const reason: AdministrationStockDocumentActionReason | null = reaches(key)
-      ? null
-      : 'outOfReach';
+    const reason = reaches(key) ? heldByOrder(act, order) : 'outOfReach';
     return { permission: key, enabled: reason === null, reason };
   });

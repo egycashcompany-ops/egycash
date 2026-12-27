@@ -2,7 +2,8 @@
 // a browser, after `lib/opening-balance-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, and the cancel's dialog. A
-//     posted receipt's return has no screen before P5.W4, so nothing stands for it yet.
+//     draft's posting and a posted receipt's return have no screen before P5.W4, so nothing stands for
+//     either yet.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting will
 //     ask for, now that other receipts of the order may have been posted since.
 import {

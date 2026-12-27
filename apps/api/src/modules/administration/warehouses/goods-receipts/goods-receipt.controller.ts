@@ -11,6 +11,7 @@ import {
   type CreateAdministrationGoodsReceipt,
   type ListAdministrationGoodsReceiptsQuery,
   type ListAdministrationReceivableQuery,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import { authContext } from '../../../../platform/auth';
@@ -43,7 +44,7 @@ const detail = async (
   return toAdministrationGoodsReceiptDetailDto(
     doc,
     { ...record, scanStates },
-    service.actionsFor(doc, ctx),
+    service.actionsFor(doc, record, ctx),
   );
 };
 
@@ -104,6 +105,15 @@ export const updateAdministrationGoodsReceipt = async (
   const { body, params } = validated<UpdateAdministrationGoodsReceipt, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
+};
+
+export const postAdministrationGoodsReceipt = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<PostAdministrationStockDocument, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.post(params.id, body, ctx));
 };
 
 export const cancelAdministrationGoodsReceipt = async (

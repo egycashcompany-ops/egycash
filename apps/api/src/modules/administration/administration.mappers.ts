@@ -1158,7 +1158,8 @@ export const toAdministrationGoodsReceiptDto = (
  * its item is counted in now, where the order's is another, and each of a posted receipt with what went back
  * of it and what is left to return, what its order says, what else is in draft and what else came under the
  * same note's number, its posted returns, its files with their scan states, every act's stamp, and
- * `actions`, the server's answer for this reader of what they may do now.
+ * `actions`, the server's answer for this reader of what they may do now. The prices and their currency are
+ * null together to whoever may not see them, and to everybody until it is posted (§9.3).
  */
 export const toAdministrationGoodsReceiptDetailDto = (
   doc: AdministrationGoodsReceiptDoc,
@@ -1169,6 +1170,7 @@ export const toAdministrationGoodsReceiptDetailDto = (
     sameNoteReceipts,
     returnable,
     returns,
+    showsPrices,
     scanStates,
   }: GoodsReceiptRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
   actions: AdministrationAvailableActionDto[],
@@ -1176,6 +1178,7 @@ export const toAdministrationGoodsReceiptDetailDto = (
   ...toAdministrationGoodsReceiptDto(doc),
   businessDate: dayOrNull(doc.businessDate),
   notes: doc.notes,
+  currency: showsPrices ? doc.currency : null,
   lines: doc.lines.map((line) => ({
     lineId: String(line._id),
     poLineId: String(line.poLineId),
@@ -1195,6 +1198,10 @@ export const toAdministrationGoodsReceiptDetailDto = (
     movedStock: line.movedStock,
     returnedQty: returnable === null ? null : line.returnedQty,
     returnableQty: returnable?.get(String(line._id)) ?? null,
+    unitPrice: showsPrices ? fromMinorUnits(line.unitPriceMinor) : null,
+    lineValue: showsPrices
+      ? fromMinorUnits(scaleMinorUnits(line.unitPriceMinor, line.acceptedQty))
+      : null,
   })),
   purchaseOrderStatus: order?.status ?? null,
   expectedDeliveryAt: dayOrNull(order?.expectedDeliveryAt ?? null),

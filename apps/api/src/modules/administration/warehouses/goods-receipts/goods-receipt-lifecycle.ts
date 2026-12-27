@@ -1,7 +1,7 @@
 // The goods receipt's state machine (P5 plan §7.2) — PURE: no database, no clock, no request. Its table is
 // that of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes
-// it and cancels it, and that will post it (P5.8): the posting's route, and its act here, come with that
-// slice. Beside its own acts the record offers the return of it, which moves no status here.
+// it, posts it and cancels it. Beside its own acts the record offers the return of it, which moves no
+// status here.
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
@@ -25,6 +25,7 @@ export const GOODS_RECEIPT_ACTS: readonly ActDef<
   AdministrationGoodsReceiptAction
 >[] = [
   { key: 'edit', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
+  { key: 'post', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
   { key: 'cancel', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
   { key: 'return', from: statusesWhere(POSTING_IS_POSTED) },
 ];
@@ -32,6 +33,7 @@ export const GOODS_RECEIPT_ACTS: readonly ActDef<
 /** The key each act of the record runs under. */
 export const GOODS_RECEIPT_ACT_KEYS: Readonly<Record<AdministrationGoodsReceiptAction, string>> = {
   edit: CREATE,
+  post: CREATE,
   cancel: CREATE,
   return: RETURN,
 };

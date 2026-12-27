@@ -2,8 +2,9 @@
 // row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The opening balance's shape. A draft begun, or let go of, signals its order too, whose
-// record says by it which act ends the order. It is no event and no notice.
-import { type AuditChange } from '@ecms/contracts';
+// record says by it which act ends the order. What a posting did to that order the orders' own file tells,
+// its signal among it, and the posting's event is `goods-receipt-events.ts`'s. It is no notice.
+import { type AdministrationPurchaseOrderReceiptStatus, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
@@ -59,7 +60,7 @@ export const signalGoodsReceipt = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationGoodsReceiptDoc,
-  action: 'create' | 'update' | 'cancel',
+  action: 'create' | 'update' | 'receive' | 'cancel',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -93,6 +94,43 @@ export const auditGoodsReceiptEdited = async (
 ): Promise<void> => {
   const changes = diffChanges(goodsReceiptSnapshot(before), goodsReceiptSnapshot(after));
   if (changes.length > 0) await recordAct(after, 'update', changes);
+};
+
+/**
+ * A receipt posted: one `receive` row — its number, what came to which store on which order, what of it was
+ * accepted and why the rest was not, each line by the order's line that it brings; and how far the order
+ * has come with it, `receiptStatus`. No price, as in every row of a receipt.
+ */
+export const auditGoodsReceiptPosted = async (
+  before: AdministrationGoodsReceiptDoc,
+  after: AdministrationGoodsReceiptDoc,
+  receiptStatus: AdministrationPurchaseOrderReceiptStatus,
+): Promise<void> => {
+  await recordAct(after, 'receive', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'number', old: before.number, new: after.number },
+    { field: 'warehouse', old: null, new: after.warehouse.code },
+    {
+      field: 'purchaseOrder',
+      old: null,
+      new: { number: after.purchaseOrderNumber, receiptStatus },
+    },
+    {
+      field: 'lines',
+      old: null,
+      new: after.lines.map(
+        ({ poLineId, itemCode, qty, acceptedQty, rejectedQty, reasonCode, reason }) => ({
+          poLineId: String(poLineId),
+          itemCode,
+          deliveredQty: qty,
+          acceptedQty,
+          rejectedQty,
+          reasonCode,
+          reason,
+        }),
+      ),
+    },
+  ]);
 };
 
 /** A draft cancelled: one `cancel` row. It gives no reason, for a draft has told nobody. */

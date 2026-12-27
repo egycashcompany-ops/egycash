@@ -231,20 +231,22 @@ describe('the feature graph inside the module (§3.6)', () => {
     );
   });
 
-  it('`goods-receipts` imports the order, the supplier, the store and the items it copies, and none of them imports it: the order asks it through a registry (P5 plan §7.10, §12.3)', () => {
+  it('`goods-receipts` imports the order, the supplier, the store, its keeper, the ledger and the items it copies, and none of them imports it: the order asks it through a registry (P5 plan §7.10, §12.3)', () => {
     const RECEIPTS = 'warehouses/goods-receipts';
     const imported = new Set(
       internal
         .filter((entry) => entry.from === RECEIPTS && entry.to !== RECEIPTS)
         .map((entry) => entry.to),
     );
-    // Not the ledger: a draft moves nothing, and its posting brings that import (P5.8).
+    // The people and the ledger are its posting's: who keeps the store, and what enters it (P5.8).
     expect([...imported].sort()).toEqual([
       '',
       'catalog/items',
+      'people',
       'procurement/purchase-orders',
       'procurement/suppliers',
       'shared',
+      'warehouses/stock',
       'warehouses/warehouses',
     ]);
     const importers = internal

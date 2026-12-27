@@ -229,6 +229,8 @@ describe('coverage', () => {
       'administration.stockAdjustment.cancelled',
       // P5.7b: goods that went back to their supplier, or a receipt put right.
       'administration.supplierReturn.posted',
+      // P5.8: goods that came into a store on an order.
+      'administration.goodsReceipt.posted',
       'administration.item.belowMin',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {

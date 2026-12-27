@@ -22250,6 +22250,8 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.acts.cancel': 'Cancel goods receipt',
   'administration.goodsReceipts.reasons.outOfReach':
     'Your permission for this act does not reach this goods receipt — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.goodsReceipts.reasons.notReceivable':
+    'Nothing is received on this purchase order any more.',
   'administration.goodsReceipts.draftNote':
     'This goods receipt is a draft: nothing was added to the warehouse’s balance, and the system does not post it yet. It can be edited or cancelled, and the purchase order cannot be cancelled while it stands.',
   'administration.goodsReceipts.notes.approver':
@@ -44702,6 +44704,7 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.acts.cancel': 'إلغاء إذن الاستلام',
   'administration.goodsReceipts.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الاستلام هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.reasons.notReceivable': 'لم يعد يُستلم شيء على أمر الشراء هذا.',
   'administration.goodsReceipts.draftNote':
     'هذا الإذن مسودة لم يُضَف بها شيء إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. يمكن تعديلها أو إلغاؤها، ولا يُلغى أمر الشراء ما دامت قائمة.',
   'administration.goodsReceipts.notes.approver':

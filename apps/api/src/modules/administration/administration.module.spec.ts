@@ -1563,7 +1563,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.6’s nine and P5.7’s one, each under its keys and its schema, posts nothing yet, and deletes no receipt', () => {
+  it('serves its eleven, each under its keys and its schema, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1582,6 +1582,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       'GET /:id administrationGoodsReceipt.view ',
       'POST / administrationGoodsReceipt.create CreateAdministrationGoodsReceiptSchema',
       'PATCH /:id administrationGoodsReceipt.create UpdateAdministrationGoodsReceiptSchema',
+      'POST /:id/post administrationGoodsReceipt.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationGoodsReceipt.create CancelAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationGoodsReceipt.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationGoodsReceipt.view ',

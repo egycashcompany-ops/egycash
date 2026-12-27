@@ -1,11 +1,13 @@
-// What the two suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
+// What the three suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
 // whoever may end their orders and two stores; an order brought by the module's own routes to wherever a
 // case begins; what a goods receipt and a supplier return do to it; and what is held after every case.
 // `administration-order-closing.spec.ts` has the acts that end an order and the close of its
-// requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it.
+// requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it, and
+// `administration-order-receiving-races.spec.ts` what several of them do at once, or beside such an act.
 //
-// The goods receipts are real rows, and what the orders are told of them is the receipts' own answer. No
-// route posts one before P5.8, so `receive` writes it here, in the transaction that moves the order.
+// The goods receipts are real rows, and what the orders are told of them is the receipts' own answer.
+// `arrives` posts one by the routes. `receive` writes here all that their posting writes, for what no route
+// gives: an instant that the case names, a line of no order, a later step that fails.
 import { Types, type ClientSession } from 'mongoose';
 import request from 'supertest';
 import { expect, vi } from 'vitest';
@@ -16,6 +18,7 @@ import {
   branchTopicRoom,
   topicRoom,
   type AdministrationCatalogItemDto,
+  type AdministrationGoodsReceiptDetailDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPurchaseOrderDetailDto,
@@ -35,6 +38,7 @@ import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
 import { rbacService } from '../../../src/platform/rbac';
 import { RoleModel } from '../../../src/platform/rbac/role.model';
 import { UserModel } from '../../../src/platform/users/user.model';
+import { administrationPeopleService } from '../../../src/modules/administration/people';
 import {
   giveBackReceivedLines,
   receivePurchaseOrderLines,
@@ -54,9 +58,17 @@ import {
 import {
   linesFrom,
   orderFactsOf,
+  receiptLegsOf,
+  receiptSourceOf,
 } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt-rules';
 import { AdministrationGoodsReceiptModel } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt.model';
 import { administrationGoodsReceiptRepository } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt.repository';
+import {
+  ensureStockRows,
+  postStockLegs,
+  stockReady,
+} from '../../../src/modules/administration/warehouses/stock';
+import { AdministrationSupplierReturnModel } from '../../../src/modules/administration/warehouses/supplier-returns/supplier-return.model';
 import { warehouseToFileOn } from '../../../src/modules/administration/warehouses/warehouses';
 import { AppError } from '../../../src/shared/errors';
 import {
@@ -68,6 +80,7 @@ import {
   orderedClaims,
   plantEmployee,
   refusal,
+  stockBooks,
   type AdministrationWorld,
 } from './administration-fixtures';
 
@@ -116,9 +129,9 @@ export interface ClosingWorld {
   /** Whoever asks for the goods, one a branch. */
   focalA: Person;
   focalB: Person;
-  /** Who posts the receipts: a keeper of B, whom no order's branch concerns. */
-  keeper: Person;
-  /** Who writes them, by name: whoever keeps A's store, and B's. */
+  /** Who posts what `receive` writes: a keeper of B, whom no order's branch concerns. */
+  keeper: Named;
+  /** Who writes the others and posts them, by name: whoever keeps A's store, and B's. */
   mona: Named;
   hala: Named;
 }
@@ -290,6 +303,15 @@ export const ordered = async (
   status?: Parameters<typeof sent>[1],
   from?: Award,
 ): Promise<Order> => sent(await drafted(lines, from), status);
+/**
+ * `n` requests of `qty` reams, and an award for all of them: the award is the slow part of an order, and
+ * a race is run several times.
+ */
+export const several = async (n: number, qty: number): Promise<{ needs: Need[]; from: Award }> => {
+  const needs: Need[] = [];
+  for (let i = 0; i < n; i += 1) needs.push(await need([[here.paper, qty]]));
+  return { needs, from: await awarded([{ for: needs.map((pr) => [pr, qty] as const) }]) };
+};
 
 // ── What ends it ────────────────────────────────────────────────────────────
 
@@ -399,30 +421,57 @@ export const askedBy = async (
   return questions.flatMap(({ of, within }) => (of === id ? [within] : []));
 };
 
-/** What each order line received, less what went back of it, by its id: told by the two below alone. */
-const arrived = new Map<string, number>();
-const count = (
-  { lines }: Pick<Detail, 'lines'>,
-  moved: readonly (readonly [at: number, qty: number, index?: number])[],
-  sign: 1 | -1,
-): void => {
-  for (const [at, qty] of moved) {
-    const id = lines[at]?.lineId ?? '';
-    arrived.set(id, (arrived.get(id) ?? 0) + sign * qty);
-  }
+/** What came of an order's lines, by their place on it. */
+type Accepted = readonly (readonly [at: number, qty: number])[];
+/** The same as a receipt's lines are sent. One that accepted nothing had a unit delivered, and refused. */
+const broughtOf = ({ lines }: Pick<Detail, 'lines'>, accepted: Accepted) =>
+  accepted.map(([place, acceptedQty]) => ({
+    poLineId: lines[place]?.lineId ?? String(new Types.ObjectId()),
+    deliveredQty: Math.max(1, acceptedQty),
+    acceptedQty,
+    ...(acceptedQty === 0 ? { reasonCode: 'damaged' as const } : {}),
+  }));
+/** A receipt as its posting answers it: from then on it has a number. */
+export type Arrival = AdministrationGoodsReceiptDetailDto & { number: string };
+/**
+ * What `accepted` says came of an order, begun and posted by the receipts' own routes: into A's store unless
+ * the case names one, by whoever keeps it. Neither of the two ever approved an order.
+ */
+export const arrives = async (
+  order: Pick<Detail, 'id' | 'lines'>,
+  accepted: Accepted,
+  {
+    store = here.storeA,
+    who = store.id === here.storeB.id ? here.hala : here.mona,
+  }: { store?: { id: string }; who?: Person } = {},
+): Promise<Arrival> => {
+  const { id, version } = answered<Arrival>(
+    await as(who).post('/goods-receipts', {
+      ...{ purchaseOrderId: order.id, warehouseId: store.id },
+      lines: broughtOf(order, accepted),
+    }),
+    201,
+  );
+  return answered(await as(who).post(`/goods-receipts/${id}/post`, { version }));
 };
 
-/** The store a receipt is filed on, as its draft copies it. */
+/**
+ * How the number of a receipt that `receive` wrote begins: of a year that no series gives numbers in, so
+ * it never meets one that a route gives, whatever day the case has the server's clock say.
+ */
+export const BY_HAND = 'GRN-2000-';
+
+/** The store a receipt is filed on, as its draft copies it; and whoever keeps it, by their file. */
 const storeOf = async ({ id }: { id: string }) => {
   const filed = await warehouseToFileOn(id);
   if (filed === null) throw new Error('the store is on file');
-  const { warehouseId, snap: warehouse, branchId, branch } = filed;
-  return { warehouseId, warehouse, branchId, branch };
+  const { warehouseId, snap: warehouse, branchId, branch, responsibleEmployeeId } = filed;
+  return { copied: { warehouseId, warehouse, branchId, branch }, keeperId: responsibleEmployeeId };
 };
 /**
- * A goods receipt posted: what it accepted of the order's lines, by their place, then itself, in one
- * transaction. The place of a line on the receipt is its own, or the third of the three; one that
- * accepted nothing had a unit delivered. `fail` is what a later step of the posting throws.
+ * A goods receipt posted past its route, all of it in one transaction as the route's posting is: what it
+ * accepted of the order's lines, by their place, then itself, then what went into its store. The place
+ * of a line on the receipt is its own, or the third of the three. `fail` is what a later step throws.
  */
 export const receive = async (
   order: Pick<Detail, 'id' | 'lines'>,
@@ -433,15 +482,22 @@ export const receive = async (
     fail,
   }: { store?: { id: string }; at?: Date; fail?: Error } = {},
 ): Promise<ReceivedOrder & { number: string; receiptId: string }> => {
-  const [filed, keeper] = [await storeOf(store), new Types.ObjectId(here.keeper.id)];
-  // Of a year gone by: none of them is a number that this year's series gave.
-  const number = `GRN-2024-${next().padStart(6, '0')}`;
-  const lines = accepted.map(([place, acceptedQty]) => ({
-    poLineId: order.lines[place]?.lineId ?? String(new Types.ObjectId()),
-    deliveredQty: Math.max(1, acceptedQty),
-    acceptedQty,
-    ...(acceptedQty === 0 ? { reasonCode: 'damaged' as const } : {}),
-  }));
+  const { id: userId, name } = here.keeper;
+  const by = new Types.ObjectId(userId);
+  const { copied, keeperId: keeperEmployeeId } = await storeOf(store);
+  const keeperName = await administrationPeopleService.nameOfKeeper(keeperEmployeeId);
+  const number = `${BY_HAND}${next().padStart(6, '0')}`;
+  const lines = broughtOf(
+    order,
+    accepted.map(([place, qty]) => [place, qty] as const),
+  );
+  await stockReady();
+  await ensureStockRows(
+    accepted.flatMap(([place, qty]) => {
+      const itemId = order.lines[place]?.itemId;
+      return itemId === undefined || qty === 0 ? [] : [{ warehouseId: store.id, itemId }];
+    }),
+  );
   const moved = await unitOfWork(async (session) => {
     const done = await receivePurchaseOrderLines(
       {
@@ -453,47 +509,81 @@ export const receive = async (
           acceptedQty,
         })),
       },
-      { userId: here.keeper.id, at },
+      { userId, at },
       session,
     );
-    const [receipt] = await AdministrationGoodsReceiptModel.create(
+    const [saved] = await AdministrationGoodsReceiptModel.create(
       [
         {
-          ...{ ...filed, ...orderFactsOf(done.order), lines: linesFrom(done.order, lines, []) },
+          ...{ ...copied, ...orderFactsOf(done.order), lines: linesFrom(done.order, lines, []) },
           ...{ status: 'posted', number, businessDate: new Date(`${cairoYmd(at)}T00:00:00.000Z`) },
-          ...{ postedAt: at, postedByUserId: keeper, createdBy: keeper, updatedBy: keeper },
+          ...{ postedAt: at, postedByUserId: by, postedByName: name.ar },
+          ...{ keeperEmployeeId, keeperName, createdBy: by, updatedBy: by },
         },
       ],
       { session },
     );
+    if (saved === undefined) throw new Error('the receipt is stored');
+    const receipt = saved.toObject();
+    const { posted } = await postStockLegs(
+      receiptLegsOf(receipt),
+      receiptSourceOf(receipt),
+      { at, byUserId: by },
+      session,
+    );
+    const receiptId = String(receipt._id);
+    await administrationGoodsReceiptRepository.storeMovedStock(receiptId, posted, session);
     if (fail !== undefined) throw fail;
-    return { ...done, receiptId: String(receipt?._id) };
+    return { ...done, receiptId };
   });
-  count(order, accepted, 1);
   return { ...moved, number };
 };
+
+/** What `giveBack` gave back of each order line, by its id: no return on file says it. */
+const takenBack = new Map<string, number>();
 /**
  * What a supplier return's posting does to its order, of real goods or of an entry error, with no return
  * written: the returns' own suites post theirs by the route. The receipt stays posted.
  */
 export const giveBack = async (
   order: Pick<Detail, 'id' | 'lines'>,
-  back: readonly (readonly [at: number, qty: number])[],
+  back: Accepted,
   entryError: boolean,
 ): Promise<GivenBackOrder> => {
+  const lines = back.map(([place, qty]) => ({ poLineId: order.lines[place]?.lineId ?? '', qty }));
   const moved = await unitOfWork((session) =>
     giveBackReceivedLines(
-      {
-        purchaseOrderId: order.id,
-        lines: back.map(([place, qty]) => ({ poLineId: order.lines[place]?.lineId ?? '', qty })),
-        entryError,
-      },
+      { purchaseOrderId: order.id, lines, entryError },
       { userId: here.keeper.id, at: new Date() },
       session,
     ),
   );
-  if (moved.gaveBack) count(order, back, -1);
+  if (moved.gaveBack) {
+    for (const { poLineId, qty } of lines) {
+      takenBack.set(poLineId, (takenBack.get(poLineId) ?? 0) + qty);
+    }
+  }
   return moved;
+};
+/** `qty` by `id`, added up. */
+export const summed = (of: Iterable<readonly [id: unknown, qty: number]>): Map<string, number> => {
+  const sums = new Map<string, number>();
+  for (const [id, qty] of of) sums.set(String(id), (sums.get(String(id)) ?? 0) + qty);
+  return sums;
+};
+/** What each order line received, by its id: accepted on the posted receipts, less what went back of it. */
+const cameOf = async (): Promise<ReadonlyMap<string, number>> => {
+  const [receipts, returns] = await Promise.all([
+    AdministrationGoodsReceiptModel.find({ status: 'posted' }).lean().exec(),
+    AdministrationSupplierReturnModel.find({ gaveBack: true }).lean().exec(),
+  ]);
+  return summed([
+    ...receipts.flatMap(({ lines }) =>
+      lines.map(({ poLineId, acceptedQty }) => [poLineId, acceptedQty] as const),
+    ),
+    ...returns.flatMap(({ lines }) => lines.map(({ poLineId, qty }) => [poLineId, -qty] as const)),
+    ...[...takenBack].map(([poLineId, qty]) => [poLineId, -qty] as const),
+  ]);
 };
 /** What a refusal says of a draft at a store, begun today unless the case says when. */
 export const draftSaid = (
@@ -508,7 +598,7 @@ export const draftReceipt = async (
   writer: Named,
 ): Promise<string> => {
   const row = await AdministrationGoodsReceiptModel.create({
-    ...(await storeOf(store)),
+    ...(await storeOf(store)).copied,
     ...orderFactsOf(await stored(order)),
     createdBy: new Types.ObjectId(writer.id),
   });
@@ -597,23 +687,27 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'purchaseOrder.close.beforeWrite',
   'purchaseOrder.cancelRemainder.beforeWrite',
   'purchaseRequest.cancelRemainder.beforeWrite',
+  'goodsReceipt.post.beforeWrite',
   'supplierReturn.post.beforeWrite',
 ];
 
 /**
- * Every order and request of the database, whatever the case was about (P5 plan §7.15, checks 2 and 5):
- * a line received what `cameOf` says of it, by its id, and with what was cancelled no more than was
- * ordered; an order says how far its lines have come, and is stamped closed when it is; a request is
- * closed only once every line of it is ordered or cancelled, and is not left open once no order holds any
- * of it. What a case mocked or hooked is let go of first, before `cameOf` reads anything.
+ * Every order and request of the database, and every store, whatever the case was about (P5 plan §7.15,
+ * checks 1, 2 and 5): a line received what the posted documents say of it, and with what was cancelled no
+ * more than was ordered; an order says how far its lines have come, and is stamped closed when it is; a
+ * request is closed only once every line of it is ordered or cancelled, and is not left open once no order
+ * holds any of it; and a store holds what moved in it, never less than nothing. What a case mocked, hooked
+ * or set the clock to is let go of first.
  */
-export const ordersHeld = async (
-  cameOf: () => ReadonlyMap<string, number> | Promise<ReadonlyMap<string, number>>,
-): Promise<void> => {
+export const closingHeldAfterEach = async (): Promise<void> => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   unread = null;
   for (const point of HOOKS) setAdministrationHookForTests(point, null);
-  const arrivedOf = await cameOf();
+  const { moved, stands } = await stockBooks();
+  expect(stands, 'a store holds what moved in it').toEqual(moved);
+  expect(Object.values(stands).filter(({ onHandQty }) => onHandQty < 0)).toEqual([]);
+  const received = await cameOf();
   const { held, said, reached, told } = await orderedClaims();
   expect(said, 'what the requests say was ordered is what the live orders hold').toEqual(held);
   expect(told, 'and how far each says it went is how far its lines did').toEqual(reached);
@@ -632,7 +726,7 @@ export const ordersHeld = async (
       lines.map((one) => one.receivedQty),
     ];
     expect(came, `${name}: received`).toEqual(
-      lines.map((one) => arrivedOf.get(String(one._id)) ?? 0),
+      lines.map((one) => received.get(String(one._id)) ?? 0),
     );
     expect(Math.min(0, ...due), `${name}: never more than ordered`).toBe(0);
     const ended = status === 'closed';
@@ -665,8 +759,6 @@ export const ordersHeld = async (
     }
   }
 };
-/** The same, where every receipt and every return of the suite is one of `receive` and `giveBack`. */
-export const closingHeldAfterEach = (): Promise<void> => ordersHeld(() => arrived);
 
 export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => {
   const world = await bootAdministration(label);
@@ -729,7 +821,7 @@ export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => 
   const asks = ['administrationPurchaseRequest.view', 'administrationPurchaseRequest.create'];
   here.focalA = await signIn('focal-a', asks, 'department', here.atA);
   here.focalB = await signIn('focal-b', asks, 'department', here.atB);
-  here.keeper = await signIn('keeper', [], 'own', here.atB);
+  here.keeper = await called(await signIn('keeper', [], 'own', here.atB), ['ناصر', 'Nasser']);
   const writes = [RECEIPTS, RECEIVE];
   here.mona = await called(await signIn('mona', writes, 'branch', here.atA), ['منى', 'Mona']);
   here.hala = await called(await signIn('hala', writes, 'branch', here.atB), ['هالة', 'Hala']);
@@ -749,7 +841,7 @@ export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => 
       }),
   );
 
-  // No collection is made, nor an index built, inside the transaction that writes the first receipt.
+  // No collection is made, nor an index built, inside the transaction in which `receive` writes the first.
   await administrationGoodsReceiptRepository.ensureCollection();
   // Who asks after an order's receipts, until a case says that they cannot be read. Watched beneath the
   // reader that the module registers as it loads: one registered here would stand in for a missing one.

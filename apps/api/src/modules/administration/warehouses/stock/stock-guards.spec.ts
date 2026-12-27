@@ -193,10 +193,10 @@ describe('one function moves a balance (decision 2)', () => {
     }
   });
 
-  it('the documents that post are listed here, and the list grows with its slice', () => {
-    // The four of `ADMINISTRATION_STOCK_DOCUMENT_KINDS` join from P5.3b to P5.8, one line each: the
-    // adjustment, the opening, then the supplier's return.
+  it('the documents that post are listed here, and no other posts', () => {
+    // One for each of `ADMINISTRATION_STOCK_DOCUMENT_KINDS`, and the ledger's own two.
     expect(naming(/\bpostStockLegs\b/)).toEqual([
+      'warehouses/goods-receipts/goods-receipt.service.ts',
       'warehouses/opening-balances/opening-balance.service.ts',
       'warehouses/stock-adjustments/stock-adjustment.service.ts',
       `${STOCK}/index.ts`,

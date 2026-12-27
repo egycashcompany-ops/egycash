@@ -15,11 +15,16 @@ export {
 // What a goods receipt reads of its order (P5 plan §4.2, §7.12): the order itself, whoever approved it,
 // what is still to come of a line, why it would refuse the receipt, and what a return would do to it. With
 // them what goods receipts and supplier returns move of an order in their own transaction (§7.8, §7.9),
-// once `purchaseOrdersReady` was awaited, and what tells of a return after its commit; who sees the
+// once `purchaseOrdersReady` was awaited, and what tells of either after its commit (§10); who sees the
 // order's prices on either (§9.3); and the reader the receipts register, so that the acts that end an
 // order ask them whether one stands on it (§7.10), with the order's signal, for whoever reads that answer
 // on its record (§10.1).
-export { auditReceivedLinesGivenBack, signalPurchaseOrder } from './purchase-order-audit';
+export {
+  auditPurchaseOrderReceived,
+  auditReceivedLinesGivenBack,
+  signalPurchaseOrder,
+} from './purchase-order-audit';
+export { announcePurchaseOrderReceived } from './purchase-order-events';
 export { approversOf, purchaseOrdersReady, seesOrderPrices } from './purchase-order-readers';
 export { type AdministrationPurchaseOrderDoc } from './purchase-order.model';
 export {
@@ -31,7 +36,12 @@ export {
   type ReceivedOrder,
   type ReceivingBy,
 } from './purchase-order-receiving';
-export { receivingRefusal, returnOutcomeOf, toCome } from './purchase-order-rules';
+export {
+  receivingProblems,
+  receivingRefusal,
+  returnOutcomeOf,
+  toCome,
+} from './purchase-order-rules';
 export {
   registerPurchaseOrderReceiptReader,
   type PurchaseOrderReceiptReader,

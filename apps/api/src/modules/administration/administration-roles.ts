@@ -29,7 +29,7 @@
 // TWO KEYS ARE IN NO BUNDLE YET: `administrationStock.openBalance` and `administrationGoodsReceipt.create`.
 // An item that moved before its opening was posted can never take one, so a store is started by hand, its
 // openings first, before any role gives the two out (P5 plan §3; P5.12). The supplier return's create waits
-// for neither: it is written only on a receipt that is posted, and the first posts with P5.8.
+// for neither: it is written only on a posted receipt, and nobody posts one without the second.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.

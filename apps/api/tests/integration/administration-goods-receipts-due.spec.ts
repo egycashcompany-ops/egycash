@@ -43,6 +43,7 @@ import {
   RECEIVE,
   VIEW,
   answered,
+  arrives,
   as,
   cancel,
   close,
@@ -50,7 +51,6 @@ import {
   giveBack,
   plant,
   read,
-  receive,
   refused,
   roomsDue,
   sent,
@@ -152,7 +152,7 @@ describe('the list, over every order (P5 plan §4.1; design §7.10)', () => {
       'issued',
       DAY,
     );
-    await receive(wide, [[0, 3]]);
+    await arrives(wide, [[0, 3]]);
     answered(await cut(await read(wide), [[0, 1]]));
     const there = await orderOf([[toner, 2, storeB]], 'issued', EARLY);
     await plant('order', there, { $set: { supplierId: OTHER_SUPPLIER } });
@@ -378,20 +378,20 @@ describe('what is left of an order (P5 plan §7.8, §7.10)', () => {
     answered(await issue(order));
     expect(await leftOf(order)).toEqual(['OC-ST-A: Paper 10, Glue 3', 'OC-ST-B: Toner 4']);
     // Goods that were all refused came, and are still to come.
-    await receive(order, [
+    await arrives(order, [
       [0, 4],
       [2, 0],
     ]);
     expect(await leftOf(order, mona)).toEqual(['OC-ST-A: Paper 6, Glue 3']);
     answered(await cut(await read(order), [[0, 1]]));
     expect(await leftOf(order, mona)).toEqual(['OC-ST-A: Paper 5, Glue 3']);
-    await receive(order, [[2, 3]]);
+    await arrives(order, [[2, 3]]);
     expect(await leftOf(order, mona)).toEqual(['OC-ST-A: Paper 5']);
     expect(await leftOf(order, mona, { search: 'صمغ' }), 'not by a line that has come').toEqual([]);
-    await receive(order, [[1, 4]], { store: storeB });
+    await arrives(order, [[1, 4]], { store: storeB });
     expect(await leftOf(order, hala)).toEqual([]);
     expect(await leftOf(order)).toEqual(['OC-ST-A: Paper 5']);
-    await receive(order, [[0, 5]]);
+    await arrives(order, [[0, 5]]);
     expect(await leftOf(order)).toEqual([]);
     // Received by an error of entry, since undone: the order receives again, and two are due.
     await giveBack(order, [[0, 2]], true);
@@ -410,7 +410,7 @@ describe('what is left of an order (P5 plan §7.8, §7.10)', () => {
     expect(await leftOf(now, here.hala)).toEqual([]);
     answered(await cancel(now));
     expect(await leftOf(now)).toEqual([]);
-    await receive(short, [[0, 1]]);
+    await arrives(short, [[0, 1]]);
     answered(await close(await read(short)));
     expect(await leftOf(short)).toEqual([]);
   });
@@ -427,7 +427,7 @@ describe('what a group says beside its lines', () => {
     const there = await begun(order, [came(order, 1, 4)], {}, storeB);
     // Neither one that was let go of, one that was posted, nor another order's.
     got(await letGo(mona, await begun(order)));
-    await receive(order, [[0, 1]]);
+    await arrives(order, [[0, 1]]);
     const elsewhere = await begun(another);
     const dayOf = ({ createdAt }: { createdAt: string }) => cairoYmd(new Date(createdAt));
     const atA = [
@@ -533,12 +533,12 @@ describe('who is told that it changed (P5 plan §10.1)', () => {
       const from = await now();
       expect(await dueTold(async () => answered(await act(from)))).toEqual(rooms);
     }
-    await receive(await now(), [[0, 3]]);
+    await arrives(await now(), [[0, 3]]);
     const from = await now();
     expect(await dueTold(async () => answered(await close(from)))).toEqual(roomsDue(atA.branchId));
     // Nothing had come to B: its whole line goes with the close, and B is told of that.
     const short = await twoStores();
-    await receive(short, [[0, 3]]);
+    await arrives(short, [[0, 3]]);
     const open = await read(short);
     expect(await dueTold(async () => answered(await close(open)))).toEqual(both);
   });

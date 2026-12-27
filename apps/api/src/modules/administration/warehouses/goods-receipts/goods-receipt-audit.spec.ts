@@ -1,9 +1,10 @@
 // A receipt's trail (P5 plan §10): the literal ref the realtime registry scans for; a `create` row of its
 // facts, its lines summarized and no price among them; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
-// taken off; a `cancel` row; and after each row one `update` signal carrying the store's branch, which a
-// branch's room hears and the audit row alone never reaches, and after a create's and a cancel's alone
-// one of the order's, on its buyer's. The platform's audit and realtime mocked, and the orders' signal.
+// taken off; a `cancel` row; a `receive` row of what a posting brought in; and after each row one `update`
+// signal carrying the store's branch, which a branch's room hears and the audit row alone never reaches,
+// and after a create's and a cancel's alone one of the order's, on its buyer's. The platform's audit and
+// realtime mocked, and the orders' signal.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ const {
   auditGoodsReceiptCancelled,
   auditGoodsReceiptCreated,
   auditGoodsReceiptEdited,
+  auditGoodsReceiptPosted,
   goodsReceiptEntityRef,
   goodsReceiptSnapshot,
 } = await import('./goods-receipt-audit');
@@ -180,6 +182,39 @@ describe('the rows', () => {
   it('a cancel says the status it left, and no reason, and tells of the order that it lets go', async () => {
     await auditGoodsReceiptCancelled(receipt(), receipt({ status: 'cancelled' }));
     oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }], ITS_ORDER);
+  });
+
+  it('a posting says its number, how far its order has come and what came of each of its lines, and no price; its order’s signal is the orders’ own', async () => {
+    const refused = { acceptedQty: 0, rejectedQty: 40, reasonCode: 'other', reason: 'صنف آخر' };
+    const lines = [line(), line({ poLineId: new Types.ObjectId(BOUGHT_TOO), ...refused })];
+    const after = receipt({ status: 'posted', number: 'GRN-2026-000012', lines });
+    await auditGoodsReceiptPosted(receipt({ lines }), after, 'partiallyReceived');
+    oneRow('receive', [
+      { field: 'status', old: 'draft', new: 'posted' },
+      { field: 'number', old: null, new: 'GRN-2026-000012' },
+      { field: 'warehouse', old: null, new: 'WH-01' },
+      {
+        field: 'purchaseOrder',
+        old: null,
+        new: { number: 'PO-2026-000004', receiptStatus: 'partiallyReceived' },
+      },
+      {
+        field: 'lines',
+        old: null,
+        new: [
+          {
+            poLineId: BOUGHT,
+            itemCode: 'ITM-00001',
+            deliveredQty: 40,
+            acceptedQty: 38,
+            rejectedQty: 2,
+            reasonCode: 'damaged',
+            reason: null,
+          },
+          { poLineId: BOUGHT_TOO, itemCode: 'ITM-00001', deliveredQty: 40, ...refused },
+        ],
+      },
+    ]);
   });
 
   it('a file linked, or taken off, says its category and its label', async () => {

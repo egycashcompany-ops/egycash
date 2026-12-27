@@ -41,6 +41,7 @@ import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttach
 import { CancelGoodsReceiptDialog } from '../components/GoodsReceiptActionDialogs';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
+  ENDED_ORDER_ACTS,
   receiptCancelled,
   receiptDraft,
   receiptLine,
@@ -321,13 +322,22 @@ describe('its acts', () => {
     expect(state.open).toBeNull();
   });
 
-  it('post nothing yet, and no button stands in for it, held or not', () => {
-    const html = render(receiptDraft({ attachments: [] }), [VIEW, CREATE]);
+  it('post nothing yet, though the server lists it: no button stands for it, on or held, nor why', () => {
     const post = ar('administration.openingBalances.acts.post');
-    expect(page.buttons.map((props) => props.children)).not.toContain(post);
-    // The two acts in the header; every other button is a card's own.
-    expect(headerOf(html).match(/<button\b/gu)).toHaveLength(2);
-    expect(page.buttons.filter((props) => props.variant === 'primary')).toEqual([]);
+    for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
+      const listed = [act('edit', CREATE), act('post', CREATE, reason), act('cancel', CREATE)];
+      const html = render(receiptDraft({ attachments: [], availableActions: listed }), [
+        VIEW,
+        CREATE,
+      ]);
+      expect(page.buttons.map((props) => props.children)).not.toContain(post);
+      // The two acts in the header; every other button is a card's own.
+      expect(headerOf(html).match(/<button\b/gu)).toHaveLength(2);
+      expect(page.buttons.filter((props) => props.variant === 'primary')).toEqual([]);
+      // Nor does the key of a word that no screen has yet stand under them.
+      expect(reasonsIn(html), reason ?? 'on').toEqual([]);
+      expect(html).not.toContain(`${P}.acts.`);
+    }
   });
 
   it('say in words, once, why the server holds one', () => {
@@ -342,6 +352,10 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual([]);
+    // Once its order takes no more goods, the edit alone is: the cancel is how the draft is let go.
+    const ended = render(receiptDraft({ availableActions: ENDED_ORDER_ACTS }), [VIEW, CREATE]);
+    expect(actsIn(ended)).toEqual(['edit:off', 'cancel:on']);
+    expect(reasonsIn(headerOf(ended))).toEqual([ar(`${P}.reasons.notReceivable`)]);
   });
 
   it('open the cancel on the live record, and close it alone', () => {
@@ -414,7 +428,11 @@ describe('what a draft says above its cards', () => {
 
   it('is in its place, once its order takes no more goods, that it can only be cancelled', () => {
     for (const status of ['closed', 'cancelled'] as const) {
-      expect(notesIn(render(receiptDraft({ purchaseOrderStatus: status }))), status).toEqual([
+      const draft = receiptDraft({
+        purchaseOrderStatus: status,
+        availableActions: ENDED_ORDER_ACTS,
+      });
+      expect(notesIn(render(draft)), status).toEqual([
         {
           of: 'orderEnded',
           words: ar(`${P}.notes.orderEnded`, { status: ar(`${ORDER}.status.${status}`) }),
@@ -677,14 +695,19 @@ describe('its lines', () => {
     expect(render()).not.toContain('data-receipt-unit');
   });
 
-  it('name no price to anybody', () => {
-    const html = render(receiptDraft(), [VIEW, CREATE, ORDERS]);
-    for (const key of [
-      'administration.stock.movements.columns.unitCost',
-      `${ORDER}.lines.unitPrice`,
-      `${ORDER}.lines.lineTotal`,
-    ])
-      expect(html, key).not.toContain(ar(key));
+  it('name no price to anybody, though the server tells one of a posted receipt to whoever reads its order', () => {
+    const cost = receiptLine({ toComeQty: null, unitPrice: 187.5, lineValue: 9375 });
+    const posted = receiptPosted({ currency: 'EGP', lines: [cost] });
+    for (const receipt of [receiptDraft(), posted]) {
+      const html = render(receipt, [VIEW, CREATE, ORDERS]);
+      for (const key of [
+        'administration.stock.movements.columns.unitCost',
+        `${ORDER}.lines.unitPrice`,
+        `${ORDER}.lines.lineTotal`,
+      ])
+        expect(html, key).not.toContain(ar(key));
+      expect(html, receipt.status).not.toMatch(/187[.٫]5|9[,٬]?375|EGP/u);
+    }
   });
 });
 

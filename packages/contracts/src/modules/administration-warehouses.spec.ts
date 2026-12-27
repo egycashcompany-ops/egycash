@@ -13,6 +13,7 @@ import {
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
@@ -435,6 +436,10 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
         { version: '3' },
         { version: 3, reason: 'أُدخلت مرتين' },
         { version: 3, postedAt: '2026-12-24' },
+        // Nor whose it is, what it holds, or what that cost.
+        { version: 3, branchId: oid(2) },
+        { version: 3, lines: [] },
+        { version: 3, unitPrice: 185.5 },
       ]) {
         expect(schema.safeParse(refused).success, `${act} ${JSON.stringify(refused)}`).toBe(false);
       }
@@ -524,6 +529,8 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'outOfReach',
       'separationOfDuties',
       'notYourStep',
+      // Of a draft goods receipt alone, whose order takes no more goods (P5.8).
+      'notReceivable',
     ]);
     expect(ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS).toEqual([
       'notStocked',
@@ -937,7 +944,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
     return made;
   };
 
-  it('names why goods are refused, its acts, and why it is not begun', () => {
+  it('names why goods are refused, its acts, and why it is not begun or not posted', () => {
     expect(ADMINISTRATION_REJECTION_REASONS).toEqual([
       'damaged',
       'offSpec',
@@ -945,9 +952,10 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       'surplus',
       'other',
     ]);
-    // Its posting joins with its route (P5.8).
-    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'cancel', 'return']);
+    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'post', 'cancel', 'return']);
     expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
+    // What a posting asks of the draft itself, beside what its order says of it (P5.8).
+    expect(ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS).toEqual(['noLines', 'missing', 'required']);
   });
 
   it('takes an order, a store, the note’s number, notes and lines, trimmed; a draft may hold no line yet', () => {

@@ -97,6 +97,25 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
       .exec();
   }
 
+  /**
+   * Whether each line wrote a movement, `posted` naming those that did by their ids, which only the
+   * posting's own transaction learns, after it has written the status. The version was raised with that.
+   */
+  async storeMovedStock(
+    id: string,
+    posted: ReadonlySet<string>,
+    session: ClientSession,
+  ): Promise<void> {
+    const ids = [...posted].map((lineId) => new Types.ObjectId(lineId));
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id) },
+        { $set: { 'lines.$[moved].movedStock': true, 'lines.$[still].movedStock': false } },
+        { arrayFilters: [{ 'moved._id': { $in: ids } }, { 'still._id': { $nin: ids } }], session },
+      )
+      .exec();
+  }
+
   // ── What supplier returns take back (P5 plan §7.9), for `goods-receipt-returning.ts` alone ──
 
   /** The receipt as a return's own transaction reads it, unscoped: the return was reached by its own. */

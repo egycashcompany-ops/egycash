@@ -477,14 +477,15 @@ export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFi
 /**
  * Why an act that the record lists is not enabled: the act's key does not reach the store's branch, or, on
  * an opening balance, is held for less than the whole company (OD-69 A), whichever branch that is; a
- * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the document
- * waits on, and no override of theirs reaches it. One list for the four documents; each reason joins
- * with the act it holds back.
+ * separation-of-duties pair keeps the reader off it (OD-21 B); they stand on no rung the document waits
+ * on, and no override of theirs reaches it; or, on a draft goods receipt's edit and its posting, its order
+ * takes no more goods. One list for the four documents; each reason joins with the act it holds back.
  */
 export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = [
   'outOfReach',
   'separationOfDuties',
   'notYourStep',
+  'notReceivable',
 ] as const;
 export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
@@ -1105,7 +1106,7 @@ export const ADMINISTRATION_REJECTION_REASONS = [
 export type AdministrationRejectionReason = (typeof ADMINISTRATION_REJECTION_REASONS)[number];
 
 /** The acts a receipt's record may offer (phase-5 §4.4): 'return' begins a supplier return of it. */
-export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = ['edit', 'cancel', 'return'] as const;
+export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = ['edit', 'post', 'cancel', 'return'] as const;
 export type AdministrationGoodsReceiptAction =
   (typeof ADMINISTRATION_GOODS_RECEIPT_ACTIONS)[number];
 
@@ -1117,6 +1118,21 @@ export type AdministrationGoodsReceiptAction =
 export const ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS = ['otherWarehouse'] as const;
 export type AdministrationGoodsReceiptDraftProblem =
   (typeof ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is posted (the same code's detail `code`): 'lines' with 'noLines';
+ * 'lines.<i>.reasonCode' with 'missing', goods refused and not said why; or 'lines.<i>.reason' with
+ * 'required', the reason `other` without its words. What its order says is told beside them, in
+ * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`; what its items and its store refuse is the ledger's,
+ * `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS = [
+  'noLines',
+  'missing',
+  'required',
+] as const;
+export type AdministrationGoodsReceiptPostProblem =
+  (typeof ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS)[number];
 
 /** The supplier's own number of the paper the goods came with. */
 const deliveryNoteNo = z.string().trim().min(1).check(utf16Max(100));
@@ -1288,6 +1304,10 @@ export interface AdministrationGoodsReceiptLineDto {
   returnedQty: number | null;
   /** What may still be returned of it. Null until the receipt is posted. */
   returnableQty: number | null;
+  /** The order's price of one unit, in pounds. Null until it is posted, and for a reader who may see none. */
+  unitPrice: number | null;
+  /** That price times what was accepted, null with it. */
+  lineValue: number | null;
 }
 
 /** Another draft of the same order and store. It has no number: whoever wrote it and the day say which. */
@@ -1335,11 +1355,13 @@ export interface AdministrationGoodsReceiptReturnDto {
   reasons: AdministrationSupplierReturnReason[];
 }
 
-/** The record (phase-5 §6.12). It says no price. */
+/** The record (phase-5 §6.12). */
 export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoodsReceiptDto {
   /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
   businessDate: string | null;
   notes: string | null;
+  /** The currency of its prices, null with them. */
+  currency: string | null;
   lines: AdministrationGoodsReceiptLineDto[];
   /** What the order says while this is a draft; null once it has ended. */
   purchaseOrderStatus: AdministrationPurchaseOrderStatus | null;

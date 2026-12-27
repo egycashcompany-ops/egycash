@@ -24,9 +24,14 @@ describe('the record’s buttons', () => {
   });
 
   it('leave out an act this page has no button for, and are none once the receipt ended', () => {
-    const listed = [act('post', CREATE), act('reopen', CREATE)];
-    expect(goodsReceiptActs(receiptDraft({ availableActions: listed }))).toEqual([]);
-    // The server offers a return of a posted receipt, which has no screen before P5.W4.
+    // The server lists a draft's posting, held or not, which has no screen before P5.W4.
+    for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
+      const listed = [act('post', CREATE, reason), act('reopen', CREATE)];
+      expect(goodsReceiptActs(receiptDraft({ availableActions: listed })), reason ?? 'on').toEqual(
+        [],
+      );
+    }
+    // Nor has the return that it offers of a posted one.
     const returns = [act('return', 'administrationSupplierReturn.create')];
     expect(goodsReceiptActs(receiptPosted({ availableActions: returns }))).toEqual([]);
     expect(goodsReceiptActs(receiptPosted())).toEqual([]);

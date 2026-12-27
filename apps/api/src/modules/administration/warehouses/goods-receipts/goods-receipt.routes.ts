@@ -1,10 +1,10 @@
 // Goods receipts (P5 plan §4.1): `administrationGoodsReceipt.view` reads the register, a record and its
 // files, within its branch; `administrationGoodsReceipt.create` reads what is due at the stores of the
 // branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
-// with the goods and cancels it, each asked of the store's branch. What is left to return of a posted
-// receipt is also for whoever writes the returns, `administrationSupplierReturn.create`, each key within its
-// own reach. The posting's route comes with P5.8. No receipt is deleted: it ends in a terminal status, and
-// the DELETE here takes a file's link off.
+// with the goods, posts it and cancels it, each asked of the store's branch. What is left to return of a
+// posted receipt is also for whoever writes the returns, `administrationSupplierReturn.create`, each key
+// within its own reach. No receipt is deleted: it ends in a terminal status, and the DELETE here takes a
+// file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -16,6 +16,7 @@ import {
   CreateAdministrationGoodsReceiptSchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationReceivableQuerySchema,
+  PostAdministrationStockDocumentSchema,
   UpdateAdministrationGoodsReceiptSchema,
   objectId,
 } from '@ecms/contracts';
@@ -32,6 +33,7 @@ import {
   listAdministrationGoodsReceipts,
   listAdministrationReceivable,
   listAdministrationReturnableLines,
+  postAdministrationGoodsReceipt,
   removeAdministrationGoodsReceiptAttachment,
   updateAdministrationGoodsReceipt,
 } from './goods-receipt.controller';
@@ -83,6 +85,13 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     authorize('administrationGoodsReceipt.create'),
     validate({ params: IdParamSchema, body: UpdateAdministrationGoodsReceiptSchema }),
     asyncHandler(updateAdministrationGoodsReceipt),
+  );
+  router.post(
+    '/:id/post',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({ params: IdParamSchema, body: PostAdministrationStockDocumentSchema }),
+    asyncHandler(postAdministrationGoodsReceipt),
   );
   router.post(
     '/:id/cancel',

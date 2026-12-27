@@ -28,6 +28,7 @@ import {
   type AdministrationPurchaseOrderSubmitProblem,
   type AdministrationReturnOutcome,
   type AdministrationSignatoryRole,
+  type ApiErrorDetail,
 } from '@ecms/contracts';
 import { AppError, InternalError } from '../../../../shared/errors';
 import { placementRefusal, type PlacementProblem } from '../../people/index';
@@ -78,14 +79,18 @@ export interface OrderProblem {
   message?: string;
 }
 
+/** One detail per failed rule, which says `message` where the rule has nothing of its own to say. */
+const detailsOf = (message: string, problems: readonly OrderProblem[]): ApiErrorDetail[] =>
+  problems.map(({ field, code, left, message: said }) => ({
+    field,
+    code,
+    message: said ?? (left === undefined ? message : String(left)),
+  }));
+
 /** 422 `ADMINISTRATION_TRANSITION_BLOCKED`, one detail per failed rule. */
 const blocked = (message: string, problems: readonly OrderProblem[]): AppError =>
   new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
-    details: problems.map(({ field, code, left, message: said }) => ({
-      field,
-      code,
-      message: said ?? (left === undefined ? message : String(left)),
-    })),
+    details: detailsOf(message, problems),
   });
 
 /** The RFQ has no award to order from: its bidding is not decided, or it was cancelled. */
@@ -574,23 +579,31 @@ interface ReceivingOrder {
   lines: readonly (RemainderLine & { deliveryWarehouseId: unknown })[];
 }
 
+/** What a receipt accepted into its store, each line named by its place in the receipt. */
+interface ReceivedGoods {
+  warehouseId: string;
+  lines: readonly { index: number; poLineId: string; acceptedQty: number }[];
+}
+
+const receives = (order: ReceivingOrder | null): order is ReceivingOrder =>
+  order !== null && PO_RECEIVABLE[order.status];
+
+/** What the two refusals of an order say, and each of their details that has no figure of its own. */
+const NOT_ISSUED = 'goods are received only on an issued purchase order';
+const NOT_TAKEN = 'this purchase order does not take the goods receipt as it stands';
+
 /**
- * Why an order does not take what a receipt accepted into its store (P5 plan §4.4), or null: it is not
- * issued, or there is none; else every line that is not the order's, is named twice, goes to another
- * store, or accepts more than is still to come of it, in one answer. A line is named by its place in
- * the receipt.
+ * Why an order does not take what a receipt accepted into its store (P5 plan §4.4), as the details of one
+ * refusal, or none: it is not issued, or there is none; else every line that is not the order's, is named
+ * twice, goes to another store, or accepts more than is still to come of it. A receipt's posting tells
+ * them beside what the draft itself lacks.
  */
-export const receivingRefusal = (
+export const receivingProblems = (
   order: ReceivingOrder | null,
-  received: {
-    warehouseId: string;
-    lines: readonly { index: number; poLineId: string; acceptedQty: number }[];
-  },
-): AppError | null => {
-  if (order === null || !PO_RECEIVABLE[order.status]) {
-    return blocked('goods are received only on an issued purchase order', [
-      { field: 'purchaseOrderId', code: 'notReceivable' },
-    ]);
+  received: ReceivedGoods,
+): ApiErrorDetail[] => {
+  if (!receives(order)) {
+    return detailsOf(NOT_ISSUED, [{ field: 'purchaseOrderId', code: 'notReceivable' }]);
   }
   const byId = new Map(order.lines.map((line) => [String(line._id), line]));
   const warehouse = received.warehouseId.toLowerCase();
@@ -609,9 +622,23 @@ export const receivingRefusal = (
       ? [{ field: `${at}.acceptedQty`, code: 'qtyTooLarge', left: toCome(line) }]
       : [];
   });
-  return problems.length === 0
+  return detailsOf(NOT_TAKEN, problems);
+};
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED` with every one of `receivingProblems`, or null with none. */
+export const receivingRefusal = (
+  order: ReceivingOrder | null,
+  received: ReceivedGoods,
+): AppError | null => {
+  const details = receivingProblems(order, received);
+  return details.length === 0
     ? null
-    : blocked('this purchase order does not take the goods receipt as it stands', problems);
+    : new AppError(
+        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        422,
+        receives(order) ? NOT_TAKEN : NOT_ISSUED,
+        { details },
+      );
 };
 
 /** Whether the act ends an issued order that has, or never had, a goods receipt posted on it. */

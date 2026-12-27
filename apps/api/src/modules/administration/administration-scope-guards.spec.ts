@@ -505,13 +505,14 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       // The posting's runs in the transaction that moves its stock.
       moves: 2,
     },
-    // The record under `.view` alone; its edit and its cancel under the one key that wrote it, in its
-    // store's branch (P5 plan §7.2; OD-10 A).
+    // The record under `.view` alone; its edit, its posting and its cancel under the one key that wrote it,
+    // in its store's branch (P5 plan §7.2; OD-10 A).
     [RECEIPT]: {
       authorized: REACH,
       loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
-      acts: ['CREATE', 'CREATE'],
-      moves: 1,
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its order and its stock (P5.8).
+      moves: 2,
     },
     // A return's, the same, and its posting: its receipt it loads through the receipts' index (P5.7). A
     // posting that its lines or its receipt refuse loads it again first, to tell its own status before.
@@ -683,7 +684,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(body).not.toMatch(
       /\b(?:warehouseId|branchId|purchaseOrder\w*):|set\.(?:warehouse|branch|purchase)/,
     );
-    // The buyer's branch is where their order is signalled (P5 plan §10.1), and no reach asks it.
+    // The buyer's branch is where their order is signalled (P5 plan §10.1), and where the key of orders
+    // must read for a price to be shown (§9.3): no reach of the receipt's own asks it.
     const uses = sources()
       .filter((name) => name.startsWith('warehouses/goods-receipts/'))
       .flatMap((file) =>
@@ -693,6 +695,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       );
     expect(uses).toEqual([
       'warehouses/goods-receipts/goods-receipt-audit.ts: signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));',
+      'warehouses/goods-receipts/goods-receipt.service.ts: showsPrices: seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
     ]);
   });
 

@@ -44,6 +44,7 @@ import {
   ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
+  AdministrationGoodsReceiptPostedPayloadV1,
   AdministrationItemBelowMinPayloadV1,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
@@ -520,6 +521,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
       // P5.7b.
       SupplierReturnPosted: 'administration.supplierReturn.posted',
+      // P5.8.
+      GoodsReceiptPosted: 'administration.goodsReceipt.posted',
       ItemBelowMin: 'administration.item.belowMin',
     });
   });
@@ -603,9 +606,9 @@ describe('the decision (P2.4)', () => {
     requesterEmployeeId: oid(5),
   };
 
-  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B); and OB1, off an opening balance’s posting (P5.4)', () => {
+  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B); and those that keep one off a posting: OB1, of an opening balance (P5.4), and A2, of an order’s goods receipt (P5.8)', () => {
     // ADMINISTRATION_SEPARATION_OF_DUTIES's detail codes, on the field 'actor'.
-    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3', 'OB1']);
+    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3', 'OB1', 'A2']);
   });
 
   it.each([
@@ -976,6 +979,45 @@ describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
   it('spells out the stores’ own reasons, whose list its file cannot import', () => {
     expect([...schema.shape.reasonCodes.element.options]).toEqual([
       ...ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+    ]);
+  });
+});
+
+describe('a goods receipt’s event (P5.8; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationGoodsReceiptPostedPayloadV1;
+  const payload = {
+    goodsReceiptId: oid(1),
+    number: 'GRN-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    supplierId: oid(4),
+    purchaseOrderId: oid(5),
+    purchaseOrderReceiptStatus: 'partiallyReceived',
+    at: '2026-12-27T08:00:00.000Z',
+  };
+
+  it('names it, its store, its supplier and its order, and how far the order has come — no quantity, no price, no word', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    // Whatever else a sender put beside them goes no further.
+    expect(schema.parse({ ...payload, acceptedQty: 5, unitPrice: 185.5 })).toEqual(payload);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, purchaseOrderId: 'PO-2026-000001' },
+      { ...payload, purchaseOrderReceiptStatus: 'closed' },
+      { ...payload, lineCount: 1.5 },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('spells out the orders’ own receipt statuses, whose list its file cannot import', () => {
+    expect([...schema.shape.purchaseOrderReceiptStatus.options]).toEqual([
+      ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
     ]);
   });
 });

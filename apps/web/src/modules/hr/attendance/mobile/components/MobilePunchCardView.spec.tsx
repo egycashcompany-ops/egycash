@@ -94,6 +94,13 @@ const primaryButton = (html: string): string => {
   return tag;
 };
 
+/** The location box's opening tag — its colours. */
+const locationBox = (html: string): string => {
+  const tag = /<div[^>]*data-location="[^>]*>/.exec(html)?.[0];
+  if (tag === undefined) throw new Error('no location box on the card');
+  return tag;
+};
+
 const readyView = (
   over: Partial<Extract<PunchCardView, { state: 'ready' }>> = {},
 ): PunchCardView => ({
@@ -101,6 +108,7 @@ const readyView = (
   ...DAY,
   kind: 'in',
   location: { state: 'ok', meters: 12 },
+  place: null,
   opensAt: null,
   opensFor: null,
   minPunchGapMinutes: 10,
@@ -166,6 +174,72 @@ describe('ready — the punch', () => {
     expect(html).toContain('data-punch-card="ready"');
     expect(html).toContain(ar('attendance.mobile.punch.in'));
     expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(primaryButton(html)).not.toContain('disabled=""');
+  });
+
+  it('says which area the person is inside, in green, with how precise that is', () => {
+    const html = render(readyView({ place: { state: 'inside', area: 'المقر الرئيسي' } }));
+    expect(html).toContain('data-place="inside"');
+    expect(html).toContain(
+      ar('attendance.mobile.place.inside', { area: '\u2068المقر الرئيسي\u2069' }),
+    );
+    expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(locationBox(html)).toContain('emerald');
+    expect(primaryButton(html)).not.toContain('aria-describedby');
+  });
+
+  it('says how far outside, what to do, and keeps the button for HR to see the attempt', () => {
+    const place = {
+      state: 'outside',
+      area: 'فرع المعادي',
+      meters: 337,
+      mayBeInside: false,
+    } as const;
+    const html = render(readyView({ place }));
+    expect(html).toContain('data-place="outside"');
+    // To the ten: a phone does not know its place to the metre.
+    expect(html).toContain(
+      'أنت خارج مناطق الحضور، على بعد 340 م تقريبًا من \u2068فرع المعادي\u2069',
+    );
+    expect(html).toContain(ar('attendance.mobile.place.closer'));
+    expect(locationBox(html)).toContain('amber');
+    expect(locationBox(html)).not.toContain('emerald');
+    expect(primaryButton(html)).not.toContain('disabled=""');
+    expect(primaryButton(html)).toContain('aria-describedby');
+    expect(render(readyView({ place }), 'en')).toContain(
+      'about 340 m from \u2068فرع المعادي\u2069',
+    );
+  });
+
+  it('writes a short distance as it is, and a long one in kilometres', () => {
+    const at = (meters: number): string =>
+      render(readyView({ place: { state: 'outside', area: 'المقر', meters, mayBeInside: false } }));
+    expect(at(37)).toContain('37 م');
+    expect(at(4_812)).toContain('4.8 كم');
+  });
+
+  it('tells a person whose phone may be wrong to wait, not to walk', () => {
+    const html = render(
+      readyView({
+        location: { state: 'ok', meters: 80 },
+        place: { state: 'outside', area: 'المقر', meters: 60, mayBeInside: true },
+      }),
+    );
+    expect(html).toContain(ar('attendance.mobile.place.settle', { meters: '80' }));
+    expect(html).not.toContain(ar('attendance.mobile.place.closer'));
+  });
+
+  it('sends a person to HR when no area is active: there is nowhere to walk to', () => {
+    const html = render(readyView({ place: { state: 'noArea' } }));
+    expect(html).toContain(ar('attendance.mobile.place.noArea'));
+    expect(html).not.toContain('data-place-hint');
+  });
+
+  it('is not green over a position nobody has measured against the areas yet', () => {
+    const html = render(readyView());
+    expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(html).not.toContain('data-place=');
+    expect(locationBox(html)).not.toContain('emerald');
     expect(primaryButton(html)).not.toContain('disabled=""');
   });
 
@@ -409,7 +483,7 @@ describe('ready — the punch', () => {
     expect(primaryButton(html)).toContain('aria-busy="true"');
   });
 
-  it('shows a refusal in plain words, above the button — never a distance', () => {
+  it('shows a refusal in plain words, above the button — the distance is the location’s to say', () => {
     const html = render(readyView({ problem: { kind: 'refusal', reason: 'outsideAreas' } }));
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-refusal="outsideAreas"');

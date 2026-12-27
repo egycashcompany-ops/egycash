@@ -68,6 +68,8 @@ import {
   type MobilePunchOptions,
   type MobilePunchOptionsDto,
   type MobilePunchOutcome,
+  type MobilePunchPlaceDto,
+  type MobilePunchPlaceQuery,
   type MobilePunchRefusal,
   type MobilePunchResultDto,
   type MyMobileAttendanceDto,
@@ -113,6 +115,7 @@ import {
   isPhoneUserAgent,
   nearestArea,
   phoneRecordedOf,
+  placeAgainstAreas,
   positionRefusal,
   punchCountsOn,
   punchHeldBack,
@@ -775,6 +778,20 @@ class MobilePunchService {
       purpose: punchPurpose(input.kind),
       credential: { id: device.credentialId, transports: device.transports },
     });
+  }
+
+  /**
+   * «Am I inside?», before the press. The position is measured against the active areas and dropped:
+   * no attempt is kept and nothing is written, because nobody has tried anything yet.
+   */
+  async place(ctx: AuthContext, input: MobilePunchPlaceQuery): Promise<MobilePunchPlaceDto> {
+    await this.own(ctx);
+    const point = { lat: round6(input.lat), lng: round6(input.lng) };
+    return placeAgainstAreas(
+      point,
+      input.accuracyMeters,
+      await attendanceAreaRepository.listActiveSystem(),
+    );
   }
 
   async punch(

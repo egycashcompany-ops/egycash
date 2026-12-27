@@ -193,7 +193,11 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «الحسابات والبصمة»: `day` opens on today; `q` narrows the figures too, and one person's would be
   // read as the company's on the next visit.
   ['modules/hr/attendance/accounts/pages/EmployeeAccountsPage.tsx', ['day', 'q']],
-  ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
+  // `area`, like `employee`, is one question asked of the summary above the list.
+  [
+    'modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx',
+    ['from', 'to', 'employee', 'area'],
+  ],
   ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],

@@ -75,6 +75,23 @@ describe('initSentry', () => {
     expect(sent.request?.data).toBeUndefined();
   });
 
+  // «Am I inside?» carries where a person is, several times a minute while they walk in (D13).
+  it('a sampled question about a phone’s place leaves without the position', () => {
+    const scrubTransaction = initOptions().beforeSendTransaction as (event: Event) => Event;
+    for (const route of ['me/place', 'me/punch']) {
+      const sent = scrubTransaction({
+        type: 'transaction',
+        transaction: `POST /api/v1/hr/attendance/mobile/${route}`,
+        request: {
+          url: `http://localhost:4000/api/v1/hr/attendance/mobile/${route}`,
+          data: JSON.stringify({ lat: 30.012345, lng: 31.254321, accuracyMeters: 12 }),
+        },
+      });
+      expect(JSON.stringify(sent)).not.toContain('30.012345');
+      expect(sent.request?.data).toBeUndefined();
+    }
+  });
+
   // A route whose body is captured: the transaction keeps the body, without its secrets.
   it('a sampled transaction on another route leaves without its password or TOTP code', () => {
     const scrubTransaction = initOptions().beforeSendTransaction as (event: Event) => Event;

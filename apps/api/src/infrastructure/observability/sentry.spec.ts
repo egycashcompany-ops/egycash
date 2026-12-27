@@ -81,6 +81,19 @@ describe('isSecretBodyUrl', () => {
     );
   });
 
+  it('matches the phone check-in, whose body says where a person is, and not HR’s own screens', () => {
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/hr/attendance/mobile/me/place')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('https://ecms.example/ecms/API/v1/hr//attendance/Mobile/me/punch')).toBe(
+      true,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/hr/attendance/mobile-devices')).toBe(
+      false,
+    );
+    expect(isSecretBodyUrl('http://localhost:4000/api/v1/hr/attendance/areas')).toBe(false);
+  });
+
   // Offline use (ADR-043): the check and the renew carry the grant's check secret, a bearer value.
   it('matches every offline-use route, however its path is spelled', () => {
     expect(isSecretBodyUrl('http://localhost:4000/api/v1/auth/offline/check')).toBe(true);

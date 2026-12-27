@@ -968,16 +968,25 @@ prefixed `administration_` and their indexes are built at boot
   keeperName|null, printCount, lastPrintedAt|null, cancelledAt|null, cancelledByUserId|null, + base fields }
 ```
 - What one store took in of one purchase order, in one delivery. A draft moves nothing and holds nothing of its
-  order; it does hold its store from retiring, and its order from being cancelled or closed. Nothing posts one before
-  P5.8, so until then every row is a draft or cancelled and the fields of the posting, the returns and the paper keep
-  their defaults.
+  order; it does hold its store from retiring, and its order from being cancelled or closed.
+- Its posting takes the number, for good, in the one transaction that raises what the order received, closes the order
+  once nothing more is to come of it, and with it each request that no order holds and that has nothing left to buy,
+  and writes the movements of what was accepted, at the line's price. Its instant is `postedAt`, every movement's `at`
+  and the `closedAt` of whatever it closed. The fields of the posting are null until then. `signedCopy` and the count of
+  prints keep their defaults before P5.9.
+- `movedStock` is said on every line by the posting: true where what was accepted entered the stock, false where
+  nothing was accepted or no store keeps the item. It is null on a draft, and on one that was cancelled.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. HR's
+  permanent delete of a person rewrites their name in both, and leaves the id beside it. A store without a keeper leaves
+  both fields of the keeper null.
 - `purchaseOrderId` and `warehouseId` are named at the create and never change. `branchId` is the store's branch, the
-  one scope field; `purchaseOrderBranchId` is the buyer's, and scopes nothing.
+  one scope field; `purchaseOrderBranchId` is the buyer's: it scopes nothing, and says who sees the prices.
 - A line is copied from the order's, `poLineId`, once in a receipt: its item, its unit and its price as they were
   ordered. `qty` is what was delivered, `acceptedQty` what the store kept, and `rejectedQty` the difference, which the
-  server works out. No read says the price yet.
+  server works out. Only the record of a posted receipt says the price, to whoever may read the orders of the buyer's
+  branch.
 - `reasonCode` says why units were refused: `damaged`, `offSpec`, `expired`, `surplus` or `other`. A draft may leave it
-  null.
+  null, and is not posted so.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
   a store; `{ purchaseOrderId: 1 }` what stands on an order; `{ supplierId: 1, postedAt: -1 }` a supplier's, by

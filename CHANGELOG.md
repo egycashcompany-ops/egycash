@@ -294,9 +294,37 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: goods receipts, posted.** P5.8a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.8, §9.3, §10): a draft goods receipt, «إذن استلام», can
+  be posted through the system's API, which puts its goods into the store's stock. **The button «ترحيل» comes with its
+  screen, in a later slice,** and no ready-made role but the system administrator's can write or post one yet.
+  - Whoever may write goods receipts for a store may post its drafts, their own among them, but never one of a purchase
+    order that they approved. The receipt then takes its number, `GRN-2026-000001`, what was accepted enters the stock,
+    and the purchase order counts it as received, in the same step: all of it is done, or none of it. A posted receipt
+    is never changed or cancelled.
+  - It is judged again as it is posted. Its purchase order must still take goods, with no more accepted than is still to
+    come. It needs at least one line, a reason wherever something was refused, and the words of an "other" reason. All
+    that is missing is said in one answer. An item that is no longer in use is not taken in either. What is refused
+    stays a draft, without a number.
+  - Of two colleagues who post one draft at once, the second is told that it is posted.
+  - Goods that were all refused are posted too: they add nothing to the stock, and are still to come. From then on their
+    purchase order can be closed with what came, and no longer cancelled.
+  - An item that no store keeps counts for the purchase order, and adds nothing to the stock.
+  - When nothing more is to come, the purchase order closes by itself, and with it each of its purchase requests that
+    has nothing left to order or to wait for.
+  - What the goods cost is told of a posted receipt alone, to whoever may read the purchase orders of the branch that
+    bought them. Whoever only keeps the store is told no price. No page shows one yet.
+  - A receipt that was entered wrongly is corrected by a supplier return, and goods given back to their supplier leave
+    the stock by one. There are posted receipts to write them on from now on, through the API as well.
+  - On the pages of today, «تعديل إذن الاستلام» is disabled on a draft whose purchase order takes no more goods, and
+    says why. Such a draft can be cancelled.
+  - The receipt keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which is
+    still to come.
+  - The audit trail says what came, to which store, on which order, and why anything was refused. It never says a price.
+    A purchase order that the receipt closed has a row of its own, and so has each request that closed with it.
 - **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.9, §10): a draft return, «مرتجع مشتريات», can be posted.
-  It still has no screen, and **nobody has one to post yet**: no goods receipt can be posted before the next slice.
+  It still has no screen. It is written on a goods receipt that was posted, and those come with P5.8a, above.
   - Whoever may write returns in a store may post its drafts, their own among them. The return then takes its number,
     `SRN-2026-000001`, and its goods leave the stock in the same step: all of it is done, or none of it. A posted return
     is never changed or cancelled.
@@ -340,8 +368,8 @@ its entry here in the same PR.
     again. The goods receipts, and what awaits a decision or a delivery, did so already.
 - **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
-  supplier of a goods receipt that was posted, «مرتجع مشتريات». It has no screen yet, and **nobody can write one yet**:
-  no goods receipt can be posted before a later slice.
+  supplier of a goods receipt that was posted, «مرتجع مشتريات». It has no screen yet. Goods receipts are posted from
+  P5.8a on, above.
   - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
     not as ordered, expired, or another reason in words.
   - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
@@ -434,7 +462,7 @@ its entry here in the same PR.
   - A draft adds nothing to the stock and changes nothing of the order. While it stands its store cannot be retired,
     and its order can be neither cancelled nor closed: the answer names the store, whoever wrote the draft and its day.
     Any colleague who may write in that store can change it or cancel it.
-  - Posting a receipt, which puts the goods into the stock, comes in a later slice.
+  - Posting a receipt, which puts the goods into the stock, came with P5.8a, above.
   - Two new permissions: «عرض أذون الاستلام», which the storekeeper, the procurement officer and manager, the
     Administrative Affairs manager and the internal auditor now have; and «تسجيل أذون الاستلام وترحيلها», which no role
     has yet.

@@ -7031,6 +7031,61 @@ Repository-wide findings outside this module are listed for the owner in
     `goods-receipt-returning.ts` and `index.ts`.
   - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. Until then
     no return can be posted, so nothing is left behind.
+- **P5.8a built** (2026-12-27). A goods receipt posted, as the P5 re-detail's §7.7, §7.8, §7.12, §9.3 and §10 say:
+  `POST /goods-receipts/:id/post`, under the one key that writes it. In one transaction it takes its number, raises what
+  its order received, closes the order once nothing more is to come and with it the requests that nothing is left of,
+  and brings what was accepted into the stock at the order's price. After it, its row, `receive`, the rows of what it
+  closed, the signals, and the event `administration.goodsReceipt.posted` ahead of those of the closes. It is the fourth
+  document that moves stock, and the last of P5. P5.8 is two pull requests (§3, corrected there): the receipts of an
+  order are P5.8b. Where the code had to choose, or does other than the re-detail says:
+  - *Whoever approved the order never posts its receipt,* pair A2, in whichever round it was, and by an override too.
+    They are told so before anything that the order or the draft refuses. Whoever sent the order back has approved
+    nothing, and may.
+  - *Everything that the order and the draft refuse is told in one answer:* first the order's part, each line at its
+    place, then what the draft lacks, a line, a reason or the words of another. So the orders' `receivingRefusal` gives
+    its details apart, `receivingProblems`, and a save still answers with them alone. What the ledger refuses, a retired
+    item or store or a unit that changed, is found inside the transaction and told by itself.
+  - *An order that cannot be read is told as one that receives nothing,* 422 `purchaseOrderId` · `notReceivable`, where
+    an edit says 404. No order is ever deleted, so either is a fault in the data.
+  - *A second press hears that it is posted,* and never that its order is full: its own twin may have filled it. As for
+    a return, the draft is read again before a refusal is thrown (§7.7, added there), and a draft's edit does so now
+    too.
+  - *The edit of a draft whose order takes no more goods is held as well,* `notReceivable`, which P5.W3a's entry and
+    P5.W3b's asked of this slice (§4.4, corrected there). The record's button stands disabled with its reason, and the
+    editor opened by its address says the same in place of its form. A note alone is refused as before; the draft still
+    takes files, and its cancel lets it go. Of several reasons one is told: the reach, then the pair, then the order.
+  - *The posting is offered of a draft whose own lines would be refused,* for the refusal names what each one lacks.
+  - *Goods that were all refused are posted,* with a number. Nothing moves; the order's version rises all the same, so
+    an end of the order that was judged before it is refused. From then on that order is closed, short, and not
+    cancelled.
+  - *A balance row is made ready for every line that accepted something,* of an item that no store keeps too, whose kind
+    is asked only inside (§7.7, added there). It stays at nought, and no list shows it.
+  - *The store's name and code on a receipt are its last save's,* as on a return, and the posting does not read them
+    again.
+  - *The prices came with the posting and not after it:* the first receipt posted says them, on its record alone, to
+    whoever sees the orders of the branch that bought. No draft, row, signal, event or refusal says one. §10.2 had the
+    trail say amounts; the receipt's rows say none (added there).
+  - *A closed request's row names the order,* not the receipt (§10.2, corrected there): a requester may be able to read
+    no receipt, and the order's own row names it.
+  - *The names of the poster and of the store's keeper are stored and shown by no record,* as a return's are, until the
+    paper (P5.9).
+  - *The number's day and year are read before the transaction,* as an opening's are. A posting that runs over midnight
+    keeps the day it began on. No case holds that one.
+  - *Until P5.W4 no page posts.* The server lists the act and the page draws nothing for it, and a draft's page still
+    says that the system does not post it yet. Of the web only words changed, and the edit that is held.
+  - *The chain that P5.7b left* is held through the routes: a line typed for another on an order since ended short, the
+    return, the adjustment that names the receipt, and what its requests still ask for
+    (`administration-goods-receipt-corrections.spec.ts`).
+  - *The tests are four files more,* by act (§12.2, corrected there). A receipt is posted by its routes wherever a case
+    needs one, and written by hand only for what no route gives and in the two files of the orders' own functions, where
+    the routes would add ten seconds to one that is long already. After every case the ledger is compared, over the
+    whole database, with what the posted receipts and returns say of it.
+  - *Files §13 there did not name:* the orders' `purchase-order-rules.ts`, for the details apart;
+    `purchase-order-audit.ts` and `purchase-order-events.ts`, for what is told of the order and its requests after the
+    commit; and their `index.ts`.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted and nothing that stands on it is merged.
+    Once a receipt is posted it is not reverted, nor are P5.1, P5.2, P5.5 and P5.6. To stop receiving, the key is taken
+    from whoever holds it; before P5.12 no ready-made role but the system administrator's does.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

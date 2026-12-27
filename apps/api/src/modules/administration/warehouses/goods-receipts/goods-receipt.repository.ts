@@ -2,6 +2,7 @@ import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'm
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
+  POSTING_IS_POSTED,
   POSTING_STANDS,
   type AdministrationPostingGuardSet,
 } from '@ecms/contracts';
@@ -16,6 +17,7 @@ import {
 } from '../../shared/document-number';
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
 import { invalidTransition } from './goods-receipt-rules';
 import {
@@ -90,6 +92,46 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
         { returnDocument: 'after', session: session ?? null },
+      )
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
+  // ── What supplier returns take back (P5 plan §7.9), for `goods-receipt-returning.ts` alone ──
+
+  /** The receipt as a return's own transaction reads it, unscoped: the return was reached by its own. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
+  /**
+   * The lines' `returnedQty` raised, and the version once, while the receipt is posted and each line has
+   * that much left of what it accepted. The one write of `returnedQty` after its draft's zero. Null when
+   * it matched nothing.
+   */
+  async moveReturned(
+    id: string,
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    const { inc, arrayFilters } = counterMoves('returnedQty', moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+          ...everyLineHasRoom(moves, 'returnedQty', null, 'acceptedQty'),
+        }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
       )
       .lean<AdministrationGoodsReceiptDoc>()
       .exec();

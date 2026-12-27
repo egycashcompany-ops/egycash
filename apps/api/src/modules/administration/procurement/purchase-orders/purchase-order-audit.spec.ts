@@ -8,24 +8,30 @@
 // signal carrying the order's branch, which a branch buyer's room hears and the audit row alone never
 // reaches, and one for each request that was written, on its own branch, and for the RFQ a submission
 // touched, on its; and, of an order that was sent, one for each branch its goods were still to go to (P5
-// plan §10.1). The RFQ's posture: the platform's audit and realtime mocked.
+// plan §10.1); and what a posted supplier return leaves on its order, which is nothing where the order got
+// nothing back. The RFQ's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
+import type { GivenBackOrder } from './purchase-order-receiving';
 
 const mocks = vi.hoisted(() => ({
   record: vi.fn(),
   publish: vi.fn(),
   signalRequest: vi.fn(),
+  signalRequests: vi.fn(),
   signalRfq: vi.fn(),
 }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
-// Each index loads its whole feature; its one signal is all the trail asks of it.
-vi.mock('../purchase-requests/index', () => ({ signalPurchaseRequest: mocks.signalRequest }));
+// Each index loads its whole feature; its signals are all the trail asks of it.
+vi.mock('../purchase-requests/index', () => ({
+  signalPurchaseRequest: mocks.signalRequest,
+  signalPurchaseRequests: mocks.signalRequests,
+}));
 vi.mock('../rfqs/index', () => ({ signalRfq: mocks.signalRfq }));
 
 const {
@@ -40,6 +46,7 @@ const {
   auditPurchaseOrderShortClosed,
   auditPurchaseOrderSignedCopy,
   auditPurchaseOrderSubmitted,
+  auditReceivedLinesGivenBack,
   purchaseOrderEntityRef,
   purchaseOrderSnapshot,
   signalDeliveries,
@@ -562,5 +569,82 @@ describe('the branches an order’s goods go to (P5 plan §10.1)', () => {
     expect(readFileSync(join(HERE, 'purchase-order-audit.ts'), 'utf8')).toMatch(
       /entityRef: \{ moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId \}/,
     );
+  });
+});
+
+describe('what a posted supplier return leaves on its order (P5 plan §10.1, §10.2)', () => {
+  const supplierReturn = { id: '64a0000000000000000000f1', number: 'SRN-2026-000001' };
+  const [EARLY, LATE] = ['64a0000000000000000000e1', '64a0000000000000000000e2'];
+  /** A line that came whole, for a store of `branchId`, bought for the request of each id. */
+  const came = (branchId: string, requests: string[], over: object = {}) =>
+    line({
+      deliveryBranchId: new Types.ObjectId(branchId),
+      receivedQty: 5,
+      sources: requests.map((id) => ({
+        purchaseRequestId: new Types.ObjectId(id),
+        purchaseRequestNumber: null,
+        prLineId: new Types.ObjectId(PR_LINE),
+        qty: 5,
+      })),
+      ...over,
+    });
+  const lines = [came(STORES, [EARLY]), came(OTHERS, [LATE, EARLY])];
+  const given = (before: object, after: object, over: object = {}): GivenBackOrder => ({
+    before: order({ lines, ...before }),
+    order: order({ lines, ...after }),
+    gaveBack: true,
+    reopened: false,
+    sources: [],
+    requests: [],
+    ...over,
+  });
+  const cited = [[[EARLY, LATE]]];
+
+  it('is nothing, no row and no signal, where the order got nothing back: it stands as it did', async () => {
+    const ended = { status: 'closed' };
+    await auditReceivedLinesGivenBack(given(ended, ended, { gaveBack: false }), supplierReturn);
+    expect(recorded()).toEqual([]);
+    expect(signals()).toEqual([]);
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
+    expect(mocks.signalRequests).not.toHaveBeenCalled();
+  });
+
+  it('is the signal of an issued order alone, whose status did not change: the return’s own row says the rest', async () => {
+    await auditReceivedLinesGivenBack(
+      given({ status: 'issued' }, { status: 'issued' }),
+      supplierReturn,
+    );
+    expect(recorded()).toEqual([]);
+    expect(signals()).toEqual([SIGNAL]);
+    expect(mocks.signalRequests).not.toHaveBeenCalled();
+  });
+
+  it('is one `statusChange` row of an order issued again, with the return’s id and number, and then every branch and every request it was for', async () => {
+    await auditReceivedLinesGivenBack(
+      given({ status: 'closed' }, { status: 'issued' }, { reopened: true }),
+      supplierReturn,
+    );
+    expect(recorded().map(({ entityRef }) => entityRef)).toEqual([purchaseOrderEntityRef(ORDER)]);
+    expect(rows()).toEqual([
+      ['statusChange', ['status', 'closed', 'issued'], ['supplierReturn', null, supplierReturn]],
+    ]);
+    // The order once, by its row; and none of its requests was written, yet each shows how far it came.
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES), dueAt(OTHERS)]);
+    expect(mocks.signalRequests.mock.calls).toEqual(cited);
+  });
+
+  it('is no row of an order that stays ended short, and tells the store whose line was corrected whole, and a request that nothing went back to', async () => {
+    const ended = { status: 'closed', closeReason: 'توقف المورد' };
+    // The second line alone was entered wrongly, all of it, for a store that nothing else goes to.
+    const after = [lines[0], { ...lines[1], receivedQty: 0, cancelledQty: 5 }];
+    await auditReceivedLinesGivenBack(
+      given(ended, { ...ended, lines: after }, { requests: [{ id: LATE, branchId: 'b2' }] }),
+      supplierReturn,
+    );
+    expect(recorded()).toEqual([]);
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES), dueAt(OTHERS)]);
+    // Once each, through the one function, and not again for the one that was written.
+    expect(mocks.signalRequests.mock.calls).toEqual(cited);
+    expect(mocks.signalRequest).not.toHaveBeenCalled();
   });
 });

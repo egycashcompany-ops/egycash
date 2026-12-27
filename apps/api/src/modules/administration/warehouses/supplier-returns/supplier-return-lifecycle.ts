@@ -1,6 +1,6 @@
 // The supplier return's state machine (P5 plan §7.2) — PURE: no database, no clock, no request. Its table is
-// that of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes it
-// and cancels it, and that will post it (P5.7b): the posting's route, and its act here, come with that slice.
+// that of every document that posts once (`shared/posting-lifecycle.ts`), under the one key that writes it,
+// posts it and cancels it.
 import {
   POSTING_CONTENT_EDITABLE,
   type AdministrationPostingStatus,
@@ -21,5 +21,6 @@ export const SUPPLIER_RETURN_ACTS: readonly ActDef<
   AdministrationSupplierReturnAction
 >[] = [
   { key: 'edit', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
+  { key: 'post', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
   { key: 'cancel', from: statusesWhere(POSTING_CONTENT_EDITABLE) },
 ];

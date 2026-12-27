@@ -4,7 +4,7 @@
 // says of what went back; who sees a price; and what a draft holds of its store.
 //
 // The draft itself, its edits, its cancel and its files are `administration-supplier-returns.spec.ts`'s,
-// over the same world.
+// and its posting `administration-supplier-return-postings.spec.ts`'s, over the same world.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdministrationReturnableLinesDto,
@@ -83,7 +83,7 @@ const leftOf = async (
 
 describe('the register (P5 plan §4.1)', () => {
   it('lists a reader’s branches, newest first, by status, store, supplier, receipt, days of posting and either number', async () => {
-    const { adel, amira, atA, atB, company, keeper, paper, pen } = here;
+    const { adel, amira, atA, atB, company, paper, pen } = here;
     const { reader, storeA, storeB, toner, unit } = here;
     const ours = await arrived([
       [paper, 10],
@@ -162,7 +162,7 @@ describe('the register (P5 plan §4.1)', () => {
         ...{ branchId: atA.branchId, branchName: waits.branchName },
         ...{ goodsReceiptId: ours.id, goodsReceiptNumber: ours.number },
         ...{ supplier: supplierOf(ours.order), reasons: ['damaged', 'expired'], lineCount: 3 },
-        postedAt: before.toISOString(),
+        postedAt: early.postedAt,
         createdByUserId: amira.id,
         createdAt: expect.any(String) as string,
         version: 1,
@@ -181,7 +181,7 @@ describe('the register (P5 plan §4.1)', () => {
       expect((await list(company, query)).status, JSON.stringify(query)).toBe(400);
     }
     const record = await shown(early, reader);
-    expect(record).toMatchObject({ businessDate: '2024-05-01', postedByUserId: keeper.id });
+    expect(record).toMatchObject({ businessDate: '2024-05-01', postedByUserId: amira.id });
   });
 });
 
@@ -479,7 +479,7 @@ describe('who sees a price (P5 plan §9.3; OD-73 A)', () => {
 
 describe('what a draft holds of its store (OD-70 B)', () => {
   it('it does not retire under one, and does once the draft is let go of or posted; what came in there may still go back', async () => {
-    const { amira, atA, paper, world } = here;
+    const { amira, atA, paper, pen, world } = here;
     const store = await made<AdministrationWarehouseDto>('/warehouses', {
       code: 'SR-HELD',
       name: { ar: 'مخزن يغلق', en: 'A store that closes' },
@@ -495,23 +495,33 @@ describe('what a draft holds of its store (OD-70 B)', () => {
       if (res.status === 200) ({ version } = answered<AdministrationWarehouseDto>(res));
       return res;
     };
-    const receipt = await arrived([[paper, 5, store]]);
-    const held = async () => {
-      refused(await active(false), 422, 'ADMINISTRATION_DEACTIVATION_BLOCKED', [
-        'isActive:openDocument',
-      ]);
+    const receipt = await arrived(
+      [
+        [paper, 5, store],
+        [pen, 3, store],
+      ],
+      // The pens moved nothing as they came: the store holds the paper alone.
+      { kept: (place) => place === 0 },
+    );
+    const held = async (...by: string[]) => {
+      refused(
+        await active(false),
+        422,
+        'ADMINISTRATION_DEACTIVATION_BLOCKED',
+        by.map((one) => `isActive:${one}`),
+      );
     };
-    const doc = await begun(receipt);
-    await held();
-    got(await letGo(amira, doc));
+    const whole = await begun(receipt, [back(receipt, 0, 5)]);
+    await held('holdsStock', 'openDocument');
+    await posted(whole);
     answered(await active(false));
     // It has retired: what came in there goes back all the same.
-    const late = await begun(receipt, [back(receipt, 0, 1)]);
+    const late = await begun(receipt, [back(receipt, 1, 1)]);
     expect(late.warehouse).toMatchObject({ warehouseId: store.id, code: 'SR-HELD' });
-    const saved = got(await edit(amira, late, { lines: [back(receipt, 0, 2)] }));
+    const saved = got(await edit(amira, late, { lines: [back(receipt, 1, 2)] }));
     answered(await active(true));
-    await held();
-    await posted(saved);
+    await held('openDocument');
+    got(await letGo(amira, saved));
     answered(await active(false));
     expect((await as(amira).get(at(saved))).status, 'what it was is still read').toBe(200);
   });

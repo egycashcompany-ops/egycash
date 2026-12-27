@@ -306,6 +306,26 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.9, §10): a draft return, «مرتجع مشتريات», can be posted.
+  It still has no screen, and **nobody has one to post yet**: no goods receipt can be posted before the next slice.
+  - Whoever may write returns in a store may post its drafts, their own among them. The return then takes its number,
+    `SRN-2026-000001`, and its goods leave the stock in the same step: all of it is done, or none of it. A posted return
+    is never changed or cancelled.
+  - It is judged again as it is posted. It needs at least one line, the words of an "other" reason, no more of a line
+    than the goods receipt still has to give back, and that much in the store now. What is refused stays a draft,
+    without a number. Of two colleagues who post one draft at once, the second is told that it is posted.
+  - Goods sent back while their purchase order is still open are to come again. Once the order has closed, sending goods
+    back changes nothing of it.
+  - A correction of a receipt entered wrongly always changes the order. One that the receipt had closed is open again,
+    to receive what did come. On one that was closed short, the quantity goes back to its purchase requests, the newest
+    first, where it can be ordered again; on a request that has closed since, it counts as cancelled.
+  - A line whose goods never entered the stock, because no store keeps that item, takes nothing out of it and counts for
+    the order all the same.
+  - The return keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which is
+    still to come.
+  - The audit trail says what left, from which store, against which receipt and why, and which requests got a quantity
+    back. It never says a price. An order that a correction opened again has a row of its own.
 - **Administrative Affairs: people are told of a stock adjustment, and the general manager sees those that wait.**
   P5.11a of Phase 5 (`docs/12-planning/administration-module-phase-5.md` §11): a stock adjustment, «تسوية مخزنية», tells
   the people it concerns, in the system and by e-mail.

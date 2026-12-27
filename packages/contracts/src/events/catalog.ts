@@ -308,6 +308,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationSupplierReturnPostedPayloadV1,
 } from '../modules/administration.js';
 
 // ── The shape a consumer sees ───────────────────────────────────────────────
@@ -903,6 +904,7 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   rfq: { en: 'Request for quotation', ar: 'طلب عروض أسعار' },
   purchaseOrder: { en: 'Purchase order', ar: 'أمر شراء' },
   stockAdjustment: { en: 'Stock adjustment', ar: 'تسوية مخزنية' },
+  supplierReturn: { en: 'Supplier return', ar: 'مرتجع مشتريات' },
   item: { en: 'Item', ar: 'صنف' },
 };
 
@@ -1660,7 +1662,7 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 // settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3), and
 // its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), its submission (P4.5b)
 // and its issue (P4.6); a stock adjustment's four, and an item gone down to its minimum (P5.3b); the
-// close of an order and of a request (P5.5).
+// close of an order and of a request (P5.5); a supplier return's posting (P5.7b).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1682,6 +1684,7 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.StockAdjustmentPosted]: AdministrationStockAdjustmentPostedPayloadV1,
   [AdministrationEvents.StockAdjustmentRejected]: AdministrationStockAdjustmentRejectedPayloadV1,
   [AdministrationEvents.StockAdjustmentCancelled]: AdministrationStockAdjustmentCancelledPayloadV1,
+  [AdministrationEvents.SupplierReturnPosted]: AdministrationSupplierReturnPostedPayloadV1,
   [AdministrationEvents.ItemBelowMin]: AdministrationItemBelowMinPayloadV1,
 };
 

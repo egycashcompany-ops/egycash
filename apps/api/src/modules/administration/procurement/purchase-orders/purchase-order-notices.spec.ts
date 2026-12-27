@@ -19,8 +19,10 @@ vi.mock('../purchase-requests/index', () => ({ signalPurchaseRequest: vi.fn() })
 vi.mock('../rfqs/index', () => ({ signalRfq: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: vi.fn() } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: vi.fn() }));
-// The readers' rule sits beside the branches a screen is offered, which these ask nothing of.
+// The readers' rule sits beside the branches a screen is offered, and beside what a posting waits for,
+// neither of which these ask anything of.
 vi.mock('../../../../platform/organization', () => ({ branchService: {} }));
+vi.mock('./purchase-order.repository', () => ({ administrationPurchaseOrderRepository: {} }));
 
 const {
   notifyApproved,

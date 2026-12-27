@@ -88,6 +88,16 @@ class AdministrationSupplierReturnRepository extends BaseRepository<Administrati
       .exec();
   }
 
+  /**
+   * Whether its order got the quantity back, which only the posting's own transaction learns, after it has
+   * written the status. The version was raised with that.
+   */
+  async storeGaveBack(id: string, gaveBack: boolean, session: ClientSession): Promise<void> {
+    await this.model
+      .updateOne({ _id: new Types.ObjectId(id) }, { $set: { gaveBack } }, { session })
+      .exec();
+  }
+
   /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
   async highestNumber(series: DocumentNumberSeries): Promise<number> {
     const rows = await this.model

@@ -1,7 +1,7 @@
 // What the two suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
 // whoever may end their orders and two stores; an order brought by the module's own routes to wherever a
-// case begins; what a goods receipt does to it and a supplier return will; and what is held after every
-// case. `administration-order-closing.spec.ts` has the acts that end an order and the close of its
+// case begins; what a goods receipt and a supplier return do to it; and what is held after every case.
+// `administration-order-closing.spec.ts` has the acts that end an order and the close of its
 // requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it.
 //
 // The goods receipts are real rows, and what the orders are told of them is the receipts' own answer. No
@@ -378,7 +378,7 @@ export const plant = async (
   await MODELS[of].collection.updateOne({ _id: new Types.ObjectId(id) }, update);
 };
 
-// ── The goods receipts, and the returns that P5.7 will write ────────────────
+// ── The goods receipts, and what a supplier return gives back ───────────────
 
 let unread: Error | null = null;
 /** What the receipts answer until the case ends: that they cannot be read. */
@@ -472,7 +472,10 @@ export const receive = async (
   count(order, accepted, 1);
   return { ...moved, number };
 };
-/** A supplier return posted, of real goods or of an entry error. The receipt stays posted. */
+/**
+ * What a supplier return's posting does to its order, of real goods or of an entry error, with no return
+ * written: the returns' own suites post theirs by the route. The receipt stays posted.
+ */
 export const giveBack = async (
   order: Pick<Detail, 'id' | 'lines'>,
   back: readonly (readonly [at: number, qty: number])[],
@@ -522,16 +525,19 @@ export const dropDrafts = async ({ id }: { id: string }): Promise<void> => {
 // ── What an act leaves behind ───────────────────────────────────────────────
 
 const heard: EventEnvelope[] = [];
-/** What was told since `from`, in the order it was told, of these orders and requests. */
+/** Every event of the module since `from`, in the order it was told. */
+export const allSince = (from: number) =>
+  heard.slice(from).map(({ name, payload }) => ({ name, payload }));
+/** The same, of these orders and requests alone. */
 export const eventsSince = (from: number, ...of: readonly { id: string }[]) =>
-  heard.slice(from).flatMap(({ name, payload }) => {
+  allSince(from).filter(({ payload }) => {
     const { purchaseOrderId, purchaseRequestId } = payload as { [id: string]: unknown };
     const id = purchaseRequestId ?? purchaseOrderId;
-    return of.some((one) => one.id === id) ? [{ name, payload }] : [];
+    return of.some((one) => one.id === id);
   });
 export const heardSoFar = (): number => heard.length;
 
-type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt' | 'supplierReturn';
+type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt' | 'supplierReturn' | 'stock';
 export const trail = async (entityType: Told, { id }: { id: string }) =>
   (
     await AuditLogModel.find({
@@ -564,22 +570,24 @@ export const toldBy = async (one: () => Promise<unknown>): Promise<string[]> => 
       : [];
   });
 };
+interface Books {
+  orders: readonly { id: string }[];
+  needs?: readonly { id: string }[];
+}
+/** All that is on file of these orders and requests, their trail with them. */
+export const booksOf = ({ orders, needs = [] }: Books) =>
+  Promise.all([
+    ...orders.map(stored),
+    ...needs.map(storedNeed),
+    ...orders.map((order) => trail('purchaseOrder', order)),
+    ...needs.map((pr) => trail('purchaseRequest', pr)),
+  ]);
 /** That nothing of these orders and requests moved while `one` ran: no row, no trail, and no event. */
-export const leaves = async (
-  { orders, needs = [] }: { orders: readonly { id: string }[]; needs?: readonly { id: string }[] },
-  one: () => Promise<unknown>,
-): Promise<void> => {
-  const state = async () =>
-    Promise.all([
-      ...orders.map(stored),
-      ...needs.map(storedNeed),
-      ...orders.map((order) => trail('purchaseOrder', order)),
-      ...needs.map((pr) => trail('purchaseRequest', pr)),
-    ]);
-  const [before, from] = [await state(), heardSoFar()];
+export const leaves = async (of: Books, one: () => Promise<unknown>): Promise<void> => {
+  const [before, from] = [await booksOf(of), heardSoFar()];
   await one();
-  expect(await state()).toEqual(before);
-  expect(eventsSince(from, ...orders, ...needs)).toEqual([]);
+  expect(await booksOf(of)).toEqual(before);
+  expect(eventsSince(from, ...of.orders, ...(of.needs ?? []))).toEqual([]);
 };
 
 // ── What holds after every case ─────────────────────────────────────────────
@@ -589,6 +597,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'purchaseOrder.close.beforeWrite',
   'purchaseOrder.cancelRemainder.beforeWrite',
   'purchaseRequest.cancelRemainder.beforeWrite',
+  'supplierReturn.post.beforeWrite',
 ];
 
 /**

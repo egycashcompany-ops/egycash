@@ -1,7 +1,8 @@
 // A return's trail (P5 plan §10): the literal ref the realtime registry scans for; a `create` row of its
 // facts, its lines summarized and no price among them; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
-// taken off; a `cancel` row; and after each row one `update` signal carrying the store's branch, which a
+// taken off; a `return` row of a posting, with which requests got a line back where any did; a `cancel`
+// row; and after each row one `update` signal carrying the store's branch, which a
 // branch's room hears and the audit row alone never reaches. A draft tells neither its receipt nor its
 // order of itself. The platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
@@ -21,6 +22,7 @@ const {
   auditSupplierReturnCancelled,
   auditSupplierReturnCreated,
   auditSupplierReturnEdited,
+  auditSupplierReturnPosted,
   supplierReturnEntityRef,
   supplierReturnSnapshot,
 } = await import('./supplier-return-audit');
@@ -156,6 +158,84 @@ describe('the rows', () => {
     oneRow('update', [
       { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, grnLineId: CAME_TOO }] },
     ]);
+  });
+
+  describe('a posting', () => {
+    const PAPER = new Types.ObjectId('64a0000000000000000000c1');
+    const PAPER_TOO = new Types.ObjectId('64a0000000000000000000c2');
+    const lines = [
+      line({ poLineId: PAPER }),
+      line({
+        ...{ grnLineId: new Types.ObjectId(CAME_TOO), poLineId: PAPER_TOO, qty: 1 },
+        ...{ reasonCode: 'other', reason: 'لون غير المتفق عليه' },
+      }),
+    ];
+    const posted = (gaveBack: boolean) =>
+      supplierReturn({ status: 'posted', number: 'SRN-2026-000001', gaveBack, lines });
+    const draft = supplierReturn({ gaveBack: null, lines });
+    const OF_IT = [
+      { field: 'status', old: 'draft', new: 'posted' },
+      { field: 'number', old: null, new: 'SRN-2026-000001' },
+      { field: 'warehouse', old: null, new: 'WH-01' },
+      { field: 'goodsReceipt', old: null, new: 'GRN-2026-000007' },
+    ];
+    const [first, second] = [
+      { grnLineId: CAME, itemCode: 'ITM-00001', qty: 3, reasonCode: 'damaged', reason: null },
+      {
+        ...{ grnLineId: CAME_TOO, itemCode: 'ITM-00001', qty: 1 },
+        ...{ reasonCode: 'other', reason: 'لون غير المتفق عليه' },
+      },
+    ];
+    type Source = Parameters<typeof auditSupplierReturnPosted>[2][number];
+    const source = (over: Partial<Source>): Source => ({
+      poLineId: String(PAPER),
+      purchaseRequestId: '64a0000000000000000000d1',
+      purchaseRequestNumber: 'PR-2026-000001',
+      prLineId: '64a0000000000000000000d2',
+      itemCode: 'ITM-00001',
+      qty: 2,
+      ...over,
+    });
+
+    it('says its number, what went back and why, and whether its order got it back', async () => {
+      for (const gaveBack of [true, false]) {
+        vi.resetAllMocks();
+        await auditSupplierReturnPosted(draft, posted(gaveBack), []);
+        oneRow('return', [
+          ...OF_IT,
+          { field: 'gaveBack', old: null, new: gaveBack },
+          { field: 'lines', old: null, new: [first, second] },
+        ]);
+      }
+    });
+
+    it('on an order ended short, says of each line which requests got it back, by the order’s line and not the item', async () => {
+      const [older, newer] = [
+        source({}),
+        source({
+          ...{ purchaseRequestId: '64a0000000000000000000d3', purchaseRequestNumber: null },
+          ...{ prLineId: '64a0000000000000000000d4', qty: 1 },
+        }),
+      ];
+      const other = source({ poLineId: String(PAPER_TOO), qty: 1 });
+      await auditSupplierReturnPosted(draft, posted(true), [older, newer, other]);
+      const took = (from: Source, purchaseRequest = 'PR-2026-000001') => ({
+        ...{ purchaseRequest, prLineId: from.prLineId, qty: from.qty },
+      });
+      oneRow('return', [
+        ...OF_IT,
+        { field: 'gaveBack', old: null, new: true },
+        {
+          field: 'lines',
+          old: null,
+          new: [
+            // One without a number is said by its id.
+            { ...first, givenBack: [took(older), took(newer, newer.purchaseRequestId)] },
+            { ...second, givenBack: [took(other)] },
+          ],
+        },
+      ]);
+    });
   });
 
   it('a cancel says the status it left, and no reason', async () => {

@@ -5,14 +5,20 @@
 // it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
 // refresh what they see of it. A submission signals its RFQ too, whose version it raised. And an act that
 // changes what an order sent is still to bring signals the branches of its stores (P5 plan §10.1), whose
-// keepers hold no key to orders either.
+// keepers hold no key to orders either. A supplier return that gave goods back to an order is told here
+// too, for the return knows neither the order's stores nor its requests.
 import { PO_RECEIVABLE, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
-import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
+import {
+  signalPurchaseRequest,
+  signalPurchaseRequests,
+  type MovedPurchaseRequest,
+} from '../purchase-requests/index';
 import { signalRfq } from '../rfqs/index';
-import { deliveredTo, type HeldSource } from './purchase-order-progress';
+import { citedRequestIds, deliveredTo, type HeldSource } from './purchase-order-progress';
+import type { GivenBackOrder } from './purchase-order-receiving';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -362,4 +368,29 @@ export const auditPurchaseOrderCancelled = async (
     given,
   );
   if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
+};
+
+/**
+ * What a posted supplier return leaves on the order its goods came on, after its commit (P5 plan §10.1,
+ * §10.2): nothing at all where the order got nothing back. A reopened order takes one `statusChange` row,
+ * with the return's id and number; any other keeps its status, and the return's own row says what it did.
+ * An order that had ended also tells each branch its goods were to go to, and every request it cites, for
+ * `requests` names those written alone.
+ */
+export const auditReceivedLinesGivenBack = async (
+  { before, order, gaveBack, reopened }: GivenBackOrder,
+  supplierReturn: { id: string; number: string },
+): Promise<void> => {
+  if (!gaveBack) return;
+  if (reopened) {
+    await recordAct(order, 'statusChange', [
+      ...diffChanges({ status: before.status }, { status: order.status }),
+      { field: 'supplierReturn', old: null, new: { ...supplierReturn } },
+    ]);
+  } else {
+    signalPurchaseOrder(String(order._id), String(order.branchId));
+  }
+  if (PO_RECEIVABLE[before.status]) return;
+  signalDeliveries(before);
+  await signalPurchaseRequests(citedRequestIds(before.lines));
 };

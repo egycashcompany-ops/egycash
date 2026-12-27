@@ -37,6 +37,7 @@ import {
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
   ADMINISTRATION_SUPPLIER_RETURN_ACTIONS,
   ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
+  ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
@@ -1155,7 +1156,7 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
     return made;
   };
 
-  it('names why goods go back, its acts, why it is not saved, and what becomes of them on the order', () => {
+  it('names why goods go back, its acts, why it is not saved or not posted, and what becomes of them on the order', () => {
     expect(ADMINISTRATION_SUPPLIER_RETURN_REASONS).toEqual([
       'damaged',
       'offSpec',
@@ -1163,14 +1164,21 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
       'entryError',
       'other',
     ]);
-    // Its posting joins with its route (P5.7b).
-    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'post', 'cancel']);
     expect(ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS).toEqual([
       'notPosted',
       'unknownLine',
       'duplicateLine',
       'qtyTooLarge',
       'mixed',
+    ]);
+    // 'mixed' is a save's alone, so no stored draft is; and a posted receipt stays posted.
+    expect(ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS).toEqual([
+      'noLines',
+      'required',
+      'qtyTooLarge',
+      'unknownLine',
+      'duplicateLine',
     ]);
     expect(ADMINISTRATION_RETURN_OUTCOMES).toEqual([
       'comesAgain',

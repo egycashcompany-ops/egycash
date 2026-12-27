@@ -1,28 +1,42 @@
 // What the suites of the supplier returns share (P5 plan §12.2): who writes one, who reads it and what
 // each may open beside it, over the orders, the stores and the receipts' people of
-// `goods-receipt-world.ts`; goods that came in on a posted receipt; a return brought by the module's own
-// routes to wherever a case begins; and what is held after every case.
+// `goods-receipt-world.ts`; goods that came in on a posted receipt, and are in its store; a return brought
+// by the module's own routes to wherever a case begins, posted among them; and what is held after every
+// case.
 //
-// No route posts a receipt before P5.8, nor a return before P5.7b. `arrived` and `posted` write here what
-// those postings will, the order's part of each by the orders' own functions, in one transaction.
+// No route posts a receipt before P5.8. `received` writes here what that posting will: the order's part by
+// the orders' own function, and the stock through the ledger's own door.
 import { Types } from 'mongoose';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import {
   type AdministrationGoodsReceiptDetailDto,
+  type AdministrationItemDto,
   type AdministrationSupplierReturnDetailDto,
+  type AdministrationWarehouseDto,
 } from '@ecms/contracts';
 import { FileModel } from '../../../src/platform/files/file.model';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
 import { rbacService } from '../../../src/platform/rbac';
-import { giveBackReceivedLines } from '../../../src/modules/administration/procurement/purchase-orders';
-import { cairoYmd } from '../../../src/modules/administration/shared/cairo-day';
+import { AdministrationItemModel } from '../../../src/modules/administration/catalog/items/item.model';
 import { AdministrationCounterModel } from '../../../src/modules/administration/shared/counter.model';
 import { AdministrationGoodsReceiptModel } from '../../../src/modules/administration/warehouses/goods-receipts/goods-receipt.model';
+import {
+  ensureStockRows,
+  postStockLegs,
+  stockReady,
+  type StockLeg,
+  type StockPosted,
+  type StockSource,
+} from '../../../src/modules/administration/warehouses/stock';
+import { AdministrationStockBalanceModel } from '../../../src/modules/administration/warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from '../../../src/modules/administration/warehouses/stock/stock-movement.model';
 import { AdministrationSupplierReturnModel } from '../../../src/modules/administration/warehouses/supplier-returns/supplier-return.model';
-import { administrationSupplierReturnRepository } from '../../../src/modules/administration/warehouses/supplier-returns/supplier-return.repository';
+import { AdministrationWarehouseModel } from '../../../src/modules/administration/warehouses/warehouses/warehouse.model';
+import { stockBooks } from './administration-fixtures';
 import {
   bootReceipts,
+  change,
+  made,
   nowhere,
   orderOf,
   plantReceipt,
@@ -37,6 +51,7 @@ import {
   ordersHeld,
   receive,
   signIn,
+  booksOf,
   toldBy,
   trail,
   type Answer,
@@ -69,9 +84,6 @@ export interface ReturnWorld extends ReceiptWorld {
 }
 
 let here: ReturnWorld;
-let serial = 0;
-/** Of a year gone by: none of them is a number that this year's series gave. */
-const nextNumber = (): string => `SRN-2024-${String((serial += 1)).padStart(6, '0')}`;
 
 /** The same person with one key more, over a reach of its own. */
 export const alsoHolds = async (
@@ -89,6 +101,84 @@ export const alsoHolds = async (
   return { ...who, token: await world.login(who.email) };
 };
 
+// ── The stores and what they hold ───────────────────────────────────────────
+
+let stores = 0;
+/** A store of A's that no other case knows, so that what it holds is the case's own. */
+export const storeOf = (
+  over: Record<string, unknown> = {},
+): Promise<AdministrationWarehouseDto> => {
+  const code = `SR-${String((stores += 1)).padStart(3, '0')}`;
+  return made('/warehouses', {
+    ...{ code, name: { ar: `مخزن ${code}`, en: `Store ${code}` } },
+    ...{ branchId: here.atA.branchId, type: 'main', ...over },
+  });
+};
+/** Written past the routes: a draft holds its store, and a unit is locked once its item has moved. */
+export const plantStore = async ({ id }: { id: string }, set: object): Promise<void> => {
+  await AdministrationWarehouseModel.updateOne({ _id: id }, { $set: set }).exec();
+};
+export const plantItem = async ({ id }: { id: string }, set: object): Promise<void> => {
+  await AdministrationItemModel.updateOne({ _id: id }, { $set: set }).exec();
+};
+/** An item edited as it stands now: its first movement raised its version. */
+export const changeItem = async (
+  { id }: { id: string },
+  body: Record<string, unknown>,
+): Promise<AdministrationItemDto> =>
+  change(
+    '/items',
+    answered<AdministrationItemDto>(await as({ token: here.world.adminToken }).get(`/items/${id}`)),
+    body,
+  );
+
+/** What a document posts through the ledger, as its own posting would, in a transaction of its own. */
+const moves = async (
+  legs: readonly StockLeg[],
+  source: StockSource,
+  act: { at: Date; byUserId: Types.ObjectId },
+): Promise<StockPosted> => {
+  await stockReady();
+  await ensureStockRows(
+    legs.map(({ warehouseId, itemId }) => ({
+      warehouseId: String(warehouseId),
+      itemId: String(itemId),
+    })),
+  );
+  return unitOfWork((session) => postStockLegs(legs, source, act, session));
+};
+/** So many of an item brought into a store, or taken out of it, by an adjustment that is not on file. */
+export const adjusted = async (
+  store: { id: string },
+  item: Pick<AdministrationItemDto, 'id' | 'code' | 'unitId'>,
+  by: number,
+): Promise<void> => {
+  await moves(
+    [
+      {
+        ...{ index: 0, lineId: new Types.ObjectId(), warehouseId: new Types.ObjectId(store.id) },
+        ...{ itemId: new Types.ObjectId(item.id), itemCode: item.code },
+        ...{ unitId: new Types.ObjectId(item.unitId), qty: Math.abs(by) },
+        ...{ kind: by < 0 ? 'adjustmentOut' : 'adjustmentIn', reasonCode: null, reason: null },
+        ...{ unitCostMinor: null, currency: null },
+      },
+    ],
+    { docType: 'stockAdjustment', docId: new Types.ObjectId(), docNumber: 'ADJ-TEST' },
+    { at: new Date(), byUserId: new Types.ObjectId(here.keeper.id) },
+  );
+};
+export const onHand = async (store: { id: string }, item: { id: string }): Promise<number> =>
+  (
+    await AdministrationStockBalanceModel.findOne({ warehouseId: store.id, itemId: item.id })
+      .lean()
+      .exec()
+  )?.onHandQty ?? 0;
+export const movementsOf = ({ id }: { id: string }) =>
+  AdministrationStockMovementModel.find({ 'source.docId': new Types.ObjectId(id) })
+    .sort({ _id: 1 })
+    .lean()
+    .exec();
+
 // ── What came in ────────────────────────────────────────────────────────────
 
 /** A posted receipt, as a return of it is begun: its lines by their place on it. */
@@ -99,7 +189,10 @@ export interface Arrived {
   storeId: string;
   lines: readonly { lineId: string }[];
 }
-/** What a posted receipt accepted of an order. `kept` is false for the lines of what no store keeps. */
+/**
+ * What a posted receipt accepted of an order, put into its store. What no store keeps moves nothing, by
+ * the ledger's own word; `kept` is false for a line whose item no store kept when it came.
+ */
 export const received = async (
   order: Order,
   accepted: Parameters<typeof receive>[1],
@@ -113,17 +206,36 @@ export const received = async (
     store,
     ...(at === undefined ? {} : { at }),
   });
-  const { lines } = await receiptRowOf({ id });
+  const { _id, warehouseId, currency, lines, postedAt } = await receiptRowOf({ id });
+  const legs = lines.flatMap((line, index): StockLeg[] =>
+    line.acceptedQty === 0 || !kept(index)
+      ? []
+      : [
+          {
+            ...{ index, lineId: line._id, warehouseId, itemId: line.itemId },
+            ...{ itemCode: line.itemCode, unitId: line.unitId, qty: line.acceptedQty },
+            ...{ kind: 'goodsReceipt', reasonCode: null, reason: null },
+            ...{ unitCostMinor: line.unitPriceMinor, currency },
+          },
+        ],
+  );
+  const { posted: moved } = await moves(
+    legs,
+    { docType: 'goodsReceipt', docId: _id, docNumber: number },
+    { at: postedAt ?? new Date(), byUserId: new Types.ObjectId(here.keeper.id) },
+  );
   await plantReceipt(
     { id },
-    Object.fromEntries(lines.map((_, i) => [`lines.${String(i)}.movedStock`, kept(i)])),
+    Object.fromEntries(
+      lines.map((line, i) => [`lines.${String(i)}.movedStock`, moved.has(String(line._id))]),
+    ),
   );
   return {
     id,
     number,
     order,
     storeId: store.id,
-    lines: lines.map(({ _id }) => ({ lineId: String(_id) })),
+    lines: lines.map((line) => ({ lineId: String(line._id) })),
   };
 };
 /** All that an order of A's sends to one store, on one receipt: the order closes as it comes. */
@@ -219,41 +331,28 @@ export const plantReturn = async (
     { $set: set },
   );
 };
-/** A draft posted: its receipt says what went back, and its order gets it where it still can. */
-export const posted = async (doc: { id: string }, at = new Date()): Promise<Return> => {
-  const { goodsReceiptId, purchaseOrderId, lines } = await rowOf(doc);
-  const by = new Types.ObjectId(here.keeper.id);
-  await unitOfWork(async (session) => {
-    const { gaveBack } = await giveBackReceivedLines(
-      {
-        purchaseOrderId: String(purchaseOrderId),
-        lines: lines.map(({ poLineId, qty }) => ({ poLineId: String(poLineId), qty })),
-        entryError: lines.every(({ reasonCode }) => reasonCode === 'entryError'),
-      },
-      { userId: String(by), at },
-      session,
-    );
-    for (const { grnLineId, qty } of lines) {
-      await AdministrationGoodsReceiptModel.collection.updateOne(
-        { _id: goodsReceiptId, 'lines._id': grnLineId },
-        { $inc: { 'lines.$.returnedQty': qty } },
-        { session },
-      );
-    }
-    await AdministrationSupplierReturnModel.collection.updateOne(
-      { _id: new Types.ObjectId(doc.id) },
-      {
-        $set: {
-          ...{ status: 'posted', number: nextNumber(), gaveBack, postedAt: at, postedByUserId: by },
-          businessDate: new Date(`${cairoYmd(at)}T00:00:00.000Z`),
-        },
-        $inc: { __v: 1 },
-      },
-      { session },
-    );
-  });
-  return shown(doc);
+/** The posting's own route. */
+export const post = (who: { token: string }, doc: Read, activeBranchId?: string): Promise<Answer> =>
+  as(who, activeBranchId).post(`${at(doc)}/post`, { version: doc.version });
+/** A draft posted by whoever keeps its store; on `day`, by the server's own clock, where a case names one. */
+export const posted = async (doc: Read & Pick<Return, 'branchId'>, day?: Date): Promise<Return> => {
+  if (day !== undefined) {
+    vi.useFakeTimers({ toFake: ['Date'], now: day, shouldAdvanceTime: true });
+  }
+  try {
+    return got(await post(doc.branchId === here.atB.branchId ? here.adel : here.amira, doc));
+  } finally {
+    vi.useRealTimers();
+  }
 };
+/** The returns' series, one a year: how many numbers each has given. */
+const seriesOf = () =>
+  AdministrationCounterModel.find({ key: /^supplierReturn:/ })
+    .lean()
+    .exec();
+/** How many numbers were ever given, whatever their years: a run may begin in one and end in the next. */
+export const numbersGiven = async (): Promise<number> =>
+  (await seriesOf()).reduce((sum, { seq }) => sum + seq, 0);
 
 const photo = (label: string) => ({
   buffer: Buffer.from(`%PDF-1.4 ${label}`),
@@ -284,12 +383,27 @@ export const filesOf = ({ id }: { id: string }) =>
     .lean()
     .exec();
 
-/** That an act left the return as it was, its row and its trail, and told nobody of anything. */
+/**
+ * That an act left the return as it was, its row and its trail, what its receipt says went back, its order,
+ * its requests, what its store holds and its series; and told nobody of anything.
+ */
 export const untouched = async (
   doc: { id: string },
   one: () => Promise<unknown>,
 ): Promise<void> => {
-  const state = async () => [await rowOf(doc), await trail('supplierReturn', doc)];
+  const { goodsReceiptId, purchaseOrderId, warehouseId } = await rowOf(doc);
+  const state = async () => [
+    await rowOf(doc),
+    await trail('supplierReturn', doc),
+    await receiptRowOf({ id: String(goodsReceiptId) }),
+    await booksOf({ orders: [{ id: String(purchaseOrderId) }] }),
+    await AdministrationStockBalanceModel.find({ warehouseId, moveSeq: { $gt: 0 } })
+      .sort({ _id: 1 })
+      .lean()
+      .exec(),
+    await movementsOf(doc),
+    await numbersGiven(),
+  ];
   const before = await state();
   expect(await toldBy(one)).toEqual([]);
   expect(await state()).toEqual(before);
@@ -302,14 +416,71 @@ const summed = (of: readonly (readonly [id: unknown, qty: number])[]): Map<strin
 };
 
 /**
- * Whatever a case was about: an order received what its posted receipts accepted, less what its posted
- * returns gave it back, and the requests agree; a line of a receipt says that so much went back of it as
- * the posted returns took; nothing moved in any store, and this year's series gave no number. And every
+ * What the posted receipts and returns say that they moved, line by line, and what the ledger says of them
+ * (P5 plan §7.15, check 4): one movement of a line that moves stock, and none of any other, of a draft or
+ * of one let go of.
+ */
+const movedBooks = async (): Promise<{ asked: string[]; moved: string[] }> => {
+  const [receipts, returns, movements] = await Promise.all([
+    AdministrationGoodsReceiptModel.find({ status: 'posted' }).lean().exec(),
+    AdministrationSupplierReturnModel.find({ status: 'posted' }).lean().exec(),
+    AdministrationStockMovementModel.find({ 'source.docType': { $ne: 'stockAdjustment' } })
+      .lean()
+      .exec(),
+  ]);
+  const row = (...facts: unknown[]): string => facts.map(String).join(' ');
+  const moves = <L extends { _id: Types.ObjectId; itemId: Types.ObjectId; movedStock: unknown }>(
+    kind: string,
+    doc: Pick<(typeof returns)[number], 'number' | 'warehouseId' | 'branchId'> &
+      Pick<(typeof returns)[number], '_id' | 'postedAt' | 'postedByUserId'> & { lines: L[] },
+    facts: (line: L) => unknown[],
+  ): string[] =>
+    doc.lines
+      .filter(({ movedStock }) => movedStock === true)
+      .map((line) =>
+        row(
+          ...[kind, doc._id, doc.number, line._id, doc.warehouseId, doc.branchId, line.itemId],
+          ...[doc.postedAt?.toISOString(), doc.postedByUserId, ...facts(line)],
+        ),
+      );
+  return {
+    asked: [
+      ...receipts.flatMap((doc) =>
+        moves('goodsReceipt', doc, (line) => [
+          ...['in', line.acceptedQty, null, null, line.unitPriceMinor, doc.currency],
+        ]),
+      ),
+      // Why it left, and no price: that is the receipt's.
+      ...returns.flatMap((doc) =>
+        moves('supplierReturn', doc, (line) => [
+          ...['out', line.qty, line.reasonCode, line.reason, null, null],
+        ]),
+      ),
+    ].sort(),
+    moved: movements
+      .map(({ source, ...one }) =>
+        row(
+          ...[one.kind, source.docId, source.docNumber, source.lineId, one.warehouseId],
+          ...[one.branchId, one.itemId, one.at.toISOString(), one.byUserId],
+          ...[one.direction, one.qty, one.reasonCode, one.reason, one.unitCostMinor, one.currency],
+        ),
+      )
+      .sort(),
+  };
+};
+
+/**
+ * Whatever a case was about, worked out of the documents: an order received what its posted receipts
+ * accepted, less what its posted returns gave it back, and the requests agree; a line of a receipt says
+ * that so much went back of it as the posted returns took, and never more than it accepted; a store holds
+ * what moved in it, never less than nothing, and it moved what the posted documents say; each year's
+ * series gave as many numbers as there are posted returns, from the first and with no gap. And every
  * return is its receipt's: its store, its branch, its order and its supplier; each line once, with the
  * item, the unit, the price and the stock that the receipt says; wholly a correction, or none. Only one
- * that was posted has a number and a day, and only one cancelled the stamp of it.
+ * that was posted has a number, a day and the names of that day, and only one cancelled the stamp of it.
  */
 export const returnsHeldAfterEach = async (): Promise<void> => {
+  vi.useRealTimers();
   const rows = async () => ({
     receipts: await AdministrationGoodsReceiptModel.find().lean().exec(),
     returns: await AdministrationSupplierReturnModel.find().lean().exec(),
@@ -325,13 +496,26 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       ...gone.flatMap(({ lines }) => lines.map(({ poLineId, qty }) => [poLineId, -qty] as const)),
     ]);
   });
-  expect(await AdministrationStockMovementModel.countDocuments(), 'a draft moves nothing').toBe(0);
-  const counters = await AdministrationCounterModel.find({ key: /^(goodsReceipt|supplierReturn):/ })
-    .lean()
-    .exec();
-  expect(counters.map(({ seq }) => seq)).toEqual([0, 0]);
+  const { moved, stands } = await stockBooks();
+  expect(stands, 'a store holds what moved in it').toEqual(moved);
+  expect(Object.values(stands).filter(({ onHandQty }) => onHandQty < 0)).toEqual([]);
+  const books = await movedBooks();
+  expect(books.moved, 'and what was posted is what moved').toEqual(books.asked);
 
   const { receipts, returns } = await rows();
+  expect(
+    returns.flatMap(({ number }) => (number === null ? [] : [number])).sort(),
+    'a number for each that was posted, and none lost',
+  ).toEqual(
+    (await seriesOf())
+      .flatMap(({ key, seq }) =>
+        Array.from(
+          { length: seq },
+          (_, i) => `SRN-${key.slice(-4)}-${String(i + 1).padStart(6, '0')}`,
+        ),
+      )
+      .sort(),
+  );
   const took = summed(
     returns
       .filter(({ status }) => status === 'posted')
@@ -342,6 +526,10 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       lines.map(({ returnedQty }) => returnedQty),
       `${String(number)}: what went back of it`,
     ).toEqual(lines.map(({ _id }) => took.get(String(_id)) ?? 0));
+    expect(
+      lines.filter(({ acceptedQty, returnedQty }) => returnedQty > acceptedQty),
+      `${String(number)}: no more than came`,
+    ).toEqual([]);
   }
   for (const doc of returns) {
     const name = `${String(doc._id)} ${doc.status}`;
@@ -373,6 +561,11 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       stamps.map((one) => one !== null),
       name,
     ).toEqual(stamps.map(() => doc.status === 'posted'));
+    if (doc.status !== 'posted') {
+      expect([doc.postedByName, doc.keeperEmployeeId, doc.keeperName], name).toEqual([
+        ...[null, null, null],
+      ]);
+    }
     expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');
   }
 };
@@ -392,7 +585,5 @@ export const bootReturns = async (label: string): Promise<ReturnWorld> => {
   here.unit = await signIn('returns-unit', both, 'department', atA);
   here.blind = await signIn('returns-blind', [RETURN], 'branch', atA);
   here.reader = await signIn('returns-reader', [RETURNS], 'branch', atA);
-  // No collection is made inside the transaction that posts the first of them.
-  await administrationSupplierReturnRepository.ensureCollection();
   return here;
 };

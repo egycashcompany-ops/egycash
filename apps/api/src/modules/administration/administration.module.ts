@@ -28,9 +28,9 @@
 // P5.6a adds the goods receipts, as drafts: their first two keys, their page, their router and their
 // files' authorizer, and what they answer to the orders they are written on; and P5.6b what is due at the
 // stores of whoever writes them. P5.7a adds the supplier returns, as drafts: their two keys, their page,
-// their router and their evidence's authorizer, and what they answer to the receipts they are written on.
-// P5.11a adds what the adjustments tell: the fourth scheduled task, and their desk on senior management's
-// page.
+// their router and their evidence's authorizer, and what they answer to the receipts they are written on;
+// and P5.7b their posting. P5.11a adds what the adjustments tell: the fourth scheduled task, and their desk
+// on senior management's page.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -320,8 +320,7 @@ const goodsReceiptPermissions = declarePermissions(
 
 // Supplier returns (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
 // fail-closed by the store's branch (§7.2); `create` writes a draft on a posted receipt of a store of its
-// reach, and changes and cancels one, whoever began it (OD-10 A), without the key of the receipts. As the
-// receipts' does, its name says from the start that it will post one too (P5.7b).
+// reach, and changes, posts and cancels one, whoever began it (OD-10 A), without the key of the receipts.
 const supplierReturnPermissions = declarePermissions(
   'administration',
   'administrationSupplierReturn',

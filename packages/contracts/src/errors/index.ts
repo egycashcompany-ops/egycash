@@ -1061,15 +1061,15 @@ export const ErrorCodes = {
    * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
    * 'otherWarehouse'. On a supplier return's create or draft edit, one of
    * `ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS`, as listed there; the read of what a receipt has
-   * left to return also answers 'goodsReceiptId' with 'notPosted'. On a stock adjustment's create or
-   * draft edit, one of `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its
-   * submission answers 'notStocked' again, and one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and a return also answer
-   * 'departmentId' with 'copyMoved', the store's department in place of a request's. On an opening
-   * balance's create or draft edit, one of `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed
-   * there; on its posting, one of `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an
-   * opening balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store
-   * keeps).
+   * left to return also answers 'goodsReceiptId' with 'notPosted'; the return's posting, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS`. On a stock adjustment's create or draft edit, one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
+   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and
+   * a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
+   * request's. On an opening balance's create or draft edit, one of
+   * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
+   * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
+   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

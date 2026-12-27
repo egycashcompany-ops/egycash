@@ -415,7 +415,8 @@ export interface AdministrationSignatoryDto {
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
 // and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
 // four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
-// of an order and of a request, with the act that ends an order short (P5.5).
+// of an order and of a request, with the act that ends an order short (P5.5); and a supplier return's
+// one, with its posting (P5.7b).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -436,6 +437,7 @@ export const AdministrationEvents = {
   StockAdjustmentPosted: 'administration.stockAdjustment.posted',
   StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
   StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  SupplierReturnPosted: 'administration.supplierReturn.posted',
   ItemBelowMin: 'administration.item.belowMin',
 } as const;
 export type AdministrationEventName =
@@ -677,6 +679,30 @@ export type AdministrationStockAdjustmentRejectedPayload = z.infer<
 export const AdministrationStockAdjustmentCancelledPayloadV1 = z.object(stockAdjustmentFacts);
 export type AdministrationStockAdjustmentCancelledPayload = z.infer<
   typeof AdministrationStockAdjustmentCancelledPayloadV1
+>;
+
+/**
+ * Goods went back to their supplier, or a receipt entered in error was put right: `reasonCodes` is then
+ * `entryError` alone (phase-5 §10.3). Each reason once, and none in words; `at` is the instant of the
+ * posting. No quantity and no price.
+ *
+ * The reasons are spelled out for the reason the request's order status is, above; the contracts' spec
+ * holds the two lists equal.
+ */
+export const AdministrationSupplierReturnPostedPayloadV1 = z.object({
+  supplierReturnId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  supplierId: objectId(),
+  goodsReceiptId: objectId(),
+  purchaseOrderId: objectId(),
+  reasonCodes: z.array(z.enum(['damaged', 'offSpec', 'expired', 'entryError', 'other'])),
+  at: z.string(),
+});
+export type AdministrationSupplierReturnPostedPayload = z.infer<
+  typeof AdministrationSupplierReturnPostedPayloadV1
 >;
 
 /**

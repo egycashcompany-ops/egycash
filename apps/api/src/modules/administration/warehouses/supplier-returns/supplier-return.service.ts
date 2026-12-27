@@ -1,6 +1,7 @@
-// The supplier return's service (P5 plan §4.2, §7.2): the register, the record, and a draft written on one
-// posted receipt, changed or cancelled. Nothing here moves stock, a receipt or an order: a draft is what its
-// writer means to give back so far, and the posting (P5.7b) judges it whole again.
+// The supplier return's service (P5 plan §4.2, §7.2, §7.7, §7.9): the register, the record, and a draft
+// written on one posted receipt, changed, posted or cancelled. Until it is posted it moves no stock, no
+// receipt and no order: a draft is what its writer means to give back so far, and the posting judges it
+// whole again.
 //
 // THE RECEIPT'S STORE, WHOEVER BOUGHT. The receipt is found under the returns' own key, which need open no
 // receipt, and the return is written in that receipt's branch.
@@ -9,10 +10,12 @@
 // is left of the receipt now, on every save that sends its lines.
 //
 // WHOEVER WRITES IN A STORE'S BRANCH WRITES ITS DRAFTS. Any holder of `.create` that reaches the branch
-// edits, cancels and files on a draft that another person began (OD-10 A).
+// edits, posts, cancels and files on a draft that another person began (OD-10 A). And one person alone may
+// write a return and post it: no pair names it (OD-21 B).
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationPostingGuardSet,
   type AdministrationSupplierReturnLine,
@@ -20,12 +23,15 @@ import {
   type CreateAdministrationSupplierReturn,
   type ListAdministrationSupplierReturnsQuery,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationSupplierReturn,
 } from '@ecms/contracts';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   ForbiddenError,
+  InternalError,
   NotFoundError,
   StaleDocumentError,
   type AppError,
@@ -36,30 +42,57 @@ import {
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
-import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
+import { administrationPeopleService } from '../../people/index';
+import {
+  auditReceivedLinesGivenBack,
+  giveBackReceivedLines,
+  purchaseOrdersReady,
+  seesOrderPrices,
+} from '../../procurement/purchase-orders/index';
+import { deciderNameOf } from '../../shared/approval-trail';
+import { grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
+import { runAdministrationHook } from '../../shared/test-hooks';
 import {
   goodsReceiptForReturn,
   goodsReceiptWithin,
+  goodsReceiptsReady,
   returnableOf,
   returningProblems,
+  signalGoodsReceipt,
+  takeBackReturned,
   type AdministrationGoodsReceiptDoc,
 } from '../goods-receipts/index';
+import {
+  announceItemsBelowMin,
+  ensureStockRows,
+  postStockLegs,
+  signalStock,
+  stockReady,
+} from '../stock/index';
 import { warehouseToFileOn } from '../warehouses/index';
 import {
   auditSupplierReturnCancelled,
   auditSupplierReturnCreated,
   auditSupplierReturnEdited,
+  auditSupplierReturnPosted,
 } from './supplier-return-audit';
+import { announceSupplierReturnPosted } from './supplier-return-events';
 import { CREATE, VIEW } from './supplier-return-lifecycle';
 import {
+  correctsReceipt,
   draftRefusal,
+  goingBack,
   invalidTransition,
   linesFrom,
+  postingRefusal,
   receiptFactsOf,
+  returnLegsOf,
+  returnSourceOf,
   supplierReturnActions,
 } from './supplier-return-rules';
 import {
@@ -67,9 +100,6 @@ import {
   type AdministrationSupplierReturnLineSub,
 } from './supplier-return.model';
 import { administrationSupplierReturnRepository as repository } from './supplier-return.repository';
-
-/** What opens an order, and with it the prices it bought at (OD-73 A). */
-const ORDER_VIEW = 'administrationPurchaseOrder.view';
 
 /** The returns' yearly counters, each raised outside the transaction that takes a number. */
 const ensureSeriesCounter = seriesCounterOf(repository);
@@ -175,8 +205,7 @@ class AdministrationSupplierReturnService {
       : null;
     return {
       returnable: receipt === null ? null : returnableOf(receipt),
-      showsPrices:
-        POSTING_IS_POSTED[doc.status] && findsBranchOf(ctx, ORDER_VIEW)(doc.purchaseOrderBranchId),
+      showsPrices: POSTING_IS_POSTED[doc.status] && seesOrderPrices(ctx)(doc.purchaseOrderBranchId),
     };
   }
 
@@ -253,6 +282,116 @@ class AdministrationSupplierReturnService {
     return updated;
   }
 
+  /**
+   * The posting (§7.7, §7.9; ADR-050): its number, its status, what its receipt's lines gave back, what its
+   * order gets back and its requests with it, and the goods out of the stock, in one transaction. What its
+   * items and its store allow is the ledger's to ask, there, and whatever is refused leaves the draft as it
+   * was, without a number.
+   *
+   * ITS OWN STATUS IS TOLD FIRST. Of one draft posted twice the later meets a posted return, and never the
+   * quantity that its own twin took: inside, the status is written before the lines, and a refusal of the
+   * lines outside is thrown only of a return that is still the draft it was.
+   *
+   * The attempt's one instant, read inside it, is both `postedAt` and its movements' `at` (OD-74 A).
+   */
+  async post(
+    id: string,
+    input: PostAdministrationStockDocument,
+    ctx: AuthContext,
+  ): Promise<AdministrationSupplierReturnDoc> {
+    const { before, scope } = await this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const refused = await this.refusalOf(before);
+    if (refused !== null) {
+      await this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+      throw refused;
+    }
+
+    await repository.ensureCollection();
+    await goodsReceiptsReady();
+    await purchaseOrdersReady();
+    const store = await warehouseToFileOn(String(before.warehouseId));
+    if (store === null) throw new NotFoundError('warehouse not found');
+    const { responsibleEmployeeId: keeperEmployeeId } = store;
+    const keeperName = await administrationPeopleService.nameOfKeeper(keeperEmployeeId);
+    const { businessDate, series } = documentNumberAt('supplierReturn', new Date());
+    await ensureSeriesCounter(series);
+    const legs = returnLegsOf(before);
+    await stockReady();
+    await ensureStockRows(
+      legs.map(({ warehouseId, itemId }) => ({
+        warehouseId: String(warehouseId),
+        itemId: String(itemId),
+      })),
+    );
+    const by = new Types.ObjectId(ctx.userId);
+    const lines = goingBack(before.lines);
+    await runAdministrationHook('supplierReturn.post.beforeWrite');
+    const { after, given, moved } = await unitOfWork(async (session) => {
+      const at = new Date();
+      const act = { userId: ctx.userId, at };
+      const seq = await nextNumber(series.key, session);
+      const posted = await repository.moveStatus(
+        id,
+        { version: input.version, from: POSTING_CONTENT_EDITABLE },
+        {
+          status: 'posted',
+          number: formatAdministrationNumber(series.kind, series.year, seq),
+          businessDate,
+          postedAt: at,
+          postedByUserId: by,
+          postedByName: deciderNameOf(ctx),
+          keeperEmployeeId,
+          keeperName,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);
+      const goodsReceiptId = String(posted.goodsReceiptId);
+      if ((await takeBackReturned(goodsReceiptId, lines, act, session)) === null) {
+        throw (
+          (await this.refusalOf(posted, session)) ??
+          new InternalError(
+            new Error(`goods receipt ${goodsReceiptId} refused a return that it has room for`),
+          )
+        );
+      }
+      const given = await giveBackReceivedLines(
+        {
+          purchaseOrderId: String(posted.purchaseOrderId),
+          lines,
+          entryError: correctsReceipt(posted.lines),
+        },
+        act,
+        session,
+      );
+      const moved = await postStockLegs(
+        legs,
+        returnSourceOf(posted),
+        { at, byUserId: by },
+        session,
+      );
+      await repository.storeGaveBack(id, given.gaveBack, session);
+      return { after: { ...posted, gaveBack: given.gaveBack }, given, moved };
+    });
+
+    await auditSupplierReturnPosted(before, after, given.sources);
+    const source = returnSourceOf(after);
+    // The id as it is stored: the URL's may be typed in capitals.
+    await auditReceivedLinesGivenBack(given, { id: String(after._id), number: source.docNumber });
+    for (const branchId of moved.branches) signalStock(branchId);
+    signalGoodsReceipt(String(after.goodsReceiptId), String(after.branchId));
+    await announceSupplierReturnPosted(after);
+    const { warehouseId, warehouse, branchId } = after;
+    await announceItemsBelowMin(
+      { warehouseId, code: warehouse.code, branchId },
+      source,
+      moved.crossed,
+    );
+    return after;
+  }
+
   /** A draft's cancel, final. It has moved nothing and told nobody, so it gives no reason. */
   async cancel(
     id: string,
@@ -299,6 +438,19 @@ class AdministrationSupplierReturnService {
     if (!from[before.status]) throw invalidTransition(before.status);
     if (input.version !== undefined) assertCurrentVersion(before, input.version);
     return { before, scope };
+  }
+
+  /**
+   * Why a return cannot be posted, by its own lines and by its receipt as it stands: now, or as the
+   * posting's own transaction sees it.
+   */
+  private async refusalOf(
+    { goodsReceiptId, lines }: AdministrationSupplierReturnDoc,
+    session?: ClientSession,
+  ): Promise<AppError | null> {
+    const receipt = await goodsReceiptForReturn(String(goodsReceiptId), session);
+    if (receipt === null) throw new NotFoundError('goods receipt not found');
+    return postingRefusal(lines, returningProblems(receipt, goingBack(lines)));
   }
 
   /**

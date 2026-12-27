@@ -3,8 +3,9 @@
 // branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
 // with the goods, posts it and cancels it, each asked of the store's branch. What is left to return of a
 // posted receipt is also for whoever writes the returns, `administrationSupplierReturn.create`, each key
-// within its own reach. No receipt is deleted: it ends in a terminal status, and the DELETE here takes a
-// file's link off.
+// within its own reach. The receipts of one order are for whoever reads or approves orders, within the
+// order's reach, and no key of receipts is asked. No receipt is deleted: it ends in a terminal status, and
+// the DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -31,6 +32,7 @@ import {
   getAdministrationGoodsReceipt,
   getAdministrationGoodsReceiptAttachment,
   listAdministrationGoodsReceipts,
+  listAdministrationOrderGoodsReceipts,
   listAdministrationReceivable,
   listAdministrationReturnableLines,
   postAdministrationGoodsReceipt,
@@ -64,6 +66,14 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     authorizeAny('administrationGoodsReceipt.view', 'administrationSupplierReturn.create'),
     validate({ query: AdministrationReturnableLinesQuerySchema }),
     asyncHandler(listAdministrationReturnableLines),
+  );
+  // The id is the order's.
+  router.get(
+    '/of-order/:id',
+    authenticate,
+    authorizeAny('administrationPurchaseOrder.view', 'administrationPurchaseOrder.approve'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(listAdministrationOrderGoodsReceipts),
   );
   router.get(
     '/:id',

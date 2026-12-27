@@ -82,7 +82,7 @@ import {
   auditGoodsReceiptPosted,
 } from './goods-receipt-audit';
 import { announceGoodsReceiptPosted } from './goods-receipt-events';
-import { CREATE, VIEW } from './goods-receipt-lifecycle';
+import { CREATE, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
   draftRefOf,
@@ -105,9 +105,6 @@ import {
   type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
-
-/** What opens a return that the record of its receipt names. */
-const RETURN_VIEW = 'administrationSupplierReturn.view';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));

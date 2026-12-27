@@ -17,6 +17,7 @@ import {
   type AdministrationGoodsReceiptNoteDto,
   type AdministrationGoodsReceiptPostProblem,
   type AdministrationGoodsReceiptReturnDto,
+  type AdministrationOrderGoodsReceiptDto,
   type AdministrationPostingStatus,
   type AdministrationPurchaseOrderStatus,
   type AdministrationStockDocumentActionReason,
@@ -395,6 +396,32 @@ export const returnOf = (
   // It stands on every line of a return or on none (OD-84 B).
   entryError: reasonCodes.includes('entryError'),
   reasons: [...new Set(reasonCodes)],
+});
+
+/**
+ * A receipt as whoever reads its order is told of it (P5 plan §4.1): its store, whoever began it, and the
+ * day of its posting, or of its beginning while it is a draft, whether or not they may open it. Only its id
+ * waits on that.
+ */
+export const receiptOnOrderOf = (
+  ref: GoodsReceiptRef,
+  writers: Writers,
+  opens: boolean,
+  returns: AdministrationGoodsReceiptReturnDto[],
+): AdministrationOrderGoodsReceiptDto => ({
+  opens,
+  id: opens ? String(ref._id) : null,
+  number: ref.number,
+  status: ref.status,
+  warehouse: {
+    warehouseId: String(ref.warehouseId),
+    code: ref.warehouse.code,
+    name: ref.warehouse.name,
+    branchName: ref.warehouse.branchName ?? null,
+  },
+  writtenBy: writerOf(ref, writers),
+  day: cairoYmd(ref.postedAt ?? ref.createdAt),
+  returns,
 });
 
 /** What a draft's order says of its acts: null once the receipt has ended, and where the order cannot be read. */

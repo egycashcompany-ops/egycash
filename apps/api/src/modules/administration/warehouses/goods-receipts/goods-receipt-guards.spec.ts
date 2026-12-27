@@ -260,9 +260,20 @@ describe('what others ask of the receipts (P5 plan §6.12, §7.10)', () => {
     expect(refs).toContain('.sort({ createdAt: 1, _id: 1 })');
     // Whoever began it, never whoever saved it last.
     expect(refs).toContain('createdBy: 1,');
+    // The whole of the store's copy, which an order's page names it by, and nothing of a price.
+    expect(refs).toContain('warehouse: 1,');
     expect(refs).not.toMatch(/updatedBy|unitPrice|currency|lines/);
     expect(body(repository, 'async standingOn')).toMatch(/\},\s*session,\s*\);/);
     expect(repository.match(/this\.refsWhere\(/g)).toHaveLength(3);
+  });
+
+  it('and of an order by its own page: by the order’s id, and through the order, for the reader who asks', () => {
+    expect(read(`${FEATURE}goods-receipt.routes.ts`)).toMatch(
+      /router\.get\(\s*'\/of-order\/:id',(?:(?!router\.)[\s\S])*asyncHandler\(listAdministrationOrderGoodsReceipts\)/,
+    );
+    expect(read(`${FEATURE}goods-receipt.controller.ts`)).toMatch(
+      /export const listAdministrationOrderGoodsReceipts = (?:(?!export )[\s\S])*ok\(res, await receiptsOfOrder\(params\.id, authContext\(req\)\)\);/,
+    );
   });
 
   it('a note’s number is its supplier’s, as it was typed, and the receipt that asks is not its own answer', () => {

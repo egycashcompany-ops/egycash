@@ -1383,6 +1383,29 @@ export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoods
 }
 
 /**
+ * A receipt of an order, a draft or a posted one, as whoever reads or approves orders is told of it,
+ * whatever branch its store is in (phase-5 §4.1). One that the reader may not open says its store, its
+ * writer and its day all the same: they are owed what became of the order. It says no price to anybody.
+ */
+export interface AdministrationOrderGoodsReceiptDto {
+  /** Whether the reader may open it: their key of receipts reaches its store. */
+  opens: boolean;
+  /** Null where `opens` is false. */
+  id: string | null;
+  /** Null while it is a draft. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  /** The store, as the receipt last named it. */
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  /** Whoever began it. Null once the account is gone. */
+  writtenBy: LocalizedString | null;
+  /** The Cairo day it was posted, or, while it is a draft, the day it was begun, YYYY-MM-DD. */
+  day: string;
+  /** Its posted returns, oldest first, as its own record names them. */
+  returns: AdministrationGoodsReceiptReturnDto[];
+}
+
+/**
  * What is due at the stores the reader receives in (phase-5 §4.1): one group for each issued order and
  * store with something to come, whoever bought the goods, the earliest delivery day first and an order
  * without one last. `search` is the start of the order's number, or any part of the code or the name that

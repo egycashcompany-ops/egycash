@@ -13,7 +13,8 @@ export {
   type PurchaseOrderLinesDue,
 } from './purchase-order-to-come';
 // What a goods receipt reads of its order (P5 plan §4.2, §7.12): the order itself, whoever approved it,
-// what is still to come of a line, why it would refuse the receipt, and what a return would do to it. With
+// what is still to come of a line, why it would refuse the receipt, and what a return would do to it; and,
+// for the list of an order's receipts, the order as its own reader finds it, `purchaseOrderWithin`. With
 // them what goods receipts and supplier returns move of an order in their own transaction (§7.8, §7.9),
 // once `purchaseOrdersReady` was awaited, and what tells of either after its commit (§10); who sees the
 // order's prices on either (§9.3); and the reader the receipts register, so that the acts that end an
@@ -51,5 +52,5 @@ export {
 export { registerPurchaseOrderDesk } from './purchase-order-desk';
 export { purchaseOrderFileAuthorizer } from './purchase-order-files';
 export { buildAdministrationPurchaseOrdersRouter } from './purchase-order.routes';
-export { ensurePurchaseOrderNumberCounter } from './purchase-order.service';
+export { ensurePurchaseOrderNumberCounter, purchaseOrderWithin } from './purchase-order.service';
 export { purchaseOrderSweeps } from './purchase-order-sweeps';

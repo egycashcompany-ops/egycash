@@ -25,6 +25,7 @@ import {
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationGoodsReceiptAttachments as attachments } from './goods-receipt-files';
+import { receiptsOfOrder } from './goods-receipt-of-order';
 import { receivableOf } from './goods-receipt-receivable';
 import { returnableLinesOf } from './goods-receipt-returnable';
 import { type AdministrationGoodsReceiptDoc } from './goods-receipt.model';
@@ -81,6 +82,14 @@ export const listAdministrationReturnableLines = async (
 ): Promise<void> => {
   const { query } = validated<never, AdministrationReturnableLinesQuery>(req);
   ok(res, toAdministrationReturnableLinesDto(await returnableLinesOf(query, authContext(req))));
+};
+
+export const listAdministrationOrderGoodsReceipts = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await receiptsOfOrder(params.id, authContext(req)));
 };
 
 export const getAdministrationGoodsReceipt = async (req: Request, res: Response): Promise<void> => {

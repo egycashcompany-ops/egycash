@@ -2,9 +2,9 @@
 // it from, which award it may be written from, what its lines may take of that award and of the
 // requests behind it, which warehouse, item and supplier it may name, what its money may be and when
 // it stands above the quotation's, what it must hold to be submitted and who signs it, what prints of
-// it, when its cancel needs a reason, what of it may be cancelled in part, what has arrived of it and
-// what a goods receipt may add, which act ends it, and what its record offers each reader. No database
-// and no clock: the service reads the facts, and these decide.
+// it, when its cancel needs a reason, what of it may be cancelled in part, what has arrived of it, what a
+// goods receipt may add and what a supplier return would do to it, which act ends it, and what its record
+// offers each reader. No database and no clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
   PO_APPROVAL_PENDING,
@@ -26,9 +26,10 @@ import {
   type AdministrationPurchaseOrderRemainderProblem,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseOrderSubmitProblem,
+  type AdministrationReturnOutcome,
   type AdministrationSignatoryRole,
 } from '@ecms/contracts';
-import { AppError } from '../../../../shared/errors';
+import { AppError, InternalError } from '../../../../shared/errors';
 import { placementRefusal, type PlacementProblem } from '../../people/index';
 import { isExpired } from '../../shared/cairo-day';
 import { judgeChainAct, type ViewerPlace } from '../../shared/chain-acts';
@@ -470,6 +471,27 @@ export const receiptStatusOf = (
 /** Whether an order ended short: a reason was given, where one that a goods receipt closed has none. */
 export const endedShort = ({ closeReason }: { closeReason?: string | null }): boolean =>
   (closeReason ?? null) !== null;
+
+/**
+ * What a posted return would do to an order as it stands (P5 plan §7.9), of goods sent back and of a
+ * correction of the receipt: `giveBackReceivedLines` does it, and this says it before it is done. An order
+ * that received goods is issued or closed; it is never cancelled.
+ */
+export const returnOutcomeOf = (order: {
+  status: AdministrationPurchaseOrderStatus;
+  closeReason?: string | null;
+}): { goods: AdministrationReturnOutcome; correction: AdministrationReturnOutcome } => {
+  if (PO_RECEIVABLE[order.status]) return { goods: 'comesAgain', correction: 'comesAgain' };
+  if (order.status !== 'closed') {
+    throw new InternalError(
+      new Error(`a purchase order in ${order.status} has received nothing that could go back`),
+    );
+  }
+  return {
+    goods: 'orderUnchanged',
+    correction: endedShort(order) ? 'backToRequests' : 'reopensOrder',
+  };
+};
 
 /** Whether part of an order may be cancelled: more than one unit is to come, so something would stay. */
 export const hasRemainder = (lines: readonly LineProgress[]): boolean => allToCome(lines) > 1;

@@ -1,7 +1,8 @@
-// A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.10): the store it may be written on, the items it
-// may take in, what its lines copy of the order, what stands on an order, and what its record offers each
-// reader. No database and no clock: the service reads the facts, and these decide. What the order says of
-// itself and of the lines is the orders' `receivingRefusal`, said there once.
+// A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.9, §7.10): the store it may be written on, the items
+// it may take in, what its lines copy of the order, what stands on an order, what is left to return of it
+// and why it would refuse a return, and what its record offers each reader. No database and no clock: the
+// service reads the facts, and these decide. What the order says of itself and of the lines is the orders'
+// `receivingRefusal`, said there once.
 import {
   ErrorCodes,
   POSTING_CONTENT_EDITABLE,
@@ -11,8 +12,11 @@ import {
   type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptReturnDto,
   type AdministrationPostingStatus,
   type AdministrationStockDocumentActionReason,
+  type AdministrationSupplierReturnDraftProblem,
+  type ApiErrorDetail,
   type DirectoryProfileDto,
   type LocalizedString,
 } from '@ecms/contracts';
@@ -25,7 +29,8 @@ import type {
   AdministrationPurchaseOrderDoc,
   PurchaseOrderReceipts,
 } from '../../procurement/purchase-orders/index';
-import { CREATE, GOODS_RECEIPT_ACTS } from './goods-receipt-lifecycle';
+import { GOODS_RECEIPT_ACTS, GOODS_RECEIPT_ACT_KEYS } from './goods-receipt-lifecycle';
+import type { GoodsReceiptReturnRef } from './goods-receipt-returns';
 import type {
   AdministrationGoodsReceiptDoc,
   AdministrationGoodsReceiptLineSub,
@@ -220,18 +225,89 @@ export const standingOnOrder = (
   };
 };
 
+/** A receipt as its returns are judged by it: where it stands, and what each line took in and gave back. */
+interface ReturningReceipt {
+  status: AdministrationPostingStatus;
+  lines: readonly Pick<AdministrationGoodsReceiptLineSub, '_id' | 'acceptedQty' | 'returnedQty'>[];
+}
+
+/** What is left to return of each line of a posted receipt, by the line's id: accepted, less what went back. */
+export const returnableOf = ({ lines }: Pick<ReturningReceipt, 'lines'>): Map<string, number> =>
+  new Map(
+    lines.map(({ _id, acceptedQty, returnedQty }) => [String(_id), acceptedQty - returnedQty]),
+  );
+
 /**
- * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of the
- * key, disabled with `outOfReach` when the key does not write in its store's branch.
+ * Why a receipt does not take back what a return names (P5 plan §4.4), as the details of the return's one
+ * refusal, or none: it is not posted; else every line that is not the receipt's, is named twice, or gives
+ * back more than is left of it, at its place in the return. A line that is not the receipt's, or is named
+ * again, is not asked its quantity.
+ */
+export const returningProblems = (
+  receipt: ReturningReceipt,
+  lines: readonly { grnLineId: string; qty: number }[],
+): ApiErrorDetail[] => {
+  const problem = (
+    field: string,
+    code: AdministrationSupplierReturnDraftProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  if (!POSTING_IS_POSTED[receipt.status]) {
+    return problem('goodsReceiptId', 'notPosted', 'goods go back of a posted goods receipt alone');
+  }
+  const left = returnableOf(receipt);
+  const seen = new Set<string>();
+  return lines.flatMap(({ grnLineId, qty }, i) => {
+    const id = grnLineId.toLowerCase();
+    const at = `lines.${String(i)}`;
+    const returnable = left.get(id);
+    if (returnable === undefined) {
+      return problem(`${at}.grnLineId`, 'unknownLine', 'the goods receipt has no such line');
+    }
+    if (seen.has(id)) {
+      return problem(
+        `${at}.grnLineId`,
+        'duplicateLine',
+        'a line of the receipt stands once on a return',
+      );
+    }
+    seen.add(id);
+    return qty > returnable ? problem(`${at}.qty`, 'qtyTooLarge', String(returnable)) : [];
+  });
+};
+
+/** A posted return as its receipt's record names it, without its id to a reader who may not open it. */
+export const returnOf = (
+  { id, number, postedAt, gaveBack, reasonCodes }: GoodsReceiptReturnRef,
+  opens: boolean,
+): AdministrationGoodsReceiptReturnDto => ({
+  opens,
+  id: opens ? id : null,
+  number,
+  day: cairoYmd(postedAt),
+  gaveBack,
+  // It stands on every line of a return or on none (OD-84 B).
+  entryError: reasonCodes.includes('entryError'),
+  reasons: [...new Set(reasonCodes)],
+});
+
+/**
+ * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
+ * disabled with `outOfReach` when that key does not write in its store's branch. A return is offered while
+ * something is left to give back.
  */
 export const goodsReceiptActions = (
-  { status }: Pick<AdministrationGoodsReceiptDoc, 'status'>,
+  receipt: ReturningReceipt,
   { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
 ): AdministrationAvailableActionDto[] =>
-  availableActions(GOODS_RECEIPT_ACTS, status, () => {
-    if (!holds(CREATE)) return null;
-    const reason: AdministrationStockDocumentActionReason | null = reaches(CREATE)
+  availableActions(GOODS_RECEIPT_ACTS, receipt.status, (act) => {
+    const key = GOODS_RECEIPT_ACT_KEYS[act];
+    if (!holds(key)) return null;
+    if (act === 'return' && [...returnableOf(receipt).values()].every((qty) => qty <= 0)) {
+      return null;
+    }
+    const reason: AdministrationStockDocumentActionReason | null = reaches(key)
       ? null
       : 'outOfReach';
-    return { permission: CREATE, enabled: reason === null, reason };
+    return { permission: key, enabled: reason === null, reason };
   });

@@ -162,6 +162,17 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     by: { path: 'postedByUserId', kind: 'user' },
     why: 'who posted the goods receipt',
   },
+  // A supplier return's two (P5 plan §6.9), the same.
+  'administration_supplier_returns.keeperName': {
+    action: 'scrub',
+    by: { path: 'keeperEmployeeId', kind: 'employee' },
+    why: 'who kept the store when the supplier return was posted',
+  },
+  'administration_supplier_returns.postedByName': {
+    action: 'scrub',
+    by: { path: 'postedByUserId', kind: 'user' },
+    why: 'who posted the supplier return',
+  },
 
   // ── Copies carried on the ACCOUNT rather than the employee, and still this person ──
   // The purge removes their account too, so without this the name would outlive both records it
@@ -276,6 +287,14 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     why: 'an uploaded file’s name',
   },
   'administration_goods_receipts.signedCopy.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_supplier_returns.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_supplier_returns.signedCopy.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',
   },

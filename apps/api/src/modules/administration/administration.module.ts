@@ -27,7 +27,8 @@
 // P5.4 adds the opening balances: the stock's second key, their router and their evidence's authorizer.
 // P5.6a adds the goods receipts, as drafts: their first two keys, their page, their router and their
 // files' authorizer, and what they answer to the orders they are written on; and P5.6b what is due at the
-// stores of whoever writes them.
+// stores of whoever writes them. P5.7a adds the supplier returns, as drafts: their two keys, their page,
+// their router and their evidence's authorizer, and what they answer to the receipts they are written on.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -75,6 +76,10 @@ import {
   buildAdministrationStockAdjustmentsRouter,
   stockAdjustmentFileAuthorizer,
 } from './warehouses/stock-adjustments/index';
+import {
+  buildAdministrationSupplierReturnsRouter,
+  supplierReturnFileAuthorizer,
+} from './warehouses/supplier-returns/index';
 import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/index';
 // The module's approval request types register as the manifest loads, beside its permissions
 // (design §6.4): a chain can name only a type the engine knows, and a key the type offers.
@@ -307,6 +312,25 @@ const goodsReceiptPermissions = declarePermissions(
   'administration.goods-receipts',
 );
 
+// Supplier returns (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
+// fail-closed by the store's branch (§7.2); `create` writes a draft on a posted receipt of a store of its
+// reach, and changes and cancels one, whoever began it (OD-10 A), without the key of the receipts. As the
+// receipts' does, its name says from the start that it will post one too (P5.7b).
+const supplierReturnPermissions = declarePermissions(
+  'administration',
+  'administrationSupplierReturn',
+  { en: 'Supplier returns', ar: 'مرتجعات المشتريات' },
+  [],
+  [
+    { action: 'view', name: { en: 'View supplier returns', ar: 'عرض مرتجعات المشتريات' } },
+    {
+      action: 'create',
+      name: { en: 'Record and post supplier returns', ar: 'تسجيل مرتجعات المشتريات وترحيلها' },
+    },
+  ],
+  'administration.supplier-returns',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -337,6 +361,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...purchaseOrderPermissions,
   ...stockPermissions,
   ...goodsReceiptPermissions,
+  ...supplierReturnPermissions,
   ...stockAdjustmentPermissions,
   ...procurementPolicyPermissions,
 ];
@@ -406,6 +431,13 @@ export const administrationPages: PageDef[] = [
     sortOrder: 67,
   },
   {
+    id: 'administration.supplier-returns',
+    moduleId: 'administration',
+    name: { en: 'Supplier returns', ar: 'مرتجعات المشتريات' },
+    route: '/administration/supplier-returns',
+    sortOrder: 68,
+  },
+  {
     id: 'administration.stock-adjustments',
     moduleId: 'administration',
     name: { en: 'Stock adjustments', ar: 'التسويات المخزنية' },
@@ -461,6 +493,10 @@ export const administrationModule: ModuleManifest = {
       router: buildAdministrationGoodsReceiptsRouter(),
     },
     {
+      prefix: '/administration/supplier-returns',
+      router: buildAdministrationSupplierReturnsRouter(),
+    },
+    {
       prefix: '/administration/opening-balances',
       router: buildAdministrationOpeningBalancesRouter(),
     },
@@ -489,6 +525,7 @@ export const administrationModule: ModuleManifest = {
     'administration_stock_movements',
     'administration_stock_balances',
     'administration_goods_receipts',
+    'administration_supplier_returns',
     'administration_opening_balances',
     'administration_stock_adjustments',
     'administration_counters',
@@ -539,8 +576,9 @@ export const administrationModule: ModuleManifest = {
   // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, a
   // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), an
   // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
-  // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), and what came
-  // with a delivery under `administration/goodsReceipt` (P5.6).
+  // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), what came with a
+  // delivery under `administration/goodsReceipt` (P5.6), and a return's evidence under
+  // `administration/supplierReturn` (P5.7).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,
@@ -549,6 +587,7 @@ export const administrationModule: ModuleManifest = {
     stockAdjustmentFileAuthorizer,
     openingBalanceFileAuthorizer,
     goodsReceiptFileAuthorizer,
+    supplierReturnFileAuthorizer,
   ],
   seed: seedAdministration,
 };

@@ -1,13 +1,16 @@
 // Goods receipts (P5 plan §4.1): `administrationGoodsReceipt.view` reads the register, a record and its
 // files, within its branch; `administrationGoodsReceipt.create` reads what is due at the stores of the
 // branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
-// with the goods and cancels it, each asked of the store's branch. The posting's route comes with P5.8.
-// No receipt is deleted: it ends in a terminal status, and the DELETE here takes a file's link off.
+// with the goods and cancels it, each asked of the store's branch. What is left to return of a posted
+// receipt is also for whoever writes the returns, `administrationSupplierReturn.create`, each key within its
+// own reach. The posting's route comes with P5.8. No receipt is deleted: it ends in a terminal status, and
+// the DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
   AddAdministrationStockDocumentFileSchema,
+  AdministrationReturnableLinesQuerySchema,
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
@@ -17,7 +20,7 @@ import {
   objectId,
 } from '@ecms/contracts';
 import { authenticate } from '../../../../platform/auth';
-import { authorize } from '../../../../platform/rbac';
+import { authorize, authorizeAny } from '../../../../platform/rbac';
 import { asyncHandler, validate } from '../../../../platform/web';
 import { multipartUpload } from '../../shared/file-upload';
 import {
@@ -28,6 +31,7 @@ import {
   getAdministrationGoodsReceiptAttachment,
   listAdministrationGoodsReceipts,
   listAdministrationReceivable,
+  listAdministrationReturnableLines,
   removeAdministrationGoodsReceiptAttachment,
   updateAdministrationGoodsReceipt,
 } from './goods-receipt.controller';
@@ -44,13 +48,20 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     validate({ query: ListAdministrationGoodsReceiptsQuerySchema }),
     asyncHandler(listAdministrationGoodsReceipts),
   );
-  // Before the record's, which would read the word as an id.
+  // These two before the record's, which would read their words as an id.
   router.get(
     '/receivable',
     authenticate,
     authorize('administrationGoodsReceipt.create'),
     validate({ query: ListAdministrationReceivableQuerySchema }),
     asyncHandler(listAdministrationReceivable),
+  );
+  router.get(
+    '/returnable-lines',
+    authenticate,
+    authorizeAny('administrationGoodsReceipt.view', 'administrationSupplierReturn.create'),
+    validate({ query: AdministrationReturnableLinesQuerySchema }),
+    asyncHandler(listAdministrationReturnableLines),
   );
   router.get(
     '/:id',

@@ -992,16 +992,16 @@ export const ErrorCodes = {
    * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
    * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
-   * the one it opens (P5.4), and a draft goods receipt the one it brings goods to (P5.6); a supplier
-   * return joins with its slice.
+   * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), and a draft
+   * supplier return the one it takes them from (P5.7).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment or of an
-   * opening balance, what came with a goods receipt; design §11.4); the file was not linked and nothing
-   * of it is kept (an upload that raced past the check is withdrawn). One detail, `field`
-   * 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment, of an
+   * opening balance or of a supplier return, what came with a goods receipt; design §11.4); the file
+   * was not linked and nothing of it is kept (an upload that raced past the check is withdrawn). One
+   * detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1059,14 +1059,17 @@ export const ErrorCodes = {
    * 'none' or 'draft'. On a goods receipt's create or draft edit, one of
    * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, what its order says of it, as listed there; its
    * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
-   * 'otherWarehouse'. On a stock adjustment's create or draft edit, one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
-   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
-   * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
-   * request's. On an opening balance's create or draft edit, one of
-   * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
-   * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
-   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
+   * 'otherWarehouse'. On a supplier return's create or draft edit, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS`, as listed there; the read of what a receipt has
+   * left to return also answers 'goodsReceiptId' with 'notPosted'. On a stock adjustment's create or
+   * draft edit, one of `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its
+   * submission answers 'notStocked' again, and one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and a return also answer
+   * 'departmentId' with 'copyMoved', the store's department in place of a request's. On an opening
+   * balance's create or draft edit, one of `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed
+   * there; on its posting, one of `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an
+   * opening balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store
+   * keeps).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

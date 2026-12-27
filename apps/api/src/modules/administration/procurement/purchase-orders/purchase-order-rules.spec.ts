@@ -1,16 +1,16 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
 // quotation, what its submission asks of it, when its cancel needs a reason, what of it may be cancelled
-// in part, what has arrived of it and what a goods receipt may add (P5 plan §7.4, §7.8), which act ends
-// it, what prints of it, and what its record offers, whose decision and return are
-// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
+// in part, what has arrived of it, what a goods receipt may add and what a return would do to it (P5 plan
+// §7.4, §7.8, §7.9), which act ends it, what prints of it, and what its record offers, whose decision and
+// return are `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   MONEY_MAX_AMOUNT,
   PO_RECEIVABLE,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
-import { type AppError } from '../../../../shared/errors';
+import { InternalError, type AppError } from '../../../../shared/errors';
 import type { SourceableLine } from '../purchase-requests/index';
 import { NO_RECEIPTS, type PurchaseOrderReceipts } from './purchase-order-receipts';
 import {
@@ -36,6 +36,7 @@ import {
   receivingRefusal,
   remainderCuts,
   remainderRefusal,
+  returnOutcomeOf,
   type SentLine,
   type SentSource,
   submissionProblems,
@@ -644,6 +645,39 @@ describe('what ends an issued order (P5 plan §4.4, §7.10)', () => {
     expect(answer(endRefusal('close', receipts({ drafts: [draft] })))).toMatchObject(
       problems(['receipts', 'none'], ['receipts', 'draft', said]),
     );
+  });
+});
+
+describe('what a return would do to an order (P5 plan §7.9)', () => {
+  it('brings goods again to an order that still receives, corrects one that ended by how it ended, and leaves it to real goods', () => {
+    const short = 'توقف المورد';
+    expect(returnOutcomeOf({ status: 'issued', closeReason: null })).toEqual({
+      goods: 'comesAgain',
+      correction: 'comesAgain',
+    });
+    // One of before P5.5 says no reason at all.
+    for (const closed of [{ closeReason: null }, {}]) {
+      expect(returnOutcomeOf({ status: 'closed', ...closed })).toEqual({
+        goods: 'orderUnchanged',
+        correction: 'reopensOrder',
+      });
+    }
+    expect(returnOutcomeOf({ status: 'closed', closeReason: short })).toEqual({
+      goods: 'orderUnchanged',
+      correction: 'backToRequests',
+    });
+  });
+
+  it('is asked of no order that received nothing: none but an issued one and a closed one did', () => {
+    const received = ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => {
+      try {
+        return returnOutcomeOf({ status, closeReason: null }) !== null;
+      } catch (thrown) {
+        expect(thrown, status).toBeInstanceOf(InternalError);
+        return false;
+      }
+    });
+    expect(received).toEqual(['issued', 'closed']);
   });
 });
 

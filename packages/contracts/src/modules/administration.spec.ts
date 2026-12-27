@@ -147,6 +147,7 @@ describe('the yearly document numbers', () => {
       'stockAdjustment',
       'openingBalance',
       'goodsReceipt',
+      'supplierReturn',
     ]);
     expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({
       purchaseRequest: 'PR',
@@ -155,6 +156,7 @@ describe('the yearly document numbers', () => {
       stockAdjustment: 'ADJ',
       openingBalance: 'OB',
       goodsReceipt: 'GRN',
+      supplierReturn: 'SRN',
     });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
@@ -206,6 +208,15 @@ describe('the yearly document numbers', () => {
     expect(formatAdministrationNumber('goodsReceipt', 2026, 1)).toBe('GRN-2026-000001');
     expect(parseAdministrationNumber('GRN-2026-000001')).toEqual({
       kind: 'goodsReceipt',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers a supplier return «SRN-2026-000001», and reads it as one (P5.7)', () => {
+    expect(formatAdministrationNumber('supplierReturn', 2026, 1)).toBe('SRN-2026-000001');
+    expect(parseAdministrationNumber('SRN-2026-000001')).toEqual({
+      kind: 'supplierReturn',
       year: 2026,
       seq: 1,
     });

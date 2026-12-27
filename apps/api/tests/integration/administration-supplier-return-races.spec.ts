@@ -286,33 +286,33 @@ describe('two returns of one receipt', () => {
 });
 
 describe('beside another act on its order, its store or its stock', () => {
-  it('goods that the store gives out meanwhile: one of the two takes them, and the balance is never below nothing', async () => {
+  it('another return, of another receipt, out of the same balance: one takes what is there, and the other is told what is left and stays a draft', async () => {
+    const { amira, company, glue } = here;
+    const store = await storeOf();
+    const [one, other] = [await arrived([[glue, 5, store]]), await arrived([[glue, 5, store]])];
+    // Each receipt still has all of its own to give back, and the store no longer holds that much.
+    await adjusted(store, glue, -4);
+    const docs = [
+      await begun(one, [back(one, 0, 5)]),
+      await begun(other, [back(other, 0, 4)]),
+    ] as const;
+    const both = await Promise.all([post(amira, docs[0]), post(company, docs[1])]);
+    expect(statuses(both)).toEqual([200, 422]);
+    const lost = both[0].status === 200 ? 1 : 0;
+    const there = lost === 1 ? 1 : 2;
+    refused(both[lost], 422, SHORT, [`lines.0.qty:insufficientStock:${String(there)}`]);
+    expect(await onHand(store, glue)).toBe(there);
+    expect(await shown(docs[lost])).toMatchObject({ status: 'draft', number: null, version: 0 });
+  });
+
+  it('goods that the store gives out meanwhile: refused as the balance then stands, and without a number', async () => {
     const { amira, glue } = here;
     const store = await storeOf();
     const receipt = await arrived([[glue, 5, store]]);
-    const doc = await begun(receipt, [back(receipt, 0, 4)]);
-    const [res, out] = await Promise.all([
-      post(amira, doc),
-      adjusted(store, glue, -3).then(
-        () => 'given out',
-        ({ code }: { code: string }) => code,
-      ),
-    ]);
-    if (res.status === 200) {
-      expect(out).toBe(SHORT);
-      expect(await onHand(store, glue)).toBe(1);
-    } else {
-      expect(out).toBe('given out');
-      refused(res, 422, SHORT, ['lines.0.qty:insufficientStock:2']);
-      expect(await onHand(store, glue)).toBe(2);
-    }
-
-    const other = await arrived([[glue, 5, store]]);
-    const late = await begun(other, [back(other, 0, 5)]);
-    const there = await onHand(store, glue);
-    meanwhile(() => adjusted(store, glue, 1 - there));
-    refused(await post(amira, late), 422, SHORT, ['lines.0.qty:insufficientStock:1']);
-    expect((await rowOf(late)).number).toBeNull();
+    const doc = await begun(receipt, [back(receipt, 0, 5)]);
+    meanwhile(() => adjusted(store, glue, -4));
+    refused(await post(amira, doc), 422, SHORT, ['lines.0.qty:insufficientStock:1']);
+    expect((await rowOf(doc)).number).toBeNull();
   });
 
   it('the order closed short meanwhile: goods are not to come again on it, and what was entered in error goes back to its request', async () => {
@@ -336,7 +336,8 @@ describe('beside another act on its order, its store or its stock', () => {
     expect(got(await post(amira, correction)).gaveBack).toBe(true);
     expect(await progress(second)).toEqual(['closed', 'fullyReceived', [1, 5]]);
 
-    // Freely: whichever came first, the three that went back are to come again on no order.
+    // Freely. The close first: the three are to come again on no order. The return first: the close is
+    // stale, and they are to come again on this one.
     const free = await draftOn(third, entryError);
     const order = await read(third);
     const [res, closed] = await Promise.all([post(amira, free), close(order)]);

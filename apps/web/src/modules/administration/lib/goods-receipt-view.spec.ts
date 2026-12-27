@@ -15,10 +15,12 @@ const CREATE = 'administrationGoodsReceipt.create';
 const L = 'administration.goodsReceipts.lines';
 
 describe('the record’s buttons', () => {
-  it('are the listed acts that have a screen, a held one with its reason', () => {
-    const held = act('cancel', CREATE, 'outOfReach');
-    const acts = goodsReceiptActs(receiptDraft({ availableActions: [act('edit', CREATE), held] }));
-    expect(acts).toEqual([held]);
+  it('are the listed acts in the contracts’ order, a held one with its reason', () => {
+    const [edit, held] = [act('edit', CREATE), act('cancel', CREATE, 'outOfReach')];
+    expect(goodsReceiptActs(receiptDraft({ availableActions: [held, edit] }))).toEqual([
+      edit,
+      held,
+    ]);
   });
 
   it('leave out an act this page has no button for, and are none once the receipt ended', () => {

@@ -1,6 +1,6 @@
 // One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
-// the words of one without, as the title under the register; the one act that has a screen, and no button
-// that posts; what a draft says of itself and what the server warns of beside it, each only while it is true;
+// the words of one without, as the title under the register; the acts the server lists, and no button that
+// posts; what a draft says of itself and what the server warns of beside it, each only while it is true;
 // its order, its store and the supplier's paper, who wrote it and how it ended; its files; and its lines,
 // with what is still to come on a draft alone and what its posting will ask for under it. A record outlives a
 // re-read that failed, says so with a retry, and goes once one is refused.
@@ -64,8 +64,11 @@ const state = vi.hoisted(() => ({
   /** The page's own `useState(null)` is the first of a drawing. */
   asked: false,
 }));
-/** The buttons as the last drawing drew them. */
-const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+/** The buttons as the last drawing drew them, and where one of them led. */
+const page = vi.hoisted(() => ({
+  buttons: [] as Record<string, unknown>[],
+  navigate: vi.fn(),
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
@@ -91,6 +94,10 @@ vi.mock('../../../shared/ui/Button', async (importOriginal) => {
     },
   };
 });
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useNavigate: () => page.navigate,
+}));
 vi.mock('../components/GoodsReceiptActionDialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogsModule>();
   return { ...actual, CancelGoodsReceiptDialog: vi.fn(actual.CancelGoodsReceiptDialog) };
@@ -287,11 +294,15 @@ describe('the receipt’s record', () => {
 });
 
 describe('its acts', () => {
-  it('are the cancel the server listed, and none on one that was posted or cancelled', () => {
-    expect(actsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual(['cancel:on']);
-    expect(page.buttons.find((props) => props['data-receipt-act'] === 'cancel')?.variant).toBe(
-      'secondary',
-    );
+  it('are the edit and the cancel the server listed, and none on one that was posted or cancelled', () => {
+    expect(actsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual(['edit:on', 'cancel:on']);
+    for (const key of ['edit', 'cancel']) {
+      const button = page.buttons.find((props) => props['data-receipt-act'] === key);
+      expect(button, key).toMatchObject({
+        variant: 'secondary',
+        children: ar(`${P}.acts.${key}`),
+      });
+    }
     // The server's list decides, whatever the reader's keys and the status say.
     for (const ended of [
       receiptPosted(),
@@ -301,12 +312,21 @@ describe('its acts', () => {
       expect(actsIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
   });
 
+  it('open the draft’s own form from the edit, and no dialog', () => {
+    render(receiptDraft(), [VIEW, CREATE]);
+    press('data-receipt-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/goods-receipts/gr-1/edit',
+    );
+    expect(state.open).toBeNull();
+  });
+
   it('post nothing yet, and no button stands in for it, held or not', () => {
     const html = render(receiptDraft({ attachments: [] }), [VIEW, CREATE]);
     const post = ar('administration.openingBalances.acts.post');
     expect(page.buttons.map((props) => props.children)).not.toContain(post);
-    // The one act in the header; every other button is a card's own.
-    expect(headerOf(html).match(/<button\b/gu)).toHaveLength(1);
+    // The two acts in the header; every other button is a card's own.
+    expect(headerOf(html).match(/<button\b/gu)).toHaveLength(2);
     expect(page.buttons.filter((props) => props.variant === 'primary')).toEqual([]);
   });
 
@@ -318,7 +338,7 @@ describe('its acts', () => {
       }),
       [VIEW, CREATE],
     );
-    expect(actsIn(held)).toEqual(['cancel:off']);
+    expect(actsIn(held)).toEqual(['edit:off', 'cancel:off']);
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual([]);
@@ -440,6 +460,10 @@ describe('what a draft says above its cards', () => {
         opens: '/administration/goods-receipts/gr-8',
       },
     ]);
+    // Nothing is typed on a record, so its links stay in the same tab.
+    expect(html.match(/<a (?=[^>]*goods-receipts\/gr-[78]")[^>]*>/gu)?.join('')).not.toContain(
+      'target=',
+    );
   });
 
   it('names another receipt of the same paper by its number, or as a draft, and opens it', () => {

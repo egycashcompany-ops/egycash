@@ -5,12 +5,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_SUBMIT_PROBLEMS,
   ADMINISTRATION_PURCHASE_REQUEST_REMAINDER_PROBLEMS,
@@ -37,6 +39,7 @@ import {
   OPENING_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
+  RECEIPT_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
   REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
@@ -62,9 +65,14 @@ import {
   orderRefusalSentence,
   orderRefusalWords,
   orderedNumbers,
+  overToComeWord,
   quotationRefusalAlert,
   quotationRefusalAt,
   quotationRefusalWords,
+  receiptRefusalAlert,
+  receiptRefusalAt,
+  receiptRefusalSentence,
+  receiptRefusalWords,
   refusalFieldKeys,
   remainderLeftWord,
   remainderRefusalSentence,
@@ -1739,5 +1747,140 @@ describe('an opening balance’s refusal, and where its words belong (P5.W2)', (
       expect(openingRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
     expect(openingRefusalWords(new TypeError('offline'))).toEqual([]);
+  });
+});
+
+describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () => {
+  const G = 'administration.goodsReceipts.refusals';
+  const A = 'administration.stockAdjustments.refusals';
+  const {
+    ADMINISTRATION_REFERENCE_INACTIVE: INACTIVE,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+    VALIDATION_FAILED: INVALID,
+  } = ErrorCodes;
+  const t = (key: string, params?: Record<string, number | string>): string =>
+    translate('ar', key, params);
+  const onItem = (item: string, words: string): string =>
+    t('administration.rfqs.refusals.onItem', { item, words });
+  const at = (line: number, part: 'acceptedQty' | 'itemId' | 'poLineId') => ({ line, part });
+
+  /** Each detail as the API sends it, and what it becomes. */
+  const ROWS = [
+    [INVALID, 'branchId', 'OUT_OF_REACH', `${A}.branchOutOfReach`, null],
+    [BLOCKED, 'purchaseOrderId', 'notReceivable', `${G}.notReceivable`, null],
+    [BLOCKED, 'warehouseId', 'otherWarehouse', `${G}.otherWarehouse`, null],
+    [BLOCKED, 'lines.0.poLineId', 'unknownLine', `${G}.unknownLine`, at(0, 'poLineId')],
+    [BLOCKED, 'lines.1.poLineId', 'duplicateLine', `${G}.duplicateLine`, at(1, 'poLineId')],
+    [BLOCKED, 'lines.2.poLineId', 'otherWarehouse', `${G}.lineOtherWarehouse`, at(2, 'poLineId')],
+    [INACTIVE, 'lines.1.itemId', 'inactive', `${G}.itemInactive`, at(1, 'itemId')],
+  ] as const;
+
+  /** More accepted than is left, whose message is what is left, and no more. */
+  const tooLarge = (message: string, line = 0): ApiError =>
+    refused(BLOCKED, [{ field: `lines.${line}.acceptedQty`, code: 'qtyTooLarge', message }]);
+
+  it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
+    '$code · $field · $detail',
+    ({ code, field, detail, key, place }) => {
+      const words = receiptRefusalWords(refused(code, [{ field, code: detail }]));
+      expect(words).toEqual([{ key, place }]);
+      expect(RECEIPT_REFUSAL_KEYS).toContain(key);
+      if (place !== null) expect(receiptRefusalAt(words, place)).toEqual(words[0]);
+    },
+  );
+
+  it('says how much is left to accept, and in other words that nothing is', () => {
+    const words = receiptRefusalWords(tooLarge('1500', 3));
+    expect(words).toEqual([{ key: `${G}.qtyTooLarge`, place: at(3, 'acceptedQty'), left: 1500 }]);
+    expect(words.map((word) => receiptRefusalSentence(word, 'ar', t))).toEqual([
+      t(`${G}.qtyTooLarge`, { qty: formatNumber(1500, 'ar') }),
+    ]);
+    const none = receiptRefusalWords(tooLarge('0'));
+    expect(none).toEqual([{ key: `${G}.qtyNone`, place: at(0, 'acceptedQty') }]);
+    expect(none.map((word) => receiptRefusalSentence(word, 'ar', t))).toEqual([t(`${G}.qtyNone`)]);
+    expect(RECEIPT_REFUSAL_KEYS).toEqual(
+      expect.arrayContaining([...words, ...none].map(({ key }) => key)),
+    );
+    // The form says the same of a line before it asks, with no place of its own.
+    expect(overToComeWord(1500)).toEqual({ key: `${G}.qtyTooLarge`, place: null, left: 1500 });
+  });
+
+  it('words every problem the contracts name for a draft’s save', () => {
+    const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
+    for (const problem of [
+      ...ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS,
+    ]) {
+      expect(worded, problem).toContain(problem);
+    }
+  });
+
+  it('draws a detail in its own box alone: its line’s, and the part of it that it names', () => {
+    const words = receiptRefusalWords(
+      refused(BLOCKED, [
+        { field: 'purchaseOrderId', code: 'notReceivable' },
+        { field: 'lines.1.poLineId', code: 'unknownLine' },
+        { field: 'lines.1.acceptedQty', code: 'qtyTooLarge', message: '4' },
+      ]),
+    );
+    expect(receiptRefusalAt(words, at(1, 'poLineId'))?.key).toBe(`${G}.unknownLine`);
+    expect(receiptRefusalAt(words, at(1, 'acceptedQty'))?.key).toBe(`${G}.qtyTooLarge`);
+    expect(receiptRefusalAt(words, at(1, 'itemId'))).toBeUndefined();
+    expect(receiptRefusalAt(words, at(0, 'acceptedQty'))).toBeUndefined();
+  });
+
+  it('says each detail once and on a line of its own, a line’s by its item, else by its number', () => {
+    const error = refused(BLOCKED, [
+      { field: 'lines.0.acceptedQty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.2.acceptedQty', code: 'qtyTooLarge', message: '0' },
+    ]);
+    const itemName = (line: number): string | undefined => (line === 0 ? 'ورق تصوير' : undefined);
+    const onLine = t('administration.purchaseRequests.refusals.onLine', {
+      n: formatNumber(3, 'ar'),
+      words: t(`${G}.qtyNone`),
+    });
+    expect(receiptRefusalAlert(error, 'ar', t, { itemName })).toBe(
+      [onItem('ورق تصوير', t(`${G}.qtyTooLarge`, { qty: formatNumber(4, 'ar') })), onLine].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('leaves to the box what a box shows, and says the code’s own once every detail has one', () => {
+    const error = refused(BLOCKED, [
+      { field: 'purchaseOrderId', code: 'notReceivable' },
+      { field: 'lines.0.poLineId', code: 'unknownLine' },
+    ]);
+    const shown = (): boolean => true;
+    expect(receiptRefusalAlert(error, 'ar', t, { shown })).toBe(t(`${G}.notReceivable`));
+    expect(receiptRefusalAlert(tooLarge('4'), 'ar', t, { shown })).toBe(
+      errorMessage(tooLarge('4'), 'ar'),
+    );
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    for (const error of [
+      // What is left is a number, or it is not said at all.
+      ...['server english', '', '-1', '4.5'].map((message) => tooLarge(message)),
+      // Another code's words, or another place's.
+      refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'lines', code: 'unknownLine' }], 409),
+      refused(ErrorCodes.NOT_FOUND, [], 404),
+      refused(INVALID, [{ field: 'warehouseId', code: 'OUT_OF_REACH' }]),
+      refused(INVALID, [{ field: 'lines.0.acceptedQty', code: 'qtyTooLarge', message: '4' }]),
+      refused(INACTIVE, [{ field: 'warehouseId', code: 'inactive' }]),
+      refused(INACTIVE, [{ field: 'lines.0.poLineId', code: 'inactive' }]),
+      refused(BLOCKED, [{ field: 'warehouseId', code: 'notReceivable' }]),
+      refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unknownLine' }]),
+      refused(BLOCKED, [{ field: 'lines.0.acceptedQty', code: 'duplicateLine' }]),
+      refused(BLOCKED, [{ field: 'lines.0.poLineId', code: 'qtyTooLarge', message: '4' }]),
+      ...['purchaseOrderId', 'warehouseId', 'lines.0.poLineId', 'lines.0.acceptedQty'].map(
+        (field) => refused(BLOCKED, [{ field, code: 'somethingNew' }]),
+      ),
+      refused(BLOCKED, []),
+    ]) {
+      expect(receiptRefusalWords(error)).toEqual([]);
+      expect(receiptRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
+    }
+    expect(receiptRefusalWords(new TypeError('offline'))).toEqual([]);
   });
 });

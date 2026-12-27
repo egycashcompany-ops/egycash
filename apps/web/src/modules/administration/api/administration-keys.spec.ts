@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationGoodsReceiptDetailDto,
   type AdministrationOpeningBalanceDetailDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseOrderDetailDto,
@@ -22,6 +23,7 @@ import {
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
+import { receiptDraft } from '../goods-receipt-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
@@ -71,7 +73,8 @@ import {
   writeCallbacks,
   type WriteCallbacks,
 } from './catalog-queries';
-import { GOODS_RECEIPT_SUBTREES } from './goods-receipts-queries';
+import { GOODS_RECEIPT_SUBTREES, rereadGoodsReceipt } from './goods-receipts-queries';
+import * as receiptsApi from './goods-receipts-api';
 import { OPENING_BALANCE_SUBTREES, rereadOpeningBalance } from './opening-balances-queries';
 import * as openingsApi from './opening-balances-api';
 import {
@@ -139,6 +142,11 @@ vi.mock('./stock-adjustments-api', async (importOriginal) => ({
 vi.mock('./opening-balances-api', async (importOriginal) => ({
   ...(await importOriginal<typeof openingsApi>()),
   getOpeningBalance: vi.fn(),
+}));
+
+vi.mock('./goods-receipts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof receiptsApi>()),
+  getGoodsReceipt: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -927,6 +935,31 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadOpeningBalance(new QueryClient(), 'ob-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a goods receipt, whose editor merges over it (P5.W3b)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationGoodsReceiptDetailDto) => void)[] = [];
+    vi.mocked(receiptsApi.getGoodsReceipt)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadGoodsReceipt(qc, 'gr-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: goodsReceiptKey('gr-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(receiptDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(goodsReceiptKey('gr-1'), { staleTime: Infinity });
+    vi.mocked(receiptsApi.getGoodsReceipt).mockResolvedValue(receiptDraft({ version: 4 }));
+    await expect(rereadGoodsReceipt(qc, 'gr-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(receiptsApi.getGoodsReceipt)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadGoodsReceipt(new QueryClient(), 'gr-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

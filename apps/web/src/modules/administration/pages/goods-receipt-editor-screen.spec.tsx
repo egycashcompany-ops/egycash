@@ -359,7 +359,7 @@ const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409);
 const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
 
-const EMPTY_ORDER = ar(`${P}.receivable.emptyOrder`);
+const EMPTY_ORDER = ar(`${E}.emptyOrder`);
 const DRAFT_ONLY = {
   of: 'draftOnly',
   words:
@@ -419,6 +419,15 @@ describe('the page', () => {
       expect(html).not.toContain(EMPTY_ORDER);
       expect(html).not.toContain(RETRY);
     }
+    // Nor while it waits for the reader to be online again.
+    afresh();
+    vi.mocked(useReceivable).mockReturnValueOnce({
+      data: pageOf([]),
+      error: null,
+      isFetching: false,
+      isPaused: true,
+    } as never);
+    expect(creating({ due: 'none' })).not.toContain(EMPTY_ORDER);
   });
 
   it('says a reading of what is due that failed as a failure, with a retry, and never as nothing due', async () => {
@@ -466,9 +475,12 @@ describe('the page', () => {
   });
 
   it('opens a stored draft on its own lines though what is due could not be read, and says so', async () => {
+    const never =
+      'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.';
     const html = editing(DRAFT, { due: 'unread', failing: [DUE_AT], failure: crashed });
     expect(keysOf(html)).toEqual(['pl-1', 'pl-2']);
-    expect(unreadOf(html)).toBe(ar(`${E}.dueUnread`));
+    // No line of the order that the draft has not is on the form, and no figure is of an older reading.
+    expect(unreadOf(html)).toBe(never);
     expect(html).not.toContain(EMPTY_ORDER);
     // The record's own figures stand for it.
     expect(text(cardOf(html, 'pl-2'))).toContain(ar(`${P}.lines.toComeIs`, { qty: digits(20) }));
@@ -478,10 +490,24 @@ describe('the page', () => {
     expect(read).not.toHaveBeenCalled();
     // Asked for again, it is still not known: the box waits, and nothing is called nothing.
     const again = editing(DRAFT, { due: 'unread', fetching: [DUE_AT] });
-    expect(unreadOf(again)).toBe(ar(`${E}.dueUnread`));
+    expect(unreadOf(again)).toBe(never);
     expect(page.buttons.find((props) => named(props, RETRY))?.loading).toBe(true);
     expect(again).not.toContain(EMPTY_ORDER);
     expect(unreadOf(editing())).toBeNull();
+    // Read once and not again, every line stays, and it is their figures that may be old.
+    const old = editing(DRAFT, { failing: [DUE_AT], failure: crashed });
+    expect(keysOf(old)).toEqual(['pl-1', 'pl-2', 'pl-3']);
+    expect(unreadOf(old)).toBe(ar(`${E}.dueUnread`));
+  });
+
+  it('says of a draft that could not be read again that first, though what is due was never read', () => {
+    editing(DRAFT, { due: 'unread', failing: [DUE_AT], failure: crashed });
+    const html = editing(DRAFT, {
+      due: 'unread',
+      failing: [DRAFT_AT, DUE_AT],
+      failure: crashed,
+    });
+    expect(unreadOf(html)).toBe(ar(`${E}.unread`));
   });
 
   it('says over the form it keeps that the draft could not be read again, and asks once more', async () => {
@@ -674,6 +700,20 @@ describe('what stands above the form', () => {
     expect(notesIn(typedOn(drawn, [[NOTE_NO, 'DN-78/ب']]))).toEqual([]);
     // Said again once it is put back, spaces about it aside.
     expect(notesIn(typedOn(drawn, [[NOTE_NO, ' DN-77/ب ']]))).toEqual(warned);
+  });
+
+  it('is under the red box of a refused save, which a note that goes would move out of view', async () => {
+    const noted = (): string =>
+      editing(receiptDraft({ otherDrafts: [{ id: 'gr-7', ...WRITTEN }] }));
+    update.mockRejectedValueOnce(forbidden);
+    typedOn(noted, [[NOTE_NO, 'DN-78']]);
+    await pressSave();
+    const html = noted();
+    expect(alertOf(html)).toBe(errorMessage(forbidden, 'ar'));
+    expect(notesIn(html).map(({ of }) => of)).toEqual(['otherDraft']);
+    expect(html.indexOf('data-administration-refusal')).toBeLessThan(
+      html.indexOf('data-receipt-note'),
+    );
   });
 
   it('says of an order that takes no more goods that the draft cannot be saved, and holds Save', async () => {
@@ -1256,6 +1296,23 @@ describe('a save that no answer came to', () => {
     expect(update).toHaveBeenLastCalledWith('gr-1', { version: 3, deliveryNoteNo: 'DN-77/ب' });
   });
 
+  it('may be the one that landed though another came after it: what was put back since is kept', async () => {
+    update
+      .mockRejectedValueOnce(crashed)
+      .mockRejectedValueOnce(crashed)
+      .mockRejectedValueOnce(stale);
+    for (const number of ['DN-78', 'DN-79']) {
+      typedOn(editing, [[NOTE_NO, number]]);
+      await pressSave();
+    }
+    typedOn(editing, [[NOTE_NO, 'DN-77/ب']]);
+    const landed: Detail = { ...DRAFT, version: 3, deliveryNoteNo: 'DN-78' };
+    read.mockResolvedValue(landed);
+    await pressSave();
+    await vi.waitFor(() => expect(alertOf(editing(landed))).toBe(ar(`${E}.stale`)));
+    expect(box(NOTE_NO).value).toBe('DN-77/ب');
+  });
+
   it('is over once the form was laid over what landed: a Save that changes nothing sends nothing again', async () => {
     update.mockRejectedValueOnce(crashed).mockRejectedValueOnce(stale);
     typedOn(editing, [[NOTE_NO, 'DN-78']]);
@@ -1330,6 +1387,43 @@ describe('a save judged against a draft that has moved on', () => {
     ]);
   });
 
+  it('is judged by the draft it was opened on, however the draft was read since: their save stands', async () => {
+    typedOn(editing, [[DELIVERED(2), '13']]);
+    // Their save is on the page by the live signal before this one is pressed.
+    editing(NEWER);
+    update.mockRejectedValueOnce(stale);
+    read.mockResolvedValue(NEWER);
+    await pressSave();
+    expect(update.mock.lastCall?.[1].version).toBe(2);
+    await vi.waitFor(() => expect(alertOf(editing(NEWER))).toBe(ar(`${E}.stale`)));
+    expect([counts(1), counts(2)]).toEqual([
+      ['48', '48'],
+      ['13', '10'],
+    ]);
+  });
+
+  it('leaves an accepted that nobody typed following what was delivered, after the merge too', async () => {
+    const now: Detail = { ...NEWER, lines: NEWER.lines.slice(0, 2) };
+    update.mockRejectedValueOnce(stale);
+    read.mockResolvedValue(now);
+    typedOn(editing, [[DELIVERED(3), '3']]);
+    await pressSave();
+    await vi.waitFor(() => expect(alertOf(editing(now))).toBe(ar(`${E}.stale`)));
+    expect(counts(3)).toEqual(['3', '3']);
+    typedOn(() => editing(now), [[DELIVERED(3), '5']]);
+    expect(counts(3)).toEqual(['5', '5']);
+    // Less is still to come since: it holds no save by a figure that nobody typed.
+    const fewer = { ...DUE, lines: [PAPER, PENS, { ...TONER, toComeQty: 4 }] };
+    editing(now, { due: fewer });
+    expect(counts(3)).toEqual(['5', '4']);
+    update.mockResolvedValue(now);
+    await pressSave();
+    expect(update.mock.lastCall?.[1]).toMatchObject({
+      version: 5,
+      lines: [{}, {}, { poLineId: 'pl-3', deliveredQty: 5, acceptedQty: 4 }],
+    });
+  });
+
   it('says nothing until the re-read has answered, and keeps what was typed while it was out', async () => {
     let answer: (receipt: Detail) => void = () => undefined;
     read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
@@ -1343,6 +1437,22 @@ describe('a save judged against a draft that has moved on', () => {
     expect(alertOf(editing(NEWER))).toBe(ar(`${E}.stale`));
     expect(box(LINE_NOTES(1)).value).toBe('على الرف العلوي');
     expect(save()).toMatchObject({ loading: false });
+  });
+
+  it('keeps an accepted that was typed while it was out: the merge asks the form as it is then', async () => {
+    let answer: (receipt: Detail) => void = () => undefined;
+    read.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    update.mockRejectedValueOnce(stale);
+    typedOn(editing, [[DELIVERED(3), '5']]);
+    expect(counts(3)).toEqual(['5', '5']);
+    page.submit?.();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    editing();
+    typedOn(editing, [[ACCEPTED(3), '2']]);
+    answer({ ...DRAFT, version: 5 });
+    await settled();
+    editing({ ...DRAFT, version: 5 });
+    expect(counts(3)).toEqual(['5', '2']);
   });
 
   it('changes nothing when the re-read fails, says so once, and merges on its retry', async () => {
@@ -1366,6 +1476,49 @@ describe('a save judged against a draft that has moved on', () => {
       ['48', '48'],
       ['13', '10'],
     ]);
+  });
+
+  it('merges on that retry by the draft it was opened on, though the page has read their save since', async () => {
+    read.mockRejectedValueOnce(crashed);
+    refusedAsStale();
+    await vi.waitFor(() => expect(alertOf(editing(NEWER))).toBe(ar(`${E}.staleUnread`)));
+    read.mockResolvedValue(NEWER);
+    press(RETRY);
+    await vi.waitFor(() => expect(alertOf(editing(NEWER))).toBe(ar(`${E}.stale`)));
+    expect([counts(1), counts(2)]).toEqual([
+      ['48', '48'],
+      ['13', '10'],
+    ]);
+  });
+
+  it('meanwhile says around the form what the newest reading of the draft says', () => {
+    editing();
+    const by = { writtenBy: { ar: 'هبة سالم', en: 'Heba Salem' }, day: '2026-12-18' };
+    const unitNow = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Carton' } };
+    const newest = receiptDraft({
+      version: 5,
+      deliveryNoteNo: 'DN-78',
+      otherDrafts: [{ id: 'gr-7', ...by }],
+      sameNoteReceipts: [
+        { id: 'gr-9', number: 'GRN-2026-000009', status: 'posted', opens: true, ...by },
+      ],
+      lines: [receiptLine({ toComeQty: 44, unitNow })],
+    });
+    const drawn = (): string => editing(newest, { due: 'none' });
+    const html = drawn();
+    // The number that another receipt has is the one saved since, and not the one in the box.
+    expect(box(NOTE_NO).value).toBe('DN-77/ب');
+    expect(notesIn(html).map(({ of }) => of)).toEqual(['otherDraft']);
+    expect(text(cardOf(html, 'pl-1'))).toContain(ar(`${P}.lines.toComeIs`, { qty: digits(44) }));
+    expect(cardOf(html, 'pl-1')).toContain('data-receipt-unit');
+    expect(notesIn(typedOn(drawn, [[NOTE_NO, 'DN-78']])).map(({ of }) => of)).toEqual([
+      'otherDraft',
+      'sameNote',
+    ]);
+    const words = ar(`${E}.orderEnded`, { status: ar(`${ORDER}.status.closed`) });
+    const ended = editing({ ...newest, purchaseOrderStatus: 'closed' }, { due: 'none' });
+    expect(notesIn(ended)[0]).toEqual({ of: 'orderEnded', words, opens: null });
+    expect(heldBy(ended)).toBe(words);
   });
 
   it('keeps what was typed when the draft was posted elsewhere, and names what it became', async () => {

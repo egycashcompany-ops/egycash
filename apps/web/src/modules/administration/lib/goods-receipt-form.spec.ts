@@ -603,6 +603,24 @@ describe('a stale save, laid over the draft as it now is', () => {
     expect(counts(lineOf(rebaseReceipt(EMPTY, followed, EMPTY), TONER))).toEqual(['9', '5']);
   });
 
+  it('leaves an accepted that nobody typed as nobody’s, but where the draft holds that figure now', () => {
+    const held = withReceiptLine(EMPTY, TONER, { delivered: '9' });
+    const followed = typing([[TONER, { delivered: '9' }]]);
+    const after = (now: ShownReceipt, form = held, typed = followed): unknown =>
+      counts(lineOf(rebaseReceipt(EMPTY, typed, now, [], form), TONER));
+    expect(after(EMPTY)).toEqual(['9', null]);
+    expect(after(typing([[TONER, { delivered: '2' }]]))).toEqual(['9', null]);
+    // Stored, whoever's save it was, it is somebody's own.
+    expect(after(followed)).toEqual(['9', '5']);
+    // So is one typed here, and one that is the other save's beside notes typed here.
+    const own = { delivered: '9', accepted: '5' };
+    expect(after(EMPTY, withReceiptLine(EMPTY, TONER, own))).toEqual(['9', '5']);
+    const noted = withReceiptLine(EMPTY, TONER, { notes: 'مبتلة' });
+    expect(
+      after(typing([[TONER, { delivered: '2' }]]), noted, typing([[TONER, { notes: 'مبتلة' }]])),
+    ).toEqual(['2', '2']);
+  });
+
   it('takes a reason with its words, and leaves hidden text where it stands', () => {
     const words = { reasonCode: 'other', reason: 'مبتلة' } as const;
     expect(
@@ -622,6 +640,25 @@ describe('a stale save, laid over the draft as it now is', () => {
       accepted: '10',
       reasonCode: 'expired',
     });
+  });
+
+  it('keeps the reason of what is refused here, where the other side refuses nothing of the line', () => {
+    // The refused two were counted again as none there, so the draft holds no reason, and as one here.
+    const whole = { accepted: '12', reasonCode: '', reason: '', notes: 'أُعيد عدّها' } as const;
+    const now = saved([[PENS, whole]]);
+    expect(merged(PENS, saved([[PENS, { accepted: '11' }]]), now)).toMatchObject({
+      delivered: '12',
+      accepted: '11',
+      reasonCode: 'other',
+      reason: 'لون غير مطلوب',
+      // The line is there still, and its notes are as they were changed there.
+      notes: 'أُعيد عدّها',
+    });
+    // One cleared here stays cleared.
+    const cleared = saved([[PENS, { accepted: '11', reasonCode: '', reason: '' }]]);
+    expect(merged(PENS, cleared, now)).toMatchObject({ reasonCode: '', reason: '' });
+    // Not counted again here, the line is as it was saved there.
+    expect(merged(PENS, opened, now)).toEqual(lineOf(now, PENS));
   });
 
   it('keeps off a line emptied here, which no stale save brings back', () => {
@@ -656,16 +693,50 @@ describe('a stale save, laid over the draft as it now is', () => {
     }
   });
 
+  it('keeps the card whole for a reason given here, on a line the other side took off', () => {
+    const given = { reasonCode: 'damaged', reason: '' } as const;
+    const typed = saved([[PENS, given]]);
+    expect(merged(PENS, typed, without(opened, PENS))).toEqual(lineOf(typed, PENS));
+    expect(merged(PENS, typed, without(opened, PENS))).toMatchObject({
+      delivered: '12',
+      accepted: '10',
+      ...given,
+    });
+    // Its words alone are a change too; a reason only cleared here is nothing to keep the line for.
+    const worded = saved([[PENS, { reason: 'مبتلة' }]]);
+    expect(merged(PENS, worded, without(opened, PENS))).toEqual(lineOf(worded, PENS));
+    const cleared = saved([[PENS, { reasonCode: '', reason: '' }]]);
+    expect(receiptLineTyped(merged(PENS, cleared, without(opened, PENS)))).toBe(false);
+    // Counted again there and not taken off, the line has their counts, with the reason given here.
+    const counted = saved([[PENS, { delivered: '14', accepted: '11' }]]);
+    expect(merged(PENS, typed, counted)).toMatchObject({
+      delivered: '14',
+      accepted: '11',
+      ...given,
+    });
+    // One that this reader emptied stays off, whatever reason its card had been given.
+    const off = saved([[PENS, { ...given, ...EMPTIED }]]);
+    expect(receiptLineTyped(merged(PENS, off, without(opened, PENS)))).toBe(false);
+  });
+
   it('lets a line go that was taken off there and not touched here', () => {
     const form = rebaseReceipt(opened, opened, without(opened, PAPER));
     expect(receiptLineTyped(lineOf(form, PAPER))).toBe(false);
     expect(counts(lineOf(form, PENS))).toEqual(['12', '10']);
+    // Nothing of it is left on its card, its reason either.
+    expect(merged(PENS, opened, without(opened, PENS))).toMatchObject({
+      delivered: '',
+      accepted: null,
+      reasonCode: '',
+      reason: '',
+      notes: '',
+    });
     // Typed on here since, it is a change and stays, with its reason and its notes.
     const typed = saved([[PENS, { delivered: '13' }]]);
-    expect(merged(PENS, typed, without(opened, PENS))).toMatchObject({
-      delivered: '13',
-      accepted: '10',
-    });
+    expect(merged(PENS, typed, without(opened, PENS))).toEqual(lineOf(typed, PENS));
+    // One count emptied for a moment is typing on it too.
+    const open = saved([[PENS, { delivered: '' }]]);
+    expect(merged(PENS, open, without(opened, PENS))).toEqual(lineOf(open, PENS));
   });
 
   it('keeps a line put back since this reader’s own unanswered save took it off', () => {

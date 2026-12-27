@@ -251,9 +251,8 @@ const EditorForm = ({
     setRereadFailed(fresh === null);
     if (fresh === null) return;
     setBase(fresh);
-    setForm(
-      rebaseReceipt(receiptFormFrom(judgedOn), drawn.current, receiptFormFrom(fresh), unanswered),
-    );
+    const [opened, typed, now] = [receiptFormFrom(judgedOn), drawn.current, receiptFormFrom(fresh)];
+    setForm((prev) => rebaseReceipt(opened, typed, now, unanswered, prev));
     setUnanswered([]);
   };
 
@@ -350,19 +349,6 @@ const EditorForm = ({
       />
 
       <Form onSubmit={required.guard(save)}>
-        <GoodsReceiptNotes
-          apart
-          what={
-            base === null
-              ? { of: 'draftOnly', words: t(`${E}.draftOnly`) }
-              : ended === null
-                ? null
-                : { of: 'orderEnded', words: ended }
-          }
-          mayPost={(current ?? heading).mayPost}
-          otherDrafts={current === null ? (group?.drafts ?? []) : current.otherDrafts}
-          sameNoteReceipts={sameNote ? current.sameNoteReceipts : []}
-        />
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {alert !== null && (
           <DraftAlert
@@ -389,6 +375,20 @@ const EditorForm = ({
             }
           />
         )}
+        {/* Under the red box, which a note that goes with a newer reading would take out of view. */}
+        <GoodsReceiptNotes
+          apart
+          what={
+            base === null
+              ? { of: 'draftOnly', words: t(`${E}.draftOnly`) }
+              : ended === null
+                ? null
+                : { of: 'orderEnded', words: ended }
+          }
+          mayPost={(current ?? heading).mayPost}
+          otherDrafts={current === null ? (group?.drafts ?? []) : current.otherDrafts}
+          sameNoteReceipts={sameNote ? current.sameNoteReceipts : []}
+        />
         {behind !== null && !rereadFailed && (
           <DraftUnread mark={{ 'data-receipt-unread': '' }} behind={behind} />
         )}
@@ -453,9 +453,7 @@ const EditorForm = ({
           <CardHeader title={t(`${STOCK}.sections.lines`)} />
           <CardBody className="space-y-3">
             {(nothingDue || shown.lines.length === 0) && (
-              <p className={MUTED}>
-                {t(`${P}.${nothingDue ? 'receivable.emptyOrder' : 'noLines'}`)}
-              </p>
+              <p className={MUTED}>{t(`${P}.${nothingDue ? 'editor.emptyOrder' : 'noLines'}`)}</p>
             )}
             {shown.lines.length > 0 && (
               <>
@@ -547,7 +545,7 @@ const NewReceipt = ({
     // An answer held from an earlier visit is read again before it is said that nothing is due.
     const answered = due.data !== undefined && !due.isFetching && !due.isPaused;
     if (due.error === null && answered) {
-      return <NothingDue title={t(`${P}.receivable.emptyOrder`)} />;
+      return <NothingDue title={t(`${E}.emptyOrder`)} />;
     }
     return (
       <PageContainer>
@@ -623,7 +621,8 @@ const StoredReceipt = ({ id }: { id: string }): JSX.Element => {
       />
     );
   }
-  // Its own lines are on the record: a reading of what is due that failed is said over them.
+  // Its own lines are on the record: a reading of what is due that failed is said over them, and that they
+  // are not all, where none was ever answered.
   if (!kept && due.data === undefined && due.error === null) {
     return (
       <PageContainer>
@@ -634,7 +633,8 @@ const StoredReceipt = ({ id }: { id: string }): JSX.Element => {
   if (!kept) setKept(true);
   const unread = read.error !== null;
   // Never read, or being asked for again after that failed, it is not nothing at all.
-  const dueUnread = due.error !== null || due.data === undefined;
+  const neverRead = due.data === undefined;
+  const dueUnread = due.error !== null || neverRead;
   const dueBehind = offered && dueUnread;
   return (
     <EditorForm
@@ -646,7 +646,7 @@ const StoredReceipt = ({ id }: { id: string }): JSX.Element => {
         !unread && !dueBehind
           ? null
           : {
-              words: t(unread ? `${E}.unread` : `${E}.dueUnread`),
+              words: t(`${E}.${unread ? 'unread' : neverRead ? 'dueNeverRead' : 'dueUnread'}`),
               fetching: read.isFetching || due.isFetching,
               retry: () => {
                 if (unread) void read.refetch();

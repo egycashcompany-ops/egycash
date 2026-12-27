@@ -22308,6 +22308,10 @@ const en: Record<string, string> = {
     'This goods receipt could not be read again — the form stays as it is, with your changes, and the receipt may have changed since.',
   'administration.goodsReceipts.editor.dueUnread':
     'What is still to come could not be read again — the figures on the lines are from the last reading and may have changed since.',
+  'administration.goodsReceipts.editor.dueNeverRead':
+    'The purchase order’s lines due could not be read, so only this draft’s own lines are shown.',
+  'administration.goodsReceipts.editor.emptyOrder':
+    'There is nothing on this purchase order that you can receive for this warehouse now.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -44712,6 +44716,10 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة إذن الاستلام من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الإذن منذ آخر قراءة.',
   'administration.goodsReceipts.editor.dueUnread':
     'تعذّرت قراءة المتبقي توريده من جديد — الأرقام الظاهرة في البنود من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.goodsReceipts.editor.dueNeverRead':
+    'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.goodsReceipts.editor.emptyOrder':
+    'لا يوجد في أمر الشراء هذا ما يمكنك استلامه الآن لهذا المخزن.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

@@ -383,6 +383,11 @@ export const receiptErrors = (
  * the order's line. Its two counts are one value: apart, one side's accepted would meet the other's
  * delivered, and could end above it. Its reason with the words is another, and its notes a third.
  *
+ * This reader's counts, where they are kept, bring their reason over a line that refuses nothing there, and
+ * their notes too over one that is there no more: that side has none to put in their place. A reason given
+ * here to such a line keeps its counts as well, for it is of nothing without them. An accepted that nobody
+ * typed (`form` holds what was typed) follows on, unless the draft holds that very figure now.
+ *
  * A line that one side does not hold reads as an empty card. So one emptied here comes off, unless its notes
  * were changed there: it stays with those, and asks for what was delivered. `unanswered` is what this
  * reader's unanswered saves sent; one of them may be stored, and a line put back since it went is theirs.
@@ -392,6 +397,7 @@ export const rebaseReceipt = (
   typed: ShownReceipt,
   now: ShownReceipt,
   unanswered: readonly ShownReceipt[] = [],
+  form: ReceiptForm = typed,
 ): ReceiptForm => {
   const text = (read: (from: ShownReceipt) => string): string =>
     mergedBox(saidText, read(opened), read(typed), read(now), unanswered.map(read));
@@ -399,23 +405,36 @@ export const rebaseReceipt = (
     const empty: ShownReceiptLine = { ...emptyLine(line), accepted: '' };
     const lineIn = (lines: readonly ShownReceiptLine[]): ShownReceiptLine =>
       lines.find(isLine(line)) ?? empty;
+    const [here, there] = [lineIn(typed.lines), lineIn(now.lines)];
     const box = (said: (from: ShownReceiptLine) => string): ShownReceiptLine =>
       mergedBox(
         said,
         lineIn(opened.lines),
-        lineIn(typed.lines),
-        lineIn(now.lines),
+        here,
+        there,
         // A line that a save left out reads as empty, whatever text its card had kept.
         unanswered.map((sent) => lineIn(sentReceiptLines(sent))),
       );
-    const { delivered, accepted } = box(figuresSaid);
-    const { reasonCode, reason } = box(countedReason);
-    const { notes } = box((from) => saidText(from.notes));
+    const reasoned =
+      there === empty &&
+      countedReason(here) !== countedReason(empty) &&
+      box(countedReason) === here;
+    const counts = reasoned ? here : box(figuresSaid);
+    const { delivered, accepted } = counts;
+    const own = counts === here && receiptLineTyped({ delivered, accepted, notes: '' });
+    const { reasonCode, reason } =
+      own && (refusedQty(there) ?? 0) === 0 ? here : box(countedReason);
+    const { notes } = own && there === empty ? here : box((from) => saidText(from.notes));
+    const follows =
+      own &&
+      figuresSaid(here) !== figuresSaid(there) &&
+      form.lines.find(isLine(line))?.accepted === null;
+    // Shown empty for want of a count of what came, it was typed in by nobody either.
+    const waits = accepted.trim() === '' && countIn(delivered, 1) === null;
     return {
       ...empty,
       delivered,
-      // Shown empty for want of a count of what came, it was typed in by nobody.
-      accepted: accepted.trim() === '' && countIn(delivered, 1) === null ? null : accepted,
+      accepted: follows || waits ? null : accepted,
       reasonCode,
       reason,
       notes,

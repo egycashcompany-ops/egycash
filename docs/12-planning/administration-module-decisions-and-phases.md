@@ -6819,7 +6819,9 @@ Repository-wide findings outside this module are listed for the owner in
     stored draft says was accepted is somebody's own, and follows nothing.
   - *What is still to come is said only where it is known.* An order that ended, one delivered whole, and one of another
     branch than the top bar's are all read as nothing at all, so the card then says nothing of it, never 0, and no save
-    is held for it.
+    is held for it. The form says of all of them alike that nothing on the order can be received for its warehouse now,
+    in words of its own (`editor.emptyOrder`): those of the lines due speak of all the reader's warehouses, and the
+    order may still bring goods to another of them.
   - *Save waits for the two counts alone.* More accepted than is still to come holds it only where the save sends the
     lines: whoever mends the note's number answers for no line of an older day, which the server does not judge either.
     Nor does it hold where the last reading of what is due failed, for its figures may be old: the server is asked.
@@ -6829,20 +6831,26 @@ Repository-wide findings outside this module are listed for the owner in
   - *An edit sends what changed,* its lines whole once any of them differs, their order aside. A Save that changes
     nothing sends nothing, as an opening's (P5.W2).
   - *Two saves of a draft meet by the order's line.* What was delivered with what was accepted is one value, so that one
-    side's accepted never ends above the other's delivered; the reason with its words is another.
+    side's accepted never ends above the other's delivered; the reason with its words is another. This writer's two
+    counts, where they are kept, bring their reason over a line that refuses nothing on the other side, and their notes
+    too over one taken off there. A reason given here to a line taken off there keeps its counts with it, for alone it
+    would be of nothing. An accepted count that nobody typed still follows after it, unless it is what the draft holds
+    now.
   - *A refusal is found by the order's line among those that were sent,* for its number there is not its card's. A count
     that nobody typed follows a newer reading by itself, and may be right again before its writer has looked: the red
     box over the form then still says why nothing was saved, until they type.
   - *A save refused for its order, its store or a retired item reads the receipts again too:* the figures that the form
     judged by are not those that the server did.
   - *A form that is open stays open.* A reading that brings nothing more, or fails, takes away nothing that was typed. A
-    stored draft opens on its own lines where what is due cannot be read, and says so over them.
+    stored draft opens on its own lines where what is due cannot be read, and says over them that only those are shown.
   - *Once its order takes no more goods a draft cannot be saved,* and the form says so with the order's status. The
     server lists the edit of such a draft all the same, as P5.W3a found; P5.8 is to list it with its reason.
   - *Above the form stands what stands above the record,* by the same `GoodsReceiptNotes.tsx`, and its links open in a
     tab of their own, so that nothing typed is left. That the note's number is on another receipt is known of a stored
     draft alone, and said while its box holds the number that was read: no route answers for a number being typed. A new
-    receipt hears of it on its record, right after its first save (§9.4, corrected there).
+    receipt hears of it on its record, right after its first save (§9.4, corrected there). The red box of a refused save
+    stands over them, where an opening's stands under its note: a note that goes with a newer reading would otherwise
+    take the box out of view, once it was brought there.
   - *«تسجيل الاستلام» needs both of the receipt's keys,* as the form's route does. Whoever holds `.create` alone reads
     what is due and has no button to a page that would refuse them.
   - *What the stock documents' forms share takes the receipt too* (§13.2, corrected there): the red box and the save

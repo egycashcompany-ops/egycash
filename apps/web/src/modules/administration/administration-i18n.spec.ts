@@ -455,6 +455,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'editor.staleUnread',
       'editor.unread',
       'editor.dueUnread',
+      'editor.dueNeverRead',
+      'editor.emptyOrder',
       'errors.delivered',
       'errors.accepted',
       'errors.acceptedOverDelivered',

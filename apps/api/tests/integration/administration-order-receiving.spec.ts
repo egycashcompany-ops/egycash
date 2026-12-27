@@ -389,7 +389,7 @@ describe('a receipt beside another, and beside an act on its order', () => {
     async (_, { act, point, before = 0, lands, draft, hears }) => {
       const { order, pr } = await alone(10);
       if (before > 0) await receive(order, [[0, before]]);
-      if (draft) await draftReceipt(order, here.storeA, 'منى');
+      if (draft) await draftReceipt(order, here.storeA, here.mona);
       const now = await read(order);
       setAdministrationHookForTests(point, async () => {
         await receive(order, [[0, lands]]);

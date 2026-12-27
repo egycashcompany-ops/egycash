@@ -1,9 +1,9 @@
 // What is asked of the goods receipts by others than whoever writes one (P5 plan §4.1, §6.12, §7.5, §7.10,
-// §12.2; P5.6a, P5.8a; ADR-050), over real HTTP, real grants and a real MongoDB replica set: the register;
-// what a record says of whatever stands beside it, the other drafts of its order and store and the
-// receipts under the same note's number; whom it lets post, and to whom it says a price; and what a draft
-// holds open, its order from both acts that end one and its store from retiring, with the two raced
-// against its first save.
+// §12.2; P5.6a, P5.8a, P5.8b; ADR-050), over real HTTP, real grants and a real MongoDB replica set: the
+// register; what a record says of whatever stands beside it, the other drafts of its order and store, the
+// receipts under the same note's number and what a store keeps of its items; whom it lets post, and to whom
+// it says a price; and what a draft holds open, its order from both acts that end one and its store from
+// retiring, with the two raced against its first save.
 //
 // The draft itself, its edits, its cancel and its files are `administration-goods-receipts.spec.ts`'s, and
 // its posting `administration-goods-receipt-postings.spec.ts`'s, over the same world.
@@ -12,11 +12,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   type AdministrationGoodsReceiptDto,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationItemDto,
   type AdministrationWarehouseDto,
 } from '@ecms/contracts';
 import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
 import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { UserModel } from '../../src/platform/users/user.model';
+import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { purchaseOrderReceiptsOf } from '../../src/modules/administration/procurement/purchase-orders/purchase-order-receipts';
 import { cairoDayStart, cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
@@ -28,6 +30,7 @@ import {
   begun,
   bootReceipts,
   came,
+  change,
   edit,
   endedUnder,
   got,
@@ -60,6 +63,8 @@ import {
   endsOf,
   giveBack,
   leaves,
+  need,
+  ordered,
   progress,
   read,
   receive,
@@ -276,6 +281,58 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
       true,
       true,
     ]);
+  });
+
+  it('whether a store keeps each of its items now, which says what a posting adds to the balance; and once it has ended, of none', async () => {
+    const { mona, paper, reader, visit } = here;
+    // The case's own: one whose kind changes and that retires, and one that is no longer on file.
+    const item = (ar: string, en: string): Promise<AdministrationItemDto> =>
+      made('/items', { name: { ar, en }, categoryId: paper.categoryId, unitId: paper.unitId });
+    const [folder, stamp] = [await item('ملف', 'Folder'), await item('ختم', 'Stamp')];
+    const pr = await need([
+      [paper, 5],
+      [visit, 2],
+      [folder, 4],
+      [stamp, 3],
+    ]);
+    const order = await ordered([5, 2, 4, 3].map((qty, i) => ({ for: [[pr, qty, i]] })));
+    const kept = ({ lines }: Receipt) => lines.map(({ stockTracked }) => stockTracked);
+    const lines = [came(order, 0, 5), came(order, 1, 2), came(order, 2, 4), came(order, 3, 3)];
+    // As it is saved, and to whoever reads it.
+    const doc = await begun(order, lines);
+    expect(kept(doc)).toEqual([true, false, true, true]);
+    expect(kept(await shown(doc, reader))).toEqual([true, false, true, true]);
+    // As the posting would find them now: of one on file no more, nothing is known.
+    const without = await change('/items', folder, { stockTracked: false });
+    await AdministrationItemModel.deleteOne({ _id: stamp.id }).exec();
+    expect(kept(await shown(doc))).toEqual([true, false, false, null]);
+    // One that has retired is still of its kind.
+    await change('/items', without, { stockTracked: true, isActive: false });
+    expect(kept(await shown(doc))).toEqual([true, false, true, null]);
+    // As it is changed: it is of the item, whether or not any of the line was accepted.
+    const none = { reasonCode: 'damaged' };
+    const saved = got(
+      await edit(mona, doc, {
+        lines: [
+          came(order, 3, 3, 0, none),
+          came(order, 2, 4, 0, none),
+          came(order, 0, 5),
+          came(order, 1, 2),
+        ],
+      }),
+    );
+    expect(kept(saved)).toEqual([null, true, true, false]);
+    // Ended, it asks nobody: of a posted one, what the posting did is said instead.
+    const cancelled = got(await letGo(mona, await begun(order, [came(order, 0, 1)])));
+    expect(kept(cancelled)).toEqual([null]);
+    const filed = await posted(saved);
+    expect(filed.lines).toMatchObject([
+      { movedStock: false, stockTracked: null },
+      { movedStock: false, stockTracked: null },
+      { movedStock: true, stockTracked: null },
+      { movedStock: false, stockTracked: null },
+    ]);
+    expect(kept(await shown(filed))).toEqual([null, null, null, null]);
   });
 
   it('the prices of what was posted, to whoever sees the order’s; and on every other answer none, to anybody', async () => {

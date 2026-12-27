@@ -257,8 +257,11 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
       expect(doc.gaveBack, how).toBe(false);
       expect(await booksOf(books), how).toEqual(before);
       expect(await onHand(here.storeA, paper), how).toBe(there - 4);
-      expect(rooms, `${how}: nobody is told of an order that got nothing`).toEqual([
+      // Its order got nothing, and its page names the returns of its receipts: it alone hears of this one,
+      // and neither the stores that it was to come to nor whoever asked for the goods.
+      expect(rooms, how).toEqual([
         ...roomsOf('supplierReturn', doc, atA.branchId),
+        ...roomsOf('purchaseOrder', order, atA.branchId),
         ...roomsOfGoods(receipt, atA.branchId),
       ]);
       expect((await trail('supplierReturn', doc)).at(-1)?.changes).toContainEqual({

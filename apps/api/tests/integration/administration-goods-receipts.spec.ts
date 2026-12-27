@@ -331,6 +331,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 6, acceptedQty: 4, rejectedQty: 2 },
           ...{ reasonCode: 'damaged', reason: 'كسر في العبوة', notes: 'رف 3' },
           ...{ toComeQty: 6, unitNow: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null },
         },
         {
           lineId,
@@ -339,12 +340,13 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 12, acceptedQty: 10, rejectedQty: 2 },
           ...{ reasonCode: 'surplus', reason: null, notes: null },
           ...{ toComeQty: 10, unitNow: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null },
         },
       ],
       purchaseOrderStatus: 'issued',
       expectedDeliveryAt: '2099-03-01',
       mayPost: true,
-      ...{ otherDrafts: [], sameNoteReceipts: [], attachments: [] },
+      ...{ otherDrafts: [], sameNoteReceipts: [], returns: [], attachments: [] },
       ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
       availableActions: ['edit', 'cancel'].map((key) => ({
         key,

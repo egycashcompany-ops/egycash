@@ -16,7 +16,9 @@
 // as its last save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
 // `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's record says what is still
 // to come of its order. The receipt topic reaches `purchaseOrders` in turn, where an order's record says
-// what stands on it.
+// what stands on it. `supplierReturns` is for the return topic and the receipt topic (P5.7): a draft's
+// record says what is left to return of its receipt. The return topic reaches `goodsReceipts` in turn,
+// where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
@@ -51,6 +53,8 @@ export const administrationKeys = {
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
   /** The goods receipts' register, each one's record, and what is due at a store (P5.6; P5.W3's screens). */
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
+  /** The supplier returns' register and each one's record (P5.7; P5.W4's screens). */
+  supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

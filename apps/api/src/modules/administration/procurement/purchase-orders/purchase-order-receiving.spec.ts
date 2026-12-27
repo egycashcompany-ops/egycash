@@ -37,6 +37,7 @@ vi.mock('./purchase-order-citations', () => ({ openClaimsOf: mocks.openClaimsOf 
 
 const { giveBackReceivedLines, purchaseOrderForReceipt, receivePurchaseOrderLines } =
   await import('./purchase-order-receiving');
+const { returnOutcomeOf } = await import('./purchase-order-rules');
 
 const ORDER = '64a0000000000000000000c1';
 const [PENS, PAPER] = ['64a0000000000000000000a1', '64a0000000000000000000a2'];
@@ -386,6 +387,38 @@ describe('goods that go back', () => {
       requests: written,
     });
     expect(inOrder(mocks.inTransaction, mocks.moveReceived, mocks.giveBack)).toBe(true);
+  });
+
+  it('do what the draft of the return was told they would, of every order they may come from (P5 plan §6.12)', async () => {
+    const outcomes: string[] = [];
+    for (const [status, closeReason] of [
+      ['issued', null],
+      ['closed', null],
+      ['closed', 'توقف المورد'],
+    ] as const) {
+      const before = { ...order(status, line({ receivedQty: 3, cancelledQty: 2 })), closeReason };
+      const told = returnOutcomeOf(before);
+      for (const [entryError, foretold] of [
+        [false, told.goods],
+        [true, told.correction],
+      ] as const) {
+        mocks.giveBack.mockClear();
+        stands(before, line({ receivedQty: 2, cancelledQty: 2 }));
+        const back = await giveBack(entryError, [PENS, 1]);
+        const did = {
+          comesAgain: back.gaveBack && !back.reopened && back.order.status === 'issued',
+          reopensOrder: back.gaveBack && back.reopened && back.order.status === 'issued',
+          backToRequests: mocks.giveBack.mock.calls.length === 1 && back.order.status === 'closed',
+          orderUnchanged: !back.gaveBack && back.order === before,
+        };
+        const done = Object.entries(did).flatMap(([outcome, was]) => (was ? [outcome] : []));
+        expect(done, `${status} · ${String(closeReason)} · ${String(entryError)}`).toEqual([
+          foretold,
+        ]);
+        outcomes.push(foretold);
+      }
+    }
+    expect(new Set(outcomes).size, 'each of the four is met').toBe(4);
   });
 
   it('never come from an order that received nothing: another status, or none, is an internal error', async () => {

@@ -1,0 +1,116 @@
+// What a supplier return's writes leave behind, after the write (design §10.1–§10.2; P5 plan §10): one audit
+// row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
+// organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
+// branch's room. The goods receipt's shape. A draft signals nothing else: it holds nothing of its receipt
+// and changes nothing of its order, so neither has anything new to say. It is no event and no notice.
+import { type AuditChange } from '@ecms/contracts';
+import { auditService } from '../../../../platform/audit';
+import { publishAuditedChange } from '../../../../platform/realtime';
+import { diffChanges } from '../../../../shared/utils/diff';
+import type { AdministrationSupplierReturnDoc } from './supplier-return.model';
+
+/** The audited return — a LITERAL pair, so the realtime registry's scan can classify it. */
+export const supplierReturnEntityRef = (id: string) => ({
+  moduleId: 'administration',
+  entityType: 'supplierReturn',
+  entityId: id,
+});
+
+/**
+ * The return's facts as the trail compares them (design §10.1: lines summarized): each line as its item's
+ * code, the receipt's unit, by its id, its quantity and why it goes back. No price is said at all: the trail
+ * is read by more than those who see one (§9.3). The snapshots' names are left out: they are the store's,
+ * the supplier's and the receipt's.
+ */
+export const supplierReturnSnapshot = (
+  doc: AdministrationSupplierReturnDoc,
+): Record<string, unknown> => ({
+  number: doc.number,
+  status: doc.status,
+  branchId: String(doc.branchId),
+  warehouse: doc.warehouse.code,
+  goodsReceipt: doc.goodsReceiptNumber,
+  notes: doc.notes,
+  lines: doc.lines.map(({ itemCode, unitId, qty, reasonCode, reason, notes }) => ({
+    itemCode,
+    unitId: String(unitId),
+    qty,
+    reasonCode,
+    reason,
+    notes,
+  })),
+});
+
+/** The return's topic, WITH its branch: the organization room and that branch's room both. */
+export const signalSupplierReturn = (id: string, branchId: string): void => {
+  publishAuditedChange({
+    entityRef: supplierReturnEntityRef(id),
+    action: 'update',
+    at: new Date().toISOString(),
+    branchId,
+  });
+};
+
+/** One row of an act, then its signal. */
+const recordAct = async (
+  after: AdministrationSupplierReturnDoc,
+  action: 'create' | 'update' | 'cancel',
+  changes: AuditChange[],
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({ entityRef: supplierReturnEntityRef(id), action, changes });
+  signalSupplierReturn(id, String(after.branchId));
+};
+
+export const auditSupplierReturnCreated = async (
+  doc: AdministrationSupplierReturnDoc,
+): Promise<void> => {
+  await recordAct(doc, 'create', diffChanges({}, supplierReturnSnapshot(doc)));
+};
+
+/**
+ * A draft edited: one `update` row and its signal — and nothing at all when the facts the trail compares
+ * did not change (design §10.2), a save that only refreshed the store's name.
+ */
+export const auditSupplierReturnEdited = async (
+  before: AdministrationSupplierReturnDoc,
+  after: AdministrationSupplierReturnDoc,
+): Promise<void> => {
+  const changes = diffChanges(supplierReturnSnapshot(before), supplierReturnSnapshot(after));
+  if (changes.length > 0) await recordAct(after, 'update', changes);
+};
+
+/** A draft cancelled: one `cancel` row. It gives no reason, for a draft has told nobody. */
+export const auditSupplierReturnCancelled = async (
+  before: AdministrationSupplierReturnDoc,
+  after: AdministrationSupplierReturnDoc,
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    diffChanges({ status: before.status }, { status: after.status }),
+  );
+};
+
+/** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */
+const attachmentFieldValue = (entry: { categoryKey: string; label: string }): string =>
+  `${entry.categoryKey}:${entry.label}`;
+
+/** A file linked to a draft, or taken off it: one `update` row, `attachment` from or to nothing. */
+export const auditSupplierReturnAttachmentAdded = async (
+  doc: AdministrationSupplierReturnDoc,
+  entry: { categoryKey: string; label: string },
+): Promise<void> => {
+  await recordAct(doc, 'update', [
+    { field: 'attachment', old: null, new: attachmentFieldValue(entry) },
+  ]);
+};
+
+export const auditSupplierReturnAttachmentRemoved = async (
+  doc: AdministrationSupplierReturnDoc,
+  entry: { categoryKey: string; label: string },
+): Promise<void> => {
+  await recordAct(doc, 'update', [
+    { field: 'attachment', old: attachmentFieldValue(entry), new: null },
+  ]);
+};

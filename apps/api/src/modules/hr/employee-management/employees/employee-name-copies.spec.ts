@@ -33,10 +33,10 @@ describe('the names a permanent delete rewrites', () => {
   });
 
   /**
-   * The resolved list, whole. Twenty-one copies across eleven collections, and the shape of it is the
+   * The resolved list, whole. Twenty-three copies across twelve collections, and the shape of it is the
    * finding: an employee's name is written onto gold receipts, traffic violations, fuel receipts,
-   * odometer readings, ATM maintenance tickets, purchase requests, stock adjustments and goods receipts.
-   * Deleting the employee row alone leaves every one of them still naming the person.
+   * odometer readings, ATM maintenance tickets, purchase requests, stock adjustments, goods receipts and
+   * supplier returns. Deleting the employee row alone leaves every one of them still naming the person.
    */
   it('rewrites exactly these, each beside the id that says whose name it is', () => {
     const resolved = nameCopiesToScrub().map((c) => `${c.collection}.${c.path} <- ${c.by.path}`);
@@ -46,6 +46,8 @@ describe('the names a permanent delete rewrites', () => {
       'administration_purchase_requests.requesterName <- requesterEmployeeId',
       'administration_stock_adjustments.keeperName <- keeperEmployeeId',
       'administration_stock_adjustments.submittedByName <- submittedBy',
+      'administration_supplier_returns.keeperName <- keeperEmployeeId',
+      'administration_supplier_returns.postedByName <- postedByUserId',
       'atm_maintenances.closedByName <- closedById',
       'atm_maintenances.leaderName <- leaderEmployeeId',
       'atm_maintenances.openedByName <- openedById',

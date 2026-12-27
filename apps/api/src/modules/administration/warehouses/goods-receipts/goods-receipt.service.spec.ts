@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   draftsAt: vi.fn(),
   withNote: vi.fn(),
+  returns: vi.fn(),
   created: vi.fn(),
   edited: vi.fn(),
   cancelled: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock('./goods-receipt-audit', () => ({
   auditGoodsReceiptEdited: mocks.edited,
   auditGoodsReceiptCancelled: mocks.cancelled,
 }));
+vi.mock('./goods-receipt-returns', () => ({ goodsReceiptReturnsOf: mocks.returns }));
 vi.mock('../../procurement/purchase-orders/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   purchaseOrderForReceipt: mocks.order,
@@ -274,6 +276,7 @@ beforeEach(() => {
   mocks.updateById.mockImplementation(async () => receipt({ __v: 3 }));
   mocks.draftsAt.mockResolvedValue([]);
   mocks.withNote.mockResolvedValue([]);
+  mocks.returns.mockResolvedValue(new Map());
 });
 
 describe('a create (P5 plan §4.2)', () => {
@@ -676,18 +679,77 @@ describe('the record (P5 plan §6.12)', () => {
     expect(mocks.withNote).not.toHaveBeenCalled();
   });
 
-  it('says none of it once the receipt has ended, and reads none of it', async () => {
-    for (const status of ['posted', 'cancelled']) {
-      expect(await opened(receipt({ status })), status).toEqual({
-        order: null,
-        units: null,
-        otherDrafts: [],
-        sameNoteReceipts: [],
-      });
-    }
+  it('says none of it once the receipt has ended, and reads none of it: of a posted one, what is left to return', async () => {
+    const ended = { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
+    const cancelled = { ...ended, returnable: null, returns: [] };
+    expect(await opened(receipt({ status: 'cancelled' }))).toEqual(cancelled);
+    expect(mocks.returns).not.toHaveBeenCalled();
+    const [line] = receipt().lines;
+    expect(await opened(receipt({ status: 'posted' }))).toEqual({
+      ...ended,
+      returnable: new Map([[String(line?._id), 5]]),
+      returns: [],
+    });
     for (const read of [mocks.order, mocks.items, mocks.draftsAt, mocks.withNote, mocks.names]) {
       expect(read).not.toHaveBeenCalled();
     }
+  });
+
+  it('of a posted one names its returns, wherever they were posted, and opens what the key of returns finds alone', async () => {
+    const returned = (number: string, over: object = {}) => ({
+      id: String(new Types.ObjectId()),
+      number,
+      postedAt: new Date('2026-12-25T22:30:00.000Z'),
+      branchId: CAIRO_BRANCH,
+      gaveBack: true,
+      reasonCodes: ['damaged', 'damaged'],
+      ...over,
+    });
+    const [first, second] = [
+      returned('SRN-2026-000001', { gaveBack: false }),
+      returned('SRN-2026-000002', { reasonCodes: ['entryError'], branchId: GIZA_BRANCH }),
+    ];
+    mocks.returns.mockResolvedValue(
+      new Map([
+        [RECEIPT, [first, second]],
+        [ORDER, [returned('SRN-2026-000009')]],
+      ]),
+    );
+    const doc = receipt({
+      status: 'posted',
+      lines: [{ ...receipt().lines[0], returnedQty: 4, movedStock: false }],
+    });
+    const RETURN_VIEW = 'administrationSupplierReturn.view';
+    const seen = async (permissions: Record<string, DataScope>) => {
+      const record = await opened(doc, caller({ [VIEW]: 'organization', ...permissions }));
+      const dto = toAdministrationGoodsReceiptDetailDto(
+        doc,
+        { ...record, scanStates: new Map() },
+        [],
+      );
+      // What is left is the receipt's own, whoever opens its returns.
+      expect(dto.lines).toEqual([
+        expect.objectContaining({ movedStock: false, returnedQty: 4, returnableQty: 1 }),
+      ]);
+      return dto.returns;
+    };
+    const named = [
+      { number: 'SRN-2026-000001', gaveBack: false, entryError: false, reasons: ['damaged'] },
+      { number: 'SRN-2026-000002', gaveBack: true, entryError: true, reasons: ['entryError'] },
+    ].map((one) => ({ ...one, day: '2026-12-26' }));
+    const told = (...ids: (string | null)[]) =>
+      named.map((one, i) => ({ ...one, opens: ids[i] !== null, id: ids[i] }));
+    expect(await seen({ [RETURN_VIEW]: 'organization' })).toEqual(told(first.id, second.id));
+    expect(await seen({ [RETURN_VIEW]: 'branch' })).toEqual(told(first.id, null));
+    expect(await seen({ 'administrationSupplierReturn.create': 'organization' })).toEqual(
+      told(null, null),
+    );
+    expect(mocks.returns).toHaveBeenCalledWith([RECEIPT]);
+  });
+
+  it('fails where its returns cannot be read: goods that went back are never told as still there', async () => {
+    mocks.returns.mockRejectedValue(new Error('the read failed'));
+    await expect(opened(receipt({ status: 'posted' }))).rejects.toThrow('the read failed');
   });
 
   it('offers what its status allows to the key that writes there, and to a reader without it nothing', () => {
@@ -703,6 +765,12 @@ describe('the record (P5 plan §6.12)', () => {
     ]);
     expect(offered(receipt(), caller({ [VIEW]: 'organization' }))).toEqual([]);
     expect(offered(receipt({ status: 'posted' }), keeper())).toEqual([]);
+    // A return of it is under another key, and reaches where that one does.
+    const returns = caller({ 'administrationSupplierReturn.create': 'branch' });
+    expect(offered(receipt({ status: 'posted' }), returns)).toEqual([['return', true]]);
+    expect(offered(receipt({ status: 'posted', branchId: id(GIZA_BRANCH) }), returns)).toEqual([
+      ['return', false],
+    ]);
   });
 
   it('leaves whole, and says no price: a draft with its order’s, and one that has ended with none of it', async () => {
@@ -767,6 +835,9 @@ describe('the record (P5 plan §6.12)', () => {
           notes: null,
           toComeQty: 6,
           unitNow: { unitId: BOX, unitName: names('علبة') },
+          movedStock: null,
+          returnedQty: null,
+          returnableQty: null,
         },
       ],
       purchaseOrderStatus: 'issued',
@@ -774,6 +845,7 @@ describe('the record (P5 plan §6.12)', () => {
       mayPost: true,
       otherDrafts: [],
       sameNoteReceipts: [],
+      returns: [],
       attachments: [
         {
           attachmentId: '64a0000000000000000000ed',
@@ -815,6 +887,8 @@ describe('the record (P5 plan §6.12)', () => {
     };
     expect(await leaves(receipt({ attachments, status: 'posted', ...posted }))).toEqual({
       ...ended,
+      // What it says of its returns instead: nothing went back of the five that it accepted.
+      lines: ended.lines.map((line) => ({ ...line, returnedQty: 0, returnableQty: 5 })),
       status: 'posted',
       number: 'GRN-2026-000007',
       businessDate: '2026-12-26',

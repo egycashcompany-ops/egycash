@@ -39,6 +39,7 @@ import {
   type AdministrationQuotationFileDto,
   type AdministrationQuotationSupplierDto,
   type AdministrationReceivableOrderDto,
+  type AdministrationReturnableLinesDto,
   type AdministrationRfqAwardDto,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqComparisonDto,
@@ -53,6 +54,8 @@ import {
   type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
+  type AdministrationSupplierReturnDetailDto,
+  type AdministrationSupplierReturnDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
@@ -112,11 +115,14 @@ import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustme
 // `import type`: each service loads what loads this file.
 import type { ReceivableOrder } from './warehouses/goods-receipts/goods-receipt-receivable';
 import type { AdministrationGoodsReceiptDoc } from './warehouses/goods-receipts/goods-receipt.model';
+import type { ReturnableReceipt } from './warehouses/goods-receipts/goods-receipt-returnable';
 import type { GoodsReceiptRecord } from './warehouses/goods-receipts/goods-receipt.service';
 import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
 import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
 import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
+import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
+import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
 // `import type`: the ledger's index loads the lists' controller, which loads this file.
 import type {
   AdministrationStockMovementDoc,
@@ -1149,8 +1155,9 @@ export const toAdministrationGoodsReceiptDto = (
 
 /**
  * The record: the row, its lines, each of a draft with what is to come of the order's line now and the unit
- * its item is counted in now, where the order's is another, what its order says, what else is in draft and
- * what else came under the same note's number, its files with their scan states, every act's stamp, and
+ * its item is counted in now, where the order's is another, and each of a posted receipt with what went back
+ * of it and what is left to return, what its order says, what else is in draft and what else came under the
+ * same note's number, its posted returns, its files with their scan states, every act's stamp, and
  * `actions`, the server's answer for this reader of what they may do now.
  */
 export const toAdministrationGoodsReceiptDetailDto = (
@@ -1160,6 +1167,8 @@ export const toAdministrationGoodsReceiptDetailDto = (
     units,
     otherDrafts,
     sameNoteReceipts,
+    returnable,
+    returns,
     scanStates,
   }: GoodsReceiptRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
   actions: AdministrationAvailableActionDto[],
@@ -1183,12 +1192,16 @@ export const toAdministrationGoodsReceiptDetailDto = (
     notes: line.notes,
     toComeQty: order?.toCome.get(String(line.poLineId)) ?? null,
     unitNow: unitSince(line, units),
+    movedStock: line.movedStock,
+    returnedQty: returnable === null ? null : line.returnedQty,
+    returnableQty: returnable?.get(String(line._id)) ?? null,
   })),
   purchaseOrderStatus: order?.status ?? null,
   expectedDeliveryAt: dayOrNull(order?.expectedDeliveryAt ?? null),
   mayPost: order?.mayPost ?? null,
   otherDrafts,
   sameNoteReceipts,
+  returns,
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
@@ -1226,6 +1239,101 @@ export const toAdministrationReceivableOrderDto = (
   })),
   drafts: due.drafts,
   mayPost: due.mayPost,
+});
+
+/** What a return of one posted receipt starts from, each line as the receipt names it. It says no price. */
+export const toAdministrationReturnableLinesDto = ({
+  goodsReceiptId,
+  number,
+  outcome,
+  lines,
+}: ReturnableReceipt): AdministrationReturnableLinesDto => ({
+  goodsReceiptId: String(goodsReceiptId),
+  goodsReceiptNumber: number,
+  outcome,
+  lines: lines.map((line) => ({
+    grnLineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    returnableQty: line.returnable,
+  })),
+});
+
+// ── Supplier returns (P5 plan §6.12) ────────────────────────────────────────
+
+/** A row of the returns' register, its store as the return last copied it. It says no price. */
+export const toAdministrationSupplierReturnDto = (
+  doc: AdministrationSupplierReturnDoc,
+): AdministrationSupplierReturnDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  goodsReceiptId: String(doc.goodsReceiptId),
+  goodsReceiptNumber: doc.goodsReceiptNumber,
+  supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its order, its lines, each of a draft with what is left to return of the receipt's
+ * line now, whether the order got the quantity back, its files with their scan states, every act's stamp,
+ * and `actions`, the server's answer for this reader of what they may do now. The prices and their currency
+ * are null together to whoever may not see them, and to everybody until it is posted (§9.3).
+ */
+export const toAdministrationSupplierReturnDetailDto = (
+  doc: AdministrationSupplierReturnDoc,
+  {
+    returnable,
+    showsPrices,
+    scanStates,
+  }: SupplierReturnRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationSupplierReturnDetailDto => ({
+  ...toAdministrationSupplierReturnDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  purchaseOrderId: String(doc.purchaseOrderId),
+  purchaseOrderNumber: doc.purchaseOrderNumber,
+  gaveBack: doc.gaveBack,
+  currency: showsPrices ? doc.currency : null,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    grnLineId: String(line.grnLineId),
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    movedStock: line.movedStock,
+    returnableQty: returnable?.get(String(line.grnLineId)) ?? null,
+    unitPrice: showsPrices ? fromMinorUnits(line.unitPriceMinor) : null,
+    lineValue: showsPrices ? fromMinorUnits(scaleMinorUnits(line.unitPriceMinor, line.qty)) : null,
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
 });
 
 // ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────

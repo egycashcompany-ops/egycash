@@ -5,6 +5,7 @@ import { type Request, type Response } from 'express';
 import {
   type AddAdministrationStockDocumentFile,
   type AdministrationGoodsReceiptDetailDto,
+  type AdministrationReturnableLinesQuery,
   type AdministrationStockDocumentFileVersion,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
@@ -19,10 +20,12 @@ import {
   toAdministrationGoodsReceiptDetailDto,
   toAdministrationGoodsReceiptDto,
   toAdministrationReceivableOrderDto,
+  toAdministrationReturnableLinesDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationGoodsReceiptAttachments as attachments } from './goods-receipt-files';
 import { receivableOf } from './goods-receipt-receivable';
+import { returnableLinesOf } from './goods-receipt-returnable';
 import { type AdministrationGoodsReceiptDoc } from './goods-receipt.model';
 import { administrationGoodsReceiptService as service } from './goods-receipt.service';
 
@@ -69,6 +72,14 @@ export const listAdministrationGoodsReceipts = async (
 export const listAdministrationReceivable = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListAdministrationReceivableQuery>(req);
   okPage(res, await receivableOf(query, authContext(req)), toAdministrationReceivableOrderDto);
+};
+
+export const listAdministrationReturnableLines = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, AdministrationReturnableLinesQuery>(req);
+  ok(res, toAdministrationReturnableLinesDto(await returnableLinesOf(query, authContext(req))));
 };
 
 export const getAdministrationGoodsReceipt = async (req: Request, res: Response): Promise<void> => {

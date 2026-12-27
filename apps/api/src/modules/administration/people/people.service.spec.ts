@@ -7,6 +7,7 @@
 // write names, and the keepers a page names, each a leaver still named as one. From P2.2 the
 // documents' two: the caller's own employee, and the snapshot a document copies of a person, whose
 // job title and department are named by the organization catalogue, each null when it names none.
+import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../../platform/directory';
 import { NotFoundError } from '../../../shared/errors';
@@ -226,6 +227,19 @@ describe('the warehouse’s system reads', () => {
       status: 'exited',
     });
     expect([...keepers.keys()]).toEqual(['e-E-004', 'e-E-005']);
+  });
+
+  it('names one store’s keeper for its paper, and nobody where it has none or HR names none', async () => {
+    const KEEPER = new Types.ObjectId();
+    mocks.many.mockResolvedValue(
+      new Map([[String(KEEPER), { ...listing('E-004'), employeeId: String(KEEPER) }]]),
+    );
+    expect(await administrationPeopleService.nameOfKeeper(KEEPER)).toBe('موظف E-004');
+    expect(mocks.many).toHaveBeenCalledWith([String(KEEPER)]);
+    expect(await administrationPeopleService.nameOfKeeper(new Types.ObjectId())).toBeNull();
+    mocks.many.mockClear();
+    expect(await administrationPeopleService.nameOfKeeper(null)).toBeNull();
+    expect(mocks.many).not.toHaveBeenCalled();
   });
 
   it('asks nothing for a page that names no keeper', async () => {

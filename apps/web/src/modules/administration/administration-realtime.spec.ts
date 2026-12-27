@@ -347,7 +347,7 @@ describe('the purchase order’s realtime row', () => {
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an order names its supplier, by a receipt’s, since its record says what stands on it, and by no other topic', () => {
+  it('is reached by a supplier’s signal, since an order names its supplier, by a receipt’s, since its record says what stands on it, by a return’s, since its lines may bring again what went back, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
     );
@@ -355,6 +355,7 @@ describe('the purchase order’s realtime row', () => {
       'administration.goodsReceipt',
       'administration.purchaseOrder',
       'administration.supplier',
+      'administration.supplierReturn',
     ]);
   });
 });
@@ -449,20 +450,45 @@ describe('the opening balance’s realtime row', () => {
 describe('the goods receipt’s realtime row', () => {
   const receipts = [...administrationKeys.goodsReceipts];
 
-  it('refetches the receipts, and the orders they are written on: an order says what stands on it', () => {
+  it('refetches the receipts, the orders they are written on, since an order says what stands on it, and the returns, since a draft of one says what is left of its receipt', () => {
     expect(keysForTopic('administration.goodsReceipt')).toEqual([
       receipts,
       [...administrationKeys.purchaseOrders],
+      [...administrationKeys.supplierReturns],
     ]);
   });
 
-  it('is reached by an order’s signal too, since a draft says what is still to come of it, and by no other topic', () => {
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
     );
     expect(reaching.sort()).toEqual([
       'administration.goodsReceipt',
       'administration.purchaseOrder',
+      'administration.supplierReturn',
+    ]);
+  });
+});
+
+// P5.7: the returns' topic; their screens come in P5.W4.
+describe('the supplier return’s realtime row', () => {
+  const returns = [...administrationKeys.supplierReturns];
+
+  it('refetches the returns, the receipts they are written on and the orders those came for', () => {
+    expect(keysForTopic('administration.supplierReturn')).toEqual([
+      returns,
+      [...administrationKeys.goodsReceipts],
+      [...administrationKeys.purchaseOrders],
+    ]);
+  });
+
+  it('is reached by a receipt’s signal too, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(returns)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.supplierReturn',
     ]);
   });
 });

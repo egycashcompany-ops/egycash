@@ -90,6 +90,7 @@ export const ADMINISTRATION_DOCUMENT_KINDS = [
   'stockAdjustment',
   'openingBalance',
   'goodsReceipt',
+  'supplierReturn',
 ] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
@@ -101,6 +102,7 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   stockAdjustment: 'ADJ',
   openingBalance: 'OB',
   goodsReceipt: 'GRN',
+  supplierReturn: 'SRN',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -237,8 +239,8 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
 
 /**
  * The file category of what a document that puts stock right rests on: a write-off's photograph, a
- * handover note, the counted sheet of an opening balance (P5.4). A supplier return's joins it with
- * its slice of P5.
+ * handover note, the counted sheet of an opening balance (P5.4), and what shows why goods went back to
+ * their supplier (P5.7).
  */
 export const ADMINISTRATION_EVIDENCE_FILE_CATEGORY = 'administration-evidence';
 

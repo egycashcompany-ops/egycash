@@ -283,6 +283,9 @@ describe('the yearly document series (OD-57 A, OD-58 A)', () => {
     const GRN_2026 = documentNumberSeries('goodsReceipt', 2026);
     expect(numberFloorFrom(GRN_2026, [{ top: 'GRN-2026-000005' }]), 'its own kind').toBe(5);
     expect(numberFloorFrom(GRN_2026, [{ top: 'PO-2026-000042' }]), 'another kind').toBe(0);
+    const SRN_2026 = documentNumberSeries('supplierReturn', 2026);
+    expect(numberFloorFrom(SRN_2026, [{ top: 'SRN-2026-000004' }]), 'its own kind').toBe(4);
+    expect(numberFloorFrom(SRN_2026, [{ top: 'GRN-2026-000042' }]), 'another kind').toBe(0);
     expect(numberFloorFrom(PR_2026, [{ top: 'PR-2026-000000' }]), 'no number a counter gives').toBe(
       0,
     );

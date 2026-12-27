@@ -744,7 +744,7 @@ One order, one store, one delivery.
 | Field | Type | Written | Why |
 |---|---|---|---|
 | `purchaseOrderId`, `purchaseOrderNumber`, `supplierId`, `supplier`, `currency` | ids, string, snapshot, string | at the create, from the order | never null (OD-33 A) |
-| `purchaseOrderBranchId` | ObjectId | at the create | whether a reader sees prices is asked of the order's branch, not the store's (§9.3) |
+| `purchaseOrderBranchId` | ObjectId | at the create | whether a reader sees prices is asked of the order's branch, not the store's (§9.3); and the order is signalled on it (§10.1; added 2026-12-27, P5.6a) |
 | `deliveryNoteNo` | string or null | while a draft | the supplier's own number |
 | `keeperEmployeeId`, `keeperName`, `postedByName` | ObjectId or null, strings or null | at the posting | §6.9 |
 | `printCount`, `lastPrintedAt` | integer, Date or null | at each print of record | §8.1 |
@@ -1738,6 +1738,7 @@ sends (`platform/realtime.ts:19-31`), so every act signals for itself, after the
 | Act | Signals → branch |
 |---|---|
 | Any act on a stock document, a file linked or taken off among them | its topic → the store's |
+| A draft receipt begun, or cancelled | and `purchaseOrder` → the order's (added 2026-12-27, P5.6a: a draft that stands on an order holds back its cancel and its close, §7.10, and whoever may do either can be of another branch than the store's, or read no receipt) |
 | A posting that moved stock | and `stock` → the store's, once a posting |
 | A receipt posted | and `purchaseOrder` → the order's |
 | … that closes its order | and `goodsReceipt` → each delivery branch of the order; `purchaseRequest` → each cited request's |
@@ -1951,8 +1952,8 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 ### 12.2 Integration
 
 The orders' file is the slowest of the repository (127 cases, 137.5 s on `3a740c621`), and a whole file runs in one
-shard. So P5 adds eleven files by act (corrected 2026-12-25, P5.4, and 2026-12-26, P5.5 and P5.6a: seven, before the
-openings, the adjustments, the orders and the receipts each took two), over the world of
+shard. So P5 adds twelve files by act (corrected 2026-12-25, P5.4, and 2026-12-26, P5.5 and P5.6a: seven, before the
+openings, the adjustments and the orders each took two, and the receipts three), over the world of
 `helpers/administration-fixtures.ts`, and adds no receipt to `administration-purchase-orders.spec.ts`:
 
 | File in `apps/api/tests/integration/` | Slices |
@@ -1961,7 +1962,7 @@ openings, the adjustments, the orders and the receipts each took two), over the 
 | `administration-opening-balances.spec.ts`; `administration-opening-balance-postings.spec.ts`, their posting (corrected 2026-12-25, P5.4: they were to be in the file above, whose 1,012 lines they would have made some 2,600; one world, `helpers/opening-balance-world.ts`) | P5.4 |
 | `administration-stock-adjustments.spec.ts`; `administration-stock-adjustment-decisions.spec.ts`, from the submission on (added 2026-12-25, P5.3b: one world, `helpers/stock-adjustment-world.ts`) | P5.3a, P5.3b, P5.11 |
 | `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close; `administration-order-receiving.spec.ts`, what a receipt and a return move of an order (added 2026-12-26, P5.5: one world, `helpers/order-closing-world.ts`) | P5.5, P5.7, P5.8 |
-| `administration-goods-receipts.spec.ts`; `administration-goods-receipts-due.spec.ts`, what is due at a store (added 2026-12-26, P5.6a: one world, `helpers/goods-receipt-world.ts`) | P5.6a, P5.8, P5.9, P5.11; P5.6b |
+| `administration-goods-receipts.spec.ts`; `administration-goods-receipt-holds.spec.ts`, the register and what a draft holds open of its order and its store; `administration-goods-receipts-due.spec.ts`, what is due at a store (added 2026-12-26, P5.6a: one world, `helpers/goods-receipt-world.ts`) | P5.6a, P5.8, P5.9, P5.11; P5.6b |
 | `administration-supplier-returns.spec.ts` | P5.7, P5.9, P5.11 |
 | `administration-stock-reports.spec.ts`: cards, integrity, exports | P5.10 |
 
@@ -2346,7 +2347,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R13 | **A cost is read as a valuation.** It is net of tax and of the order's own charge, and an opening's is typed | M | L | the form says the basis; no page sums a cost (§9.3) |
 | P5-R14 | **The attachments' lift changes the purchase request's** | L | M | the request's own API cases stay where they are and pass unchanged (P5.3a); on the web the request's screens pass, and only the cases over the component's source and names follow it (P5.W1b, §12.3) |
 | P5-R15 | **Pull requests above 500 lines,** twenty of twenty-two by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.W1 is split in three (2026-12-25, §3), and P5.6, the next one that would pass what a review can hold, in two (2026-12-26, §3) |
-| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | nine files by act (§12.2); the slowest shard named in each pull request (RK-01) |
+| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | the files by act of §12.2; the slowest shard named in each pull request (RK-01) |
 | P5-R17 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §2 says what each costs to change; none needs a migration |
 | P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; one rehearsal answers all; the holders are read before P5.2 (§3) |
 | P5-R19 | **A store retires as goods enter it.** The retirement asks what holds the store and then writes, and a posting reads the store and writes no field of it: an opening both written and posted between the two leaves stock in a retired store | L | M | documents are asked before stock (§7.5), so a draft that stood when it asked is always seen, and an open order holds the store of its receipts; the store can be opened again, and its stock is on the list |

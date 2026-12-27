@@ -3,7 +3,8 @@
 // that nothing arrived asked once it is issued, all by the order as it now stands; sent with the version
 // of the record on the page; a refusal said in the dialog, in the reader's words; a record not read
 // again yet, or that could not be, never called up to date; closed, saying why, once a refused press
-// finds the cancel gone, and as done where a press that was never confirmed landed; and a 204 said as
+// finds the cancel gone, in the server's words where a goods receipt is what took it, and as done where
+// a press that was never confirmed landed; and a 204 said as
 // the outcome with what it means. The decision and the return have a spec of their own
 // (`purchase-order-decision-dialogs.spec.tsx`).
 //
@@ -315,6 +316,45 @@ describe('the cancel of an order that left its draft (P4.W3)', () => {
     expect(settled({ ...RETURNED, version: 5 })).toBe(0);
     expect(failed).not.toHaveBeenCalled();
     expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cancel that a draft goods receipt stops (P5 plan §7.10)', () => {
+  const RECEIPT = 'WH-0001 · منى سعد · 2026-12-27';
+  const SAID = translate('ar', `${P}.refusals.receiptDraft`, { receipt: `\u2068${RECEIPT}\u2069` });
+  const TITLE = ar('administration.purchaseRequests.refusals.movedTitle');
+  const ISSUED = standing('issued', { version: 6 });
+  /** The order as it was: only what stands on it has changed. */
+  const HELD = { ...ISSUED, availableActions: [act('cancel', CANCEL, 'draftReceipt')] };
+  const refusedOn = async (order: AdministrationPurchaseOrderDetailDto): Promise<void> => {
+    cancel.mockRejectedValue(
+      new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'server english', 422, [
+        { field: 'receipts', code: 'draft', message: RECEIPT },
+      ]),
+    );
+    expect(await pressed(order)).toBe(0);
+  };
+
+  it('closes in the server’s words, which name the store, the writer and the day, and not as an order that changed', async () => {
+    // Read again under the open dialog, before anything was pressed in it.
+    expect(settled(HELD)).toBe(0);
+    await refusedOn(HELD);
+    expect(settled(HELD)).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, SAID]]);
+  });
+
+  it('says so in the dialog until the order is read again, and the same as it closes', async () => {
+    await refusedOn(ISSUED);
+    expect(alertBox(drawn(ISSUED))).toBe(SAID);
+    expect(settled(ISSUED)).toBe(0);
+    expect(settled(HELD)).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, SAID]]);
+  });
+
+  it('says that the order changed where it did: what refused the press may stand no more', async () => {
+    await refusedOn(ISSUED);
+    expect(settled({ ...HELD, version: 7 })).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, ar(`${P}.refusals.moved`)]]);
   });
 });
 

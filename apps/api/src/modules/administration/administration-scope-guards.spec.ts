@@ -663,10 +663,17 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(body).not.toMatch(
       /\b(?:warehouseId|branchId|purchaseOrder\w*):|set\.(?:warehouse|branch|purchase)/,
     );
-    // The buyer's branch is stored for what is written on the order later, and no reach asks it.
-    for (const file of sources().filter((name) => name.startsWith('warehouses/goods-receipts/'))) {
-      expect(read(file), file).not.toMatch(/\.purchaseOrderBranchId\b/);
-    }
+    // The buyer's branch is where their order is signalled (P5 plan §10.1), and no reach asks it.
+    const uses = sources()
+      .filter((name) => name.startsWith('warehouses/goods-receipts/'))
+      .flatMap((file) =>
+        [...read(file).matchAll(/^.*\.purchaseOrderBranchId\b.*$/gm)].map(
+          ([line]) => `${file}: ${line.trim()}`,
+        ),
+      );
+    expect(uses).toEqual([
+      'warehouses/goods-receipts/goods-receipt-audit.ts: signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));',
+    ]);
   });
 
   it('an adjustment’s decision, its return and its signed copy are held to the act’s scope too (P5.3b)', () => {

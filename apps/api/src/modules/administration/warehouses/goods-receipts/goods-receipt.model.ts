@@ -4,8 +4,8 @@
 // posting, its returns and its paper write.
 //
 // THE ORDER'S AND THE STORE'S, FOR GOOD. Both are named at the create and never change. `branchId` is the
-// store's branch, the one scope field; the buyer's, `purchaseOrderBranchId`, is kept for whoever may see
-// its prices (§9.3), and no selector scopes by it.
+// store's branch, the one scope field; the buyer's, `purchaseOrderBranchId`, is kept for the order's signal
+// (§10.1) and for whoever may see its prices (§9.3), and no selector scopes by it.
 //
 // SNAPSHOTS, NOT LOOKUPS (design §2.1). The store is copied, and rewritten from live data on every draft
 // save. A line's item, its unit and its price are the ORDER'S line as it was sent to the supplier, not the

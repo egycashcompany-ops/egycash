@@ -6665,7 +6665,11 @@ Repository-wide findings outside this module are listed for the owner in
     "none".
   - *From this slice a draft stops the buyer,* and nobody can write one but whoever holds every key, or a role made by
     hand. The words that the web has for it since P5.5 say to post it or to cancel it; no screen does either before
-    P5.W3, and its cancel goes by the route.
+    P5.W3, and its cancel goes by the route. The dialog of an order's cancel that is refused for one closes in those
+    words, with the store, the writer and the day, and no longer as an order that changed.
+  - *A draft begun or cancelled signals its order too* (§10.1, added there), on the buyer's branch: it changes which acts
+    the order's record offers, and whoever may end the order can be of another branch than the store's, or read no
+    receipt.
   - *A draft may leave a refusal without its reason,* and the posting asks for it (§6.4, corrected there): a line is
     saved as it is counted.
   - *A line copies the order's,* and not the item, at each save that sends it: what came is held against what was

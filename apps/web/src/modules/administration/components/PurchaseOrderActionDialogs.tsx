@@ -51,7 +51,7 @@ import {
   returnedByReaderSince,
   stillOrdered,
 } from '../lib/purchase-order-view';
-import { isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
+import { isStaleRefusal, maybeStored, orderRefusalAlert, orderRefusalWords } from '../lib/refusals';
 import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { Fact } from './DocumentFacts';
@@ -483,12 +483,20 @@ export const CancelPurchaseOrderDialog = ({
   const mine = order.cancelledByUserId === readerId;
   const landed =
     failure !== null && order.status === 'cancelled' && (mine || maybeStored(failure.error));
+  /**
+   * A goods receipt that stands on the order takes its cancel away and moves nothing of the order
+   * (P5 plan §7.10): on the version they pressed on, what the server said of the receipt is why.
+   */
+  const held =
+    failure !== null &&
+    failure.order.version === order.version &&
+    orderRefusalWords(failure.error).length > 0;
   useClosedWhenActGone(
     open,
     landed ? null : failure,
     order,
     'cancel',
-    t(`${P}.refusals.moved`),
+    held ? orderRefusalAlert(failure.error, locale, t) : t(`${P}.refusals.moved`),
     onClose,
   );
   useClosedWhenLanded(

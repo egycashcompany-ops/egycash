@@ -43,6 +43,18 @@ const orderFrom = (supplier: string): ExecutiveDecisionDto => ({
   version: 3,
   notes: [],
 });
+const adjustmentIn = (warehouse: string): ExecutiveDecisionDto => ({
+  ...orderFrom(''),
+  requestType: 'administration.stockAdjustment',
+  id: 's1',
+  number: 'ADJ-4',
+  detail: {
+    kind: 'stockAdjustment',
+    lineCount: 2,
+    warehouseName: { ar: warehouse, en: warehouse },
+  },
+  path: '/administration/stock-adjustments/s1',
+});
 const brief = (dto = calm, isShort = false) =>
   briefDocument({ dto, decisions: { rows: [], total: 0, isShort }, appointments: [], diary: null });
 
@@ -131,16 +143,25 @@ describe('briefDocument', () => {
     expect(html).not.toContain('y'.repeat(40));
   });
 
+  const listing = (waiting: ExecutiveDecisionDto): string =>
+    briefDocument({
+      dto: calm,
+      decisions: { rows: [waiting], total: 1, isShort: false },
+      appointments: [],
+      diary: null,
+    });
+
   it('cuts the long name of an order’s supplier, which would take its row a second line', () => {
-    const named = (name: string): string =>
-      briefDocument({
-        dto: calm,
-        decisions: { rows: [orderFrom(name)], total: 1, isShort: false },
-        appointments: [],
-        diary: null,
-      });
-    expect(named('س'.repeat(90))).toContain(` · ${'س'.repeat(23)}… · `);
-    expect(named('مكتبة النخيل')).toContain(' · مكتبة النخيل · ');
+    expect(listing(orderFrom('س'.repeat(90)))).toContain(` · ${'س'.repeat(23)}… · `);
+    expect(listing(orderFrom('مكتبة النخيل'))).toContain(' · مكتبة النخيل · ');
+  });
+
+  it('cuts the long name of an adjustment’s warehouse too', () => {
+    const html = listing(adjustmentIn('س'.repeat(90)));
+    expect(html).toContain('تسوية مخزنية، عدد البنود: 2');
+    expect(html).toContain(` · ${'س'.repeat(23)}…`);
+    expect(html).not.toContain('س'.repeat(24));
+    expect(listing(adjustmentIn('مخزن المطبوعات'))).toContain(' · مخزن المطبوعات');
   });
 
   it('prints the first appointments of a crowded day and how many more there are', () => {

@@ -24,6 +24,10 @@ export const decisionTitle = (
       return t('executive.decision.purchaseOrder', {
         count: formatNumber(detail.lineCount, locale),
       });
+    case 'stockAdjustment':
+      return t('executive.decision.stockAdjustment', {
+        count: formatNumber(detail.lineCount, locale),
+      });
     case 'leaveRequest':
       return t('executive.decision.leaveRequest', {
         type:
@@ -39,7 +43,10 @@ export const decisionTitle = (
   }
 };
 
-/** What matters most of it: the days, from whom an order buys and for how much, or whose contract it is. */
+/**
+ * What matters most of it: the days, from whom an order buys and for how much, the warehouse an adjustment
+ * puts right, or whose contract it is.
+ */
 const decisionFacts = (
   t: Translate,
   locale: Locale,
@@ -58,6 +65,8 @@ const decisionFacts = (
         detail.supplierName === null ? null : localized(detail.supplierName, locale),
         detail.finalTotal === null ? null : formatMoney(detail.finalTotal, detail.currency, locale),
       ];
+    case 'stockAdjustment':
+      return [localized(detail.warehouseName, locale)];
     case 'leaveRequest':
       return [
         t('executive.decision.leaveDays', {

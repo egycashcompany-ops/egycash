@@ -138,7 +138,9 @@ describe('the stock moves with the approval that settles the chain, and no earli
       'postStockLegs(legs, source, { at, byUserId: by }, session)',
       'auditStockAdjustmentDecided(',
       'signalStock(branchId)',
+      'await notifyApproved(after)',
       'announceStockAdjustmentPosted(after)',
+      // Last: what an item below its minimum is told of comes after the adjustment's own.
       'announceItemsBelowMin(',
     ]);
   });
@@ -338,8 +340,11 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'nextNumber(key, session)',
       'repository.moveStatus(',
       'auditStockAdjustmentSubmitted(',
+      'await notifyAwaitingDecision(after, approvers)',
       'announceStockAdjustmentSubmitted(',
     ]);
+    // Whom it waits on as the chain was read for its pin: not a second reading, which could name others.
+    expect(method('submit')).toContain('const { pin, approvers } = await chainForSubmission(');
     const rules = body(service, 'private async toSubmit');
     inOrder(rules, ['retiredStoreRefusal(store)', 'submissionRefusal(']);
     // Whoever submits it need not hold the key that opens its files.
@@ -360,9 +365,25 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'this.post(',
       "runAdministrationHook('stockAdjustment.decide.beforeWrite')",
       'auditStockAdjustmentDecided(',
+      'await notifyRejected(after)',
       'announceStockAdjustmentRejected(',
+      'await this.tellNextRung(after)',
     ]);
     expect(service.match(/\bdecideOnChain\(/g)).toHaveLength(1);
+  });
+
+  it('a rung that leaves another to come tells the next one’s approvers, or, with nobody left, those who may step in; a failed read of them tells nobody', () => {
+    const next = body(service, 'private async tellNextRung');
+    inOrder(next, [
+      'await stockAdjustmentApprovers(doc).catch(() => null)',
+      'if (approvers === null) return;',
+      'if (approvers.length > 0)',
+      'await notifyAwaitingDecision(doc, approvers)',
+      'firstUnsettledRung(doc.approvalSteps)',
+      // Under the Cairo day, as the morning's run, so that the two say it once between them.
+      'await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) })',
+    ]);
+    expect(service.match(/\btellNextRung\(/g)).toHaveLength(2);
   });
 
   it('a return answers pair A1, then the reader’s place on the chain, then its write, and is no event', () => {
@@ -377,6 +398,7 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'repository.archiveRound(',
       'this.moveMiss(',
       'auditStockAdjustmentReturned(',
+      'await notifyReturned(after)',
     ]);
     expect(act).not.toContain('announce');
   });
@@ -390,8 +412,10 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'repository.moveStatus(',
       'this.moveMiss(',
       'auditStockAdjustmentCancelled(',
-      // Nothing that happens to a draft is an event, one that was returned among them.
-      'if (ADJ_APPROVAL_PENDING[before.status]) await announceStockAdjustmentCancelled(after);',
+      // Nothing that happens to a draft is told or is an event, one that was returned among them.
+      'if (ADJ_APPROVAL_PENDING[before.status]) {',
+      'await notifyCancelled(after, (await stockAdjustmentApprovers(after).catch(() => null)) ?? []);',
+      'await announceStockAdjustmentCancelled(after);',
     ]);
   });
 });

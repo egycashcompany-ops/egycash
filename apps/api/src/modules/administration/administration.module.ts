@@ -29,6 +29,8 @@
 // files' authorizer, and what they answer to the orders they are written on; and P5.6b what is due at the
 // stores of whoever writes them. P5.7a adds the supplier returns, as drafts: their two keys, their page,
 // their router and their evidence's authorizer, and what they answer to the receipts they are written on.
+// P5.11a adds what the adjustments tell: the fourth scheduled task, and their desk on senior management's
+// page.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -74,7 +76,9 @@ import {
 } from './warehouses/stock/index';
 import {
   buildAdministrationStockAdjustmentsRouter,
+  registerStockAdjustmentDesk,
   stockAdjustmentFileAuthorizer,
+  stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
 import {
   buildAdministrationSupplierReturnsRouter,
@@ -88,9 +92,11 @@ import './shared/approvals';
 registerAdministrationSettings();
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
 registerAdministrationCompanyFigures();
-// The requests and the orders that wait on management, on its own page (§5 of the same design).
+// The requests, the orders and the adjustments that wait on management, on its own page (§5 of the same
+// design).
 registerPurchaseRequestDesk();
 registerPurchaseOrderDesk();
+registerStockAdjustmentDesk();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).
@@ -537,8 +543,10 @@ export const administrationModule: ModuleManifest = {
   // no time zone (RK-13) — so an approver's reminders arrive together. A failed run is retried:
   // the notices' idempotency keys skip what it already sent. The second (P3 plan §11; P3.8), at the
   // same hour: whoever issued an RFQ is reminded, once, when its response day is over and its
-  // bidding still open. The third (P4 plan §11.2; P4.8): the orders' approvers, as the requests' are.
-  // Each a task of its own, so a failure in one holds back nothing of another.
+  // bidding still open. The third (P4 plan §11.2; P4.8): the orders' approvers, as the requests' are;
+  // and the fourth (P5 plan §11.2; P5.11a), the stock adjustments'. Each a task of its own, so a failure
+  // in one holds back nothing of another. The late deliveries' is not here: it is armed with the key that
+  // records a receipt (P5.12), for until then every order past its date would be told of as late.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -568,6 +576,16 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await purchaseOrderSweeps.run();
+      },
+    },
+    {
+      key: 'administration.stockAdjustmentApprovals',
+      description:
+        'Remind approvers of stock adjustments awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await stockAdjustmentSweeps.run();
       },
     },
   ],

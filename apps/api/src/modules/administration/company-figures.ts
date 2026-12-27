@@ -1,7 +1,7 @@
 // What Administrative Affairs tells the company-wide screens (docs/12-planning/
-// executive-module-design.md §4): how many of each, and no amount. A purchase request holds none; an
-// order does, and no figure adds them up (P4 plan §11.4): one order's total is on management's list of
-// what waits, for whoever may open it.
+// executive-module-design.md §4): how many of each, and no amount. A purchase request holds none, nor
+// does a stock adjustment; an order does, and no figure adds them up (P4 plan §11.4): one order's total
+// is on management's list of what waits, for whoever may open it.
 import { companyReading, registerCompanyFigures } from '../../platform/company-figures';
 import { purchaseOrderStanding } from './procurement/purchase-orders/purchase-order-figures';
 import {
@@ -9,6 +9,7 @@ import {
   purchaseRequestStanding,
 } from './procurement/purchase-requests/purchase-request-figures';
 import { administrationSupplierRepository } from './procurement/suppliers/supplier.repository';
+import { stockAdjustmentStanding } from './warehouses/stock-adjustments/stock-adjustment-figures';
 
 export const registerAdministrationCompanyFigures = (): void => {
   registerCompanyFigures({
@@ -17,15 +18,17 @@ export const registerAdministrationCompanyFigures = (): void => {
       'purchaseRequestsAwaiting',
       'purchaseRequestsSourcing',
       'purchaseOrdersAwaiting',
+      'stockAdjustmentsAwaiting',
       'suppliersActive',
     ],
     read: async () => {
-      const [requests, orders, suppliers] = await Promise.all([
+      const [requests, orders, adjustments, suppliers] = await Promise.all([
         purchaseRequestStanding(),
         purchaseOrderStanding(),
+        stockAdjustmentStanding(),
         administrationSupplierRepository.count({ isActive: true }),
       ]);
-      return [...requests, ...orders, companyReading('suppliersActive', suppliers)];
+      return [...requests, ...orders, ...adjustments, companyReading('suppliersActive', suppliers)];
     },
   });
   registerCompanyFigures({

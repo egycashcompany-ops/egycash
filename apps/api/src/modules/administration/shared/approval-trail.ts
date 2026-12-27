@@ -41,15 +41,24 @@ export type StuckAudience = { scope: 'branch'; branchId: string } | { scope: 'or
  * addresses. So the branch audience, which counts the organization's holders too, when every rung
  * left is a `unit` or `branch` rung, else the organization's. The daily sweep counts the same way
  * (P2.7), since it acts for nobody and cannot ask the trail where a document stopped.
+ *
+ * A `unit` rung of a document that names no department (`departmentId` null) is the organization's too:
+ * no override held over less reaches it (`platform/approvals/override-reach.ts`). Only a stock
+ * adjustment may name none, as its store may, so only its notice hands the field in (P5.11a).
+ * An empty one below a live `branch` rung makes the readers the organization's too, though who holds
+ * the override over the branch could decide there: the limit the P2 plan accepts (§1.2, item 24).
  */
 export const stuckAudienceOf = (document: {
   branchId: unknown;
+  departmentId?: unknown;
   chain: readonly { level: ApprovalLevel }[];
   firstUnsettled: number;
 }): StuckAudience =>
   document.chain
     .slice(document.firstUnsettled)
-    .every((rung) => rung.level === 'unit' || rung.level === 'branch')
+    .every(
+      ({ level }) => level === 'branch' || (level === 'unit' && document.departmentId !== null),
+    )
     ? { scope: 'branch', branchId: String(document.branchId) }
     : { scope: 'organization' };
 

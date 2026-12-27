@@ -294,6 +294,21 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: people are told of a stock adjustment, and the general manager sees those that wait.**
+  P5.11a of Phase 5 (`docs/12-planning/administration-module-phase-5.md` §11): a stock adjustment, «تسوية مخزنية», tells
+  the people it concerns, in the system and by e-mail.
+  - Whoever must decide it is told when it reaches them, each morning while it still waits, and when it is cancelled
+    meanwhile. If nobody on its steps can decide it, whoever may step in is told.
+  - Whoever wrote it is told that it was approved and the balances updated, that it was rejected and nothing changed, or
+    that it was returned to them for amendment.
+  - The page «بانتظار القرار» of «الإدارة العليا» lists the adjustments that wait for the last approval, with who wrote
+    each one, how many lines it has and which warehouse it changes. Whoever may approve them decides there, as on the
+    adjustment's own page. A note written beside one reaches its approvers and opens the adjustment.
+  - «تسويات مخزنية بانتظار الاعتماد» is a new figure of Administrative Affairs on the same module's pages, for the
+    whole company and by branch.
+  - No message shows a quantity or a price: each names the adjustment by its number and opens it.
+  - A page of «الإدارة العليا» left open from before this release needs one reload. Until then it may end on the error
+    screen when it reads Administrative Affairs' figures again, and that screen's own button reloads it.
 - **Administrative Affairs: the module's lists, mended.** Two faults of the module's lists.
   - A search that holds a hidden character, as text pasted from another program may, no longer fails. The character
     reads as a space, and one searched for alone is no search. A space in a search also finds a tab, or a wider gap, in

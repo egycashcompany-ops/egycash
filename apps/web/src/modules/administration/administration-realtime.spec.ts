@@ -396,13 +396,18 @@ describe('the stock’s realtime row', () => {
   });
 });
 
-// P5.3a: the adjustments' topic (P5 plan §10.1), read by their screens (P5.W1b). What an act re-reads
-// locally is wider than its topic, for a posting tells every other reader of the stock on the stock's own.
+// P5.3a: the adjustments' topic (P5 plan §10.1), read by their screens (P5.W1b) and by senior management's
+// page (P5.11a). What an act re-reads locally is wider than its topic by the stock, for a posting tells
+// every other reader of the stock on the stock's own.
 describe('the stock adjustment’s realtime row', () => {
   const adjustments = [...administrationKeys.stockAdjustments];
 
-  it('refetches the adjustments alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
-    expect(keysForTopic('administration.stockAdjustment')).toEqual([adjustments]);
+  it('refetches the adjustments and what waits on senior management, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    expect(keysForTopic('administration.stockAdjustment')).toEqual([
+      adjustments,
+      // The subtree `useExecutiveDecisions` reads under (P5.11a).
+      ['executive', 'decisions'],
+    ]);
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(adjustments)),
     );

@@ -715,7 +715,9 @@ export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationIte
  * bidding closed, to whoever may award it, and a response day over with bidding still open, to
  * whoever issued it. The purchase order's seven (P4.8; phase-4 §11.1), as a request's; and with them
  * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
- * order, and a request's requester of what was ordered or cancelled of it.
+ * order, and a request's requester of what was ordered or cancelled of it. The stock adjustment's seven
+ * (P5.11a; phase-5 §11.1), an order's in its own words: what asks for a decision goes to whom it waits
+ * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -743,6 +745,14 @@ export const AdministrationTemplates = {
   PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
   PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
   PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
+  // P5.11a: the stock adjustment's own, on its chain and once it settles.
+  StockAdjustmentAwaitingDecision: 'administration.stockAdjustment.awaitingDecision',
+  StockAdjustmentReminder: 'administration.stockAdjustment.reminder',
+  StockAdjustmentStuck: 'administration.stockAdjustment.stuck',
+  StockAdjustmentApproved: 'administration.stockAdjustment.approved',
+  StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+  StockAdjustmentReturned: 'administration.stockAdjustment.returned',
+  StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

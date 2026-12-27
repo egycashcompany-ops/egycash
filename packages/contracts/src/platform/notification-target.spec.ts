@@ -57,6 +57,15 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/administration/purchase-orders/${ID}`);
   });
 
+  it('opens a stock adjustment on its record, the route the administration screens declare', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'stockAdjustment', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/stock-adjustments/${ID}`);
+  });
+
   it('opens an employee task on its own page, the route the IT screens declare', () => {
     // FR-23: the four notices of a task — given, awaiting confirmation, returned, commented — open
     // the task, never the inbox.

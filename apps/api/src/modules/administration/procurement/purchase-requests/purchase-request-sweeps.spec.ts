@@ -315,6 +315,8 @@ describe('a run (P2 plan §11.2)', () => {
 
   it('a live rung held by pair A1 alone is stuck too; with only branch-level rungs left, the branch’s audience hears', async () => {
     const stuck = waiting({
+      // The department's rung is settled: what is left of the chain chooses, not the whole of it.
+      approvalChainShape: [DEPARTMENT_RUNG, BRANCH_RUNG],
       approvalSteps: [entry(0, APPROVER, '2026-11-26T09:00:00.000Z')],
     } as Partial<AdministrationPurchaseRequestDoc>);
     pagesOf([stuck]);

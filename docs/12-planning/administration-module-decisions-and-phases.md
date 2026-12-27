@@ -1962,6 +1962,9 @@ words in «». An answer that changes this design is applied as a revision (§22
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
 | Delivery (Status, §18), the start of Phase 5 | P5 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, P3's criterion 15 and P4's criterion 17 (the owner's acceptance on staging) still owed | 2026-12-24 | «أه كمل» |
+| P5Q-1 (P5 re-detail §2) | its recommendation (a): stock adjustments ship in P5, so that a balance recorded wrongly can be corrected. This adopts design §18.1 A11 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it and is still owed, so no store starts yet (P5 re-detail §15) | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 
 ---
 
@@ -6942,6 +6945,53 @@ Repository-wide findings outside this module are listed for the owner in
     longer offered goes from the address by itself, with its page. The purchase requests wait for the names of the
     departments, and where those cannot be read their error stays in view, with its retry.
   - *Rollback* (RK-30): revert the change. Nothing is stored by it.
+- **P5.11a built** (2026-12-27). What a stock adjustment tells, as the P5 re-detail's §11 says: seven templates, the
+  scheduled task `administration.stockAdjustmentApprovals`, and its place on senior management's page, the desk
+  `administration.stockAdjustment` with the figure `stockAdjustmentsAwaiting`. No screen of the module changes. It came
+  ahead of its place, for it needs nothing of a receipt, and closes the gap of §1.5 C21 there. What a delivery tells is
+  P5.11b, after P5.7 and P5.8 (§3, corrected there). Where the code had to choose, or does other than the re-detail
+  says:
+  - *One sweep for the three documents on a chain,* `shared/approval-sweep.ts`: what each one hands in is whom it waits
+    on, its two sends and the words of its log. The requests and the orders moved onto it with their specs untouched;
+    then one case of the requests' was made to tell the rungs left of a chain from the whole of it.
+  - *Two English bodies say "the warehouse's balances",* and §11.1 is corrected there: they said "the store's", and a
+    store is a warehouse in everything that a user reads.
+  - *What became of it is told to whoever wrote it* (`createdBy`), as an order's buyer is, and not to a colleague who
+    edited or submitted it for them.
+  - *One that awaits its decision is told of to people, never to a key:* the engine names its approvers. A store with no
+    department goes to its branch's chain, or to the company's. One whose department has left the branch tells nobody,
+    and the sweep's log names it.
+  - *Nobody can decide one of a store with no department:* while a department's rung is left on its chain, those who may
+    step in over the whole company are told, and not those over its branch alone, for no act on that rung is theirs
+    (found in review). Where that rung stands empty below the branch's, they are not told either, though they may act on
+    the branch's: the rungs are counted from the first unsettled one, and the P2 plan accepts that limit (§1.2, item 24).
+    A request and an order always have a department.
+  - *An act tells after its audit row, and before its event.* A posting signals the stock first, and what it says of an
+    item below its minimum comes last. An act's notice that could not be sent is not sent again, as those of P2 to P4
+    are not. The next morning's reminder makes good the approvers'.
+  - *An adjustment stopped twice at one rung in one day* is told of the second time only the next morning, as an order.
+  - *The sweep has no index of its own.* It names no branch and walks the adjustments by `_id`, as the two before it do,
+    keeping those that wait. `ix_branch_status_created` does not serve it (§6.10, corrected there). Accepted while the
+    adjustments are few; each run's log line says how many it swept.
+  - *Four scheduled tasks and not five.* The late deliveries' code is P5.11b's and its manifest entry P5.12's. A case
+    checks that it is not there yet.
+  - *A row on management's page hides nothing,* for an adjustment holds no amount: who wrote it, how many lines it has
+    and its warehouse, to whoever opens the page. It names no department. Approving there posts it, and an approval that
+    takes out more than there is, is refused there in words.
+  - *A note beside an adjustment opens its record,* and reaches whom it waits on.
+  - *On paper a long warehouse name is cut* as an order's supplier is, so that the row stays one line.
+  - *The adjustment's signal re-reads management's page* for whoever holds `.view`, and the five-minute read for anyone
+    else, as the order's.
+  - *A page of «الإدارة العليا» left open over the deploy is reloaded once.* The older page does not know the new figure:
+    where it shows Administrative Affairs' own, the next read of them ends on the error screen, whose button reloads.
+    The orders' figure did the same. The guard against it is the page's owners' (row 29 of the findings below).
+  - *Until a chain is set on `/system/approvals` nothing of this is sent:* no adjustment can be submitted (P5 re-detail
+    §15).
+  - *Still owed:* the fact that P5Q-2 asks for, before any store starts. P5Q-1 and P5Q-9 were answered on 2026-12-27
+    (§16.12), and the re-detail's §2 and §15 say so.
+  - *Rollback* (RK-30): revert the change. The approvers find the adjustments on the awaiting page, as before. The
+    templates stay seeded and nothing sends them; notices already sent stay, and their link opens nothing until the
+    change is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

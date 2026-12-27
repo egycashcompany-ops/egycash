@@ -1112,8 +1112,8 @@ describe('the act dialogs', () => {
     );
     expect(effect).toContain('useOpenerFocus(open);');
     expect(effect).toContain('if (!open) return undefined;');
-    expect(effect).toContain(
-      'const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());',
+    expect(effect).toMatch(
+      /requestAnimationFrame\(\(\) =>\s*openingFocus\(bodyRef\.current, opensOnHeading\)\?\.focus\(\)/u,
     );
     expect(FRAME).toContain('<div ref={bodyRef} className="space-y-4">');
     // The opener is read as the opening render runs, before a footer's `autoFocus` takes the focus
@@ -1174,6 +1174,10 @@ describe('the act dialogs', () => {
     // A body with no control — a submission, a draft's withdrawal — focuses the heading, made
     // focusable for it, never the footer's confirm.
     expect(openingFocus(body([]))).toBe(heading);
+    expect(attributes.tabindex).toBe('-1');
+    // So does one that asks for it, whose only box stands under words to be read first (P5.W5b).
+    delete attributes.tabindex;
+    expect(openingFocus(body([reason]), true)).toBe(heading);
     expect(attributes.tabindex).toBe('-1');
     expect(openingFocus(null)).toBeNull();
   });

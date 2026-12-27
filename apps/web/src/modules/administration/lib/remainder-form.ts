@@ -11,6 +11,7 @@
 //     what its orders hold stays.
 //   • THE BODY NAMES ITS LINES ALWAYS, though a request's need not, so a refusal of one finds it again.
 import {
+  type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
   type AdministrationPurchaseRequestLineDto,
   type CancelAdministrationPurchaseOrderRemainder,
@@ -30,6 +31,21 @@ type OrderLine = Pick<AdministrationPurchaseOrderLineDto, 'cancelledQty' | 'qty'
 /** What is still to come of an order's line. */
 export const orderLineLeft = ({ qty, receivedQty, cancelledQty }: OrderLine): number =>
   Math.max(0, qty - receivedQty - cancelledQty);
+
+/**
+ * Of an order's requests that have closed already, those that a cut may still take from: one whose lines
+ * have all come loses nothing. One that no line names is kept, since nothing says that it loses nothing.
+ */
+export const closedRequestsToLose = ({
+  closedRequests,
+  lines,
+}: Pick<AdministrationPurchaseOrderDetailDto, 'closedRequests' | 'lines'>): string[] =>
+  closedRequests.filter((number) => {
+    const its = lines.filter(({ sources }) =>
+      sources.some(({ purchaseRequestNumber }) => purchaseRequestNumber === number),
+    );
+    return its.length === 0 || its.some((line) => orderLineLeft(line) > 0);
+  });
 
 /** What no order holds yet of a request's line. */
 export const requestLineLeft = ({

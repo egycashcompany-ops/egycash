@@ -910,8 +910,9 @@ describe('the stock’s words that would mislead by another', () => {
     ['purchaseOrders.outcomes.closed', 'أُنهي أمر الشراء', 'Purchase order ended'],
     [
       'purchaseOrders.closedRequests',
-      'سبق إغلاق طلبات الشراء هذه: {{numbers}}. ما يُلغى من نصيبها لا يمكن شراؤه من جديد.',
-      'These purchase requests have closed already: {{numbers}}. What is cancelled of their part cannot be ordered again.',
+      // Worded to hold for one request and for several.
+      'ما يُلغى من نصيب طلب شراء سبق إغلاقه ({{numbers}}) لا يمكن شراؤه من جديد.',
+      'What is cancelled for a purchase request that has closed already ({{numbers}}) cannot be ordered again.',
     ],
     [
       'purchaseOrders.dialogs.cancelRemainder.bodyClose',

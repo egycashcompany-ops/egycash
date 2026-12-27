@@ -9,7 +9,7 @@
 // done where that shows what it sent, since pressed again it would cancel as much once more.
 //
 // The suite runs in node with no DOM, so nothing is typed in a page. React's `useState` is replaced by
-// one that keeps the dialog's four states in `state.held`, by their place in it, so a case sets what the
+// one that keeps the dialog's six states in `state.held`, by their place in it, so a case sets what the
 // reader typed, runs the save as the confirm would, and draws the dialog again over what it left.
 // `useEffect` keeps what each drawing would run.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { act, purchaseRequestDetail, requestLine } from '../purchase-request-fixtures';
-import { orderDetail, orderLine } from '../purchase-order-fixtures';
+import { orderDetail, orderLine, orderSource } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import * as ordersApi from '../api/purchase-orders-api';
 import * as requestsApi from '../api/purchase-requests-api';
@@ -43,14 +43,14 @@ vi.mock('react-dom', async () => {
   return { ...actual, createPortal: (node: unknown) => node };
 });
 const state = vi.hoisted(() => ({
-  /** What is typed, the reason, the tick and the refused press, in that order. */
+  /** What is typed, the reason, the tick, the refused press, its opening, and whether a press is out, in that order. */
   held: [] as unknown[],
   asked: 0,
   effects: [] as (() => unknown)[],
   /** How many of the last drawing's effects are the dialog's own. */
   before: 0,
 }));
-const [TYPED, REASON, TICKED, FAILURE] = [0, 1, 2, 3] as const;
+const [TYPED, REASON, TICKED, FAILURE, SENDING] = [0, 1, 2, 3, 5] as const;
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
@@ -58,7 +58,7 @@ vi.mock('react', async (importOriginal) => {
     useEffect: (effect: () => unknown) => void state.effects.push(effect),
     useState: (initial: unknown) => {
       const at = state.asked++;
-      if (at > 3) return actual.useState(initial);
+      if (at > 5 || at === 4) return actual.useState(initial);
       if (!(at in state.held)) state.held[at] = initial;
       return [state.held[at], (next: unknown) => (state.held[at] = next)];
     },
@@ -337,6 +337,38 @@ describe('the cancel of a part of an order', () => {
     expect(goToBox).toHaveBeenCalledExactlyOnceWith(`[data-remainder-line="${PAPER}"]`);
   });
 
+  it('judges no box while its own press is out: the record may show the cut before the answer comes', async () => {
+    state.held[TYPED] = { [PAPER]: '5' };
+    state.held[REASON] = 'لم تعد مطلوبة';
+    // What the page shows of it once the live signal had it read again.
+    const cut = {
+      ...ORDER,
+      lines: ORDER.lines.map((line) =>
+        line.lineId === PAPER ? { ...line, cancelledQty: line.cancelledQty + 5 } : line,
+      ),
+    };
+    const tooMuch = translate('ar', `${P}.refusals.leftOnLine`, { qty: n(3) });
+    const quiet = (html: string): void => {
+      expect(text(rowOf(html, PAPER))).not.toContain(tooMuch);
+      expect(boxOf(rowOf(html, PAPER))).not.toContain('aria-invalid="true"');
+      expect(html).not.toContain('data-remainder-nothing');
+    };
+    const midway: string[] = [];
+    ofOrder.mockImplementationOnce(async () => {
+      midway.push(drawn(cut));
+      return cut as never;
+    });
+    onClose.mockImplementationOnce(() => void midway.push(drawn(cut)));
+    drawn();
+    await press();
+    // Drawn while the request was out, and again between its answer and the closing.
+    expect(midway).toHaveLength(2);
+    midway.forEach(quiet);
+    expect(state.held[SENDING]).toBe(false);
+    // The same boxes with no press out are judged: more than half of what was left is asked for again.
+    expect(text(rowOf(drawn(cut), PAPER))).toContain(tooMuch);
+  });
+
   it('holds the confirm, saying why, once no line has anything left to cancel', () => {
     const none = {
       ...ORDER,
@@ -392,7 +424,13 @@ describe('the cancel of a part of an order', () => {
 
   it('names the requests that have closed already, each number in one piece, while there are any (P5.W5b)', () => {
     expect(drawn(RECEIVED)).not.toContain('data-order-closed-requests');
-    const html = drawn({ ...RECEIVED, closedRequests: ['PR-2026-000004', 'PR-2026-000009'] });
+    const bought = ['PR-2026-000004', 'PR-2026-000009'];
+    const lines = RECEIVED.lines.map((line, at) => ({
+      ...line,
+      // The third, whose pens have all come, loses nothing by any cut.
+      sources: [orderSource({ purchaseRequestNumber: bought[at] ?? 'PR-2026-000012' })],
+    }));
+    const html = drawn({ ...RECEIVED, lines, closedRequests: [...bought, 'PR-2026-000012'] });
     const notice = html.split('data-order-closed-requests=""')[1]?.split('</p>')[0] ?? '';
     expect(notice).toContain(
       translate('ar', `${P}.closedRequests`, {
@@ -588,7 +626,7 @@ describe('a refused press', () => {
       state.held = [typed, 'سبب', true, { error, record: ORDER, sent, unanswered: error === lost }];
       drawn(record, { open: false });
       settle();
-      expect(state.held).toEqual([{}, kept, false, null]);
+      expect(state.held.slice(0, 4)).toEqual([{}, kept, false, null]);
     }
   });
 
@@ -705,7 +743,7 @@ describe('a press the server never confirmed', () => {
     expect(settle()).toBe(1);
     drawn(cancelledBy('u-1'), { open: false });
     settle();
-    expect(state.held).toEqual([{}, '', false, null]);
+    expect(state.held.slice(0, 4)).toEqual([{}, '', false, null]);
     drawn(cancelledBy('u-1'));
     expect(settle()).toBe(1);
     expect(told).toHaveBeenCalledOnce();

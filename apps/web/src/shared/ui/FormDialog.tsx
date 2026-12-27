@@ -27,9 +27,11 @@
 // Tab inside it (the platform's to fix for every dialog). Until it does, the frame does the first
 // half: on open the focus goes to the body's first control the reader can see — or, where the body
 // holds none, to the dialog's heading, never to the footer, whose confirm may be the danger one that
-// one Enter would send. On close it goes back to whatever held it when the dialog opened, if that is
-// still on the page (`useOpenerFocus`, which a dialog drawn on the shared `Dialog` itself — a file's
-// viewer and its removal — calls too).
+// one Enter would send. An act whose only box stands under words to be read before it opens on its
+// heading too (`opensOnHeading`): the focus on that box would scroll them out of sight. On close it
+// goes back to whatever held it when the dialog opened, if that is still on the page
+// (`useOpenerFocus`, which a dialog drawn on the shared `Dialog` itself — a file's viewer and its
+// removal — calls too).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useT } from '../../platform/localization/useT';
 import { Button } from './Button';
@@ -44,13 +46,14 @@ const CONTROLS =
  * Where the focus goes when a dialog opens: its body's first control the reader can see (a hidden
  * file input has no `offsetParent`), else its heading, made focusable for it — never the footer. A
  * link in the last opening's alert is no such control: the alert goes as the dialog opens again.
+ * `onHeading` is a dialog's own word that it opens on its heading, whatever its body holds.
  */
-export const openingFocus = (body: HTMLElement | null): HTMLElement | null => {
+export const openingFocus = (body: HTMLElement | null, onHeading = false): HTMLElement | null => {
   if (body === null) return null;
   const control = Array.from(body.querySelectorAll<HTMLElement>(CONTROLS)).find(
     (element) => element.offsetParent !== null && element.closest('[role="alert"]') === null,
   );
-  if (control !== undefined) return control;
+  if (control !== undefined && !onHeading) return control;
   const heading = body.closest('[role="dialog"]')?.querySelector<HTMLElement>('h2') ?? null;
   heading?.setAttribute('tabindex', '-1');
   return heading;
@@ -150,6 +153,11 @@ export interface FormDialogProps {
   size?: 'md' | 'lg';
   /** For a form whose drop-down lists open inside it. */
   tall?: boolean;
+  /**
+   * For an act whose only box stands under what is to be read first: it opens at its top, with the
+   * focus on its heading, and not on the box.
+   */
+  opensOnHeading?: boolean;
   /** The act's own word on the confirm button, in the reader's language; «حفظ» when none. */
   saveLabel?: string;
   saveVariant?: 'primary' | 'danger';
@@ -173,6 +181,7 @@ export const FormDialog = ({
   errorContent,
   size,
   tall = false,
+  opensOnHeading = false,
   saveLabel,
   saveVariant = 'primary',
   saveDisabled = false,
@@ -189,7 +198,9 @@ export const FormDialog = ({
   useEffect(() => {
     if (!open) return undefined;
     // After the panel has drawn, as Operations' trap waits for it.
-    const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());
+    const frame = requestAnimationFrame(() =>
+      openingFocus(bodyRef.current, opensOnHeading)?.focus(),
+    );
     return () => cancelAnimationFrame(frame);
   }, [open]);
   const [pressed, press] = usePress();

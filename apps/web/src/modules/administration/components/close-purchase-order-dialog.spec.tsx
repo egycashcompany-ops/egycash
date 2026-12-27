@@ -3,16 +3,16 @@
 // already; each line with something still to come and no other, with its figures and no price; a reason
 // asked, and no tick; sent with the version of the record on the page and the reason alone; each refusal
 // said in the dialog, in the reader's words, or as it closes once the act is gone; an order its last receipt
-// closed meanwhile, whose confirm is held; closed as done where a press that was never confirmed landed, and
-// never for an order a receipt closed; and a 204 said as the outcome with what it means.
+// closed meanwhile, whose confirm is held, and never while this dialog's own press is out; closed as done
+// where a press that was never confirmed landed, and never for an order a receipt closed; and a 204 said as
+// the outcome with what it means.
 //
 // The suite runs in node with no DOM, as `purchase-order-action-dialogs.spec.tsx`: React's `useState` is
-// replaced by one that keeps the dialog's failure and reason in `state`, and `useEffect` keeps what each
-// drawing would run.
+// replaced by one that keeps the dialog's failure and reason, and whether its press is out, in `state`, and
+// `useEffect` keeps what each drawing would run.
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
-import type * as QueriesModule from '../api/purchase-orders-queries';
 import {
   ErrorCodes,
   type AdministrationPurchaseOrderDetailDto,
@@ -27,7 +27,6 @@ import { act } from '../purchase-request-fixtures';
 import { orderCompleted, orderDetail, orderEnded, orderLine } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import * as ordersApi from '../api/purchase-orders-api';
-import { useClosePurchaseOrder } from '../api/purchase-orders-queries';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { ClosePurchaseOrderDialog } from './ClosePurchaseOrderDialog';
 
@@ -42,6 +41,9 @@ const state = vi.hoisted(() => ({
   /** The dialog's own `useState(null)` is the first of a drawing, before the frame's. */
   asked: false,
   reason: '',
+  /** Whether a press is out: the dialog's own `usePress`, the first of a drawing, before the frame's. */
+  sending: false,
+  pressAsked: false,
   /** A figure kept from the first drawing, as React would keep it: a version must never be one. */
   figure: null as number | null,
   /** The effects of the last drawing: the dialog's own, `own` of them, then its frame's. */
@@ -56,6 +58,10 @@ vi.mock('react', async (importOriginal) => {
     useState: (initial: unknown) => {
       if (initial === '') return [state.reason, (typed: string) => (state.reason = typed)];
       if (typeof initial === 'number') return [(state.figure ??= initial), () => undefined];
+      if (initial === false && !state.pressAsked) {
+        state.pressAsked = true;
+        return [state.sending, (sending: boolean) => (state.sending = sending)];
+      }
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
       return [state.failure, (failure: unknown) => (state.failure = failure)];
@@ -76,10 +82,6 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   closePurchaseOrder: vi.fn(),
 }));
-vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
-  const actual = await importOriginal<typeof QueriesModule>();
-  return { ...actual, useClosePurchaseOrder: vi.fn(actual.useClosePurchaseOrder) };
-});
 
 const SOURCE = readFileSync(new URL('./ClosePurchaseOrderDialog.tsx', import.meta.url), 'utf8');
 const P = 'administration.purchaseOrders';
@@ -132,6 +134,7 @@ const drawn = (
   }: { unread?: boolean; rereading?: boolean; open?: boolean; locale?: Locale } = {},
 ): string => {
   state.asked = false;
+  state.pressAsked = false;
   state.effects = [];
   return renderScreen({
     element: (
@@ -178,6 +181,7 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   state.failure = null;
   state.reason = '';
+  state.sending = false;
   state.figure = null;
 });
 
@@ -231,7 +235,7 @@ describe('what it says before the press', () => {
       { ...ORDER, closedRequests: ['PR-2026-000004', 'PR-2026-000009'] },
       { locale: 'en' },
     );
-    expect(text(html)).toContain('\u2068PR-2026-000004\u2069, \u2068PR-2026-000009\u2069.');
+    expect(text(html)).toContain('\u2068PR-2026-000004\u2069, \u2068PR-2026-000009\u2069)');
     expect(text(rowOf(html, INK) ?? '')).toContain('Printer ink');
     // Not a word of it in Arabic: neither its own, nor a name's.
     expect(text(html)).not.toMatch(/\p{Script=Arabic}/u);
@@ -275,6 +279,8 @@ describe('what it says before the press', () => {
     const html = drawn();
     expect(html).toContain(ar(`${P}.fields.closeReason`));
     expect(html.indexOf('<textarea')).toBeGreaterThan(html.indexOf('</ol>'));
+    // Its only box: focused as the dialog opens, it would scroll all that is read before it out of sight.
+    expect(confirm()).toMatchObject({ opensOnHeading: true });
     const held = (): boolean => {
       const save = vi.fn(() => Promise.resolve());
       frame.mock.lastCall?.[0].required.guard(save)();
@@ -409,12 +415,25 @@ describe('an order its last receipt closed meanwhile', () => {
     expect(html).not.toContain('data-order-issued');
   });
 
-  it('says none of that while a press is out, which may be what closed it', () => {
-    vi.mocked(useClosePurchaseOrder).mockReturnValueOnce({
-      isPending: true,
-    } as unknown as ReturnType<typeof useClosePurchaseOrder>);
-    expect(drawn(orderEnded({ version: 8 }))).not.toContain('data-close-nothing');
+  it('says none of that while a press is out, which may be what closed it', async () => {
+    // The signal of the short-close may come before the answer to it, on a slow line.
+    const over = (): string => drawn(orderEnded({ version: 8 }));
+    const meanwhile: string[] = [];
+    sent.mockImplementation(() => {
+      meanwhile.push(over());
+      return Promise.resolve(orderEnded());
+    });
+    // Answered, and not closed yet: its request is out no more, and the page may be drawn all the same.
+    success.mockImplementationOnce(() => {
+      meanwhile.push(over());
+      return 'toast';
+    });
+    expect(await pressed()).toBe(1);
+    expect(meanwhile).toHaveLength(2);
+    for (const html of meanwhile) expect(html).not.toContain('data-close-nothing');
     expect(confirm()).toMatchObject({ saveDisabled: false, busy: true });
+    // Its press ended, it says so of an order that stands closed.
+    expect(over()).toContain('data-close-nothing');
   });
 
   it('is never taken for this press landed, whoever posted the receipt', () => {

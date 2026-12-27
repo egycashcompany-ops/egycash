@@ -54,6 +54,7 @@ import {
   stillOrdered,
 } from '../lib/purchase-order-view';
 import { isStaleRefusal, maybeStored, orderRefusalAlert, orderRefusalWords } from '../lib/refusals';
+import { closedRequestsToLose } from '../lib/remainder-form';
 import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { DecideFields, ReasonField } from './DecideFields';
 import { Fact } from './DocumentFacts';
@@ -439,17 +440,18 @@ export const IssuedNotice = ({ words }: { words: string }): JSX.Element => (
 
 /**
  * That some of the order's requests have closed already, on the acts that cut an order goods came on: what
- * is cancelled of their part goes back to a request nobody can order from (P5 plan §9.4). Nothing where
- * none has.
+ * is cancelled of their part goes back to a request nobody can order from (P5 plan §9.4). Its words hold
+ * for one request and for several. Nothing where none has, or none of theirs is still to come.
  */
 export const ClosedRequestsNotice = ({
-  order: { closedRequests },
+  order,
 }: {
-  order: Pick<AdministrationPurchaseOrderDetailDto, 'closedRequests'>;
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'closedRequests' | 'lines'>;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  if (closedRequests.length === 0) return null;
+  const numbers = closedRequestsToLose(order);
+  if (numbers.length === 0) return null;
   return (
     <p
       role="status"
@@ -457,7 +459,7 @@ export const ClosedRequestsNotice = ({
       className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
     >
       {t(`${P}.closedRequests`, {
-        numbers: closedRequests.map(isolatedLabel).join(locale === 'ar' ? '، ' : ', '),
+        numbers: numbers.map(isolatedLabel).join(locale === 'ar' ? '، ' : ', '),
       })}
     </p>
   );

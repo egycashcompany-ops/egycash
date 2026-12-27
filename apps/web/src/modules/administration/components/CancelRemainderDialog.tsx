@@ -61,7 +61,7 @@ import {
   type RemainderLine,
   type SentCut,
 } from '../lib/remainder-form';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { ReasonField } from './DecideFields';
 import { LineFacts, OrderLineStore, orderLineFacts } from './OrderLineFacts';
 import { isolatedLabel } from './PurchaseRequestAttachments';
@@ -133,7 +133,6 @@ const RemainderDialog = ({
   notice,
   words,
   send,
-  sending,
   onDone,
   unread,
   rereading,
@@ -163,7 +162,6 @@ const RemainderDialog = ({
     landed: string;
   };
   send: (body: CancelAdministrationPurchaseOrderRemainder) => Promise<unknown>;
-  sending: boolean;
   onDone: (answered: unknown) => void;
   unread: boolean;
   rereading: boolean;
@@ -183,6 +181,7 @@ const RemainderDialog = ({
         .join(' '),
     () => setReason(reason),
   );
+  const [sending, press] = usePress();
   /** Each reason of a refusal: `shown` says whether the box a reason is of is on the page beside it. */
   const sentencesOf = (
     { error, sent }: RefusedRemainder,
@@ -220,7 +219,10 @@ const RemainderDialog = ({
 
   const hasBox = (row: RemainderRow): boolean => row.left > 0 || (typed[row.lineId] ?? '') !== '';
   const cuts = remainderCuts(rows, typed, all);
-  const nothing = sending || rows.some(hasBox) ? leavesNothing(cuts) : words.gone;
+  // The record may show what this press cut before its answer comes, while the boxes still hold it: until
+  // then no box is judged, nor is what is left said.
+  const judged = !sending && !landed;
+  const nothing = !judged ? null : rows.some(hasBox) ? leavesNothing(cuts) : words.gone;
   const label = t(`${P}.dialogs.cancelRemainder.qty`);
   const required = useRequiredFields(
     [
@@ -315,9 +317,11 @@ const RemainderDialog = ({
               qty: formatNumber(Math.max(0, line.left - Number(value)), locale),
             })}
             error={
-              remainderTooLarge(line, value)
-                ? remainderRefusalSentence(remainderLeftWord(of, line.left), locale, t)
-                : refusedAt(line.lineId, value)
+              !judged
+                ? undefined
+                : remainderTooLarge(line, value)
+                  ? remainderRefusalSentence(remainderLeftWord(of, line.left), locale, t)
+                  : refusedAt(line.lineId, value)
             }
           >
             <Input
@@ -343,7 +347,7 @@ const RemainderDialog = ({
       size="lg"
       title={words.title}
       required={required}
-      onSave={save}
+      onSave={() => press(save)}
       busy={sending || waits}
       error={refusal === null ? null : refusal.map((sentence) => sentence.text).join(' ')}
       errorContent={refusal === null ? undefined : <RefusalSentences sentences={refusal} />}
@@ -442,7 +446,6 @@ export const CancelPurchaseOrderRemainderDialog = ({
         landed: t(`${P}.dialogs.cancel.landed`),
       }}
       send={(body) => cancel.mutateAsync({ id: order.id, body })}
-      sending={cancel.isPending}
       onDone={(answered) =>
         sayPurchaseOrderOutcome(t, t(`${P}.outcomes.remainderCancelled`), answered)
       }
@@ -510,7 +513,6 @@ export const CancelPurchaseRequestRemainderDialog = ({
         landed: t(`${REQUEST}.dialogs.cancelRemainder.landed`),
       }}
       send={(body) => cancel.mutateAsync({ id: request.id, body })}
-      sending={cancel.isPending}
       onDone={(answered) =>
         sayRequestOutcome(t, t(`${REQUEST}.outcomes.remainderCancelled`), answered)
       }

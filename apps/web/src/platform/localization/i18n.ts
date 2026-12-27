@@ -21646,7 +21646,7 @@ const en: Record<string, string> = {
     'Its quantities went back to their purchase requests.',
   'administration.purchaseOrders.closedByReceipt': 'Closed when its delivery was complete',
   'administration.purchaseOrders.closedRequests':
-    'These purchase requests have closed already: {{numbers}}. What is cancelled of their part cannot be ordered again.',
+    'What is cancelled for a purchase request that has closed already ({{numbers}}) cannot be ordered again.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseOrders.awaiting.empty':
@@ -44171,7 +44171,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.closedByReceipt': 'أُغلق باكتمال توريده',
   'administration.purchaseOrders.closedRequests':
-    'سبق إغلاق طلبات الشراء هذه: {{numbers}}. ما يُلغى من نصيبها لا يمكن شراؤه من جديد.',
+    'ما يُلغى من نصيب طلب شراء سبق إغلاقه ({{numbers}}) لا يمكن شراؤه من جديد.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',

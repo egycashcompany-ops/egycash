@@ -10,6 +10,9 @@
 // is open, which closes the order: nothing is left to list, and it says that the order moved on rather
 // than offer a confirm that can only be refused.
 //
+// IT OPENS ON ITS HEADING: its one box, the reason, stands under the lines, and the focus there would
+// scroll what the act does out of sight (`opensOnHeading`).
+//
 // AN ORDER A RECEIPT CLOSED IS NOT THIS PRESS LANDED, whoever posted it: only a short-close has a reason.
 import { useEffect, useState } from 'react';
 import { type Locale } from '@ecms/contracts';
@@ -20,7 +23,7 @@ import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { useClosePurchaseOrder } from '../api/purchase-orders-queries';
 import { isStaleRefusal, maybeStored, orderRefusalAlert } from '../lib/refusals';
 import { orderLineLeft } from '../lib/remainder-form';
-import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame';
 import { ReasonField } from './DecideFields';
 import { LineFacts, OrderLineStore, orderLineFacts } from './OrderLineFacts';
 import {
@@ -52,6 +55,7 @@ export const ClosePurchaseOrderDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const readerId = useAppSelector((state) => state.auth.me?.id);
   const close = useClosePurchaseOrder();
+  const [sending, press] = usePress();
   const [reason, setReason] = useState('');
   const title = t(`${P}.dialogs.close.title`);
   const [failure, setFailure] = useRefusedPress<RefusedPress>(
@@ -94,21 +98,22 @@ export const ClosePurchaseOrderDialog = ({
   const waits = landed || awaitsReread(failure?.error, failure?.order, order, rereading);
   const toCome = order.lines.filter((line) => orderLineLeft(line) > 0);
   // Not while a press is out, nor once it landed: that press is then what closed the order.
-  const nothing = toCome.length === 0 && !close.isPending && !landed;
+  const nothing = toCome.length === 0 && !sending && !landed;
 
-  const save = async (): Promise<void> => {
-    setFailure(null);
-    try {
-      const answered = await close.mutateAsync({
-        id: order.id,
-        body: { version: order.version, reason: reason.trim() },
-      });
-      sayPurchaseOrderOutcome(t, t(`${P}.outcomes.closed`), answered);
-      onClose();
-    } catch (error) {
-      setFailure({ error, order });
-    }
-  };
+  const save = (): Promise<void> =>
+    press(async () => {
+      setFailure(null);
+      try {
+        const answered = await close.mutateAsync({
+          id: order.id,
+          body: { version: order.version, reason: reason.trim() },
+        });
+        sayPurchaseOrderOutcome(t, t(`${P}.outcomes.closed`), answered);
+        onClose();
+      } catch (error) {
+        setFailure({ error, order });
+      }
+    });
 
   // The dismiss says «إغلاق», as every act's that ends or cuts an order.
   return (
@@ -116,10 +121,11 @@ export const ClosePurchaseOrderDialog = ({
       open={open}
       onClose={onClose}
       size="lg"
+      opensOnHeading
       title={title}
       required={required}
       onSave={save}
-      busy={close.isPending || waits}
+      busy={sending || waits}
       error={waits ? null : actAlert(failure, unread, order, locale, t)}
       saveLabel={t(`${P}.acts.close`)}
       saveVariant="danger"

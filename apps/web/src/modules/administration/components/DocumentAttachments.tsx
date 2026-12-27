@@ -91,6 +91,8 @@ export interface DocumentAttachmentsProps extends RecordRead {
   of: 'adjustment' | 'opening' | 'request';
   /** The record as it now is: its version is what a write sends. */
   record: DocumentRecord;
+  /** What names the document where a refused file is told over another page: its number, unless given. */
+  name?: string;
   /** What a file may be: its types, as the server reads them, and its size. */
   takes: { mimes: readonly string[]; maxMb: number };
   words: {
@@ -289,6 +291,7 @@ const AddFileDialog = ({
   open,
   onClose,
   record,
+  name,
   takes,
   words,
   add,
@@ -299,6 +302,7 @@ const AddFileDialog = ({
   Pick<DocumentAttachmentsProps, 'add' | 'record' | 'say' | 'takes' | 'words'> & {
     open: boolean;
     onClose: () => void;
+    name: string | null;
   }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -308,7 +312,7 @@ const AddFileDialog = ({
   const title = t(`${P}.add`);
   const [failure, setFailure, stillThere] = useRefusedPress<RefusedAdd>(
     open,
-    { act: title, of: record.number },
+    { act: title, of: name },
     ({ error }) => errorMessage(error, locale),
     () => {
       setLabel(label);
@@ -531,6 +535,7 @@ const RemoveFileDialog = ({
 export const DocumentAttachments = ({
   of,
   record,
+  name,
   takes,
   words,
   needs,
@@ -696,6 +701,7 @@ export const DocumentAttachments = ({
         open={adding}
         onClose={() => setAdding(false)}
         record={record}
+        name={name ?? record.number}
         takes={takes}
         words={words}
         add={add}

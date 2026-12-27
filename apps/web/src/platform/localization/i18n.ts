@@ -22068,7 +22068,7 @@ const en: Record<string, string> = {
   'administration.openingBalances.lines.costWas':
     'Written as {{cost}} for one {{unit}}, while the item is counted in {{now}} — write what one {{now}} cost, or leave it empty if it is not known.',
   'administration.openingBalances.lines.unitNow':
-    'This item is now counted in {{unit}} — its quantity and what one of it cost have to be written again before it is posted.',
+    'This item is now counted in {{unit}} — its quantity has to be written again before it is posted, and what one of it cost, if it is known.',
   'administration.openingBalances.acts.edit': 'Edit opening balance',
   'administration.openingBalances.acts.post': 'Post',
   'administration.openingBalances.acts.cancel': 'Cancel opening balance',
@@ -22141,6 +22141,7 @@ const en: Record<string, string> = {
     'This item’s unit has changed since it was chosen — choose the item again, then write the quantity and the unit cost in its unit as it is now.',
   'administration.openingBalances.editor.recordUnknown':
     'The server did not confirm the save, so this opening balance may have been saved. Look at the opening balances before saving again.',
+  'administration.openingBalances.editor.shortYear': 'Write the year in four digits.',
   'administration.openingBalances.editor.stale':
     'This opening balance was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
   'administration.openingBalances.editor.staleUnread':
@@ -44319,7 +44320,7 @@ const ar: Record<string, string> = {
   'administration.openingBalances.lines.costWas':
     'كُتبت تكلفة الوحدة {{cost}} لكل {{unit}}، ووحدة الصنف الآن {{now}} — اكتب تكلفتها بهذه الوحدة، أو اتركها فارغة إن لم تُعرف.',
   'administration.openingBalances.lines.unitNow':
-    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته وتكلفة وحدته من جديد قبل الترحيل.',
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل، ومعها تكلفة الوحدة إن عُرفت.',
   'administration.openingBalances.acts.edit': 'تعديل الرصيد الافتتاحي',
   'administration.openingBalances.acts.post': 'ترحيل',
   'administration.openingBalances.acts.cancel': 'إلغاء الرصيد الافتتاحي',
@@ -44390,6 +44391,7 @@ const ar: Record<string, string> = {
     'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية وتكلفة الوحدة بوحدته الحالية.',
   'administration.openingBalances.editor.recordUnknown':
     'لم يؤكد الخادم الحفظ، وربما حُفظ هذا الرصيد الافتتاحي. راجع الأرصدة الافتتاحية قبل الحفظ مجددًا.',
+  'administration.openingBalances.editor.shortYear': 'اكتب السنة بأربعة أرقام.',
   'administration.openingBalances.editor.stale':
     'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
   'administration.openingBalances.editor.staleUnread':

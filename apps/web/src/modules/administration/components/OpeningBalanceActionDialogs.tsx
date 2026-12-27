@@ -10,7 +10,8 @@
 //     landed. The confirm waits until the record is read again, and stays shut while that reading has
 //     failed. Where the record then shows it posted, the dialog closes and says in whose name it stands.
 //   • A VERSION THAT MOVES UNDER THE OPEN DIALOG is said, and the press is not held: the list is drawn
-//     from the live record, and the next press carries its version.
+//     from the live record, and the next press carries its version. Where that record lists the posting no
+//     more, posted or cancelled since or edited by this reader, that is what is said, and it is held.
 //   • A REFUSAL THAT ONLY AN EDIT ANSWERS says who may make it, since whoever does no longer posts it.
 //
 // Both acts are pressed on a draft, which has no number: a refusal told after its dialog closed names the
@@ -27,7 +28,7 @@ import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useCancelOpeningBalance, usePostOpeningBalance } from '../api/opening-balances-queries';
 import { quantitiesByUnit } from '../lib/opening-balance-view';
-import { formatYmd } from '../lib/purchase-request-view';
+import { actOf, formatYmd } from '../lib/purchase-request-view';
 import {
   isStaleRefusal,
   maybeStored,
@@ -175,7 +176,11 @@ export const PostOpeningBalanceDialog = ({
     awaitsReread(failure?.error, failure?.opening, opening, rereading) ||
     awaitsReread(lost?.error, lost?.opening, opening, rereading, maybeStored);
   const moved = !sending && seen !== opening.version;
-  const alert = moved ? t(`${P}.refusals.stale`) : actAlert(failure, unread, opening, t, say);
+  /** It moved to where there is no posting left to press. */
+  const gone = moved && actOf(opening, 'post')?.enabled !== true;
+  const alert = moved
+    ? t(`${P}.refusals.${gone ? 'moved' : 'stale'}`)
+    : actAlert(failure, unread, opening, t, say);
   /** A moved version the page could not read again says so in its own words. */
   const saysUnread =
     isStaleRefusal(failure?.error) && rereadFailed(unread, failure?.opening, opening);
@@ -215,7 +220,7 @@ export const PostOpeningBalanceDialog = ({
       busy={sending || waits}
       error={waits || said.length === 0 ? null : said.join('\n')}
       saveLabel={t(`${P}.acts.post`)}
-      saveDisabled={unread}
+      saveDisabled={unread || gone}
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.post.body`)}</p>
       <dl className="grid gap-x-6 sm:grid-cols-2" data-opening-post-sum="">

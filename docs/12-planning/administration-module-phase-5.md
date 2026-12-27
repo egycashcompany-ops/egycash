@@ -1594,7 +1594,9 @@ share:**
   came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance", P5Q-2). The count
   date is filled in by nobody, and no day after today is taken. A second line of an item is marked before any save, and
   holds it. Where an item is counted in another unit since, its quantity and its cost are both asked for again, each
-  beside what it was; Save waits for the quantity alone (added 2026-12-26, P5.W2).
+  beside what it was; Save waits for the quantity alone (added 2026-12-26, P5.W2). The year of the count date is asked
+  for in four digits. A Save on a stored draft that changes nothing sends nothing and goes back to the record, so it
+  bars nobody from the posting (added 2026-12-27, P5.W2).
 - *The second person.* The editor says above the form: «من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.»
   ("Whoever writes or edits an opening balance does not post it: another person does") The record lists whoever wrote or
   edited it, «أعدّه», and shows them «ترحيل» disabled with that reason. A posting refused for what only an edit can

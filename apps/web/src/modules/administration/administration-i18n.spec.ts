@@ -384,6 +384,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'editor.record',
       'editor.pickAgain',
       'editor.recordUnknown',
+      'editor.shortYear',
       'editor.stale',
       'editor.staleUnread',
       'editor.unread',
@@ -609,6 +610,12 @@ describe('the stock’s words that would mislead by another', () => {
       'openingBalances.reasons.separationOfDuties',
       'من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.',
       'Whoever writes or edits an opening balance does not post it: another person does.',
+    ],
+    // The cost may be left empty, so only the quantity holds a posting.
+    [
+      'openingBalances.lines.unitNow',
+      'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل، ومعها تكلفة الوحدة إن عُرفت.',
+      'This item is now counted in {{unit}} — its quantity has to be written again before it is posted, and what one of it cost, if it is known.',
     ],
     [
       'openingBalances.editor.leaveOut',

@@ -6656,25 +6656,37 @@ Repository-wide findings outside this module are listed for the owner in
   and the cancel; and one form for a new one and for a stored draft. They stand on what P5.4 built: no route, key or
   contract of the API changes. Where the code had to choose, or does other than the re-detail says:
   - *Nobody fills in the count date.* An empty one is asked for like any box; a day put there by the page would pass for
-    the day of the count. A day after today, on Cairo's calendar, is said beside the box before any save.
+    the day of the count. A day after today, on Cairo's calendar, is said beside the box before any save. A year that
+    is not in four digits is said there once Save has asked for the day: typed as «26», it is the year 26 to the box,
+    and the API would take one of three digits.
   - *An item stands on one line.* A second line of it is marked as soon as it is picked, and holds the save, which the
     server would refuse. The items offered are the stocked ones that are not retired, a third offer of the item's box
     (§9.4, corrected there).
   - *A changed unit empties the quantity and the cost together,* for both were said of the old one, and each says what
-    it was. Save waits for the quantity alone: a cost may be left empty, for nobody may know it.
+    it was. Save waits for the quantity alone: a cost may be left empty, for nobody may know it. The record and the
+    posting's dialog say the same: the quantity is written again before the posting, and the cost if it is known. Where
+    a save is refused for such a unit, the red box over the form names the item in the opening's own words, for the
+    code's sentence speaks of an approval, and an opening has none.
+  - *A Save that changes nothing sends nothing,* and goes back to the record with no word of "saved" (decided in the
+    slice's review, 2026-12-27). A save of no change would be an edit all the same, and whoever pressed it could no
+    longer post the opening. After a save that no answer came to, one is sent: that one may have landed, and the draft
+    then holds what was put back on the form since.
   - *Two saves meet by item,* since an item stands on one line. One that both sides added stays on both cards, the
-    second marked: which count is right is the writer's to say.
+    second marked: which count is right is the writer's to say. A line that the writer put back, after a save of theirs
+    that no answer came to had gone without it, stays: that save may be what took it off.
   - *A refusal that only an edit can answer says whose edit it is.* Whoever edits an opening can no longer post it, so
     the posting's dialog tells its reader to ask whoever wrote it, or to cancel it.
   - *The posting's dialog adds the quantities up unit by unit,* for the check against the counted sheet, and lists every
     line. No dialog says a cost, whoever reads it.
   - *A posting that no answer came to is not sent again until the record was read again,* also when its dialog was
     closed in between: nothing undoes one. A version that moved while the dialog stood open is said in it, and the press
-    is not held: it goes with the version that the page now shows.
-  - *What is said once its form or its dialog is gone names the opening by its store* while it is a draft, for a draft
-    has no number.
+    is not held: it goes with the version that the page now shows. Where the record lists the posting no more, posted or
+    cancelled meanwhile or edited by this reader, the dialog says that instead, and the press is held.
+  - *A refusal told once its form or its dialog is gone names the opening by its store* while it is a draft, for a draft
+    has no number: a save's, the two acts', and that of a file to attach. A file to remove is named by its own label.
   - *The button of a new one is offered by the key alone.* Whoever holds the key for less than the company sees it, and
-    the form then offers them no store (P5.4). Nobody holds the key before P5.12.
+    the form then offers them no store (P5.4). Before P5.12 no ready-made role but the system administrator's holds the
+    key.
   - *What the adjustment's screens had alone is shared now,* and nothing in them changes: the card of a line and its
     boxes, a figure in the unit it was written in, the red box over a form, the list of what a posting moves, and the
     save that forgets what the item's box found (§13.2, corrected there). One badge is there for an opening, a receipt

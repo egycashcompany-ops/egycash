@@ -24,6 +24,7 @@ import {
   openingRefusalStands,
   rebaseOpeningAfterStale,
   repeatedItems,
+  shortYear,
   type OpeningForm,
   type OpeningLineForm,
 } from './opening-balance-form';
@@ -160,6 +161,18 @@ describe('what a save asks for', () => {
     for (const day of ['', '2026-02-30', '2026-12']) {
       expect([countDateReady(day, now), afterToday(day, now)], day).toEqual([false, false]);
     }
+  });
+
+  it('a day whose year is written in four digits: «26» typed in its box is the year 26', () => {
+    const now = new Date('2026-12-27T10:00:00.000Z');
+    for (const day of ['0002-12-15', '0026-12-15', '0226-12-15']) {
+      expect([countDateReady(day, now), shortYear(day), afterToday(day, now)], day).toEqual([
+        false,
+        true,
+        false,
+      ]);
+    }
+    expect(['2026-12-15', '1999-12-15', ''].map(shortYear)).toEqual([false, false, false]);
   });
 });
 
@@ -543,6 +556,24 @@ describe('a stale save’s rebase', () => {
         qty: '70',
         unitCost: '180',
       });
+    });
+
+    it('keeps a line put back since one of them had taken it off, or given it another item', () => {
+      // Taken off and saved, unheard; then written again on a card of its own.
+      const anew = added(1, { itemId: PAPER.itemId, ...REAM, qty: '44', unitCost: '181' });
+      expect(rebased([pens, anew], [PENS], [[pens]])).toEqual([pens, anew]);
+      // Its card given another item and saved, unheard; then the first item again.
+      const other = { ...paper, itemId: oid('b9'), qty: '4' };
+      const stored = openingLine({ lineId: oid('c2'), itemId: oid('b9'), ...REAM, qty: 4 });
+      const back = { ...paper, qty: '41' };
+      expect(rebased([back, pens], [stored, PENS], [[other, pens]])).toEqual([pens, back]);
+      // Put back and saved once more, unheard too: the first of the two had taken it off all the same.
+      expect(rebased([back, pens], [PENS], [[pens], [back, pens]])).toEqual([pens, back]);
+    });
+
+    it('leaves off a line that none of them had taken off: the other save did', () => {
+      const typed = { ...paper, qty: '50' };
+      expect(rebased([typed, pens], [PENS], [[{ ...paper, qty: '45' }, pens]])).toEqual([pens]);
     });
   });
 });

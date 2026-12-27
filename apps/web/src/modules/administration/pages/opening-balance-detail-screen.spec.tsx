@@ -527,8 +527,10 @@ describe('its files', () => {
 
   it('are the opening’s own: its words, what a file may be, and its calls', async () => {
     render(openingDraft(), [VIEW, OPEN]);
-    const { of, takes, words, add, remove, load } = handed();
+    const { of, name, takes, words, add, remove, load } = handed();
     expect(of).toBe('opening');
+    // A draft has no number: a refusal told once the dialog is gone goes by its store.
+    expect(name).toBe(isolatedLabel(openingDraft().warehouse.name.ar));
     expect(takes).toEqual({
       mimes: ADMINISTRATION_EVIDENCE_MIMES,
       maxMb: ADMINISTRATION_EVIDENCE_MAX_MB,

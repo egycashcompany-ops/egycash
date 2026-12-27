@@ -296,8 +296,8 @@ its entry here in the same PR.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Administrative Affairs: opening balances, on screen.** P5.W2 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4). What a store held before the system began to
-  count it can now be written, checked and posted on the screens. **Nobody can write one yet:** no role has the
-  permission «تسجيل الأرصدة الافتتاحية وترحيلها», and it takes two people who have it.
+  count it can now be written, checked and posted on the screens. **Only the system administrator can write one yet:**
+  no other role has the permission «تسجيل الأرصدة الافتتاحية وترحيلها», and it takes two people who have it.
   - «الأرصدة الافتتاحية» opens from the page «المخزون», for whoever may read the stock: each one with its status, its
     store, the day it was counted, how many lines it has and the day it was posted. It is searched by its number,
     and filtered by status, by store or by the days it was posted on.
@@ -305,7 +305,7 @@ its entry here in the same PR.
     that was counted, how many of it there were and what one cost before tax. The cost may be left empty. The form
     says to leave out what came on a purchase order whose goods receipt is not posted yet.
   - It says above the form that whoever writes an opening balance, or edits it, does not post it. On its page they
-    see «ترحيل» disabled, with that reason.
+    see «ترحيل» disabled, with that reason. Pressing «حفظ» with nothing changed is no edit: it saves nothing.
   - Its page shows its lines, who prepared it, its files, and what each unit cost, to whoever may see that. The signed
     count sheet is attached there while it is a draft.
   - Before «ترحيل» is pressed, the window says how much enters the store of each unit, with every line under it, and
@@ -349,7 +349,7 @@ its entry here in the same PR.
   - When an item's unit is changed after it was counted, the opening balance is refused until its quantities are
     entered again: a count of pieces is never taken for one of boxes.
   - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
-    no role has it yet. Two people need it: one writes, the other posts.
+    no role but the system administrator's has it yet. Two people need it: one writes, the other posts.
 - **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
   its last approval on the screens. **Nothing can be submitted before an approval chain for stock

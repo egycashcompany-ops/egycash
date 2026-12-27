@@ -587,6 +587,27 @@ describe('the count date', () => {
     expect(answered).not.toContain(FUTURE);
     expect(alertOf(answered)).toBeNull();
   });
+
+  it('holds Save for a year not in four digits, and says that of it, not that no day is there', async () => {
+    const SHORT = ar(`${E}.shortYear`);
+    for (const day of ['0026-12-15', '0226-12-15']) {
+      afresh();
+      written();
+      type(DATE, day);
+      // Each year is a short one while it is typed, so nothing is said before Save asks for it.
+      expect(under(creating(), DATE), day).toBeNull();
+      await pressSave();
+      const held = creating();
+      expect(create, day).not.toHaveBeenCalled();
+      expect(under(held, DATE), day).toEqual(['red', SHORT]);
+      expect(missing(held), day).toContain(ar(`${P}.fields.asOfDate`));
+      type(DATE, '2026-12-15');
+      expect(under(creating(), DATE), day).toBeNull();
+    }
+    // An empty one is asked for as any box is.
+    type(DATE, '');
+    expect(under(creating(), DATE)).toEqual(['red', ar('common.validation.required')]);
+  });
 });
 
 describe('a line', () => {
@@ -697,6 +718,18 @@ describe('an item counted in another unit since', () => {
     ar(`${STOCK}.lines.qtyWas`, { qty: digits(qty), unit, now: 'كرتونة' });
   const costWas = (cost: number, unit: string): string =>
     ar(`${P}.lines.costWas`, { cost: formatMoney(cost, 'EGP', 'ar'), unit, now: 'كرتونة' });
+  /** A save refused for the units of the items sent at these places. */
+  const unitChanged = (...lines: number[]): ApiError =>
+    refusedBy(
+      lines.map((line) => ({ field: `lines.${String(line)}.itemId`, code: 'unitChanged' })),
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+    );
+  /** What the alert says of one of them. */
+  const ofUnit = ({ name }: AdministrationItemDto): string =>
+    ar('administration.rfqs.refusals.onItem', {
+      item: isolatedLabel(name.ar),
+      words: ar(`${P}.refusals.unitChanged`),
+    });
 
   it('has both figures asked for again on a stored line, each saying what it was', async () => {
     const recounted = openingDraft({
@@ -748,16 +781,12 @@ describe('an item counted in another unit since', () => {
   });
 
   it('is picked again where the save was refused for it, and both are written anew', async () => {
-    const refusal = refusedBy(
-      [{ field: 'lines.0.itemId', code: 'unitChanged' }],
-      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
-    );
-    create.mockRejectedValueOnce(refusal);
+    create.mockRejectedValueOnce(unitChanged(0));
     written([{ ...TWELVE, cost: '7.5' }]);
     await pressSave();
     const refused = creating();
     expect(cardOf(refused, 'new-1')).toContain(ar(`${E}.pickAgain`));
-    expect(alertOf(refused)).toBe(errorMessage(refusal, 'ar'));
+    expect(alertOf(refused)).toBe(ofUnit(PENS));
     pickItem(1, { ...PENS, ...CARTON });
     const again = creating();
     expect(cardOf(again, 'new-1')).not.toContain(ar(`${E}.pickAgain`));
@@ -773,6 +802,21 @@ describe('an item counted in another unit since', () => {
     pickItem(1, PENS);
     creating();
     expect([box(QTY(1)).value, box(COST(1)).value]).toEqual(['12', '7.5']);
+  });
+
+  it('is named over the form in the opening’s own words, each item until it is picked again', async () => {
+    create.mockRejectedValueOnce(unitChanged(0, 2));
+    written([TWELVE, { item: TONER, qty: '3' }, { item: CHAIR, qty: '2' }]);
+    await pressSave();
+    // The code's own sentence is for a document that is approved, and asks for the quantity alone.
+    expect(alertOf(creating())).toBe(`${ofUnit(PENS)}\n${ofUnit(CHAIR)}`);
+    // A quantity written again answers nothing: the line still holds the unit it was picked in.
+    type(QTY(1), '9');
+    expect(alertOf(creating())).toBe(`${ofUnit(PENS)}\n${ofUnit(CHAIR)}`);
+    pickItem(1, { ...PENS, ...CARTON });
+    expect(alertOf(creating())).toBe(ofUnit(CHAIR));
+    pickItem(3, { ...CHAIR, ...CARTON });
+    expect(alertOf(creating())).toBeNull();
   });
 
   it('says of a quantity not written yet nothing of what it was, beside a cost that was', () => {
@@ -884,6 +928,23 @@ describe('Save', () => {
     });
   });
 
+  it('sends nothing of a stored draft left as it was, and goes back to its record without a word', async () => {
+    editing();
+    await pressSave();
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(`${REGISTER}/ob-1`);
+    // What was typed and put back changes nothing either.
+    afresh();
+    editing();
+    type(QTY(1), '45');
+    editing();
+    type(QTY(1), ' 40');
+    editing();
+    await pressSave();
+    expect(page.navigate).toHaveBeenCalledTimes(2);
+    expect(update).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
+  });
+
   it('sends one alone of two presses, however soon the second comes', async () => {
     let answer: (opening: Detail) => void = () => undefined;
     create.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
@@ -912,6 +973,8 @@ describe('Save', () => {
     afresh();
     update.mockRejectedValue(crashed);
     editing();
+    type(QTY(1), '6');
+    editing();
     await pressSave();
     await pressSave();
     expect(update).toHaveBeenCalledTimes(2);
@@ -927,6 +990,8 @@ describe('Save', () => {
     afresh();
     page.navigate.mockClear();
     update.mockResolvedValue(undefined);
+    editing();
+    type(QTY(1), '6');
     editing();
     await pressSave();
     expect(success).toHaveBeenLastCalledWith(ar(`${P}.updated`), gone);
@@ -963,7 +1028,14 @@ describe('a save answered after the reader left', () => {
     let answer: (opening: Detail) => void = () => undefined;
     for (const [draw, out] of [
       [() => written(), create],
-      [() => editing(), update],
+      [
+        () => {
+          editing();
+          type(QTY(1), '6');
+          editing();
+        },
+        update,
+      ],
     ] as const) {
       afresh();
       success.mockClear();
@@ -1308,6 +1380,28 @@ describe('a save that no answer came to', () => {
     update.mockResolvedValue(landed);
     await pressSave();
     expect(update).toHaveBeenLastCalledWith('ob-1', { notes: 'جرد جديد', version: 3 });
+  });
+
+  it('is followed by one that is sent though all was put back since: the first may have landed', async () => {
+    update.mockRejectedValueOnce(crashed).mockRejectedValueOnce(stale);
+    editing();
+    type(QTY(1), '41');
+    editing();
+    await pressSave();
+    editing();
+    type(QTY(1), '40');
+    editing();
+    const landed: Detail = { ...DRAFT, version: 3, lines: [{ ...PAPER, qty: 41 }, BOXES] };
+    read.mockResolvedValue(landed);
+    await pressSave();
+    expect(update).toHaveBeenLastCalledWith('ob-1', { version: 2 });
+    await vi.waitFor(() => expect(alertOf(editing(landed))).toBe(ar(`${E}.stale`)));
+    expect(box(QTY(1)).value).toBe('40');
+    expect(page.navigate).not.toHaveBeenCalled();
+    update.mockResolvedValue(landed);
+    await pressSave();
+    const body = update.mock.lastCall?.[1];
+    expect([body?.version, body?.lines?.[0]?.qty]).toEqual([3, 40]);
   });
 });
 

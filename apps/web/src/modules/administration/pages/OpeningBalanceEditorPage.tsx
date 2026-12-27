@@ -9,13 +9,18 @@
 // whose receipt is not posted yet is left out, for posting that receipt adds it.
 //
 // THE COUNT DATE IS ASKED FOR, never filled in: the day of the count is the writer's to say, and a later one
-// than today is refused here as the server refuses it.
+// than today is refused here as the server refuses it. So is one whose year is not in four digits, which the
+// box takes for another century's.
 //
 // AN ITEM STANDS ONCE. A second line of it is said before any save, and holds it: two openings of one item
 // would be two answers to how many were counted.
 //
 // THE STORE IS CHOSEN ONCE, among those its writer may open; a stored draft keeps its own for good, so it is
 // text there.
+//
+// A SAVE THAT CHANGES NOTHING IS NOT SENT: whoever saves an opening no longer posts it, so an untouched draft
+// goes back to its record, and nothing is said to be saved. After a save that no answer came to, one is sent
+// all the same: that one may have landed, and the draft hold what was put back here.
 //
 // WHAT IS TYPED STAYS until a save is taken or the reader leaves, though the draft be posted or cancelled
 // elsewhere: a red box says so, with a link to its record, and Save is disabled under a short word of why.
@@ -69,6 +74,7 @@ import {
   openingRefusalStands,
   rebaseOpeningAfterStale,
   repeatedItems,
+  shortYear,
   type OpeningForm,
   type OpeningLineForm,
   type SentOpening,
@@ -194,6 +200,13 @@ const EditorForm = ({
       ? t(`${E}.pickAgain`)
       : wordAt(place);
   };
+  /** What a refusal calls a line that was sent: its item, for its number may be another line's by now. */
+  const itemsOf =
+    (lines: readonly OpeningLineForm[]) =>
+    (index: number): string | undefined => {
+      const name = lines[index]?.itemName ?? null;
+      return name === null ? undefined : isolatedLabel(localized(name, locale));
+    };
   /** A new opening that may be saved already: the drafts show it. */
   const lost = base === null && failure !== null && maybeStored(failure);
   const alert = ((): string | null => {
@@ -202,8 +215,14 @@ const EditorForm = ({
     if (lost) return t(`${E}.recordUnknown`);
     // A stale save says the form was rebased only once it was; a re-read that failed says that.
     if (isStaleRefusal(failure)) return t(rereadFailed ? `${E}.staleUnread` : `${E}.stale`);
+    // An item counted in another unit since is named here too: the code's own sentence speaks of an
+    // approval, and of the quantity alone. Beside its line stands what to do.
     return openingRefusalAlert(failure, locale, t, {
-      shown: (place) => !('warehouse' in place) || base === null,
+      shown: (place) =>
+        'warehouse' in place
+          ? base === null
+          : openingRefusalAt(words, place)?.key !== `${P}.refusals.unitChanged`,
+      itemName: itemsOf(sent.lines),
     });
   })();
 
@@ -245,12 +264,7 @@ const EditorForm = ({
       sayLateRefusal(t, error, {
         act: t(base === null ? `${P}.create` : `${E}.editTitle`),
         of: about === null ? null : nameOfOpening(about, locale),
-        words: openingRefusalAlert(error, locale, t, {
-          itemName: (index) => {
-            const name = form.lines[index]?.itemName ?? null;
-            return name === null ? undefined : isolatedLabel(localized(name, locale));
-          },
-        }),
+        words: openingRefusalAlert(error, locale, t, { itemName: itemsOf(form.lines) }),
         unknown: base === null ? t(`${E}.recordUnknown`) : undefined,
         unanswered: unanswered.length > 0,
       });
@@ -269,6 +283,10 @@ const EditorForm = ({
   };
   const saveStored = async (judgedOn: AdministrationOpeningBalanceDetailDto): Promise<boolean> => {
     const changes = openingChanges(form, judgedOn);
+    if (unanswered.length === 0 && Object.keys(changes).length === 0) {
+      navigate(`${REGISTER}/${judgedOn.id}`);
+      return true;
+    }
     setSent({ ...form, lines: changes.lines === undefined ? [] : form.lines });
     try {
       const body = { ...changes, version: judgedOn.version };
@@ -299,9 +317,13 @@ const EditorForm = ({
   };
 
   const storeWord = wordAt({ warehouse: true });
-  const dateWord = afterToday(form.asOfDate, now)
-    ? t(`${P}.refusals.future`)
-    : wordAt({ date: true });
+  const dateWord = ((): string | undefined => {
+    if (afterToday(form.asOfDate, now)) return t(`${P}.refusals.future`);
+    // Once Save has asked for the day, and not before: every year is a short one while it is typed.
+    return shortYear(form.asOfDate) && required.isMissing('asOfDate')
+      ? t(`${E}.shortYear`)
+      : wordAt({ date: true });
+  })();
 
   return (
     <PageContainer>

@@ -50,6 +50,7 @@ import { Fact } from '../components/DocumentFacts';
 import {
   CancelOpeningBalanceDialog,
   PostOpeningBalanceDialog,
+  nameOfOpening,
   sayOpeningBalanceOutcome,
 } from '../components/OpeningBalanceActionDialogs';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
@@ -88,12 +89,14 @@ const OpeningBalanceAttachments = ({
   opening: AdministrationOpeningBalanceDetailDto;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const add = useAddOpeningBalanceAttachment();
   const remove = useRemoveOpeningBalanceAttachment();
   return (
     <DocumentAttachments
       of="opening"
       record={opening}
+      name={nameOfOpening(opening, locale)}
       takes={TAKES}
       words={{
         title: t(`${STOCK}.attachments.title`),

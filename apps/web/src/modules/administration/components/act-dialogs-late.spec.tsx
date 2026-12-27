@@ -30,6 +30,7 @@ import {
   IssuePurchaseOrderDialog,
   ReturnPurchaseOrderDialog,
 } from './PurchaseOrderActionDialogs';
+import { DocumentAttachments } from './DocumentAttachments';
 import { PurchaseRequestAttachments, isolatedLabel } from './PurchaseRequestAttachments';
 import {
   CancelPurchaseRequestDialog,
@@ -247,5 +248,35 @@ describe('a refusal that comes after its dialog was closed', () => {
     ]);
     for (const [, , say] of vi.mocked(useRefusedPress).mock.calls)
       expect(say({ error: forbidden } as never)).toMatch(/^[^a-z]+$/iu);
+  });
+
+  it('is told of a file to add by the name its card is handed, of a document with no number yet', () => {
+    const write = { mutateAsync: () => Promise.resolve(undefined), isPending: false };
+    const named = (name?: string): unknown => {
+      vi.mocked(useRefusedPress).mockClear();
+      renderScreen({
+        element: (
+          <DocumentAttachments
+            of="opening"
+            record={opening}
+            {...(name === undefined ? {} : { name })}
+            takes={{ mimes: [], maxMb: 1 }}
+            words={{} as never}
+            add={write}
+            remove={write}
+            load={() => Promise.resolve(new Blob())}
+            say={() => undefined}
+            unread={false}
+            rereading={false}
+            onScanPending={() => undefined}
+          />
+        ),
+        route: '/',
+        path: '/',
+        keys: [],
+      });
+      return vi.mocked(useRefusedPress).mock.calls[0]?.[1].of;
+    };
+    expect([named(ABOUT.openingBalances), named()]).toEqual([ABOUT.openingBalances, null]);
   });
 });

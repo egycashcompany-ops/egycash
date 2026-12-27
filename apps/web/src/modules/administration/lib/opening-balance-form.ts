@@ -123,9 +123,12 @@ export const openingLineReady = (
 /** Whether a day is after today on Cairo's calendar, where a count is of today or of a day before it. */
 export const afterToday = (day: string, now: Date): boolean => isYmd(day) && day > cairoYmd(now);
 
-/** Whether the count date is a day the calendar has, and not one to come. */
+/** Whether the day's year is not written in four digits: «26» typed in its box is the year 26. */
+export const shortYear = (day: string): boolean => day.startsWith('0');
+
+/** Whether the count date is a day the calendar has, its year in full, and not one to come. */
 export const countDateReady = (day: string, now: Date): boolean =>
-  isYmd(day) && !afterToday(day, now);
+  isYmd(day) && !shortYear(day) && !afterToday(day, now);
 
 // ── What is sent ────────────────────────────────────────────────────────────
 
@@ -210,13 +213,13 @@ const mergedLines = (
   opened: readonly OpeningLineForm[],
   typed: readonly OpeningLineForm[],
   fresh: readonly OpeningLineForm[],
-  unanswered: readonly OpeningLineForm[],
+  unanswered: readonly (readonly OpeningLineForm[])[],
 ): OpeningLineForm[] => {
   /** The cards laid over a line of the draft, by key. */
   const laid = new Set<string>();
   const merged = fresh.flatMap((line): OpeningLineForm[] => {
     const same = (one: OpeningLineForm): boolean => one.itemId === line.itemId;
-    const copies = unanswered.filter(same);
+    const copies = unanswered.flatMap((lines) => lines.filter(same));
     const before = opened.find(same) ?? copies.at(-1);
     // Neither opened nor sent from here: the other person's, whatever was written here on its item.
     if (before === undefined) return [line];
@@ -235,9 +238,15 @@ const mergedLines = (
       { key: held.key, ...itemOf(line), ...mergedFigures(before, held, line, copies), notes },
     ];
   });
-  /** Taken off by the other save: a line the draft had, whose item it no longer has. */
-  const takenOff = ({ itemId }: OpeningLineForm): boolean =>
-    opened.some((one) => one.itemId === itemId) && !fresh.some((one) => one.itemId === itemId);
+  /**
+   * Taken off by the other save: a line the draft had, whose item it no longer has. Not where an unanswered
+   * save of this reader's went without that item: it may be what took the line off, put back here since.
+   */
+  const takenOff = ({ itemId }: OpeningLineForm): boolean => {
+    const has = (lines: readonly OpeningLineForm[]): boolean =>
+      lines.some((one) => one.itemId === itemId);
+    return has(opened) && !has(fresh) && unanswered.every(has);
+  };
   return [...merged, ...typed.filter((line) => !laid.has(line.key) && !takenOff(line))];
 };
 
@@ -249,7 +258,8 @@ const mergedLines = (
  * counts is right is the writer's to say. The store is the draft's own.
  *
  * `unanswered` is what this reader's unanswered saves sent. One may be stored all the same, and its lines
- * are then this reader's own: each is known by its item, and keeps its card.
+ * are then this reader's own: each is known by its item, and keeps its card. A line put back since one of
+ * them took it off is a change of theirs, and stays.
  */
 export const rebaseOpeningAfterStale = (
   opened: OpeningForm,
@@ -267,7 +277,7 @@ export const rebaseOpeningAfterStale = (
       opened.lines,
       form.lines,
       now.lines,
-      unanswered.flatMap(({ lines }) => lines),
+      unanswered.map(({ lines }) => lines),
     ),
   };
 };

@@ -1,10 +1,10 @@
 // An opening balance's posting and its cancel, proven against what their dialogs render (P5 plan §9.4, §4.4;
 // P5.W2). The posting moves stock and no act takes it back, so its dialog says first what the store will take
 // in — its store, how many items, how much in each unit, every line, and never a cost. It is sent with the
-// version on the page; a version that moves under the open dialog is said, and the press is not held. A press
-// no answer came to is not sent again on the same reading, over a close too; its confirm stays shut while the
-// record could not be read again; and one that landed closes the dialog, in the name it stands in. A refusal
-// that only an edit answers says who may make it.
+// version on the page; a version that moves under the open dialog is said, and the press is not held unless
+// the record lists the posting no more. A press no answer came to is not sent again on the same reading, over
+// a close too; its confirm stays shut while the record could not be read again; and one that landed closes
+// the dialog, in the name it stands in. A refusal that only an edit answers says who may make it.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the dialog's own states in `state.held`, by their place in it, so a case sets what an
@@ -406,6 +406,20 @@ describe('an act refused for an opening that moved', () => {
     state.held[SEEN] = 2;
     settled('post', now, false);
     expect(alertBox(drawn('post', now))).toBeNull();
+  });
+
+  it('is said to allow a posting no more, which is held, where the record moved and lists none', () => {
+    for (const now of [
+      openingPosted({ version: 9, postedByUserId: 'u-9' }),
+      openingCancelled({ version: 9 }),
+      // Edited by this reader in another tab, who posts it no longer.
+      openingDraft({ version: 9, availableActions: [act('post', OPEN, 'separationOfDuties')] }),
+    ]) {
+      drawn('post');
+      expect(alertBox(drawn('post', now)), now.status).toBe(ar(`${P}.refusals.moved`));
+      expect(free(), now.status).toBe(false);
+      state.held = [];
+    }
   });
 });
 

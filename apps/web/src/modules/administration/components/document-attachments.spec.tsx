@@ -1,9 +1,10 @@
 // The card of a document's files, proven where it is not the purchase request's own (P5 plan §9.4;
-// P5.W1b): given an adjustment or an opening balance (P5.W2), its marks, its words, its limits and its
-// calls; what the files still lack, first in the card and said only to whoever may attach it; and a write's
-// outcome handed on with its answer, which a request's card says alone. Who may change the files, and a
-// write refused or never answered, are the request's specs' (`purchase-request-detail-screen.spec.tsx`,
-// `purchase-request-file-dialogs.spec.tsx`): one card draws both.
+// P5.W1b): given an adjustment, an opening balance (P5.W2) or a goods receipt (P5.W3a), its marks, its
+// words, its limits and its calls; what the files still lack, first in the card and said only to whoever may
+// attach it; and a write's outcome handed on with its answer, which a request's card says alone. Who may
+// change the files, and a write refused or never answered, are the request's specs'
+// (`purchase-request-detail-screen.spec.tsx`, `purchase-request-file-dialogs.spec.tsx`): one card draws them
+// all.
 //
 // The suite runs in node with no DOM, so nothing is pressed: React's `useState` is replaced by one that
 // starts the card with a dialog open and that dialog with what was entered, each state known by the
@@ -26,6 +27,7 @@ import {
   addPurchaseRequestAttachment,
   fetchPurchaseRequestAttachment,
 } from '../api/purchase-requests-api';
+import { receiptCancelled, receiptDraft, receiptPosted } from '../goods-receipt-fixtures';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { adjustmentDraft, evidenceFile, openingDraft } from '../stock-fixtures';
@@ -176,6 +178,32 @@ describe('the files’ card on an opening balance (P5.W2)', () => {
     expect(
       drawn({ of: 'opening', record: { ...record, availableActions: posting } }),
     ).not.toContain('files-add');
+  });
+});
+
+describe('the files’ card on a goods receipt (P5.W3a)', () => {
+  it('stands under its own marks, and is open to whoever may edit the draft, not who may cancel it alone', () => {
+    const record = receiptDraft();
+    const [file] = record.attachments;
+    const html = drawn({ of: 'receipt', record });
+    expect(html).toContain('data-receipt-files-add=""');
+    expect(html).toContain(`data-receipt-file="${file?.attachmentId ?? ''}"`);
+    expect(html).not.toMatch(/data-(adjustment|opening|request)-|files-needed/u);
+    const cancelling = record.availableActions.filter(({ key }) => key === 'cancel');
+    expect(
+      drawn({ of: 'receipt', record: { ...record, availableActions: cancelling } }),
+    ).not.toContain('files-add');
+  });
+
+  it('offers no change of the files once the receipt ended, and still opens them', () => {
+    const titled = (): unknown[] => page.buttons.map(({ title }) => title);
+    drawn({ of: 'receipt', record: receiptDraft() });
+    expect(titled()).toEqual([undefined, ar(`${FILES}.open`), ar(`${FILES}.remove`)]);
+    for (const record of [receiptPosted(), receiptCancelled()]) {
+      const html = drawn({ of: 'receipt', record });
+      expect(html, record.status).not.toContain('files-add');
+      expect(titled(), record.status).toEqual([ar(`${FILES}.open`)]);
+    }
   });
 });
 

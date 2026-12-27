@@ -119,7 +119,8 @@ describe('the seeded navigation catalog', () => {
     // 186 → 187: its register of contracts, «العقود», after «العملاء» (§12.2).
     // 187 → 188: Administrative Affairs' stock, «المخزون» (P5.W1a).
     // 188 → 189: its stock adjustments, «التسويات المخزنية» (P5.W1b).
-    expect(rows).toHaveLength(189);
+    // 189 → 190: its goods receipts, «أذون الاستلام» (P5.W3a).
+    expect(rows).toHaveLength(190);
   });
 
   /**

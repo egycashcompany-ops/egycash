@@ -49,7 +49,7 @@ export const administrationKeys = {
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
   /** The opening balances' register and each one's record (P5.4, P5.W2). */
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
-  /** The goods receipts' register, each one's record, and what is due at a store (P5.6; P5.W3's screens). */
+  /** The goods receipts' register, each one's record, and what is due at a store (P5.6, P5.W3). */
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
 } as const;
 
@@ -193,6 +193,20 @@ export const openingBalanceListKey = (params: object): readonly unknown[] =>
 /** One opening balance's record (P5.W2) — under `openingBalances`, so its topic and its acts re-read it. */
 export const openingBalanceKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'openingBalances', id);
+
+export const goodsReceiptListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', params);
+
+/**
+ * What is due at the reader's stores (P5.W3) — under `goodsReceipts`, so a receipt's topic and an order's
+ * re-read it, and never the register's own page of the same params.
+ */
+export const receivableKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', { receivable: params });
+
+/** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
+export const goodsReceiptKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

@@ -1,13 +1,13 @@
 // What the dialogs of a document's acts share (P2.W1; one home since P3.W1): a purchase request's, an
-// RFQ's, a purchase order's, a stock adjustment's and an opening balance's, each on
+// RFQ's, a purchase order's, a stock adjustment's, an opening balance's and a goods receipt's, each on
 // `AdministrationDialogFrame`. A refused press is said in the dialog, a moved version in the document's own
 // words; and once the record re-read behind the dialog no longer lists the act enabled — a race lost to
 // another act on it — there is nothing left to press, so the dialog closes and says so. Until that re-read
 // answers, a press refused for a moved version waits for it. A press no answer came to may have landed:
-// where the re-read shows it did, the dialogs of an order, a stock adjustment and an opening balance, and
-// the cancel of a part of a request or an order, close too, saying in whose name it stands; those of a
-// request's files and of a signed copy name no one, since the record does not. Each document hands in its
-// words and its listed acts.
+// where the re-read shows it did, the dialogs of an order, a stock adjustment, an opening balance and a goods
+// receipt, and the cancel of a part of a request or an order, close too, saying in whose name it stands;
+// those of a request's files and of a signed copy name no one, since the record does not. Each document hands
+// in its words and its listed acts.
 //
 // THE READER MAY CLOSE A DIALOG WHILE ITS PRESS IS OUT. An answer that lands then is told as any other, so
 // a refusal is too, by a toast that names the act and the document: silence would read as done, and the

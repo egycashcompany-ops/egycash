@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
+  ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
@@ -23,6 +24,7 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ADMINISTRATION_QUOTATION_ACTIONS,
   ADMINISTRATION_QUOTATION_STATUSES,
+  ADMINISTRATION_REJECTION_REASONS,
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
@@ -393,6 +395,66 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'lines.costWas',
     ].map((word) => `administration.openingBalances.${word}`),
   },
+  // A goods receipt's acts and why the API holds one of them, why goods are refused, what its cancel
+  // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a).
+  {
+    name: 'goods receipt act',
+    keys: ADMINISTRATION_GOODS_RECEIPT_ACTIONS.map(
+      (act) => `administration.goodsReceipts.acts.${act}`,
+    ),
+  },
+  {
+    // Nobody decides a receipt, and whoever approved the order is held from its posting alone (P5.W4).
+    name: 'goods receipt act reason',
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
+      (reason) => reason === 'outOfReach',
+    ).map((reason) => `administration.goodsReceipts.reasons.${reason}`),
+  },
+  {
+    name: 'why goods were refused',
+    keys: ADMINISTRATION_REJECTION_REASONS.map(
+      (reason) => `administration.goodsReceipts.rejectionReasons.${reason}`,
+    ),
+  },
+  {
+    name: 'a refused receipt’s re-read',
+    keys: ['stale', 'staleUnread'].map((word) => `administration.goodsReceipts.refusals.${word}`),
+  },
+  {
+    name: 'what became of a receipt’s cancel that no answer came to',
+    keys: ['landed', 'overtaken'].map(
+      (word) => `administration.goodsReceipts.dialogs.cancel.${word}`,
+    ),
+  },
+  {
+    name: 'an empty register of receipts',
+    keys: ['filtered', 'none'].map((word) => `administration.goodsReceipts.empty.${word}`),
+  },
+  {
+    name: 'what is said above a draft receipt',
+    keys: [
+      'draftNote',
+      ...[
+        'approver',
+        'orderEnded',
+        'otherDraft',
+        'otherDraftOf',
+        'sameNote',
+        'sameNoteOf',
+        'sameNoteClosed',
+        'sameNoteDraft',
+        'sameNoteDraftOf',
+        'sameNoteDraftClosed',
+        'open',
+      ].map((note) => `notes.${note}`),
+    ].map((word) => `administration.goodsReceipts.${word}`),
+  },
+  {
+    name: 'a mark under a draft receipt’s line',
+    keys: ['overToCome', 'reasonMissing', 'reasonWordsMissing', 'unitNow'].map(
+      (word) => `administration.goodsReceipts.lines.${word}`,
+    ),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -431,6 +493,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'rfqs',
       'purchaseOrders',
       'stock',
+      'goodsReceipts',
       'stockAdjustments',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
@@ -539,6 +602,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'openingBalances.updated',
       'openingBalances.outcomes.posted',
       'openingBalances.outcomes.cancelled',
+      // P5.W3a.
+      'goodsReceipts.outcomes.cancelled',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -622,6 +687,44 @@ describe('the stock’s words that would mislead by another', () => {
       'لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.',
       'Leave out what came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance.',
     ],
+    // A goods receipt's, and those of what is still to come, as the plan gives them (P5.W3a).
+    ['nav.goodsReceipts', 'أذون الاستلام', 'Goods receipts'],
+    ['home.dueDeliveries', 'توريدات منتظرة إلى مخازنك', 'Deliveries due at your stores'],
+    ['goodsReceipts.receivable.title', 'بانتظار التوريد', 'Lines due'],
+    ['goodsReceipts.receivable.late', 'متأخر', 'Late'],
+    ['goodsReceipts.receivable.ordered', 'المطلوب', 'Ordered'],
+    ['goodsReceipts.receivable.received', 'المستلم', 'Received'],
+    [
+      'goodsReceipts.receivable.empty',
+      'لا يوجد ما ينتظر توريده إلى مخازنك.',
+      'Nothing is still to come to your warehouses.',
+    ],
+    [
+      'goodsReceipts.receivable.emptyOrder',
+      'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.',
+      'Nothing on this purchase order is still to come to your warehouses.',
+    ],
+    ['goodsReceipts.rejected', 'به مرفوض', 'Has refused goods'],
+    [
+      'goodsReceipts.fields.deliveryNoteNo',
+      'رقم إذن تسليم المورد',
+      'Supplier’s delivery-note number',
+    ],
+    ['goodsReceipts.lines.delivered', 'المُسلَّم من المورد', 'Delivered by the supplier'],
+    ['goodsReceipts.lines.accepted', 'المقبول', 'Accepted'],
+    ['goodsReceipts.lines.refused', 'المرفوض', 'Refused'],
+    ['goodsReceipts.lines.toCome', 'المتبقي توريده', 'Still to come'],
+    ['goodsReceipts.rejectionReasons.damaged', 'تالف', 'Damaged'],
+    ['goodsReceipts.rejectionReasons.offSpec', 'مخالف للمواصفات', 'Off specification'],
+    ['goodsReceipts.rejectionReasons.expired', 'منتهي الصلاحية', 'Expired'],
+    ['goodsReceipts.rejectionReasons.surplus', 'زائد عن المطلوب', 'Surplus'],
+    ['goodsReceipts.rejectionReasons.other', 'أخرى', 'Other'],
+    [
+      'goodsReceipts.notes.approver',
+      'اعتمدت أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك ترحيله.',
+      'You approved this purchase order, so you may write its goods receipt but not post it.',
+    ],
+    ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
@@ -631,6 +734,14 @@ describe('the stock’s words that would mislead by another', () => {
     for (const locale of LOCALES) {
       expect(translate(locale, 'administration.openingBalances.refusals.alreadyMoved')).toContain(
         translate(locale, 'administration.stockAdjustments.lineReasons.lateOpening'),
+      );
+    }
+  });
+
+  it('name, for goods refused in words of the writer’s own, the reason as its list does (P5.W3a)', () => {
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'administration.goodsReceipts.lines.reasonWordsMissing')).toContain(
+        translate(locale, 'administration.goodsReceipts.rejectionReasons.other'),
       );
     }
   });

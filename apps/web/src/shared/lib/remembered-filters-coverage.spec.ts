@@ -46,11 +46,14 @@ const pageFiles = (dir: string): string[] =>
 const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // `kind`: the catalogs' tab — a link to the categories opens the categories (as IT's catalogs).
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
+  // A purchase order is what one link asked about, here and among what is still to come.
+  ['modules/administration/pages/GoodsReceiptsPage.tsx', ['purchaseOrderId']],
   ['modules/administration/pages/ItemsPage.tsx', []],
   ['modules/administration/pages/OpeningBalancesPage.tsx', []],
   // An RFQ or a purchase request is what one link asked about: kept, it would narrow every later visit.
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
+  ['modules/administration/pages/ReceivableLinesPage.tsx', ['purchaseOrderId']],
   ['modules/administration/pages/RfqsPage.tsx', []],
   ['modules/administration/pages/StockAdjustmentsPage.tsx', []],
   // The item is what a balance's row asked about, and the days open on the last thirty every time.
@@ -389,6 +392,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'modules/administration/pages/AwaitingSourcingPage.tsx',
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
+  ['modules/administration/pages/GoodsReceiptDetailPage.tsx'],
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],
@@ -699,6 +703,14 @@ describe('every covered screen declares what it remembers', () => {
 
   it('never remembers `page`, which the app treats as derived everywhere', () => {
     expect(COVERED.filter(([p]) => declared(text(p)).includes('page')).map(([p]) => p)).toEqual([]);
+  });
+
+  it('remembers no param it names as excluded — the two lists decide the same param twice', () => {
+    const both = COVERED.flatMap(([path, excluded]) => {
+      const kept = declared(text(path));
+      return excluded.filter((p) => kept.includes(p)).map((p) => `${path}: ${p}`);
+    });
+    expect(both).toEqual([]);
   });
 
   it('excludes only params the screen actually reads — a stale exclusion is a stale decision', () => {

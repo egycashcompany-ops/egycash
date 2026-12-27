@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’ and the stock adjustments’ — no act as a route, and an editor route only for the six documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’, the goods receipts’ and the stock adjustments’ — no act as a route, and an editor route only for the six documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -106,6 +106,9 @@ describe('the Administrative Affairs routes', () => {
         'stock/opening-balances/new',
         'stock/opening-balances/:id',
         'stock/opening-balances/:id/edit',
+        'goods-receipts',
+        'goods-receipts/receivable',
+        'goods-receipts/:id',
         'stock-adjustments',
         'stock-adjustments/awaiting-decision',
         'stock-adjustments/new',
@@ -242,6 +245,11 @@ describe('the Administrative Affairs routes', () => {
         'administrationStock.openBalance',
       ]);
     }
+    // The receipts are read under one key, and what is still to come under the key that receives it, for
+    // it is a list of orders and holds no receipt's contents (P5.W3a).
+    expect(guardOf('goods-receipts')).toEqual(['administrationGoodsReceipt.view']);
+    expect(guardOf('goods-receipts/receivable')).toEqual(['administrationGoodsReceipt.create']);
+    expect(guardOf('goods-receipts/:id')).toEqual(['administrationGoodsReceipt.view']);
     // The adjustments' three, as the orders' are (P5.W1b).
     expect(guardOf('stock-adjustments')).toEqual(['administrationStockAdjustment.view']);
     expect(guardOf('stock-adjustments/awaiting-decision')).toEqual([
@@ -290,16 +298,23 @@ describe('the pages that no guard tells apart', () => {
   const drawnAt = (path: string): string | undefined =>
     /<(\w+Page) \/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
 
-  it('are each drawn at their own address: the stock, its movements and its opening balances, which one key guards', () => {
+  it('are each drawn at their own address: the stock, its movements and its opening balances, which one key guards, and the goods receipts and a receipt’s record, which another does', () => {
     expect(
-      ['stock', 'stock/movements', 'stock/opening-balances', 'stock/opening-balances/:id'].map(
-        drawnAt,
-      ),
+      [
+        'stock',
+        'stock/movements',
+        'stock/opening-balances',
+        'stock/opening-balances/:id',
+        'goods-receipts',
+        'goods-receipts/:id',
+      ].map(drawnAt),
     ).toEqual([
       'StockPage',
       'StockMovementsPage',
       'OpeningBalancesPage',
       'OpeningBalanceDetailPage',
+      'GoodsReceiptsPage',
+      'GoodsReceiptDetailPage',
     ]);
   });
 
@@ -352,7 +367,7 @@ describe('the mount', () => {
 });
 
 describe('the sidebar rows match the routes that exist', () => {
-  it('finds the module’s eleven rows — the procurement policy last (P3.W3)', () => {
+  it('finds the module’s twelve rows — the procurement policy last (P3.W3)', () => {
     expect(NAV_ROWS.map((row) => row.route)).toEqual([
       '/administration',
       '/administration/warehouses',
@@ -363,6 +378,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs',
       '/administration/purchase-orders',
       '/administration/stock',
+      '/administration/goods-receipts',
       '/administration/stock-adjustments',
       '/administration/procurement-policy',
     ]);
@@ -399,6 +415,7 @@ describe('the sidebar rows match the routes that exist', () => {
       '/administration/rfqs': 'administration.nav.rfqs',
       '/administration/purchase-orders': 'administration.nav.purchaseOrders',
       '/administration/stock': 'administration.nav.stock',
+      '/administration/goods-receipts': 'administration.nav.goodsReceipts',
       '/administration/stock-adjustments': 'administration.nav.stockAdjustments',
       '/administration/procurement-policy': 'administration.nav.procurementPolicy',
     };
@@ -439,7 +456,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors, the four work lists, the movements and the opening balances, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors, the five work lists, the movements and the opening balances, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
@@ -447,7 +464,8 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     // The purchase-request register has its tile from P2.W2. What awaits a decision has none
     // (OD-62 A ships one row): the register's action and the home's count open it, and so the
     // orders' (P4.W3) and the stock adjustments' (P5.W1b). What is still to be bought has none either:
-    // the requests' register and the RFQs' open it (P3.W1). The stock's movements open from the
+    // the requests' register and the RFQs' open it (P3.W1). What is still to come has none: the
+    // receipts' register and the home's count open it (P5.W3a). The stock's movements open from the
     // balances' header (P5.W1a), and so do the opening balances (P5.W2).
     expect(untiled).toEqual([
       '/administration/items/:id',
@@ -470,6 +488,8 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/stock/opening-balances/new',
       '/administration/stock/opening-balances/:id',
       '/administration/stock/opening-balances/:id/edit',
+      '/administration/goods-receipts/receivable',
+      '/administration/goods-receipts/:id',
       '/administration/stock-adjustments/awaiting-decision',
       '/administration/stock-adjustments/new',
       '/administration/stock-adjustments/:id',

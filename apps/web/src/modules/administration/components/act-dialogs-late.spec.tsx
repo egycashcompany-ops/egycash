@@ -9,6 +9,7 @@ import type * as ReactModule from 'react';
 import type * as ActDialogs from './act-dialogs';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { receiptDraft } from '../goods-receipt-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
@@ -20,6 +21,7 @@ import {
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
+import { CancelGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
 import {
   CancelOpeningBalanceDialog,
   PostOpeningBalanceDialog,
@@ -85,6 +87,8 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
 const adjustment = adjustmentDetail();
 /** Both its acts are pressed on a draft, which has no number. */
 const opening = openingDraft();
+/** Nor has this one: it goes by its order's. */
+const receipt = receiptDraft();
 const order = orderDetail();
 const request = purchaseRequestDetail();
 const rfq = rfqDetail();
@@ -150,6 +154,7 @@ const DIALOGS = [
     'cancel an opening',
     <CancelOpeningBalanceDialog {...read} opening={opening} />,
   ],
+  ['goodsReceipts', 'cancel a receipt', <CancelGoodsReceiptDialog {...read} receipt={receipt} />],
 ] as const;
 const ABOUT = {
   purchaseOrders: order.number,
@@ -159,6 +164,7 @@ const ABOUT = {
   quotations: `${quotation.rfqNumber ?? ''} — ${supplier}`,
   stockAdjustments: adjustment.number,
   openingBalances: isolatedLabel(opening.warehouse.name.ar),
+  goodsReceipts: isolatedLabel(receipt.purchaseOrderNumber),
 };
 
 /** The acts that ask for nothing in words. A file and an award's choices are their own specs'. */
@@ -169,6 +175,7 @@ const NOTHING_TYPED: readonly string[] = [
   'replace the file',
   'post an opening',
   'cancel an opening',
+  'cancel a receipt',
 ];
 
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
@@ -190,6 +197,7 @@ describe('a refusal that comes after its dialog was closed', () => {
       request,
       rfq,
       quotation,
+      receipt,
       record: order,
       comparison: rfqComparison(),
       sent: [],
@@ -216,9 +224,10 @@ describe('a refusal that comes after its dialog was closed', () => {
   it.each(DIALOGS)('is not called refused where it may have landed: %s, %s', (of, act, element) => {
     vi.mocked(useClosedWhenActGone).mockClear();
     renderScreen({ element, route: '/', path: '/', keys: [] });
-    // An order's record tells whether its act landed, and so do an adjustment's, an opening's and an award's.
+    // An order's record tells whether its act landed, and so do an adjustment's, an opening's, a receipt's
+    // and an award's.
     const tells =
-      ['purchaseOrders', 'stockAdjustments', 'openingBalances'].includes(of) ||
+      ['purchaseOrders', 'stockAdjustments', 'openingBalances', 'goodsReceipts'].includes(of) ||
       ['award', 'cancel the rest'].includes(act);
     expect(vi.mocked(useClosedWhenActGone).mock.lastCall?.[6]).toBe(
       tells ? undefined : sayGoneOrDone,

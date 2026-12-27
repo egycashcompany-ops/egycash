@@ -1,7 +1,7 @@
-// What an act on a purchase request, an RFQ, a stock adjustment or an opening balance re-reads once it is
-// answered, or is not: its reader is told to look at where the document stands, so the page has to show that
-// (after P4.W4). Each hook is run over a real QueryClient, with its call to the server alone standing in. An
-// order's acts are `administration-keys.spec.ts`'s.
+// What an act on a purchase request, an RFQ, a stock adjustment, an opening balance or a goods receipt
+// re-reads once it is answered, or is not: its reader is told to look at where the document stands, so the
+// page has to show that (after P4.W4). Each hook is run over a real QueryClient, with its call to the server
+// alone standing in. An order's acts are `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError, api } from '../../../shared/lib/api-client';
 import { administrationKeys } from './administration-keys';
+import * as receiptsApi from './goods-receipts-api';
+import * as receipts from './goods-receipts-queries';
 import * as openingsApi from './opening-balances-api';
 import * as openings from './opening-balances-queries';
 import * as requestsApi from './purchase-requests-api';
@@ -18,6 +20,7 @@ import * as rfqs from './rfqs-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
 import * as adjustments from './stock-adjustments-queries';
 
+vi.mock('./goods-receipts-api');
 vi.mock('./opening-balances-api');
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
@@ -40,6 +43,13 @@ const SAVED = [...ADJUSTMENTS, administrationKeys.items];
 /** An opening's posting moves the stock, and nothing of one waits on management; its saves are as those. */
 const OPENINGS = [administrationKeys.openingBalances, administrationKeys.stock];
 const OPENINGS_SAVED = [...OPENINGS, administrationKeys.items];
+/** An order's record says which drafts stand on it, and a posting moves the stock and the requests too. */
+const RECEIPTS = [
+  administrationKeys.goodsReceipts,
+  administrationKeys.stock,
+  administrationKeys.purchaseOrders,
+  administrationKeys.purchaseRequests,
+];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
@@ -136,6 +146,19 @@ const ACTS: Case[] = [
     openingsApi.removeOpeningBalanceAttachment,
     OPENINGS,
   ],
+  ['cancel the receipt', receipts.useCancelGoodsReceipt, receiptsApi.cancelGoodsReceipt, RECEIPTS],
+  [
+    'add a file to the receipt',
+    receipts.useAddGoodsReceiptAttachment,
+    receiptsApi.addGoodsReceiptAttachment,
+    RECEIPTS,
+  ],
+  [
+    'remove a file of the receipt',
+    receipts.useRemoveGoodsReceiptAttachment,
+    receiptsApi.removeGoodsReceiptAttachment,
+    RECEIPTS,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -168,7 +191,7 @@ const unanswered = async (onLine: boolean): Promise<Error> => {
   return error as Error;
 };
 
-describe('an act on a request, an RFQ, a stock adjustment or an opening balance', () => {
+describe('an act on a request, an RFQ, a stock adjustment, an opening balance or a goods receipt', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
@@ -306,6 +329,37 @@ describe('an opening’s act refused, by what says that its record is out of dat
     // One that never left the browser changed nothing.
     expect(await after(useAct, send, await unanswered(false))).toEqual([]);
   });
+});
+
+describe('a receipt’s act refused, by what says that its record is out of date (P5.W3a)', () => {
+  it.each(['cancel the receipt', 'add a file to the receipt', 'remove a file of the receipt'])(
+    '%s',
+    async (of) => {
+      const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
+      if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+      const refused = (code: string): Promise<unknown[]> =>
+        after(useAct, send, new ApiError(code, 'refused', 422));
+      for (const code of [
+        ErrorCodes.STALE_DOCUMENT,
+        ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ]) {
+        expect(await refused(code), code).toEqual(all);
+      }
+      // What a save may be refused for is no refusal of these; and a file taken off already has raised
+      // the version, so one no longer there is never a 404 here.
+      for (const code of [
+        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+        ErrorCodes.VALIDATION_FAILED,
+        ErrorCodes.FORBIDDEN,
+        ErrorCodes.NOT_FOUND,
+      ]) {
+        expect(await refused(code), code).toEqual([]);
+      }
+      // One that never left the browser changed nothing.
+      expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+    },
+  );
 });
 
 describe('a stock document’s save refused for a unit that changed since', () => {

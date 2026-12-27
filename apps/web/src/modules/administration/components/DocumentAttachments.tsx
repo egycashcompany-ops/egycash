@@ -1,14 +1,14 @@
-// The files of a document, one card for two: what a purchase request's requester attaches to explain the
-// need (P2 plan §4.3; design §11.4–§11.5), and a stock adjustment's evidence (P5 plan §9.4; P5.W1b) — each
-// file with what it is, its name and its scan state. Each document hands in its record, its words, its
-// calls and what a file of it may be, as in the card of a signed copy (`SignedCopyCard.tsx`); what names no
-// document is said in the request's words. Written after the supplier record's documents card
-// (`SupplierDocuments.tsx`), its scan rules read from the same `lib/supplier-view.ts`: the bytes
-// are guarded, so they are fetched with the session and shown as an object URL — a photo inline, a
+// The files of a document, one card for three: what a purchase request's requester attaches to explain the
+// need (P2 plan §4.3; design §11.4–§11.5), and the evidence of a stock adjustment (P5 plan §9.4; P5.W1b)
+// and of an opening balance (P5.W2) — each file with what it is, its name and its scan state. Each document
+// hands in its record, its words, its calls and what a file of it may be, as in the card of a signed copy
+// (`SignedCopyCard.tsx`); what names no document is said in the request's words. Written after the supplier
+// record's documents card (`SupplierDocuments.tsx`), its scan rules read from the same `lib/supplier-view.ts`:
+// the bytes are guarded, so they are fetched with the session and shown as an object URL — a photo inline, a
 // PDF in a frame. Never a `/platform/files` listing (design §11.4).
 //
 // WHO ADDS AND REMOVES is the record's to say: the card offers both exactly when the record lists `edit`
-// or `submit` ENABLED for this reader, which either document does on a draft alone. Each write is an edit
+// or `submit` ENABLED for this reader, which each document does on a draft alone. Each write is an edit
 // of the draft, so it carries the version the record was read at, and a moved version re-reads it. The
 // list takes at most 20. Once the files can no longer change for this reader, the card says only what was
 // attached, never "yet".
@@ -63,7 +63,7 @@ import {
 
 const P = 'administration.purchaseRequests.attachments';
 
-/** What the card reads of either record. */
+/** What the card reads of each record. */
 interface DocumentRecord extends ListedActs {
   id: string;
   number: string | null;
@@ -87,10 +87,12 @@ interface RecordRead {
 }
 
 export interface DocumentAttachmentsProps extends RecordRead {
-  /** Whose files they are, which names the card's marks: `data-request-file`, `data-adjustment-file`. */
-  of: 'request' | 'adjustment';
+  /** Whose files they are, which names the card's marks: `data-request-file`, `data-opening-file`. */
+  of: 'adjustment' | 'opening' | 'request';
   /** The record as it now is: its version is what a write sends. */
   record: DocumentRecord;
+  /** What names the document where a refused file is told over another page: its number, unless given. */
+  name?: string;
   /** What a file may be: its types, as the server reads them, and its size. */
   takes: { mimes: readonly string[]; maxMb: number };
   words: {
@@ -289,6 +291,7 @@ const AddFileDialog = ({
   open,
   onClose,
   record,
+  name,
   takes,
   words,
   add,
@@ -299,6 +302,7 @@ const AddFileDialog = ({
   Pick<DocumentAttachmentsProps, 'add' | 'record' | 'say' | 'takes' | 'words'> & {
     open: boolean;
     onClose: () => void;
+    name: string | null;
   }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -308,7 +312,7 @@ const AddFileDialog = ({
   const title = t(`${P}.add`);
   const [failure, setFailure, stillThere] = useRefusedPress<RefusedAdd>(
     open,
-    { act: title, of: record.number },
+    { act: title, of: name },
     ({ error }) => errorMessage(error, locale),
     () => {
       setLabel(label);
@@ -531,6 +535,7 @@ const RemoveFileDialog = ({
 export const DocumentAttachments = ({
   of,
   record,
+  name,
   takes,
   words,
   needs,
@@ -696,6 +701,7 @@ export const DocumentAttachments = ({
         open={adding}
         onClose={() => setAdding(false)}
         record={record}
+        name={name ?? record.number}
         takes={takes}
         words={words}
         add={add}

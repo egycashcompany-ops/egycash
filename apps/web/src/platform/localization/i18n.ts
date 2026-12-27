@@ -20950,6 +20950,7 @@ const en: Record<string, string> = {
   'administration.items.picker.clearPick': 'Clear the item',
   'administration.items.picker.nonStock': 'Non-stock',
   'administration.items.picker.noStocked': 'No stocked item matches.',
+  'administration.items.picker.noStockedActive': 'No active stocked item matches.',
   // The purchase requests' second web slice (P2.W2): the awaiting-decision list, the register's
   // grouped counts, the request's files, the home's tile and counts, and the item's kind.
   'administration.purchaseRequests.awaiting.title': 'Awaiting decision',
@@ -22037,6 +22038,116 @@ const en: Record<string, string> = {
     'This stock adjustment was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.stockAdjustments.editor.unread':
     'This stock adjustment could not be read again — the form stays as it is, with your changes, and the adjustment may have changed since.',
+  // Where a goods receipt, a supplier return or an opening balance stands: one vocabulary for the three
+  // (administration-module-phase-5.md §9.4).
+  'administration.postingStatus.draft': 'Draft',
+  'administration.postingStatus.posted': 'Posted',
+  'administration.postingStatus.cancelled': 'Cancelled',
+  // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
+  // refusal says, and the draft's editor (§9.4).
+  'administration.openingBalances.title': 'Opening balances',
+  'administration.openingBalances.create': 'New opening balance',
+  'administration.openingBalances.searchPlaceholder': 'Opening balance number',
+  'administration.openingBalances.filters.from': 'Posted from',
+  'administration.openingBalances.filters.to': 'Posted to',
+  'administration.openingBalances.filters.toLabel': 'Posted to',
+  'administration.openingBalances.empty.filtered': 'No opening balances match these filters.',
+  'administration.openingBalances.empty.none': 'No opening balances yet.',
+  'administration.openingBalances.empty.noneCreate':
+    'No opening balances yet — write one with «New opening balance».',
+  'administration.openingBalances.sections.opening': 'Opening balance',
+  'administration.openingBalances.noLines': 'This opening balance has no lines yet.',
+  'administration.openingBalances.unread':
+    'This opening balance could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.openingBalances.fields.asOfDate': 'Count date',
+  'administration.openingBalances.fields.preparedBy': 'Prepared by',
+  'administration.openingBalances.fields.postedBy': 'Posted by',
+  'administration.openingBalances.lines.costHint':
+    'For one {{unit}} — leave it empty if it is not known.',
+  'administration.openingBalances.lines.costHintNoUnit': 'Leave it empty if it is not known.',
+  'administration.openingBalances.lines.costWas':
+    'Written as {{cost}} for one {{unit}}, while the item is counted in {{now}} — write what one {{now}} cost, or leave it empty if it is not known.',
+  'administration.openingBalances.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before it is posted, and what one of it cost, if it is known.',
+  'administration.openingBalances.acts.edit': 'Edit opening balance',
+  'administration.openingBalances.acts.post': 'Post',
+  'administration.openingBalances.acts.cancel': 'Cancel opening balance',
+  'administration.openingBalances.reasons.outOfReach':
+    'This act needs its permission at the level of the whole company.',
+  'administration.openingBalances.reasons.separationOfDuties':
+    'Whoever writes or edits an opening balance does not post it: another person does.',
+  'administration.openingBalances.dialogs.post.title': 'Post the opening balance',
+  'administration.openingBalances.dialogs.post.body':
+    'The quantities of these lines are added to the warehouse’s balance, and a posted opening balance can never be edited — a mistake in it is put right with a stock adjustment.',
+  'administration.openingBalances.dialogs.post.items': 'Number of items',
+  'administration.openingBalances.dialogs.post.totals': 'Total quantities, unit by unit',
+  'administration.openingBalances.dialogs.post.amend':
+    'Nothing was posted. Whoever edits this opening balance cannot post it afterwards, so ask whoever wrote it to edit it, or cancel it.',
+  'administration.openingBalances.dialogs.post.unread':
+    'The opening balance could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.openingBalances.dialogs.post.landed':
+    'This posting is recorded in your name — check the opening balance on this page.',
+  'administration.openingBalances.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this opening balance.',
+  'administration.openingBalances.dialogs.cancel.title': 'Cancel the opening balance',
+  'administration.openingBalances.dialogs.cancel.body':
+    'A cancelled opening balance stays listed with no number and cannot be reopened, and the warehouse’s balance does not change.',
+  'administration.openingBalances.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the opening balance on this page.',
+  'administration.openingBalances.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this opening balance.',
+  'administration.openingBalances.updated': 'Opening balance saved',
+  'administration.openingBalances.outcomes.posted': 'Opening balance posted',
+  'administration.openingBalances.outcomes.cancelled': 'Opening balance cancelled',
+  'administration.openingBalances.outcomes.gone': 'You can no longer open this opening balance.',
+  'administration.openingBalances.refusals.stale':
+    'This opening balance changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.openingBalances.refusals.staleUnread':
+    'This opening balance changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.openingBalances.refusals.moved':
+    'This opening balance changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.openingBalances.refusals.warehouseInactive':
+    'This warehouse is retired, so it takes no opening balance.',
+  'administration.openingBalances.refusals.noLines':
+    'Add at least one line before posting the opening balance.',
+  'administration.openingBalances.refusals.unitChanged':
+    'Its unit has changed since the opening balance was written, so neither the quantity nor the cost holds.',
+  'administration.openingBalances.refusals.duplicateItem':
+    'An earlier line already has this item — write it once, with its whole quantity.',
+  'administration.openingBalances.refusals.alreadyMoved':
+    'This item has already moved in this warehouse, so it takes no opening balance — remove the line, and record its quantity with a stock adjustment whose reason is “Late opening balance”.',
+  'administration.openingBalances.refusals.future':
+    'The count date is after today — choose today or a day before it.',
+  'administration.openingBalances.attachments.none':
+    'No files were attached to this opening balance.',
+  'administration.openingBalances.attachments.full':
+    'The opening balance holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.openingBalances.attachments.labelHint':
+    'What the file is — such as the signed count sheet.',
+  'administration.openingBalances.attachments.removeBody':
+    'The file leaves this opening balance’s documents. It stays in the system’s records.',
+  'administration.openingBalances.editor.editTitle': 'Edit opening balance',
+  'administration.openingBalances.editor.leaveOut':
+    'Leave out what came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance.',
+  'administration.openingBalances.editor.noLines':
+    'No lines yet — add the items that were counted in the warehouse.',
+  'administration.openingBalances.editor.linesFull':
+    'An opening balance holds at most 100 lines — write the rest on a second one for the same warehouse.',
+  'administration.openingBalances.editor.notEditable': 'This opening balance cannot be edited now',
+  'administration.openingBalances.editor.movedOn':
+    'This opening balance can no longer be edited: it is now “{{status}}”.',
+  'administration.openingBalances.editor.record': 'The opening balance’s page',
+  'administration.openingBalances.editor.pickAgain':
+    'This item’s unit has changed since it was chosen — choose the item again, then write the quantity and the unit cost in its unit as it is now.',
+  'administration.openingBalances.editor.recordUnknown':
+    'The server did not confirm the save, so this opening balance may have been saved. Look at the opening balances before saving again.',
+  'administration.openingBalances.editor.shortYear': 'Write the year in four digits.',
+  'administration.openingBalances.editor.stale':
+    'This opening balance was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.openingBalances.editor.staleUnread':
+    'This opening balance was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.openingBalances.editor.unread':
+    'This opening balance could not be read again — the form stays as it is, with your changes, and the opening balance may have changed since.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -43134,6 +43245,7 @@ const ar: Record<string, string> = {
   'administration.items.picker.clearPick': 'إزالة الصنف المختار',
   'administration.items.picker.nonStock': 'غير مخزني',
   'administration.items.picker.noStocked': 'لا يوجد صنف مخزني مطابق.',
+  'administration.items.picker.noStockedActive': 'لا يوجد صنف مخزني نشط مطابق.',
   // طلبات الشراء (P2.W2): ما ينتظر القرار، وأرقام السجل، ومرفقات الطلب، وبطاقة الرئيسية وأعدادها، ونوع الصنف.
   'administration.purchaseRequests.awaiting.title': 'بانتظار القرار',
   'administration.purchaseRequests.awaiting.empty': 'لا يوجد طلب شراء ضمن نطاقك بانتظار قرار.',
@@ -44180,6 +44292,112 @@ const ar: Record<string, string> = {
     'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرضها كما فُتحت مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
   'administration.stockAdjustments.editor.unread':
     'تعذّرت قراءة التسوية من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّرت التسوية منذ آخر قراءة.',
+  // موضع إذن الاستلام ومرتجع المشتريات والرصيد الافتتاحي: مفردات واحدة للثلاثة.
+  'administration.postingStatus.draft': 'مسودة',
+  'administration.postingStatus.posted': 'مُرحَّل',
+  'administration.postingStatus.cancelled': 'ملغى',
+  // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
+  // ثم محرر المسودة.
+  'administration.openingBalances.title': 'الأرصدة الافتتاحية',
+  'administration.openingBalances.create': 'رصيد افتتاحي جديد',
+  'administration.openingBalances.searchPlaceholder': 'رقم الرصيد الافتتاحي',
+  'administration.openingBalances.filters.from': 'تاريخ الترحيل من',
+  'administration.openingBalances.filters.to': 'إلى',
+  'administration.openingBalances.filters.toLabel': 'تاريخ الترحيل إلى',
+  'administration.openingBalances.empty.filtered': 'لا توجد أرصدة افتتاحية مطابقة لعوامل التصفية.',
+  'administration.openingBalances.empty.none': 'لا توجد أرصدة افتتاحية بعد.',
+  'administration.openingBalances.empty.noneCreate':
+    'لا توجد أرصدة افتتاحية بعد — أنشئ رصيدًا من «رصيد افتتاحي جديد».',
+  'administration.openingBalances.sections.opening': 'بيانات الرصيد الافتتاحي',
+  'administration.openingBalances.noLines': 'لا توجد بنود في هذا الرصيد الافتتاحي بعد.',
+  'administration.openingBalances.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.openingBalances.fields.asOfDate': 'تاريخ الجرد',
+  'administration.openingBalances.fields.preparedBy': 'أعدّه',
+  'administration.openingBalances.fields.postedBy': 'رحَّله',
+  'administration.openingBalances.lines.costHint': 'لكل {{unit}} — تُترك فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.costHintNoUnit': 'تُترك فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.costWas':
+    'كُتبت تكلفة الوحدة {{cost}} لكل {{unit}}، ووحدة الصنف الآن {{now}} — اكتب تكلفتها بهذه الوحدة، أو اتركها فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل، ومعها تكلفة الوحدة إن عُرفت.',
+  'administration.openingBalances.acts.edit': 'تعديل الرصيد الافتتاحي',
+  'administration.openingBalances.acts.post': 'ترحيل',
+  'administration.openingBalances.acts.cancel': 'إلغاء الرصيد الافتتاحي',
+  'administration.openingBalances.reasons.outOfReach':
+    'لا يسري هذا الإجراء إلا بصلاحية على مستوى الشركة كلها.',
+  'administration.openingBalances.reasons.separationOfDuties':
+    'من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.',
+  'administration.openingBalances.dialogs.post.title': 'ترحيل الرصيد الافتتاحي',
+  'administration.openingBalances.dialogs.post.body':
+    'تُضاف كميات هذه البنود إلى رصيد المخزن، ولا يمكن تعديل الرصيد الافتتاحي بعد ترحيله أبدًا — ويُصحَّح الخطأ فيه بتسوية مخزنية.',
+  'administration.openingBalances.dialogs.post.items': 'عدد الأصناف',
+  'administration.openingBalances.dialogs.post.totals': 'إجمالي الكميات بكل وحدة',
+  'administration.openingBalances.dialogs.post.amend':
+    'لم يُرحَّل شيء. من يعدّل هذا الرصيد لا يرحّله بعد ذلك، فاطلب تعديله ممن كتبه، أو ألغِه.',
+  'administration.openingBalances.dialogs.post.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.openingBalances.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع الرصيد الافتتاحي في هذه الصفحة.',
+  'administration.openingBalances.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا الرصيد، وقد رحَّله مستخدم آخر.',
+  'administration.openingBalances.dialogs.cancel.title': 'إلغاء الرصيد الافتتاحي',
+  'administration.openingBalances.dialogs.cancel.body':
+    'يبقى الرصيد الافتتاحي الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير رصيد المخزن.',
+  'administration.openingBalances.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع الرصيد الافتتاحي في هذه الصفحة.',
+  'administration.openingBalances.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا الرصيد، وقد ألغاه مستخدم آخر.',
+  'administration.openingBalances.updated': 'حُفظ الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.posted': 'رُحِّل الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.cancelled': 'أُلغي الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.gone': 'لم يعد بإمكانك فتح هذا الرصيد الافتتاحي.',
+  'administration.openingBalances.refusals.stale':
+    'تغيّر الرصيد الافتتاحي بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.openingBalances.refusals.staleUnread':
+    'تغيّر الرصيد الافتتاحي بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.openingBalances.refusals.moved':
+    'تغيّر الرصيد الافتتاحي بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.openingBalances.refusals.warehouseInactive':
+    'هذا المخزن موقوف، فلا يُكتب له رصيد افتتاحي.',
+  'administration.openingBalances.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل ترحيل الرصيد الافتتاحي.',
+  'administration.openingBalances.refusals.unitChanged':
+    'تغيَّرت وحدته بعد كتابة الرصيد الافتتاحي، فلم تعد الكمية ولا التكلفة المكتوبتان صحيحتين.',
+  'administration.openingBalances.refusals.duplicateItem':
+    'هذا الصنف مذكور في بند سابق — اكتبه مرة واحدة بكميته كلها.',
+  'administration.openingBalances.refusals.alreadyMoved':
+    'سبقت لهذا الصنف حركة في هذا المخزن، فلا يُكتب له رصيد افتتاحي — احذف البند، وأثبت كميته بتسوية مخزنية سببها «رصيد افتتاحي متأخر».',
+  'administration.openingBalances.refusals.future':
+    'تاريخ الجرد بعد اليوم — اختر اليوم أو يومًا قبله.',
+  'administration.openingBalances.attachments.none': 'لم تُرفق بهذا الرصيد الافتتاحي أي ملفات.',
+  'administration.openingBalances.attachments.full':
+    'يضم الرصيد الافتتاحي عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.openingBalances.attachments.labelHint': 'ما هذا الملف — مثل كشف الجرد الموقَّع.',
+  'administration.openingBalances.attachments.removeBody':
+    'يُزال الملف من مستندات هذا الرصيد الافتتاحي، ويبقى محفوظًا في سجلات النظام.',
+  'administration.openingBalances.editor.editTitle': 'تعديل الرصيد الافتتاحي',
+  'administration.openingBalances.editor.leaveOut':
+    'لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.',
+  'administration.openingBalances.editor.noLines':
+    'لا توجد بنود بعد — أضف الأصناف التي جُردت في المخزن.',
+  'administration.openingBalances.editor.linesFull':
+    'يتسع الرصيد الافتتاحي لمئة بند على الأكثر — اكتب الباقي في رصيد افتتاحي ثانٍ للمخزن نفسه.',
+  'administration.openingBalances.editor.notEditable': 'لا يمكن تعديل هذا الرصيد الافتتاحي الآن',
+  'administration.openingBalances.editor.movedOn':
+    'لم يعد تعديل هذا الرصيد الافتتاحي ممكنًا: حالته الآن «{{status}}».',
+  'administration.openingBalances.editor.record': 'صفحة الرصيد الافتتاحي',
+  'administration.openingBalances.editor.pickAgain':
+    'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية وتكلفة الوحدة بوحدته الحالية.',
+  'administration.openingBalances.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا الرصيد الافتتاحي. راجع الأرصدة الافتتاحية قبل الحفظ مجددًا.',
+  'administration.openingBalances.editor.shortYear': 'اكتب السنة بأربعة أرقام.',
+  'administration.openingBalances.editor.stale':
+    'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.openingBalances.editor.staleUnread':
+    'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.openingBalances.editor.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الرصيد منذ آخر قراءة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

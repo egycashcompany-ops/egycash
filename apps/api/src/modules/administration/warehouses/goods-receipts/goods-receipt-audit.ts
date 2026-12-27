@@ -1,11 +1,13 @@
 // What a goods receipt's writes leave behind, after the write (design §10.1–§10.2; P5 plan §10): one audit
 // row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
-// branch's room. The opening balance's shape. A draft tells nobody else: it is no event and no notice.
+// branch's room. The opening balance's shape. A draft begun, or let go of, signals its order too, whose
+// record says by it which act ends the order. It is no event and no notice.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
+import { signalPurchaseOrder } from '../../procurement/purchase-orders/index';
 import type { AdministrationGoodsReceiptDoc } from './goods-receipt.model';
 
 /** The audited receipt — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -64,10 +66,20 @@ const recordAct = async (
   signalGoodsReceipt(id, String(after.branchId));
 };
 
+/**
+ * The order's own topic, on its buyer's branch: a draft that comes to stand on it, or stands no more,
+ * changes whether it may be cancelled or closed (P5 plan §7.10), and whoever may do so can be of another
+ * branch, or read no receipt. An edit and a file change nothing of that.
+ */
+const signalItsOrder = (doc: AdministrationGoodsReceiptDoc): void => {
+  signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));
+};
+
 export const auditGoodsReceiptCreated = async (
   doc: AdministrationGoodsReceiptDoc,
 ): Promise<void> => {
   await recordAct(doc, 'create', diffChanges({}, goodsReceiptSnapshot(doc)));
+  signalItsOrder(doc);
 };
 
 /**
@@ -92,6 +104,7 @@ export const auditGoodsReceiptCancelled = async (
     'cancel',
     diffChanges({ status: before.status }, { status: after.status }),
   );
+  signalItsOrder(after);
 };
 
 /** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */

@@ -213,7 +213,11 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
     const there = await under('DN-9', order, storeB);
     await begunAt(there, '2026-05-02');
     const { receiptId, number } = await receive(another, [[0, 2]]);
-    await plantReceipt({ id: receiptId }, { deliveryNoteNo: 'DN-9' });
+    // Posted today, and told by the day it was begun.
+    await plantReceipt(
+      { id: receiptId },
+      { deliveryNoteNo: 'DN-9', createdAt: cairoDayStart('2026-05-03') },
+    );
     // Neither another number, however near, nor a receipt that never came to be, nor another supplier's.
     await under('dn-9');
     await under('DN-90');
@@ -230,7 +234,7 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
         id: receiptId,
         writtenBy: { ar: 'م م', en: 'T T' },
       },
-      day: cairoYmd(new Date()),
+      day: '2026-05-03',
     };
     const kept = { number: null, status: 'draft' } as const;
     // The warning is the company's: whoever may not open it is not told whose, when, or where.

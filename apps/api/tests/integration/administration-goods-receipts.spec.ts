@@ -76,6 +76,7 @@ import {
   receive,
   refused,
   roomsOf,
+  stored as storedOrder,
   toldBy,
   trail,
   type Answer,
@@ -200,8 +201,16 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     const order = await orderOf([[here.toner, 4, here.storeB]]);
     // Whoever buys in A sends all of it to B, whose keeper opens no order.
     refused(await as(here.hala).get(`/purchase-orders/${order.id}`), 403, 'FORBIDDEN');
-    const doc = await begun(order, [came(order, 0, 4)], {}, here.storeB);
+    let doc = {} as Receipt;
+    const rooms = await toldBy(async () => {
+      doc = await begun(order, [came(order, 0, 4)], {}, here.storeB);
+    });
     expect(doc).toMatchObject({ branchId: here.atB.branchId, purchaseOrderNumber: order.number });
+    // A's buyer hears nothing of B's receipts: their order's own room says that something stands on it.
+    expect(rooms).toEqual([
+      ...roomsOfRow(doc, here.atB.branchId),
+      ...roomsOf('purchaseOrder', order, here.atA.branchId),
+    ]);
 
     // An order that sends A nothing is, to whoever keeps A's store, one that does not exist.
     const out = await write(here.mona, order, here.storeB, [came(order, 0, 4)]);
@@ -259,7 +268,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
 });
 
 describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
-  it('copies its order’s lines and its store, in the order they were counted, and moves and tells nothing of the order', async () => {
+  it('copies its order’s lines and its store, in the order they were counted, and moves nothing of its order, whose buyer is told', async () => {
     const { atA, mona, pen, paper, toner, storeA, storeB } = here;
     const order = await orderOf([
       [paper, 10],
@@ -351,12 +360,17 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
       ),
     ).toEqual([row]);
 
-    // What it keeps and says to nobody: the order's price of each line, its currency and its branch.
+    // What it keeps and says to nobody: the order's price of each line, its currency and its branch, and
+    // all that the order copied of its supplier.
     const stored = await rowOf(doc);
     expect(stored.lines.map(({ unitPriceMinor }) => unitPriceMinor)).toEqual([5_000, 5_000]);
     expect(stored).toMatchObject({ currency: 'EGP', signedCopy: null, printCount: 0 });
     expect(String(stored.purchaseOrderBranchId)).toBe(atA.branchId);
-    expect(rooms).toEqual(roomsOfRow(doc, atA.branchId));
+    expect(stored.supplier).toEqual((await storedOrder(order)).supplier);
+    expect(rooms).toEqual([
+      ...roomsOfRow(doc, atA.branchId),
+      ...roomsOf('purchaseOrder', order, atA.branchId),
+    ]);
     expect(heardSoFar(), 'a draft is no event').toBe(from);
     const counted = (itemCode: string, qty: number, acceptedQty: number, over: object) => ({
       ...{ itemCode, unitId: paper.unitId, qty, acceptedQty, reason: null, notes: null },
@@ -722,8 +736,11 @@ describe('a cancel, and what has ended', () => {
     const rooms = await toldBy(async () => {
       ended = got(await letGo(karim, doc));
     });
-    // The row of a cancel announces nothing of itself: only the signal does.
-    expect(rooms).toEqual(roomsOf('goodsReceipt', doc, atA.branchId));
+    // The row of a cancel announces nothing of itself: only the signals do, the order's after its own.
+    expect(rooms).toEqual([
+      ...roomsOf('goodsReceipt', doc, atA.branchId),
+      ...roomsOf('purchaseOrder', order, atA.branchId),
+    ]);
     expect(ended).toEqual({
       ...doc,
       status: 'cancelled',

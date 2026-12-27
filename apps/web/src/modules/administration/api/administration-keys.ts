@@ -13,9 +13,10 @@
 // record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
 // whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
 // (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
-// as its last save did. `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's
-// record says what is still to come of its order. The receipt topic reaches `purchaseOrders` in turn, where
-// an order's record says what stands on it.
+// as its last save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
+// `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's record says what is still
+// to come of its order. The receipt topic reaches `purchaseOrders` in turn, where an order's record says
+// what stands on it.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
@@ -46,7 +47,7 @@ export const administrationKeys = {
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
   /** The stock adjustments' register and each one's record (P5.3a). */
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
-  /** The opening balances' register and each one's record (P5.4; its screens are P5.W2's). */
+  /** The opening balances' register and each one's record (P5.4, P5.W2). */
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
   /** The goods receipts' register, each one's record, and what is due at a store (P5.6; P5.W3's screens). */
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
@@ -185,6 +186,13 @@ export const stockAdjustmentsAwaitingDecisionKey = (params: object): readonly un
 /** One adjustment's record (P5.W1b) — under `stockAdjustments`, so its topic and its acts re-read it. */
 export const stockAdjustmentKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'stockAdjustments', id);
+
+export const openingBalanceListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'openingBalances', params);
+
+/** One opening balance's record (P5.W2) — under `openingBalances`, so its topic and its acts re-read it. */
+export const openingBalanceKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'openingBalances', id);
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

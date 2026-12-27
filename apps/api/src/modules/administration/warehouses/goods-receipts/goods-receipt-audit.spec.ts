@@ -2,7 +2,8 @@
 // facts, its lines summarized and no price among them; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
 // taken off; a `cancel` row; and after each row one `update` signal carrying the store's branch, which a
-// branch's room hears and the audit row alone never reaches. The platform's audit and realtime mocked.
+// branch's room hears and the audit row alone never reaches, and after a create's and a cancel's alone
+// one of the order's, on its buyer's. The platform's audit and realtime mocked, and the orders' signal.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,9 +11,13 @@ import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationGoodsReceiptDoc } from './goods-receipt.model';
 
-const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn() }));
+const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn(), signalOrder: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
+// The index loads the whole feature; its one signal is all the trail asks of it.
+vi.mock('../../procurement/purchase-orders/index', () => ({
+  signalPurchaseOrder: mocks.signalOrder,
+}));
 
 const {
   auditGoodsReceiptAttachmentAdded,
@@ -25,6 +30,7 @@ const {
 } = await import('./goods-receipt-audit');
 
 const RECEIPT = '64a0000000000000000000d9';
+const ORDER = '64a0000000000000000000f1';
 const [BRANCH, BUYERS] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
 const PIECE = '64a0000000000000000000e1';
 
@@ -64,6 +70,7 @@ const receipt = (over: object = {}): AdministrationGoodsReceiptDoc =>
     status: 'draft',
     branchId: new Types.ObjectId(BRANCH),
     warehouse: { code: 'WH-01', name: { ar: 'الرئيسي', en: 'Main' }, branchName: null },
+    purchaseOrderId: new Types.ObjectId(ORDER),
     purchaseOrderNumber: 'PO-2026-000004',
     purchaseOrderBranchId: new Types.ObjectId(BUYERS),
     supplier: { code: 'SUP-00001', name: { ar: 'النور', en: 'Al Nour' } },
@@ -80,12 +87,15 @@ const SIGNAL = {
   action: 'update',
   branchId: BRANCH,
 };
-/** Exactly one row, and its one signal, on the store's branch. */
-const oneRow = (action: string, changes: unknown[]) => {
+/** What tells the order's buyer that a draft stands on it, or stands no more: on their branch. */
+const ITS_ORDER = [[ORDER, BUYERS]];
+/** Exactly one row, and its one signal, on the store's branch; and what was told of the order. */
+const oneRow = (action: string, changes: unknown[], ofOrder: unknown[][] = []) => {
   expect(recorded()).toEqual([{ entityRef: SIGNAL.entityRef, action, changes }]);
   expect(mocks.publish.mock.calls).toEqual([
     [{ ...SIGNAL, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as string }],
   ]);
+  expect(mocks.signalOrder.mock.calls).toEqual(ofOrder);
 };
 
 beforeEach(() => {
@@ -115,17 +125,21 @@ it('compares the receipt’s facts, its lines summarized: no name among them, an
 });
 
 describe('the rows', () => {
-  it('a create says what it holds, with the store’s branch and never the buyer’s', async () => {
+  it('a create says what it holds, with the store’s branch and never the buyer’s, who is told of their order', async () => {
     await auditGoodsReceiptCreated(receipt({ notes: 'وصلت على دفعتين' }));
-    oneRow('create', [
-      { field: 'status', old: null, new: 'draft' },
-      { field: 'branchId', old: null, new: BRANCH },
-      { field: 'warehouse', old: null, new: 'WH-01' },
-      { field: 'purchaseOrder', old: null, new: 'PO-2026-000004' },
-      { field: 'deliveryNoteNo', old: null, new: '4471/ب' },
-      { field: 'notes', old: null, new: 'وصلت على دفعتين' },
-      { field: 'lines', old: null, new: [LINE_FACTS] },
-    ]);
+    oneRow(
+      'create',
+      [
+        { field: 'status', old: null, new: 'draft' },
+        { field: 'branchId', old: null, new: BRANCH },
+        { field: 'warehouse', old: null, new: 'WH-01' },
+        { field: 'purchaseOrder', old: null, new: 'PO-2026-000004' },
+        { field: 'deliveryNoteNo', old: null, new: '4471/ب' },
+        { field: 'notes', old: null, new: 'وصلت على دفعتين' },
+        { field: 'lines', old: null, new: [LINE_FACTS] },
+      ],
+      ITS_ORDER,
+    );
   });
 
   it('an edit says what it changed, and a save that changed no fact says nothing', async () => {
@@ -152,9 +166,9 @@ describe('the rows', () => {
     ]);
   });
 
-  it('a cancel says the status it left, and no reason', async () => {
+  it('a cancel says the status it left, and no reason, and tells of the order that it lets go', async () => {
     await auditGoodsReceiptCancelled(receipt(), receipt({ status: 'cancelled' }));
-    oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }]);
+    oneRow('cancel', [{ field: 'status', old: 'draft', new: 'cancelled' }], ITS_ORDER);
   });
 
   it('a file linked, or taken off, says its category and its label', async () => {

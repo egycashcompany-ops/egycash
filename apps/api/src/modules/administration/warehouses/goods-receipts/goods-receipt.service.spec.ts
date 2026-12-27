@@ -502,6 +502,17 @@ describe('an edit (P5 plan §4.2)', () => {
     expect(set()).toEqual({ ...REFRESHED, notes: 'ملاحظة' });
   });
 
+  it('is written on a store that has retired since, as a create is: only the posting refuses one', async () => {
+    mocks.store.mockImplementation(async (one: string) => ({ ...store(one), isActive: false }));
+    await service.create(
+      { purchaseOrderId: ORDER, warehouseId: CAIRO, lines: [sent(PENS, 7, 5)] },
+      keeper(),
+    );
+    await edit({ notes: 'ملاحظة' });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.updateById).toHaveBeenCalledTimes(1);
+  });
+
   it('is refused once the order receives no more, though it sends no line', async () => {
     mocks.order.mockResolvedValue(order({ status: 'closed' }));
     for (const input of [{ notes: 'ملاحظة' }, { lines: [] }]) {

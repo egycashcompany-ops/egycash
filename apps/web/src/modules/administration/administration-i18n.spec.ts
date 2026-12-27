@@ -13,7 +13,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
+  ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
+  ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
@@ -37,6 +39,7 @@ import { ADJUSTMENT_DIRECTIONS } from './lib/quotation-form';
 import {
   ADJUSTMENT_REFUSAL_KEYS,
   AWARD_REFUSAL_KEYS,
+  OPENING_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
@@ -331,6 +334,65 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (need) => `administration.stockAdjustments.attachments.${need}`,
     ),
   },
+  // An opening balance's pill, the acts its record draws and why the API holds one of them, what its two
+  // dialogs and its refusals say, what became of an act no answer came to, and its editor (P5.W2).
+  {
+    name: 'posting status',
+    keys: ADMINISTRATION_POSTING_STATUSES.map((status) => `administration.postingStatus.${status}`),
+  },
+  {
+    name: 'opening balance act',
+    keys: ADMINISTRATION_OPENING_BALANCE_ACTIONS.map(
+      (act) => `administration.openingBalances.acts.${act}`,
+    ),
+  },
+  {
+    // Nobody decides an opening, so it waits on no rung.
+    name: 'opening balance act reason',
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
+      (reason) => reason !== 'notYourStep',
+    ).map((reason) => `administration.openingBalances.reasons.${reason}`),
+  },
+  {
+    name: 'a refused opening’s re-read',
+    keys: ['stale', 'staleUnread'].map((word) => `administration.openingBalances.refusals.${word}`),
+  },
+  { name: 'an opening balance refusal’s detail', keys: OPENING_REFUSAL_KEYS },
+  {
+    name: 'what became of an opening’s act that no answer came to',
+    keys: ['post', 'cancel'].flatMap((act) =>
+      ['landed', 'overtaken'].map(
+        (word) => `administration.openingBalances.dialogs.${act}.${word}`,
+      ),
+    ),
+  },
+  {
+    name: 'an empty register of openings',
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.openingBalances.empty.${word}`,
+    ),
+  },
+  {
+    name: 'an opening’s editor',
+    keys: [
+      'editor.editTitle',
+      'editor.leaveOut',
+      'editor.noLines',
+      'editor.linesFull',
+      'editor.notEditable',
+      'editor.movedOn',
+      'editor.record',
+      'editor.pickAgain',
+      'editor.recordUnknown',
+      'editor.shortYear',
+      'editor.stale',
+      'editor.staleUnread',
+      'editor.unread',
+      'lines.costHint',
+      'lines.costHintNoUnit',
+      'lines.costWas',
+    ].map((word) => `administration.openingBalances.${word}`),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -473,6 +535,10 @@ describe('a toast’s title is read whole on a phone', () => {
       'stockAdjustments.returnedNotice',
       // P5.W1c.
       'stockAdjustments.updated',
+      // P5.W2.
+      'openingBalances.updated',
+      'openingBalances.outcomes.posted',
+      'openingBalances.outcomes.cancelled',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -533,9 +599,40 @@ describe('the stock’s words that would mislead by another', () => {
       'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
       'What was issued on paper is not taken off the balance until a stock adjustment records it.',
     ],
+    // An opening balance's, as the plan gives them (P5.W2).
+    ['postingStatus.draft', 'مسودة', 'Draft'],
+    ['postingStatus.posted', 'مُرحَّل', 'Posted'],
+    ['postingStatus.cancelled', 'ملغى', 'Cancelled'],
+    ['openingBalances.fields.asOfDate', 'تاريخ الجرد', 'Count date'],
+    ['openingBalances.fields.preparedBy', 'أعدّه', 'Prepared by'],
+    ['openingBalances.fields.postedBy', 'رحَّله', 'Posted by'],
+    [
+      'openingBalances.reasons.separationOfDuties',
+      'من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.',
+      'Whoever writes or edits an opening balance does not post it: another person does.',
+    ],
+    // The cost may be left empty, so only the quantity holds a posting.
+    [
+      'openingBalances.lines.unitNow',
+      'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل، ومعها تكلفة الوحدة إن عُرفت.',
+      'This item is now counted in {{unit}} — its quantity has to be written again before it is posted, and what one of it cost, if it is known.',
+    ],
+    [
+      'openingBalances.editor.leaveOut',
+      'لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.',
+      'Leave out what came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance.',
+    ],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
+  });
+
+  it('name, for an item that has moved, the adjustment’s reason as its list does (P5.W2)', () => {
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'administration.openingBalances.refusals.alreadyMoved')).toContain(
+        translate(locale, 'administration.stockAdjustments.lineReasons.lateOpening'),
+      );
+    }
   });
 });
 

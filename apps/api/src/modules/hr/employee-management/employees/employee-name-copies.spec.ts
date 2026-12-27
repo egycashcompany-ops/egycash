@@ -73,6 +73,10 @@ describe('the names a permanent delete rewrites', () => {
       // NOBODY while reporting success. Both are silent, so both are checked.
       expect(schema?.path(copy.path), `${copy.collection}.${copy.path}`).toBeDefined();
       expect(schema?.path(copy.by.path), `${copy.collection}.${copy.by.path}`).toBeDefined();
+      // An employee's id looked for among accounts' matches nothing either, and as silently.
+      expect(copy.by.kind, `${copy.collection}.${copy.by.path}`).toBe(
+        copy.by.path.endsWith('EmployeeId') ? 'employee' : 'user',
+      );
     }
   });
 

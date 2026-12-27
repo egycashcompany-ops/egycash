@@ -720,8 +720,9 @@ describe('its paper (P4.W4)', () => {
     });
     const order = orderDetail({ status: 'approved', availableActions: mayPrint });
     render(order);
-    expect(vi.mocked(usePrintsSoFar).mock.lastCall).toEqual([order, expect.any(Number)]);
-    expect(vi.mocked(usePrintsSoFar).mock.lastCall?.[1]).toBeGreaterThan(0);
+    // Counted, as an approved order's prints are, whose moment is the reading's.
+    expect(vi.mocked(usePrintsSoFar).mock.lastCall).toEqual([order, true, expect.any(Number)]);
+    expect(vi.mocked(usePrintsSoFar).mock.lastCall?.[2]).toBeGreaterThan(0);
     press('data-order-act', 'print');
     await vi.waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith('po-1'));
     expect(counting).toHaveBeenCalledOnce();
@@ -737,8 +738,11 @@ describe('its paper (P4.W4)', () => {
     press('data-order-act', 'print');
     expect(state.open).toBe('print');
     const html = render(order);
-    expect(html).toContain('role="dialog"');
-    expect(html).toContain('data-order-prints=""');
+    // In the order's own words: a goods receipt's question is the same dialog (P5.W6a).
+    const asks = html.slice(html.indexOf('role="dialog"'));
+    expect(asks).toContain(`>${ar(`${P}.acts.print`)}</h2>`);
+    expect(asks).toContain(ar(`${P}.dialogs.print.body`));
+    expect(asks).toContain('data-order-prints=""');
     expect(open).not.toHaveBeenCalled();
     expect(asked).not.toHaveBeenCalled();
     press('children', ar('common.print'));

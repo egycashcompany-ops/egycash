@@ -11,7 +11,8 @@
 // re-reads them for another cause: what is still to come, which its form judged by, is not what the server
 // just judged by. So does a posting refused for its order, for whoever approved it, for one of its items or
 // for its store: none of them raises the version. And so does an act no answer came to, which may have
-// landed. A row of the stock not ready is asked for again as it stands, and re-reads nothing.
+// landed. A row of the stock not ready is asked for again as it stands, and re-reads nothing. A print goes by
+// no version, and what refuses it says that the button offered was out of date.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
 // while one of its files is pending, as a request's does.
@@ -165,6 +166,13 @@ export const GOODS_RECEIPT_POST_REREADS = [
   ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
 ] as const;
 
+/** The print's, which goes by no version: each says that what the record offers is out of date. */
+export const GOODS_RECEIPT_PRINT_REREADS = [
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.FORBIDDEN,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
 // Not `useStockDocumentSave`, which forgets what the item box found: a receipt's lines are its order's.
 export const useCreateGoodsReceipt = () =>
   useAdministrationAct(
@@ -195,6 +203,14 @@ export const useCancelGoodsReceipt = () =>
       api.cancelGoodsReceipt(id, body),
     GOODS_RECEIPT_SUBTREES,
     GOODS_RECEIPT_ACT_REREADS,
+  );
+
+/** A print of record is counted on the record, though its paper never came; a preview reads it again too. */
+export const usePrintGoodsReceipt = () =>
+  useAdministrationAct(
+    (id: string) => api.printGoodsReceipt(id),
+    GOODS_RECEIPT_SUBTREES,
+    GOODS_RECEIPT_PRINT_REREADS,
   );
 
 export const useAddGoodsReceiptAttachment = () =>

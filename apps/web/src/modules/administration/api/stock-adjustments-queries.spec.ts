@@ -12,6 +12,7 @@ import {
   adjustmentAwaiting,
   adjustmentDetail,
   adjustmentDraft,
+  adjustmentPaper,
   adjustmentRow,
   evidenceFile,
 } from '../stock-fixtures';
@@ -20,7 +21,7 @@ import {
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from './administration-keys';
-import { fetchStockAdjustmentAttachment } from './stock-adjustments-api';
+import { fetchStockAdjustmentAttachment, printStockAdjustment } from './stock-adjustments-api';
 import {
   useAddStockAdjustmentAttachment,
   useCancelStockAdjustment,
@@ -185,6 +186,15 @@ describe('a write hands the API what the screen handed it', () => {
       body,
     );
     await expect(press(hook, { id: 'adj-1', body })).resolves.toBeUndefined();
+  });
+
+  it('the print, which its page asks for with no hook: nothing but the adjustment it is of', async () => {
+    vi.mocked(post).mockResolvedValueOnce(adjustmentPaper());
+    await expect(printStockAdjustment('adj-1')).resolves.toEqual(adjustmentPaper());
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1/print',
+      {},
+    );
   });
 
   it('a file attached, beside what it is and the version of its draft', async () => {

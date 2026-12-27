@@ -319,8 +319,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'what became of an adjustment’s act that no answer came to',
     keys: [
-      // The edit is a page, which says its own of a save that no answer came to.
-      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit').map((act) => `${act}.landed`),
+      // The edit is a page, which says its own of a save that no answer came to; the print changes nothing.
+      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit' && act !== 'print').map(
+        (act) => `${act}.landed`,
+      ),
       // Another reader's submission or cancel is told from this one's; a decision and a return are not.
       'submit.overtaken',
       'cancel.overtaken',
@@ -888,6 +890,19 @@ describe('the stock’s words that would mislead by another', () => {
       'Nothing is received on this purchase order any more.',
     ],
     ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
+    // What the three papers of the warehouses are titled, and who signs each (P5.W6a).
+    ['paper.department.stores', 'المخازن', 'Warehouses'],
+    ['goodsReceipts.paper.title', 'إذن استلام', 'Goods receipt'],
+    ['goodsReceipts.paper.signature.postedBy', 'القائم بالترحيل', 'Posted by'],
+    ['goodsReceipts.paper.signature.deliveredBy', 'القائم بالتسليم', 'Delivered by'],
+    ['supplierReturns.paper.title', 'مرتجع مشتريات', 'Supplier return'],
+    [
+      'supplierReturns.paper.signature.supplier',
+      'مندوب المورد المستلم',
+      'Supplier’s representative who takes the goods',
+    ],
+    ['stockAdjustments.paper.title', 'تسوية مخزنية', 'Stock adjustment'],
+    ['stockAdjustments.paper.signature.submittedBy', 'مقدِّم التسوية', 'Submitted by'],
     // P5.W3b.
     ['goodsReceipts.receivable.record', 'تسجيل الاستلام', 'Record the receipt'],
     [

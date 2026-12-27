@@ -1,6 +1,8 @@
-// The print of a purchase order that was printed before (P4 plan §8.3, §9.4), a dialog on its record: how
-// many papers of record there are and when the last one was, said before one more is counted. The first
-// print and a preview ask nothing. The paper itself says nothing of this, but for its copy's number.
+// The print of a document whose paper is one of record, printed before, a dialog on its record: a purchase
+// order (P4 plan §8.3, §9.4) or a goods receipt (P5 plan §8.1). It says how many papers there are and when the
+// last one was, before one more is counted. The first print and a preview ask nothing. The paper itself says
+// nothing of this, but for its copy's number. The words of the count are the order's for both; the title and
+// what is said of a paper printed before are each document's own.
 //
 // A PRINT COUNTS BEFORE THE RECORD SAYS SO (`usePrintsSoFar`). Its answer carries its number, which stands
 // until the record is read again; one no answer came to may have been counted, so the next asks first and
@@ -9,12 +11,7 @@
 // THE CONFIRM IS THE CLICK THE TAB OPENS IN, so the dialog closes and prints at once, with nothing awaited
 // between. What becomes of the print is said by the page, which has the tab.
 import { useRef, useState } from 'react';
-import {
-  PO_PRINTS_RECORD,
-  type AdministrationPurchaseOrderDetailDto,
-  type AdministrationPurchaseOrderPaperDto,
-  type Locale,
-} from '@ecms/contracts';
+import { type AdministrationPurchaseOrderDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { formatBusinessDateTime, formatNumber } from '../../../shared/lib/format';
@@ -34,45 +31,43 @@ export interface PrintsSoFar {
   unsure: boolean;
 }
 
-type PrintedOrder = Pick<
-  AdministrationPurchaseOrderDetailDto,
-  'lastPrintedAt' | 'printCount' | 'status'
->;
+/** What a record says of its papers, an order's and a receipt's alike. */
+type Printed = Pick<AdministrationPurchaseOrderDetailDto, 'lastPrintedAt' | 'printCount'>;
 
 /**
- * The papers of record so far, and `counting`, which a print is sent through. `order` is the record held, and
- * `readAt` the moment it was read: a print that may have been counted is in doubt until the next reading.
+ * The papers of record so far, and `counting`, which a print is sent through. `record` is the one held,
+ * `counted` whether a print of it is counted as it stands, and `readAt` the moment it was read: a print that
+ * may have been counted is in doubt until the next reading.
  */
-export const usePrintsSoFar = (
-  order: PrintedOrder | undefined,
+export const usePrintsSoFar = <TPaper extends { printNumber: number | null }>(
+  record: Printed | undefined,
+  counted: boolean,
   readAt: number,
 ): PrintsSoFar & {
-  counting: (
-    send: () => Promise<AdministrationPurchaseOrderPaperDto>,
-  ) => Promise<AdministrationPurchaseOrderPaperDto>;
+  counting(send: () => Promise<TPaper>): Promise<TPaper>;
 } => {
   const [answered, setAnswered] = useState(0);
   const [doubtedAt, setDoubtedAt] = useState<number | null>(null);
   const lastRead = useRef(readAt);
   lastRead.current = readAt;
-  const onRecord = order?.printCount ?? 0;
+  const onRecord = record?.printCount ?? 0;
   const unsure = doubtedAt === readAt;
   return {
     count: Math.max(onRecord, answered),
-    lastAt: unsure || answered > onRecord ? null : (order?.lastPrintedAt ?? null),
+    lastAt: unsure || answered > onRecord ? null : (record?.lastPrintedAt ?? null),
     unsure,
     counting: async (send) => {
       try {
         const paper = await send();
-        if (paper.printNumber !== null) {
-          setAnswered((before) => Math.max(before, paper.printNumber ?? 0));
+        const { printNumber } = paper;
+        if (printNumber !== null) {
+          setAnswered((before) => Math.max(before, printNumber));
           // Its number counts whatever was in doubt before it.
           setDoubtedAt(null);
         }
         return paper;
       } catch (error) {
-        if (order !== undefined && PO_PRINTS_RECORD[order.status] && maybeStored(error))
-          setDoubtedAt(lastRead.current);
+        if (counted && maybeStored(error)) setDoubtedAt(lastRead.current);
         throw error;
       }
     },
@@ -82,11 +77,17 @@ export const usePrintsSoFar = (
 export const PrintOrderDialog = ({
   open,
   onClose,
+  title,
+  body,
   prints: { count, lastAt, unsure },
   onPrint,
 }: {
   open: boolean;
   onClose: () => void;
+  /** The act's own words. */
+  title: string;
+  /** What is said of a document that was printed before. */
+  body: string;
   prints: PrintsSoFar;
   /** Opens the tab, so it has to run within the click. */
   onPrint: () => void;
@@ -98,7 +99,7 @@ export const PrintOrderDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.acts.print`)}
+      title={title}
       required={required}
       onSave={() => {
         onClose();
@@ -108,9 +109,7 @@ export const PrintOrderDialog = ({
       error={null}
       saveLabel={t('common.print')}
     >
-      {count > 0 && (
-        <p className="text-sm text-slate-600 dark:text-slate-300">{t(`${P}.dialogs.print.body`)}</p>
-      )}
+      {count > 0 && <p className="text-sm text-slate-600 dark:text-slate-300">{body}</p>}
       {unsure && (
         <p
           role="status"

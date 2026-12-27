@@ -2,8 +2,9 @@
 // what shows why, and what goes back of each line. Written after the goods receipt's record.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its posting
-// and its cancel, each a dialog here. An act that is held says why in words under the buttons: a title is
-// read with a mouse alone.
+// and its cancel, each a dialog here; of a posted return, its paper, a form nobody counts, so nothing is asked
+// before it (P5 plan §8.1). An act that is held says why in words under the buttons: a title is read with a
+// mouse alone.
 //
 // WHICH OF THE TWO IT IS, goods that go back or a receipt put right, is said once a line gives its reason.
 //
@@ -36,11 +37,11 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { EditIcon } from '../../../shared/ui/icons';
+import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { useReturnableLines } from '../api/goods-receipts-queries';
-import { fetchSupplierReturnAttachment } from '../api/supplier-returns-api';
+import { fetchSupplierReturnAttachment, printSupplierReturn } from '../api/supplier-returns-api';
 import {
   useAddSupplierReturnAttachment,
   useRemoveSupplierReturnAttachment,
@@ -51,6 +52,7 @@ import {
   type DocumentAttachmentsProps,
 } from '../components/DocumentAttachments';
 import { Fact } from '../components/DocumentFacts';
+import { printFormAndSay, usePaperPrint } from '../components/paper-print';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
@@ -61,9 +63,10 @@ import {
   SupplierReturnLineMarks,
 } from '../components/SupplierReturnActionDialogs';
 import { nameOf } from '../lib/purchase-request-view';
-import { readRefused } from '../lib/refusals';
+import { readRefused, returnRefusalAlert } from '../lib/refusals';
 import { stockAdjustmentUnnumberedKey } from '../lib/stock-adjustment-view';
 import { stockReasonKey } from '../lib/stock-view';
+import { printSupplierReturnPaper } from '../lib/supplier-return-print';
 import {
   returnEffectKey,
   returnKindOf,
@@ -80,8 +83,8 @@ const ORDER = 'administration.purchaseOrders';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open; the edit has a page of its own. */
-type OpenAct = Exclude<SupplierReturnAct['key'], 'edit'> | null;
+/** Which act's dialog is open; the edit has a page of its own, and the print asks nothing. */
+type OpenAct = Exclude<SupplierReturnAct['key'], 'edit' | 'print'> | null;
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null): string | null => nameOf(useDirectoryProfile(id).data);
@@ -344,6 +347,7 @@ const LinesCard = ({
 /** One return's record, mounted for one id: no dialog of it outlives it. */
 const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const can = useCan();
   const navigate = useNavigate();
   const {
@@ -362,6 +366,7 @@ const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
       (can('administrationGoodsReceipt.view') || can('administrationSupplierReturn.create')),
   );
   const [open, setOpen] = useState<OpenAct>(null);
+  const { printing, print } = usePaperPrint(() => void refetch());
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
@@ -416,6 +421,28 @@ const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => navigate(`/administration/supplier-returns/${supplierReturn.id}/edit`)}
         >
           {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    if (act.key === 'print') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          leftIcon={<PrinterIcon className="h-4 w-4" />}
+          disabled={!act.enabled || printing}
+          onClick={() =>
+            void print(() =>
+              printFormAndSay(
+                (labels) =>
+                  printSupplierReturnPaper(() => printSupplierReturn(supplierReturn.id), labels),
+                (refused) => returnRefusalAlert(refused, locale, t),
+                t,
+              ),
+            )
+          }
+        >
+          {t(`${P}.acts.print`)}
         </Button>
       );
     }

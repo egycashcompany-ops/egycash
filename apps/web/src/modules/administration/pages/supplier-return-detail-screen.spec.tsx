@@ -1,10 +1,10 @@
 // One supplier return's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W4a): its number, or
-// the words of one without, as the title under the register; the acts the server lists, the edit on a
-// page of its own (P5.W4b); its receipt, its order and its store, which of the two it is, who wrote it and
-// how it ended; what becomes of the quantity on the order, by the server's word alone and asked only by
-// whoever may ask; its files; and its lines, with what is left to return and what the posting would refuse on
-// a draft alone, and prices only where the server tells them. A record outlives a re-read that failed, says
-// so with a retry, and goes once one is refused.
+// the words of one without, as the title under the register; the acts the server lists, the edit on a page of
+// its own (P5.W4b), and a posted one's paper (P5.W6a); its receipt, its order and its store, which of the two
+// it is, who wrote it and how it ended; what becomes of the quantity on the order, by the server's word alone
+// and asked only by whoever may ask; its files; and its lines, with what is left to return and what the
+// posting would refuse on a draft alone, and prices only where the server tells them. A record outlives a
+// re-read that failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons and the dialogs are watched: a case
@@ -20,6 +20,7 @@ import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as ReceiptQueriesModule from '../api/goods-receipts-queries';
 import type * as QueriesModule from '../api/supplier-returns-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
+import type * as PrintModule from '../components/paper-print';
 import type * as ErrorModule from '../components/RecordErrorState';
 import type * as DialogsModule from '../components/SupplierReturnActionDialogs';
 import {
@@ -38,6 +39,7 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
+import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { returnableLinesKey, supplierReturnKey } from '../api/administration-keys';
@@ -45,6 +47,7 @@ import { useReturnableLines } from '../api/goods-receipts-queries';
 import * as returnsApi from '../api/supplier-returns-api';
 import { useSupplierReturn } from '../api/supplier-returns-queries';
 import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttachments';
+import { usePaperPrint } from '../components/paper-print';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
   CancelSupplierReturnDialog,
@@ -59,6 +62,7 @@ import {
   returnCancelled,
   returnDraft,
   returnLine,
+  returnPaper,
   returnPosted,
 } from '../supplier-return-fixtures';
 import { SupplierReturnDetailPage } from './SupplierReturnDetailPage';
@@ -120,6 +124,10 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
 });
+vi.mock('../components/paper-print', async (importOriginal) => {
+  const actual = await importOriginal<typeof PrintModule>();
+  return { ...actual, usePaperPrint: vi.fn(actual.usePaperPrint) };
+});
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
   return { ...actual, RecordErrorState: vi.fn(actual.RecordErrorState) };
@@ -130,6 +138,7 @@ vi.mock('../api/supplier-returns-api', async (importOriginal) => ({
   fetchSupplierReturnAttachment: vi.fn(),
   addSupplierReturnAttachment: vi.fn(),
   removeSupplierReturnAttachment: vi.fn(),
+  printSupplierReturn: vi.fn(),
 }));
 vi.mock('../api/supplier-returns-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
@@ -139,6 +148,10 @@ vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof ReceiptQueriesModule>();
   return { ...actual, useReturnableLines: vi.fn(actual.useReturnableLines) };
 });
+vi.mock('../../../shared/lib/print-window', () => ({
+  openPrintWindow: vi.fn(),
+  writePrintWindow: vi.fn(),
+}));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'SupplierReturnDetailPage.tsx'), 'utf8');
@@ -419,6 +432,93 @@ describe('its acts', () => {
     } as unknown as ReturnType<typeof useSupplierReturn>);
     render(returnDraft());
     expect(told()).toEqual(all({ unread: false, rereading: true }));
+  });
+});
+
+describe('its paper (P5.W6a)', () => {
+  const mayPrint = [act('print', VIEW)];
+  const open = vi.mocked(openPrintWindow);
+  const written = vi.mocked(writePrintWindow);
+  const asked = vi.mocked(returnsApi.printSupplierReturn);
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const FAILED = ar('administration.rfqs.paper.failed');
+  beforeEach(() => {
+    open.mockReset().mockReturnValue({ close: vi.fn() } as unknown as Window);
+    written.mockReset();
+    asked.mockReset().mockResolvedValue(returnPaper());
+  });
+
+  it('is offered of a posted one, in the look of the other acts, and held in words', () => {
+    const listed = [...mayPrint, act('signedCopy', CREATE)];
+    expect(actsIn(render(returnPosted({ availableActions: listed })))).toEqual(['print:on']);
+    expect(page.buttons.find((props) => props['data-return-act'] === 'print')).toMatchObject({
+      size: 'sm',
+      variant: 'secondary',
+      children: 'طباعة مرتجع المشتريات',
+    });
+    const held = render(returnPosted({ availableActions: [act('print', VIEW, 'outOfReach')] }));
+    expect(actsIn(held)).toEqual(['print:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([ar(`${P}.reasons.outOfReach`)]);
+  });
+
+  it('is printed at the press, and asks nothing however often: the tab first, then the paper', async () => {
+    render(returnPosted({ availableActions: mayPrint }));
+    for (const time of [1, 2]) {
+      press('data-return-act', 'print');
+      // Opened within the click, before anything is awaited.
+      expect(open).toHaveBeenCalledTimes(time);
+      await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(time));
+    }
+    expect(open).toHaveBeenLastCalledWith(ar('common.loading'));
+    expect(open.mock.invocationCallOrder[0]).toBeLessThan(asked.mock.invocationCallOrder[0] ?? 0);
+    expect(asked).toHaveBeenLastCalledWith('sr-1');
+    expect(written.mock.lastCall?.[1]).toContain('SRN-2026-000001');
+    expect(state.open).toBeNull();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('waits for the one that is out, by a button that is held', () => {
+    vi.mocked(usePaperPrint).mockReturnValueOnce({ printing: true, print: vi.fn() });
+    const html = render(returnPosted({ availableActions: mayPrint }));
+    expect(actsIn(html)).toEqual(['print:off']);
+    // No reason is said of it: nothing holds it but the one before.
+    expect(reasonsIn(html)).toEqual([]);
+  });
+
+  it('says why none came in its own words, and the record is read again once it is refused', async () => {
+    const reread = vi.mocked(returnsApi.getSupplierReturn).mockResolvedValue(returnPosted());
+    const none = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'status', code: 'notAvailable', message: 'x' },
+    ]);
+    const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    for (const [error, why] of [
+      [none, ar(`${P}.refusals.paperNotAvailable`)],
+      // Counted by nobody, so the failure is all there is to say of one no answer came to.
+      [broken, errorMessage(broken, 'ar')],
+    ] as const) {
+      said.mockClear();
+      reread.mockClear();
+      asked.mockRejectedValue(error);
+      render(returnPosted({ availableActions: mayPrint }));
+      press('data-return-act', 'print');
+      await vi.waitFor(() => expect(reread).toHaveBeenCalledExactlyOnceWith('sr-1'));
+      expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, why);
+    }
+    // A tab the browser blocked asked the server nothing, and says nothing of the record.
+    said.mockClear();
+    reread.mockClear();
+    asked.mockClear();
+    open.mockReturnValue(null);
+    render(returnPosted({ availableActions: mayPrint }));
+    press('data-return-act', 'print');
+    await vi.waitFor(() =>
+      expect(said).toHaveBeenCalledExactlyOnceWith(
+        FAILED,
+        ar('administration.rfqs.paper.popupBlocked'),
+      ),
+    );
+    expect(asked).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
   });
 });
 

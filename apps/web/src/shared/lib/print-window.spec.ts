@@ -151,15 +151,34 @@ describe('no printed page carries a script of its own', () => {
       'modules/it/components/useAssetLabels.ts',
       // The ATM settlement papers: the Notes, «بيان التغذية», «سيلزات» and the route sheets.
       'modules/atm/lib/papers/settlement-print.ts',
-      // Administrative Affairs' request for quotation (P3.W1) and award sheet (P3.W2), on its letterhead.
-      'modules/administration/lib/rfq-print.ts',
-      // …and its purchase order (P4.W4).
-      'modules/administration/lib/purchase-order-print.ts',
+      // Administrative Affairs: the one print of its letterhead, which each paper below goes through.
+      'modules/administration/lib/administration-letterhead.ts',
     ]) {
       const code = all.find(([name]) => name === file)?.[1] ?? '';
       // One folder deeper for the ATM papers: the door is the same file, however far down.
       expect(code, file).toMatch(/from '(?:\.\.\/){3,4}shared\/lib\/print-window'/u);
       expect(code, `${file} writes no document itself`).not.toContain('document.write(');
+    }
+  });
+
+  it('every paper of Administrative Affairs goes through its letterhead’s one print', () => {
+    for (const paper of [
+      // The request for quotation (P3.W1) and the award sheet (P3.W2).
+      'rfq-print',
+      'purchase-order-print',
+      // The papers of the warehouses (P5.W6a).
+      'goods-receipt-print',
+      'supplier-return-print',
+      'stock-adjustment-print',
+    ]) {
+      const code =
+        all.find(([name]) => name === `modules/administration/lib/${paper}.ts`)?.[1] ?? '';
+      expect(code, paper).toMatch(
+        /import \{[^}]*\bprintAdministrationPaper\b[^}]*\} from '\.\/administration-letterhead'/u,
+      );
+      expect(code, paper).toContain('printAdministrationPaper(');
+      // A door of its own beside it would be a second order of tab, paper and count.
+      expect(code, paper).not.toMatch(/print-window|document\.write\(/u);
     }
   });
 });

@@ -42,6 +42,7 @@ import {
   type AdministrationSeparationOfDutiesPair,
   type AdministrationStockAdjustmentDraftProblem,
   type AdministrationStockAdjustmentSubmitProblem,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationStockLegProblem,
   type AdministrationSupplierReturnDraftProblem,
   type AdministrationSupplierReturnPostProblem,
@@ -1586,6 +1587,9 @@ export const shortLineWord = (
     ? { key: `${ADJUSTMENT_LINES}.shortNone`, place }
     : { key: `${ADJUSTMENT_LINES}.short`, place, left };
 
+/** The print's, of the three documents of the warehouses alike: it has no paper as it stands now. */
+const STOCK_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationStockDocumentPrintProblem;
+
 const adjustmentWording = (
   code: string,
   detail: ApiErrorDetail,
@@ -1615,6 +1619,9 @@ const adjustmentWording = (
       if (is('lines', ADJUSTMENT_NO_LINES)) return { key: `${ADJUSTMENT}.noLines`, place: null };
       if (is('attachments', EVIDENCE_MISSING)) {
         return { key: `${ADJUSTMENT}.evidenceMissing`, place: null };
+      }
+      if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+        return { key: `${ADJUSTMENT}.paperNotAvailable`, place: null };
       }
       // A draft may go to another department; one submitted holds the one it went under.
       return is('departmentId', COPY_MOVED)
@@ -1746,6 +1753,7 @@ export const ADJUSTMENT_REFUSAL_KEYS: readonly string[] = [
   `${ADJUSTMENT}.notStocked`,
   `${ADJUSTMENT}.reasonMissing`,
   `${ADJUSTMENT}.evidenceMissing`,
+  `${ADJUSTMENT}.paperNotAvailable`,
   `${ADJUSTMENT}.copyMoved`,
   `${ADJUSTMENT}.copyMovedPending`,
   `${ADJUSTMENT}.warehouseInactive`,
@@ -1970,6 +1978,9 @@ const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWor
         : null;
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
       if (is('lines', NOTHING_CAME)) return { key: `${RECEIPT}.noLines`, place: null };
+      if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+        return { key: `${RECEIPT}.paperNotAvailable`, place: null };
+      }
       if (is('purchaseOrderId', NOT_RECEIVABLE)) {
         return { key: `${RECEIPT}.notReceivable`, place: null };
       }
@@ -2041,6 +2052,7 @@ export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
   `${RECEIPT}.itemInactive`,
   `${RECEIPT}.unitChanged`,
   `${RECEIPT}.noLines`,
+  `${RECEIPT}.paperNotAvailable`,
   ...Object.values(RECEIPT_REASONS).map(({ key }) => key),
   'administration.goodsReceipts.reasons.separationOfDuties',
   `${REQUEST}.onLine`,
@@ -2111,6 +2123,9 @@ const returnWording = (code: string, detail: ApiErrorDetail): ReturnRefusalWord 
       if (place === null) {
         if (is('lines', NOTHING_RETURNED)) return { key: `${RETURN}.noLines`, place };
         if (is('goodsReceiptId', RECEIPT_NOT_POSTED)) return { key: `${RETURN}.notPosted`, place };
+        if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+          return { key: `${RETURN}.paperNotAvailable`, place };
+        }
         return RETURN_REASON_CODE.test(field) && detail.code === TWO_KINDS
           ? { key: `${RETURN}.mixed`, place: { kind: true } }
           : null;
@@ -2187,6 +2202,7 @@ export const returnRefusalAlert = (
 export const RETURN_REFUSAL_KEYS: readonly string[] = [
   `${RETURN}.noLines`,
   `${RETURN}.notPosted`,
+  `${RETURN}.paperNotAvailable`,
   `${RETURN}.mixed`,
   ...RETURN_LINE_IDS.map((code) => `${RETURN}.${code}`),
   `${RETURN}.qtyTooLarge`,

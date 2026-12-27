@@ -1,15 +1,17 @@
 // The supplier returns' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/supplier-returns/supplier-return.routes.ts` serves and a
-// screen asks for: the register, the record, a draft written and edited, its posting and its cancel, and its
-// files. What a receipt has left to return is the receipts' own read (`goods-receipts-api.ts`). No return is
-// deleted: each ends in a terminal status, and the one DELETE here takes a file off a draft.
+// screen asks for: the register, the record, a draft written and edited, its posting and its cancel, its
+// paper, and its files. What a receipt has left to return is the receipts' own read
+// (`goods-receipts-api.ts`). No return is deleted: each ends in a terminal status, and the one DELETE here
+// takes a file off a draft.
 //
 // A write answers the return it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
-// calls hand back as `undefined`, the two of the files among them.
+// calls hand back as `undefined`, the two of the files among them. The print alone answers its paper.
 import {
   type AdministrationSupplierReturnDetailDto,
   type AdministrationSupplierReturnDto,
+  type AdministrationSupplierReturnPaperDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationSupplierReturn,
   type Paginated,
@@ -73,6 +75,10 @@ export const cancelSupplierReturn = (
     `/administration/supplier-returns/${id}/cancel`,
     body,
   );
+
+/** A posted return's paper, a form that nothing counts: a POST that writes nothing, as an RFQ's (`printRfq`). */
+export const printSupplierReturn = (id: string): Promise<AdministrationSupplierReturnPaperDto> =>
+  post<AdministrationSupplierReturnPaperDto>(`/administration/supplier-returns/${id}/print`, {});
 
 // ── What shows why they go back ─────────────────────────────────────────────
 

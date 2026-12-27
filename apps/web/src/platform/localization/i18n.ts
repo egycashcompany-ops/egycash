@@ -21204,6 +21204,7 @@ const en: Record<string, string> = {
     'This request for quotation changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.paper.banner': 'Administrative Affairs',
   'administration.paper.department.procurement': 'Procurement',
+  'administration.paper.department.stores': 'Warehouses',
   'administration.rfqs.paper.title': 'Request for quotation',
   'administration.rfqs.paper.draft': 'Draft',
   'administration.rfqs.paper.cancelled': 'Cancelled',
@@ -22003,6 +22004,7 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
   'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
   'administration.stockAdjustments.acts.return': 'Return for amendment',
+  'administration.stockAdjustments.acts.print': 'Print stock adjustment',
   'administration.stockAdjustments.acts.cancel': 'Cancel stock adjustment',
   'administration.stockAdjustments.reasons.outOfReach':
     'Your permission for this act does not reach this stock adjustment — its warehouse’s branch, or the branch chosen in the top bar.',
@@ -22045,6 +22047,8 @@ const en: Record<string, string> = {
   'administration.stockAdjustments.outcomes.posted': 'Stock adjustment posted',
   'administration.stockAdjustments.outcomes.cancelled': 'Stock adjustment cancelled',
   'administration.stockAdjustments.outcomes.gone': 'You can no longer open this stock adjustment.',
+  'administration.stockAdjustments.paper.title': 'Stock adjustment',
+  'administration.stockAdjustments.paper.signature.submittedBy': 'Submitted by',
   'administration.stockAdjustments.refusals.stale':
     'This stock adjustment changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.stockAdjustments.refusals.staleUnread':
@@ -22066,6 +22070,8 @@ const en: Record<string, string> = {
     'Write the reason in words — “Other” needs them before submitting.',
   'administration.stockAdjustments.refusals.evidenceMissing':
     'A write-off needs a supporting document — attach one on this page, then submit.',
+  'administration.stockAdjustments.refusals.paperNotAvailable':
+    'This stock adjustment cannot be printed as it stands now.',
   'administration.stockAdjustments.refusals.unitChanged':
     'Its unit has changed since the adjustment was written, so the quantity no longer holds.',
   'administration.stockAdjustments.refusals.copyMoved':
@@ -22289,6 +22295,7 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.acts.edit': 'Edit goods receipt',
   'administration.goodsReceipts.acts.post': 'Post',
   'administration.goodsReceipts.acts.cancel': 'Cancel goods receipt',
+  'administration.goodsReceipts.acts.print': 'Print goods receipt',
   'administration.goodsReceipts.acts.return': 'Return to supplier',
   'administration.goodsReceipts.reasons.outOfReach':
     'Your permission for this act does not reach this goods receipt — its warehouse’s branch, or the branch chosen in the top bar.',
@@ -22338,9 +22345,16 @@ const en: Record<string, string> = {
     'This cancellation is recorded in your name — check the goods receipt on this page.',
   'administration.goodsReceipts.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this goods receipt.',
+  'administration.goodsReceipts.dialogs.print.body':
+    'This goods receipt was printed before. Each new print carries its copy number.',
   'administration.goodsReceipts.outcomes.posted': 'Goods receipt posted',
   'administration.goodsReceipts.outcomes.cancelled': 'Goods receipt cancelled',
   'administration.goodsReceipts.outcomes.gone': 'You can no longer open this goods receipt.',
+  'administration.goodsReceipts.paper.title': 'Goods receipt',
+  'administration.goodsReceipts.paper.signature.postedBy': 'Posted by',
+  'administration.goodsReceipts.paper.signature.deliveredBy': 'Delivered by',
+  'administration.goodsReceipts.paper.maybeCounted':
+    'This print may have been counted although it did not reach you. Check the number of prints on the page of {{number}} before you print again.',
   'administration.goodsReceipts.refusals.stale':
     'This goods receipt changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.goodsReceipts.refusals.staleUnread':
@@ -22367,6 +22381,8 @@ const en: Record<string, string> = {
     'Nothing of this line is still to come, so none can be accepted.',
   'administration.goodsReceipts.refusals.itemInactive':
     'This item is retired, so none of it can be accepted. Write 0 as accepted, or ask for the item to be made active again.',
+  'administration.goodsReceipts.refusals.paperNotAvailable':
+    'This goods receipt cannot be printed as it stands now.',
   'administration.goodsReceipts.attachments.title': 'Delivery documents',
   'administration.goodsReceipts.attachments.none': 'No files were attached to this goods receipt.',
   'administration.goodsReceipts.attachments.full':
@@ -22463,6 +22479,7 @@ const en: Record<string, string> = {
   'administration.supplierReturns.acts.edit': 'Edit supplier return',
   'administration.supplierReturns.acts.post': 'Post',
   'administration.supplierReturns.acts.cancel': 'Cancel supplier return',
+  'administration.supplierReturns.acts.print': 'Print supplier return',
   'administration.supplierReturns.reasons.outOfReach':
     'Your permission for this act does not reach this supplier return — its warehouse’s branch, or the branch chosen in the top bar.',
   'administration.supplierReturns.dialogs.post.title': 'Post supplier return',
@@ -22489,6 +22506,9 @@ const en: Record<string, string> = {
   'administration.supplierReturns.outcomes.posted': 'Supplier return posted',
   'administration.supplierReturns.outcomes.cancelled': 'Supplier return cancelled',
   'administration.supplierReturns.outcomes.gone': 'You can no longer open this supplier return.',
+  'administration.supplierReturns.paper.title': 'Supplier return',
+  'administration.supplierReturns.paper.signature.supplier':
+    'Supplier’s representative who takes the goods',
   'administration.supplierReturns.refusals.stale':
     'This supplier return changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.supplierReturns.refusals.staleUnread':
@@ -22509,6 +22529,8 @@ const en: Record<string, string> = {
     'This goods receipt is not posted, so no supplier return is written on it.',
   'administration.supplierReturns.refusals.unitChanged':
     'This item’s unit has changed since the goods receipt was written, so the supplier return is not posted until it is put back.',
+  'administration.supplierReturns.refusals.paperNotAvailable':
+    'This supplier return cannot be printed as it stands now.',
   'administration.supplierReturns.attachments.none':
     'No files were attached to this supplier return.',
   'administration.supplierReturns.attachments.full':
@@ -43890,6 +43912,7 @@ const ar: Record<string, string> = {
     'تغيّر طلب العروض بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.paper.banner': 'الشئون الإدارية',
   'administration.paper.department.procurement': 'المشتريات',
+  'administration.paper.department.stores': 'المخازن',
   'administration.rfqs.paper.title': 'طلب عروض أسعار',
   'administration.rfqs.paper.draft': 'مسودة',
   'administration.rfqs.paper.cancelled': 'ملغى',
@@ -44659,6 +44682,7 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
   'administration.stockAdjustments.acts.decide': 'البت في التسوية',
   'administration.stockAdjustments.acts.return': 'إعادة للتعديل',
+  'administration.stockAdjustments.acts.print': 'طباعة التسوية',
   'administration.stockAdjustments.acts.cancel': 'إلغاء التسوية',
   'administration.stockAdjustments.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى هذه التسوية — إلى فرع مخزنها، أو إلى الفرع المختار في الشريط العلوي.',
@@ -44701,6 +44725,8 @@ const ar: Record<string, string> = {
   'administration.stockAdjustments.outcomes.posted': 'رُحِّلت التسوية المخزنية',
   'administration.stockAdjustments.outcomes.cancelled': 'أُلغيت التسوية المخزنية',
   'administration.stockAdjustments.outcomes.gone': 'لم يعد بإمكانك فتح هذه التسوية.',
+  'administration.stockAdjustments.paper.title': 'تسوية مخزنية',
+  'administration.stockAdjustments.paper.signature.submittedBy': 'مقدِّم التسوية',
   'administration.stockAdjustments.refusals.stale':
     'تغيّرت التسوية بعد فتحها — تعرض الصفحة الآن وضعها الحالي. راجعها ثم أعد المحاولة.',
   'administration.stockAdjustments.refusals.staleUnread':
@@ -44722,6 +44748,8 @@ const ar: Record<string, string> = {
     'اكتب توضيح السبب — يلزم مع «أخرى» قبل تقديم التسوية.',
   'administration.stockAdjustments.refusals.evidenceMissing':
     'يلزم للهالك مستند مؤيد — أرفقه في هذه الصفحة ثم قدّم التسوية.',
+  'administration.stockAdjustments.refusals.paperNotAvailable':
+    'لا يمكن طباعة التسوية في وضعها الحالي.',
   'administration.stockAdjustments.refusals.unitChanged':
     'تغيَّرت وحدته بعد كتابة التسوية، فلم تعد الكمية المكتوبة صحيحة.',
   'administration.stockAdjustments.refusals.copyMoved':
@@ -44937,6 +44965,7 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.acts.edit': 'تعديل إذن الاستلام',
   'administration.goodsReceipts.acts.post': 'ترحيل',
   'administration.goodsReceipts.acts.cancel': 'إلغاء إذن الاستلام',
+  'administration.goodsReceipts.acts.print': 'طباعة إذن الاستلام',
   'administration.goodsReceipts.acts.return': 'مرتجع إلى المورد',
   'administration.goodsReceipts.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الاستلام هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
@@ -44985,9 +45014,16 @@ const ar: Record<string, string> = {
     'هذا الإلغاء مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
   'administration.goodsReceipts.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك هذا الإذن، وقد ألغاه مستخدم آخر.',
+  'administration.goodsReceipts.dialogs.print.body':
+    'طُبع إذن الاستلام هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
   'administration.goodsReceipts.outcomes.posted': 'رُحِّل إذن الاستلام',
   'administration.goodsReceipts.outcomes.cancelled': 'أُلغي إذن الاستلام',
   'administration.goodsReceipts.outcomes.gone': 'لم يعد بإمكانك فتح إذن الاستلام هذا.',
+  'administration.goodsReceipts.paper.title': 'إذن استلام',
+  'administration.goodsReceipts.paper.signature.postedBy': 'القائم بالترحيل',
+  'administration.goodsReceipts.paper.signature.deliveredBy': 'القائم بالتسليم',
+  'administration.goodsReceipts.paper.maybeCounted':
+    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في صفحة إذن الاستلام {{number}} قبل أن تطبع من جديد.',
   'administration.goodsReceipts.refusals.stale':
     'تغيّر إذن الاستلام بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.goodsReceipts.refusals.staleUnread':
@@ -45011,6 +45047,8 @@ const ar: Record<string, string> = {
     'لم يبقَ من هذا البند ما يُورَّد، فلا يُقبل منه شيء.',
   'administration.goodsReceipts.refusals.itemInactive':
     'هذا الصنف موقوف، فلا يُقبل منه شيء. اكتب المقبول 0، أو اطلب إعادة تفعيله.',
+  'administration.goodsReceipts.refusals.paperNotAvailable':
+    'لا يمكن طباعة إذن الاستلام في وضعه الحالي.',
   'administration.goodsReceipts.attachments.title': 'مستندات التوريد',
   'administration.goodsReceipts.attachments.none': 'لم تُرفق بإذن الاستلام هذا أي ملفات.',
   'administration.goodsReceipts.attachments.full':
@@ -45104,6 +45142,7 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.acts.edit': 'تعديل مرتجع المشتريات',
   'administration.supplierReturns.acts.post': 'ترحيل',
   'administration.supplierReturns.acts.cancel': 'إلغاء مرتجع المشتريات',
+  'administration.supplierReturns.acts.print': 'طباعة مرتجع المشتريات',
   'administration.supplierReturns.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى هذا المرتجع — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
   'administration.supplierReturns.dialogs.post.title': 'ترحيل مرتجع المشتريات',
@@ -45130,6 +45169,8 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.outcomes.posted': 'رُحِّل مرتجع المشتريات',
   'administration.supplierReturns.outcomes.cancelled': 'أُلغي مرتجع المشتريات',
   'administration.supplierReturns.outcomes.gone': 'لم يعد بإمكانك فتح هذا المرتجع.',
+  'administration.supplierReturns.paper.title': 'مرتجع مشتريات',
+  'administration.supplierReturns.paper.signature.supplier': 'مندوب المورد المستلم',
   'administration.supplierReturns.refusals.stale':
     'تغيّر المرتجع بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.supplierReturns.refusals.staleUnread':
@@ -45149,6 +45190,8 @@ const ar: Record<string, string> = {
     'إذن الاستلام هذا غير مُرحَّل، فلا يُكتب عليه مرتجع.',
   'administration.supplierReturns.refusals.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الاستلام، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
+  'administration.supplierReturns.refusals.paperNotAvailable':
+    'لا يمكن طباعة المرتجع في وضعه الحالي.',
   'administration.supplierReturns.attachments.none': 'لم تُرفق بهذا المرتجع أي ملفات.',
   'administration.supplierReturns.attachments.full':
     'يضم المرتجع عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',

@@ -2,9 +2,12 @@
 // supplier's papers, and what came of each line. Written after the opening balance's record.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its posting
-// and its cancel, each a dialog here (P5.W4b); of a posted receipt, the return of what may still go back, on
-// the page a return is written on. That page asks its own key too, so whoever lacks it has no button. An act
-// that is held says why in words under the buttons: a title is read with a mouse alone.
+// and its cancel, each a dialog here (P5.W4b); its paper; of a posted receipt, the return of what may still go
+// back, on the page a return is written on. That page asks its own key too, so whoever lacks it has no button.
+// An act that is held says why in words under the buttons: a title is read with a mouse alone.
+//
+// A POSTED RECEIPT'S PAPER IS ONE OF RECORD, as an order's (P5 plan §8.1): the server counts its prints, the
+// record says how many there are, and a dialog asks before another is counted. A draft's preview is not.
 //
 // WHAT A DRAFT IS WARNED OF stands above its cards, each only while it is true, and one with nothing to say
 // draws nothing. WHOEVER APPROVED THE ORDER IS TOLD ONCE that they do not post its receipt: under the button
@@ -29,8 +32,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
   ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
+  POSTING_IS_POSTED,
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptLineDto,
+  type AdministrationGoodsReceiptPaperDto,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -41,13 +46,14 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { EditIcon } from '../../../shared/ui/icons';
+import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { fetchGoodsReceiptAttachment } from '../api/goods-receipts-api';
 import {
   useAddGoodsReceiptAttachment,
   useGoodsReceipt,
+  usePrintGoodsReceipt,
   useRemoveGoodsReceiptAttachment,
 } from '../api/goods-receipts-queries';
 import {
@@ -64,16 +70,19 @@ import {
 } from '../components/GoodsReceiptActionDialogs';
 import { GoodsReceiptNotes } from '../components/GoodsReceiptNotes';
 import { GoodsReceiptReturns } from '../components/GoodsReceiptReturns';
+import { printRecordAndSay } from '../components/paper-print';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
+import { PrintOrderDialog, usePrintsSoFar } from '../components/PrintOrderDialog';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { StockUnitMark } from '../components/StockMoves';
+import { printGoodsReceiptPaper } from '../lib/goods-receipt-print';
 import {
   goodsReceiptActs,
   orderTakesNoMore,
   type GoodsReceiptAct,
 } from '../lib/goods-receipt-view';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
-import { readRefused } from '../lib/refusals';
+import { readRefused, receiptRefusalAlert } from '../lib/refusals';
 import { stockAdjustmentUnnumberedKey } from '../lib/stock-adjustment-view';
 
 const P = 'administration.goodsReceipts';
@@ -222,6 +231,19 @@ const ReceiptCard = ({
                 <Fact label={byLabel} value={by} auto />
               </Fragment>
             ))}
+            {/* The papers of record alone, so only a receipt that was posted has any. */}
+            {receipt.printCount > 0 && (
+              <>
+                <Fact
+                  label={t(`${ORDER}.fields.printCount`)}
+                  value={formatNumber(receipt.printCount, locale)}
+                />
+                <Fact
+                  label={t(`${ORDER}.fields.lastPrintedAt`)}
+                  value={formatDate(receipt.lastPrintedAt, locale)}
+                />
+              </>
+            )}
           </dl>
         )}
       </CardBody>
@@ -411,10 +433,25 @@ const DraftNotes = ({
 /** One receipt's record, mounted for one id: no dialog of it outlives it. */
 const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const can = useCan();
   const navigate = useNavigate();
-  const { data: receipt, isPending, isFetching, isPaused, error, refetch } = useGoodsReceipt(id);
+  const {
+    data: receipt,
+    dataUpdatedAt,
+    isPending,
+    isFetching,
+    isPaused,
+    error,
+    refetch,
+  } = useGoodsReceipt(id);
   const [open, setOpen] = useState<OpenAct>(null);
+  const prints = usePrintsSoFar<AdministrationGoodsReceiptPaperDto>(
+    receipt,
+    receipt !== undefined && POSTING_IS_POSTED[receipt.status],
+    dataUpdatedAt,
+  );
+  const print = usePrintGoodsReceipt();
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
@@ -444,6 +481,19 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   const acts = goodsReceiptActs(receipt).filter(
     ({ key }) => key !== 'return' || can('administrationSupplierReturn.view'),
   );
+  /** Awaits nothing before the tab opens, so it runs within the click that asked for it. */
+  const printNow = (): Promise<void> =>
+    printRecordAndSay(
+      printGoodsReceiptPaper,
+      () => prints.counting(() => print.mutateAsync(receipt.id)),
+      {
+        counts: POSTING_IS_POSTED[receipt.status],
+        number: receipt.number,
+        maybeCounted: (number) => t(`${P}.paper.maybeCounted`, { number }),
+        refusal: (refused) => receiptRefusalAlert(refused, locale, t),
+      },
+      t,
+    );
   const reasonOf = (act: GoodsReceiptAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why acts are held, each reason once, to stand under the buttons. */
@@ -466,6 +516,27 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => navigate(`/administration/goods-receipts/${receipt.id}/edit`)}
         >
           {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    if (act.key === 'print') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          leftIcon={<PrinterIcon className="h-4 w-4" />}
+          // One at a time, and never disabled meanwhile, as an order's: the focus comes back to it from the
+          // dialog, which prints as it closes.
+          aria-disabled={print.isPending}
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-70"
+          onClick={() => {
+            if (print.isPending) return;
+            // A preview is never counted, so it asks nothing, as the first paper does.
+            if (prints.count > 0 || prints.unsure) setOpen('print');
+            else void printNow();
+          }}
+        >
+          {t(`${P}.acts.print`)}
         </Button>
       );
     }
@@ -568,6 +639,14 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
         receipt={receipt}
         unread={unread}
         rereading={rereading}
+      />
+      <PrintOrderDialog
+        open={open === 'print'}
+        onClose={close('print')}
+        title={t(`${P}.acts.print`)}
+        body={t(`${P}.dialogs.print.body`)}
+        prints={prints}
+        onPrint={() => void printNow()}
       />
       <CancelGoodsReceiptDialog
         open={open === 'cancel'}

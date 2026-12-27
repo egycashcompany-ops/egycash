@@ -294,6 +294,19 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what is due at a store.** P5.6b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §10.1): the goods that a store still waits for, of the
+  purchase orders sent to their suppliers. It has no screen yet, and **no ready-made role can read it**: it needs the
+  permission to write a goods receipt, which no ready-made role holds before the stores start.
+  - Whoever receives for a store sees each order that still brings something to it, whichever branch bought the goods:
+    its number, its supplier, the day it is to come and whether that day has passed, and for each item how much was
+    ordered, how much arrived, how much was cancelled and how much is still to come.
+  - The order with the earliest day comes first, and an order without a day comes last. The list can be searched by the
+    start of an order's number, or by the code or the name of an item, and narrowed to one store, supplier or order.
+  - Beside each order it names the draft receipts already written for that store, and it says when the reader may not
+    post a receipt because they approved the order. It shows no prices.
+  - When an order is sent, cut, closed short or cancelled, the branches of its stores are told at once, so that the
+    list, once it has its screen, refreshes by itself.
 - **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
   in one delivery, «إذن استلام». It has no screen yet, and **no ready-made role can write one**: until the stores

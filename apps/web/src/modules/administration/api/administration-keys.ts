@@ -49,7 +49,7 @@ export const administrationKeys = {
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
   /** The opening balances' register and each one's record (P5.4, P5.W2). */
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
-  /** The goods receipts' register and each one's record (P5.6; its screens are P5.W3's). */
+  /** The goods receipts' register, each one's record, and what is due at a store (P5.6; P5.W3's screens). */
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
 } as const;
 

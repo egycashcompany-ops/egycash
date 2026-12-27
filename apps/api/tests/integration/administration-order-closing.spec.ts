@@ -53,6 +53,7 @@ import {
   receiptsUnread,
   receive,
   refused,
+  roomsDue,
   roomsOf,
   sent,
   signIn,
@@ -341,6 +342,8 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     expect(rooms).toEqual(
       [
         roomsOf('purchaseOrder', order, here.atA.branchId),
+        // Both branches' keepers: what was to come to their stores will not.
+        roomsDue(here.atA.branchId, here.atB.branchId),
         roomsOf('purchaseRequest', older, here.atA.branchId),
         roomsOf('purchaseRequest', newer, here.atA.branchId),
       ].flat(),
@@ -413,6 +416,8 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     expect(rooms).toEqual(
       [
         roomsOf('purchaseOrder', order, here.atA.branchId),
+        // B's too, to whose store nothing more was to come.
+        roomsDue(here.atA.branchId, here.atB.branchId),
         roomsOf('purchaseRequest', older, here.atA.branchId),
         roomsOf('purchaseRequest', newer, here.atA.branchId),
       ].flat(),
@@ -453,6 +458,7 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     expect(rooms).toEqual(
       [
         roomsOf('purchaseOrder', order, here.atA.branchId),
+        roomsDue(here.atA.branchId, here.atB.branchId),
         roomsOf('purchaseRequest', older, here.atA.branchId),
         roomsOf('purchaseRequest', newer, here.atA.branchId),
       ].flat(),

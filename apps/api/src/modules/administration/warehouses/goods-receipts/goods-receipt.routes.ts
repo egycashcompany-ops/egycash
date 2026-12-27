@@ -1,8 +1,8 @@
 // Goods receipts (P5 plan §4.1): `administrationGoodsReceipt.view` reads the register, a record and its
-// files, within its branch; `administrationGoodsReceipt.create` writes a draft on an order and a store it
-// delivers to, changes it, files what came with the goods and cancels it, each asked of the store's branch
-// by the service. The posting's route comes with P5.8. No receipt is deleted: it ends in a terminal status,
-// and the DELETE here takes a file's link off.
+// files, within its branch; `administrationGoodsReceipt.create` reads what is due at the stores of the
+// branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
+// with the goods and cancels it, each asked of the store's branch. The posting's route comes with P5.8.
+// No receipt is deleted: it ends in a terminal status, and the DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
   ListAdministrationGoodsReceiptsQuerySchema,
+  ListAdministrationReceivableQuerySchema,
   UpdateAdministrationGoodsReceiptSchema,
   objectId,
 } from '@ecms/contracts';
@@ -26,6 +27,7 @@ import {
   getAdministrationGoodsReceipt,
   getAdministrationGoodsReceiptAttachment,
   listAdministrationGoodsReceipts,
+  listAdministrationReceivable,
   removeAdministrationGoodsReceiptAttachment,
   updateAdministrationGoodsReceipt,
 } from './goods-receipt.controller';
@@ -41,6 +43,14 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     authorize('administrationGoodsReceipt.view'),
     validate({ query: ListAdministrationGoodsReceiptsQuerySchema }),
     asyncHandler(listAdministrationGoodsReceipts),
+  );
+  // Before the record's, which would read the word as an id.
+  router.get(
+    '/receivable',
+    authenticate,
+    authorize('administrationGoodsReceipt.create'),
+    validate({ query: ListAdministrationReceivableQuerySchema }),
+    asyncHandler(listAdministrationReceivable),
   );
   router.get(
     '/:id',

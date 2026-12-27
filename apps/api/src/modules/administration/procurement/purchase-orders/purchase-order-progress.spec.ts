@@ -1,12 +1,14 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
 // cancelled newest first, what an order gives back as it ends or as part of it is cancelled, the
-// requests it cites (P5 plan §7.11), the live orders of an award counted by offer and by request,
-// whether they hold more of an offer than it has, the order needs are met in, and how a new draft is
-// shared out. Pure: no database.
+// requests it cites (P5 plan §7.11), where its goods are still to go (§10.1), the live orders of an award
+// counted by offer and by request, whether they hold more of an offer than it has, the order needs are
+// met in, and how a new draft is shared out. Pure: no database.
+import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
   citedRequestIds,
   defaultSplit,
+  deliveredTo,
   heldBySource,
   heldSourcesOf,
   holdingsOf,
@@ -91,6 +93,28 @@ describe('the requests an order cites (P5 plan §7.11)', () => {
       'three',
     ]);
     expect(citedRequestIds([cites()])).toEqual([]);
+  });
+});
+
+describe('where an order’s goods are to go', () => {
+  const [HERE, THERE, STORE, OTHER] = ['b1', 'b2', 'd1', 'd2'].map(
+    (end) => new Types.ObjectId(`64a0000000000000000000${end}`),
+  );
+  type Line = Parameters<typeof deliveredTo>[0]['lines'][number];
+  const line = (store?: Types.ObjectId, branch?: Types.ObjectId, cancelledQty = 0): Line =>
+    ({
+      ...{ deliveryWarehouseId: store ?? null, deliveryBranchId: branch ?? null },
+      ...{ qty: 5, receivedQty: 5, cancelledQty },
+    }) as unknown as Line;
+
+  it('is each store or each branch once, in the order of its lines, but not of a line that names none or was cancelled whole', () => {
+    const lines = [line(OTHER, THERE), line(), line(STORE, HERE, 4), line(OTHER, THERE)];
+    expect(deliveredTo({ lines }, 'deliveryBranchId')).toEqual([String(THERE), String(HERE)]);
+    expect(deliveredTo({ lines }, 'deliveryWarehouseId')).toEqual([String(OTHER), String(STORE)]);
+    // Cancelled whole: it brings nothing anywhere.
+    const cut = [line(OTHER, THERE, 5), line(STORE, HERE)];
+    expect(deliveredTo({ lines: cut }, 'deliveryBranchId')).toEqual([String(HERE)]);
+    expect(deliveredTo({ lines: [] }, 'deliveryBranchId')).toEqual([]);
   });
 });
 

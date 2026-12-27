@@ -327,7 +327,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // Opening balances (P5 plan §10.1), read under the stock's own key and signalled by their stores'
   // branches too.
   'administration.openingBalance': { permission: 'administrationStock.view' },
-  // Goods receipts (P5 plan §10.1), by their stores' branches, whoever bought the goods.
+  // Goods receipts (P5 plan §10.1), by their stores' branches, whoever bought the goods. An act that
+  // changes what an order sent is still to bring signals each of its stores' branches here too
+  // (`signalDeliveries`).
   'administration.goodsReceipt': { permission: 'administrationGoodsReceipt.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────

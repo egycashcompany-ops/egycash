@@ -292,7 +292,8 @@ purchaseOrderSchema.index(
 purchaseOrderSchema.index({ supplierId: 1, status: 1 }, { name: 'ix_supplier_status' });
 // Which orders buy for a purchase request: its record, the queue's hint and its cancel's answer.
 purchaseOrderSchema.index({ 'lines.sources.purchaseRequestId': 1 }, { name: 'ix_pr' });
-// What is on its way to a branch's stores (P5 plan §7.14).
+// What is on its way to a branch's stores: how much of an item (P5 plan §7.14), and the lines due there
+// (§4.1).
 purchaseOrderSchema.index(
   { 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 },
   { name: 'ix_delivery_receipt' },

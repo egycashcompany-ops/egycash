@@ -26,7 +26,8 @@
 // P5.3b their decision, with the third key, the type its chains are written for, and the first posting.
 // P5.4 adds the opening balances: the stock's second key, their router and their evidence's authorizer.
 // P5.6a adds the goods receipts, as drafts: their first two keys, their page, their router and their
-// files' authorizer, and what they answer to the orders they are written on.
+// files' authorizer, and what they answer to the orders they are written on; and P5.6b what is due at the
+// stores of whoever writes them.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';

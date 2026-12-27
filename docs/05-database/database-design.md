@@ -898,7 +898,8 @@ prefixed `administration_` and their indexes are built at boot
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
   award's; `{ 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 }` what is still to come to a
-  branch's stores.
+  branch's stores: how much of an item, for the stock list, and the lines due, for whoever receives
+  there. A reader of the whole company names no branch, so for them the lines due read every order.
 
 ### administration_stock_movements  *(append-only)*
 ```

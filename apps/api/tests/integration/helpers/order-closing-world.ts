@@ -245,11 +245,15 @@ export const awarded = async (lines: readonly Bought[]): Promise<Award> => {
 };
 
 /** A draft of an award, of its own unless one is given; the store is A's unless a line says. */
-export const drafted = async (lines: readonly Bought[], from?: Award): Promise<Detail> => {
+export const drafted = async (
+  lines: readonly Bought[],
+  from?: Award,
+  expectedDeliveryAt = '2099-03-01',
+): Promise<Detail> => {
   const { rfqId, quotationId, offered } = from ?? (await awarded(lines));
   return answered(
     await as(here.officer).post('/purchase-orders', {
-      ...{ rfqId, quotationId, expectedDeliveryAt: '2099-03-01', tax: 0 },
+      ...{ rfqId, quotationId, expectedDeliveryAt, tax: 0 },
       lines: lines.map(({ for: bought, store = here.storeA }) => ({
         quotationLineId: offered.get(itemOf(bought)),
         sources: sourcesOf(bought),
@@ -545,6 +549,9 @@ export const roomsOf = (entity: Told, { id }: { id: string }, branchId: string):
   const topic = `administration.${entity}`;
   return [topicRoom(topic), branchTopicRoom(topic, branchId)].map((room) => `${id} ${room}`);
 };
+/** The same, of what is due at the stores of each branch: a branch stands for the receipt none names. */
+export const roomsDue = (...branchIds: readonly string[]): string[] =>
+  branchIds.flatMap((id) => roomsOf('goodsReceipt', { id }, id));
 /** Each record and room told of while `one` ran, in order; the audit screen's own hears all. */
 export const toldBy = async (one: () => Promise<unknown>): Promise<string[]> => {
   const emitted = vi.mocked(emitToRoom);

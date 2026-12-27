@@ -803,7 +803,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'administration.stockAdjustment': [['administration', 'stockAdjustments']],
   // An opening balance, the same.
   'administration.openingBalance': [['administration', 'openingBalances']],
-  // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6).
+  // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6). It is
+  // also how a store's branch hears that what is due there changed, from an order it may not open.
   'administration.goodsReceipt': [
     ['administration', 'goodsReceipts'],
     ['administration', 'purchaseOrders'],

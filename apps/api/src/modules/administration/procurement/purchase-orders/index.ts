@@ -5,8 +5,13 @@ import './purchase-order-citations';
 import './purchase-order-item-lock';
 import './purchase-order-warehouse-hold';
 
-// What is on order, for the stock's lists (P5 plan §7.14).
-export { purchaseOrdersToCome } from './purchase-order-to-come';
+// What is on order, for the stock's lists (P5 plan §7.14), and what is due at the stores of whoever
+// receives there, for the goods receipts (§4.1).
+export {
+  purchaseOrderLinesDue,
+  purchaseOrdersToCome,
+  type PurchaseOrderLinesDue,
+} from './purchase-order-to-come';
 // What a goods receipt reads of its order (P5 plan §4.2, §7.12): the order itself, whoever approved it,
 // what is still to come of a line, and why it would refuse the receipt. With them what goods receipts
 // and supplier returns move of an order in their own transaction (§7.8, §7.9), and the reader they

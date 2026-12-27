@@ -323,14 +323,17 @@ describe('branch records are read fail-closed (§7.2)', () => {
 describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
   const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
 
-  it('is one, and no key writes it: its service only reads, under the key its routes ask', () => {
+  it('is one, and no key writes it: its service only reads, each list and each file under the key its route asks', () => {
     expect(others).toEqual([]);
     // The posting alone writes it (`stock-guards.spec.ts`), called by the documents.
     const service = read('warehouses/stock/stock.service.ts');
     expect(service).toContain("const VIEW = 'administrationStock.view';");
+    expect(service).toContain("const EXPORT = 'administrationStock.export';");
     expect([...service.matchAll(/scopeSelector\(([^)]*)\)/g)].map(([, asked]) => asked)).toEqual([
       'ctx, VIEW',
+      'ctx, EXPORT',
       'ctx, VIEW',
+      'ctx, EXPORT',
     ]);
   });
 
@@ -338,23 +341,32 @@ describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
     // The balances have no repository to answer a scope for them, so each read says it itself.
     const reads = read('warehouses/stock/stock-reads.ts');
     const exported = [
-      ...reads.matchAll(/export const (\w+) = [\s\S]*?\n(?:\};| {2}[^\n]*;| {2}\}\);)\n/g),
+      ...reads.matchAll(
+        /export const (\w+) = [\s\S]*?\n(?:\};| {2}[^\n]*;| {2}\}\);|\): [^\n]*;)\n/g,
+      ),
     ];
     expect(exported.map(([, name]) => name)).toEqual([
       'listStockBalances',
+      'stockBalancesToExport',
       'listStockMovements',
+      'stockMovementsToExport',
       'stockMovementTotals',
     ]);
     for (const [body, name] of exported) expect(body, name).toContain('scope: ScopeSelector');
-    // First of the balances' stages, before any join; and the ledger's own rule for its two reads.
+    // First of the balances' stages, before any join, for the list, its file and what the file names; and
+    // the ledger's own rule for its three reads.
     expect(reads).toMatch(/return \[\s*\{\s*\$match: \{\s*\$and: \[\s*branchScopeMatch\(scope\),/);
-    expect(reads.match(/\.aggregate</g)).toHaveLength(1);
-    expect(reads).toContain('...balanceStages(filters, scope),');
+    expect(reads.match(/\.aggregate</g)).toHaveLength(3);
+    expect(reads.match(/^ +\.\.\.balanceStages\(filters, scope\),$/gm)).toHaveLength(1);
+    expect(reads).toContain('const found = balanceStages(filters, scope);');
+    expect(reads.match(/\.aggregate<\w+>\(\[\s*\.\.\.found,/g)).toHaveLength(2);
     expect(reads.match(/movements\.(\w+)\(/g)).toEqual([
       'movements.list(',
+      'movements.toExport(',
       'movements.totalsByKind(',
     ]);
     expect(reads).toMatch(/sortableFields: \['at'\],\s*scope,\s*\}\)/);
+    expect(reads).toContain('movements.toExport(movementFilter(filters), scope)');
     expect(reads).toContain('movements.totalsByKind(movementFilter(filters), scope)');
   });
 
@@ -692,7 +704,8 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       /\b(?:warehouseId|branchId|purchaseOrder\w*):|set\.(?:warehouse|branch|purchase)/,
     );
     // The buyer's branch is where their order is signalled (P5 plan §10.1), and where the key of orders
-    // must read for a price to be shown (§9.3): no reach of the receipt's own asks it.
+    // must read for a price to be shown (§9.3), on the record and in the file: no reach of the receipt's
+    // own asks it.
     const uses = sources()
       .filter((name) => name.startsWith('warehouses/goods-receipts/'))
       .flatMap((file) =>
@@ -702,6 +715,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       );
     expect(uses).toEqual([
       'warehouses/goods-receipts/goods-receipt-audit.ts: signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));',
+      'warehouses/goods-receipts/goods-receipt-export.ts: seesPricesOf(receipt.purchaseOrderBranchId)',
       'warehouses/goods-receipts/goods-receipt.service.ts: showsPrices: seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
     ]);
   });
@@ -885,6 +899,17 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(repository).toMatch(
       /toExport\([\s\S]*?const found = this\.baseFilter\(scope, filter\);[\s\S]*?\.find\(found\)[\s\S]*?\.distinct\('createdBy', found\)/,
     );
+  });
+
+  it('a receipt’s file is held to the export’s own key too (P5.10)', () => {
+    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain(
+      'cursor: () => repository.toExport(filter, scopeSelector(ctx, EXPORT)),',
+    );
+    // The register and its file, and nothing else, ask by the register's filters.
+    expect(service.match(/this\.registerFilter\(query\)/g)).toHaveLength(2);
+    expect(service.match(/repository\.toExport\(/g)).toHaveLength(1);
+    expect(read(RECEIPT)).toMatch(/toExport\([\s\S]*?\.find\(this\.baseFilter\(scope, filter\)\)/);
   });
 
   it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {

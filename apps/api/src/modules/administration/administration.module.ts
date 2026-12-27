@@ -248,8 +248,10 @@ const purchaseOrderPermissions = declarePermissions(
 // The stock (P5 plan §9.1; design §6.2): `view` reads what each store holds, the movements that made it
 // so and the openings it began with, fail-closed by the store's branch (§7.2), and is worded for what it
 // reads, since the page is named «المخزون» and the stores «المخازن»; `openBalance` writes an opening,
-// posts one that somebody else prepared and cancels one, and counts at the company's level alone (OD-69 A).
-// Every other document that moves stock is posted under a key of its own.
+// posts one that somebody else prepared and cancels one, and counts at the company's level alone (OD-69 A);
+// `export` takes the balances and the movements away as files, within its own reach, and is worded for the
+// cards too, whose files join them (P5.10b). Every other document that moves stock is posted under a key of
+// its own.
 const stockPermissions = declarePermissions(
   'administration',
   'administrationStock',
@@ -265,6 +267,13 @@ const stockPermissions = declarePermissions(
       name: {
         en: 'Record and post opening balances',
         ar: 'تسجيل الأرصدة الافتتاحية وترحيلها',
+      },
+    },
+    {
+      action: 'export',
+      name: {
+        en: 'Export stock balances, movements and cards',
+        ar: 'تصدير أرصدة المخزون وحركته وكروته',
       },
     },
   ],
@@ -304,7 +313,8 @@ const stockAdjustmentPermissions = declarePermissions(
 // changes, posts and cancels one, whoever began it (OD-10 A), and files the copy that was signed, without
 // the keys of the orders. Whoever approved an order posts none of its receipts, whatever they hold (A2).
 // `print` previews a draft's paper and prints a posted one's, counted; the forms of a return and of an
-// adjustment are their readers'.
+// adjustment are their readers'. `export` takes the register away as a file, within its own reach, and says
+// a price only to whoever reads the order.
 const goodsReceiptPermissions = declarePermissions(
   'administration',
   'administrationGoodsReceipt',
@@ -316,6 +326,7 @@ const goodsReceiptPermissions = declarePermissions(
       action: 'create',
       name: { en: 'Record and post goods receipts', ar: 'تسجيل أذون الاستلام وترحيلها' },
     },
+    { action: 'export', name: { en: 'Export goods receipts', ar: 'تصدير أذون الاستلام' } },
     { action: 'print', name: { en: 'Print goods receipts', ar: 'طباعة أذون الاستلام' } },
   ],
   'administration.goods-receipts',

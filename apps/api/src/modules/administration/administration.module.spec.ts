@@ -87,6 +87,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationPermissions.map((p) => p.key).sort()).toEqual([
       'administrationCatalog.manage',
       'administrationGoodsReceipt.create',
+      'administrationGoodsReceipt.export',
       'administrationGoodsReceipt.print',
       'administrationGoodsReceipt.view',
       'administrationItem.create',
@@ -111,6 +112,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationRfq.edit',
       'administrationRfq.export',
       'administrationRfq.view',
+      'administrationStock.export',
       'administrationStock.openBalance',
       'administrationStock.view',
       'administrationStockAdjustment.approve',
@@ -462,6 +464,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Record and post opening balances',
         ar: 'تسجيل الأرصدة الافتتاحية وترحيلها',
       },
+      'administrationStock.export': {
+        en: 'Export stock balances, movements and cards',
+        ar: 'تصدير أرصدة المخزون وحركته وكروته',
+      },
     });
   });
 
@@ -484,6 +490,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationGoodsReceipt.create': {
         en: 'Record and post goods receipts',
         ar: 'تسجيل أذون الاستلام وترحيلها',
+      },
+      'administrationGoodsReceipt.export': {
+        en: 'Export goods receipts',
+        ar: 'تصدير أذون الاستلام',
       },
       'administrationGoodsReceipt.print': {
         en: 'Print goods receipts',
@@ -895,16 +905,24 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     }
   });
 
-  it('the auditor reads and takes away, and writes nothing: no other bundle exports (§6.5; OD-60 A; P3.7, P4.7)', () => {
+  it('the auditor reads and takes away, and writes nothing: one other bundle exports, the stock alone (§6.5; OD-60 A; P3.7, P4.7, P5.10)', () => {
     const auditor = bundle('administration-auditor')?.permissionKeys ?? [];
     expect(auditor.filter((k) => !k.endsWith('.view'))).toEqual([
       'administrationRfq.export',
       'administrationPurchaseOrder.export',
+      'administrationStock.export',
+      'administrationGoodsReceipt.export',
     ]);
     const exporters = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
       b.permissionKeys.some((k) => k.endsWith('.export')),
     );
-    expect(exporters.map((b) => b.key)).toEqual(['administration-auditor']);
+    expect(exporters.map((b) => b.key)).toEqual([
+      'administration-affairs-manager',
+      'administration-auditor',
+    ]);
+    expect(
+      bundle('administration-affairs-manager')?.permissionKeys.filter((k) => k.endsWith('.export')),
+    ).toEqual(['administrationStock.export']);
   });
 
   it('the Administrative Affairs manager holds every approve key that has shipped (§6.5)', () => {
@@ -1410,20 +1428,32 @@ describe('the purchase-order routes (P4 plan §4.1)', () => {
 });
 
 describe('the stock routes (P5 plan §4.1)', () => {
-  it('read two lists under the one key, and write nothing', () => {
+  it('read two lists under the one key, take each away under the other, and write nothing', () => {
     const source = read('warehouses/stock/stock.routes.ts');
     const routes = [...source.matchAll(/router\.(\w+)\(\s*'([^']*)'([\s\S]*?)\n {2}\);/g)];
     expect(routes.map(([, method, path]) => `${method ?? ''} ${path ?? ''}`)).toEqual([
       'get /',
+      'get /export',
       'get /',
+      'get /export',
     ]);
-    expect(routes.map(([, , , body]) => /handler|list\w+/i.exec(body ?? '')?.[0])).toEqual([
+    expect(routes.map(([, , , body]) => /query: (\w+)/.exec(body ?? '')?.[1])).toEqual([
       'ListAdministrationStockBalancesQuerySchema',
+      'ExportAdministrationStockBalancesQuerySchema',
       'ListAdministrationStockMovementsQuerySchema',
+      'ExportAdministrationStockMovementsQuerySchema',
     ]);
-    for (const [, , , body] of routes) {
+    // Each answers its own: the two files' handlers are of one type, so the compiler would let them swap.
+    expect(routes.map(([, , , body]) => /asyncHandler\((\w+)\)/.exec(body ?? '')?.[1])).toEqual([
+      'listAdministrationStockBalances',
+      'exportAdministrationStockBalances',
+      'listAdministrationStockMovements',
+      'exportAdministrationStockMovements',
+    ]);
+    for (const [, , path, body] of routes) {
       expect(body).toContain('authenticate');
-      expect(body).toContain("authorize('administrationStock.view')");
+      const key = path === '/export' ? 'export' : 'view';
+      expect(body).toContain(`authorize('administrationStock.${key}')`);
     }
   });
 
@@ -1572,7 +1602,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its sixteen, each under its keys and its schema, and deletes no receipt', () => {
+  it('serves its seventeen, each under its keys and its schema, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1584,6 +1614,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationGoodsReceipt.view ListAdministrationGoodsReceiptsQuerySchema',
+      'GET /export administrationGoodsReceipt.export ExportAdministrationGoodsReceiptsQuerySchema',
       // What is due is for whoever writes them; and before the record, which would read its name as an id.
       'GET /receivable administrationGoodsReceipt.create ListAdministrationReceivableQuerySchema',
       // What is left to return, before the record too: whoever writes the returns may read no receipt.

@@ -505,4 +505,13 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       expect(handler.match(/\bservice\.|\banswerWrite\(|\bdetail\(|\bok\(/g), act).toHaveLength(2);
     }
   });
+
+  it('the register’s file is sent by what was asked, in the reader’s language (P5 plan §8.3)', () => {
+    expect(read(`${FEATURE}goods-receipt.routes.ts`)).toMatch(
+      /router\.get\(\s*'\/export',(?:(?!router\.)[\s\S])*asyncHandler\(exportAdministrationGoodsReceipts\)/,
+    );
+    expect(read(`${FEATURE}goods-receipt.controller.ts`)).toContain(
+      'await streamGoodsReceiptExport(res, service.toExport(query, ctx), query, ctx.locale);',
+    );
+  });
 });

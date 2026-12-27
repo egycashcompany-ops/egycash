@@ -22,8 +22,9 @@
 // its view the Affairs manager's and the auditor's too (P5.3a), and its approve the Affairs manager's
 // (P5.3b), as every approve key; the goods receipt's view the storekeeper's, the officer's and the
 // manager's, the Affairs manager's and the auditor's (P5.6), and its print the storekeeper's alone
-// (P5.9); and the supplier return's view and drafting the storekeeper's, its view the Affairs manager's
-// and the auditor's too (P5.7). The titles are the design's candidates: OD-67's fallback, A (B, the
+// (P5.9); the supplier return's view and drafting the storekeeper's, its view the Affairs manager's
+// and the auditor's too (P5.7); and the stock's export the Affairs manager's and the auditor's, the goods
+// receipt's the auditor's (P5.10). The titles are the design's candidates: OD-67's fallback, A (B, the
 // owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role, so a
 // title changed later is renamed by hand.
 //
@@ -122,7 +123,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
     key: 'administration-affairs-manager',
     name: { en: 'Administrative Affairs manager', ar: 'مدير الشئون الإدارية' },
     // Every view key, and every approve key, as each ships — at organization scope, the
-    // organization rungs (§6.5).
+    // organization rungs — and one export, the stock's (§6.5).
     permissionKeys: [
       'administrationItem.view',
       'administrationWarehouse.view',
@@ -133,6 +134,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.approve',
       'administrationStock.view',
+      'administrationStock.export',
       'administrationGoodsReceipt.view',
       'administrationSupplierReturn.view',
       'administrationStockAdjustment.view',
@@ -175,7 +177,9 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.export',
       'administrationStock.view',
+      'administrationStock.export',
       'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.export',
       'administrationSupplierReturn.view',
       'administrationStockAdjustment.view',
     ],

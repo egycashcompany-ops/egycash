@@ -1,7 +1,8 @@
-// What the stock's two lists say and hold back (P5 plan §4.1, §6.12, §7.14; OD-73 A), over mocked reads:
-// whose scope each read is handed, when what is on order is asked for and what a reader who sees no order
-// is told instead of nothing, which documents a movement opens, and who sees what it cost. The reads
-// themselves run on a real database in `administration-stock.spec.ts`.
+// What the stock's two lists and their files say and hold back (P5 plan §4.1, §6.12, §7.14, §8.3; OD-73 A),
+// over mocked reads: whose scope each read is handed, when what is on order is asked for and what a reader
+// who sees no order is told instead of nothing, which documents a movement opens, who sees what it cost, and
+// that a file's names are asked of the whole of it, once, and not before they are wanted. The reads
+// themselves are `stock-reads.spec.ts`'s, and run on a real database in `administration-stock.spec.ts`.
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -15,6 +16,12 @@ const mocks = vi.hoisted(() => ({
   listStockBalances: vi.fn(),
   listStockMovements: vi.fn(),
   stockMovementTotals: vi.fn(),
+  stockBalancesToExport: vi.fn(),
+  stockMovementsToExport: vi.fn(),
+  balanceRefs: vi.fn(),
+  movementRefs: vi.fn(),
+  labels: vi.fn(),
+  people: vi.fn(),
   toCome: vi.fn(),
   unitNames: vi.fn(),
   idsWithSubcategories: vi.fn(),
@@ -26,12 +33,20 @@ vi.mock('./stock-reads', () => ({
   listStockBalances: mocks.listStockBalances,
   listStockMovements: mocks.listStockMovements,
   stockMovementTotals: mocks.stockMovementTotals,
+  stockBalancesToExport: mocks.stockBalancesToExport,
+  stockMovementsToExport: mocks.stockMovementsToExport,
+}));
+vi.mock('../../../../platform/directory', () => ({
+  directoryProfileService: { resolve: mocks.people },
 }));
 vi.mock('../../catalog/catalog-items/index', () => ({
   administrationCatalogItemService: { unitNames: mocks.unitNames },
 }));
 vi.mock('../../catalog/item-categories/index', () => ({
-  administrationItemCategoryService: { idsWithSubcategories: mocks.idsWithSubcategories },
+  administrationItemCategoryService: {
+    idsWithSubcategories: mocks.idsWithSubcategories,
+    labels: mocks.labels,
+  },
 }));
 vi.mock('../../catalog/items/index', () => ({ itemSnapsOf: mocks.itemSnapsOf }));
 vi.mock('../warehouses/index', () => ({ warehouseSnapsOf: mocks.warehouseSnapsOf }));
@@ -43,7 +58,7 @@ const { administrationStockService: service, STOCK_DOCUMENT_READ_KEYS } =
 const A = '64a0000000000000000000a1';
 const B = '64a0000000000000000000b1';
 const oid = (): Types.ObjectId => new Types.ObjectId();
-const [cairo, giza, pen, paper, piece] = [oid(), oid(), oid(), oid(), oid()];
+const [cairo, giza, pen, paper, piece, office] = [oid(), oid(), oid(), oid(), oid(), oid()];
 
 const reader = (
   permissions: Record<string, DataScope>,
@@ -60,6 +75,7 @@ const reader = (
   isPrivileged: false,
 });
 const VIEW = 'administrationStock.view';
+const EXPORT = 'administrationStock.export';
 const ORDERS = 'administrationPurchaseOrder.view';
 
 const held = (warehouseId: Types.ObjectId, itemId: Types.ObjectId, branchId = A) => ({
@@ -124,6 +140,26 @@ describe('what the stores hold', () => {
     expect(asker).toBe(both);
   });
 
+  it('asks the orders of each store and each item of its page once, however many rows name it', async () => {
+    mocks.listStockBalances.mockResolvedValue({
+      items: [held(cairo, pen), held(giza, pen, B), held(cairo, paper), held(giza, paper, B)],
+      meta,
+    });
+    await service.balances(
+      { ...page, level: 'low' },
+      reader({ [VIEW]: 'organization', [ORDERS]: 'organization' }),
+    );
+    expect(mocks.toCome.mock.calls.map(([of]) => of as unknown)).toEqual([
+      {
+        warehouses: [
+          { id: cairo, branchId: new Types.ObjectId(A) },
+          { id: giza, branchId: new Types.ObjectId(B) },
+        ],
+        itemIds: [pen, paper],
+      },
+    ]);
+  });
+
   it('…and nothing of it to whoever sees no order: not a zero, which would say none is coming', async () => {
     mocks.toCome.mockResolvedValue(null);
     const { page: found, labels } = await service.balances(
@@ -131,6 +167,166 @@ describe('what the stores hold', () => {
       reader({ [VIEW]: 'organization' }),
     );
     expect(found.items.map(labels.onOrder)).toEqual([null, null]);
+  });
+});
+
+describe('what the stores hold, as a file (P5 plan §8.3)', () => {
+  const cursor = vi.fn();
+  /** Two stores, a pen and paper: four pairs, whichever of them the file finds. */
+  const refs = {
+    warehouses: [
+      { id: cairo, branchId: new Types.ObjectId(A) },
+      { id: giza, branchId: new Types.ObjectId(B) },
+    ],
+    itemIds: [pen, paper],
+    unitIds: [piece],
+    categoryIds: [office],
+  };
+  const named = {
+    stores: new Map([['s', 's']]),
+    categories: new Map([['c', 'c']]),
+    units: new Map([['u', 'u']]),
+  };
+
+  beforeEach(() => {
+    mocks.balanceRefs.mockResolvedValue(refs);
+    mocks.stockBalancesToExport.mockReturnValue({ cursor, refs: mocks.balanceRefs });
+    mocks.warehouseSnapsOf.mockResolvedValue(named.stores);
+    mocks.labels.mockResolvedValue(named.categories);
+    mocks.unitNames.mockResolvedValue(named.units);
+  });
+
+  it('is read in the scope of `.export`, whatever `.view` reaches, by the list’s own filters', async () => {
+    const both = reader({ [VIEW]: 'organization', [EXPORT]: 'branch' });
+    await service.balancesToExport(
+      { categoryId: 'cat', search: 'x', level: 'low', warehouseId: ['w'], itemId: 'i' },
+      both,
+    );
+    const [filters, scope] = mocks.stockBalancesToExport.mock.calls[0] as unknown[];
+    expect(filters).toEqual({
+      categoryIds: ['cat', 'child'],
+      search: 'x',
+      level: 'low',
+      warehouseId: ['w'],
+      itemId: 'i',
+    });
+    expect(scope).toMatchObject({ scope: 'branch', branchId: A });
+    // The top bar narrows a file as it does a list.
+    await service.balancesToExport(
+      {},
+      { ...reader({ [EXPORT]: 'organization' }), activeBranchId: B },
+    );
+    expect(mocks.stockBalancesToExport.mock.calls[1]).toEqual([
+      {},
+      expect.objectContaining({ scope: 'branch', branchId: B }),
+    ]);
+    // The other key opens no file, though the route let its holder by.
+    await service.balancesToExport({}, reader({ [VIEW]: 'organization' }));
+    expect(mocks.stockBalancesToExport.mock.calls[2]?.[1]).toMatchObject({ scope: 'own' });
+  });
+
+  it('asks nothing of what it names until it is asked, and then of all of it, each once', async () => {
+    const file = await service.balancesToExport({}, reader({ [EXPORT]: 'organization' }));
+    expect(file.cursor).toBe(cursor);
+    const reads = [mocks.warehouseSnapsOf, mocks.labels, mocks.unitNames, mocks.toCome];
+    for (const read of [cursor, mocks.balanceRefs, ...reads]) expect(read).not.toHaveBeenCalled();
+    expect(await file.labels()).toEqual({ ...named, onOrder: null });
+    expect(reads.map((read) => read.mock.calls)).toEqual([
+      [[[String(cairo), String(giza)]]],
+      [[[String(office)]]],
+      [[[String(piece)]]],
+      // With no level nobody asks what to buy.
+      [],
+    ]);
+    expect(mocks.balanceRefs).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a level, says what is on order for the whole filter: 0 where nothing is coming, and nothing of a pair that was not asked about', async () => {
+    const both = reader({ [EXPORT]: 'organization', [ORDERS]: 'branch' });
+    const { labels } = await service.balancesToExport({ level: 'low' }, both);
+    const { onOrder } = await labels();
+    expect(mocks.toCome.mock.calls).toEqual([
+      [{ warehouses: refs.warehouses, itemIds: refs.itemIds }, both],
+    ]);
+    const told = (store: Types.ObjectId, item: Types.ObjectId) =>
+      onOrder?.(held(store, item) as never);
+    expect([told(cairo, pen), told(giza, paper)]).toEqual([7, 0]);
+    // A store or an item that first moved after its names were read: a 0 would say that none is coming.
+    expect([told(oid(), pen), told(cairo, oid())]).toEqual([null, null]);
+  });
+
+  it('…and holds no such column for whoever sees no order', async () => {
+    mocks.toCome.mockResolvedValue(null);
+    const { labels } = await service.balancesToExport(
+      { level: 'out' },
+      reader({ [EXPORT]: 'organization' }),
+    );
+    expect((await labels()).onOrder).toBeNull();
+  });
+
+  it('fails where a name, or what is on order, cannot be read', async () => {
+    const { labels } = await service.balancesToExport(
+      { level: 'low' },
+      reader({ [EXPORT]: 'organization' }),
+    );
+    for (const read of [mocks.balanceRefs, mocks.labels, mocks.toCome]) {
+      read.mockRejectedValueOnce(new Error('no primary'));
+      await expect(labels()).rejects.toThrow('no primary');
+    }
+  });
+});
+
+describe('what moved, as a file (P5 plan §8.3)', () => {
+  const days = { from: '2026-03-01', to: '2026-03-02' };
+  const cursor = vi.fn();
+  const refs = { warehouseIds: ['w1', 'w2'], itemIds: ['i1'], userIds: ['u1', 'u2'] };
+  const named = {
+    stores: new Map([['s', 's']]),
+    items: new Map([['i', 'i']]),
+    people: new Map([['p', 'p']]),
+  };
+
+  beforeEach(() => {
+    mocks.movementRefs.mockResolvedValue(refs);
+    mocks.stockMovementsToExport.mockReturnValue({ cursor, refs: mocks.movementRefs });
+    mocks.warehouseSnapsOf.mockResolvedValue(named.stores);
+    mocks.itemSnapsOf.mockResolvedValue(named.items);
+    mocks.people.mockResolvedValue(named.people);
+  });
+
+  it('is read in the scope of `.export`, whatever `.view` reaches, by the list’s own filters', () => {
+    const query = { ...days, itemId: 'i', kinds: ['writeOff' as const] };
+    service.movementsToExport(query, reader({ [VIEW]: 'organization', [EXPORT]: 'branch' }));
+    service.movementsToExport(days, {
+      ...reader({ [EXPORT]: 'organization' }),
+      activeBranchId: B,
+    });
+    expect(mocks.stockMovementsToExport.mock.calls).toEqual([
+      [query, expect.objectContaining({ scope: 'branch', branchId: A })],
+      [days, expect.objectContaining({ scope: 'branch', branchId: B })],
+    ]);
+  });
+
+  it('asks nothing of what it names until it is asked, and then of all of it, each once', async () => {
+    const file = service.movementsToExport(days, reader({ [EXPORT]: 'organization' }));
+    expect(file.cursor).toBe(cursor);
+    const reads = [mocks.warehouseSnapsOf, mocks.itemSnapsOf, mocks.people];
+    for (const read of [cursor, mocks.movementRefs, ...reads]) expect(read).not.toHaveBeenCalled();
+    expect(await file.labels()).toEqual({ ...named, showsCosts: false });
+    expect(reads.map((read) => read.mock.calls)).toEqual([
+      [[refs.warehouseIds]],
+      [[refs.itemIds]],
+      [[refs.userIds]],
+    ]);
+    expect(mocks.movementRefs).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows its costs to whoever sees the whole company’s orders, as the list does', async () => {
+    const shows = async (permissions: Record<string, DataScope>) =>
+      (await service.movementsToExport(days, reader(permissions)).labels()).showsCosts;
+    expect(await shows({ [EXPORT]: 'branch', [ORDERS]: 'organization' })).toBe(true);
+    expect(await shows({ [EXPORT]: 'organization', [ORDERS]: 'branch' })).toBe(false);
+    expect(await shows({ [EXPORT]: 'organization' })).toBe(false);
   });
 });
 

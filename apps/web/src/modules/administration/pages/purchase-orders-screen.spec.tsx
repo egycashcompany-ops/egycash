@@ -14,12 +14,15 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
 import type * as SearchInputModule from '../../../shared/ui/SearchInput';
 import type * as FormModule from '../../../shared/ui/form';
+import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as ReferencePickerModule from '../components/ReferencePicker';
 import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, ErrorCodes, type MeDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
@@ -39,8 +42,10 @@ import {
   supplierKey,
 } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
+import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { useSupplierFilterSearch } from '../api/suppliers-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import { orderRow } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
@@ -56,7 +61,9 @@ import {
 } from '../screen-fixtures';
 import { PurchaseOrdersPage } from './PurchaseOrdersPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 const page = vi.hoisted(() => ({
   /** Whether the file is being written, as the page keeps it between two drawings. */
   exporting: false as unknown,
@@ -90,6 +97,18 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, usePurchaseOrders: vi.fn(actual.usePurchaseOrders) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
 });
 vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
   const actual = await importOriginal<typeof FilterBarModule>();
@@ -577,6 +596,23 @@ describe('a row, an empty register and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render(PATH, [])])
       expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(usePurchaseOrders),
+      draw: (query) => render(`${PATH}${query}`, []),
+      kept: 'status=issued',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(usePurchaseOrders),
+      draw: (page) => render(`${PATH}?page=${page}`, []),
+      row: ISSUED,
+    });
   });
 });
 

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
@@ -45,6 +46,7 @@ import { useStockBalances } from '../api/stock-queries';
 import { CatalogSelect } from '../components/CatalogSelect';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import {
   ar,
@@ -60,7 +62,9 @@ import {
 import { balanceRow } from '../stock-fixtures';
 import { StockPage } from './StockPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
@@ -84,6 +88,10 @@ vi.mock('react-router-dom', async (importOriginal) => {
     useNavigate: () => navigate,
     useSearchParams: () => [actual.useSearchParams()[0], goTo],
   };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 vi.mock('../api/stock-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof StockQueriesModule>();
@@ -603,6 +611,23 @@ describe('a row, an empty list and a failed read', () => {
     list.over = { data: pageOf([PAPER]), isLoading: false, isPlaceholderData: true };
     render(`${PATH}?level=low`, []);
     expect(table().loading).toBe(false);
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(useStockBalances),
+      draw: (query) => render(`${PATH}${query}`, []),
+      kept: 'level=low',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls the stock empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(useStockBalances),
+      draw: (page) => render(`${PATH}?page=${page}`, []),
+      row: PAPER,
+    });
   });
 
   it('says a failed read in the table, with a retry, and never that the stock is empty', () => {

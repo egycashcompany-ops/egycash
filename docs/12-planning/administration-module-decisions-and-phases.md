@@ -6789,7 +6789,7 @@ Repository-wide findings outside this module are listed for the owner in
     they may write it: the ready-made role that approves orders holds no `.create`, and an order that has ended takes
     no receipt from anybody.
   - *The receipts' register goes back to its last page* from one past it, as the lines due do: choosing a branch in the
-    top bar keeps the page's number. The module's other registers do not yet, and say there that they hold nothing.
+    top bar keeps the page's number. The module's other registers did not yet; they do since "Registers mended", below.
   - *The lines due say what was cancelled too* (§9.4, corrected there), under what was ordered, or the figures would not
     add up. A group's heading names no branch, and does not say that its reader approved the order: the record does.
   - *The order's number is text on both lists,* since whoever keeps a store holds no key of orders. The record links it
@@ -6907,6 +6907,41 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. The drafts,
     if there are any, stay in a collection that nothing reads, and hold no number, no stock and no store any more;
     their files stay in Files.
+- **Registers mended** (2026-12-27). Two faults of the module's lists, found in the reviews of P5.6 and P5.W3a. A search
+  that held a NUL, U+2028 or U+2029 was answered 500, on every list of the module; and a list whose page was emptied
+  under its reader said that it holds nothing, though earlier pages did. No route or key of the API changes, and a
+  search with no control character finds what it found, or more. Where the code had to choose:
+  - *A character that nobody looks for reads as a space.* MongoDB refuses the three in a pattern: the driver a NUL, and
+    the server the two separators, which JavaScript hands it as an escape that it does not know. The other control
+    characters failed nothing, and are read alike: a tab or a line break was already passed over in an Arabic name, by
+    its folded key, and in a Latin one it found only a name stored with the same. A run of them is one space, before the
+    trim and the bound, so a search of nothing else is no search, and what was typed around it stays as it was typed.
+  - *A space of a search matches any gap of the stored text,* a run of blanks and control characters (`escapeRegExp` in
+    the module's `shared/master-data.ts`). A name or an RFQ's subject may hold a tab, pasted from two cells of a sheet,
+    and would no longer be found by its own text. A Latin name or a subject stored with either separator is found by its
+    parts alone: a search that held one failed before, and JavaScript hands MongoDB no pattern that it can match one by.
+  - *The search is written once,* `administrationSearch` in the contracts, with its bound as its argument: 100 for the
+    people and the purchase requests and 200 for the others, as before. Every search of the module is that one, the
+    pickers' among them, and `administration-search.spec.ts` holds a schema to come to it. No other text of a query
+    reaches a pattern.
+  - *Other modules' searches are as they were,* HR's register of people too, which the module's picker asks with a
+    search already read this way. The same three characters fail there, and wait for their own change.
+  - *Every paged list of the module goes back to its last page* once its page's own answer is in and is empty, as the
+    awaiting-decision lists did (P5.W1b) and the receipts' two (P5.W3a): what waits to be bought, the purchase
+    requests, the RFQs, the orders, the stock, its movements, its adjustments, the opening balances, the items, the
+    suppliers, the warehouses, and the units and categories, each tab by its own list. The address is replaced, so that
+    Back does not lead to the emptied page. The answer of another page, kept while this one is read, calls no list empty,
+    nor does its own from an earlier visit while it is read again: the list is loading. Only the first page, which has
+    none before it, keeps its empty words while it is read again.
+  - *Two lists keep their page to themselves, and go back alike:* the RFQ editor's dialog of lines still to be bought,
+    and the stores on an item's page. The first is emptied as its page is; the second hardly ever, for a store that an
+    item entered leaves that list only with its reader's reach, but one rule for all is one that a new list can be held
+    to: `paged-lists.spec.ts` reads every file of the module that draws a pager.
+  - *What waits to be bought is counted in requests,* as the server pages it, and not in the lines that the table shows.
+  - *A list that asks nothing is not empty.* The warehouses wait for the branches of their filter, and one that is no
+    longer offered goes from the address by itself, with its page. The purchase requests wait for the names of the
+    departments, and where those cannot be read their error stays in view, with its retry.
+  - *Rollback* (RK-30): revert the change. Nothing is stored by it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

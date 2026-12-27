@@ -29,6 +29,7 @@ import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
 import { formatYmd } from '../lib/purchase-request-view';
 import { citesLine, sourceCount, type QueuePick, type RfqLineForm } from '../lib/rfq-form';
@@ -169,6 +170,19 @@ export const SourcingLinesDialog = ({
     open && can('administrationPurchaseRequest.view'),
   );
   const requests = queue.data?.items ?? [];
+  // The last request of the last page, once nothing of it is left to buy, would leave a page that says nothing
+  // waits.
+  useBackToLastPage({
+    page,
+    rows: requests.length,
+    totalPages: queue.data?.meta.totalPages ?? 1,
+    settled:
+      queue.data !== undefined && !queue.isPlaceholderData && !queue.isFetching && !queue.isError,
+    onPage: setPage,
+  });
+  const waiting =
+    queue.data === undefined ||
+    (requests.length === 0 && (queue.isPlaceholderData || (queue.isFetching && page > 1)));
   // Once the new page's rows have come: until then the page being left stands in the list.
   const shownPage = queue.data?.meta.page;
   useEffect(() => {
@@ -217,7 +231,8 @@ export const SourcingLinesDialog = ({
         )}
         {queue.isError ? (
           <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />
-        ) : queue.data === undefined ? (
+        ) : waiting ? (
+          // An empty answer is said only once it is this page's own, and is not being asked again.
           <LoadingState />
         ) : requests.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">

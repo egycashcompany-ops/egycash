@@ -564,6 +564,12 @@ describe('the keeper (§7.8; OD-10 keeper (i))', () => {
       await as(wh.orgToken).get(`/people?search=ADM-K&branchId=${world.branchBId}`),
     );
     expect(narrowed.map((person) => person.employeeId)).toEqual([wh.keeperBId]);
+
+    // HR's register is what reads the picker's search: MongoDB refuses these in a pattern.
+    for (const cut of ['%00', '%E2%80%A8']) {
+      const found = await as(wh.orgToken).get(`/people?search=${cut}ADM-K${cut}`);
+      expect(found.body, cut).toMatchObject({ data: people });
+    }
   });
 
   it('opens the picker to an editor without the create key, in the edit key’s reach', async () => {

@@ -6,19 +6,21 @@
 // named, never a dead confirm.
 //
 // The suite runs in node with no DOM, so nothing is ticked in a page. React's `useState` is replaced
-// by one that keeps the picks in `state.picks`, and the ticks, the buttons and the frame are watched:
+// by one that keeps the picks in `state.picks` and the page in `state.page`, and the ticks, the buttons and the frame are watched:
 // a case runs what a press would run, and draws the dialog again over what it left.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as FormModule from '../../../shared/ui/form';
 import type * as FrameModule from './AdministrationDialogFrame';
 import { type AdministrationPurchaseRequestAwaitingSourcingDto } from '@ecms/contracts';
 import { awaitingSourcingKey } from '../api/administration-keys';
 import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
+import { answerOnce, expectOwnAnswerFirst, pageTold } from '../last-page-fixtures';
 import { addQueueLines, rfqFormFrom, type QueuePick, type RfqLineForm } from '../lib/rfq-form';
 import { queueLine, queueRequest, rfqDraft } from '../rfq-fixtures';
 import { ar, pageOf, renderScreen, text } from '../screen-fixtures';
@@ -32,6 +34,9 @@ vi.mock('react-dom', async () => {
 });
 const state = vi.hoisted(() => ({
   picks: null as unknown[] | null,
+  /** The page the dialog is on, and what turns it. */
+  page: 1,
+  turn: vi.fn(),
   /** The ticks and the buttons, as the last drawing drew them. */
   ticks: [] as Record<string, unknown>[],
   buttons: [] as Record<string, unknown>[],
@@ -40,16 +45,22 @@ vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    useState: (initial: unknown) =>
-      Array.isArray(initial) && initial.length === 0
+    useState: (initial: unknown) => {
+      if (initial === 1) return [state.page, state.turn];
+      return Array.isArray(initial) && initial.length === 0
         ? [
             state.picks ?? initial,
             (change: unknown[] | ((held: unknown[]) => unknown[])) => {
               state.picks = typeof change === 'function' ? change(state.picks ?? []) : change;
             },
           ]
-        : actual.useState(initial),
+        : actual.useState(initial);
+    },
   };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 vi.mock('../../../shared/ui/form', async (importOriginal) => {
   const actual = await importOriginal<typeof FormModule>();
@@ -183,6 +194,7 @@ const picksOf = (count: number): QueuePick[] =>
 
 beforeEach(() => {
   state.picks = null;
+  state.page = 1;
   queueRead.mockClear();
 });
 
@@ -239,6 +251,33 @@ describe('the lines to pick from', () => {
     expect(SOURCE).toContain(
       '<ErrorState error={queue.error} onRetry={() => void queue.refetch()} />',
     );
+  });
+
+  it('go back to the last page there is once its last request holds nothing to buy, its own answer in', () => {
+    state.page = 3;
+    answerOnce(queueRead, pageOf([], 30));
+    render();
+    expect(pageTold()).toMatchObject({ page: 3, rows: 0, totalPages: 2, settled: true });
+    pageTold()?.onPage(2);
+    expect(state.turn).toHaveBeenCalledExactlyOnceWith(2);
+    const empty = ar('administration.purchaseRequests.sourcing.empty');
+    expectOwnAnswerFirst({
+      read: queueRead,
+      draw: (at) => {
+        state.page = at;
+        return render();
+      },
+      // Of two lines: the queue is paged by the request.
+      row: REQUEST,
+      waits: (html) => {
+        const waiting = html.includes(ar('common.loading'));
+        expect(waiting && html.includes(empty)).toBe(false);
+        return waiting;
+      },
+    });
+    // Its own empty answer, the last one drawn, is said.
+    answerOnce(queueRead, pageOf([]));
+    expect(render()).toContain(empty);
   });
 });
 

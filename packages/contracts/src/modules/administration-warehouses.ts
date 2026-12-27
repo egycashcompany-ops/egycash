@@ -39,6 +39,7 @@ import {
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   AdministrationDaySchema,
+  administrationSearch,
   type AdministrationAvailableActionDto,
   type AdministrationPersonDto,
 } from './administration.js';
@@ -152,7 +153,7 @@ export type UpdateAdministrationWarehouse = z.infer<typeof UpdateAdministrationW
  * outside the reader's reach is a 400 `OUT_OF_REACH`, never a widening and never an empty page.
  */
 export const ListAdministrationWarehousesQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   branchId: objectId().optional(),
   type: AdministrationWarehouseTypeSchema.optional(),
   isActive: booleanQuery().optional(),
@@ -281,7 +282,6 @@ export const isBelowMin = (onHandQty: number, minQty: number | null): boolean =>
 export const ADMINISTRATION_STOCK_RANGE_MAX_DAYS = 366;
 
 const cairoDay = AdministrationDaySchema;
-const stockSearch = z.string().trim().check(utf16Max(200)).optional();
 
 /** `from` to `to`, both included: in order, and no longer than the stock's pages read. */
 const checkStockRange = (
@@ -315,7 +315,7 @@ export const ListAdministrationStockBalancesQuerySchema = PaginationQuerySchema.
     itemId: objectId().optional(),
     categoryId: objectId().optional(),
     level: z.enum(ADMINISTRATION_STOCK_BALANCE_LEVELS).optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationStockBalancesQuery = z.infer<
@@ -355,7 +355,7 @@ export const ListAdministrationStockMovementsQuerySchema = PaginationQuerySchema
     warehouseId: objectId().optional(),
     itemId: objectId().optional(),
     kinds: listQuery(z.enum(ADMINISTRATION_STOCK_MOVEMENT_KINDS)),
-    search: stockSearch,
+    search: administrationSearch(200),
     from: cairoDay,
     to: cairoDay,
   })
@@ -808,7 +808,7 @@ export const ListAdministrationStockAdjustmentsQuerySchema = PaginationQuerySche
     warehouseId: objectId().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationStockAdjustmentsQuery = z.infer<
@@ -1017,7 +1017,7 @@ export const ListAdministrationOpeningBalancesQuerySchema = PaginationQuerySchem
     warehouseId: objectId().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationOpeningBalancesQuery = z.infer<
@@ -1229,7 +1229,7 @@ export const ListAdministrationGoodsReceiptsQuerySchema = PaginationQuerySchema.
     itemId: objectId().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationGoodsReceiptsQuery = z.infer<
@@ -1374,7 +1374,7 @@ export const ListAdministrationReceivableQuerySchema = PaginationQuerySchema.pic
     warehouseId: objectId().optional(),
     supplierId: objectId().optional(),
     purchaseOrderId: objectId().optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationReceivableQuery = z.infer<
@@ -1537,7 +1537,7 @@ export const ListAdministrationSupplierReturnsQuerySchema = PaginationQuerySchem
     goodsReceiptId: objectId().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationSupplierReturnsQuery = z.infer<

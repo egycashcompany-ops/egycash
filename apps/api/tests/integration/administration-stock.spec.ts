@@ -730,6 +730,12 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     // Folded, as the item's own register finds it.
     expect(await held(company, { search: 'أزرَق' })).toEqual(['giza 0 20', 'cairo 0 6']);
     expect(await held(company, { search: toner.code })).toEqual(['giza 2 3']);
+    // What MongoDB refuses in a pattern is read as a space.
+    for (const cut of ['\u0000', '\u2028']) {
+      const words = `${cut}blue${cut}pen`;
+      expect(await held(company, { search: words })).toEqual(['giza 0 20', 'cairo 0 6']);
+      expect(await held(company, { search: cut })).toEqual(await held(company));
+    }
   });
 
   it('a level lists no retired store and no retired item, which take no more; the whole list still does', async () => {
@@ -902,6 +908,10 @@ describe('what the stores hold, as people read it (P5.2)', () => {
     expect((await movements(company, { search: number.slice(1) })).rows).toEqual([]);
     // A character that the search would otherwise read as a pattern is only itself.
     expect((await movements(company, { search: '.' })).rows).toEqual([]);
+    // One that MongoDB refuses in a pattern is read as a space.
+    for (const cut of ['\u0000', '\u2028']) {
+      expect((await movements(company, { search: `${cut}${start}` })).rows).toEqual(found.rows);
+    }
   });
 
   it('…a cost only to whoever sees the whole company’s orders (OD-73 A), and a reason to every reader', async () => {

@@ -42,6 +42,7 @@ import { useTableSelection } from '../../../shared/ui/useTableSelection';
 import { ApiError, getActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
 import { useCreateRfq } from '../api/rfqs-queries';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
@@ -153,22 +154,33 @@ export const AwaitingSourcingPage = (): JSX.Element => {
   const [sp, setSp] = useSearchParams();
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
-  const patch = (updates: Record<string, string | null>): void => {
+  const patch = (updates: Record<string, string | null>, options?: { replace: boolean }): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
-    setSp(next);
+    setSp(next, options);
   };
 
   const params = useMemo(() => ({ page, pageSize }), [page, pageSize]);
-  const { data, isLoading, isError, error, refetch } = usePurchaseRequestsAwaitingSourcing(params);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    usePurchaseRequestsAwaitingSourcing(params);
   const rows = useMemo(
     (): QueueRow[] =>
       (data?.items ?? []).flatMap((request) => request.lines.map((line) => ({ request, line }))),
     [data],
   );
+  const noRequest = data?.items.length === 0;
+  // The last request of the last page, once nothing of it is left to buy, would leave a page that says nothing
+  // waits. Replaced in the address, so that Back does not lead to the emptied page again.
+  useBackToLastPage({
+    page,
+    rows: data?.items.length ?? 0,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, { replace: true }),
+  });
   const rowIds = useMemo(() => rows.map((row) => row.line.lineId), [rows]);
   const selection = useTableSelection(rowIds);
   const create = useCreateRfq();
@@ -290,7 +302,8 @@ export const AwaitingSourcingPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(row) => row.line.lineId}
-            loading={isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRequest && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             {...(mayCreate ? { selection } : {})}

@@ -28,6 +28,7 @@ import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useAdministrationItem } from '../api/catalog-queries';
 import { useStockBalances } from '../api/stock-queries';
 import { ItemFormDialog, itemCategoryLabel } from '../components/ItemFormDialog';
@@ -80,10 +81,21 @@ const ItemStock = ({ item }: { item: AdministrationItemDto }): JSX.Element => {
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [page, setPage] = useState(1);
-  const { data, isLoading, isError, error, refetch } = useStockBalances({
-    itemId: item.id,
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useStockBalances({
+      itemId: item.id,
+      page,
+      pageSize: 100,
+    });
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
+  // A store leaves this list with the reader's reach alone; the rule is one for every paged list of the module.
+  useBackToLastPage({
     page,
-    pageSize: 100,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: setPage,
   });
   const columns: Column<AdministrationStockBalanceDto>[] = [
     {
@@ -127,9 +139,10 @@ const ItemStock = ({ item }: { item: AdministrationItemDto }): JSX.Element => {
         <DataTable
           embedded
           columns={columns}
-          rows={data?.items ?? []}
+          rows={rows}
           rowKey={(row) => row.warehouseId}
-          loading={isLoading}
+          // An empty answer is said only once it is this page's own, and is not being asked again.
+          loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
           error={isError ? error : undefined}
           onRetry={() => void refetch()}
           onRowClick={(row) => navigate(stockMovementsPath(row, cairoYmd(new Date())))}

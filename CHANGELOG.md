@@ -294,6 +294,29 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
+  supplier of a goods receipt that was posted, «مرتجع مشتريات». It has no screen yet, and **nobody can write one yet**:
+  no goods receipt can be posted before a later slice.
+  - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
+    not as ordered, expired, or another reason in words.
+  - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
+    stands on every line of a return or on none, for the two do different things to the purchase order.
+  - No more goes back of a line than the store accepted, less what went back of it already. A draft holds none of it
+    back, so two drafts may name the same goods.
+  - A return takes up to 20 files, PDF or images, while it is a draft.
+  - Whoever writes returns for a store needs no permission on goods receipts or on purchase orders. A draft shows no
+    prices. Once a return is posted, its prices are shown to whoever may read the purchase order.
+  - A draft takes nothing out of the stock, and changes nothing of the receipt or of the order. While it stands its
+    store cannot be retired. Any colleague who may write in that store can change it or cancel it.
+  - The record of a posted goods receipt says for each line how much was returned and how much still may be, and names
+    the returns posted of it. A receipt of which nothing was accepted has nothing to return, and stands as it was
+    posted.
+  - Posting a return, which takes the goods out of the stock, comes in the next slice.
+  - Where an order holds one item twice, a draft goods receipt whose line is moved from one to the other now leaves a
+    row in the audit trail, and a colleague who has it open sees the change. Before, it said nothing.
+  - Two new permissions: «عرض مرتجعات المشتريات», which the storekeeper, the Administrative Affairs manager and the
+    internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
   edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no

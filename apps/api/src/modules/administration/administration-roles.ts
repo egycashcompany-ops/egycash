@@ -20,14 +20,16 @@
 // administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
 // orders and not what the stores hold; the stock adjustment's view and drafting the storekeeper's,
 // its view the Affairs manager's and the auditor's too (P5.3a), and its approve the Affairs manager's
-// (P5.3b), as every approve key; and the goods receipt's view the storekeeper's, the officer's and the
-// manager's, the Affairs manager's and the auditor's (P5.6). The titles are the design's candidates:
-// OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole` writes a title only when
-// it creates the role, so a title changed later is renamed by hand.
+// (P5.3b), as every approve key; the goods receipt's view the storekeeper's, the officer's and the
+// manager's, the Affairs manager's and the auditor's (P5.6); and the supplier return's view and drafting
+// the storekeeper's, its view the Affairs manager's and the auditor's too (P5.7). The titles are the
+// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole`
+// writes a title only when it creates the role, so a title changed later is renamed by hand.
 //
 // TWO KEYS ARE IN NO BUNDLE YET: `administrationStock.openBalance` and `administrationGoodsReceipt.create`.
 // An item that moved before its opening was posted can never take one, so a store is started by hand, its
-// openings first, before any role gives the two out (P5 plan §3; P5.12).
+// openings first, before any role gives the two out (P5 plan §3; P5.12). The supplier return's create waits
+// for neither: it is written only on a receipt that is posted, and the first posts with P5.8.
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -79,6 +81,8 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationSupplier.view',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
+      'administrationSupplierReturn.create',
       'administrationStockAdjustment.view',
       'administrationStockAdjustment.create',
     ],
@@ -128,6 +132,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.approve',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
       'administrationStockAdjustment.view',
       'administrationStockAdjustment.approve',
     ],
@@ -169,6 +174,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseOrder.export',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
       'administrationStockAdjustment.view',
     ],
   },

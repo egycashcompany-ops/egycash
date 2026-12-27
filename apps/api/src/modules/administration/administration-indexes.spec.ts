@@ -171,6 +171,7 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationGoodsReceipt.ux_number',
   'AdministrationOpeningBalance.ux_number',
   'AdministrationStockAdjustment.ux_number',
+  'AdministrationSupplierReturn.ux_number',
 ]);
 
 /**
@@ -381,6 +382,28 @@ describe('the model list the seed syncs covers the whole module', () => {
     ).toEqual(['ux_number']);
   });
 
+  it('a supplier return’s register, its store’s postings, its receipt’s returns and its order’s have their indexes (P5 plan §6.5)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationSupplierReturn')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_receipt: { goodsReceiptId: 1 },
+      ix_po: { purchaseOrderId: 1 },
+    });
+    // Whole, but for the number's, as the receipts'.
+    expect(
+      indexes
+        .filter(([, options]) => options?.partialFilterExpression !== undefined)
+        .map(([, options]) => options?.name),
+    ).toEqual(['ux_number']);
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -509,6 +532,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const openings = body.indexOf('await ensureOpeningBalanceNumberCounter();');
     // The year's goods-receipt series (P5.6a): each posting raises it again first (P5.8).
     const receipts = body.indexOf('await ensureGoodsReceiptNumberCounter();');
+    // The year's supplier-return series (P5.7a): each posting raises it again first (P5.7b).
+    const returns = body.indexOf('await ensureSupplierReturnNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -536,7 +561,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(adjustments).toBeGreaterThan(orders);
     expect(openings).toBeGreaterThan(adjustments);
     expect(receipts).toBeGreaterThan(openings);
-    expect(category).toBeGreaterThan(receipts);
+    expect(returns).toBeGreaterThan(receipts);
+    expect(category).toBeGreaterThan(returns);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
@@ -555,7 +581,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [orders, adjustments],
       [adjustments, openings],
       [openings, receipts],
-      [receipts, category],
+      [receipts, returns],
+      [returns, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
@@ -756,6 +783,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
         'ensureCollection',
         'linkSignedCopy',
       ],
+      'warehouses/supplier-returns/supplier-return-files.ts': list,
     };
     expect(draftLists).toEqual(Object.keys(calls));
     for (const [host, expected] of Object.entries(calls)) {

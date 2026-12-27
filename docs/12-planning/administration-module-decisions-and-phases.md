@@ -6860,6 +6860,53 @@ Repository-wide findings outside this module are listed for the owner in
     `goodsReceipts.editor.draftOnly`, above a new form. Both say that the system does not post a receipt yet.
   - *Rollback* (RK-30): revert the change. The drafts stay, the record shows them and cancels them, and the API edits
     them. With P5.W3a reverted too no screen cancels one, and a draft that stands holds its order's cancel back.
+- **P5.7a built** (2026-12-27). The supplier return as a draft, as the P5 re-detail's §4.1 to §4.4, §6.5, §6.12, §7.9
+  and §9.1 say: goods of a posted receipt given back to their supplier, or a line of it that was entered wrongly
+  corrected; written on that receipt, changed, given its files and cancelled; its register and its record; the page
+  `administration.supplier-returns` with its keys `.view`, in three ready-made roles, and `.create`, the storekeeper's;
+  its number's counter, its topic and the store its draft holds from retiring. With it, what is left to return of a
+  posted receipt, `GET /goods-receipts/returnable-lines`, and what a posted receipt's record says of its returns. It
+  moves nothing. P5.7 is two pull requests (§3, corrected there): the posting is P5.7b, and comes before P5.8. Where the
+  code had to choose, or does other than the re-detail says:
+  - *Nobody can write one yet,* since no receipt can be posted before P5.8. The storekeeper's role has the key all the
+    same: it starts no store, as the openings' and the receipts' would (§3 there).
+  - *A receipt with nothing accepted stands as it was posted.* No line of it can be returned (`qty` is at least 1), so
+    one that was refused whole, or that is wrong only in what it says came or was refused, is corrected by nothing.
+    **A question for the owner,** with this default, which holds nothing back.
+  - *A draft return says no price to anybody* (§9.3, corrected there), as a draft receipt's record says none. The price
+    of each line is stored from the first save, copied from the receipt's. Once the return is posted its record says it
+    to whoever's `administrationPurchaseOrder.view` reaches the order's branch.
+  - *A posted receipt's record is filled here* (§6.12), which the re-detail gave to no slice: `movedStock`, what was
+    returned of each line and what may still be, and its returns. It gains no price: that is P5.8's.
+  - *A return that the reader may not open is named all the same,* by its number, its day and its reasons, without its
+    id: what it took back is in the receipt's own lines.
+  - *What is left stands on a draft return's lines too* (§6.12, added there), so that a refused line can be explained
+    there: the returnable lines leave out a line with nothing left. It is what is left now, and this draft holds none
+    of it back.
+  - *The returnable lines of a receipt that is not posted are a 422,* `goodsReceiptId` · `notPosted`, the create's own
+    words; of one with nothing left to return, an empty list (§4.1, corrected there). Four outcomes are named for what
+    becomes of the quantity on the order: `comesAgain`, `reopensOrder`, `backToRequests`, `orderUnchanged`.
+  - *Each of that read's two keys finds the receipt within its own reach.* A key of returns held over a department finds
+    it there, and is refused at the create, which asks the whole branch.
+  - *A receipt out of reach is answered as one that does not exist* (§4.2's 404), the branch chosen in the top bar
+    included: a receipt says its own branch, so there is no other to refuse in a 400.
+  - *A retired store or item refuses no draft.* What came in may go back. The ledger refuses the posting into a retired
+    store, and only where a line moves stock.
+  - *An edit that sends no lines judges none:* the posting judges them all.
+  - *A draft return signals its own topic alone.* It holds nothing of its receipt or of its order, so neither has
+    anything new to say.
+  - *A line in the trail says which line it is of* (§10.2, added there): a return's the receipt's, and from here a
+    receipt's the order's, which P5.6a left out. Both can hold two lines of one item, and an edit from one to the other
+    left no row and told nobody.
+  - *A receipt's record lists the act `return` before it has a screen* (P5.W4). The web draws the acts it has one for,
+    `GOODS_RECEIPT_RECORD_ACTS`, and has words for those alone.
+  - *Files §13 there did not name:* `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; the
+    receipts' `goods-receipt-returning.ts`, through which a return reads its receipt, and `goods-receipt-returnable.ts`;
+    `purchase-order-rules.ts` and the orders' `index.ts`, for what becomes of the quantity. `supplier-return-events.ts`
+    is P5.7b's.
+  - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. The drafts,
+    if there are any, stay in a collection that nothing reads, and hold no number, no stock and no store any more;
+    their files stay in Files.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

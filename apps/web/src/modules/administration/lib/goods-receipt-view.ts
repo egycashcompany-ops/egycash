@@ -1,11 +1,11 @@
 // How the goods receipts' screens read one (P5 plan §6.12, §9.4): pure, so a spec proves each rule without
 // a browser, after `lib/opening-balance-view.ts`.
 //
-//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, and the cancel's dialog.
+//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, and the cancel's dialog. A
+//     posted receipt's return has no screen before P5.W4, so nothing stands for it yet.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting will
 //     ask for, now that other receipts of the order may have been posted since.
 import {
-  ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   PO_RECEIVABLE,
   type AdministrationAvailableActionDto,
   type AdministrationGoodsReceiptAction,
@@ -17,16 +17,22 @@ import {
 
 const P = 'administration.goodsReceipts';
 
+/** The acts the record draws, in the order the server lists them: those that have a screen. */
+export const GOODS_RECEIPT_RECORD_ACTS = [
+  'edit',
+  'cancel',
+] as const satisfies readonly AdministrationGoodsReceiptAction[];
+
 /** A listed act the record has a button for. */
 export type GoodsReceiptAct = AdministrationAvailableActionDto & {
-  key: AdministrationGoodsReceiptAction;
+  key: (typeof GOODS_RECEIPT_RECORD_ACTS)[number];
 };
 
-/** The record's buttons: what the server listed, in the contracts' order. */
+/** The record's buttons: what the server listed, of the acts drawn here. */
 export const goodsReceiptActs = ({
   availableActions,
 }: Pick<AdministrationGoodsReceiptDetailDto, 'availableActions'>): GoodsReceiptAct[] =>
-  ADMINISTRATION_GOODS_RECEIPT_ACTIONS.flatMap((key) =>
+  GOODS_RECEIPT_RECORD_ACTS.flatMap((key) =>
     availableActions.flatMap((act): GoodsReceiptAct[] =>
       act.key === key ? [{ ...act, key }] : [],
     ),

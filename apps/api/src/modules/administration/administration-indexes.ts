@@ -27,6 +27,7 @@ import { AdministrationOpeningBalanceModel } from './warehouses/opening-balances
 import { AdministrationStockAdjustmentModel } from './warehouses/stock-adjustments/stock-adjustment.model';
 import { AdministrationStockBalanceModel } from './warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from './warehouses/stock/stock-movement.model';
+import { AdministrationSupplierReturnModel } from './warehouses/supplier-returns/supplier-return.model';
 import { AdministrationWarehouseModel } from './warehouses/warehouses/warehouse.model';
 
 export const administrationModels: Model<never>[] = [
@@ -43,6 +44,7 @@ export const administrationModels: Model<never>[] = [
   AdministrationStockMovementModel,
   AdministrationStockBalanceModel,
   AdministrationGoodsReceiptModel,
+  AdministrationSupplierReturnModel,
   AdministrationOpeningBalanceModel,
   AdministrationStockAdjustmentModel,
   AdministrationCounterModel,

@@ -100,6 +100,9 @@ export const receiptLine = (
   notes: null,
   toComeQty: 60,
   unitNow: null,
+  movedStock: null,
+  returnedQty: null,
+  returnableQty: null,
   ...over,
 });
 
@@ -134,6 +137,7 @@ export const receiptDraft = (
   mayPost: true,
   otherDrafts: [],
   sameNoteReceipts: [],
+  returns: [],
   attachments: [evidenceFile({ label: 'إذن تسليم المورد', fileName: 'delivery-note.pdf' })],
   postedByUserId: null,
   cancelledAt: null,
@@ -154,6 +158,14 @@ const ENDED = {
 
 const endedLines = [receiptLine({ toComeQty: null }), { ...receiptBoxes, toComeQty: null }];
 
+/** What its posting left: both items are kept in the store, and nothing of them went back. */
+const postedLines = endedLines.map((line) => ({
+  ...line,
+  movedStock: true,
+  returnedQty: 0,
+  returnableQty: line.acceptedQty,
+}));
+
 /** Posted by somebody else: it lists no act. */
 export const receiptPosted = (
   over: Partial<AdministrationGoodsReceiptDetailDto> = {},
@@ -166,7 +178,7 @@ export const receiptPosted = (
     businessDate: '2026-12-20',
     postedAt: STAMP,
     postedByUserId: 'u-manager',
-    lines: endedLines,
+    lines: postedLines,
     ...over,
   });
 

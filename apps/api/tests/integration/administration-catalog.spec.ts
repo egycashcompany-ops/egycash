@@ -164,7 +164,8 @@ describe('the seed', () => {
     ).toEqual({
       // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
       // the keeper writes, and the manager and the auditor read (P5 plan §9.1); P5.6a: the goods
-      // receipts, to be read by five. P5.4's key, which posts an opening balance, and P5.6a's, which
+      // receipts, to be read by five; P5.7a: the supplier returns, which the keeper writes and the same two
+      // read. P5.4's key, which posts an opening balance, and P5.6a's, which
       // writes a goods receipt, are in no role until the owner says whose they are (P5.12; P5Q-8).
       'administration-storekeeper': [
         'administrationGoodsReceipt.view',
@@ -173,6 +174,8 @@ describe('the seed', () => {
         'administrationStockAdjustment.create',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.create',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
       // P2.2: a department's focal point (OD-16 A), and the request keys four others gain (§9.3).
@@ -233,6 +236,7 @@ describe('the seed', () => {
         'administrationStockAdjustment.approve',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
       // P3.5: the procurement policy's, never beside an award key (P3 plan §9.3).
@@ -261,6 +265,7 @@ describe('the seed', () => {
         'administrationStock.view',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
     });

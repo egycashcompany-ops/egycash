@@ -1,9 +1,10 @@
 // The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.10): each refusal of its own with its code, the
 // field it stands at and its word; what it keeps of its order, and what its lines copy of the order's; how
 // it names another receipt to a reader who may open it and to one who may not; what it answers an order
-// that asks what stands on it, a posted receipt among it though nothing posts one yet (P5.8); and what a
-// record offers a reader, by the key they hold and where it writes. What the order refuses is the orders'
-// own `receivingRefusal`, tested with them.
+// that asks what stands on it, a posted receipt among it though nothing posts one yet (P5.8); what is left
+// to return of it, what it refuses of a return, and how it names one; and what a record offers a reader,
+// by the key they hold and where it writes. What the order refuses is the orders' own `receivingRefusal`,
+// tested with them.
 import {
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
@@ -22,6 +23,9 @@ import {
   orderFactsOf,
   otherWarehouseRefusal,
   retiredItemsRefusal,
+  returnOf,
+  returnableOf,
+  returningProblems,
   standingOnOrder,
 } from './goods-receipt-rules';
 
@@ -362,17 +366,127 @@ describe('what stands on an order, as the acts that end it are told (P5 plan §7
   });
 });
 
+describe('what a return may take back (P5 plan §4.4, §7.9)', () => {
+  const line = (hex: string, acceptedQty: number, returnedQty: number) => ({
+    _id: id(hex),
+    acceptedQty,
+    returnedQty,
+  });
+  // Of the pens four are left; all of the paper went back; none of the toner was accepted.
+  const lines = [line(PENS, 7, 3), line(PAPER, 5, 5), line(TONER, 0, 0)];
+  const posted = { status: 'posted' as const, lines };
+  const back = (grnLineId: string, qty: number) => ({ grnLineId, qty });
+  /** Each as the screen reads it: `field · code`, and what is left where that is the reason. */
+  const problems = (...sent: ReturnType<typeof back>[]) =>
+    returningProblems(posted, sent).map(({ field, code, message }) =>
+      [field, code, ...(code === 'qtyTooLarge' ? [message] : [])].join(' · '),
+    );
+
+  it('is what was accepted of each line, less what went back of it', () => {
+    expect(returnableOf(posted)).toEqual(
+      new Map([
+        [PENS, 4],
+        [PAPER, 0],
+        [TONER, 0],
+      ]),
+    );
+  });
+
+  it('is all that is left of a line, and no more, though it says none is', () => {
+    expect(problems()).toEqual([]);
+    expect(problems(back(PENS, 4))).toEqual([]);
+    expect(problems(back(PENS, 5))).toEqual(['lines.0.qty · qtyTooLarge · 4']);
+    expect(problems(back(PAPER, 1), back(TONER, 1))).toEqual([
+      'lines.0.qty · qtyTooLarge · 0',
+      'lines.1.qty · qtyTooLarge · 0',
+    ]);
+  });
+
+  it('is of the receipt’s own lines, each named once, however its id is spelled', () => {
+    expect(problems(back(PENS.toUpperCase(), 4))).toEqual([]);
+    expect(problems(back(PENS, 1), back(PENS.toUpperCase(), 1))).toEqual([
+      'lines.1.grnLineId · duplicateLine',
+    ]);
+    expect(problems(back('64a0000000000000000000a9', 1))).toEqual([
+      'lines.0.grnLineId · unknownLine',
+    ]);
+  });
+
+  it('is told every line of it at once, at its own place, one that is not the receipt’s or is named again not asked its quantity', () => {
+    expect(
+      problems(
+        back('64a0000000000000000000a9', 99),
+        back(PENS, 5),
+        back(PENS, 99),
+        back('64a0000000000000000000a9', 1),
+        back(PAPER, 2),
+      ),
+    ).toEqual([
+      'lines.0.grnLineId · unknownLine',
+      'lines.1.qty · qtyTooLarge · 4',
+      'lines.2.grnLineId · duplicateLine',
+      'lines.3.grnLineId · unknownLine',
+      'lines.4.qty · qtyTooLarge · 0',
+    ]);
+  });
+
+  it('is nothing of a receipt that is not posted, whatever is sent, and says that alone', () => {
+    for (const status of ['draft', 'cancelled'] as const) {
+      for (const sent of [[], [back(PENS, 99), back('64a0000000000000000000a9', 1)]]) {
+        expect(
+          returningProblems({ status, lines }, sent).map(({ field, code }) => [field, code]),
+        ).toEqual([['goodsReceiptId', 'notPosted']]);
+      }
+    }
+  });
+});
+
+describe('how a record names a return of it (P5 plan §6.12)', () => {
+  const returned = (over: Partial<Parameters<typeof returnOf>[0]> = {}) => ({
+    id: '64a0000000000000000000d9',
+    number: 'SRN-2026-000003',
+    // Half past midnight in Cairo, of the day after.
+    postedAt: new Date('2026-12-25T22:30:00.000Z'),
+    branchId: '64a0000000000000000000b1',
+    gaveBack: true,
+    reasonCodes: ['damaged', 'expired', 'damaged'] as const,
+    ...over,
+  });
+  const NAMED = {
+    number: 'SRN-2026-000003',
+    day: '2026-12-26',
+    gaveBack: true,
+    entryError: false,
+    reasons: ['damaged', 'expired'],
+  };
+
+  it('whole, each reason once, to whoever may open it, and to anyone else without the way to it', () => {
+    expect(returnOf(returned(), true)).toEqual({
+      ...NAMED,
+      opens: true,
+      id: '64a0000000000000000000d9',
+    });
+    expect(returnOf(returned(), false)).toEqual({ ...NAMED, opens: false, id: null });
+  });
+
+  it('as a correction where its lines correct the receipt, and says when the order got none of it back', () => {
+    const correction = returned({ reasonCodes: ['entryError', 'entryError'] });
+    expect(returnOf(correction, true)).toMatchObject({ entryError: true, reasons: ['entryError'] });
+    expect(returnOf(returned({ gaveBack: false }), true)).toMatchObject({ gaveBack: false });
+  });
+});
+
 describe('what a record offers (P5 plan §4.4)', () => {
   const offered = (
     status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
     [holds, reaches]: [boolean, boolean] = [true, true],
   ) =>
     goodsReceiptActions(
-      { status },
+      { status, lines: [{ _id: id(PENS), acceptedQty: 7, returnedQty: 0 }] },
       { holds: (key) => holds && key === CREATE, reaches: (key) => reaches && key === CREATE },
     );
 
-  it('offers a draft’s edit and its cancel to whoever writes in its branch, and nothing once it has ended', () => {
+  it('offers a draft’s edit and its cancel to whoever writes in its branch, and nothing under that key once it has ended', () => {
     const enabled = { permission: CREATE, enabled: true, reason: null };
     const answers = ADMINISTRATION_POSTING_STATUSES.map((status) => [status, offered(status)]);
     expect(Object.fromEntries(answers)).toEqual({
@@ -393,5 +507,41 @@ describe('what a record offers (P5 plan §4.4)', () => {
       ['cancel', false, 'outOfReach'],
     ]);
     expect(offered('draft', [false, false])).toEqual([]);
+  });
+
+  describe('a return of it', () => {
+    const RETURN = 'administrationSupplierReturn.create';
+    const act = (
+      [acceptedQty, returnedQty]: [number, number],
+      [holds, reaches]: [readonly string[], readonly string[]] = [[RETURN], [RETURN]],
+      status: (typeof ADMINISTRATION_POSTING_STATUSES)[number] = 'posted',
+    ) =>
+      goodsReceiptActions(
+        {
+          status,
+          lines: [
+            { _id: id(PAPER), acceptedQty: 5, returnedQty: 5 },
+            { _id: id(PENS), acceptedQty, returnedQty },
+          ],
+        },
+        { holds: (key) => holds.includes(key), reaches: (key) => reaches.includes(key) },
+      );
+
+    it('is offered of a posted one, under the key of returns and not under its own, while anything is left of any line', () => {
+      const offer = [{ key: 'return', permission: RETURN, enabled: true, reason: null }];
+      expect(act([7, 6])).toEqual(offer);
+      expect(act([7, 7]), 'all of it went back').toEqual([]);
+      expect(act([0, 0]), 'nothing was accepted').toEqual([]);
+      expect(act([7, 0], [[CREATE], [CREATE]]), 'the key of receipts').toEqual([]);
+      for (const status of ['draft', 'cancelled'] as const) {
+        expect(act([7, 0], [[RETURN], [RETURN]], status), status).toEqual([]);
+      }
+    });
+
+    it('is out of reach where that key does not write, wherever the key of receipts does', () => {
+      expect(act([7, 0], [[RETURN, CREATE], [CREATE]])).toEqual([
+        { key: 'return', permission: RETURN, enabled: false, reason: 'outOfReach' },
+      ]);
+    });
   });
 });

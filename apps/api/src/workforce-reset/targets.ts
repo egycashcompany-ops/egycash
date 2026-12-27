@@ -378,6 +378,12 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'what a store took in of a purchase order, which the ledger’s movements cite',
   },
+  // A supplier return names its store's keeper too, and says what went back of a goods receipt: the receipt
+  // and the ledger's movements cite it. HR's permanent delete rewrites the name.
+  administration_supplier_returns: {
+    action: 'keep',
+    why: 'what a store gave back of a goods receipt, which the ledger’s movements cite',
+  },
 
   // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
   // its viewers only say who may open it, like a status officers group's lists — a viewer who is

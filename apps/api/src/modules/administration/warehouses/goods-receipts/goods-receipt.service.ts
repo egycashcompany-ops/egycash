@@ -8,17 +8,19 @@
 //
 // NOTHING HELD. Two drafts may name the same goods, and each is judged against what is to come of the
 // order now, on every save. The record says what else is in draft, and what else came under the same
-// note's number.
+// note's number; of a posted receipt, what went back of it since and what is left to return.
 //
 // WHOEVER WRITES IN A STORE'S BRANCH WRITES ITS DRAFTS. Any holder of `.create` that reaches the branch
 // edits, cancels and files on a draft that another person began (OD-10 A).
 import {
   PO_RECEIVABLE,
   POSTING_CONTENT_EDITABLE,
+  POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
   type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptReturnDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
   type AdministrationPurchaseOrderStatus,
@@ -62,7 +64,8 @@ import {
   auditGoodsReceiptCreated,
   auditGoodsReceiptEdited,
 } from './goods-receipt-audit';
-import { CREATE } from './goods-receipt-lifecycle';
+import { CREATE, VIEW } from './goods-receipt-lifecycle';
+import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
   draftRefOf,
   goodsReceiptActions,
@@ -72,6 +75,8 @@ import {
   orderFactsOf,
   otherWarehouseRefusal,
   retiredItemsRefusal,
+  returnOf,
+  returnableOf,
 } from './goods-receipt-rules';
 import {
   type AdministrationGoodsReceiptDoc,
@@ -79,7 +84,8 @@ import {
 } from './goods-receipt.model';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
 
-const VIEW = 'administrationGoodsReceipt.view';
+/** What opens a return that the record of its receipt names. */
+const RETURN_VIEW = 'administrationSupplierReturn.view';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -102,13 +108,20 @@ export interface GoodsReceiptOrder {
   mayPost: boolean;
 }
 
-/** What the record says beside the receipt itself; nothing of it once the receipt has ended. */
+/**
+ * What the record says beside the receipt itself: of a draft, its order and what else is on file; of a
+ * posted one, what went back of it; of a cancelled one, nothing.
+ */
 export interface GoodsReceiptRecord {
   order: GoodsReceiptOrder | null;
   /** The unit each item is counted in now. */
   units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
   otherDrafts: AdministrationGoodsReceiptDraftRefDto[];
   sameNoteReceipts: AdministrationGoodsReceiptNoteDto[];
+  /** What is left to return of each line, by its id; null until the receipt is posted. */
+  returnable: ReadonlyMap<string, number> | null;
+  /** Its posted returns, oldest first. */
+  returns: AdministrationGoodsReceiptReturnDto[];
 }
 
 const orderNow = (order: AdministrationPurchaseOrderDoc, ctx: AuthContext): GoodsReceiptOrder => ({
@@ -189,17 +202,27 @@ class AdministrationGoodsReceiptService {
   }
 
   /**
-   * What the record of a draft says beside it (P5 plan §6.12): its order as it stands now, the unit each
-   * item is counted in now, the other drafts of the order at this store, and whatever else came of this
-   * supplier under the same note's number, in any branch. Once the receipt has ended nothing of it is
-   * said: what it holds is what was.
+   * What the record says beside the receipt (P5 plan §6.12). Of a draft: its order as it stands now, the
+   * unit each item is counted in now, the other drafts of the order at this store, and whatever else came
+   * of this supplier under the same note's number, in any branch. Once the receipt has ended nothing of
+   * that is said: what it holds is what was. Of a posted one: what is left to return of each line, and its
+   * posted returns, each opened by the key of returns and not by this one.
    */
   async recordOf(
     doc: AdministrationGoodsReceiptDoc,
     ctx: AuthContext,
   ): Promise<GoodsReceiptRecord> {
     if (!POSTING_CONTENT_EDITABLE[doc.status]) {
-      return { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
+      const ended = { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
+      if (!POSTING_IS_POSTED[doc.status]) return { ...ended, returnable: null, returns: [] };
+      const id = String(doc._id);
+      const returns = (await goodsReceiptReturnsOf([id])).get(id) ?? [];
+      const opensReturn = findsBranchOf(ctx, RETURN_VIEW);
+      return {
+        ...ended,
+        returnable: returnableOf(doc),
+        returns: returns.map((ref) => returnOf(ref, opensReturn(ref.branchId))),
+      };
     }
     const [order, items, drafts, sameNote] = await Promise.all([
       purchaseOrderForReceipt(String(doc.purchaseOrderId)),
@@ -221,6 +244,8 @@ class AdministrationGoodsReceiptService {
       units: unitsNowOf(items),
       otherDrafts: others.map((draft) => draftRefOf(draft, writers)),
       sameNoteReceipts: sameNote.map((other) => noteOf(other, writers, opens(other.branchId))),
+      returnable: null,
+      returns: [],
     };
   }
 

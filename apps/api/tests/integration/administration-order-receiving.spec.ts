@@ -1,10 +1,11 @@
 // What a goods receipt and a supplier return move of a purchase order, and of the requests it bought for
-// (P5.5; P5 plan §12.2; ADR-050), on a real MongoDB replica set. The receipts and the returns themselves
-// come in P5.6 to P5.8, so the two functions they will call are called here as a posting will: in a
-// transaction that the caller opened, beside the caller's own row. Covered: a receipt of a part, of all of
-// it and of nothing; what each status and each line refuses; several at once, and one against each act
-// that ends an order or cuts it; the share each request is given back; the reopening; and a posting undone
-// whole. After every case, whatever it was about, orders, requests and postings agree.
+// (P5.5; P5 plan §12.2; ADR-050), on a real MongoDB replica set. What is asked here is the two functions of
+// the orders that both postings call, as a posting calls them: in a transaction that the caller opened,
+// beside the caller's own row. The postings themselves are their documents' own suites'. Covered: a
+// receipt of a part, of all of it and of nothing; what each status and each line refuses; several at once,
+// and one against each act that ends an order or cuts it; the share each request is given back; the
+// reopening; and a posting undone whole. After every case, whatever it was about, orders, requests,
+// postings and stores agree.
 //
 // The acts themselves are `administration-order-closing.spec.ts`, over the same world.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';

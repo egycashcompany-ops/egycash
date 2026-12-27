@@ -108,14 +108,14 @@ const wentOut = async (doc: { id: string }): Promise<unknown[]> =>
 
 describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
   it('goods that go back leave their store and are to come again on an order still waited for: all that one posting leaves', async () => {
-    const { amira, atA, paper, pen, toner } = here;
+    const { amira, atA, paper, toner, visit } = here;
     const keeperId = await plantEmployee(
       ...(['SR-K-1', 'نبيل حسن', atA.branchId, atA.departmentId, 'active'] as const),
     );
     const store = await storeOf({ responsibleEmployeeId: keeperId });
     const order = await orderOf([
       [paper, 10, store],
-      [pen, 6, store],
+      [visit, 6, store],
       [toner, 4, store],
     ]);
     const receipt = await received(
@@ -125,8 +125,7 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
         [1, 6],
         [2, 4],
       ],
-      // No store kept the pens when they came.
-      { store, kept: (place) => place !== 1 },
+      { store },
     );
     const draft = await begun(receipt, [
       back(receipt, 1, 2),
@@ -169,7 +168,7 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
       lines: asItCame.lines.map((line, i) => ({ ...line, returnedQty: [3, 2, 1][i] })),
     });
     expect(await progress(order)).toEqual(['issued', 'partiallyReceived', [5, 0], [4, 0], [3, 0]]);
-    // The pens are nowhere in the stock: only what came into it leaves it.
+    // The visits are nowhere in the stock: only what came into it leaves it.
     expect(await wentOut(doc)).toEqual([
       [paper.id, 'out', 3],
       [toner.id, 'out', 1],
@@ -192,7 +191,7 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
           field: 'lines',
           old: null,
           new: [
-            summed(1, { itemCode: pen.code, qty: 2, reasonCode: 'damaged' }),
+            summed(1, { itemCode: visit.code, qty: 2, reasonCode: 'damaged' }),
             summed(2, { itemCode: toner.code, qty: 1, reasonCode: 'expired' }),
             summed(0, { itemCode: paper.code, qty: 3, reasonCode: 'other', reason: 'مقاس آخر' }),
           ],
@@ -411,18 +410,22 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
   });
 
   it('goods that no store kept when they came leave none, in a store that has retired too, and are given back all the same', async () => {
-    const { amira, atA, pen } = here;
+    const { amira, atA, visit } = here;
     const store = await storeOf();
-    const receipt = await arrived([[pen, 6, store]], { kept: () => false });
-    // It is a stock item now, and the store holds some: neither is asked.
-    await adjusted(store, pen, 6);
-    await adjusted(store, pen, -6);
+    const receipt = await arrived([[visit, 6, store]]);
+    // The stores keep it from now on, by its own route while nothing of it has moved, and this one held
+    // some: neither is asked.
+    expect(await changeItem(visit, { stockTracked: true })).toMatchObject({ stockTracked: true });
+    await adjusted(store, visit, 6);
+    await adjusted(store, visit, -6);
     await change('/warehouses', store, { isActive: false });
 
     const { doc, rooms } = await postedIn(await begun(receipt, [back(receipt, 0, 2, entryError)]));
+    // Written so: an item that has moved keeps its kind for good.
+    await plantItem(visit, { stockTracked: false });
     expect(doc).toMatchObject({ gaveBack: true, lines: [{ movedStock: false }] });
     expect(await movementsOf(doc)).toEqual([]);
-    expect(await onHand(store, pen)).toBe(0);
+    expect(await onHand(store, visit)).toBe(0);
     expect((await receiptRowOf(receipt)).lines[0]?.returnedQty).toBe(2);
     // The order waits for them again, though its store takes nothing in until it is active.
     expect(await read(receipt.order)).toMatchObject({
@@ -549,16 +552,13 @@ describe('who posts one, and what it is refused for (P5 plan §4.2, §4.4)', () 
   });
 
   it('what its store no longer holds: every short line by its place and what is there; nothing is written, and no number is lost', async () => {
-    const { amira, paper, pen, toner } = here;
+    const { amira, paper, toner, visit } = here;
     const store = await storeOf();
-    const receipt = await arrived(
-      [
-        [pen, 3, store],
-        [paper, 5, store],
-        [toner, 4, store],
-      ],
-      { kept: (place) => place > 0 },
-    );
+    const receipt = await arrived([
+      [visit, 3, store],
+      [paper, 5, store],
+      [toner, 4, store],
+    ]);
     // Given out since they came.
     await adjusted(store, paper, -2);
     await adjusted(store, toner, -3);

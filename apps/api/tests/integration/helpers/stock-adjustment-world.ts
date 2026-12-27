@@ -389,6 +389,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'stockAdjustment.signedCopy.beforeWrite',
   'stockAdjustment.cancel.beforeWrite',
   'openingBalance.post.beforeWrite',
+  'goodsReceipt.post.beforeWrite',
 ];
 /** Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. */
 export const heldAfterEach = async (): Promise<void> => {

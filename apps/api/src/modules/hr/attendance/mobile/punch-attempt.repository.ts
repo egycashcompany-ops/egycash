@@ -19,8 +19,8 @@ export interface AreaRefusalsOfPerson {
   areaName: string | null;
   employeeId: Types.ObjectId;
   attempts: number;
-  /** The first attempt of each Cairo day: how far, and how rough the phone said its position was. */
-  firsts: { distanceMeters: number | null; accuracyMeters: number | null }[];
+  /** The first attempt of each Cairo day: when, how far, and how rough the phone said it was. */
+  firsts: { at: Date; distanceMeters: number | null; accuracyMeters: number | null }[];
 }
 
 const between = (query: { from?: Date | undefined; to?: Date | undefined }) =>
@@ -102,6 +102,7 @@ class PunchAttemptRepository extends BaseRepository<PunchAttemptDoc> {
           },
           areaName: { $last: '$nearestArea.name' },
           attempts: { $sum: 1 },
+          at: { $first: '$at' },
           distanceMeters: { $first: '$nearestArea.distanceMeters' },
           accuracyMeters: { $first: '$position.accuracyMeters' },
         },
@@ -114,6 +115,7 @@ class PunchAttemptRepository extends BaseRepository<PunchAttemptDoc> {
           attempts: { $sum: '$attempts' },
           firsts: {
             $push: {
+              at: '$at',
               distanceMeters: { $ifNull: ['$distanceMeters', null] },
               accuracyMeters: { $ifNull: ['$accuracyMeters', null] },
             },

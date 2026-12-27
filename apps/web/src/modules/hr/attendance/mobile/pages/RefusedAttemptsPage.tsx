@@ -396,8 +396,11 @@ export const RefusedAttemptsPage = (): JSX.Element => {
   const reason: MobilePunchRefusal | '' = isReason(reasonParam) ? reasonParam : '';
   const employeeParam = sp.get('employee') ?? '';
   const employeeId = OBJECT_ID.test(employeeParam) ? employeeParam : '';
+  // Only a refusal outside every area has a nearest one: beside another reason, however the address
+  // came to hold both, an area would leave an empty list with nothing on screen saying why.
+  const aboutAreas = reason === '' || reason === 'outsideAreas';
   const areaParam = sp.get('area') ?? '';
-  const areaId = OBJECT_ID.test(areaParam) ? areaParam : '';
+  const areaId = aboutAreas && OBJECT_ID.test(areaParam) ? areaParam : '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
 
   // A date is written to the URL only when it differs from the default, so a bare arrival still
@@ -415,8 +418,6 @@ export const RefusedAttemptsPage = (): JSX.Element => {
     const to = YMD.test(value) && value <= today ? value : standard.to;
     setRange({ from: to < range.from ? to : range.from, to });
   };
-  // Only a refusal outside every area has a nearest one: another reason and an area together are an
-  // empty list.
   const setReason = (value: string): void =>
     patch({ reason: value, ...(value === '' || value === 'outsideAreas' ? {} : { area: null }) });
   const setArea = (value: string): void => patch({ area: value });
@@ -437,7 +438,6 @@ export const RefusedAttemptsPage = (): JSX.Element => {
   const attempts = useRefusedPunchAttempts(
     refusedAttemptsParams({ range, reason, employeeId, areaId, page }),
   );
-  const aboutAreas = reason === '' || reason === 'outsideAreas';
   const byArea = useRefusedAttemptsByArea(refusedByAreaParams(range), aboutAreas);
   const areaRows = byArea.data ?? [];
   const areas = useAttendanceAreas();
@@ -731,9 +731,13 @@ export const RefusedAttemptsPage = (): JSX.Element => {
                     </option>
                   ),
                 )}
-                {/* A link, or a period in which that area refused nobody. */}
+                {/* A period in which that area refused nobody: named by the areas themselves, for a
+                    reader who may see them. */}
                 {areaId !== '' && !areaRows.some((row) => row.area?.id === areaId) && (
-                  <option value={areaId}>{t('attendance.attempts.filter.chosenArea')}</option>
+                  <option value={areaId}>
+                    {areas.data?.find((area) => area.id === areaId)?.name ??
+                      t('attendance.attempts.filter.chosenArea')}
+                  </option>
                 )}
               </Select>
             </FilterField>
@@ -752,6 +756,7 @@ export const RefusedAttemptsPage = (): JSX.Element => {
                 loading={byArea.isLoading}
                 error={byArea.isError ? byArea.error : undefined}
                 onRetry={() => void byArea.refetch()}
+                since={cairoDayStartIso(range.from)}
                 areaId={areaId}
                 onPick={setArea}
               />

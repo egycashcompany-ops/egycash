@@ -49,8 +49,8 @@ const LIMITS = {
   confirmOptions: { name: 'attendance-mobile-confirm-options', windowSeconds: 60, max: 20 },
   confirm: { name: 'attendance-mobile-confirm', windowSeconds: 300, max: 10 },
   punchOptions: { name: 'attendance-mobile-punch-options', windowSeconds: 60, max: 20 },
-  // Asked while the person walks in, once every few seconds at most (`PLACE_ASK_GAP_MS`). It is also
-  // what bounds how much of the company's map one account could draw by asking about made-up points.
+  // Asked while the person walks in, once every few seconds at most (`PLACE_ASK_GAP_MS`). It slows
+  // somebody asking about made-up points to learn where the areas are; it does not prevent it.
   place: { name: 'attendance-mobile-place', windowSeconds: 60, max: 20 },
   punch: { name: 'attendance-mobile-punch', windowSeconds: 300, max: 20 },
   attempts: { name: 'attendance-mobile-attempts', windowSeconds: 60, max: 20 },

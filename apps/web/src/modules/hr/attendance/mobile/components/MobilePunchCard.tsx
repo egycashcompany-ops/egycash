@@ -45,7 +45,12 @@ import {
   type FixResult,
   type LocationPermission,
 } from '../lib/geolocation';
-import { placeShown, shouldAskPlace, type PlaceAnswer } from '../lib/punch-place';
+import {
+  PLACE_ANSWER_WITHIN_MS,
+  placeShown,
+  shouldAskPlace,
+  type PlaceAnswer,
+} from '../lib/punch-place';
 import { canAskFingerprint, inMainBrowser, isPhone, phoneSystem } from '../lib/this-device';
 import {
   confirmThisPhone,
@@ -295,19 +300,21 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     const mine = Symbol('place');
     ask.current = mine;
     ask.askedAt = at;
+    // Quiet: the card goes on without an answer, as it did before it asked.
+    const giveUp = (): void => {
+      if (ask.current !== mine) return;
+      ask.current = null;
+      ask.failedAt = at;
+    };
+    const timer = window.setTimeout(giveUp, PLACE_ANSWER_WITHIN_MS);
     mobilePunchPlace({ lat: fix.lat, lng: fix.lng, accuracyMeters: fix.accuracyMeters })
-      .then(
-        (place) => {
-          if (ask.current === mine) setPlaceAnswer({ fix, place, at: Date.now() });
-        },
-        () => {
-          // Quiet: the card goes on without it, as it did before it asked.
-          if (ask.current === mine) ask.failedAt = Date.now();
-        },
-      )
-      .finally(() => {
-        if (ask.current === mine) ask.current = null;
-      });
+      .then((place) => {
+        // One that comes after it was given up, or after a refusal, answers nobody.
+        if (ask.current !== mine) return;
+        ask.current = null;
+        setPlaceAnswer({ fix, place, at });
+      }, giveUp)
+      .finally(() => window.clearTimeout(timer));
   }, [mayAskPlace, fix, placeAnswer, now]);
 
   /** A punch was refused as outside: what was said before it is out of date, and is asked again. */

@@ -3436,7 +3436,7 @@ const en: Record<string, string> = {
   'attendance.mobile.precise.still':
     'If your location is still too rough, turn off power saving and stand near a window or in the open. The names of these settings can differ from one phone to another.',
   'attendance.mobile.refusal.outsideAreas':
-    'Not recorded: you are outside the attendance areas. The attempt was kept for review. If you are at your workplace, please contact HR.',
+    'Not recorded: you were outside the attendance areas when you tried. Try again once you are inside. If you are at your workplace, please contact HR.',
   'attendance.mobile.refusal.lowAccuracy':
     'Your location was not precise enough. Turn on precise location and try again.',
   'attendance.mobile.refusal.locationUnavailable':
@@ -3698,7 +3698,7 @@ const en: Record<string, string> = {
   'attendance.attempts.filter.onlyThisArea': 'Show only the attempts nearest to this area',
   'attendance.attempts.byArea.title': 'Refusals by nearest area',
   'attendance.attempts.byArea.hint':
-    'Refused outside the attendance areas. Each employee is counted once, by how far they were at their first attempt of the day.',
+    'Refused outside the attendance areas. Each employee is counted once for each area they were nearest to, by their usual distance at the first attempt of a day.',
   'attendance.attempts.byArea.col.area': 'Area',
   'attendance.attempts.byArea.col.employees': 'Employees',
   'attendance.attempts.byArea.col.attempts': 'Attempts',
@@ -3708,6 +3708,10 @@ const en: Record<string, string> = {
   'attendance.attempts.byArea.col.distance': 'Usual distance',
   'attendance.attempts.byArea.col.accuracy': 'Usual accuracy',
   'attendance.attempts.byArea.tight': 'Check its outline',
+  'attendance.attempts.byArea.picked': 'Shown in the list',
+  'attendance.attempts.byArea.state.paused': 'Paused',
+  'attendance.attempts.byArea.state.removed': 'Removed',
+  'attendance.attempts.byArea.changed': 'Area last changed: {{day}}',
   'attendance.attempts.byArea.read.near':
     'Several employees within {{to}} of one area: its outline may be tighter than the workplace.',
   'attendance.attempts.byArea.read.far':
@@ -26447,7 +26451,7 @@ const ar: Record<string, string> = {
   'attendance.mobile.precise.still':
     'إذا ظل موقعك غير دقيق، فأوقف وضع توفير الطاقة، وقف بالقرب من نافذة أو في مكان مفتوح. قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر.',
   'attendance.mobile.refusal.outsideAreas':
-    'لم يتم التسجيل لأنك خارج مناطق الحضور، وحُفظت المحاولة للمراجعة. إذا كنت في مكان عملك بالفعل، فيُرجى التواصل مع الموارد البشرية.',
+    'لم يتم التسجيل: كان موقعك خارج مناطق الحضور وقت المحاولة. أعد المحاولة بعد دخولك المنطقة. إذا كنت في مكان عملك بالفعل، فيُرجى التواصل مع الموارد البشرية.',
   'attendance.mobile.refusal.lowAccuracy':
     'لم يكن موقعك دقيقًا بما يكفي. فعّل الموقع الدقيق ثم أعد المحاولة.',
   'attendance.mobile.refusal.locationUnavailable':
@@ -26700,7 +26704,7 @@ const ar: Record<string, string> = {
   'attendance.attempts.filter.onlyThisArea': 'عرض المحاولات الأقرب إلى هذه المنطقة فقط',
   'attendance.attempts.byArea.title': 'الرفض حسب أقرب منطقة',
   'attendance.attempts.byArea.hint':
-    'المرفوضون خارج مناطق الحضور. يُحسب كل موظف مرة واحدة، حسب بُعده عند أول محاولة له في اليوم.',
+    'المرفوضون خارج مناطق الحضور. يُحسب كل موظف مرة واحدة في كل منطقة كان الأقرب إليها، حسب بُعده المعتاد عند أول محاولة في اليوم.',
   'attendance.attempts.byArea.col.area': 'المنطقة',
   'attendance.attempts.byArea.col.employees': 'الموظفون',
   'attendance.attempts.byArea.col.attempts': 'المحاولات',
@@ -26710,6 +26714,10 @@ const ar: Record<string, string> = {
   'attendance.attempts.byArea.col.distance': 'البُعد المعتاد',
   'attendance.attempts.byArea.col.accuracy': 'الدقة المعتادة',
   'attendance.attempts.byArea.tight': 'راجع حدودها',
+  'attendance.attempts.byArea.picked': 'معروضة في القائمة',
+  'attendance.attempts.byArea.state.paused': 'موقوفة',
+  'attendance.attempts.byArea.state.removed': 'محذوفة',
+  'attendance.attempts.byArea.changed': 'آخر تعديل للمنطقة: {{day}}',
   'attendance.attempts.byArea.read.near':
     'عدة موظفين على بعد لا يتجاوز {{to}} من منطقة واحدة: قد تكون حدودها أضيق من مكان العمل.',
   'attendance.attempts.byArea.read.far':

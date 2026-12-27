@@ -39,7 +39,7 @@ import {
   refusedByAreaParams,
 } from '../pages/RefusedAttemptsPage';
 import { ATTEMPT_REASON_TONE, AttemptDetails } from './AttemptDetailDialog';
-import { AREAS_SHOWN, looksTight } from './RefusedByArea';
+import { AREAS_SHOWN } from './RefusedByArea';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ const paged = (
   },
 });
 
-const me = (): MeDto => ({
+const me = (permissions: MeDto['permissions']): MeDto => ({
   id: 'u-1',
   email: 'hr@ecms.local',
   username: null,
@@ -139,19 +139,25 @@ const me = (): MeDto => ({
   branchId: null,
   branchIds: [],
   employeeId: null,
-  permissions: {},
+  permissions,
   isPrivileged: false,
   flags: {},
   totpEnabled: true,
   external: null,
 });
 
-const wrap = (node: JSX.Element, locale: Locale, path: string, seed: (qc: QueryClient) => void) => {
+const wrap = (
+  node: JSX.Element,
+  locale: Locale,
+  path: string,
+  seed: (qc: QueryClient) => void,
+  permissions: MeDto['permissions'] = {},
+) => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
-      auth: { me: me(), status: 'signedIn' as const },
+      auth: { me: me(permissions), status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
   });
@@ -178,6 +184,7 @@ const page = ({
   total = 37,
   areas = [area()],
   byArea = [],
+  permissions = {},
 }: {
   locale?: Locale;
   path?: string;
@@ -186,8 +193,9 @@ const page = ({
   total?: number;
   areas?: AttendanceAreaDto[];
   byArea?: RefusedAttemptsByAreaDto[];
-} = {}): string =>
-  wrap(<RefusedAttemptsPage />, locale, path, (qc) => {
+  permissions?: MeDto['permissions'];
+} = {}): string => {
+  const seed = (qc: QueryClient): void => {
     qc.setQueryData(listKey('hr', 'attendancePunchAttempts', params), paged(rows, total));
     qc.setQueryData(listKey('hr', 'attendanceAreas', {}), areas);
     qc.setQueryData(
@@ -197,7 +205,9 @@ const page = ({
       }),
       byArea,
     );
-  });
+  };
+  return wrap(<RefusedAttemptsPage />, locale, path, seed, permissions);
+};
 
 const details = (row: RefusedPunchAttemptDto, locale: Locale = 'en'): string =>
   wrap(<AttemptDetails attempt={row} areas={[area()]} />, locale, '/', () => undefined);
@@ -413,13 +423,22 @@ describe('every reason has a label and a meaning in both languages', () => {
 
 describe('the refusals outside every area, gathered by the nearest one', () => {
   const MAADI = 'a00000000000000000000001';
+  type AreaNow = NonNullable<RefusedAttemptsByAreaDto['area']>;
+  const areaNow = (id: string, name: string, over: Partial<AreaNow> = {}): AreaNow => ({
+    id,
+    name,
+    state: 'active',
+    changedAt: '2026-01-01T09:00:00.000Z',
+    ...over,
+  });
   const gathered = (over: Partial<RefusedAttemptsByAreaDto> = {}): RefusedAttemptsByAreaDto => ({
-    area: { id: MAADI, name: 'فرع المعادي' },
+    area: areaNow(MAADI, 'فرع المعادي'),
     attempts: 61,
     employees: 9,
     byDistance: { near: 7, middle: 1, far: 1 },
     typicalDistanceMeters: 45,
     typicalAccuracyMeters: 12,
+    tight: false,
     ...over,
   });
   /** One row of the summary, from its area's button to the end of the row. */
@@ -437,31 +456,11 @@ describe('the refusals outside every area, gathered by the nearest one', () => {
     expect(html.indexOf('data-attempts-by-area')).toBeLessThan(html.indexOf('data-attempt-place'));
   });
 
-  it('marks an area whose people were refused at its edge', () => {
-    expect(looksTight(gathered())).toBe(true);
-    // Two people are chance.
-    expect(looksTight(gathered({ employees: 2, byDistance: { near: 2, middle: 0, far: 0 } }))).toBe(
-      false,
-    );
-    // Most of them were far away: a busy site, not a tight outline.
-    expect(looksTight(gathered({ employees: 9, byDistance: { near: 4, middle: 0, far: 5 } }))).toBe(
-      false,
-    );
-    // No farther than the phones' own error, which explains it by itself.
-    expect(looksTight(gathered({ typicalDistanceMeters: 40, typicalAccuracyMeters: 60 }))).toBe(
-      false,
-    );
-    expect(looksTight(gathered({ area: null }))).toBe(false);
-  });
-
   it('shows the mark in words on that row alone', () => {
     const html = page({
       byArea: [
-        gathered(),
-        gathered({
-          area: { id: 'a00000000000000000000002', name: 'المقر الرئيسي' },
-          byDistance: { near: 1, middle: 0, far: 8 },
-        }),
+        gathered({ tight: true }),
+        gathered({ area: areaNow('a00000000000000000000002', 'المقر الرئيسي') }),
       ],
     });
     expect(html.match(/data-area-tight=/g)).toHaveLength(1);
@@ -471,7 +470,7 @@ describe('the refusals outside every area, gathered by the nearest one', () => {
 
   it('keeps the list in sight: the first areas, and the one the list is narrowed to', () => {
     const many = Array.from({ length: AREAS_SHOWN + 4 }, (_, i) =>
-      gathered({ area: { id: `a0000000000000000000010${i}`, name: `منطقة ${i}` } }),
+      gathered({ area: areaNow(`a0000000000000000000010${i}`, `منطقة ${i}`) }),
     );
     const html = page({ byArea: many });
     expect(html).toContain(`<bdi>منطقة ${AREAS_SHOWN - 1}</bdi>`);
@@ -488,6 +487,93 @@ describe('the refusals outside every area, gathered by the nearest one', () => {
     expect(narrowed).toContain(`<bdi>منطقة ${AREAS_SHOWN + 3}</bdi>`);
     // Narrowed from the URL: the list asked for that area, and got it.
     expect(narrowed).toContain('data-attempt-total="37"');
+  });
+
+  it('offers to show all the areas only when some are not shown', () => {
+    const six = Array.from({ length: AREAS_SHOWN + 1 }, (_, i) =>
+      gathered({ area: areaNow(`a0000000000000000000010${i}`, `منطقة ${i}`) }),
+    );
+    const last = six[AREAS_SHOWN]?.area?.id ?? '';
+    expect(page({ byArea: six })).toContain('Show all areas');
+    expect(
+      page({
+        byArea: six,
+        path: `/attendance/attempts?area=${last}`,
+        params: refusedAttemptsParams({
+          range: defaultAttemptRange(cairoToday()),
+          areaId: last,
+        }),
+      }),
+    ).not.toContain('Show all areas');
+  });
+
+  it('says in words, and to a screen reader, which area the list is narrowed to', () => {
+    const range = defaultAttemptRange(cairoToday());
+    const html = page({
+      byArea: [
+        gathered(),
+        gathered({ area: areaNow('a00000000000000000000002', 'المقر الرئيسي') }),
+      ],
+      path: `/attendance/attempts?area=${MAADI}`,
+      params: refusedAttemptsParams({ range, areaId: MAADI }),
+    });
+    expect(rowOf(html, 'فرع المعادي')).toContain('Shown in the list');
+    expect(rowOf(html, 'المقر الرئيسي')).not.toContain('Shown in the list');
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+  });
+
+  it('says when an area is paused or gone, and when it was changed inside the period', () => {
+    const today = `${cairoToday()}T09:00:00.000Z`;
+    const html = page({
+      byArea: [
+        gathered({ area: areaNow(MAADI, 'فرع المعادي', { changedAt: today }) }),
+        gathered({ area: areaNow('a00000000000000000000002', 'موقوفة', { state: 'paused' }) }),
+        gathered({
+          area: areaNow('a00000000000000000000003', 'محذوفة', {
+            state: 'removed',
+            changedAt: null,
+          }),
+        }),
+      ],
+    });
+    // Changed before the period began, a date would only be noise.
+    expect(html.match(/data-area-changed=/g)).toHaveLength(1);
+    expect(rowOf(html, 'فرع المعادي')).toContain('Area last changed');
+    expect(rowOf(html, 'موقوفة')).toContain('Paused');
+    expect(rowOf(html, 'محذوفة')).toContain('Removed');
+  });
+
+  it('leaves an area in the address alone beside another reason: only «outside» has one', () => {
+    const range = defaultAttemptRange(cairoToday());
+    // The list is asked for the reason alone, so it finds the answer seeded for that.
+    const html = page({
+      byArea: [gathered()],
+      path: `/attendance/attempts?reason=fingerprintFailed&area=${MAADI}`,
+      params: refusedAttemptsParams({ range, reason: 'fingerprintFailed' }),
+    });
+    expect(html).toContain('data-attempt-total="37"');
+  });
+
+  it('keeps the picked area’s name in a period where it refused nobody', () => {
+    const range = defaultAttemptRange(cairoToday());
+    const id = 'a00000000000000000000009';
+    const at = (areas: AttendanceAreaDto[]): string =>
+      page({
+        byArea: [gathered()],
+        areas,
+        path: `/attendance/attempts?area=${id}`,
+        params: refusedAttemptsParams({ range, areaId: id }),
+      });
+    expect(at([area({ id, name: 'فرع طنطا' })])).toContain('>فرع طنطا</option>');
+    expect(at([])).toContain('>The chosen area</option>');
+  });
+
+  it('links to the areas only for who may open them', () => {
+    const link = 'href="/attendance/areas"';
+    expect(page({ byArea: [gathered()] })).not.toContain(link);
+    expect(
+      page({ byArea: [gathered()], permissions: { 'attendanceArea.view': 'organization' } }),
+    ).toContain(link);
   });
 
   it('is not there for a period with none, for another reason, or for one employee', () => {

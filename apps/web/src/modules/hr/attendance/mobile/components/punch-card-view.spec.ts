@@ -561,18 +561,15 @@ describe('inside an area or not, said before the press', () => {
     }
   });
 
-  it('takes «you are outside» down once the person is in, and no other refusal', () => {
-    const problem = (over: Partial<PunchCardInput>) => ready(derivePunchCard(input(over))).problem;
-    expect(problem({ refusal: 'outsideAreas', place: outside(30) })).toEqual({
-      kind: 'refusal',
-      reason: 'outsideAreas',
-    });
-    expect(problem({ refusal: 'outsideAreas', place: null })).not.toBeNull();
-    expect(problem({ refusal: 'outsideAreas', place: inside })).toBeNull();
-    expect(problem({ refusal: 'fingerprintFailed', place: inside })).toEqual({
-      kind: 'refusal',
-      reason: 'fingerprintFailed',
-    });
+  it('goes on saying that a press recorded nothing, inside or not, until the next one', () => {
+    // Somebody who walks in while the fingerprint is asked for is refused for where they pressed:
+    // a green card alone would send them away believing they had checked in.
+    for (const place of [outside(30), null, inside]) {
+      expect(ready(derivePunchCard(input({ refusal: 'outsideAreas', place }))).problem).toEqual({
+        kind: 'refusal',
+        reason: 'outsideAreas',
+      });
+    }
   });
 });
 

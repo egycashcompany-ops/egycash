@@ -20,7 +20,7 @@ import {
   type RefusedPunchAttemptDto,
 } from '@ecms/contracts';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
-import { attendanceAreaRepository } from './attendance-area.repository';
+import { attendanceAreaRepository, type PresentArea } from './attendance-area.repository';
 import { employeeRefsOf, unknownEmployeeRef } from './mobile-labels';
 import { type PunchAttemptDoc } from './punch-attempt.model';
 import { punchAttemptRepository, type AreaRefusalsOfPerson } from './punch-attempt.repository';
@@ -60,32 +60,73 @@ const middleOf = (values: readonly (number | null)[]): number | null => {
   return sorted[Math.floor((sorted.length - 1) / 2)] ?? null;
 };
 
+/** Fewer people than this near one area is chance, not an outline. */
+const SEVERAL = 3;
+
+/** One person at one distance and one accuracy: the middle of the days given. */
+const standing = (firsts: AreaRefusalsOfPerson['firsts']) => ({
+  distance: middleOf(firsts.map((first) => first.distanceMeters)),
+  accuracy: middleOf(firsts.map((first) => first.accuracyMeters)),
+});
+
+/**
+ * Is the outline, AS IT STANDS, perhaps tighter than the place? Asked of the attempts made since the
+ * area last changed: the ones before were measured against another outline, and an area HR has just
+ * widened must not go on asking to be widened. Several people near it, at least half of those
+ * refused there, and farther than their own phones' error — which would explain them otherwise.
+ */
+const looksTight = (people: readonly AreaRefusalsOfPerson[], area: PresentArea): boolean => {
+  if (area.state !== 'active') return false;
+  const stood = people
+    .map((person) => standing(person.firsts.filter((first) => first.at > area.changedAt)))
+    .filter((person) => person.distance !== null);
+  const near = stood.filter((person) => (person.distance ?? 0) <= REFUSED_NEAR_METERS);
+  return (
+    near.length >= SEVERAL &&
+    near.length * 2 >= stood.length &&
+    (middleOf(near.map((person) => person.distance)) ?? 0) >
+      (middleOf(near.map((person) => person.accuracy)) ?? 0)
+  );
+};
+
 /**
  * One row an area: how many people it turned down, and how far from it they stood. Each person
- * counts once, at the middle of their days' first attempts, so one morning's press from the bus does
- * not move somebody who is refused forty metres from the door every day. `names` are the areas as
- * they are called now; an attempt keeps the name of its own day.
+ * counts once for an area, at the middle of their days' first attempts, so one morning's press from
+ * the bus does not move somebody who is refused forty metres from the door every day. `present` is
+ * the areas as they are now; an attempt keeps the name of its own day.
  *
  * Ordered by the people refused NEAR the area: they are what an outline drawn too tight looks like,
  * and the total alone would put a busy, well-drawn site first.
  */
 export const attemptsByArea = (
   rows: readonly AreaRefusalsOfPerson[],
-  names: ReadonlyMap<string, string>,
+  present: ReadonlyMap<string, PresentArea>,
 ): RefusedAttemptsByAreaDto[] => {
   const areas = new Map<string | null, AreaRefusalsOfPerson[]>();
   for (const row of rows) {
     const id = row.areaId === null ? null : String(row.areaId);
-    areas.set(id, [...(areas.get(id) ?? []), row]);
+    const people = areas.get(id);
+    if (people === undefined) areas.set(id, [row]);
+    else people.push(row);
   }
   return [...areas]
     .map(([id, people]): RefusedAttemptsByAreaDto => {
-      const distances = people
-        .map((person) => middleOf(person.firsts.map((first) => first.distanceMeters)))
+      const stood = people.map((person) => standing(person.firsts));
+      const distances = stood
+        .map((person) => person.distance)
         .filter((distance): distance is number => distance !== null);
+      const now = id === null ? undefined : present.get(id);
       const stored = people.find((person) => person.areaName !== null)?.areaName ?? '';
       return {
-        area: id === null ? null : { id, name: names.get(id) ?? stored },
+        area:
+          id === null
+            ? null
+            : {
+                id,
+                name: now?.name ?? stored,
+                state: now?.state ?? 'removed',
+                changedAt: now?.changedAt.toISOString() ?? null,
+              },
         attempts: people.reduce((sum, person) => sum + person.attempts, 0),
         employees: people.length,
         byDistance: {
@@ -95,9 +136,8 @@ export const attemptsByArea = (
           far: distances.filter((d) => d > REFUSED_FAR_METERS).length,
         },
         typicalDistanceMeters: middleOf(distances),
-        typicalAccuracyMeters: middleOf(
-          people.map((person) => middleOf(person.firsts.map((first) => first.accuracyMeters))),
-        ),
+        typicalAccuracyMeters: middleOf(stood.map((person) => person.accuracy)),
+        tight: now !== undefined && looksTight(people, now),
       };
     })
     .sort(
@@ -141,7 +181,7 @@ class PunchAttemptService {
   ): Promise<RefusedAttemptsByAreaDto[]> {
     const rows = await punchAttemptRepository.outsideByAreaAndPerson(query, scope);
     const ids = rows.flatMap((row) => (row.areaId === null ? [] : [String(row.areaId)]));
-    return attemptsByArea(rows, await attendanceAreaRepository.namesByIdsSystem(ids));
+    return attemptsByArea(rows, await attendanceAreaRepository.presentByIdsSystem(ids));
   }
 }
 

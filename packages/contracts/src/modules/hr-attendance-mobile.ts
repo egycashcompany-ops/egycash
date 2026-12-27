@@ -378,13 +378,21 @@ export type RefusedAttemptsByAreaQuery = z.infer<typeof RefusedAttemptsByAreaQue
  * drawn tighter than the place it stands for shows itself (owner, 2026-12-27).
  *
  * PEOPLE, NOT PRESSES. One person pressing eighteen times is one person: `employees` and
- * `byDistance` count each of them once, at the middle one of their days, each day measured by its
- * first attempt. The first, because somebody on the way in is farthest then, while somebody who is
- * at work outside a tight outline is as near on the first press as on the last.
+ * `byDistance` count each of them once for an area, at the middle one of their days, each day
+ * measured by its first attempt. The first, because somebody on the way in is farthest then, while
+ * somebody who is at work outside a tight outline is as near on the first press as on the last.
+ * Somebody nearest to one area and later to another is in both rows.
  */
 export interface RefusedAttemptsByAreaDto {
   /** Null when no area was active to measure against. */
-  area: { id: string; name: string } | null;
+  area: {
+    id: string;
+    name: string;
+    /** As it is NOW. A paused or removed area accepts nobody, whatever its outline. */
+    state: 'active' | 'paused' | 'removed';
+    /** When HR last changed it: the attempts before that were measured against another outline. */
+    changedAt: string | null;
+  } | null;
   attempts: number;
   employees: number;
   /** Up to `REFUSED_NEAR_METERS`, up to `REFUSED_FAR_METERS`, and past it. All 0 without an area. */
@@ -392,6 +400,12 @@ export interface RefusedAttemptsByAreaDto {
   /** The middle employee's distance and the middle accuracy; null when there is none to take. */
   typicalDistanceMeters: number | null;
   typicalAccuracyMeters: number | null;
+  /**
+   * The outline as it stands may be tighter than the place: since the area last changed, several
+   * people — and at least half of those refused there — stood near it, farther than their phones'
+   * own error. A prompt to open the map: people pressing at the gate look the same.
+   */
+  tight: boolean;
 }
 
 // ── The ceremonies the phone runs ───────────────────────────────────────────

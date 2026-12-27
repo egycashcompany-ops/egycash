@@ -6,8 +6,10 @@
 // period is gathered by area: how many people, and how far from its edge they stood. An area whose
 // people were refused near it comes first, and is marked when they are several and most of them.
 //
-// THE MARK IS A PROMPT TO LOOK. People also press at the gate, on the way in, and nothing here can
-// tell the two apart: whoever opens the map can.
+// THE MARK IS A PROMPT TO LOOK, and the server's (`tight`): it is asked of the outline as it stands,
+// so an area widened this morning loses it at once. The figures beside it are the whole period's,
+// which is why a change made inside the period is dated on the row. People also press at the gate, on
+// the way in, and nothing here can tell the two apart: whoever opens the map can.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -24,23 +26,10 @@ import { Card, CardHeader } from '../../../../../shared/ui/Card';
 import { cn } from '../../../../../shared/lib/cn';
 import { formatNumber } from '../../../../../shared/lib/format';
 import { attemptDistanceText } from '../lib/distance-text';
-import { attemptAccuracyText } from './AttemptDetailDialog';
+import { attemptAccuracyText, attemptDay } from './AttemptDetailDialog';
 
-/** Fewer people than this near one area is chance, not an outline. */
-const SEVERAL = 3;
 /** The rows shown before «عرض كل المناطق»: the list under the summary must stay in sight. */
 export const AREAS_SHOWN = 5;
-
-/**
- * The outline may be tighter than the place: several people, and at least half of those refused
- * there, stood near it — farther than the phones' own error, which would explain them otherwise.
- */
-export const looksTight = (row: RefusedAttemptsByAreaDto): boolean =>
-  row.area !== null &&
-  row.byDistance.near >= SEVERAL &&
-  row.byDistance.near * 2 >= row.employees &&
-  row.typicalDistanceMeters !== null &&
-  row.typicalDistanceMeters > (row.typicalAccuracyMeters ?? 0);
 
 const areaKey = (row: RefusedAttemptsByAreaDto): string => row.area?.id ?? 'none';
 
@@ -49,6 +38,7 @@ export const RefusedByArea = ({
   loading,
   error,
   onRetry,
+  since,
   areaId,
   onPick,
 }: {
@@ -56,8 +46,11 @@ export const RefusedByArea = ({
   loading: boolean;
   error: unknown;
   onRetry: () => void;
+  /** The instant the period begins: a change to an area after it is dated on its row. */
+  since: string;
   /** The area the list below is narrowed to, or ''. */
   areaId: string;
+  /** Pressed again, the picked area is let go of: ''. */
   onPick: (areaId: string) => void;
 }): JSX.Element => {
   const t = useT();
@@ -96,27 +89,50 @@ export const RefusedByArea = ({
     {
       key: 'area',
       header: t('attendance.attempts.byArea.col.area'),
-      render: ({ area, ...row }) =>
+      render: ({ area, tight }) =>
         area === null ? (
           <span className="text-slate-500 dark:text-slate-400">
             {t('attendance.attempts.noActiveArea')}
           </span>
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <button
               type="button"
-              onClick={() => onPick(area.id)}
+              aria-pressed={area.id === areaId}
+              onClick={() => onPick(area.id === areaId ? '' : area.id)}
               title={t('attendance.attempts.filter.onlyThisArea')}
               className="text-start font-medium text-slate-800 hover:text-brand-700 hover:underline dark:text-slate-100 dark:hover:text-brand-300"
             >
               <bdi>{area.name}</bdi>
             </button>
-            {looksTight({ area, ...row }) && (
+            {area.state !== 'active' && (
+              <Badge size="sm" className="whitespace-nowrap">
+                {area.state === 'paused'
+                  ? t('attendance.attempts.byArea.state.paused')
+                  : t('attendance.attempts.byArea.state.removed')}
+              </Badge>
+            )}
+            {tight && (
               <span data-area-tight={area.id} className="inline-flex">
                 <Badge tone="warning" size="sm" className="whitespace-nowrap">
                   {t('attendance.attempts.byArea.tight')}
                 </Badge>
               </span>
+            )}
+            {area.id === areaId && (
+              <Badge tone="brand" size="sm" className="whitespace-nowrap">
+                {t('attendance.attempts.byArea.picked')}
+              </Badge>
+            )}
+            {area.changedAt !== null && area.changedAt >= since && (
+              <p
+                data-area-changed={area.id}
+                className="w-full text-xs text-slate-500 dark:text-slate-400"
+              >
+                {t('attendance.attempts.byArea.changed', {
+                  day: attemptDay(area.changedAt, locale),
+                })}
+              </p>
             )}
           </div>
         ),
@@ -137,7 +153,7 @@ export const RefusedByArea = ({
       key: 'near',
       header: t('attendance.attempts.byArea.col.near', { to: near }),
       align: 'center',
-      render: (row) => count(row.byDistance.near, looksTight(row)),
+      render: (row) => count(row.byDistance.near, row.tight),
     },
     {
       key: 'middle',
@@ -207,7 +223,7 @@ export const RefusedByArea = ({
           hoverable
           dense
         />
-        {rows.length > AREAS_SHOWN && (
+        {(all || shown.length < rows.length) && (
           <div className="border-t border-slate-100 px-3 py-1.5 dark:border-slate-800">
             <Button
               size="sm"

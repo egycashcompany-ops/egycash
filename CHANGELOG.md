@@ -26,11 +26,12 @@ its entry here in the same PR.
   - Inside, it is green and names the area. Outside, it names the nearest area and how far it is, and
     says whether to move closer or to wait for the phone to find its place.
   - The button stays: an attempt from outside is still kept for HR, whose area may be drawn too tight.
-  - After a refusal it says that nothing was recorded, and to contact HR if they are at their workplace.
+  - After a refusal it says that nothing was recorded, to try again once inside, and to contact HR if they
+    are at their workplace. It stays until the next press.
 - **«الرفض حسب أقرب منطقة» on «محاولات الحضور المرفوضة»** (owner, 2026-12-27): for each area, how many employees were
   refused outside it, how many of them within 100 m, up to 300 m and past it, and the usual distance and
-  accuracy. An area whose employees were mostly refused near its edge is marked «راجع حدودها». Pressing an
-  area narrows the list to it.
+  accuracy. An area whose employees were mostly refused near its edge since it last changed is marked «راجع
+  حدودها». Pressing an area narrows the list to it.
 - **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
   Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
   not the way there. A question mark in a circle, with its question, now opens the steps in place.

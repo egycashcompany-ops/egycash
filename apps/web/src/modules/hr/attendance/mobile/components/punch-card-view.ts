@@ -375,10 +375,6 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   );
   const place =
     location.state === 'ok' && input.place !== null ? placeOf(input.place, location.meters) : null;
-  // «You were outside» is over once the person is in: left in red beside «you are inside», it would
-  // read as the answer to a press they have yet to make.
-  const problem =
-    place?.state === 'inside' && input.refusal === 'outsideAreas' ? null : doing.problem;
   // A check-out right after the check-in (a second tap on the same big button) is the same punch:
   // the server would not write it, so the card does not offer it until it can count. Nor a punch
   // within the gap of any other scan the engine keeps (`retapOpensAt` — a reader's check-out
@@ -409,7 +405,6 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     state: 'ready',
     ...day,
     ...doing,
-    problem,
     kind,
     location,
     place,

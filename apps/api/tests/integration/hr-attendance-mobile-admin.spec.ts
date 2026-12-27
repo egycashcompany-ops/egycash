@@ -610,13 +610,15 @@ describe('the refused attempts, gathered by area', () => {
   it('counts each person once, at the first press of their Cairo days', async () => {
     expect(await byArea(adminToken)).toEqual([
       {
-        area: { id: String(MAADI), name: 'فرع المعادي' },
+        // No area of that id was ever stored: it is named by the attempts, and is not there now.
+        area: { id: String(MAADI), name: 'فرع المعادي', state: 'removed', changedAt: null },
         attempts: 5,
         employees: 2,
         // 260 for one; 900 and 30 for the other, whose middle day (the lower of two) is 30.
         byDistance: { near: 1, middle: 1, far: 0 },
         typicalDistanceMeters: 30,
         typicalAccuracyMeters: 14,
+        tight: false,
       },
       {
         area: null,
@@ -625,8 +627,48 @@ describe('the refused attempts, gathered by area', () => {
         byDistance: { near: 0, middle: 0, far: 0 },
         typicalDistanceMeters: null,
         typicalAccuracyMeters: 14,
+        tight: false,
       },
     ]);
+  });
+
+  it('says how each area stands now: changed since, paused, removed', async () => {
+    const drawn = await call('post', '/hr/attendance/areas', adminToken).send({
+      name: 'منطقة الملخص',
+      shape: 'circle',
+      center: { lat: 30.2, lng: 31.4 },
+      radiusMeters: 60,
+    });
+    expect(drawn.status).toBe(201);
+    const { id, updatedAt } = drawn.body.data as AttendanceAreaDto;
+    await PunchAttemptModel.create({
+      employeeId: new Types.ObjectId(hqEmployee.id),
+      userId: new Types.ObjectId(),
+      employeeBranchId: new Types.ObjectId(HQ),
+      at: new Date('2026-09-05T05:00:00.000Z'),
+      kind: 'in',
+      reason: 'outsideAreas',
+      position: { lat: 30.2, lng: 31.4, accuracyMeters: 9, fixedAt: new Date() },
+      nearestArea: { id: new Types.ObjectId(id), name: 'الاسم القديم', distanceMeters: 44 },
+      deviceId: null,
+      deviceLabel: null,
+      keyId: null,
+      ip: null,
+      userAgent: null,
+    });
+    const now = async () =>
+      (await byArea(adminToken, 'from=2026-09-01T00:00:00.000Z&to=2026-09-30T00:00:00.000Z'))[0]
+        ?.area;
+    expect(await now()).toEqual({
+      id,
+      name: 'منطقة الملخص',
+      state: 'active',
+      changedAt: updatedAt,
+    });
+    await call('patch', `/hr/attendance/areas/${id}`, adminToken).send({ isActive: false });
+    expect((await now())?.state).toBe('paused');
+    await call('delete', `/hr/attendance/areas/${id}`, adminToken);
+    expect((await now())?.state).toBe('removed');
   });
 
   it('counts for a branch reader only the people of their branch', async () => {

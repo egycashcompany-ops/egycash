@@ -954,6 +954,34 @@ prefixed `administration_` and their indexes are built at boot
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
   a store.
 
+### administration_goods_receipts
+```
+{ number: 'GRN-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot),
+  purchaseOrderId, purchaseOrderNumber, purchaseOrderBranchId (reference only), supplierId, supplier (snapshot),
+  currency, deliveryNoteNo|null, notes|null,
+  lines: [{ _id, poLineId, itemId, itemCode, itemName, unitId, unitName|null, qty, acceptedQty, rejectedQty,
+            reasonCode|null, reason|null, notes|null, returnedQty, unitPriceMinor, movedStock|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, postedAt|null, postedByUserId|null, postedByName|null, keeperEmployeeId|null,
+  keeperName|null, printCount, lastPrintedAt|null, cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What one store took in of one purchase order, in one delivery. A draft moves nothing and holds nothing of its
+  order; it does hold its store from retiring, and its order from being cancelled or closed. Nothing posts one before
+  P5.8, so until then every row is a draft or cancelled and the fields of the posting, the returns and the paper keep
+  their defaults.
+- `purchaseOrderId` and `warehouseId` are named at the create and never change. `branchId` is the store's branch, the
+  one scope field; `purchaseOrderBranchId` is the buyer's, and scopes nothing.
+- A line is copied from the order's, `poLineId`, once in a receipt: its item, its unit and its price as they were
+  ordered. `qty` is what was delivered, `acceptedQty` what the store kept, and `rejectedQty` the difference, which the
+  server works out. No read says the price yet.
+- `reasonCode` says why units were refused: `damaged`, `offSpec`, `expired`, `surplus` or `other`. A draft may leave it
+  null.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store; `{ purchaseOrderId: 1 }` what stands on an order; `{ supplierId: 1, postedAt: -1 }` a supplier's, by
+  which a delivery note entered twice is found too.
+
 ### administration_stock_adjustments
 ```
 { number: 'ADJ-YYYY-NNNNNN'|null, businessDate|null, status: draft|pendingApproval|posted|rejected|cancelled,

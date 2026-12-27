@@ -31,8 +31,10 @@ import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   type AdministrationApprovalRoundDto,
+  type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationQuotationFileDto,
+  type AdministrationRfqSupplierDto,
 } from './administration-procurement.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
@@ -431,6 +433,13 @@ export const POSTING_IS_POSTED: AdministrationPostingGuardSet = {
 export const POSTING_HOLDS_WAREHOUSE: AdministrationPostingGuardSet = {
   draft: true,
   posted: false,
+  cancelled: false,
+};
+
+/** What counts for an order and for its supplier: a cancelled one never came to be. */
+export const POSTING_STANDS: AdministrationPostingGuardSet = {
+  draft: true,
+  posted: true,
   cancelled: false,
 };
 
@@ -1071,6 +1080,251 @@ export interface AdministrationOpeningBalanceDetailDto extends AdministrationOpe
   showsCosts: boolean;
   /** Whoever wrote or edited it, its writer first: none of them posts it (`OB1`). */
   preparedBy: AdministrationOpeningBalancePreparerDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+// ── The goods receipt, «إذن استلام» (phase-5 §6.4, §7.2) ──
+//
+// What a store took in of one purchase order, in one delivery. Delivered is accepted and refused
+// together: what is accepted enters the stock when the receipt is posted, and what is refused goes back
+// with the supplier. Its items, their units and their prices are the order's own, so the client names
+// lines of the order and quantities alone.
+
+/** Why goods were refused at the door (phase-5 §5, P5Q-3): `other` needs the reason in words. */
+export const ADMINISTRATION_REJECTION_REASONS = [
+  'damaged',
+  'offSpec',
+  'expired',
+  'surplus',
+  'other',
+] as const;
+export type AdministrationRejectionReason = (typeof ADMINISTRATION_REJECTION_REASONS)[number];
+
+/** The acts a receipt's record may offer (phase-5 §4.4). */
+export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationGoodsReceiptAction =
+  (typeof ADMINISTRATION_GOODS_RECEIPT_ACTIONS)[number];
+
+/**
+ * Why a receipt is not begun (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its create):
+ * 'warehouseId' with 'otherWarehouse', no line of the order goes to that store. What the order says of
+ * itself and of the lines is `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, on an edit too.
+ */
+export const ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS = ['otherWarehouse'] as const;
+export type AdministrationGoodsReceiptDraftProblem =
+  (typeof ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS)[number];
+
+/** The supplier's own number of the paper the goods came with. */
+const deliveryNoteNo = z.string().trim().min(1).check(utf16Max(100));
+
+const goodsReceiptLine = z
+  .object({
+    poLineId: objectId(),
+    deliveredQty: zod3Number().check(integer()).min(1).max(1_000_000),
+    acceptedQty: zod3Number().check(integer()).min(0).max(1_000_000),
+    reasonCode: z.enum(ADMINISTRATION_REJECTION_REASONS).optional(),
+    reason: reasonWords.optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+
+/**
+ * No more is accepted than was delivered, and a reason belongs to goods that were refused: what the body
+ * alone shows is a 400 (phase-5 §4.4). Goods refused with no reason yet are a draft's right.
+ */
+const checkRefusedPart = (
+  {
+    deliveredQty,
+    acceptedQty,
+    reasonCode,
+    reason,
+  }: Pick<
+    z.infer<typeof goodsReceiptLine>,
+    'deliveredQty' | 'acceptedQty' | 'reasonCode' | 'reason'
+  >,
+  issues: z.RefinementCtx,
+): void => {
+  if (acceptedQty > deliveredQty) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['acceptedQty'],
+      message: 'no more is accepted than was delivered',
+    });
+    return;
+  }
+  if (acceptedQty < deliveredQty) return;
+  for (const [field, sent] of Object.entries({ reasonCode, reason })) {
+    if (sent === undefined) continue;
+    issues.addIssue({
+      code: 'custom',
+      path: [field],
+      message: 'nothing of this line was refused',
+    });
+  }
+};
+
+/**
+ * One line of the order as it came: what was delivered, and what of it was accepted. What was refused is
+ * the server's difference, so nobody sends it; `reasonCode` and `reason` say why. A line of the order
+ * stands once on a receipt, so an edit keeps its line by `poLineId`.
+ */
+export const AdministrationGoodsReceiptLineSchema = goodsReceiptLine.superRefine(checkRefusedPart);
+export type AdministrationGoodsReceiptLine = z.infer<typeof AdministrationGoodsReceiptLineSchema>;
+
+/**
+ * A draft, for good on the order and the store it names. No branch, supplier, item, unit, price, number
+ * or status: each is the server's. It may hold no line yet.
+ */
+export const CreateAdministrationGoodsReceiptSchema = z
+  .object({
+    purchaseOrderId: objectId(),
+    warehouseId: objectId(),
+    deliveryNoteNo: deliveryNoteNo.nullable().optional(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationGoodsReceiptLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationGoodsReceipt = z.infer<
+  typeof CreateAdministrationGoodsReceiptSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the note's number and the notes, and `lines`
+ * replaces the whole list. The order and the store never change: a body that names one is refused rather
+ * than dropped.
+ */
+export const UpdateAdministrationGoodsReceiptSchema = z
+  .object({
+    deliveryNoteNo: deliveryNoteNo.nullable().optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationGoodsReceiptLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationGoodsReceipt = z.infer<
+  typeof UpdateAdministrationGoodsReceiptSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * posting, both included, so a draft is in no list filtered by them, and `search` is the start of the
+ * receipt's number, of the order's or of the supplier's note, without regard to case.
+ */
+export const ListAdministrationGoodsReceiptsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    supplierId: objectId().optional(),
+    purchaseOrderId: objectId().optional(),
+    itemId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: stockSearch,
+  })
+  .strict();
+export type ListAdministrationGoodsReceiptsQuery = z.infer<
+  typeof ListAdministrationGoodsReceiptsQuerySchema
+>;
+
+/** A row of the register. It says no price. */
+export interface AdministrationGoodsReceiptDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  purchaseOrderId: string;
+  purchaseOrderNumber: string;
+  supplier: AdministrationRfqSupplierDto;
+  /** The supplier's own number of the paper the goods came with. */
+  deliveryNoteNo: string | null;
+  lineCount: number;
+  /** Whether anything of it was refused. */
+  hasRejected: boolean;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the order's line names it, and the unit the order counts it in. */
+export interface AdministrationGoodsReceiptLineDto {
+  lineId: string;
+  poLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  deliveredQty: number;
+  acceptedQty: number;
+  rejectedQty: number;
+  /** Why the rest was refused; null where nothing was, and on a draft that does not say yet. */
+  reasonCode: AdministrationRejectionReason | null;
+  reason: string | null;
+  notes: string | null;
+  /** What is to come of the order's line now, all its receipts told. Null once the receipt has ended. */
+  toComeQty: number | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the order's: the receipt waits for the
+   * unit to be put back. Null where they agree, and once it has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+}
+
+/** Another draft of the same order and store. It has no number: whoever wrote it and the day say which. */
+export interface AdministrationGoodsReceiptDraftRefDto {
+  id: string;
+  /** Null once the account is gone. */
+  writtenBy: LocalizedString | null;
+  /** The Cairo day it was begun, YYYY-MM-DD. */
+  day: string;
+}
+
+/**
+ * Another receipt of the same supplier with the same note number, in any branch: the same paper may have
+ * been entered twice (OD-58). A reader who may not open it learns its number and its status alone.
+ */
+export interface AdministrationGoodsReceiptNoteDto {
+  /** Whether the reader may open it: their key reaches its store. */
+  opens: boolean;
+  /** Null while it is a draft. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  /** These three are null where `opens` is false. */
+  id: string | null;
+  writtenBy: LocalizedString | null;
+  day: string | null;
+}
+
+/** The record (phase-5 §6.12). It says no price. */
+export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoodsReceiptDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  notes: string | null;
+  lines: AdministrationGoodsReceiptLineDto[];
+  /** What the order says while this is a draft; null once it has ended. */
+  purchaseOrderStatus: AdministrationPurchaseOrderStatus | null;
+  /** The day the order was to come, YYYY-MM-DD. Null when it names none, and once the receipt has ended. */
+  expectedDeliveryAt: string | null;
+  /** Whether this reader may post it: whoever approved the order may not. Null once it has ended. */
+  mayPost: boolean | null;
+  /** The other drafts of the order at this store, oldest first; empty once the receipt has ended. */
+  otherDrafts: AdministrationGoodsReceiptDraftRefDto[];
+  /** Whatever else stands under the same note number; empty with none, and once the receipt has ended. */
+  sameNoteReceipts: AdministrationGoodsReceiptNoteDto[];
   attachments: AdministrationStockDocumentFileDto[];
   postedByUserId: string | null;
   cancelledAt: string | null;

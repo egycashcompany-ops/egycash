@@ -364,6 +364,7 @@ describe('the module’s query keys', () => {
       stock: ['administration', 'stock'],
       stockAdjustments: ['administration', 'stockAdjustments'],
       openingBalances: ['administration', 'openingBalances'],
+      goodsReceipts: ['administration', 'goodsReceipts'],
     });
   });
 });
@@ -564,6 +565,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.rfqs,
     // What is on order, beside what the stores hold (P5.2).
     administrationKeys.stock,
+    // What a draft receipt says is still to come of it (P5.6).
+    administrationKeys.goodsReceipts,
     // What waits on senior management, whose page lists the company's rung (P4.8).
     ['executive', 'decisions'],
   ];

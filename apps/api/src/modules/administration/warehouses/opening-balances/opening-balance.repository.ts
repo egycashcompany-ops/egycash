@@ -1,6 +1,5 @@
 import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import {
-  ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
   type AdministrationPostingGuardSet,
@@ -16,14 +15,12 @@ import {
 } from '../../shared/document-number';
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
 import { invalidTransition } from './opening-balance-rules';
 import {
   AdministrationOpeningBalanceModel,
   type AdministrationOpeningBalanceDoc,
 } from './opening-balance.model';
-
-/** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
-const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
 
 class AdministrationOpeningBalanceRepository extends BaseRepository<AdministrationOpeningBalanceDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -113,7 +110,7 @@ class AdministrationOpeningBalanceRepository extends BaseRepository<Administrati
     return this.linkWrite(
       id,
       version,
-      { [LAST_SLOT]: { $exists: false } },
+      { [LAST_ATTACHMENT_SLOT]: { $exists: false } },
       { $push: { attachments: entry } },
       by,
       scope,
@@ -147,19 +144,17 @@ class AdministrationOpeningBalanceRepository extends BaseRepository<Administrati
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationOpeningBalanceDoc | null> {
-    return this.model
-      .findOneAndUpdate(
-        this.baseFilter(scope, {
-          _id: new Types.ObjectId(id),
-          __v: version,
-          ...condition,
-          ...this.writeConditions(),
-        }),
-        { ...change, $set: { updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after' },
-      )
-      .lean<AdministrationOpeningBalanceDoc>()
-      .exec();
+    return writeLink(
+      this.model,
+      this.baseFilter(scope, {
+        _id: new Types.ObjectId(id),
+        __v: version,
+        ...condition,
+        ...this.writeConditions(),
+      }),
+      change,
+      by,
+    );
   }
 }
 

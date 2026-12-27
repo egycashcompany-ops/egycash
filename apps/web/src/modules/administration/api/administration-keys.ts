@@ -14,6 +14,9 @@
 // whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
 // (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
 // as its last save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
+// `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's record says what is still
+// to come of its order. The receipt topic reaches `purchaseOrders` in turn, where an order's record says
+// what stands on it.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
@@ -46,6 +49,8 @@ export const administrationKeys = {
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
   /** The opening balances' register and each one's record (P5.4, P5.W2). */
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
+  /** The goods receipts' register and each one's record (P5.6; its screens are P5.W3's). */
+  goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

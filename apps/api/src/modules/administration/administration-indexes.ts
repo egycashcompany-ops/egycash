@@ -22,6 +22,7 @@ import { AdministrationQuotationModel } from './procurement/quotations/quotation
 import { AdministrationRfqModel } from './procurement/rfqs/rfq.model';
 import { AdministrationSupplierModel } from './procurement/suppliers/supplier.model';
 import { AdministrationCounterModel } from './shared/counter.model';
+import { AdministrationGoodsReceiptModel } from './warehouses/goods-receipts/goods-receipt.model';
 import { AdministrationOpeningBalanceModel } from './warehouses/opening-balances/opening-balance.model';
 import { AdministrationStockAdjustmentModel } from './warehouses/stock-adjustments/stock-adjustment.model';
 import { AdministrationStockBalanceModel } from './warehouses/stock/stock-balance.model';
@@ -41,6 +42,7 @@ export const administrationModels: Model<never>[] = [
   AdministrationPurchaseOrderModel,
   AdministrationStockMovementModel,
   AdministrationStockBalanceModel,
+  AdministrationGoodsReceiptModel,
   AdministrationOpeningBalanceModel,
   AdministrationStockAdjustmentModel,
   AdministrationCounterModel,

@@ -184,6 +184,13 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     ]);
     expect(writes.match(/__v[^,}]*/g)).toEqual(['__v: 1 ']);
     expect(writes).toMatch(/async storeReceipt\([\s\S]*\{ \$set: set \}, \{ session \}\)/);
+    // Nor for whoever drafts one, who is told of an order that sends something to a store of theirs, and
+    // of its status after that (P5 plan §4.2).
+    const drafted = repository.slice(repository.indexOf('  async forReceiving('));
+    expect(drafted).toContain(
+      '.findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))',
+    );
+    expect(drafted).not.toMatch(/status/);
   });
 
   it('no filter spells a status: the repository names none, and each question its own set', () => {

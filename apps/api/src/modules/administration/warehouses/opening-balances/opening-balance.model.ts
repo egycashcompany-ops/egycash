@@ -21,6 +21,7 @@ import {
   type BaseDocFields,
 } from '../../../../shared/base/base.model';
 import { attachmentSchema, type AdministrationAttachmentSub } from '../../shared/file-link';
+import { localized, optionalLocalized, warehouseSnapSchema } from '../../shared/snapshot-schemas';
 // `import type`: the mappers read this model's document, so a runtime import here would load the
 // warehouses' whole feature under everything that maps a document.
 import type { AdministrationWarehouseSnap } from '../warehouses/index';
@@ -64,24 +65,6 @@ export interface AdministrationOpeningBalanceDoc extends BaseDocFields {
   cancelledAt: Date | null;
   cancelledByUserId: Types.ObjectId | null;
 }
-
-/** A localized copy that is always there. */
-const localized = () => ({
-  ar: { type: String, required: true },
-  en: { type: String, required: true },
-});
-
-/** A localized copy that may be null: a unit no longer on file, a branch that could not be named. */
-const optionalLocalized = () => ({ ar: { type: String }, en: { type: String } });
-
-const warehouseSnapSchema = new Schema<AdministrationWarehouseSnap>(
-  {
-    code: { type: String, required: true },
-    name: localized(),
-    branchName: optionalLocalized(),
-  },
-  { _id: false },
-);
 
 const lineSchema = new Schema<AdministrationOpeningBalanceLineSub>({
   itemId: { type: Schema.Types.ObjectId, required: true },

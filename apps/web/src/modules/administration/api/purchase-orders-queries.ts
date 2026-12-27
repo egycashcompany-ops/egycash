@@ -148,13 +148,15 @@ export const usePurchaseOrderAward = (
 
 /**
  * What an order's write moves: the orders, the requests it buys for, its RFQ's record, what the stock's
- * lists say is on order, and what waits on senior management.
+ * lists say is on order, what a draft receipt says is still to come of it, and what waits on senior
+ * management.
  */
 export const PURCHASE_ORDER_SUBTREES = [
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
   administrationKeys.rfqs,
   administrationKeys.stock,
+  administrationKeys.goodsReceipts,
   ['executive', 'decisions'],
 ] as const;
 

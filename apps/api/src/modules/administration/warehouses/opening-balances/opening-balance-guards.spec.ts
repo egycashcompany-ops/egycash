@@ -67,8 +67,9 @@ describe('spec 9: one writer of an opening’s status', () => {
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the first; a draft's evidence is added or taken off by the second.
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
+    // A status moves by it; a draft's evidence is added or taken off by the shared link write.
+    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(']);
+    expect(body(repository, 'private async linkWrite')).toContain('return writeLink(');
     expect(service).not.toContain('AdministrationOpeningBalanceModel');
     // An opening is never deleted: it ends in a status.
     expect(service).not.toMatch(/softDelete|restoreById/);
@@ -168,7 +169,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(body(repository, 'private async linkWrite')).toContain('...this.writeConditions(),');
     // The list's bound rides in the write that links (design §11.4).
     expect(body(repository, 'async pushAttachment')).toContain(
-      '{ [LAST_SLOT]: { $exists: false } },',
+      '{ [LAST_ATTACHMENT_SLOT]: { $exists: false } },',
     );
   });
 

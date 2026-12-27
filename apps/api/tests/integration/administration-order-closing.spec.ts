@@ -182,8 +182,8 @@ describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () 
   it('a draft receipt stops both ends and names its store, its writer and its day; a part is still cancelled', async () => {
     const { order } = await shared();
     const drafts = [
-      await draftReceipt(order, here.storeA, 'منى'),
-      await draftReceipt(order, here.storeB, 'هالة'),
+      await draftReceipt(order, here.storeA, here.mona),
+      await draftReceipt(order, here.storeB, here.hala),
     ].map((one) => `receipts:draft:${one}`);
     expect(endsOf(await read(order))).toEqual(['cancel:draftReceipt', 'cancelRemainder:on']);
     refused(await cancel(order), 422, BLOCKED, drafts);
@@ -213,7 +213,7 @@ describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () 
     expect(endsOf(now)).toEqual(['close:on', 'cancelRemainder:on']);
     refused(await cancel(now), 422, BLOCKED, [posted]);
 
-    const draft = `receipts:draft:${await draftReceipt(order, here.storeB, 'هالة')}`;
+    const draft = `receipts:draft:${await draftReceipt(order, here.storeB, here.hala)}`;
     expect(endsOf(await read(order))).toEqual(['close:draftReceipt', 'cancelRemainder:on']);
     refused(await cancel(now), 422, BLOCKED, [posted, draft]);
     refused(await close(now), 422, BLOCKED, [draft]);
@@ -484,7 +484,7 @@ describe('who may close it, and what refuses first (P4 plan §4.2, §9.3)', () =
       'cancelRemainder:outOfReach',
     ]);
     // Out of reach is said before the draft that would stop them anyway.
-    await draftReceipt(order, here.storeA, 'منى');
+    await draftReceipt(order, here.storeA, here.mona);
     expect(endsOf(await read(order, closerOfUnit))[0]).toBe('close:outOfReach');
     await dropDrafts(order);
 

@@ -327,6 +327,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // Opening balances (P5 plan §10.1), read under the stock's own key and signalled by their stores'
   // branches too.
   'administration.openingBalance': { permission: 'administrationStock.view' },
+  // Goods receipts (P5 plan §10.1), by their stores' branches, whoever bought the goods.
+  'administration.goodsReceipt': { permission: 'administrationGoodsReceipt.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's

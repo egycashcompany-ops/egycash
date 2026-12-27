@@ -6693,6 +6693,48 @@ Repository-wide findings outside this module are listed for the owner in
     and a return, whose statuses are the same.
   - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and the API reads, posts and cancels them.
     What was posted stays in the ledger, and is put right by an adjustment.
+- **P5.6a built** (2026-12-26). The goods receipt of a store as a draft, as the P5 re-detail's §4.1 to §4.4, §6.4, §6.12,
+  §7.10 and §9.1 say: written on one order that was sent and one store it delivers to, changed, given its files and
+  cancelled; its register and its record; the page `administration.goods-receipts` with its keys `.view`, in five
+  ready-made roles, and `.create`, in none until P5.12; its number's counter, its topic, the category
+  `administration-delivery-documents`, the store its draft holds from retiring, and its answer to the acts that end an
+  order. It moves no stock and nothing of an order, and P5.8 posts it. P5.6 is two pull requests (§3, corrected there):
+  what is due at a store, and the signal that refreshes it, are P5.6b. Where the code had to choose, or does other than
+  the re-detail says:
+  - *What P5.5 left open is settled* (§7.10, corrected there). An order that receipts were posted on is told the number
+    of the last by `postedAt`, one reversed since among them; a draft is told by its store's code, whoever began it, by
+    their Arabic name, and its Cairo day. A posted receipt with no number ends the act in a 500, and is never read as
+    "none".
+  - *From this slice a draft stops the buyer,* and nobody can write one but whoever holds every key, or a role made by
+    hand. The words that the web has for it since P5.5 say to post it or to cancel it; no screen does either before
+    P5.W3, and its cancel goes by the route. The dialog of an order's cancel that is refused for one closes in those
+    words, with the store, the writer and the day, and no longer as an order that changed.
+  - *A draft begun or cancelled signals its order too* (§10.1, added there), on the buyer's branch: it changes which acts
+    the order's record offers, and whoever may end the order can be of another branch than the store's, or read no
+    receipt.
+  - *A draft may leave a refusal without its reason,* and the posting asks for it (§6.4, corrected there): a line is
+    saved as it is counted.
+  - *A line copies the order's,* and not the item, at each save that sends it: what came is held against what was
+    ordered. Where the item is counted in another unit since, the record says so beside the line, as the other two
+    documents' do, and only the posting refuses it.
+  - *A store that none of the order's lines goes to is refused before the caller's reach over it is asked,* a 422 before
+    the 403, as §4.2's table has it. It is asked of the store itself, since with no line sent the orders' own rule has
+    nothing to judge.
+  - *An order out of reach is answered as one that does not exist,* and the top bar's branch is asked of the store
+    alone: judged on the order as well, its 400 could hardly be met.
+  - *An edit that sends no lines asks whether the order still receives,* and judges no stored line again: the record says
+    what is to come of each now, and the posting judges them all.
+  - *The same note's receipts are looked for over the whole company* (§6.12, corrected there), and one that the reader may
+    not open is told by its number and status alone.
+  - *Once a receipt has ended its record says nothing of its order as it stands,* nor of other receipts: it is what was.
+  - *No price on any read* (§9.3, corrected there). The order's price of each line is stored from the first save, and
+    P5.8 adds the field with the rule of who sees it.
+  - *`shared/link-write.ts` and `shared/snapshot-schemas.ts` are lifted* from the openings, the adjustments and the
+    orders, whose behaviour does not change: the one write of a listed file, and the schemas of a copied store and of a
+    name. The order as a draft meets it is read in `purchase-order-receiving.ts`, beside what the posting moves of it.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. The drafts stay in a collection that
+    nothing reads, hold no number and no stock, and stop no order any more; their files stay in Files. Once one is
+    posted the orders would hear that nothing was received, so the slice is changed forward and not reverted.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

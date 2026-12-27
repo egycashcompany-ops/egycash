@@ -3,7 +3,6 @@ import {
   ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
-  ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   type AdministrationStockAdjustmentGuardSet,
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
@@ -24,14 +23,12 @@ import {
   type AdministrationFileLinkSub,
 } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
 import { invalidTransition } from './stock-adjustment-rules';
 import {
   AdministrationStockAdjustmentModel,
   type AdministrationStockAdjustmentDoc,
 } from './stock-adjustment.model';
-
-/** The list's last slot: while it is empty, the list holds fewer than the bound (design §11.4). */
-const LAST_SLOT = `attachments.${String(ADMINISTRATION_MAX_LIST_ATTACHMENTS - 1)}`;
 
 class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<AdministrationStockAdjustmentDoc> {
   protected readonly awaitingDecision = statusesWhere(ADJ_APPROVAL_PENDING);
@@ -166,7 +163,7 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
     return this.linkWrite(
       id,
       version,
-      { [LAST_SLOT]: { $exists: false } },
+      { [LAST_ATTACHMENT_SLOT]: { $exists: false } },
       { $push: { attachments: entry } },
       by,
       scope,
@@ -200,19 +197,17 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
     by: string,
     scope: ScopeSelector,
   ): Promise<AdministrationStockAdjustmentDoc | null> {
-    return this.model
-      .findOneAndUpdate(
-        this.baseFilter(scope, {
-          _id: new Types.ObjectId(id),
-          __v: version,
-          ...condition,
-          ...this.writeConditions(),
-        }),
-        { ...change, $set: { updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { returnDocument: 'after' },
-      )
-      .lean<AdministrationStockAdjustmentDoc>()
-      .exec();
+    return writeLink(
+      this.model,
+      this.baseFilter(scope, {
+        _id: new Types.ObjectId(id),
+        __v: version,
+        ...condition,
+        ...this.writeConditions(),
+      }),
+      change,
+      by,
+    );
   }
 }
 

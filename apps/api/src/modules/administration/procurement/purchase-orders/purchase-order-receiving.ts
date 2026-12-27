@@ -1,7 +1,7 @@
 // What goods receipts move of a purchase order (P5 plan §7.8, §7.9): the one file that writes a line's
 // `receivedQty`, and the order's receipt status with it, up as a receipt is posted and down as goods go
 // back. A receipt and a supplier return call it inside their own transaction, so a miss throws and
-// undoes all of theirs.
+// undoes all of theirs. And the order itself, read for a receipt that is still a draft.
 //
 // NO SCOPE: a keeper need not reach the branch of the buyer who ordered. What binds is the order's
 // status and its lines, which the write's own filter holds.
@@ -59,6 +59,14 @@ export interface GivenBackOrder {
 
 const broken = (id: string, what: string): InternalError =>
   new InternalError(new Error(`purchase order ${id} ${what}`));
+
+/**
+ * The order as a receipt's draft meets it, whole, or null (P5 plan §4.2). Whether the caller reaches a
+ * store it goes to is the receipt's to ask, before a word of the order is told.
+ */
+export const purchaseOrderForReceipt = async (
+  id: string,
+): Promise<AdministrationPurchaseOrderDoc | null> => repository.forReceiving(id);
 
 /**
  * What a posted receipt accepted, added to its order (P5 plan §7.8): every line of the receipt is the

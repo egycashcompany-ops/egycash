@@ -967,7 +967,8 @@ export const ErrorCodes = {
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
    * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
    * draft edit or submission, 'warehouseId'; its items may be retired ones. On an opening balance's
-   * create or draft edit, 'warehouseId', or 'lines.<i>.itemId' for each line the body sends.
+   * create or draft edit, 'warehouseId', or 'lines.<i>.itemId' for each line the body sends. On a goods
+   * receipt's, 'lines.<i>.itemId' alone, for each line the body sends that accepts any of the item.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -990,16 +991,17 @@ export const ErrorCodes = {
    * document not yet ended that names it; nothing was written. One detail per hold, `field`
    * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
-   * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), and a draft opening
-   * balance the one it opens (P5.4); the other documents that move stock join with their slices.
+   * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
+   * the one it opens (P5.4), and a draft goods receipt the one it brings goods to (P5.6); a supplier
+   * return joins with its slice.
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
    * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment or of an
-   * opening balance; design §11.4); the file was not linked and nothing of it is kept (an upload that
-   * raced past the check is withdrawn). One detail, `field` 'attachments', `code` 'limit'. Remove an
-   * entry first.
+   * opening balance, what came with a goods receipt; design §11.4); the file was not linked and nothing
+   * of it is kept (an upload that raced past the check is withdrawn). One detail, `field`
+   * 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1054,9 +1056,10 @@ export const ErrorCodes = {
    * On an issued order's cancel, one of `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS`: 'receipts'
    * with 'posted' (`message` a goods receipt's number) or 'draft' (`message` its store, who wrote it
    * and the day). On its close, one of `ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS`: 'receipts' with
-   * 'none' or 'draft'. On what a goods receipt says of it, one of
-   * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, as listed there. On a stock adjustment's create
-   * or draft edit, one of
+   * 'none' or 'draft'. On a goods receipt's create or draft edit, one of
+   * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, what its order says of it, as listed there; its
+   * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
+   * 'otherWarehouse'. On a stock adjustment's create or draft edit, one of
    * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
    * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
    * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a

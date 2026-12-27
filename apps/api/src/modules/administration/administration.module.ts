@@ -25,6 +25,8 @@
 // as drafts: two of their three keys, their page, their router and their evidence's authorizer; and
 // P5.3b their decision, with the third key, the type its chains are written for, and the first posting.
 // P5.4 adds the opening balances: the stock's second key, their router and their evidence's authorizer.
+// P5.6a adds the goods receipts, as drafts: their first two keys, their page, their router and their
+// files' authorizer, and what they answer to the orders they are written on.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -56,6 +58,10 @@ import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
 } from './procurement/suppliers';
+import {
+  buildAdministrationGoodsReceiptsRouter,
+  goodsReceiptFileAuthorizer,
+} from './warehouses/goods-receipts/index';
 import {
   buildAdministrationOpeningBalancesRouter,
   openingBalanceFileAuthorizer,
@@ -280,6 +286,26 @@ const stockAdjustmentPermissions = declarePermissions(
   'administration.stock-adjustments',
 );
 
+// Goods receipts (P5 plan §9.1; design §6.2): `view` reads the register, a record and its files,
+// fail-closed by the store's branch (§7.2), and says no price; `create` writes a draft on an order that
+// delivers to a store of its reach, and changes and cancels one, whoever began it (OD-10 A), without the
+// keys of the orders. It is the key that will post one too (P5.8), and its name says so from the start: a
+// key is granted by its name, and nobody asks again when the posting joins it.
+const goodsReceiptPermissions = declarePermissions(
+  'administration',
+  'administrationGoodsReceipt',
+  { en: 'Goods receipts', ar: 'أذون الاستلام' },
+  [],
+  [
+    { action: 'view', name: { en: 'View goods receipts', ar: 'عرض أذون الاستلام' } },
+    {
+      action: 'create',
+      name: { en: 'Record and post goods receipts', ar: 'تسجيل أذون الاستلام وترحيلها' },
+    },
+  ],
+  'administration.goods-receipts',
+);
+
 // The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
 // and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
 // ORGANIZATION scope by its service: one policy serves the whole company.
@@ -309,6 +335,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...rfqPermissions,
   ...purchaseOrderPermissions,
   ...stockPermissions,
+  ...goodsReceiptPermissions,
   ...stockAdjustmentPermissions,
   ...procurementPolicyPermissions,
 ];
@@ -371,6 +398,13 @@ export const administrationPages: PageDef[] = [
     sortOrder: 66,
   },
   {
+    id: 'administration.goods-receipts',
+    moduleId: 'administration',
+    name: { en: 'Goods receipts', ar: 'أذون الاستلام' },
+    route: '/administration/goods-receipts',
+    sortOrder: 67,
+  },
+  {
     id: 'administration.stock-adjustments',
     moduleId: 'administration',
     name: { en: 'Stock adjustments', ar: 'التسويات المخزنية' },
@@ -422,6 +456,10 @@ export const administrationModule: ModuleManifest = {
       router: buildAdministrationStockMovementsRouter(),
     },
     {
+      prefix: '/administration/goods-receipts',
+      router: buildAdministrationGoodsReceiptsRouter(),
+    },
+    {
       prefix: '/administration/opening-balances',
       router: buildAdministrationOpeningBalancesRouter(),
     },
@@ -449,6 +487,7 @@ export const administrationModule: ModuleManifest = {
     'administration_purchase_orders',
     'administration_stock_movements',
     'administration_stock_balances',
+    'administration_goods_receipts',
     'administration_opening_balances',
     'administration_stock_adjustments',
     'administration_counters',
@@ -499,7 +538,8 @@ export const administrationModule: ModuleManifest = {
   // `administration/rfq` (P3 plan §4.3, P3.4), for the quotation itself names no entity of files, a
   // purchase order's signed copy under `administration/purchaseOrder` (P4 plan §4.3, P4.6), an
   // adjustment's evidence and its signed copy under `administration/stockAdjustment` (P5 plan §4.3,
-  // P5.3a, P5.3b), and an opening's evidence under `administration/openingBalance` (P5.4).
+  // P5.3a, P5.3b), an opening's evidence under `administration/openingBalance` (P5.4), and what came
+  // with a delivery under `administration/goodsReceipt` (P5.6).
   fileEntityAuthorizers: [
     supplierFileAuthorizer,
     purchaseRequestFileAuthorizer,
@@ -507,6 +547,7 @@ export const administrationModule: ModuleManifest = {
     purchaseOrderFileAuthorizer,
     stockAdjustmentFileAuthorizer,
     openingBalanceFileAuthorizer,
+    goodsReceiptFileAuthorizer,
   ],
   seed: seedAdministration,
 };

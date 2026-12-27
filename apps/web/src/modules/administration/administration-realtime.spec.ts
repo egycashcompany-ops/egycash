@@ -13,6 +13,8 @@ import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
+  openingBalanceKey,
+  openingBalanceListKey,
   procurementPolicyKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
@@ -424,15 +426,22 @@ describe('the stock adjustment’s realtime row', () => {
   });
 });
 
-// P5.4: the openings' topic; their screens come in P5.W2.
+// P5.4: the openings' topic, read by their screens (P5.W2).
 describe('the opening balance’s realtime row', () => {
+  const openings = [...administrationKeys.openingBalances];
+
   it('refetches the openings alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
-    const openings = [...administrationKeys.openingBalances];
     expect(keysForTopic('administration.openingBalance')).toEqual([openings]);
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(openings)),
     );
     expect(reaching).toEqual(['administration.openingBalance']);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')]) {
+      expect(key.slice(0, 2)).toEqual(openings);
+    }
   });
 });
 

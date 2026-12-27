@@ -20,6 +20,7 @@ import {
   defaultStockRange,
   isMovementKind,
   isStockLevel,
+  readDay,
   readStockRange,
   stockDocumentPath,
   stockEmptyKey,
@@ -108,6 +109,12 @@ describe('the days the movements are asked for', () => {
     }
   });
 
+  it('are, for a list that opens on none, the address’s own real day or nothing', () => {
+    expect(readDay('2026-10-01')).toBe('2026-10-01');
+    for (const word of [null, '', '2026-02-30', 'today'])
+      expect(readDay(word), word ?? '').toBe('');
+  });
+
   it('are refused here exactly where the server refuses them: backwards, or past a year and a day', () => {
     const from = '2026-01-01';
     const last = addDaysYmd(from, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
@@ -167,7 +174,10 @@ describe('where a balance’s row leads', () => {
 
 describe('a movement’s document', () => {
   it('is a link to its record where its kind has a page, and text until then, whatever the reader may open', () => {
-    expect(STOCK_DOCUMENT_PATHS).toEqual({ stockAdjustment: '/administration/stock-adjustments' });
+    expect(STOCK_DOCUMENT_PATHS).toEqual({
+      openingBalance: '/administration/stock/opening-balances',
+      stockAdjustment: '/administration/stock-adjustments',
+    });
     expect(
       ADMINISTRATION_STOCK_DOCUMENT_KINDS.map((kind) => [
         kind,
@@ -176,7 +186,7 @@ describe('a movement’s document', () => {
     ).toEqual([
       ['goodsReceipt', null],
       ['supplierReturn', null],
-      ['openingBalance', null],
+      ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
     ]);
   });

@@ -59,11 +59,11 @@ import {
   DecideStockAdjustmentDialog,
   ReturnStockAdjustmentDialog,
   StockAdjustmentShortMark,
-  StockAdjustmentUnitMark,
   SubmitStockAdjustmentDialog,
   sayStockAdjustmentOutcome,
 } from '../components/StockAdjustmentActionDialogs';
 import { StockAdjustmentStatusBadge } from '../components/StockAdjustmentStatusBadge';
+import { StockUnitMark } from '../components/StockMoves';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
 import { readRefused } from '../lib/refusals';
 import {
@@ -292,7 +292,7 @@ const LinesCard = ({
       render: (line) => (
         <>
           {line.unitName === null ? '—' : localized(line.unitName, locale)}
-          <StockAdjustmentUnitMark line={line} />
+          <StockUnitMark of="adjustment" line={line} />
         </>
       ),
     },

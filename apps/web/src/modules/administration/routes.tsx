@@ -6,8 +6,8 @@
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
 // procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
-// P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision, and
-// P5.W1c their editor, each route behind the key its endpoint takes:
+// P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
+// P5.W1c their editor, P5.W2 the opening balances — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -47,6 +47,14 @@
 //   /administration/stock                        administrationStock.view              P5.W1a
 //   /administration/stock/movements              administrationStock.view              P5.W1a
 //                                                (from the stock, an item's record)
+//   /administration/stock/opening-balances       administrationStock.view              P5.W2
+//                                                (from the stock)
+//   /administration/stock/opening-balances/new   administrationStock.view, nesting     P5.W2
+//                                                .openBalance (from the register)
+//   /administration/stock/opening-balances/:id   administrationStock.view              P5.W2
+//                                                (from the register, a movement)
+//   /administration/stock/opening-balances/:id/edit  administrationStock.view, nesting P5.W2
+//                                                .openBalance (from the record)
 //   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
 //   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
 //                                                (from the register, the home's count) P5.W1b
@@ -59,14 +67,14 @@
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request, a request for quotation, a supplier's quotation, a purchase order and a stock adjustment are
-// the five documents whose editor is a page, since each holds up to a hundred lines (P2 plan §9.2, P3
-// plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit, decide, return and cancel, issue and close
-// the bidding, replace a quotation's file and withdraw it — are dialogs on the record. A request for
-// quotation has no `new`: it is made from the queue's lines. A quotation has one, and is read on its
-// RFQ's record alone. An order's `new` names the award it is written from in its address. An adjustment
-// is edited under the key that writes it, for it has no other. Every key is this module's own: no route
-// gates on another module's key.
+// request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment and an
+// opening balance are the six documents whose editor is a page, since each holds up to a hundred lines (P2
+// plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit, decide, return and cancel,
+// issue and close the bidding, replace a quotation's file and withdraw it, post — are dialogs on the
+// record. A request for quotation has no `new`: it is made from the queue's lines. A quotation has one, and
+// is read on its RFQ's record alone. An order's `new` names the award it is written from in its address. An
+// adjustment and an opening are each edited under the key that writes them, for they have no other. Every
+// key is this module's own: no route gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -77,6 +85,9 @@ import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
+import { OpeningBalanceEditorPage } from './pages/OpeningBalanceEditorPage';
+import { OpeningBalancesPage } from './pages/OpeningBalancesPage';
 import { ProcurementPolicyPage } from './pages/ProcurementPolicyPage';
 import { PurchaseOrderDetailPage } from './pages/PurchaseOrderDetailPage';
 import { PurchaseOrderEditorPage } from './pages/PurchaseOrderEditorPage';
@@ -318,6 +329,43 @@ export default function AdministrationRoutes(): JSX.Element {
           element={
             <RequirePermission permission="administrationStock.view">
               <StockMovementsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <OpeningBalancesPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `new` before `:id`, which would swallow it. */}
+        <Route
+          path="stock/opening-balances/new"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <RequirePermission permission="administrationStock.openBalance">
+                <OpeningBalanceEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances/:id"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <OpeningBalanceDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances/:id/edit"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <RequirePermission permission="administrationStock.openBalance">
+                <OpeningBalanceEditorPage />
+              </RequirePermission>
             </RequirePermission>
           }
         />

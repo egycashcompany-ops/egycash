@@ -26,7 +26,7 @@
 // answer with no body (204) says the adjustment is out of the reader's reach, so they go to the
 // department's home.
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { type AdministrationStockAdjustmentDetailDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -38,7 +38,6 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Field, Form, FormActions, Textarea } from '../../../shared/ui/form';
 import { PlusIcon } from '../../../shared/ui/icons';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
-import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import {
   useCreateStockAdjustment,
@@ -54,6 +53,15 @@ import {
   StockAdjustmentLineFields,
   type AdjustmentLineWords,
 } from '../components/StockAdjustmentLineFields';
+import {
+  DraftAlert,
+  DraftShut,
+  DraftStore,
+  DraftUnread,
+  capTone,
+  whyNotEditable,
+  type Behind,
+} from '../components/StockDraftParts';
 import { WarehousePicker } from '../components/WarehousePicker';
 import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import { MAX_LINES, REQUEST_TEXT_MAX } from '../lib/purchase-request-form';
@@ -87,20 +95,6 @@ const P = 'administration.stockAdjustments';
 const E = 'administration.stockAdjustments.editor';
 const REQUEST = 'administration.purchaseRequests';
 const REGISTER = '/administration/stock-adjustments';
-
-const LINK = 'text-sm font-medium text-brand-700 underline dark:text-brand-300';
-const CAP = 'text-sm text-slate-500 focus:outline-none dark:text-slate-400';
-/** The same past the most it takes: a Save stopped for it focuses this. */
-const OVER = 'text-sm text-red-600 focus:outline-none dark:text-red-400';
-const ALERT =
-  'flex flex-col items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:flex-row sm:items-center sm:gap-x-3 dark:bg-red-950/40 dark:text-red-300';
-
-/** The draft that could not be read again, in words, and how to ask once more. */
-interface Behind {
-  words: string;
-  fetching: boolean;
-  retry: () => void;
-}
 
 const EditorForm = ({
   adjustment,
@@ -143,19 +137,11 @@ const EditorForm = ({
   // The draft as it was last known: the page's reading, unless what this form was answered is newer.
   const current =
     base !== null && adjustment !== null && adjustment.version >= base.version ? adjustment : base;
-  const act = current === null ? undefined : actOf(current, 'edit');
-  /** Why nothing can be saved now, or null while it can: a word over Save, the whole in the red box. */
-  const whyNot = ((): { word: string; whole: string } | null => {
-    if (current === null || act?.enabled === true) return null;
-    const word =
-      act === undefined || act.reason === null
-        ? t(`${E}.notEditable`)
-        : t(`${P}.reasons.${act.reason}`);
-    const { status } = current;
-    const whole =
-      status === 'draft' ? word : t(`${E}.movedOn`, { status: t(`${P}.status.${status}`) });
-    return { word, whole };
-  })();
+  const whyNot = whyNotEditable(current, {
+    notEditable: t(`${E}.notEditable`),
+    reason: (reason) => t(`${P}.reasons.${reason}`),
+    movedOn: (status) => t(`${E}.movedOn`, { status: t(`${P}.status.${status}`) }),
+  });
 
   const setLines = (press: (lines: AdjustmentLineForm[]) => AdjustmentLineForm[]): void =>
     setForm((prev) => ({ ...prev, lines: press(prev.lines) }));
@@ -351,44 +337,32 @@ const EditorForm = ({
       <Form onSubmit={required.guard(save)}>
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {alert !== null && (
-          <div ref={alertRef} role="alert" data-administration-refusal="" className={ALERT}>
-            <p className="min-w-0 whitespace-pre-line sm:flex-1">{alert}</p>
-            {/* The register keeps its last filters on a bare address, and they may hide the draft. */}
-            {lost && (
-              <Link
-                to={`${REGISTER}?status=draft`}
-                target="_blank"
-                rel="noreferrer"
-                className={LINK}
-              >
-                {t('administration.nav.stockAdjustments')}
-              </Link>
-            )}
-            {whyNot !== null && base !== null && (
-              <Link to={`${REGISTER}/${base.id}`} target="_blank" rel="noreferrer" className={LINK}>
-                {t(`${E}.record`)}
-              </Link>
-            )}
-            {/* The shared error panel's retry: the draft read again, and the form rebased. */}
-            {rereadFailed && base !== null && (
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={rereading}
-                onClick={() => void rebase(base)}
-              >
-                {t('common.retry')}
-              </Button>
-            )}
-          </div>
+          <DraftAlert
+            ref={alertRef}
+            words={alert}
+            links={[
+              // The register keeps its last filters on a bare address, and they may hide the draft.
+              ...(lost
+                ? [
+                    {
+                      to: `${REGISTER}?status=draft`,
+                      label: t('administration.nav.stockAdjustments'),
+                    },
+                  ]
+                : []),
+              ...(whyNot !== null && base !== null
+                ? [{ to: `${REGISTER}/${base.id}`, label: t(`${E}.record`) }]
+                : []),
+            ]}
+            retry={
+              rereadFailed && base !== null
+                ? { loading: rereading, press: () => void rebase(base) }
+                : null
+            }
+          />
         )}
         {behind !== null && !rereadFailed && (
-          <div role="alert" data-adjustment-unread="" className={ALERT}>
-            <p className="min-w-0 sm:flex-1">{behind.words}</p>
-            <Button size="sm" variant="secondary" loading={behind.fetching} onClick={behind.retry}>
-              {t('common.retry')}
-            </Button>
-          </div>
+          <DraftUnread mark={{ 'data-adjustment-unread': '' }} behind={behind} />
         )}
 
         <Card>
@@ -410,23 +384,7 @@ const EditorForm = ({
                 />
               </Field>
             ) : (
-              <div className="space-y-1.5" data-adjustment-store="">
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                  {t(`${P}.fields.warehouse`)}
-                </p>
-                <p className="flex flex-wrap items-center gap-x-2 text-sm text-slate-800 dark:text-slate-100">
-                  <span dir="auto">{localized(base.warehouse.name, locale)}</span>
-                  <span
-                    dir="ltr"
-                    className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                  >
-                    {base.warehouse.code}
-                  </span>
-                  {base.warehouse.branchName !== null && (
-                    <span>— {localized(base.warehouse.branchName, locale)}</span>
-                  )}
-                </p>
-              </div>
+              <DraftStore mark={{ 'data-adjustment-store': '' }} store={base.warehouse} />
             )}
             <Field label={t(`${P}.fields.notes`)} htmlFor="adjustment-notes">
               <Textarea
@@ -483,7 +441,7 @@ const EditorForm = ({
                 {t(`${REQUEST}.editor.addLine`)}
               </Button>
               {full && (
-                <p ref={capRef} tabIndex={-1} className={over ? OVER : CAP}>
+                <p ref={capRef} tabIndex={-1} className={capTone(over)}>
                   {t(`${E}.linesFull`)}
                 </p>
               )}
@@ -538,19 +496,14 @@ const StoredAdjustment = ({ id }: { id: string }): JSX.Element => {
   // Fails closed: no form for what the server does not offer this reader.
   if (act?.enabled !== true && !kept) {
     return (
-      <PageContainer>
-        <EmptyState
-          title={t(`${E}.notEditable`)}
-          {...(act === undefined || act.reason === null
-            ? {}
-            : { description: t(`${P}.reasons.${act.reason}`) })}
-          action={
-            <Link to={`${REGISTER}/${adjustment.id}`} className={LINK}>
-              {adjustment.number ?? t(stockAdjustmentUnnumberedKey(adjustment.status))}
-            </Link>
-          }
-        />
-      </PageContainer>
+      <DraftShut
+        title={t(`${E}.notEditable`)}
+        reason={act === undefined || act.reason === null ? null : t(`${P}.reasons.${act.reason}`)}
+        record={{
+          to: `${REGISTER}/${adjustment.id}`,
+          label: adjustment.number ?? t(stockAdjustmentUnnumberedKey(adjustment.status)),
+        }}
+      />
     );
   }
   if (!kept) setKept(true);

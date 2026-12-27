@@ -345,8 +345,15 @@ describe('a unit’s cost', () => {
 
 describe('a document’s number', () => {
   it('is a link to its record where it opens and its kind has a page, else text', () => {
-    const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT])]]);
+    const opening = movementRow({
+      id: 'mv-4',
+      kind: 'openingBalance',
+      document: { kind: 'openingBalance', id: 'ob-1', number: 'OB-2026-000001', opens: true },
+      reasonCode: null,
+    });
+    const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT, opening])]]);
     const cell = (number: string): string => rowOf(html, number)[1] ?? '';
+    expect(cell('OB-2026-000001')).toContain('href="/administration/stock/opening-balances/ob-1"');
     expect(cell('ADJ-2026-000001')).toContain('href="/administration/stock-adjustments/adj-1"');
     expect(cell('ADJ-2026-000001')).toContain('dir="ltr"');
     // The reader may not open one, and the other opens on no page yet.

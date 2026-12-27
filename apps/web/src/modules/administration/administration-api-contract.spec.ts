@@ -35,6 +35,7 @@ const POLICY_CLIENT = client('procurement-policy-api.ts');
 const ORDER_CLIENT = client('purchase-orders-api.ts');
 const STOCK_CLIENT = client('stock-api.ts');
 const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
+const OPENING_CLIENT = client('opening-balances-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -52,7 +53,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the thirteen routers the client targets', () => {
+  it('mounts the fourteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -64,8 +65,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
-    // the purchase orders' (P4.W1), the stock's two (P5.W1a) and the adjustments' (P5.W1b), and may the
-    // RFQs' (P3.W1).
+    // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b) and the opening
+    // balances' (P5.W2), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -78,6 +79,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/stock-adjustments',\s*router: buildAdministrationStockAdjustmentsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/opening-balances',\s*router: buildAdministrationOpeningBalancesRouter\(\)/u,
     );
   });
 
@@ -593,9 +597,67 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
+  it('the opening balances: list, one, a draft written and edited, its posting and its cancel (P5.W2)', () => {
+    const acts = ['post', 'cancel'];
+    expect(declared(read('warehouses/opening-balances/opening-balance.routes.ts'))).toEqual(
+      new Set([
+        'get /',
+        'get /:id',
+        'post /',
+        'patch /:id',
+        ...acts.map((act) => `post /:id/${act}`),
+        'post /:id/attachments',
+        'get /:id/attachments/:attachmentId',
+        'delete /:id/attachments/:attachmentId',
+      ]),
+    );
+    for (const call of [
+      '`/administration/opening-balances${buildQuery(params)}`',
+      'get<AdministrationOpeningBalanceDetailDto>(`/administration/opening-balances/${id}`)',
+      ...acts.map((act) => `\`/administration/opening-balances/\${id}/${act}\``),
+    ]) {
+      expect(OPENING_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read, a file's two among them.
+    const controller = read('warehouses/opening-balances/opening-balance.controller.ts');
+    expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
+    expect(
+      OPENING_CLIENT.match(/post<AdministrationOpeningBalanceDetailDto \| undefined>\(/gu),
+    ).toHaveLength(acts.length + 1);
+    expect(OPENING_CLIENT).toMatch(
+      /post<AdministrationOpeningBalanceDetailDto \| undefined>\(\s*'\/administration\/opening-balances',\s*body,?\s*\)/u,
+    );
+    expect(OPENING_CLIENT).toMatch(
+      /patch<AdministrationOpeningBalanceDetailDto \| undefined>\(\s*`\/administration\/opening-balances\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
+  });
+
+  it('an opening’s evidence: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W2)', () => {
+    const adding = OPENING_CLIENT.slice(
+      OPENING_CLIENT.indexOf('export const addOpeningBalanceAttachment'),
+      OPENING_CLIENT.indexOf('export const removeOpeningBalanceAttachment'),
+    );
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...adding.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    expect(adding).toMatch(
+      /upload<AdministrationOpeningBalanceDetailDto \| undefined>\(\s*`\/administration\/opening-balances\/\$\{id\}\/attachments`/u,
+    );
+    expect(OPENING_CLIENT).toContain(
+      'fetchBlob(`/administration/opening-balances/${id}/attachments/${attachmentId}`)',
+    );
+    expect(OPENING_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(OPENING_CLIENT).toMatch(
+      /del<AdministrationOpeningBalanceDetailDto \| undefined>\(\s*`\/administration\/opening-balances\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's, the RFQ's, the order's and the adjustment's one DELETE each remove
-    // a file's link (pinned above).
+    // The supplier's, the request's, the RFQ's, the order's, the adjustment's and the opening's one DELETE
+    // each remove a file's link (pinned above).
     for (const source of [
       CATALOG_CLIENT,
       WAREHOUSE_CLIENT,

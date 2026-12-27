@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s and the stock adjustments’ — no act as a route, and an editor route only for the five documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’ and the stock adjustments’ — no act as a route, and an editor route only for the six documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -102,6 +102,10 @@ describe('the Administrative Affairs routes', () => {
         'purchase-orders/:id/edit',
         'stock',
         'stock/movements',
+        'stock/opening-balances',
+        'stock/opening-balances/new',
+        'stock/opening-balances/:id',
+        'stock/opening-balances/:id/edit',
         'stock-adjustments',
         'stock-adjustments/awaiting-decision',
         'stock-adjustments/new',
@@ -109,10 +113,10 @@ describe('the Administrative Affairs routes', () => {
         'stock-adjustments/:id/edit',
       ].sort(),
     );
-    // A request, an RFQ, a quotation, an order or a stock adjustment of up to a hundred lines is edited
-    // on a page (design §13.4 rule 2, P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); every
-    // other create and edit is a dialog, and no act — submit, decide, return, cancel, issue, close the
-    // bidding, withdraw, award, print — is ever a route. An RFQ has no `new`: the queue's lines make it.
+    // A request, an RFQ, a quotation, an order, a stock adjustment or an opening balance of up to a hundred
+    // lines is edited on a page (design §13.4 rule 2, P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan
+    // §9.4); every other create and edit is a dialog, and no act — submit, decide, return, cancel, issue,
+    // close the bidding, withdraw, award, print, post — is ever a route. An RFQ has no `new`: the queue's lines make it.
     // A quotation has one, under its RFQ, and so has an order, whose address names the award it is
     // written from (P4.W2). The policy is one record, edited where it is read (P3.W3).
     for (const act of [
@@ -128,6 +132,7 @@ describe('the Administrative Affairs routes', () => {
       'withdraw',
       'award',
       'print',
+      'post',
     ]) {
       expect(
         paths.filter((p) => p.split('/').includes(act)),
@@ -138,6 +143,7 @@ describe('the Administrative Affairs routes', () => {
               'purchase-requests/new',
               'rfqs/:id/quotations/new',
               'purchase-orders/new',
+              'stock/opening-balances/new',
               'stock-adjustments/new',
             ]
           : act === 'edit'
@@ -146,6 +152,7 @@ describe('the Administrative Affairs routes', () => {
                 'rfqs/:id/edit',
                 'rfqs/:id/quotations/:quotationId/edit',
                 'purchase-orders/:id/edit',
+                'stock/opening-balances/:id/edit',
                 'stock-adjustments/:id/edit',
               ]
             : [],
@@ -155,10 +162,10 @@ describe('the Administrative Affairs routes', () => {
 
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
-    // guards on each of the request's two routes, of the quotation's, of the order's and of the stock
-    // adjustment's, and on the RFQ's one.
+    // guards on each of the request's two routes, of the quotation's, of the order's, of the opening
+    // balance's and of the stock adjustment's, and on the RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 9);
+    expect(guarded).toBe(paths.length + 11);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -226,6 +233,15 @@ describe('the Administrative Affairs routes', () => {
     // The balances and the movements are two reads under one key (P5.W1a).
     expect(guardOf('stock')).toEqual(['administrationStock.view']);
     expect(guardOf('stock/movements')).toEqual(['administrationStock.view']);
+    // The opening balances are read under it too, and written under a key of their own (P5.W2).
+    expect(guardOf('stock/opening-balances')).toEqual(['administrationStock.view']);
+    expect(guardOf('stock/opening-balances/:id')).toEqual(['administrationStock.view']);
+    for (const editor of ['stock/opening-balances/new', 'stock/opening-balances/:id/edit']) {
+      expect(guardOf(editor), editor).toEqual([
+        'administrationStock.view',
+        'administrationStock.openBalance',
+      ]);
+    }
     // The adjustments' three, as the orders' are (P5.W1b).
     expect(guardOf('stock-adjustments')).toEqual(['administrationStockAdjustment.view']);
     expect(guardOf('stock-adjustments/awaiting-decision')).toEqual([
@@ -274,10 +290,16 @@ describe('the pages that no guard tells apart', () => {
   const drawnAt = (path: string): string | undefined =>
     /<(\w+Page) \/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
 
-  it('are each drawn at their own address: the stock and its movements, which one key guards', () => {
-    expect([drawnAt('stock'), drawnAt('stock/movements')]).toEqual([
+  it('are each drawn at their own address: the stock, its movements and its opening balances, which one key guards', () => {
+    expect(
+      ['stock', 'stock/movements', 'stock/opening-balances', 'stock/opening-balances/:id'].map(
+        drawnAt,
+      ),
+    ).toEqual([
       'StockPage',
       'StockMovementsPage',
+      'OpeningBalancesPage',
+      'OpeningBalanceDetailPage',
     ]);
   });
 
@@ -285,6 +307,7 @@ describe('the pages that no guard tells apart', () => {
     for (const [document, editor] of [
       ['purchase-requests', 'PurchaseRequestEditorPage'],
       ['purchase-orders', 'PurchaseOrderEditorPage'],
+      ['stock/opening-balances', 'OpeningBalanceEditorPage'],
       ['stock-adjustments', 'StockAdjustmentEditorPage'],
     ] as const) {
       expect([drawnAt(`${document}/new`), drawnAt(`${document}/:id/edit`)], document).toEqual([
@@ -416,7 +439,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors, the four work lists and the movements, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors, the four work lists, the movements and the opening balances, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
@@ -425,7 +448,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     // (OD-62 A ships one row): the register's action and the home's count open it, and so the
     // orders' (P4.W3) and the stock adjustments' (P5.W1b). What is still to be bought has none either:
     // the requests' register and the RFQs' open it (P3.W1). The stock's movements open from the
-    // balances' header (P5.W1a).
+    // balances' header (P5.W1a), and so do the opening balances (P5.W2).
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
@@ -443,6 +466,10 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/purchase-orders/:id',
       '/administration/purchase-orders/:id/edit',
       '/administration/stock/movements',
+      '/administration/stock/opening-balances',
+      '/administration/stock/opening-balances/new',
+      '/administration/stock/opening-balances/:id',
+      '/administration/stock/opening-balances/:id/edit',
       '/administration/stock-adjustments/awaiting-decision',
       '/administration/stock-adjustments/new',
       '/administration/stock-adjustments/:id',

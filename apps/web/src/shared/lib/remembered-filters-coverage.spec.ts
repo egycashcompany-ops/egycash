@@ -47,6 +47,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // `kind`: the catalogs' tab — a link to the categories opens the categories (as IT's catalogs).
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
   ['modules/administration/pages/ItemsPage.tsx', []],
+  ['modules/administration/pages/OpeningBalancesPage.tsx', []],
   // An RFQ or a purchase request is what one link asked about: kept, it would narrow every later visit.
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
@@ -389,6 +390,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
+  ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],
   ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseOrderDetailPage.tsx'],
   [

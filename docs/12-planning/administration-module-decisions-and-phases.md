@@ -6747,6 +6747,8 @@ Repository-wide findings outside this module are listed for the owner in
     `branchId`, in each alternative of a reach too; `twoBranchScopeMatch` still waits for P7.
   - *A search finds a group, and the group is shown whole:* by the start of the order's number, or any part of the code
     or the name that an item has now. A line names its item as the order does.
+  - *A retired item's line stays listed,* and is found by a search: its goods are still ordered. Only a receipt that
+    accepts units of it is refused (OD-70 A; §4.4 there).
   - *`mayPost` speaks of pair A2 alone.* It is false for whoever approved the order, and the rest of what a posting asks
     is P5.8's to judge.
   - *A draft holds nothing back:* what is to come is the same beside it, and its group names it.

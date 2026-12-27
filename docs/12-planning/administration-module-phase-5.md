@@ -1197,7 +1197,7 @@ stays pure and takes the answer as an argument.
 **The condition** (design §5.4 row 9, `closeCondition`,
 `procurement/purchase-requests/purchase-request-lifecycle.ts:261-264`): every line's `orderedQty + cancelledQty ≥ qty`,
 and no order holds an open claim. **An open claim** is an order in `PO_CLAIM_OPEN` that still holds more than zero of
-the request (`heldSourcesOf`, `procurement/purchase-orders/purchase-order-progress.ts:71-80`).
+the request (`heldSourcesOf`, `procurement/purchase-orders/purchase-order-progress.ts:72-81`).
 
 **`settlePurchaseRequests({ held, givenBack }, { stillClaimed, at }, session)`** takes every request the order still
 held something of when it ended, and what the act gives back, if anything, and goes over the requests of both once, in
@@ -1814,7 +1814,7 @@ is the record itself, and nothing changes it.
 
 - **An order that a receipt leaves open gets no row of its own:** its record lists the receipt, whose row names the
   order, as P4 has it for a request and the order that claims it.
-- `recordAct`'s list of verbs (`procurement/purchase-orders/purchase-order-audit.ts:128-131`) gains `complete`.
+- `recordAct`'s list of verbs (`procurement/purchase-orders/purchase-order-audit.ts:149-152`) gains `complete`.
 
 ### 10.3 Events
 

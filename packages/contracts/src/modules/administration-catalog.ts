@@ -11,6 +11,7 @@ import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { MasterNameSchema } from '../common/master-name.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
+import { administrationSearch } from './administration.js';
 
 // ── Shared field shapes ─────────────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export type UpdateAdministrationCatalogItem = z.infer<typeof UpdateAdministratio
 /** `kind` is required: the list is always one catalog, so a screen never reads two by mistake. */
 export const ListAdministrationCatalogItemsQuerySchema = PaginationQuerySchema.extend({
   kind: AdministrationCatalogKindSchema,
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   isActive: booleanQuery().optional(),
 }).strict();
 export type ListAdministrationCatalogItemsQuery = z.infer<
@@ -155,7 +156,7 @@ export type UpdateAdministrationItemCategory = z.infer<
 export const ListAdministrationItemCategoriesQuerySchema = PaginationQuerySchema.extend({
   parentId: objectId().optional(),
   topLevel: booleanQuery().optional(),
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   isActive: booleanQuery().optional(),
 })
   .strict()
@@ -290,7 +291,7 @@ export type UpdateAdministrationItem = z.infer<typeof UpdateAdministrationItemSc
  * offers the first alone (phase-5 §4.1). An item written before the field was added is a stock item.
  */
 export const ListAdministrationItemsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   categoryId: objectId().optional(),
   unitId: objectId().optional(),
   isActive: booleanQuery().optional(),

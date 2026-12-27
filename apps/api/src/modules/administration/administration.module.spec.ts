@@ -52,7 +52,10 @@ import { rfqFileAuthorizer, rfqSweeps } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { goodsReceiptFileAuthorizer } from './warehouses/goods-receipts/index';
 import { openingBalanceFileAuthorizer } from './warehouses/opening-balances/index';
-import { stockAdjustmentFileAuthorizer } from './warehouses/stock-adjustments/index';
+import {
+  stockAdjustmentFileAuthorizer,
+  stockAdjustmentSweeps,
+} from './warehouses/stock-adjustments/index';
 import { supplierReturnFileAuthorizer } from './warehouses/supplier-returns/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -181,11 +184,12 @@ describe('administration module manifest (Administrative Affairs)', () => {
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
     // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11); P4.8:
-    // the purchase orders' (P4 plan §11.2).
+    // the purchase orders' (P4 plan §11.2); P5.11a: the stock adjustments' (P5 plan §11.2).
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
       'administration.rfqBiddingDue',
       'administration.purchaseOrderApprovals',
+      'administration.stockAdjustmentApprovals',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -272,6 +276,28 @@ describe('administration module manifest (Administrative Affairs)', () => {
     await task?.handler();
     expect(run).toHaveBeenCalledOnce();
     run.mockRestore();
+  });
+
+  it('schedules the stock adjustments’ daily sweep last: its key, owner and hour, retried by default, run by the sweep (P5.11a; P5 plan §11.2)', async () => {
+    const task = administrationModule.scheduledTasks?.at(-1);
+    expect(task).toMatchObject({
+      key: 'administration.stockAdjustmentApprovals',
+      description:
+        'Remind approvers of stock adjustments awaiting a decision, and report the stuck ones',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(stockAdjustmentSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    run.mockRestore();
+  });
+
+  it('arms no late deliveries’ sweep before the key that records a receipt is given (P5 plan §11.2, §15; P5.12)', () => {
+    expect(
+      (administrationModule.scheduledTasks ?? []).filter(({ key }) => /deliver/i.test(key)),
+    ).toEqual([]);
   });
 
   it('labels the supplier keys in formal Arabic, the resource genitive after its verbal noun', () => {

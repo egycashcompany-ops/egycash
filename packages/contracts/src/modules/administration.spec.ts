@@ -68,6 +68,7 @@ import {
   AdministrationSupplierReturnPostedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
+  administrationSearch,
   formatAdministrationMasterCode,
   formatAdministrationNumber,
   parseAdministrationMasterCode,
@@ -349,6 +350,67 @@ describe('the people the module names (§7.8)', () => {
   });
 });
 
+describe('the search of the module’s lists (§19.4)', () => {
+  const read = (typed: string, max = 200): string | undefined =>
+    administrationSearch(max).parse(typed);
+  /** Every control character of Unicode, and the two separators MongoDB refuses in a pattern. */
+  const BROKEN = [
+    ...Array.from({ length: 0x20 }, (_, code) => code),
+    ...Array.from({ length: 0x21 }, (_, at) => 0x7f + at),
+    ...[0x2028, 0x2029],
+  ].map((code) => String.fromCharCode(code));
+
+  it('reads each control character and line separator as a space', () => {
+    for (const broken of BROKEN) {
+      const code = broken.charCodeAt(0).toString(16);
+      expect(read(`قلم${broken}أزرق`), code).toBe('قلم أزرق');
+      expect(read(`${broken}قلم${broken}`), code).toBe('قلم');
+      expect(read(broken), `${code} alone is no search`).toBe('');
+    }
+  });
+
+  it('reads a run of them as one space, and one of nothing else as no search', () => {
+    expect(read(BROKEN.join(''))).toBe('');
+    expect(read(`قلم${BROKEN.join('')}أزرق`)).toBe('قلم أزرق');
+    expect(read(` \u0000 \u2028 `)).toBe('');
+    // Two runs are two spaces: what a person typed between them stays.
+    expect(read('PR\u0000-\u20292026')).toBe('PR - 2026');
+  });
+
+  it('keeps every other character as it was typed', () => {
+    // Harakat and tatweel, a joiner and a direction mark, a hard space, a pattern's own signs, an emoji.
+    for (const typed of [
+      'قَلَمـ أزرق',
+      'می\u200cخواهم\u200f',
+      'قلم\u00a0أزرق',
+      '100% (A.4)*',
+      '\u{1f58a}',
+    ]) {
+      expect(read(typed)).toBe(typed);
+    }
+    expect(read('  قلم  أزرق  ')).toBe('قلم  أزرق');
+  });
+
+  it.each([200, 100])('counts its %i after that, in the characters that are left', (max) => {
+    const full = 'أ'.repeat(max);
+    expect(read(full, max)).toBe(full);
+    expect(read(`\u0000${full}\u2028`, max)).toBe(full);
+    const half = 'أ'.repeat(max / 2);
+    // A run is one character however long it was.
+    expect(read(`${half}\u0000\u0000\u2028${half.slice(1)}`, max)).toHaveLength(max);
+    for (const over of [`${full}أ`, `${half}\u0000\u0000${half}`]) {
+      expect(administrationSearch(max).safeParse(over).success).toBe(false);
+    }
+  });
+
+  it('may be left out, and is one text', () => {
+    expect(administrationSearch(200).parse(undefined)).toBeUndefined();
+    for (const wrong of [null, 7, ['قلم', 'ورق']]) {
+      expect(administrationSearch(200).safeParse(wrong).success).toBe(false);
+    }
+  });
+});
+
 describe('the typed attachment list (§11.4)', () => {
   it('holds at most 20 entries, the one bound every list B keeps', () => {
     expect(ADMINISTRATION_MAX_LIST_ATTACHMENTS).toBe(20);
@@ -490,7 +552,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11; phase-5 §11.1)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
       // P2.7: the daily sweep's reminder.
@@ -517,6 +579,14 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
       PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
       PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
+      // P5.11a: the stock adjustment's seven, an order's in its own words.
+      StockAdjustmentAwaitingDecision: 'administration.stockAdjustment.awaitingDecision',
+      StockAdjustmentReminder: 'administration.stockAdjustment.reminder',
+      StockAdjustmentStuck: 'administration.stockAdjustment.stuck',
+      StockAdjustmentApproved: 'administration.stockAdjustment.approved',
+      StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+      StockAdjustmentReturned: 'administration.stockAdjustment.returned',
+      StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
     });
   });
 });

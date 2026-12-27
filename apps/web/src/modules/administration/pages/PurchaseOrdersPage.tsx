@@ -41,6 +41,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { exportPurchaseOrders } from '../api/purchase-orders-api';
 import { usePurchaseOrders } from '../api/purchase-orders-queries';
@@ -95,14 +96,18 @@ export const PurchaseOrdersPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters = [search, status, supplierId, from, to, rfqId, purchaseRequestId].some(
     (value) => value !== '',
@@ -122,7 +127,8 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     [search, status, supplierId, rfqId, purchaseRequestId, from, to],
   );
   const params = useMemo(() => ({ page, pageSize, ...filters }), [page, pageSize, filters]);
-  const { data, isLoading, isError, error, refetch } = usePurchaseOrders(params);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    usePurchaseOrders(params);
 
   // A chip's words: a link or a remembered filter holds an id alone. A row of it says the name, and with
   // no row its own record is asked, by whoever may read it. Until one says it, no name is said.
@@ -133,6 +139,16 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     ofRow: rows.find((order) => order.supplier.supplierId === supplierId)?.supplier.name,
     noRow,
     unnamed: t(`${P}.filters.supplier`),
+  });
+
+  // Choosing a branch in the top bar keeps the page and leaves fewer: a page past the last one would say that
+  // there is no order. Replaced in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
   });
 
   const rfq = useRfq(noRow && can('administrationRfq.view') ? rfqId : '');
@@ -369,7 +385,8 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(order) => order.id}
-            loading={isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(order) => navigate(`/administration/purchase-orders/${order.id}`)}

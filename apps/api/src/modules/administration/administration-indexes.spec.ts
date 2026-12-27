@@ -516,7 +516,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’, the evidence’s and the deliveries’ file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’, the evidence’s and the deliveries’ file categories, the requests’, the RFQs’, the orders’ and the stock adjustments’ templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -549,6 +549,9 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     // The RFQs' two (P3.8; P3 plan §11): a step of its own, so neither feature's failure is the other's.
     const rfqTemplates = body.indexOf('await ensureRfqTemplates();');
+    // The orders' (P4.8; P4 plan §11.1), and the stock adjustments' (P5.11a; P5 plan §11.1).
+    const orderTemplates = body.indexOf('await ensurePurchaseOrderTemplates();');
+    const adjustmentTemplates = body.indexOf('await ensureStockAdjustmentTemplates();');
     // The one policy (P3.5): its first read writes it again when this step failed.
     const policy = body.indexOf('await administrationProcurementPolicyService.ensure();');
     const roles = body.indexOf('rbacService.ensureManagedRole(');
@@ -570,7 +573,9 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(deliveries).toBeGreaterThan(evidence);
     expect(templates).toBeGreaterThan(deliveries);
     expect(rfqTemplates).toBeGreaterThan(templates);
-    expect(policy).toBeGreaterThan(rfqTemplates);
+    expect(orderTemplates).toBeGreaterThan(rfqTemplates);
+    expect(adjustmentTemplates).toBeGreaterThan(orderTemplates);
+    expect(policy).toBeGreaterThan(adjustmentTemplates);
     expect(roles).toBeGreaterThan(policy);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
     for (const [from, to] of [
@@ -590,7 +595,9 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [evidence, deliveries],
       [deliveries, templates],
       [templates, rfqTemplates],
-      [rfqTemplates, policy],
+      [rfqTemplates, orderTemplates],
+      [orderTemplates, adjustmentTemplates],
+      [adjustmentTemplates, policy],
       [policy, roles],
     ] as const) {
       expect(body.slice(from, to)).toMatch(/catch \(err\)[\s\S]*logger\.warn\(/);

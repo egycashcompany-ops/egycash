@@ -33,6 +33,7 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useStockAdjustments } from '../api/stock-adjustments-queries';
 import { DayBox } from '../components/DayBox';
@@ -72,26 +73,31 @@ export const StockAdjustmentsPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters = [search, status, warehouseId, from, to].some((value) => value !== '');
 
-  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useStockAdjustments({
-    page,
-    pageSize,
-    ...(search === '' ? {} : { search }),
-    ...(status === '' ? {} : { status }),
-    ...(warehouseId === '' ? {} : { warehouseId }),
-    ...(from === '' ? {} : { from }),
-    ...(to === '' ? {} : { to }),
-  });
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useStockAdjustments({
+      page,
+      pageSize,
+      ...(search === '' ? {} : { search }),
+      ...(status === '' ? {} : { status }),
+      ...(warehouseId === '' ? {} : { warehouseId }),
+      ...(from === '' ? {} : { from }),
+      ...(to === '' ? {} : { to }),
+    });
 
   // The page before stays while the next one loads. A row of it still names the store; one with no row
   // leaves the name to the store's record, and cannot say that this address finds none.
@@ -101,6 +107,17 @@ export const StockAdjustmentsPage = (): JSX.Element => {
     id: warehouseId,
     ofRow: rows.find(({ warehouse }) => warehouse.warehouseId === warehouseId)?.warehouse.name,
     noRow,
+  });
+
+  // Choosing a branch in the top bar keeps the page and leaves fewer, and a draft once cancelled is not in the
+  // list of drafts: a page past the last one would say that there is none. Replaced in the address, so that
+  // Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
   });
 
   const columns: Column<AdministrationStockAdjustmentDto>[] = [
@@ -272,7 +289,8 @@ export const StockAdjustmentsPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(adjustment) => adjustment.id}
-            loading={isLoading || (isPlaceholderData && noRow)}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(adjustment) =>

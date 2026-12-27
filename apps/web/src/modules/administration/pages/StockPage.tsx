@@ -40,6 +40,7 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ClipboardIcon, HistoryIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem } from '../api/catalog-queries';
 import { useStockBalances } from '../api/stock-queries';
@@ -121,28 +122,33 @@ export const StockPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters = [search, warehouseId, categoryId, itemId, level].some(
     (value) => value !== '',
   );
 
-  const { data, isLoading, isError, error, isPlaceholderData, refetch } = useStockBalances({
-    page,
-    pageSize,
-    ...(search === '' ? {} : { search }),
-    ...(warehouseId === '' ? {} : { warehouseId }),
-    ...(categoryId === '' ? {} : { categoryId }),
-    ...(itemId === '' ? {} : { itemId }),
-    ...(level === '' ? {} : { level }),
-  });
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useStockBalances({
+      page,
+      pageSize,
+      ...(search === '' ? {} : { search }),
+      ...(warehouseId === '' ? {} : { warehouseId }),
+      ...(categoryId === '' ? {} : { categoryId }),
+      ...(itemId === '' ? {} : { itemId }),
+      ...(level === '' ? {} : { level }),
+    });
 
   // The page before stays while the next one loads. Its rows still name what the address holds; one with
   // no row leaves the names to the records, and cannot say that this address finds none.
@@ -155,6 +161,17 @@ export const StockPage = (): JSX.Element => {
   });
   const item = useAdministrationItem(noRow && canAny([...ITEM_PICKER_GRANTS]) ? itemId : '');
   const itemCode = rows.find((row) => row.itemId === itemId)?.itemCode ?? item.data?.code;
+
+  // An item that came in leaves the list of those at their minimum, and choosing a branch in the top bar keeps
+  // the page and leaves fewer: a page past the last one would say that nothing is there. Replaced in the
+  // address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const quantity = (qty: number | null): JSX.Element => (
     <span className="whitespace-nowrap tabular-nums">{formatNumber(qty, locale)}</span>
@@ -340,7 +357,8 @@ export const StockPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(row) => `${row.warehouseId}:${row.itemId}`}
-            loading={isLoading || (isPlaceholderData && noRow)}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(row) => navigate(stockMovementsPath(row, cairoYmd(new Date())))}

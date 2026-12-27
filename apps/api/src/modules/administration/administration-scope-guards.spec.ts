@@ -487,10 +487,11 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     },
     // The record under `.view`, then `.approve`; what a decision or a return is asked of under
     // `.approve`, then the override's; and its edit, its submission and its cancel under the one key
-    // that wrote it (P5 plan §7.3).
+    // that wrote it (P5 plan §7.3). The one read by its id alone tells management's page whom to send a
+    // note to, and its answer never reaches the caller (P5.11a).
     [ADJUSTMENT]: {
       authorized: REACH,
-      loads: ['id, scopeSelector(ctx, key)', 'id, scope', 'id, scope', 'id, scope'],
+      loads: ['id, scopeSelector(ctx, key)', 'id', 'id, scope', 'id, scope', 'id, scope'],
       acts: ['CREATE', 'CREATE', 'CREATE'],
       // The submission's runs in the transaction that takes its number (P5.3b).
       moves: 2,

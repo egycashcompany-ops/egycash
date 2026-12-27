@@ -56,6 +56,20 @@ const order: ExecutiveDecisionDto = {
   path: '/administration/purchase-orders/o1',
 };
 
+const adjustment: ExecutiveDecisionDto = {
+  ...purchase,
+  requestType: 'administration.stockAdjustment',
+  id: 's1',
+  number: 'ADJ-4',
+  departmentName: null,
+  detail: {
+    kind: 'stockAdjustment',
+    lineCount: 2,
+    warehouseName: { ar: 'مخزن المطبوعات', en: 'Stationery warehouse' },
+  },
+  path: '/administration/stock-adjustments/s1',
+};
+
 describe('a request awaiting a decision', () => {
   it('names a purchase request by how much it asks for — it carries no amount', () => {
     expect(decisionTitle(t, 'en', purchase)).toBe('Purchase request, items: 3');
@@ -75,6 +89,16 @@ describe('a request awaiting a decision', () => {
     if (detail.kind !== 'purchaseOrder') throw new Error('not an order');
     const hidden = { ...order, detail: { ...detail, supplierName: null, finalTotal: null } };
     expect(decisionMeta(t, 'en', hidden, 'Cairo')).toBe('PO-9 · Sami · Cairo');
+  });
+
+  it('names a stock adjustment by its lines, then says who wrote it and the warehouse it puts right', () => {
+    expect(decisionTitle(t, 'en', adjustment)).toBe('Stock adjustment, lines: 2');
+    expect(decisionMeta(t, 'en', adjustment, 'Cairo')).toBe(
+      'ADJ-4 · Sami · Cairo · Stationery warehouse',
+    );
+    expect(decisionInFull((key, params) => translate('ar', key, params), 'ar', adjustment)).toBe(
+      'تسوية مخزنية، عدد البنود: 2 · ADJ-4 · Sami · مخزن المطبوعات',
+    );
   });
 
   it('names a leave by its type and its person, and says the person once', () => {

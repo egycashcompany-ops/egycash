@@ -798,9 +798,12 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   // What the stores hold moves the stock's lists (P5 plan §10.1).
   'administration.stock': [['administration', 'stock']],
-  // A stock adjustment moves its own screens. What its posting does to the stock arrives on the stock's
-  // own signal (P5 plan §10).
-  'administration.stockAdjustment': [['administration', 'stockAdjustments']],
+  // A stock adjustment moves its own screens, and senior management's page, where one at the company's
+  // rung waits. What its posting does to the stock arrives on the stock's own signal (P5 plan §10).
+  'administration.stockAdjustment': [
+    ['administration', 'stockAdjustments'],
+    ['executive', 'decisions'],
+  ],
   // An opening balance, the same.
   'administration.openingBalance': [['administration', 'openingBalances']],
   // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6). It is

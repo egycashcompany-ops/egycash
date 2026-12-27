@@ -455,6 +455,8 @@ describe('its filters', () => {
       [() => pages?.onPageSizeChange?.(100), `${ALL}&size=100`],
     ] as const) {
       expect(addressAfter(press)).toBe(address);
+      // Pushed, so that Back undoes it.
+      expect(goTo.mock.lastCall?.[1]).toBeUndefined();
     }
   });
 

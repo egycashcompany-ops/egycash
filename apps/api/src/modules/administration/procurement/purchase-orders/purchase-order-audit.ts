@@ -81,14 +81,11 @@ export const signalPurchaseOrder = (id: string, branchId: string): void => {
 };
 
 /**
- * What is due at an order's stores has changed (P5 plan §10.1): one signal to each branch its goods were
- * to go to, on the goods receipts' topic, whose screens list them. It is read from the order as it was
- * BEFORE the act, for a line cut whole sends nothing anywhere after it, and its store is the one to tell.
- * No receipt is named, so the branch stands for one, as in the stock's signal. Whether anything was due,
- * or is now, is asked by whoever calls it.
+ * One signal to each of these branches, on the goods receipts' topic. No receipt is named, so the branch
+ * stands for one, as in the stock's signal.
  */
-export const signalDeliveries = (before: AdministrationPurchaseOrderDoc): void => {
-  for (const branchId of deliveredTo(before, 'deliveryBranchId')) {
+const signalReceiptsOf = (branchIds: readonly string[]): void => {
+  for (const branchId of branchIds) {
     publishAuditedChange({
       // A LITERAL pair, so the realtime registry's scan can classify it.
       entityRef: { moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId },
@@ -97,6 +94,27 @@ export const signalDeliveries = (before: AdministrationPurchaseOrderDoc): void =
       branchId,
     });
   }
+};
+
+/**
+ * What is due at an order's stores has changed (P5 plan §10.1): one signal to each branch its goods were
+ * to go to, whose screens list them. It is read from the order as it was BEFORE the act, for a line cut
+ * whole sends nothing anywhere after it, and its store is the one to tell. Whether anything was due, or is
+ * now, is asked by whoever calls it.
+ */
+export const signalDeliveries = (before: AdministrationPurchaseOrderDoc): void => {
+  signalReceiptsOf(deliveredTo(before, 'deliveryBranchId'));
+};
+
+/**
+ * The goods closed an order, or a return gave some back to one that had ended: each branch its lines name
+ * is told, that of a line cut whole before among them. Nothing is due there, but a draft begun before the
+ * cut may stand, and what may be done to it follows the order.
+ */
+const signalStoresOfOrder = ({ lines }: AdministrationPurchaseOrderDoc): void => {
+  signalReceiptsOf([
+    ...new Set(lines.flatMap(({ deliveryBranchId: id }) => (id === null ? [] : [String(id)]))),
+  ]);
 };
 
 /** A draft created: one `create` row, then its signal. */
@@ -376,9 +394,8 @@ export const auditPurchaseOrderCancelled = async (
  * What a posted goods receipt leaves on its order, after its commit (P5 plan §10.1, §10.2). One that is
  * still to receive takes no row: its status did not change, and the receipt's own row says what came. One
  * that the receipt completed takes one `complete` row, with the receipt's id and number, and so does each
- * request that closed with it; then each branch its goods went to is told, and every request it cites,
- * for `requests` names those written alone. A receipt cancels nothing of its order, so the order as it is
- * now names the same branches as it did before.
+ * request that closed with it; then each branch its lines name is told, and every request it cites, for
+ * `requests` names those written alone.
  */
 export const auditPurchaseOrderReceived = async (
   { order, closed, closedRequests }: ReceivedOrder,
@@ -398,7 +415,7 @@ export const auditPurchaseOrderReceived = async (
   for (const request of closedRequests) {
     await auditPurchaseRequestClosed(request, { purchaseOrder });
   }
-  signalDeliveries(order);
+  signalStoresOfOrder(order);
   await signalPurchaseRequests(citedRequestIds(order.lines));
 };
 
@@ -408,7 +425,7 @@ export const auditPurchaseOrderReceived = async (
  * receipts, and its buyer may be in no other room that hears of one. A reopened order takes one
  * `statusChange` row, with the return's id and number; any other keeps its status, and the return's own
  * row says what it did. An order that had ended and got its quantity back also tells each branch its
- * goods were to go to, and every request it cites, for `requests` names those written alone.
+ * lines name, and every request it cites, for `requests` names those written alone.
  */
 export const auditReceivedLinesGivenBack = async (
   { before, order, gaveBack, reopened }: GivenBackOrder,
@@ -423,6 +440,6 @@ export const auditReceivedLinesGivenBack = async (
     signalPurchaseOrder(String(order._id), String(order.branchId));
   }
   if (!gaveBack || PO_RECEIVABLE[before.status]) return;
-  signalDeliveries(before);
+  signalStoresOfOrder(before);
   await signalPurchaseRequests(citedRequestIds(before.lines));
 };

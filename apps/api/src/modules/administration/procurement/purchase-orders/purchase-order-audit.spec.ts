@@ -638,13 +638,26 @@ describe('what a posted goods receipt leaves on its order (P5 plan §10.1, §10.
     expect(request).toBeLessThan(told);
   });
 
-  it('tells no branch whose lines were all cancelled before it: nothing was due there', async () => {
+  it('is a row of every request that closed with the order, each named with it, and not of the first alone', async () => {
+    const all = received({ status: 'closed' }, [EARLY, LATE]);
+    await auditPurchaseOrderReceived(all, goodsReceipt);
+    const purchaseOrder = { id: ORDER, number: 'PO-2026-000004' };
+    expect(all.closedRequests).toHaveLength(2);
+    expect(mocks.closedRequest.mock.calls).toEqual(
+      all.closedRequests.map((request) => [request, { purchaseOrder }]),
+    );
+  });
+
+  it('tells of its close a branch whose lines were all cancelled before it too: a draft may stand there, begun before the cut', async () => {
+    const cut = { receivedQty: 0, cancelledQty: 5 };
     const lines = [
       came(STORES, [EARLY]),
-      came(OTHERS, [LATE], { receivedQty: 0, cancelledQty: 5 }),
+      came(OTHERS, [LATE], cut),
+      came(OTHERS, [EARLY], cut),
+      came(OTHERS, [LATE], { ...cut, deliveryBranchId: null }),
     ];
     await auditPurchaseOrderReceived(received({ status: 'closed', lines }), goodsReceipt);
-    expect(signals()).toEqual([SIGNAL, dueAt(STORES)]);
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES), dueAt(OTHERS)]);
   });
 
   it('says no price and no quantity: what came is the receipt’s to say', async () => {
@@ -718,6 +731,15 @@ describe('what a posted supplier return leaves on its order (P5 plan §10.1, §1
     // The order once, by its row; and none of its requests was written, yet each shows how far it came.
     expect(signals()).toEqual([SIGNAL, dueAt(STORES), dueAt(OTHERS)]);
     expect(mocks.signalRequests.mock.calls).toEqual(cited);
+  });
+
+  it('tells of the reopening a branch whose lines were all cancelled before it too: a draft that stands there may be changed again', async () => {
+    const cut = [lines[0], { ...lines[1], receivedQty: 0, cancelledQty: 5 }];
+    await auditReceivedLinesGivenBack(
+      given({ status: 'closed', lines: cut }, { status: 'issued', lines: cut }, { reopened: true }),
+      supplierReturn,
+    );
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES), dueAt(OTHERS)]);
   });
 
   it('is no row of an order that stays ended short, and tells the store whose line was corrected whole, and a request that nothing went back to', async () => {

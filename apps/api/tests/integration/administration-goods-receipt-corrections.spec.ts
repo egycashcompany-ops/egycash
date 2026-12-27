@@ -50,6 +50,7 @@ import {
   awarded,
   bought,
   close,
+  cut,
   cutNeed,
   need,
   ordered,
@@ -57,7 +58,9 @@ import {
   read,
   readNeed,
   refused,
+  roomsDue,
   signIn,
+  toldBy,
   type Answer,
   type Person,
 } from './helpers/order-closing-world';
@@ -178,6 +181,34 @@ describe('a draft whose order has ended (P5 plan §7.2, §7.10)', () => {
     expect(actsOf(filed)).toEqual(HELD);
     expect(got(await letGo(mona, filed))).toMatchObject({ status: 'cancelled', number: null });
     expect(await progress(order)).toEqual(['closed', 'fullyReceived', [6, 4]]);
+  });
+
+  it('is heard of where it stands, also where its line was cut whole before: its keeper opens no order, and their page follows it', async () => {
+    const { atB, hala, paper, storeB, toner } = here;
+    const order = await orderOf([
+      [paper, 2],
+      [toner, 4, storeB],
+    ]);
+    const draft = await begun(order, [came(order, 1, 4)], {}, storeB);
+    answered(await cut(order, [[1, 4]]));
+    const says = async () => {
+      const doc = await shown(draft, hala);
+      return [doc.purchaseOrderStatus, ...actsOf(doc)];
+    };
+    const open = ['issued', 'edit:on', 'post:on', 'cancel:on'];
+    expect(await says()).toEqual(open);
+    // Everything that A's store waited for comes to it, and nothing was due in B any more.
+    let wrong: Awaited<ReturnType<typeof received>> | undefined;
+    const closing = await toldBy(async () => (wrong = await received(order, [[0, 2]])));
+    expect(await progress(order)).toEqual(['closed', 'fullyReceived', [2, 0], [0, 4]]);
+    expect(await says()).toEqual(['closed', ...HELD]);
+    expect(closing).toEqual(expect.arrayContaining(roomsDue(atB.branchId)));
+    // One of the two never came: the order is open again, and so is what B's draft allows.
+    if (wrong === undefined) throw new Error('it was posted');
+    const mistake = await begunReturn(wrong, [back(wrong, 0, 1, entryError)]);
+    const reopening = await toldBy(() => postedReturn(mistake));
+    expect(await says()).toEqual(open);
+    expect(reopening).toEqual(expect.arrayContaining(roomsDue(atB.branchId)));
   });
 });
 

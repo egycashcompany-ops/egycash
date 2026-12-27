@@ -158,6 +158,13 @@ export const COMPANY_FIGURES = {
     timing: 'now',
     byBranch: true,
   },
+  // Under the branch of the store each one puts right.
+  stockAdjustmentsAwaiting: {
+    department: 'administration',
+    unit: 'count',
+    timing: 'now',
+    byBranch: true,
+  },
   suppliersActive: { department: 'administration', unit: 'count', timing: 'now', byBranch: false },
 } as const satisfies Record<string, CompanyFigureDef>;
 

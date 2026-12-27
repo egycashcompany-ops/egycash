@@ -169,6 +169,8 @@ export type ExecutiveDecisionDetail =
       finalTotal: number | null;
       currency: string;
     }
+  // No amount: an adjustment has none.
+  | { kind: 'stockAdjustment'; lineCount: number; warehouseName: LocalizedString }
   | {
       kind: 'leaveRequest';
       leaveType: LocalizedString | null;

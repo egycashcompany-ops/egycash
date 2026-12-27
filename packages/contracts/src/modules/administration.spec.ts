@@ -472,7 +472,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     }
   });
 
-  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11)', () => {
+  it('keys every notice under the module, one key per notice (phase-2 §11.1; phase-3 §11; phase-5 §11.1)', () => {
     expect(AdministrationTemplates).toEqual({
       PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
       // P2.7: the daily sweep's reminder.
@@ -499,6 +499,14 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
       PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
       PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
+      // P5.11a: the stock adjustment's seven, an order's in its own words.
+      StockAdjustmentAwaitingDecision: 'administration.stockAdjustment.awaitingDecision',
+      StockAdjustmentReminder: 'administration.stockAdjustment.reminder',
+      StockAdjustmentStuck: 'administration.stockAdjustment.stuck',
+      StockAdjustmentApproved: 'administration.stockAdjustment.approved',
+      StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+      StockAdjustmentReturned: 'administration.stockAdjustment.returned',
+      StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
     });
   });
 });

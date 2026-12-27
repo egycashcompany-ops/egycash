@@ -1,5 +1,5 @@
 // Every notification this module SENDS has a template behind it (P2 plan §11.1, §12.1; P3 plan §11;
-// P4 plan §11.1; RK-22), in the `hr.seed.spec.ts` shape.
+// P4 plan §11.1; P5 plan §11.1; RK-22), in the `hr.seed.spec.ts` shape.
 //
 // The failure it prevents is silent. `notificationsService.notify()` throws on a template that was
 // never seeded, and every send here swallows that on purpose — a notice must never undo an act that
@@ -60,13 +60,30 @@ const ensured = (member: string) => {
   };
 };
 
-/** The notices files, code only: the purchase request's (P2), the RFQ's (P3.8), the order's (P4.8). */
+/** One template's words as the seed writes them, each its subject and then its body. */
+const wordsOf = (member: string): Record<'ar' | 'en', string[]> => {
+  const block = SEED.slice(SEED.indexOf(`key: AdministrationTemplates.${member},`));
+  const ensure = block.slice(0, block.indexOf('});'));
+  const said = (locale: 'ar' | 'en'): string[] =>
+    [...ensure.matchAll(new RegExp(`\\b${locale}: (['"])(.*?)\\1`, 'g'))].map(
+      ([, , words = '']) => words,
+    );
+  return { ar: said('ar'), en: said('en') };
+};
+
+/**
+ * The notices files, code only: the purchase request's (P2), the RFQ's (P3.8), the order's (P4.8), the
+ * stock adjustment's (P5.11a).
+ */
 const NOTICES = code(
   readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
 );
 const RFQ_NOTICES = code(readFileSync(resolve(HERE, 'procurement/rfqs/rfq-notices.ts'), 'utf8'));
 const ORDER_NOTICES = code(
   readFileSync(resolve(HERE, 'procurement/purchase-orders/purchase-order-notices.ts'), 'utf8'),
+);
+const ADJUSTMENT_NOTICES = code(
+  readFileSync(resolve(HERE, 'warehouses/stock-adjustments/stock-adjustment-notices.ts'), 'utf8'),
 );
 
 /** One send function of a notices file, from its name to the next export. */
@@ -107,8 +124,29 @@ describe('the notification templates this module sends', () => {
         'AdministrationTemplates.PurchaseRequestOrdered',
         'AdministrationTemplates.PurchaseRequestOrderCancelled',
         'AdministrationTemplates.PurchaseRequestRemainderCancelled',
+        // P5.11a: the stock adjustment's seven.
+        'AdministrationTemplates.StockAdjustmentAwaitingDecision',
+        'AdministrationTemplates.StockAdjustmentReminder',
+        'AdministrationTemplates.StockAdjustmentStuck',
+        'AdministrationTemplates.StockAdjustmentApproved',
+        'AdministrationTemplates.StockAdjustmentRejected',
+        'AdministrationTemplates.StockAdjustmentReturned',
+        'AdministrationTemplates.StockAdjustmentCancelled',
       ]),
     );
+  });
+
+  it('say what they say in both languages, each in its own letters', () => {
+    const inLetters = (words: string) => ({
+      ar: /[\u0621-\u064a]/.test(words),
+      en: /[A-Za-z]/.test(words.replaceAll('{{number}}', '')),
+    });
+    for (const member of Object.keys(AdministrationTemplates)) {
+      const { ar, en } = wordsOf(member);
+      // A subject and a body.
+      expect(ar.map(inLetters), member).toEqual([1, 2].map(() => ({ ar: true, en: false })));
+      expect(en.map(inLetters), member).toEqual([1, 2].map(() => ({ ar: false, en: true })));
+    }
   });
 
   /**
@@ -324,5 +362,74 @@ describe('the notices of an order, and of a request whose items were ordered (P4
       expect(notice(name, ORDER_NOTICES), name).toContain('.catch(() => undefined)');
     }
     expect(notice('notifyAwaitingOrder', RFQ_NOTICES)).toContain('.catch(() => undefined)');
+  });
+});
+
+describe('the notices of a stock adjustment (P5 plan §11.1; P5.11a)', () => {
+  it.each([
+    [
+      'StockAdjustmentAwaitingDecision',
+      'approval',
+      'تسوية مخزنية بانتظار قرارك',
+      'Stock adjustment awaiting your decision',
+    ],
+    [
+      'StockAdjustmentReminder',
+      'approval',
+      'تسوية مخزنية ما زالت بانتظار قرارك',
+      'Stock adjustment still awaiting your decision',
+    ],
+    [
+      'StockAdjustmentStuck',
+      'approval',
+      'تسوية مخزنية لا يوجد من يبت فيها',
+      'Stock adjustment with nobody to decide it',
+    ],
+    ['StockAdjustmentApproved', 'workflow', 'تم اعتماد تسوية مخزنية', 'Stock adjustment approved'],
+    ['StockAdjustmentRejected', 'workflow', 'تم رفض تسوية مخزنية', 'Stock adjustment rejected'],
+    [
+      'StockAdjustmentReturned',
+      'workflow',
+      'أُعيدت تسوية مخزنية للتعديل',
+      'Stock adjustment returned for amendment',
+    ],
+    ['StockAdjustmentCancelled', 'workflow', 'تم إلغاء تسوية مخزنية', 'Stock adjustment cancelled'],
+  ])(
+    '%s is seeded in-app and by email, in its category, interpolating the number alone, under the plan’s own subject',
+    (member, category, ar, en) => {
+      expect([wordsOf(member).ar[0], wordsOf(member).en[0]]).toEqual([ar, en]);
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category,
+        channels: true,
+      });
+    },
+  );
+
+  it('what waits on somebody goes to whom the engine named, what became of it to whoever wrote it, and none to a key', () => {
+    for (const name of ['notifyAwaitingDecision', 'sendReminder', 'notifyCancelled']) {
+      expect(notice(name, ADJUSTMENT_NOTICES), name).toContain('to: { userIds: [...approvers] }');
+    }
+    for (const name of ['notifyApproved', 'notifyRejected', 'notifyReturned']) {
+      expect(notice(name, ADJUSTMENT_NOTICES), name).toContain('to: { userIds: writerOf(doc) }');
+    }
+    expect(ADJUSTMENT_NOTICES).not.toMatch(/listUserIdsWithPermission|permission:/);
+  });
+
+  it('the sweep’s two throw, for its run to fail and be retried; every act’s own is swallowed', () => {
+    for (const name of ['sendReminder', 'sendStuck']) {
+      expect(notice(name, ADJUSTMENT_NOTICES), name).not.toContain('.catch(');
+    }
+    for (const name of [
+      'notifyAwaitingDecision',
+      'notifyStuck',
+      'notifyApproved',
+      'notifyRejected',
+      'notifyReturned',
+      'notifyCancelled',
+    ]) {
+      expect(notice(name, ADJUSTMENT_NOTICES), name).toContain('.catch(() => undefined)');
+    }
   });
 });

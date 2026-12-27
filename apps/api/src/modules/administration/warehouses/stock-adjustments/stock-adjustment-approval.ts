@@ -12,11 +12,13 @@ import {
   approvalSubjectOf,
   approvalUnitIfFiled,
   approvalUnitOf,
+  eligibleApproversOf,
   settledTrail,
   trailOnChain,
   type ApprovalUnit,
   type FiledOn,
 } from '../../shared/approvals';
+import { barredFrom } from '../../shared/separation-of-duties';
 import type { AdministrationStockAdjustmentDoc } from './stock-adjustment.model';
 
 const withoutDepartment = ({ branchId }: FiledOn): ApprovalUnit => ({
@@ -28,6 +30,10 @@ const withoutDepartment = ({ branchId }: FiledOn): ApprovalUnit => ({
 /** The Unit an act needs, or 422 `copyMoved` when the department named no longer lies in the branch. */
 export const stockAdjustmentUnit = async (filed: FiledOn): Promise<ApprovalUnit> =>
   filed.departmentId === null ? withoutDepartment(filed) : approvalUnitOf(filed);
+
+/** The Unit it stands in, or null when the department named no longer lies in the branch. */
+const unitIfFiled = async (filed: FiledOn): Promise<ApprovalUnit | null> =>
+  filed.departmentId === null ? withoutDepartment(filed) : approvalUnitIfFiled(filed);
 
 /** The type a submitted adjustment is decided under. */
 const requestTypeOf = ({ _id, approvalRequestType }: AdministrationStockAdjustmentDoc): string => {
@@ -51,8 +57,23 @@ export const stockAdjustmentTrail = async (
   ctx: AuthContext,
 ): Promise<ApprovalTrailDto | null> => {
   if (doc.approvalWorkflowId === null) return null;
-  const unit = doc.departmentId === null ? withoutDepartment(doc) : await approvalUnitIfFiled(doc);
+  const unit = await unitIfFiled(doc);
   if (unit === null) return null;
   const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(doc), unit, doc), ctx);
   return ADJ_APPROVAL_PENDING[doc.status] ? trail : settledTrail(trail);
+};
+
+/**
+ * Whom the adjustment waits on now: its live rung's holders, less those its pairs keep off a decision.
+ * Nobody when no rung left can be decided; null once its department left its branch, when no act on it is.
+ */
+export const stockAdjustmentApprovers = async (
+  doc: AdministrationStockAdjustmentDoc,
+): Promise<string[] | null> => {
+  const unit = await unitIfFiled(doc);
+  if (unit === null) return null;
+  return eligibleApproversOf(
+    approvalSubjectOf(requestTypeOf(doc), unit, doc),
+    barredFrom(doc, 'decide'),
+  );
 };

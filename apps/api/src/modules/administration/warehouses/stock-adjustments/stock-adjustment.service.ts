@@ -56,10 +56,11 @@ import {
   approvalNotYourStep,
   chainForSubmission,
   decideOnChain,
+  firstUnsettledRung,
   trailOnChain,
 } from '../../shared/approvals';
 import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
-import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { addDaysYmd, cairoDayStart, cairoYmd } from '../../shared/cairo-day';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
@@ -80,6 +81,7 @@ import {
 } from '../stock/index';
 import { warehouseToFileOn, type FiledWarehouse } from '../warehouses/index';
 import {
+  stockAdjustmentApprovers,
   stockAdjustmentSubject,
   stockAdjustmentTrail,
   stockAdjustmentUnit,
@@ -98,6 +100,14 @@ import {
   announceStockAdjustmentRejected,
   announceStockAdjustmentSubmitted,
 } from './stock-adjustment-events';
+import {
+  notifyApproved,
+  notifyAwaitingDecision,
+  notifyCancelled,
+  notifyRejected,
+  notifyReturned,
+  notifyStuck,
+} from './stock-adjustment-notices';
 import {
   cancelReasonRefusal,
   draftRefusal,
@@ -225,6 +235,13 @@ class AdministrationStockAdjustmentService {
     });
   }
 
+  /** Whom the adjustment waits on now, or null once it waits on nobody (`stock-adjustment-desk.ts`). */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const doc = await repository.findById(id);
+    if (doc === null || !ADJ_APPROVAL_PENDING[doc.status]) return null;
+    return (await stockAdjustmentApprovers(doc)) ?? [];
+  }
+
   /**
    * What the record says beside it: until it ends, what is on hand of what its lines take out, and the
    * unit each item is counted in, which may have changed since its line was written.
@@ -329,7 +346,7 @@ class AdministrationStockAdjustmentService {
     const submittedAt = new Date();
     const store = await this.toSubmit(before);
     const { departmentId, responsibleEmployeeId: keeperEmployeeId } = store;
-    const { pin } = await chainForSubmission(
+    const { pin, approvers } = await chainForSubmission(
       STOCK_ADJUSTMENT_APPROVAL_TYPE,
       await stockAdjustmentUnit({ branchId: before.branchId, departmentId }),
       barredFrom({ ...before, submittedBy: ctx.userId }, 'decide'),
@@ -373,6 +390,7 @@ class AdministrationStockAdjustmentService {
       return after;
     });
     await auditStockAdjustmentSubmitted(before, after);
+    await notifyAwaitingDecision(after, approvers);
     await announceStockAdjustmentSubmitted(after);
     return after;
   }
@@ -430,8 +448,29 @@ class AdministrationStockAdjustmentService {
         : {},
     );
     await auditStockAdjustmentDecided(before, after, { ...decision, comment });
-    if (after.status === 'rejected') await announceStockAdjustmentRejected(after);
+    if (after.status === 'rejected') {
+      await notifyRejected(after);
+      await announceStockAdjustmentRejected(after);
+    } else {
+      await this.tellNextRung(after);
+    }
     return after;
+  }
+
+  /**
+   * What follows a rung that leaves another to come, after its commit: the next one's approvers, or,
+   * with nobody left to decide it, those who may step in. A failed read of who to tell tells nobody:
+   * the decision stands.
+   */
+  private async tellNextRung(doc: AdministrationStockAdjustmentDoc): Promise<void> {
+    const approvers = await stockAdjustmentApprovers(doc).catch(() => null);
+    if (approvers === null) return;
+    if (approvers.length > 0) {
+      await notifyAwaitingDecision(doc, approvers);
+      return;
+    }
+    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
+    await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) });
   }
 
   /**
@@ -480,6 +519,7 @@ class AdministrationStockAdjustmentService {
     });
     await auditStockAdjustmentDecided(before, after, decision);
     for (const branchId of moved.branches) signalStock(branchId);
+    await notifyApproved(after);
     await announceStockAdjustmentPosted(after);
     const { warehouseId, warehouse, branchId } = after;
     await announceItemsBelowMin(
@@ -531,12 +571,14 @@ class AdministrationStockAdjustmentService {
       throw await this.moveMiss(id, ADJ_APPROVAL_PENDING, scope, approvalNotPending);
     }
     await auditStockAdjustmentReturned(before, after, { reason: input.reason, round });
+    await notifyReturned(after);
     return after;
   }
 
   /**
    * A cancel, final (rows 6 and 7). It moves nothing: an adjustment touches the stock only as it is
-   * posted. One that awaited its decision keeps its round, to be read; and it alone is an event.
+   * posted. One that awaited its decision keeps its round, to be read; and it alone is told, to whom it
+   * waited on, and is an event.
    */
   async cancel(
     id: string,
@@ -563,7 +605,10 @@ class AdministrationStockAdjustmentService {
     );
     if (after === null) throw await this.moveMiss(id, ADJ_CANCELLABLE, scope);
     await auditStockAdjustmentCancelled(before, after);
-    if (ADJ_APPROVAL_PENDING[before.status]) await announceStockAdjustmentCancelled(after);
+    if (ADJ_APPROVAL_PENDING[before.status]) {
+      await notifyCancelled(after, (await stockAdjustmentApprovers(after).catch(() => null)) ?? []);
+      await announceStockAdjustmentCancelled(after);
+    }
     return after;
   }
 

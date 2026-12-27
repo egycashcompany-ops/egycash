@@ -259,6 +259,15 @@ describe('the stock', () => {
     opens?.onClick?.({} as never);
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock/movements');
   });
+
+  it('opens the balances the stores began with beside them, under this page’s own key (P5.W2)', () => {
+    render();
+    const words = ar('administration.openingBalances.title');
+    const opens = vi.mocked(Button).mock.calls.find(([props]) => props.children === words)?.[0];
+    expect(opens?.variant).toBe('secondary');
+    opens?.onClick?.({} as never);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock/opening-balances');
+  });
 });
 
 describe('its columns', () => {

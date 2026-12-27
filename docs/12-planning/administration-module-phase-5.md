@@ -1591,10 +1591,17 @@ share:**
   basis, «تكلفة الوحدة قبل الضريبة». An item that has already moved there is named at Save, with the way out: a stock
   adjustment with the reason «رصيد افتتاحي متأخر». At the hundredth line it says that a second opening takes the rest.
   Above the lines: «لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.» ("Leave out what
-  came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance", P5Q-2).
+  came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance", P5Q-2). The count
+  date is filled in by nobody, and no day after today is taken. A second line of an item is marked before any save, and
+  holds it. Where an item is counted in another unit since, its quantity and its cost are both asked for again, each
+  beside what it was; Save waits for the quantity alone (added 2026-12-26, P5.W2). The year of the count date is asked
+  for in four digits. A Save on a stored draft that changes nothing sends nothing and goes back to the record, so it
+  bars nobody from the posting (added 2026-12-27, P5.W2).
 - *The second person.* The editor says above the form: «من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.»
   ("Whoever writes or edits an opening balance does not post it: another person does") The record lists whoever wrote or
-  edited it, «أعدّه», and shows them «ترحيل» disabled with that reason.
+  edited it, «أعدّه», and shows them «ترحيل» disabled with that reason. A posting refused for what only an edit can
+  answer tells its reader to ask whoever wrote it for the edit, or to cancel it: an edit of theirs would leave them
+  unable to post it (added 2026-12-26, P5.W2).
 
 **Receipts.**
 
@@ -1672,11 +1679,12 @@ share:**
   item has moved, the refusal `ADMINISTRATION_ITEM_KIND_LOCKED` is worded beside the box after Save (`lib/refusals.ts`,
   whose fields gain `stockTracked`). A store that holds stock is refused its retirement with words that exist, «ما زال
   في المخزن رصيد، فلا يمكن إيقافه.»
-- *Pickers.* `components/ItemPicker.tsx:29-32` offers the items' search to two keys more (P5.3a, P5.4), and from P5.W1c,
-  for an opening or an adjustment, asks for stocked items alone, and for an adjustment retired ones too, each marked
-  (§4.4; added 2026-12-26). What is asked joins the search's query key, `stockTracked` too, so two boxes never share an
-  answer. `components/WarehousePicker.tsx` can read the writable stores in place of the register (P5.W1c). The filters
-  of the stock's lists search retired stores and items too, for what moved in one stays (added 2026-12-25, P5.W1a).
+- *Pickers.* `components/ItemPicker.tsx:29-32` offers the items' search to two keys more (P5.3a, P5.4), and asks for
+  stocked items alone: from P5.W1c for an adjustment, retired ones too, each marked (§4.4; added 2026-12-26), and from
+  P5.W2 for an opening, the active alone (corrected 2026-12-26: this put both in P5.W1c). What is asked joins the
+  search's query key, `stockTracked` too, so two boxes never share an answer. `components/WarehousePicker.tsx` can read
+  the writable stores in place of the register (P5.W1c). The filters of the stock's lists search retired stores and
+  items too, for what moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
   and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
   مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
@@ -1935,7 +1943,7 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `goods-receipt-paper.spec.ts`; the three `-files.spec.ts` | new; changed | P5.9 | §8's paper, status by status; the signed copies on each document's own guard sets |
 | `warehouses/stock/stock-cards.spec.ts`, `reports/stock-integrity.spec.ts`, and one spec per export | new | P5.10 | Opening, in, out and closing of a range cut on Cairo days, a month's end in summer time among them; one warehouse in `moveSeq` order; each check of design §2.4.8 that P5 can meet, clean and with one planted drift; the exports as `purchase-order-export.spec.ts` |
 | the notices', sweeps', desk's and figures' specs of the adjustment; `goods-receipt-notices.spec.ts`, `supplier-return-notices.spec.ts`; `purchase-order-notices.spec.ts`, `-sweeps`, `purchase-request-notices.spec.ts`, `shared/approval-sweep.spec.ts` | new; changed | P5.11 | Each template's audience and record, the barred left out; a requester's notice without the order, sent to a closed request's too, and on a remainder's cancel to a closed request's alone; a late delivery told to the holders of the store's branch, once to a keeper of two, and to nobody of another branch; a late order told once over two runs, once more after its date moves, and not when it came between the read and the send |
-| web `lib/`: `stock-view`, `stock-adjustment-view`, `stock-adjustment-form`, `opening-balance-form`, `goods-receipt-view`, `goods-receipt-form`, `supplier-return-form`, `goods-receipt-print`, `supplier-return-print`, `stock-adjustment-print` `.spec.ts` | new | the web slice of each | Words, tones and acts; the drafts, their totals, the merge of a stale save, what a refusal points at; each paper in each of its states, Latin digits, no script |
+| web `lib/`: `stock-view`, `stock-adjustment-view`, `stock-adjustment-form`, `opening-balance-form`, `opening-balance-view` (added 2026-12-26, P5.W2), `goods-receipt-view`, `goods-receipt-form`, `supplier-return-form`, `goods-receipt-print`, `supplier-return-print`, `stock-adjustment-print` `.spec.ts` | new | the web slice of each | Words, tones and acts; the drafts, their totals, the merge of a stale save, what a refusal points at; each paper in each of its states, Latin digits, no script |
 | a screen spec per page and dialog of §9.4 (web) | new | P5.W1 to P5.W6 | Each by key, status and answer, with a moved version, a lost answer and a failed re-read, as P4's. An amount the reader may not see leaves no column, and no dash; the post button stands disabled for the order's approver, with its reason in words |
 
 ### 12.2 Integration
@@ -2071,6 +2079,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | Web module `administration-i18n.spec.ts:50-255`, `api/act-rereads.spec.ts:31-53`, `lib/purchase-order-view.spec.ts:154-158`, `pages/purchase-order-detail-screen.spec.tsx:350-400, :731-757` | the vocabularies; 11 acts re-read; 8 acts drawn on an order | and the new; 9 on an order, with its receipts' card | P5.W1 to P5.W5 |
 | Web module `components/item-picker.spec.tsx:95-100`, `administration-api-contract.spec.ts:498-507`; `components/item-picker.spec.tsx:111-117`; `pages/awaiting-decision-screen.spec.tsx:64, :166` | 2 keys open the item box, the list the API's; the search's key and its call; two documents await a decision | 3, then 4; and `stockTracked`; three | P5.3a, P5.4; P5.W1c; P5.W1b |
 | Web module `pages/purchase-request-detail-screen.spec.tsx:117-134, :1225-1462`; `components/purchase-request-file-dialogs.spec.tsx:52-68, :126-149`; `components/act-dialogs-late.spec.tsx:195-203` | they mount the request's card of attachments, read its source, and start its state by the component's name | the cases over the source and the state's names follow the code into `DocumentAttachments.tsx` | P5.W1b |
+| Web module `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`, `components/item-picker.spec.tsx`, `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx` (added 2026-12-26) | 22 dialogs say a refusal that came after they were left; the files' card serves two documents; the item box has two offers; an opening's number is text among the movements | 24; three; three; it opens the opening | P5.W2 |
 | Web module `lib/remainder-form.spec.ts:104-107` | taking all that is left "is not one of an order that something of has arrived" | **it turns over**, with the API's rule | P5.W5 |
 | Web module `components/cancel-remainder-dialog.spec.tsx:336-355`, `components/purchase-order-action-dialogs.spec.tsx:287-304` | both dialogs ask the tick «لم يصل من المورد شيء مما سيُلغى.» | the tick stays; the server's refusal is worded beside it | P5.W5 |
 | Web module `pages/home-screen.spec.tsx:199-337` | 8 tiles, 6 links from a count | 12; 8; the policy's tile stays last | P5.W1a, P5.W1b, P5.W3, P5.W4 |
@@ -2165,8 +2174,9 @@ elsewhere.
 | `pages/StockAdjustmentsPage.tsx`, `StockAdjustmentDetailPage.tsx`, `StockAdjustmentEditorPage.tsx`; `components/StockAdjustmentStatusBadge.tsx`, `StockAdjustmentLineFields.tsx`, `StockAdjustmentActionDialogs.tsx`; `lib/stock-adjustment-view.ts`, `stock-adjustment-form.ts` | new | P5.W1b; the editor, its line fields and its form P5.W1c | the adjustment and its decisions; its awaiting page is `AwaitingDecisionPage.tsx`, mounted once more |
 | `components/DocumentAttachments.tsx`, from `PurchaseRequestAttachments.tsx`, which stays; `pages/AwaitingDecisionPage.tsx`; `components/ItemPicker.tsx`, `WarehousePicker.tsx`; `api/catalog-api.ts`, `catalog-queries.ts`, `warehouses-api.ts`, `warehouses-queries.ts` | new; changed | P5.W1b; the pickers and their reads P5.W1c, the searches of the lists' filters P5.W1a | the card of a draft's attachments, by document: the request's file keeps its own thin card and what twelve files import from it (`isolatedLabel`, `:194`); stock items alone; the stores a key may write in |
 | `components/LinkChip.tsx`, from `pages/PurchaseOrdersPage.tsx:79`; `lib/purchase-order-view.ts` (`:70-83`); `pages/ItemDetailPage.tsx`; `components/ItemFormDialog.tsx` | new; changed | P5.W1a; the branch column P5.W1b | the filter a link brought; the branch column under any key; the item's stock in each store; the refusal of a locked kind, beside its box |
-| `api/opening-balances-api.ts`, `-queries.ts`; `pages/OpeningBalancesPage.tsx`, `OpeningBalanceDetailPage.tsx`, `OpeningBalanceEditorPage.tsx`; `components/OpeningBalanceLineFields.tsx`, `OpeningBalanceActionDialogs.tsx`; `lib/opening-balance-form.ts` | new | P5.W2 | the opening, and its second person |
-| `api/goods-receipts-api.ts`, `-queries.ts`; `pages/ReceivableLinesPage.tsx`, `GoodsReceiptsPage.tsx`, `GoodsReceiptDetailPage.tsx`, `GoodsReceiptEditorPage.tsx`; `components/GoodsReceiptLineFields.tsx`, `GoodsReceiptStatusBadge.tsx`, `GoodsReceiptActionDialogs.tsx`; `lib/goods-receipt-view.ts`, `goods-receipt-form.ts` | new | P5.W3 | what is due, the draft with its delivery papers and its cancel, the record; no button that posts |
+| `api/opening-balances-api.ts`, `-queries.ts`; `pages/OpeningBalancesPage.tsx`, `OpeningBalanceDetailPage.tsx`, `OpeningBalanceEditorPage.tsx`; `components/OpeningBalanceLineFields.tsx`, `OpeningBalanceActionDialogs.tsx`; `lib/opening-balance-form.ts`, `opening-balance-view.ts` (added 2026-12-26) | new | P5.W2 | the opening, and its second person |
+| `components/PostingStatusBadge.tsx`; from the adjustment's own files, `components/StockLineBoxes.tsx`, `StockDraftParts.tsx`, `StockMoves.tsx` and `lib/stock-line-form.ts` (added 2026-12-26) | new | P5.W2 | one badge for a receipt, a return and an opening; what the forms and the dialogs of two stock documents share |
+| `api/goods-receipts-api.ts`, `-queries.ts`; `pages/ReceivableLinesPage.tsx`, `GoodsReceiptsPage.tsx`, `GoodsReceiptDetailPage.tsx`, `GoodsReceiptEditorPage.tsx`; `components/GoodsReceiptLineFields.tsx`, `GoodsReceiptActionDialogs.tsx` (corrected 2026-12-26: no badge of its own, for P5.W2's serves it); `lib/goods-receipt-view.ts`, `goods-receipt-form.ts` | new | P5.W3 | what is due, the draft with its delivery papers and its cancel, the record; no button that posts |
 | `api/supplier-returns-api.ts`, `-queries.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `SupplierReturnEditorPage.tsx`; `components/SupplierReturnLineFields.tsx`; `lib/supplier-return-form.ts` | new | P5.W4 | the return with its evidence |
 | `pages/GoodsReceiptDetailPage.tsx`; `components/GoodsReceiptActionDialogs.tsx`; `api/goods-receipts-api.ts`, `-queries.ts` | changed | P5.W4 | the button that posts, the act «مرتجع إلى المورد», the receipt's returns |
 | `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5 | the order's receipts and quantities, the short-close, the request's close |

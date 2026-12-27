@@ -3,8 +3,9 @@
 // second `ReferencePicker` user, after the keeper box.
 //
 // WHAT IT OFFERS is the caller's to say (`offers`): the active items, since a purchase request's new line
-// may name no retired one, or the stocked ones for a stock adjustment (P5.W1c), whose line may (P5 plan
-// §4.4) and whose row then says so. A line already naming an item keeps its chip from the line's own
+// may name no retired one; the stocked ones for a stock adjustment (P5.W1c), whose line may (P5 plan
+// §4.4) and whose row then says so; or the stocked ones that are active for an opening balance (P5.W2),
+// which refuses the others. A line already naming an item keeps its chip from the line's own
 // snapshot, whatever the box offers — the caller passes `valueLabel`, so no item is read by id here.
 //
 // WHO MAY OPEN IT: exactly the keys the item reads' `authorizeAny` admits — `administrationItem.view`,
@@ -23,7 +24,11 @@ import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { Badge } from '../../../shared/ui/Badge';
 import { localized } from '../../../shared/lib/format';
-import { useItemSearch, useStockedItemSearch } from '../api/catalog-queries';
+import {
+  useItemSearch,
+  useStockedActiveItemSearch,
+  useStockedItemSearch,
+} from '../api/catalog-queries';
 import { ReferencePicker } from './ReferencePicker';
 
 /** The keys `GET /administration/items` admits (`item.routes.ts`' `ITEM_READ_KEYS`). */
@@ -38,6 +43,10 @@ export const ITEM_PICKER_GRANTS = [
 const OFFERS = {
   active: { useSearch: useItemSearch, noResults: 'administration.items.picker.noResults' },
   stocked: { useSearch: useStockedItemSearch, noResults: 'administration.items.picker.noStocked' },
+  stockedActive: {
+    useSearch: useStockedActiveItemSearch,
+    noResults: 'administration.items.picker.noStockedActive',
+  },
 } as const;
 
 /** The label a pick carries to the line's chip — «ورق تصوير (ITM-00012)», in the reader's words. */
@@ -60,7 +69,7 @@ export const ItemPicker = ({
   valueLabel: string;
   /** A pick hands the item picked; a clear hands `('', '', null)`. */
   onChange: (itemId: string, label: string, item: AdministrationItemDto | null) => void;
-  /** Active items, or stocked ones whether retired or not; one box offers the same while it is drawn. */
+  /** Active items, stocked ones whether retired or not, or both at once; the same while it is drawn. */
   offers?: keyof typeof OFFERS;
   /** The line carries a refusal on its item: the chip says so in its colour too. */
   error?: boolean;

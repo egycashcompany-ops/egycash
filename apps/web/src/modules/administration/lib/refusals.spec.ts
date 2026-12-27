@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
+  ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
+  ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_DRAFT_PROBLEMS,
   ADMINISTRATION_PURCHASE_ORDER_PRINT_PROBLEMS,
@@ -32,6 +34,7 @@ import { translate } from '../../../platform/localization/i18n';
 import {
   ADJUSTMENT_REFUSAL_KEYS,
   AWARD_REFUSAL_KEYS,
+  OPENING_REFUSAL_KEYS,
   ORDER_REFUSAL_KEYS,
   QUOTATION_REFUSAL_KEYS,
   REFUSAL_FIELD_KEYS,
@@ -50,6 +53,10 @@ import {
   fieldRefusal,
   fileMissingKey,
   maybeStored,
+  openingNeedsAmendment,
+  openingRefusalAlert,
+  openingRefusalAt,
+  openingRefusalWords,
   orderRefusalAlert,
   orderRefusalAt,
   orderRefusalSentence,
@@ -1595,5 +1602,142 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b, P5
       expect(adjustmentRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
     expect(adjustmentRefusalWords(new TypeError('offline'))).toEqual([]);
+  });
+});
+
+describe('an opening balance’s refusal, and where its words belong (P5.W2)', () => {
+  const O = 'administration.openingBalances';
+  const A = 'administration.stockAdjustments.refusals';
+  const R = 'administration.purchaseRequests.refusals';
+  const {
+    ADMINISTRATION_ITEM_INACTIVE: RETIRED,
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST: NOT_FIRST,
+    ADMINISTRATION_REFERENCE_INACTIVE: INACTIVE,
+    ADMINISTRATION_SEPARATION_OF_DUTIES: DUTIES,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE: STORE_RETIRED,
+    VALIDATION_FAILED: INVALID,
+  } = ErrorCodes;
+  const t = (key: string, params?: Record<string, number | string>): string =>
+    translate('ar', key, params);
+  const onItem = (item: string, words: string): string =>
+    t('administration.rfqs.refusals.onItem', { item, words });
+  const ofLine = (line: number) => ({ line, part: 'itemId' }) as const;
+
+  /** Each detail as the API sends it, and what it becomes. */
+  const ROWS = [
+    // What saving a draft answers.
+    [INVALID, 'branchId', 'OUT_OF_REACH', `${A}.branchOutOfReach`, { warehouse: true }],
+    [INACTIVE, 'warehouseId', 'inactive', `${O}.refusals.warehouseInactive`, { warehouse: true }],
+    [INACTIVE, 'lines.0.itemId', 'inactive', `${R}.itemInactive`, ofLine(0)],
+    [BLOCKED, 'asOfDate', 'future', `${O}.refusals.future`, { date: true }],
+    [BLOCKED, 'lines.1.itemId', 'notStocked', `${A}.notStocked`, ofLine(1)],
+    [BLOCKED, 'lines.2.itemId', 'duplicateItem', `${O}.refusals.duplicateItem`, ofLine(2)],
+    [NOT_FIRST, 'lines.0.itemId', 'alreadyMoved', `${O}.refusals.alreadyMoved`, ofLine(0)],
+    [UNIT, 'lines.3.itemId', 'unitChanged', `${O}.refusals.unitChanged`, ofLine(3)],
+    // What the posting answers beside them.
+    [BLOCKED, 'lines', 'noLines', `${O}.refusals.noLines`, null],
+    [RETIRED, 'lines.1.itemId', 'inactive', `${R}.itemInactive`, ofLine(1)],
+    [DUTIES, 'actor', 'OB1', `${O}.reasons.separationOfDuties`, null],
+  ] as const;
+
+  it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
+    '$code · $field · $detail',
+    ({ code, field, detail, key, place }) => {
+      const words = openingRefusalWords(refused(code, [{ field, code: detail }]));
+      expect(words).toEqual([{ key, place }]);
+      expect(OPENING_REFUSAL_KEYS).toContain(key);
+      if (place !== null) expect(openingRefusalAt(words, place)).toEqual(words[0]);
+    },
+  );
+
+  it('words every problem the contracts name for a draft’s save and for its posting', () => {
+    const worded = ROWS.map(([, , detail]): string => detail);
+    for (const problem of [
+      ...ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
+    ]) {
+      expect(worded, problem).toContain(problem);
+    }
+  });
+
+  it('draws a detail in its own box alone: its line’s, the store’s or the date’s', () => {
+    const words = openingRefusalWords(
+      refused(BLOCKED, [
+        { field: 'asOfDate', code: 'future' },
+        { field: 'lines.1.itemId', code: 'notStocked' },
+      ]),
+    );
+    expect(openingRefusalAt(words, { date: true })?.key).toBe(`${O}.refusals.future`);
+    expect(openingRefusalAt(words, ofLine(1))?.key).toBe(`${A}.notStocked`);
+    expect(openingRefusalAt(words, ofLine(0))).toBeUndefined();
+    expect(openingRefusalAt(words, { warehouse: true })).toBeUndefined();
+  });
+
+  it('says each detail once and on a line of its own, a line’s by its item, else by its number', () => {
+    const error = refused(NOT_FIRST, [
+      { field: 'lines.0.itemId', code: 'alreadyMoved' },
+      { field: 'lines.2.itemId', code: 'alreadyMoved' },
+    ]);
+    const words = t(`${O}.refusals.alreadyMoved`);
+    const itemName = (line: number): string | undefined => (line === 0 ? 'ورق تصوير' : undefined);
+    expect(openingRefusalAlert(error, 'ar', t, { itemName })).toBe(
+      [onItem('ورق تصوير', words), t(`${R}.onLine`, { n: formatNumber(3, 'ar'), words })].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('leaves to the box what a box shows, and says the code’s own once every detail has one', () => {
+    const error = refused(INACTIVE, [{ field: 'warehouseId', code: 'inactive' }]);
+    expect(openingRefusalAlert(error, 'ar', t)).toBe(t(`${O}.refusals.warehouseInactive`));
+    const shown = (place: object): boolean => 'warehouse' in place;
+    expect(openingRefusalAlert(error, 'ar', t, { shown })).toBe(errorMessage(error, 'ar'));
+  });
+
+  it('sends whoever posts to its writer only where an edit is what it needs', () => {
+    for (const [code, field, detail] of [
+      [UNIT, 'lines.0.itemId', 'unitChanged'],
+      [NOT_FIRST, 'lines.0.itemId', 'alreadyMoved'],
+      [RETIRED, 'lines.0.itemId', 'inactive'],
+      [BLOCKED, 'lines.0.itemId', 'notStocked'],
+      [BLOCKED, 'lines', 'noLines'],
+    ] as const) {
+      expect(openingNeedsAmendment(refused(code, [{ field, code: detail }])), detail).toBe(true);
+    }
+    // No edit changes who prepared it, or its store; a version moved is read again.
+    for (const error of [
+      refused(DUTIES, [{ field: 'actor', code: 'OB1' }], 403),
+      refused(STORE_RETIRED, [{ field: 'warehouseId', code: 'inactive' }]),
+      refused(ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY, [], 409),
+      refused(ErrorCodes.STALE_DOCUMENT, [], 409),
+      new TypeError('offline'),
+    ]) {
+      expect(openingNeedsAmendment(error)).toBe(false);
+    }
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    for (const error of [
+      // Another code's words, or another place's.
+      refused(STORE_RETIRED, [{ field: 'warehouseId', code: 'inactive' }]),
+      refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'lines', code: 'noLines' }], 409),
+      refused(INVALID, [{ field: 'body.warehouseId', code: 'OUT_OF_REACH' }]),
+      refused(INVALID, [{ field: 'asOfDate', code: 'future' }]),
+      refused(NOT_FIRST, [{ field: 'lines.0.qty', code: 'alreadyMoved' }]),
+      refused(NOT_FIRST, [{ field: 'lines.0.itemId', code: 'unitChanged' }]),
+      refused(UNIT, [{ field: 'lines.0.itemId', code: 'alreadyMoved' }]),
+      refused(RETIRED, [{ field: 'itemId', code: 'inactive' }]),
+      refused(DUTIES, [{ field: 'actor', code: 'A1' }], 403),
+      ...['asOfDate', 'lines', 'lines.0.itemId'].map((field) =>
+        refused(BLOCKED, [{ field, code: 'somethingNew' }]),
+      ),
+      refused(BLOCKED, []),
+    ]) {
+      expect(openingRefusalWords(error)).toEqual([]);
+      expect(openingRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
+    }
+    expect(openingRefusalWords(new TypeError('offline'))).toEqual([]);
   });
 });

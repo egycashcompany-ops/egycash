@@ -17,7 +17,6 @@ import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   type AdministrationStockAdjustmentDto,
   type AdministrationStockAdjustmentStatus,
-  isYmd,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -43,6 +42,7 @@ import { StockAdjustmentStatusBadge } from '../components/StockAdjustmentStatusB
 import { useWarehouseFilter } from '../components/WarehousePicker';
 import { seesSeveralBranches } from '../lib/purchase-order-view';
 import { stockAdjustmentUnnumberedKey } from '../lib/stock-adjustment-view';
+import { readDay } from '../lib/stock-view';
 import { BuyerName } from './PurchaseOrdersPage';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, so it is not. */
@@ -54,9 +54,6 @@ const P = 'administration.stockAdjustments';
 
 const isStatus = (value: string): value is AdministrationStockAdjustmentStatus =>
   (ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES as readonly string[]).includes(value);
-
-/** A day the address holds, or '' for what no calendar has: the server would refuse the whole list for it. */
-const readDay = (value: string | null): string => (value !== null && isYmd(value) ? value : '');
 
 export const StockAdjustmentsPage = (): JSX.Element => {
   const t = useT();

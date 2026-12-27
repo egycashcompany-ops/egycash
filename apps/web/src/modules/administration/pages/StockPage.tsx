@@ -1,7 +1,7 @@
 // The stock «المخزون» (P5 plan §9.4): what each store holds of each item that ever moved in it. Written
 // after the module's purchase-order register, in the board frame (OD-83 B): only the rows scroll. A row
-// opens the item's movements in that store, and the header opens all of them. Nothing is changed here: a
-// balance moves when a document is posted.
+// opens the item's movements in that store, and the header opens all of them, and the opening balances
+// each store began with (P5.W2). Nothing is changed here: a balance moves when a document is posted.
 //
 // THE BALANCE IS SHORT OF WHAT WAS ISSUED ON PAPER until issues are recorded here (P6, P5Q-9). That is
 // said above the filters whatever the list holds, since any figure on it would mislead without it.
@@ -37,7 +37,7 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Select } from '../../../shared/ui/form';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { HistoryIcon } from '../../../shared/ui/icons';
+import { ClipboardIcon, HistoryIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -240,15 +240,25 @@ export const StockPage = (): JSX.Element => {
             { label: t('administration.nav.stock') },
           ]}
           actions={
-            // No gate of its own: the movements are read under this page's key.
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<HistoryIcon className="h-4 w-4" />}
-              onClick={() => navigate('/administration/stock/movements')}
-            >
-              {t(`${P}.movements.title`)}
-            </Button>
+            // No gate of their own: both are read under this page's key.
+            <>
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<HistoryIcon className="h-4 w-4" />}
+                onClick={() => navigate('/administration/stock/movements')}
+              >
+                {t(`${P}.movements.title`)}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<ClipboardIcon className="h-4 w-4" />}
+                onClick={() => navigate('/administration/stock/opening-balances')}
+              >
+                {t('administration.openingBalances.title')}
+              </Button>
+            </>
           }
         />
 

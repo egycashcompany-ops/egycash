@@ -23,7 +23,6 @@ import { useEffect, useState } from 'react';
 import {
   ADJ_APPROVAL_PENDING,
   type AdministrationStockAdjustmentDetailDto,
-  type AdministrationStockAdjustmentLineDto,
   type ApprovalDecision,
   type Locale,
 } from '@ecms/contracts';
@@ -57,6 +56,7 @@ import { AdministrationDialogFrame, usePress } from './AdministrationDialogFrame
 import { DecideFields, ReasonField } from './DecideFields';
 import { isolatedLabel } from './DocumentAttachments';
 import { Fact } from './DocumentFacts';
+import { StockMoves } from './StockMoves';
 import {
   alertOf,
   awaitsReread,
@@ -142,32 +142,6 @@ export const StockAdjustmentShortMark = ({
       data-adjustment-short=""
     >
       {adjustmentRefusalSentence(shortLineWord(there), locale, t)}
-    </span>
-  );
-};
-
-/**
- * That a line's item is no longer counted in the unit its quantity was written in, with the one it has now:
- * nothing is posted of it until it is written again.
- */
-export const StockAdjustmentUnitMark = ({
-  line,
-}: {
-  line: Pick<AdministrationStockAdjustmentLineDto, 'unitNow'>;
-}): JSX.Element | null => {
-  const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
-  if (line.unitNow === null) return null;
-  const { unitName } = line.unitNow;
-  return (
-    <span
-      className="block text-xs text-amber-700 dark:text-amber-400"
-      role="note"
-      data-adjustment-unit=""
-    >
-      {unitName === null
-        ? t(`${P}.refusals.unitChanged`)
-        : t(`${P}.lines.unitNow`, { unit: isolatedLabel(localized(unitName, locale)) })}
     </span>
   );
 };
@@ -451,41 +425,18 @@ const WhatWillMove = ({
   adjustment: Pick<AdministrationStockAdjustmentDetailDto, 'lines'>;
 }): JSX.Element => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
   const short = shortNow(adjustment);
   return (
     <div className="space-y-2">
       <p className="text-sm text-slate-600 dark:text-slate-300">
         {t(`${P}.dialogs.decide.approving`)}
       </p>
-      <ol className="space-y-3" data-adjustment-moves="">
-        {adjustment.lines.map((line) => (
-          <li
-            key={line.lineId}
-            className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800"
-          >
-            <p className="text-slate-800 dark:text-slate-100">
-              {localized(line.itemName, locale)}{' '}
-              <span
-                className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                dir="ltr"
-              >
-                {line.itemCode}
-              </span>
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t(`administration.stock.kind.${line.kind}`)}
-              {' · '}
-              <span className="whitespace-nowrap tabular-nums">
-                {formatNumber(line.qty, locale)}
-                {line.unitName !== null && ` ${localized(line.unitName, locale)}`}
-              </span>
-            </p>
-            <StockAdjustmentUnitMark line={line} />
-            <StockAdjustmentShortMark there={short.get(line.lineId)} />
-          </li>
-        ))}
-      </ol>
+      <StockMoves
+        of="adjustment"
+        lines={adjustment.lines}
+        kindOf={(line) => t(`administration.stock.kind.${line.kind}`)}
+        markOf={(line) => <StockAdjustmentShortMark there={short.get(line.lineId)} />}
+      />
     </div>
   );
 };

@@ -128,6 +128,26 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockPage.tsx',
     link: /navigate\('\/administration\/stock\/movements'\)/u,
   },
+  // The opening balances, opened from the balances' header too (P5.W2).
+  '/administration/stock/opening-balances': {
+    page: 'pages/StockPage.tsx',
+    link: /navigate\('\/administration\/stock\/opening-balances'\)/u,
+  },
+  // A new opening's editor, opened from the register's action (P5.W2).
+  '/administration/stock/opening-balances/new': {
+    page: 'pages/OpeningBalancesPage.tsx',
+    link: /navigate\('\/administration\/stock\/opening-balances\/new'\)/u,
+  },
+  // An opening's record, opened from its register's row — and from a movement (P5.W2).
+  '/administration/stock/opening-balances/:id': {
+    page: 'pages/OpeningBalancesPage.tsx',
+    link: /navigate\(`\/administration\/stock\/opening-balances\/\$\{opening\.id\}`\)/u,
+  },
+  // A draft's editor, opened from its record's edit act (P5.W2).
+  '/administration/stock/opening-balances/:id/edit': {
+    page: 'pages/OpeningBalanceDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock\/opening-balances\/\$\{opening\.id\}\/edit`\)/u,
+  },
   // The adjustments awaiting a decision within the reader's reach, opened from the register's action
   // and the home's count, as the orders' are (P5.W1b).
   '/administration/stock-adjustments/awaiting-decision': {

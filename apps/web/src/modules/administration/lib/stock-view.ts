@@ -98,6 +98,13 @@ export const defaultStockRange = (today: string): StockRange => ({
 });
 
 /**
+ * One day that an address holds for a filter nobody has to set, or '' for what no calendar has: the server
+ * would refuse the whole list for it.
+ */
+export const readDay = (value: string | null): string =>
+  value !== null && isYmd(value) ? value : '';
+
+/**
  * The range an address asks for, each day alone: whoever gave one has said half of what they want. A
  * value that is no real day reads as absent.
  */
@@ -107,8 +114,8 @@ export const readStockRange = (
 ): StockRange => {
   const fallback = defaultStockRange(today);
   return {
-    from: from !== null && isYmd(from) ? from : fallback.from,
-    to: to !== null && isYmd(to) ? to : fallback.to,
+    from: readDay(from) || fallback.from,
+    to: readDay(to) || fallback.to,
   };
 };
 
@@ -144,10 +151,13 @@ export const stockMovementsPath = (
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens, the adjustments' first (P5.W1b). */
+/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2). */
 export const STOCK_DOCUMENT_PATHS: Readonly<
   Partial<Record<AdministrationStockDocumentKind, string>>
-> = { stockAdjustment: '/administration/stock-adjustments' };
+> = {
+  openingBalance: '/administration/stock/opening-balances',
+  stockAdjustment: '/administration/stock-adjustments',
+};
 
 /** The record of the document that moved the stock, or null where its number is only text. */
 export const stockDocumentPath = ({

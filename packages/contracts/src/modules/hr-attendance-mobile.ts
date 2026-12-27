@@ -277,7 +277,8 @@ export type MobilePunchKind = z.infer<typeof MobilePunchKindSchema>;
 
 /**
  * Every reason a phone punch is turned down. Each refusal is kept for review, with whatever the
- * phone sent; the employee is told the reason in plain words, never the distance to an area.
+ * phone sent; the employee is told the reason in plain words. How far they are from an area is said
+ * by the card before the press (`MobilePunchPlaceDto`), not by the refusal.
  */
 export const MOBILE_PUNCH_REFUSALS = [
   'outsideAreas',
@@ -315,6 +316,30 @@ export const MobilePositionSchema = z
   .strict();
 export type MobilePosition = z.infer<typeof MobilePositionSchema>;
 
+/**
+ * Where the phone is, asked before the press: the position alone. No time is asked for, because
+ * nothing is recorded: the card asks only with a position it would punch with.
+ */
+export const MobilePunchPlaceQuerySchema = MobilePositionSchema.omit({ fixedAt: true }).strict();
+export type MobilePunchPlaceQuery = z.infer<typeof MobilePunchPlaceQuerySchema>;
+
+/**
+ * What a punch from this position would be told about the areas, before it is made (owner,
+ * 2026-12-27). THE SERVER ANSWERS IT WITH THE PUNCH'S OWN TEST, so the card can never say «inside»
+ * where the punch is refused for the same position, and no phone is handed the company's outlines.
+ * The position is measured and dropped: neither stored nor logged.
+ */
+export interface MobilePunchPlaceDto {
+  /** Inside an active area, the edge tolerance included. */
+  inside: boolean;
+  /** That area, or outside them all the nearest one. Null when no area is active at all. */
+  area: {
+    name: string;
+    /** Whole metres from its edge; 0 inside the outline itself. */
+    distanceMeters: number;
+  } | null;
+}
+
 export interface RefusedPunchAttemptDto {
   id: string;
   at: string;
@@ -333,8 +358,41 @@ export const ListRefusedPunchAttemptsQuerySchema = PaginationQuerySchema.extend(
   to: z.coerce.date().optional(),
   reason: MobilePunchRefusalSchema.optional(),
   employeeId: objectId().optional(),
+  /** The nearest area at the attempt, which only an `outsideAreas` refusal has. */
+  areaId: objectId().optional(),
 }).strict();
 export type ListRefusedPunchAttemptsQuery = z.infer<typeof ListRefusedPunchAttemptsQuerySchema>;
+
+/** Within this many metres of an edge, an attempt is «near»: the gate, the street, a tight outline. */
+export const REFUSED_NEAR_METERS = 100;
+/** Past this many metres the person was elsewhere: a phone's error does not reach that far. */
+export const REFUSED_FAR_METERS = 300;
+
+export const RefusedAttemptsByAreaQuerySchema = z
+  .object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() })
+  .strict();
+export type RefusedAttemptsByAreaQuery = z.infer<typeof RefusedAttemptsByAreaQuerySchema>;
+
+/**
+ * The `outsideAreas` refusals of a period, gathered by the area each was nearest to — so an area
+ * drawn tighter than the place it stands for shows itself (owner, 2026-12-27).
+ *
+ * PEOPLE, NOT PRESSES. One person pressing eighteen times is one person: `employees` and
+ * `byDistance` count each of them once, at the middle one of their days, each day measured by its
+ * first attempt. The first, because somebody on the way in is farthest then, while somebody who is
+ * at work outside a tight outline is as near on the first press as on the last.
+ */
+export interface RefusedAttemptsByAreaDto {
+  /** Null when no area was active to measure against. */
+  area: { id: string; name: string } | null;
+  attempts: number;
+  employees: number;
+  /** Up to `REFUSED_NEAR_METERS`, up to `REFUSED_FAR_METERS`, and past it. All 0 without an area. */
+  byDistance: { near: number; middle: number; far: number };
+  /** The middle employee's distance and the middle accuracy; null when there is none to take. */
+  typicalDistanceMeters: number | null;
+  typicalAccuracyMeters: number | null;
+}
 
 // ── The ceremonies the phone runs ───────────────────────────────────────────
 

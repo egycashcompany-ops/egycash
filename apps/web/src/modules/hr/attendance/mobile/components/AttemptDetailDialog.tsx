@@ -28,7 +28,8 @@ import { useAppSelector } from '../../../../../store';
 import { Badge, Button, Dialog, type Tone } from '../../../../../shared/ui';
 import { PinIcon } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
-import { readerDateTimeFormat, readerNumberFormat } from '../../../../../shared/lib/format';
+import { readerDateTimeFormat } from '../../../../../shared/lib/format';
+import { attemptDistanceText } from '../lib/distance-text';
 import { PhoneCoordinates, PhonePositionMap } from './PhonePosition';
 
 type Translate = ReturnType<typeof useT>;
@@ -74,17 +75,6 @@ export const attemptDay = (iso: string, locale: Locale): string =>
 /** «الأحد، 29 نوفمبر 2026 في 10:05:42» — the whole instant, for the dialog. */
 export const attemptMoment = (iso: string, locale: Locale): string =>
   momentFormat(locale, 'full').format(new Date(iso));
-
-const numberFormat = (locale: Locale, fractionDigits: 0 | 1): Intl.NumberFormat =>
-  readerNumberFormat(locale, { maximumFractionDigits: fractionDigits });
-
-/** «350 م» under a kilometre, «12.4 كم» from one up — a home across the city reads as one. */
-export const attemptDistanceText = (meters: number, locale: Locale, t: Translate): string => {
-  const whole = Math.round(Math.max(0, meters));
-  return whole < 1000
-    ? t('attendance.attempts.meters', { n: numberFormat(locale, 0).format(whole) })
-    : t('attendance.attempts.kilometers', { n: numberFormat(locale, 1).format(whole / 1000) });
-};
 
 /** «± 12 م» — how rough the phone said its own fix was. */
 export const attemptAccuracyText = (meters: number, locale: Locale, t: Translate): string =>

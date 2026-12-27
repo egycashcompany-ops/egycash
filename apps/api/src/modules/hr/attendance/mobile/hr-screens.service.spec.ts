@@ -11,7 +11,12 @@ import { ErrorCodes, type MobileDeviceEmployeeRef } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { mobileDeviceService } from './mobile-device.service';
-import { punchAttemptService, toRefusedPunchAttemptDto } from './punch-attempt.service';
+import { type AreaRefusalsOfPerson } from './punch-attempt.repository';
+import {
+  attemptsByArea,
+  punchAttemptService,
+  toRefusedPunchAttemptDto,
+} from './punch-attempt.service';
 
 const world = vi.hoisted(() => ({
   devices: [] as Record<string, unknown>[],
@@ -381,5 +386,90 @@ describe('the refused attempts review', () => {
       refOf(ahmed, '0910004', 'أحمد علي'),
     );
     expect(dto).toMatchObject({ position: null, nearestArea: null, deviceLabel: null, ip: null });
+  });
+});
+
+describe('the summary by area counts people, each at one distance', () => {
+  const maadi = new Types.ObjectId();
+  const hq = new Types.ObjectId();
+  const names = new Map([
+    [String(maadi), 'فرع المعادي'],
+    [String(hq), 'المقر الرئيسي'],
+  ]);
+  const refused = (
+    areaId: Types.ObjectId | null,
+    /** The first distance of each of their days. */
+    days: number[],
+    over: Partial<AreaRefusalsOfPerson> = {},
+  ): AreaRefusalsOfPerson => ({
+    areaId,
+    areaName: areaId === null ? null : 'اسم قديم',
+    employeeId: new Types.ObjectId(),
+    attempts: days.length,
+    firsts: days.map((distanceMeters) => ({
+      distanceMeters: areaId === null ? null : distanceMeters,
+      accuracyMeters: 12,
+    })),
+    ...over,
+  });
+
+  it('one person pressing eighteen times is one person', () => {
+    const [row] = attemptsByArea([refused(maadi, [40], { attempts: 18 })], names);
+    expect(row).toEqual({
+      area: { id: String(maadi), name: 'فرع المعادي' },
+      attempts: 18,
+      employees: 1,
+      byDistance: { near: 1, middle: 0, far: 0 },
+      typicalDistanceMeters: 40,
+      typicalAccuracyMeters: 12,
+    });
+  });
+
+  it('a morning’s press from the bus does not move somebody refused at the door every day', () => {
+    const [row] = attemptsByArea([refused(maadi, [4_800, 38, 41])], names);
+    expect(row?.byDistance).toEqual({ near: 1, middle: 0, far: 0 });
+    expect(row?.typicalDistanceMeters).toBe(41);
+  });
+
+  it('puts each person in one distance, the edges included', () => {
+    const [row] = attemptsByArea(
+      [100, 101, 300, 301].map((distance) => refused(maadi, [distance])),
+      names,
+    );
+    expect(row?.byDistance).toEqual({ near: 1, middle: 2, far: 1 });
+    expect(row?.employees).toBe(4);
+  });
+
+  it('puts the area with most people near it first, not the one with most people', () => {
+    const rows = attemptsByArea(
+      [
+        ...[900, 1_200, 5_000, 7_000].map((distance) => refused(hq, [distance])),
+        ...[30, 45].map((distance) => refused(maadi, [distance])),
+      ],
+      names,
+    );
+    expect(rows.map((row) => row.area?.name)).toEqual(['فرع المعادي', 'المقر الرئيسي']);
+  });
+
+  it('keeps the refusals made while no area was active, at no distance', () => {
+    const [row] = attemptsByArea([refused(null, [0]), refused(null, [0, 0])], names);
+    expect(row).toEqual({
+      area: null,
+      attempts: 3,
+      employees: 2,
+      byDistance: { near: 0, middle: 0, far: 0 },
+      typicalDistanceMeters: null,
+      typicalAccuracyMeters: 12,
+    });
+  });
+
+  it('calls an area what it is called now, or by the attempt’s own word for it', () => {
+    const gone = new Types.ObjectId();
+    const rows = attemptsByArea([refused(maadi, [10]), refused(gone, [10])], names);
+    expect(rows.map((row) => row.area?.name).sort()).toEqual(['اسم قديم', 'فرع المعادي']);
+  });
+
+  it('is empty for a period with none', () => {
+    expect(attemptsByArea([], names)).toEqual([]);
   });
 });

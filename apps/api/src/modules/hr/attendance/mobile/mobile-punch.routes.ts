@@ -11,6 +11,7 @@ import { z } from 'zod';
 import {
   ConfirmMobileDeviceSchema,
   MobilePunchOptionsSchema,
+  MobilePunchPlaceQuerySchema,
   MobilePunchSchema,
   RegisterMobileDeviceSchema,
   ReportClientPunchRefusalSchema,
@@ -25,6 +26,7 @@ import {
   mobileDeviceOptions,
   mobilePunch,
   mobilePunchOptions,
+  mobilePunchPlace,
   registerMobileDevice,
   reportClientPunchRefusal,
 } from './mobile-punch.controller';
@@ -47,6 +49,9 @@ const LIMITS = {
   confirmOptions: { name: 'attendance-mobile-confirm-options', windowSeconds: 60, max: 20 },
   confirm: { name: 'attendance-mobile-confirm', windowSeconds: 300, max: 10 },
   punchOptions: { name: 'attendance-mobile-punch-options', windowSeconds: 60, max: 20 },
+  // Asked while the person walks in, once every few seconds at most (`PLACE_ASK_GAP_MS`). It is also
+  // what bounds how much of the company's map one account could draw by asking about made-up points.
+  place: { name: 'attendance-mobile-place', windowSeconds: 60, max: 20 },
   punch: { name: 'attendance-mobile-punch', windowSeconds: 300, max: 20 },
   attempts: { name: 'attendance-mobile-attempts', windowSeconds: 60, max: 20 },
 } as const;
@@ -92,6 +97,14 @@ export const buildAttendanceMobileRouter = (): Router => {
     limit(LIMITS.punchOptions),
     validate({ body: MobilePunchOptionsSchema }),
     asyncHandler(mobilePunchOptions),
+  );
+  // A POST that writes nothing: a position does not belong in an address, which every log keeps.
+  router.post(
+    '/me/place',
+    authenticate,
+    limit(LIMITS.place),
+    validate({ body: MobilePunchPlaceQuerySchema }),
+    asyncHandler(mobilePunchPlace),
   );
   router.post(
     '/me/punch',

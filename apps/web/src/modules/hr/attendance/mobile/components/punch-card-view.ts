@@ -14,6 +14,7 @@
 import {
   type Locale,
   type MobilePunchKind,
+  type MobilePunchPlaceDto,
   type MobilePunchRefusal,
   type MyMobileAttendanceDto,
   type MyPunchDto,
@@ -46,6 +47,20 @@ export type PunchLocation =
   | { state: 'unavailable' }
   | { state: 'imprecise'; meters: number }
   | { state: 'ok'; meters: number };
+
+/**
+ * Where a good position is, against the areas, as the server measured it (owner, 2026-12-27: the
+ * employee is told before the press whether they are inside, and how far from where they are not):
+ *   inside  — a punch from here is accepted;
+ *   outside — it would be refused: the nearest area, how far its edge is, and whether the phone's
+ *             own error reaches it (`mayBeInside`) — then waiting for a finer position can be enough,
+ *             and walking may not be needed;
+ *   noArea  — no area is active anywhere, which only HR can change.
+ */
+export type PunchPlace =
+  | { state: 'inside'; area: string }
+  | { state: 'outside'; area: string; meters: number; mayBeInside: boolean }
+  | { state: 'noArea' };
 
 /** What went wrong last: a refusal the server (or the phone) named, or a plain message. */
 export type PunchProblem =
@@ -96,6 +111,8 @@ export type PunchCardView =
       state: 'ready';
       kind: MobilePunchKind;
       location: PunchLocation;
+      /** Null until the server has said, and while the location is not good: the card claims nothing. */
+      place: PunchPlace | null;
       /**
        * The punch held back until this instant (ISO, the server's clock), for one of three reasons
        * (`opensFor`), each a punch the server would not write because it could never count:
@@ -147,6 +164,8 @@ export interface PunchCardInput {
   locationRequested: boolean;
   /** The latest answer from the position watch. */
   fixResult: FixResult | null;
+  /** What the server said of that position (`placeShown`); null while it has not. */
+  place: MobilePunchPlaceDto | null;
   now: Date;
   busy: PunchBusy | null;
   refusal: MobilePunchRefusal | null;
@@ -252,6 +271,15 @@ export const locationOf = (
   return { state: 'locating' };
 };
 
+/** The server's answer about a position, in what the card can say of it. */
+export const placeOf = (dto: MobilePunchPlaceDto, accuracyMeters: number): PunchPlace => {
+  if (dto.area === null) return { state: 'noArea' };
+  const { name: area, distanceMeters: meters } = dto.area;
+  return dto.inside
+    ? { state: 'inside', area }
+    : { state: 'outside', area, meters, mayBeInside: meters <= accuracyMeters };
+};
+
 /** What the card can explain under the location: how to allow it, or how to make it precise. */
 export type LocationSteps = 'allow' | 'precise';
 
@@ -345,6 +373,12 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     input.fixResult,
     input.now,
   );
+  const place =
+    location.state === 'ok' && input.place !== null ? placeOf(input.place, location.meters) : null;
+  // «You were outside» is over once the person is in: left in red beside «you are inside», it would
+  // read as the answer to a press they have yet to make.
+  const problem =
+    place?.state === 'inside' && input.refusal === 'outsideAreas' ? null : doing.problem;
   // A check-out right after the check-in (a second tap on the same big button) is the same punch:
   // the server would not write it, so the card does not offer it until it can count. Nor a punch
   // within the gap of any other scan the engine keeps (`retapOpensAt` — a reader's check-out
@@ -375,8 +409,10 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     state: 'ready',
     ...day,
     ...doing,
+    problem,
     kind,
     location,
+    place,
     opensAt: hold === null ? null : hold.at.toISOString(),
     opensFor: hold === null ? null : hold.reason,
     minPunchGapMinutes,

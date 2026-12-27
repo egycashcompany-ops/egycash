@@ -19,6 +19,7 @@ import {
   type Locale,
   type MeDto,
   type Paginated,
+  type RefusedAttemptsByAreaDto,
   type RefusedPunchAttemptDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../../../../store/localeSlice';
@@ -35,8 +36,10 @@ import {
   defaultAttemptRange,
   readAttemptRange,
   refusedAttemptsParams,
+  refusedByAreaParams,
 } from '../pages/RefusedAttemptsPage';
 import { ATTEMPT_REASON_TONE, AttemptDetails } from './AttemptDetailDialog';
+import { AREAS_SHOWN, looksTight } from './RefusedByArea';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -174,6 +177,7 @@ const page = ({
   rows = ROWS,
   total = 37,
   areas = [area()],
+  byArea = [],
 }: {
   locale?: Locale;
   path?: string;
@@ -181,10 +185,18 @@ const page = ({
   rows?: RefusedPunchAttemptDto[];
   total?: number;
   areas?: AttendanceAreaDto[];
+  byArea?: RefusedAttemptsByAreaDto[];
 } = {}): string =>
   wrap(<RefusedAttemptsPage />, locale, path, (qc) => {
     qc.setQueryData(listKey('hr', 'attendancePunchAttempts', params), paged(rows, total));
     qc.setQueryData(listKey('hr', 'attendanceAreas', {}), areas);
+    qc.setQueryData(
+      listKey('hr', 'attendancePunchAttempts', {
+        ...refusedByAreaParams(defaultAttemptRange(cairoToday())),
+        by: 'area',
+      }),
+      byArea,
+    );
   });
 
 const details = (row: RefusedPunchAttemptDto, locale: Locale = 'en'): string =>
@@ -395,4 +407,119 @@ describe('every reason has a label and a meaning in both languages', () => {
       }
     });
   }
+});
+
+// ── The summary by area ─────────────────────────────────────────────────────
+
+describe('the refusals outside every area, gathered by the nearest one', () => {
+  const MAADI = 'a00000000000000000000001';
+  const gathered = (over: Partial<RefusedAttemptsByAreaDto> = {}): RefusedAttemptsByAreaDto => ({
+    area: { id: MAADI, name: 'فرع المعادي' },
+    attempts: 61,
+    employees: 9,
+    byDistance: { near: 7, middle: 1, far: 1 },
+    typicalDistanceMeters: 45,
+    typicalAccuracyMeters: 12,
+    ...over,
+  });
+  /** One row of the summary, from its area's button to the end of the row. */
+  const rowOf = (html: string, name: string): string =>
+    /[\s\S]*?<\/tr>/.exec(html.slice(html.indexOf(`<bdi>${name}</bdi>`)))?.[0] ?? '';
+
+  it('says how many people and how far, in the reader’s words, above the list', () => {
+    const html = page({ locale: 'ar', byArea: [gathered()] });
+    const row = rowOf(html, 'فرع المعادي');
+    for (const text of ['>9<', '>61<', '>7<', '45 م', '± 12 م']) expect(row).toContain(text);
+    expect(html).toContain('حتى 100 م');
+    expect(html).toContain('من 100 م إلى 300 م');
+    expect(html).toContain('أكثر من 300 م');
+    expect(html).not.toMatch(ARABIC_INDIC);
+    expect(html.indexOf('data-attempts-by-area')).toBeLessThan(html.indexOf('data-attempt-place'));
+  });
+
+  it('marks an area whose people were refused at its edge', () => {
+    expect(looksTight(gathered())).toBe(true);
+    // Two people are chance.
+    expect(looksTight(gathered({ employees: 2, byDistance: { near: 2, middle: 0, far: 0 } }))).toBe(
+      false,
+    );
+    // Most of them were far away: a busy site, not a tight outline.
+    expect(looksTight(gathered({ employees: 9, byDistance: { near: 4, middle: 0, far: 5 } }))).toBe(
+      false,
+    );
+    // No farther than the phones' own error, which explains it by itself.
+    expect(looksTight(gathered({ typicalDistanceMeters: 40, typicalAccuracyMeters: 60 }))).toBe(
+      false,
+    );
+    expect(looksTight(gathered({ area: null }))).toBe(false);
+  });
+
+  it('shows the mark in words on that row alone', () => {
+    const html = page({
+      byArea: [
+        gathered(),
+        gathered({
+          area: { id: 'a00000000000000000000002', name: 'المقر الرئيسي' },
+          byDistance: { near: 1, middle: 0, far: 8 },
+        }),
+      ],
+    });
+    expect(html.match(/data-area-tight=/g)).toHaveLength(1);
+    expect(rowOf(html, 'فرع المعادي')).toContain('Check its outline');
+    expect(rowOf(html, 'المقر الرئيسي')).not.toContain('Check its outline');
+  });
+
+  it('keeps the list in sight: the first areas, and the one the list is narrowed to', () => {
+    const many = Array.from({ length: AREAS_SHOWN + 4 }, (_, i) =>
+      gathered({ area: { id: `a0000000000000000000010${i}`, name: `منطقة ${i}` } }),
+    );
+    const html = page({ byArea: many });
+    expect(html).toContain(`<bdi>منطقة ${AREAS_SHOWN - 1}</bdi>`);
+    expect(html).not.toContain(`<bdi>منطقة ${AREAS_SHOWN}</bdi>`);
+    expect(html).toContain(`Show all areas (${AREAS_SHOWN + 4})`);
+
+    const last = many[AREAS_SHOWN + 3]?.area?.id ?? '';
+    const range = defaultAttemptRange(cairoToday());
+    const narrowed = page({
+      byArea: many,
+      path: `/attendance/attempts?area=${last}`,
+      params: refusedAttemptsParams({ range, areaId: last }),
+    });
+    expect(narrowed).toContain(`<bdi>منطقة ${AREAS_SHOWN + 3}</bdi>`);
+    // Narrowed from the URL: the list asked for that area, and got it.
+    expect(narrowed).toContain('data-attempt-total="37"');
+  });
+
+  it('is not there for a period with none, for another reason, or for one employee', () => {
+    const range = defaultAttemptRange(cairoToday());
+    expect(page({ byArea: [] })).not.toContain('data-attempts-by-area');
+    expect(
+      page({
+        byArea: [gathered()],
+        path: '/attendance/attempts?reason=fingerprintFailed',
+        params: refusedAttemptsParams({ range, reason: 'fingerprintFailed' }),
+      }),
+    ).not.toContain('data-attempts-by-area');
+    expect(
+      page({
+        byArea: [gathered()],
+        path: `/attendance/attempts?employee=${EMPLOYEE_ID}`,
+        params: refusedAttemptsParams({ range, employeeId: EMPLOYEE_ID }),
+      }),
+    ).not.toContain('data-attempts-by-area');
+  });
+
+  it('says so when the refusals came while no area was active', () => {
+    const html = page({
+      byArea: [
+        gathered({
+          area: null,
+          byDistance: { near: 0, middle: 0, far: 0 },
+          typicalDistanceMeters: null,
+        }),
+      ],
+    });
+    expect(html).toContain('data-attempts-by-area="1"');
+    expect(html).not.toContain('data-area-tight');
+  });
 });

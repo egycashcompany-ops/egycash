@@ -33,6 +33,7 @@ import { RowActions } from '../../../shared/ui/RowActions';
 import { Select } from '../../../shared/ui/form';
 import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
 import { localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationSuppliers } from '../api/suppliers-queries';
 import { CATEGORY_READ_KEYS, CatalogSelect } from '../components/CatalogSelect';
@@ -71,14 +72,18 @@ export const SuppliersPage = (): JSX.Element => {
       : { by: sortByRaw, dir: sortDirRaw === 'desc' ? ('desc' as const) : ('asc' as const) };
   const paramsKey = `${sp.toString()}|${String(filtersByCategory)}`;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const changeSort = (by: string): void => {
     const dir = sort !== null && sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -97,7 +102,19 @@ export const SuppliersPage = (): JSX.Element => {
     }),
     [paramsKey],
   );
-  const { data, isLoading, isError, error, refetch } = useAdministrationSuppliers(params);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useAdministrationSuppliers(params);
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
+  // A supplier once retired leaves the active ones, and a page it was alone on would say that there is none.
+  // Replaced in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const [dialog, setDialog] = useState<{ supplier: AdministrationSupplierDto | null } | null>(null);
 
@@ -251,9 +268,10 @@ export const SuppliersPage = (): JSX.Element => {
         <div className={BOARD_TABLE_FILL}>
           <DataTable
             columns={columns}
-            rows={data?.items ?? []}
+            rows={rows}
             rowKey={(supplier) => supplier.id}
-            loading={isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             {...(sort === null ? {} : { sort })}

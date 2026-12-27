@@ -6792,7 +6792,7 @@ Repository-wide findings outside this module are listed for the owner in
     they may write it: the ready-made role that approves orders holds no `.create`, and an order that has ended takes
     no receipt from anybody.
   - *The receipts' register goes back to its last page* from one past it, as the lines due do: choosing a branch in the
-    top bar keeps the page's number. The module's other registers do not yet, and say there that they hold nothing.
+    top bar keeps the page's number. The module's other registers did not yet; they do since "Registers mended", below.
   - *The lines due say what was cancelled too* (§9.4, corrected there), under what was ordered, or the figures would not
     add up. A group's heading names no branch, and does not say that its reader approved the order: the record does.
   - *The order's number is text on both lists,* since whoever keeps a store holds no key of orders. The record links it
@@ -6863,6 +6863,88 @@ Repository-wide findings outside this module are listed for the owner in
     `goodsReceipts.editor.draftOnly`, above a new form. Both say that the system does not post a receipt yet.
   - *Rollback* (RK-30): revert the change. The drafts stay, the record shows them and cancels them, and the API edits
     them. With P5.W3a reverted too no screen cancels one, and a draft that stands holds its order's cancel back.
+- **P5.7a built** (2026-12-27). The supplier return as a draft, as the P5 re-detail's §4.1 to §4.4, §6.5, §6.12, §7.9
+  and §9.1 say: goods of a posted receipt given back to their supplier, or a line of it that was entered wrongly
+  corrected; written on that receipt, changed, given its files and cancelled; its register and its record; the page
+  `administration.supplier-returns` with its keys `.view`, in three ready-made roles, and `.create`, the storekeeper's;
+  its number's counter, its topic and the store its draft holds from retiring. With it, what is left to return of a
+  posted receipt, `GET /goods-receipts/returnable-lines`, and what a posted receipt's record says of its returns. It
+  moves nothing. P5.7 is two pull requests (§3, corrected there): the posting is P5.7b, and comes before P5.8. Where the
+  code had to choose, or does other than the re-detail says:
+  - *Nobody can write one yet,* since no receipt can be posted before P5.8. The storekeeper's role has the key all the
+    same: it starts no store, as the openings' and the receipts' would (§3 there).
+  - *A receipt with nothing accepted stands as it was posted.* No line of it can be returned (`qty` is at least 1), so
+    one that was refused whole, or that is wrong only in what it says came or was refused, is corrected by nothing.
+    **A question for the owner,** with this default, which holds nothing back.
+  - *A draft return says no price to anybody* (§9.3, corrected there), as a draft receipt's record says none. The price
+    of each line is stored from the first save, copied from the receipt's. Once the return is posted its record says it
+    to whoever's `administrationPurchaseOrder.view` reaches the order's branch.
+  - *A posted receipt's record is filled here* (§6.12), which the re-detail gave to no slice: `movedStock`, what was
+    returned of each line and what may still be, and its returns. It gains no price: that is P5.8's.
+  - *A return that the reader may not open is named all the same,* by its number, its day and its reasons, without its
+    id: what it took back is in the receipt's own lines.
+  - *What is left stands on a draft return's lines too* (§6.12, added there), so that a refused line can be explained
+    there: the returnable lines leave out a line with nothing left. It is what is left now, and this draft holds none
+    of it back.
+  - *The returnable lines of a receipt that is not posted are a 422,* `goodsReceiptId` · `notPosted`, the create's own
+    words; of one with nothing left to return, an empty list (§4.1, corrected there). Four outcomes are named for what
+    becomes of the quantity on the order: `comesAgain`, `reopensOrder`, `backToRequests`, `orderUnchanged`.
+  - *Each of that read's two keys finds the receipt within its own reach.* A key of returns held over a department finds
+    it there, and is refused at the create, which asks the whole branch.
+  - *A receipt out of reach is answered as one that does not exist* (§4.2's 404), the branch chosen in the top bar
+    included: a receipt says its own branch, so there is no other to refuse in a 400.
+  - *A retired store or item refuses no draft.* What came in may go back. The ledger refuses the posting into a retired
+    store, and only where a line moves stock.
+  - *An edit that sends no lines judges none:* the posting judges them all.
+  - *A draft return signals its own topic alone.* It holds nothing of its receipt or of its order, so neither has
+    anything new to say.
+  - *A line in the trail says which line it is of* (§10.2, added there): a return's the receipt's, and from here a
+    receipt's the order's, which P5.6a left out. Both can hold two lines of one item, and an edit from one to the other
+    left no row and told nobody.
+  - *A receipt's record lists the act `return` before it has a screen* (P5.W4). The web draws the acts it has one for,
+    `GOODS_RECEIPT_RECORD_ACTS`, and has words for those alone.
+  - *Files §13 there did not name:* `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; the
+    receipts' `goods-receipt-returning.ts`, through which a return reads its receipt, and `goods-receipt-returnable.ts`;
+    `purchase-order-rules.ts` and the orders' `index.ts`, for what becomes of the quantity. `supplier-return-events.ts`
+    is P5.7b's.
+  - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. The drafts,
+    if there are any, stay in a collection that nothing reads, and hold no number, no stock and no store any more;
+    their files stay in Files.
+- **Registers mended** (2026-12-27). Two faults of the module's lists, found in the reviews of P5.6 and P5.W3a. A search
+  that held a NUL, U+2028 or U+2029 was answered 500, on every list of the module; and a list whose page was emptied
+  under its reader said that it holds nothing, though earlier pages did. No route or key of the API changes, and a
+  search with no control character finds what it found, or more. Where the code had to choose:
+  - *A character that nobody looks for reads as a space.* MongoDB refuses the three in a pattern: the driver a NUL, and
+    the server the two separators, which JavaScript hands it as an escape that it does not know. The other control
+    characters failed nothing, and are read alike: a tab or a line break was already passed over in an Arabic name, by
+    its folded key, and in a Latin one it found only a name stored with the same. A run of them is one space, before the
+    trim and the bound, so a search of nothing else is no search, and what was typed around it stays as it was typed.
+  - *A space of a search matches any gap of the stored text,* a run of blanks and control characters (`escapeRegExp` in
+    the module's `shared/master-data.ts`). A name or an RFQ's subject may hold a tab, pasted from two cells of a sheet,
+    and would no longer be found by its own text. A Latin name or a subject stored with either separator is found by its
+    parts alone: a search that held one failed before, and JavaScript hands MongoDB no pattern that it can match one by.
+  - *The search is written once,* `administrationSearch` in the contracts, with its bound as its argument: 100 for the
+    people and the purchase requests and 200 for the others, as before. Every search of the module is that one, the
+    pickers' among them, and `administration-search.spec.ts` holds a schema to come to it. No other text of a query
+    reaches a pattern.
+  - *Other modules' searches are as they were,* HR's register of people too, which the module's picker asks with a
+    search already read this way. The same three characters fail there, and wait for their own change.
+  - *Every paged list of the module goes back to its last page* once its page's own answer is in and is empty, as the
+    awaiting-decision lists did (P5.W1b) and the receipts' two (P5.W3a): what waits to be bought, the purchase
+    requests, the RFQs, the orders, the stock, its movements, its adjustments, the opening balances, the items, the
+    suppliers, the warehouses, and the units and categories, each tab by its own list. The address is replaced, so that
+    Back does not lead to the emptied page. The answer of another page, kept while this one is read, calls no list empty,
+    nor does its own from an earlier visit while it is read again: the list is loading. Only the first page, which has
+    none before it, keeps its empty words while it is read again.
+  - *Two lists keep their page to themselves, and go back alike:* the RFQ editor's dialog of lines still to be bought,
+    and the stores on an item's page. The first is emptied as its page is; the second hardly ever, for a store that an
+    item entered leaves that list only with its reader's reach, but one rule for all is one that a new list can be held
+    to: `paged-lists.spec.ts` reads every file of the module that draws a pager.
+  - *What waits to be bought is counted in requests,* as the server pages it, and not in the lines that the table shows.
+  - *A list that asks nothing is not empty.* The warehouses wait for the branches of their filter, and one that is no
+    longer offered goes from the address by itself, with its page. The purchase requests wait for the names of the
+    departments, and where those cannot be read their error stays in view, with its retry.
+  - *Rollback* (RK-30): revert the change. Nothing is stored by it.
 - **P5.11a built** (2026-12-27). What a stock adjustment tells, as the P5 re-detail's §11 says: seven templates, the
   scheduled task `administration.stockAdjustmentApprovals`, and its place on senior management's page, the desk
   `administration.stockAdjustment` with the figure `stockAdjustmentsAwaiting`. No screen of the module changes. It came

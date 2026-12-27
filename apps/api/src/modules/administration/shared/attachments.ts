@@ -93,9 +93,9 @@ export class DraftAttachments<
 
   /**
    * Link one file. A link write that misses, or throws, takes the upload back, as far as the document's
-   * own authorizer allows. Once the draft has ended a stock adjustment or an opening balance lets go of
-   * a file it does not name; a purchase request refuses, and the file stays unlinked. Nothing lists it,
-   * since the record and its scan states read the links.
+   * own authorizer allows. Once the draft has ended a document of a store lets go of a file it does not
+   * name; a purchase request refuses, and the file stays unlinked. Nothing lists it, since the record and
+   * its scan states read the links.
    */
   async add(
     ctx: AuthContext,

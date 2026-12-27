@@ -56,6 +56,7 @@ import {
   stockAdjustmentFileAuthorizer,
   stockAdjustmentSweeps,
 } from './warehouses/stock-adjustments/index';
+import { supplierReturnFileAuthorizer } from './warehouses/supplier-returns/index';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
   administrationModule,
@@ -117,14 +118,16 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationSupplier.create',
       'administrationSupplier.edit',
       'administrationSupplier.view',
+      'administrationSupplierReturn.create',
+      'administrationSupplierReturn.view',
       'administrationWarehouse.create',
       'administrationWarehouse.edit',
       'administrationWarehouse.view',
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
     // suppliers (40), the purchase requests (50), the RFQs (60, P3.2), the purchase orders (65,
-    // P4.2), the stock (66, P5.2), the goods receipts (67, P5.6), the stock adjustments (69, P5.3a) and
-    // the procurement policy (70, P3.5).
+    // P4.2), the stock (66, P5.2), the goods receipts (67, P5.6), the supplier returns (68, P5.7), the
+    // stock adjustments (69, P5.3a) and the procurement policy (70, P3.5).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -135,11 +138,12 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.purchase-orders',
       'administration.stock',
       'administration.goods-receipts',
+      'administration.supplier-returns',
       'administration.stock-adjustments',
       'administration.procurement-policy',
     ]);
     expect(administrationPages.map((p) => p.sortOrder)).toEqual([
-      10, 20, 30, 40, 50, 60, 65, 66, 67, 69, 70,
+      10, 20, 30, 40, 50, 60, 65, 66, 67, 68, 69, 70,
     ]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
@@ -155,6 +159,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/stock-adjustments',
       '/administration/stock-balances',
       '/administration/stock-movements',
+      '/administration/supplier-returns',
       '/administration/suppliers',
       '/administration/warehouses',
     ]);
@@ -173,6 +178,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_stock_adjustments',
       'administration_stock_balances',
       'administration_stock_movements',
+      'administration_supplier_returns',
       'administration_suppliers',
       'administration_warehouses',
     ]);
@@ -188,7 +194,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims seven file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6)', () => {
+  it('claims eight file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’, the order for its signed copy, the stock adjustment for its evidence and its signed copy, the opening balance for its evidence, the goods receipt for what came with the goods, the supplier return for its evidence (§11.3; P3.4, P4.6, P5.3a, P5.3b, P5.4, P5.6, P5.7)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
@@ -197,6 +203,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       stockAdjustmentFileAuthorizer,
       openingBalanceFileAuthorizer,
       goodsReceiptFileAuthorizer,
+      supplierReturnFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
@@ -207,14 +214,16 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(stockAdjustmentFileAuthorizer.entityType).toBe('stockAdjustment');
     expect(openingBalanceFileAuthorizer.entityType).toBe('openingBalance');
     expect(goodsReceiptFileAuthorizer.entityType).toBe('goodsReceipt');
-    // These four opt into the separate delete intent: the order for a copy it keeps once it closes
+    expect(supplierReturnFileAuthorizer.entityType).toBe('supplierReturn');
+    // These five opt into the separate delete intent: the order for a copy it keeps once it closes
     // (OD-59 (iii)), the adjustment for a file its decision rests on, the opening for the sheet its
-    // figures do and the receipt for the paper its goods came with (P5 plan §4.3). Of the others a
-    // removal is asked as a write (§11.3).
+    // figures do, the receipt for the paper its goods came with and the return for what shows why they
+    // went back (P5 plan §4.3). Of the others a removal is asked as a write (§11.3).
     expect(purchaseOrderFileAuthorizer.understandsDelete).toBe(true);
     expect(stockAdjustmentFileAuthorizer.understandsDelete).toBe(true);
     expect(openingBalanceFileAuthorizer.understandsDelete).toBe(true);
     expect(goodsReceiptFileAuthorizer.understandsDelete).toBe(true);
+    expect(supplierReturnFileAuthorizer.understandsDelete).toBe(true);
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
     expect(rfqFileAuthorizer.understandsDelete).toBeUndefined();
@@ -478,7 +487,30 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
-  it('names the stock adjustment’s keys and page as P5 plan §9.1 does, after the receipts', () => {
+  it('names the supplier return’s keys and page as P5 plan §9.1 does, after the receipts, its posting among them from the start', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.supplier-returns')).toEqual({
+      id: 'administration.supplier-returns',
+      moduleId: 'administration',
+      name: { en: 'Supplier returns', ar: 'مرتجعات المشتريات' },
+      route: '/administration/supplier-returns',
+      sortOrder: 68,
+    });
+    const keys = administrationPermissions.filter(
+      (p) => p.resource === 'administrationSupplierReturn',
+    );
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationSupplierReturn.view': {
+        en: 'View supplier returns',
+        ar: 'عرض مرتجعات المشتريات',
+      },
+      'administrationSupplierReturn.create': {
+        en: 'Record and post supplier returns',
+        ar: 'تسجيل مرتجعات المشتريات وترحيلها',
+      },
+    });
+  });
+
+  it('names the stock adjustment’s keys and page as P5 plan §9.1 does, after the returns', () => {
     expect(administrationPages.find((p) => p.id === 'administration.stock-adjustments')).toEqual({
       id: 'administration.stock-adjustments',
       moduleId: 'administration',
@@ -593,6 +625,8 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.view',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
+      'administrationSupplierReturn.create',
       'administrationStockAdjustment.view',
       'administrationStockAdjustment.create',
     ]);
@@ -669,6 +703,17 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administration-storekeeper',
       'administration-procurement-officer',
       'administration-procurement-manager',
+      'administration-affairs-manager',
+      'administration-auditor',
+    ]);
+  });
+
+  it('writes a supplier return in the storekeeper’s bundle alone, and reads one in the Affairs manager’s and the auditor’s too (P5 plan §9.1)', () => {
+    const holders = (key: string): string[] =>
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
+    expect(holders('administrationSupplierReturn.create')).toEqual(['administration-storekeeper']);
+    expect(holders('administrationSupplierReturn.view')).toEqual([
+      'administration-storekeeper',
       'administration-affairs-manager',
       'administration-auditor',
     ]);
@@ -968,6 +1013,12 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies supplier returns on their view key — a branch record, signalled with its store’s branch (P5.7)', () => {
+    expect(REALTIME_TOPICS['administration.supplierReturn']).toEqual({
+      permission: 'administrationSupplierReturn.view',
+    });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -987,6 +1038,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.stock',
       'administration.stockAdjustment',
       'administration.supplier',
+      'administration.supplierReturn',
       'administration.warehouse',
     ]);
   });
@@ -1368,16 +1420,13 @@ describe('the stock routes (P5 plan §4.1)', () => {
     }
   });
 
-  it('open a movement’s document by its own keys, each named here until its slice declares it', () => {
+  it('open a movement’s document by its own keys, every one of them declared', () => {
     const service = read('warehouses/stock/stock.service.ts');
     const table = /STOCK_DOCUMENT_READ_KEYS[\s\S]*?= \{([\s\S]*?)\n\};/.exec(service)?.[1] ?? '';
     const asked = [...table.matchAll(/'(administration\w+\.\w+)'/g)].map((m) => m[1] ?? '');
     const declared = administrationPermissions.map((p) => p.key as string);
     expect(asked.length).toBeGreaterThan(0);
-    expect(asked.filter((key) => !declared.includes(key))).toEqual([
-      // P5.7: until then no movement of its own exists, and nobody holds the key.
-      'administrationSupplierReturn.view',
-    ]);
+    expect(asked.filter((key) => !declared.includes(key))).toEqual([]);
   });
 
   it('register what the ledger answers the items and the warehouses as its index loads (design §3.6)', () => {
@@ -1514,7 +1563,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.6’s nine, each under its one key and its schema, posts nothing yet, and deletes no receipt', () => {
+  it('serves P5.6’s nine and P5.7’s one, each under its keys and its schema, posts nothing yet, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1528,6 +1577,8 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       'GET / administrationGoodsReceipt.view ListAdministrationGoodsReceiptsQuerySchema',
       // What is due is for whoever writes them; and before the record, which would read its name as an id.
       'GET /receivable administrationGoodsReceipt.create ListAdministrationReceivableQuerySchema',
+      // What is left to return, before the record too: whoever writes the returns may read no receipt.
+      'GET /returnable-lines administrationGoodsReceipt.view,administrationSupplierReturn.create AdministrationReturnableLinesQuerySchema',
       'GET /:id administrationGoodsReceipt.view ',
       'POST / administrationGoodsReceipt.create CreateAdministrationGoodsReceiptSchema',
       'PATCH /:id administrationGoodsReceipt.create UpdateAdministrationGoodsReceiptSchema',
@@ -1560,6 +1611,60 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     );
     expect(read('warehouses/goods-receipts/goods-receipt-order-answer.ts')).toContain(
       'registerPurchaseOrderReceiptReader(goodsReceiptsOnOrder);',
+    );
+  });
+});
+
+describe('the supplier-return routes (P5 plan §4.1)', () => {
+  const source = read('warehouses/supplier-returns/supplier-return.routes.ts');
+  const routes = [
+    ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
+  ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
+
+  it('serves P5.7a’s eight, each under its key and its schema, posts nothing yet, and deletes no return', () => {
+    expect(
+      routes.map((r) =>
+        [
+          r.method.toUpperCase(),
+          r.path,
+          /authorize\('([^']+)'\)/.exec(r.body)?.[1] ?? '',
+          /(?:body|query): (\w+)/.exec(r.body)?.[1] ?? '',
+        ].join(' '),
+      ),
+    ).toEqual([
+      'GET / administrationSupplierReturn.view ListAdministrationSupplierReturnsQuerySchema',
+      'GET /:id administrationSupplierReturn.view ',
+      'POST / administrationSupplierReturn.create CreateAdministrationSupplierReturnSchema',
+      'PATCH /:id administrationSupplierReturn.create UpdateAdministrationSupplierReturnSchema',
+      'POST /:id/cancel administrationSupplierReturn.create CancelAdministrationStockDocumentSchema',
+      'POST /:id/attachments administrationSupplierReturn.create AddAdministrationStockDocumentFileSchema',
+      'GET /:id/attachments/:attachmentId administrationSupplierReturn.view ',
+      // It takes a file's link off a draft: no return is ever deleted.
+      'DELETE /:id/attachments/:attachmentId administrationSupplierReturn.create AdministrationStockDocumentFileVersionSchema',
+    ]);
+    // The key is asked before a byte of the file is read.
+    expect(routes.find((r) => r.path === '/:id/attachments' && r.method === 'post')?.body).toMatch(
+      /authorize\([^)]*\),\s*multipartUpload\(ADMINISTRATION_EVIDENCE_MAX_MB\),\s*validate\(/,
+    );
+    for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
+    for (const route of routes.filter((r) => r.path.includes(':'))) {
+      const params = route.path.includes(':attachmentId')
+        ? 'AttachmentParamSchema'
+        : 'IdParamSchema';
+      expect(route.body, route.path).toContain(`params: ${params}`);
+    }
+  });
+
+  it('registers its hold on a store, and what it answers its receipt, as its index loads (design §3.6; P5 plan §7.9)', () => {
+    const index = read('warehouses/supplier-returns/index.ts');
+    for (const file of ['receipt-answer', 'warehouse-hold']) {
+      expect(index).toContain(`import './supplier-return-${file}';`);
+    }
+    expect(read('warehouses/supplier-returns/supplier-return-warehouse-hold.ts')).toMatch(
+      /registerWarehouseHoldChecker\('openDocument', \(warehouseId\) =>\s*repository\.namesWarehouse\(warehouseId\),/,
+    );
+    expect(read('warehouses/supplier-returns/supplier-return-receipt-answer.ts')).toContain(
+      'registerGoodsReceiptReturnReader(supplierReturnsOfReceipts);',
     );
   });
 });

@@ -331,6 +331,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 6, acceptedQty: 4, rejectedQty: 2 },
           ...{ reasonCode: 'damaged', reason: 'كسر في العبوة', notes: 'رف 3' },
           ...{ toComeQty: 6, unitNow: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null },
         },
         {
           lineId,
@@ -339,12 +340,13 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
           ...{ deliveredQty: 12, acceptedQty: 10, rejectedQty: 2 },
           ...{ reasonCode: 'surplus', reason: null, notes: null },
           ...{ toComeQty: 10, unitNow: null },
+          ...{ movedStock: null, returnedQty: null, returnableQty: null },
         },
       ],
       purchaseOrderStatus: 'issued',
       expectedDeliveryAt: '2099-03-01',
       mayPost: true,
-      ...{ otherDrafts: [], sameNoteReceipts: [], attachments: [] },
+      ...{ otherDrafts: [], sameNoteReceipts: [], returns: [], attachments: [] },
       ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
       availableActions: ['edit', 'cancel'].map((key) => ({
         key,
@@ -372,8 +374,15 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
       ...roomsOf('purchaseOrder', order, atA.branchId),
     ]);
     expect(heardSoFar(), 'a draft is no event').toBe(from);
-    const counted = (itemCode: string, qty: number, acceptedQty: number, over: object) => ({
-      ...{ itemCode, unitId: paper.unitId, qty, acceptedQty, reason: null, notes: null },
+    const counted = (
+      place: number,
+      itemCode: string,
+      qty: number,
+      acceptedQty: number,
+      over: object,
+    ) => ({
+      ...{ poLineId: order.lines[place]?.lineId, itemCode, unitId: paper.unitId },
+      ...{ qty, acceptedQty, reason: null, notes: null },
       ...over,
     });
     expect(await trail('goodsReceipt', doc)).toEqual([
@@ -391,10 +400,10 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
             field: 'lines',
             old: null,
             new: [
-              counted(pen.code, 6, 4, {
+              counted(2, pen.code, 6, 4, {
                 ...{ reasonCode: 'damaged', reason: 'كسر في العبوة', notes: 'رف 3' },
               }),
-              counted(paper.code, 12, 10, { reasonCode: 'surplus' }),
+              counted(0, paper.code, 12, 10, { reasonCode: 'surplus' }),
             ],
           },
         ],

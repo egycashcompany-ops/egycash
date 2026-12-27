@@ -9,12 +9,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import { type AdministrationStockBalanceDto } from '@ecms/contracts';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import { type DataTableProps } from '../../../shared/ui/DataTable';
 import type * as stockQueries from '../api/stock-queries';
 import { itemKey, stockBalanceListKey } from '../api/administration-keys';
 import { useStockBalances } from '../api/stock-queries';
+import { answerOnce, expectOwnAnswerFirst, pageTold } from '../last-page-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import { ar, headings, item, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { balanceRow } from '../stock-fixtures';
@@ -30,11 +33,27 @@ const page = vi.hoisted(() => ({
   navigate: vi.fn(),
   /** What the last table drawn was handed. */
   table: undefined as unknown,
+  /** The page the stock's card is on, and what turns it. */
+  at: 1,
+  turn: vi.fn(),
 }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    // The card's page is the one state here that starts at 1.
+    useState: (initial: unknown) =>
+      initial === 1 ? [page.at, page.turn] : actual.useState(initial),
+  };
+});
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => page.navigate,
 }));
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
 vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
   const actual = await importOriginal<typeof DataTableModule>();
   return {
@@ -188,6 +207,7 @@ describe('what the stores hold of the item (P5.W1a)', () => {
   afterEach(() => void vi.useRealTimers());
   beforeEach(() => {
     page.navigate.mockClear();
+    page.at = 1;
     vi.mocked(useStockBalances).mockClear();
   });
 
@@ -238,6 +258,25 @@ describe('what the stores hold of the item (P5.W1a)', () => {
   it('pages past the hundred stores one read gives, and shows no pager before', () => {
     expect(withStock([ALEX])).not.toContain(ar('common.pagination.next'));
     expect(withStock([ALEX], 2)).toContain(ar('common.pagination.next'));
+  });
+
+  it('goes back to the last page there is from one past it, once its own answer is in', () => {
+    const read = vi.mocked(useStockBalances);
+    page.at = 3;
+    answerOnce(read, pageOf([], 30));
+    render(KEYS);
+    expect(pageTold()).toMatchObject({ page: 3, rows: 0, totalPages: 2, settled: true });
+    pageTold()?.onPage(2);
+    expect(page.turn).toHaveBeenCalledExactlyOnceWith(2);
+    expectOwnAnswerFirst({
+      read,
+      draw: (at) => {
+        page.at = at;
+        return render(KEYS);
+      },
+      row: ALEX,
+      waits: () => table().loading === true,
+    });
   });
 
   it('says so when the item has moved nowhere, and fails alone, over the item it stands under', () => {

@@ -9,8 +9,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { DataTable } from '../../../shared/ui/DataTable';
 import {
   departmentNamesKey,
   departmentOptionsKey,
@@ -18,6 +23,7 @@ import {
   warehouseListKey,
 } from '../api/administration-keys';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
+import { answerOnce, expectOwnAnswerFirst, expectWayBack, pageTold } from '../last-page-fixtures';
 import {
   ar,
   branchOption,
@@ -47,6 +53,25 @@ vi.mock('../api/warehouses-queries', async () => {
       actual.useAdministrationWarehouses as (...args: unknown[]) => unknown,
     ),
   };
+});
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
 });
 const listRead = vi.mocked(useAdministrationWarehouses);
 
@@ -252,6 +277,31 @@ describe('the warehouse register', () => {
     const failed = render(undefined, undefined, [], [warehouseListKey(FIRST_PAGE)]);
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: listRead,
+      draw: (query) => render(undefined, `/administration/warehouses${query}`, []),
+      kept: 'branch=b-alx',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: listRead,
+      draw: (page) => render(undefined, `/administration/warehouses?page=${page}`, []),
+      row: KEPT,
+    });
+  });
+
+  it('settles nothing on a remembered branch that is not offered, which goes from the address by itself', () => {
+    // Two writers of one address, each from the same old one, would undo each other.
+    answerOnce(listRead, pageOf([]));
+    render(undefined, '/administration/warehouses?branch=b-tnt&page=2', []);
+    expect(pageTold()).toMatchObject({ page: 2, settled: false });
+    expect(vi.mocked(DataTable).mock.lastCall?.[0].loading).toBe(true);
   });
 });
 

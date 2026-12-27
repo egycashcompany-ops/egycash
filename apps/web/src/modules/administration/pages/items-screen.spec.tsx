@@ -7,11 +7,18 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as QueriesModule from '../api/catalog-queries';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { itemListKey, wholeCatalogKey } from '../api/administration-keys';
+import { useAdministrationItems } from '../api/catalog-queries';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import {
   ar,
   category,
@@ -32,6 +39,29 @@ import { ItemsPage } from './ItemsPage';
 vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
+});
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/catalog-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, useAdministrationItems: vi.fn(actual.useAdministrationItems) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -160,6 +190,23 @@ describe('the item register', () => {
     const failed = render(undefined, undefined, [], [itemListKey(FIRST_PAGE)]);
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(useAdministrationItems),
+      draw: (query) => render(undefined, `/administration/items${query}`, []),
+      kept: 'active=true',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(useAdministrationItems),
+      draw: (page) => render(undefined, `/administration/items?page=${page}`, []),
+      row: TONER,
+    });
   });
 
   it('filters by one category, one unit and one status — the live items by default', () => {

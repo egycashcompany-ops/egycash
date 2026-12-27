@@ -32,6 +32,7 @@ import { RowActions } from '../../../shared/ui/RowActions';
 import { Select } from '../../../shared/ui/form';
 import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationCategories, useAdministrationUnits } from '../api/catalog-queries';
 import { ItemCategoryDialog } from '../components/ItemCategoryDialog';
@@ -65,14 +66,18 @@ export const CatalogsPage = (): JSX.Element => {
   };
   const paramsKey = sp.toString();
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -93,6 +98,17 @@ export const CatalogsPage = (): JSX.Element => {
   const categories = useAdministrationCategories(params, kind === 'category');
   const list = kind === 'unit' ? units : categories;
   const rows: Row[] = list.data?.items ?? [];
+  const noRow = list.data !== undefined && rows.length === 0;
+  // A row once retired leaves the active ones, and a page it was alone on would say that there is none. Replaced
+  // in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: list.data?.meta.totalPages ?? 1,
+    settled:
+      list.data !== undefined && !list.isPlaceholderData && !list.isFetching && !list.isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -245,7 +261,10 @@ export const CatalogsPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(row) => row.id}
-            loading={list.isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={
+              list.isLoading || (noRow && (list.isPlaceholderData || (list.isFetching && page > 1)))
+            }
             error={list.isError ? list.error : undefined}
             onRetry={() => void list.refetch()}
             sort={sort}

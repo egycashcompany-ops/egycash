@@ -14,8 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
+import type * as QueriesModule from '../api/purchase-requests-queries';
 import type * as rfqsApi from '../api/rfqs-api';
 import {
   ErrorCodes,
@@ -30,7 +33,9 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { awaitingSourcingKey } from '../api/administration-keys';
+import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
 import { createRfq } from '../api/rfqs-api';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { addQueueLines } from '../lib/rfq-form';
 import { queueLine, queueRequest, rfqDraft } from '../rfq-fixtures';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
@@ -40,7 +45,7 @@ const state = vi.hoisted(() => ({ ticked: [] as string[] }));
 const page = vi.hoisted(() => ({
   navigate: vi.fn(),
   /** Where a change of page or of its size takes the address. */
-  goTo: vi.fn<(sp: URLSearchParams) => void>(),
+  goTo: vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
   /** The presses of the create and of what clears the ticks, as the last drawing drew them. */
   create: null as (() => void) | null,
   clear: null as (() => void) | null,
@@ -69,6 +74,21 @@ vi.mock('react-router-dom', async (importOriginal) => {
     useNavigate: () => page.navigate,
     useSearchParams: () => [actual.useSearchParams()[0], page.goTo],
   };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/purchase-requests-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return {
+    ...actual,
+    usePurchaseRequestsAwaitingSourcing: vi.fn(actual.usePurchaseRequestsAwaitingSourcing),
+  };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
 });
 vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
   const actual = await importOriginal<typeof PaginationModule>();
@@ -277,6 +297,26 @@ describe('what is still to be bought', () => {
     expect(SOURCE).toContain('onRetry={() => void refetch()}');
     // While the first read is out, the queue is not said to be empty.
     expect(text(render([VIEW], { seed: [] }))).not.toContain(ar(`${P}.sourcing.empty`));
+  });
+
+  it('goes back to the last page there is once nothing of its last request is left to buy', () => {
+    expectWayBack({
+      read: vi.mocked(usePurchaseRequestsAwaitingSourcing),
+      draw: (query) =>
+        render([VIEW], { path: `/administration/purchase-requests/awaiting-sourcing${query}` }),
+      kept: 'size=25',
+      goTo: page.goTo,
+    });
+  });
+
+  it('stays there, and calls no queue empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(usePurchaseRequestsAwaitingSourcing),
+      draw: (at) =>
+        render([VIEW], { path: `/administration/purchase-requests/awaiting-sourcing?page=${at}` }),
+      // Of two lines: the queue is paged by the request, as the server counts it.
+      row: NEWER,
+    });
   });
 });
 

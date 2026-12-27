@@ -982,6 +982,35 @@ prefixed `administration_` and their indexes are built at boot
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
   a store; `{ purchaseOrderId: 1 }` what stands on an order; `{ supplierId: 1, postedAt: -1 }` a supplier's, by
   which a delivery note entered twice is found too.
+- `returnedQty` is what posted supplier returns took back of a line, never more than its `acceptedQty`. The posting of
+  a return is its only writer (P5.7b), and what is left to return is worked out from the two and stored nowhere.
+
+### administration_supplier_returns
+```
+{ number: 'SRN-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), goodsReceiptId, goodsReceiptNumber,
+  purchaseOrderId, purchaseOrderNumber, purchaseOrderBranchId (reference only), supplierId, supplier (snapshot),
+  currency, notes|null,
+  lines: [{ _id, grnLineId, poLineId, itemId, itemCode, itemName, unitId, unitName|null, qty, reasonCode,
+            reason|null, notes|null, unitPriceMinor, movedStock }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, gaveBack|null, postedAt|null, postedByUserId|null, postedByName|null, keeperEmployeeId|null,
+  keeperName|null, cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What goes back of one posted goods receipt: goods given to their supplier again, or a line of it that was entered
+  wrongly corrected. A draft moves nothing and holds nothing of the receipt or its order; it does hold its store from
+  retiring. Nothing posts one before P5.7b, so until then the fields of the posting and the paper are null.
+- `goodsReceiptId` is named at the create and never changes, and with it the store, the order, the supplier and the
+  currency. `branchId` is the store's branch, the one scope field; `purchaseOrderBranchId` is the buyer's: it scopes
+  nothing, and says who sees the prices.
+- A line is copied from the receipt's, `grnLineId`, once in a return: its item, its unit, its price and `movedStock`,
+  whether the receipt's posting moved the stock of it. What moved none in moves none out, whatever the item is now.
+- `reasonCode` is `damaged`, `offSpec`, `expired`, `entryError` or `other`. `entryError` corrects the receipt, and
+  stands on every line or on none.
+- `gaveBack`: whether the order's received quantities went down at the posting.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store; `{ goodsReceiptId: 1 }` what went back of a receipt; `{ purchaseOrderId: 1 }` of an order.
 
 ### administration_stock_adjustments
 ```

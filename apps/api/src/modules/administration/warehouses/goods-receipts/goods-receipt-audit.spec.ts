@@ -33,10 +33,12 @@ const RECEIPT = '64a0000000000000000000d9';
 const ORDER = '64a0000000000000000000f1';
 const [BRANCH, BUYERS] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
 const PIECE = '64a0000000000000000000e1';
+/** Two lines of its order, which can be of one item: it may be bought twice for one store. */
+const [BOUGHT, BOUGHT_TOO] = ['64a0000000000000000000a1', '64a0000000000000000000a2'];
 
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
-  poLineId: new Types.ObjectId(),
+  poLineId: new Types.ObjectId(BOUGHT),
   itemId: new Types.ObjectId(),
   itemCode: 'ITM-00001',
   itemName: { ar: 'ورق تصوير', en: 'Copy paper' },
@@ -54,6 +56,7 @@ const line = (over: object = {}) => ({
   ...over,
 });
 const LINE_FACTS = {
+  poLineId: BOUGHT,
   itemCode: 'ITM-00001',
   unitId: PIECE,
   qty: 40,
@@ -163,6 +166,14 @@ describe('the rows', () => {
         old: [LINE_FACTS],
         new: [{ ...LINE_FACTS, acceptedQty: 30, reasonCode: 'offSpec' }],
       },
+    ]);
+  });
+
+  it('an edit that names the order’s other line of the same item says which, all else as it was', async () => {
+    const moved = line({ poLineId: new Types.ObjectId(BOUGHT_TOO) });
+    await auditGoodsReceiptEdited(receipt(), receipt({ lines: [moved] }));
+    oneRow('update', [
+      { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, poLineId: BOUGHT_TOO }] },
     ]);
   });
 

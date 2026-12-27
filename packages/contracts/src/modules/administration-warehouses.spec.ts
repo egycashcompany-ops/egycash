@@ -19,6 +19,7 @@ import {
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_REJECTION_REASONS,
+  ADMINISTRATION_RETURN_OUTCOMES,
   ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
@@ -34,15 +35,20 @@ import {
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  ADMINISTRATION_SUPPLIER_RETURN_ACTIONS,
+  ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
   AddAdministrationStockDocumentFileSchema,
+  AdministrationReturnableLinesQuerySchema,
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockAdjustmentSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
   CreateAdministrationOpeningBalanceSchema,
   CreateAdministrationStockAdjustmentSchema,
+  CreateAdministrationSupplierReturnSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
   ListAdministrationGoodsReceiptsQuerySchema,
@@ -52,6 +58,7 @@ import {
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
   ListAdministrationStockMovementsQuerySchema,
+  ListAdministrationSupplierReturnsQuerySchema,
   ListAdministrationWarehousesQuerySchema,
   ListAdministrationWritableWarehousesQuerySchema,
   POSTING_CONTENT_EDITABLE,
@@ -64,6 +71,7 @@ import {
   UpdateAdministrationGoodsReceiptSchema,
   UpdateAdministrationOpeningBalanceSchema,
   UpdateAdministrationStockAdjustmentSchema,
+  UpdateAdministrationSupplierReturnSchema,
   UpdateAdministrationWarehouseSchema,
   adjustmentReasonFits,
   directionOf,
@@ -937,7 +945,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       'other',
     ]);
     // Its posting joins with its route (P5.8).
-    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'cancel', 'return']);
     expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
   });
 
@@ -1125,6 +1133,206 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       { itemId: oid(5) },
       // The top bar says the branch, and never the query.
       { branchId: oid(2) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+});
+
+describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
+  const line = { grnLineId: oid(5), qty: 3, reasonCode: 'damaged' };
+  const body = { goodsReceiptId: oid(1), lines: [line, { ...line, grnLineId: oid(6) }] };
+  const create = CreateAdministrationSupplierReturnSchema;
+  const update = UpdateAdministrationSupplierReturnSchema;
+  /** Where a body of one such line is refused, on a create and on an edit alike. */
+  const refusedAt = (sent: object) => {
+    const lines = [sent];
+    const [made, edited] = [
+      create.safeParse({ ...body, lines }),
+      update.safeParse({ version: 0, lines }),
+    ].map((result) => (result.success ? [] : result.error.issues.map((i) => i.path.join('.'))));
+    expect(edited).toEqual(made);
+    return made;
+  };
+
+  it('names why goods go back, its acts, why it is not saved, and what becomes of them on the order', () => {
+    expect(ADMINISTRATION_SUPPLIER_RETURN_REASONS).toEqual([
+      'damaged',
+      'offSpec',
+      'expired',
+      'entryError',
+      'other',
+    ]);
+    // Its posting joins with its route (P5.7b).
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS).toEqual([
+      'notPosted',
+      'unknownLine',
+      'duplicateLine',
+      'qtyTooLarge',
+      'mixed',
+    ]);
+    expect(ADMINISTRATION_RETURN_OUTCOMES).toEqual([
+      'comesAgain',
+      'reopensOrder',
+      'backToRequests',
+      'orderUnchanged',
+    ]);
+  });
+
+  it('takes a receipt, notes and lines, trimmed; a draft may hold no line yet', () => {
+    expect(create.parse(body)).toEqual(body);
+    const bare = { ...body, notes: null, lines: [] };
+    expect(create.parse(bare)).toEqual(bare);
+    expect(
+      create.parse({
+        ...body,
+        notes: ' أُعيد مع مندوب المورد ',
+        lines: [{ ...line, reason: ' كرتونة مبللة ', notes: ' الرف 2 ' }],
+      }),
+    ).toEqual({
+      ...body,
+      notes: 'أُعيد مع مندوب المورد',
+      lines: [{ ...line, reason: 'كرتونة مبللة', notes: 'الرف 2' }],
+    });
+    for (const missing of ['goodsReceiptId', 'lines']) {
+      const rest = Object.fromEntries(Object.entries(body).filter(([key]) => key !== missing));
+      expect(create.safeParse(rest).success, missing).toBe(false);
+    }
+    expect(create.safeParse({ ...body, goodsReceiptId: 'GRN-2026-000001' }).success).toBe(false);
+  });
+
+  it('gives back from one to a million of a line, in whole units', () => {
+    for (const [qty, refused] of [
+      [1, []],
+      [1_000_000, []],
+      [0, ['lines.0.qty']],
+      [-1, ['lines.0.qty']],
+      [1.5, ['lines.0.qty']],
+      ['3', ['lines.0.qty']],
+      [1_000_001, ['lines.0.qty']],
+    ] as const) {
+      expect(refusedAt({ ...line, qty }), String(qty)).toEqual(refused);
+    }
+  });
+
+  it('asks a reason of every line, and leaves the words of «other» to the posting', () => {
+    for (const reasonCode of ADMINISTRATION_SUPPLIER_RETURN_REASONS) {
+      expect(refusedAt({ ...line, reasonCode }), reasonCode).toEqual([]);
+    }
+    expect(refusedAt({ grnLineId: oid(5), qty: 3 })).toEqual(['lines.0.reasonCode']);
+    expect(refusedAt({ ...line, reasonCode: null })).toEqual(['lines.0.reasonCode']);
+    // More came than was ordered: a reason to refuse goods at the door, and none to return them.
+    expect(refusedAt({ ...line, reasonCode: 'surplus' })).toEqual(['lines.0.reasonCode']);
+  });
+
+  it('refuses what the server sets: the store, the order, the supplier, and each line’s item, unit and price', () => {
+    for (const extra of [
+      { warehouseId: oid(2) },
+      { branchId: oid(2) },
+      { purchaseOrderId: oid(3) },
+      { supplierId: oid(3) },
+      { currency: 'EGP' },
+      { number: 'SRN-2026-000001' },
+      { status: 'posted' },
+    ]) {
+      expect(create.safeParse({ ...body, ...extra }).success, JSON.stringify(extra)).toBe(false);
+    }
+    for (const extra of [
+      { lineId: oid(9) },
+      { poLineId: oid(9) },
+      { itemId: oid(9) },
+      { unitId: oid(9) },
+      // By the name it is stored under, too.
+      { unitPrice: 100 },
+      { unitPriceMinor: 100 },
+      { movedStock: true },
+    ]) {
+      expect(refusedAt({ ...line, ...extra }), JSON.stringify(extra)).toEqual(['lines.0']);
+    }
+  });
+
+  it('holds a hundred lines, and leaves a line named twice to the server, which says which one', () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...line, grnLineId: oid(i + 1) }));
+    expect(create.safeParse({ ...body, lines: lines(100) }).success).toBe(true);
+    expect(create.safeParse({ ...body, lines: lines(101) }).success).toBe(false);
+    expect(update.safeParse({ version: 0, lines: lines(100) }).success).toBe(true);
+    expect(update.safeParse({ version: 0, lines: lines(101) }).success).toBe(false);
+    expect(create.safeParse({ ...body, lines: [line, line] }).success).toBe(true);
+    for (const [field, max] of [
+      ['reason', 1000],
+      ['notes', 500],
+    ] as const) {
+      expect(refusedAt({ ...line, [field]: 'أ'.repeat(max) })).toEqual([]);
+      expect(refusedAt({ ...line, [field]: 'أ'.repeat(max + 1) })).toEqual([`lines.0.${field}`]);
+    }
+    for (const [notes, taken] of [
+      ['أ'.repeat(2000), true],
+      ['أ'.repeat(2001), false],
+    ] as const) {
+      expect(create.safeParse({ ...body, notes }).success).toBe(taken);
+      expect(update.safeParse({ version: 0, notes }).success).toBe(taken);
+    }
+  });
+
+  it('edits under a version: what is left out is kept, null clears, and the receipt never changes', () => {
+    expect(update.parse({ version: 4 })).toEqual({ version: 4 });
+    const edit = { version: 4, notes: null, lines: [line] };
+    expect(update.parse(edit)).toEqual(edit);
+    for (const refused of [
+      { lines: [] },
+      { version: -1 },
+      { version: 1.5 },
+      { version: 4, goodsReceiptId: oid(1) },
+      { version: 4, warehouseId: oid(2) },
+      { version: 4, unitPrice: 100 },
+      { version: 4, lines: null },
+    ]) {
+      expect(update.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('is listed by status, store, supplier, receipt, days of posting and number, newest first and in no other order', () => {
+    const query = ListAdministrationSupplierReturnsQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    const filters = {
+      warehouseId: oid(2),
+      supplierId: oid(3),
+      goodsReceiptId: oid(1),
+      from: '2026-01-01',
+      to: '2026-01-31',
+    };
+    expect(query.parse({ ...filters, status: 'draft,posted', search: ' grn-2026 ' })).toEqual({
+      ...filters,
+      status: ['draft', 'posted'],
+      search: 'grn-2026',
+      page: 1,
+      pageSize: 25,
+    });
+    for (const refused of [
+      { status: 'pendingApproval' },
+      { from: '2026-02-30' },
+      { goodsReceiptId: 'GRN-2026-000001' },
+      { sortBy: 'number' },
+      { branchId: oid(2) },
+      // Neither is on the register: a return is found by its receipt.
+      { purchaseOrderId: oid(1) },
+      { itemId: oid(5) },
+      { search: 'x'.repeat(201) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('what is left to return is asked of one receipt, and by nothing else', () => {
+    const query = AdministrationReturnableLinesQuerySchema;
+    expect(query.parse({ goodsReceiptId: oid(1) })).toEqual({ goodsReceiptId: oid(1) });
+    for (const refused of [
+      {},
+      { goodsReceiptId: 'GRN-2026-000001' },
+      { goodsReceiptId: oid(1), page: 1 },
+      { goodsReceiptId: oid(1), branchId: oid(2) },
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }

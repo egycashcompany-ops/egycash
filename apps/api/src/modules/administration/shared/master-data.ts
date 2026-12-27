@@ -58,8 +58,16 @@ export const explainDuplicate = (error: unknown, taken: TakenField): Promise<unk
 
 // ── Search ──────────────────────────────────────────────────────────────────
 
-/** Text as a regular expression matches it literally: every register's and document's search. */
-export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/**
+ * What a gap of a search matches: any run of blanks and control characters. The contract reads such a
+ * character as a space (`administrationSearch`), while a stored name may hold it: a field keeps the tab
+ * of two cells pasted from a sheet.
+ */
+const GAP = '[\\s\\x00-\\x1f\\x7f-\\x9f]+';
+
+/** Text as a regular expression matches it, literal but for its gaps: every search of the module. */
+export const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ +/g, GAP);
 
 /**
  * A register's `search`, server-side (ADR-019 rule 5): the text as typed, case ignored, for codes

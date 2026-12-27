@@ -399,7 +399,7 @@ export const askedBy = async (
   return questions.flatMap(({ of, within }) => (of === id ? [within] : []));
 };
 
-/** What each order line received, less what went back of it, by its id: told by the postings alone. */
+/** What each order line received, less what went back of it, by its id: told by the two below alone. */
 const arrived = new Map<string, number>();
 const count = (
   { lines }: Pick<Detail, 'lines'>,
@@ -531,7 +531,7 @@ export const eventsSince = (from: number, ...of: readonly { id: string }[]) =>
   });
 export const heardSoFar = (): number => heard.length;
 
-type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt';
+type Told = 'purchaseOrder' | 'purchaseRequest' | 'goodsReceipt' | 'supplierReturn';
 export const trail = async (entityType: Told, { id }: { id: string }) =>
   (
     await AuditLogModel.find({
@@ -593,14 +593,18 @@ const HOOKS: readonly AdministrationHookPoint[] = [
 
 /**
  * Every order and request of the database, whatever the case was about (P5 plan §7.15, checks 2 and 5):
- * a line received what the postings say, and with what was cancelled no more than was ordered; an order
- * says how far its lines have come, and is stamped closed when it is; a request is closed only once every
- * line of it is ordered or cancelled, and is not left open once no order holds any of it.
+ * a line received what `cameOf` says of it, by its id, and with what was cancelled no more than was
+ * ordered; an order says how far its lines have come, and is stamped closed when it is; a request is
+ * closed only once every line of it is ordered or cancelled, and is not left open once no order holds any
+ * of it. What a case mocked or hooked is let go of first, before `cameOf` reads anything.
  */
-export const closingHeldAfterEach = async (): Promise<void> => {
+export const ordersHeld = async (
+  cameOf: () => ReadonlyMap<string, number> | Promise<ReadonlyMap<string, number>>,
+): Promise<void> => {
   vi.restoreAllMocks();
   unread = null;
   for (const point of HOOKS) setAdministrationHookForTests(point, null);
+  const arrivedOf = await cameOf();
   const { held, said, reached, told } = await orderedClaims();
   expect(said, 'what the requests say was ordered is what the live orders hold').toEqual(held);
   expect(told, 'and how far each says it went is how far its lines did').toEqual(reached);
@@ -619,7 +623,7 @@ export const closingHeldAfterEach = async (): Promise<void> => {
       lines.map((one) => one.receivedQty),
     ];
     expect(came, `${name}: received`).toEqual(
-      lines.map((one) => arrived.get(String(one._id)) ?? 0),
+      lines.map((one) => arrivedOf.get(String(one._id)) ?? 0),
     );
     expect(Math.min(0, ...due), `${name}: never more than ordered`).toBe(0);
     const ended = status === 'closed';
@@ -652,6 +656,8 @@ export const closingHeldAfterEach = async (): Promise<void> => {
     }
   }
 };
+/** The same, where every receipt and every return of the suite is one of `receive` and `giveBack`. */
+export const closingHeldAfterEach = (): Promise<void> => ordersHeld(() => arrived);
 
 export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => {
   const world = await bootAdministration(label);

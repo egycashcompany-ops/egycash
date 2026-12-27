@@ -35,7 +35,6 @@ import {
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
-import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -50,6 +49,7 @@ import { useSupplierFilterSearch } from '../api/suppliers-queries';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { receiptRow } from '../goods-receipt-fixtures';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import {
   ar,
@@ -667,37 +667,20 @@ describe('a row, an empty register, an emptied page and a failed read', () => {
   });
 
   it('goes back to the last page there is from one past it, as the top bar’s branch leaves it', () => {
-    render(`${PATH}?status=draft&page=3`, [
-      [goodsReceiptListKey({ page: 3, pageSize: 25, status: 'draft' }), pageOf([], 30)],
-    ]);
-    const emptied = vi.mocked(useBackToLastPage).mock.lastCall?.[0];
-    expect(emptied).toMatchObject({ page: 3, rows: 0, totalPages: 2, settled: true });
-    // Replaced, or Back would lead past the last page again; what the register is asked for stays.
-    emptied?.onPage(2);
-    expect(goTo.mock.lastCall?.[0].toString()).toBe('status=draft&page=2');
-    expect(goTo.mock.lastCall?.[1]).toEqual({ replace: true });
-    emptied?.onPage(1);
-    expect(goTo.mock.lastCall?.[0].toString()).toBe('status=draft');
-    render(`${PATH}?page=2`, [
-      [goodsReceiptListKey({ page: 2, pageSize: 25 }), pageOf([DRAFT], 26)],
-    ]);
-    expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0]).toMatchObject({ page: 2, rows: 1 });
+    expectWayBack({
+      read: vi.mocked(useGoodsReceipts),
+      draw: (query) => render(`${PATH}${query}`, []),
+      kept: 'status=draft',
+      goTo,
+    });
   });
 
   it('stays, and calls no register empty, until this page’s own answer is in', () => {
-    const none = pageOf([]);
-    for (const [over, loading] of [
-      [{ data: none, isPlaceholderData: true }, true],
-      // An empty answer kept from before, read again now: the page may have rows since.
-      [{ data: none, isFetching: true }, true],
-      [{ data: undefined, isLoading: true }, true],
-      [{ data: none, isError: true }, false],
-    ] as const) {
-      list.over = over;
-      render(`${PATH}?page=2`, [[goodsReceiptListKey({ page: 2, pageSize: 25 }), none]]);
-      expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0].settled).toBe(false);
-      expect(table().loading, JSON.stringify(over)).toBe(loading);
-    }
+    expectOwnAnswerFirst({
+      read: vi.mocked(useGoodsReceipts),
+      draw: (page) => render(`${PATH}?page=${page}`, []),
+      row: DRAFT,
+    });
   });
 
   it('says neither over an empty page kept from before, while the next is read', () => {

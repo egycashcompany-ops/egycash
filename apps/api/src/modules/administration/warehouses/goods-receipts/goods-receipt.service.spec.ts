@@ -1179,6 +1179,31 @@ describe('the record (P5 plan §6.12)', () => {
     }
   });
 
+  it('of a posted one says each line’s value to the piaster, and a price of nought and one of a line refused whole as they are', async () => {
+    const [line] = receipt().lines;
+    const doc = receipt({
+      status: 'posted',
+      lines: [
+        [18_555, 3],
+        // An offer may ask nothing for an item: that is its price, and not one that is withheld.
+        [0, 5],
+        [18_550, 0],
+      ].map(([unitPriceMinor, acceptedQty]) => ({ ...line, unitPriceMinor, acceptedQty })),
+    });
+    const ctx = caller({
+      [VIEW]: 'organization',
+      'administrationPurchaseOrder.view': 'organization',
+    });
+    const record = { ...(await opened(doc, ctx)), scanStates: new Map() };
+    const { currency, lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
+    expect(currency).toBe('EGP');
+    expect(lines.map(({ unitPrice, lineValue }) => [unitPrice, lineValue])).toEqual([
+      [185.55, 556.65],
+      [0, 0],
+      [185.5, 0],
+    ]);
+  });
+
   it('fails where its returns cannot be read: goods that went back are never told as still there', async () => {
     mocks.returns.mockRejectedValue(new Error('the read failed'));
     await expect(opened(receipt({ status: 'posted' }))).rejects.toThrow('the read failed');

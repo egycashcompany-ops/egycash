@@ -325,7 +325,8 @@ its entry here in the same PR.
   - When nothing more is to come, the purchase order closes by itself, and with it each of its purchase requests that
     has nothing left to order or to wait for.
   - What the goods cost is told of a posted receipt alone, to whoever may read the purchase orders of the branch that
-    bought them. Whoever only keeps the store is told no price. No page shows one yet.
+    bought them. Whoever only keeps the store is told no price. The receipt's own page shows none yet; «حركة المخزون»
+    shows what each movement cost, as before, to whoever sees the purchase orders of the whole company.
   - A receipt that was entered wrongly is corrected by a supplier return, and goods given back to their supplier leave
     the stock by one. There are posted receipts to write them on from now on, through the API as well.
   - On the pages of today, «تعديل إذن الاستلام» is disabled on a draft whose purchase order takes no more goods, and
@@ -403,8 +404,8 @@ its entry here in the same PR.
     internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
-  edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no
-  ready-made role but the system administrator's can write one yet.
+  edits it while it is a draft. **The button that posts a receipt is still to come,** and no ready-made role but the
+  system administrator's can write one yet.
   - «تسجيل الاستلام», beside each order and store in «بانتظار التوريد», opens the form on the two, for whoever may both
     read goods receipts and write them. «تعديل إذن الاستلام», on a draft's page, opens the same form. While there is no
     goods receipt yet, the page «أذون الاستلام» tells whoever may write one to start from «بانتظار التوريد».
@@ -425,8 +426,8 @@ its entry here in the same PR.
     order's drafts, in another tab, so that it is not written twice.
 - **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): what the stores still wait for, and the goods
-  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above; **posting a receipt,
-  which puts its goods into the stock, is still to come.**
+  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above; **the button that
+  posts one is still to come.**
   - «أذون الاستلام» is in the menu and on the module's home page, for whoever may read goods receipts: each one with its
     status, its purchase order, its supplier, its store, the number of the supplier's delivery note, how many lines it
     has and the day it was posted, and «به مرفوض» where goods were refused. It is searched by the start of its number,

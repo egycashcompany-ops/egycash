@@ -7067,6 +7067,11 @@ Repository-wide findings outside this module are listed for the owner in
     trail say amounts; the receipt's rows say none (added there).
   - *A closed request's row names the order,* not the receipt (§10.2, corrected there): a requester may be able to read
     no receipt, and the order's own row names it.
+  - *What closes an order by its goods is told to every branch that its lines name* (§10.1, corrected there), that of a
+    line cut whole before among them, and so is a return that gives something back to an order that had ended, P5.7b's.
+    A draft begun before the cut may stand there, held or let go on by the order, and its keeper opens no order. The
+    orders' own acts still tell only the branches whose goods were due, as P5.6b built them: a draft that stands holds
+    back both the cancel and the short-close.
   - *The names of the poster and of the store's keeper are stored and shown by no record,* as a return's are, until the
     paper (P5.9).
   - *The number's day and year are read before the transaction,* as an opening's are. A posting that runs over midnight
@@ -7077,9 +7082,11 @@ Repository-wide findings outside this module are listed for the owner in
     return, the adjustment that names the receipt, and what its requests still ask for
     (`administration-goods-receipt-corrections.spec.ts`).
   - *The tests are four files more,* by act (§12.2, corrected there). A receipt is posted by its routes wherever a case
-    needs one, and written by hand only for what no route gives and in the two files of the orders' own functions, where
-    the routes would add ten seconds to one that is long already. After every case the ledger is compared, over the
-    whole database, with what the posted receipts and returns say of it.
+    needs one, and written by hand only for what no route gives and in the files of the orders' own functions, where
+    the routes would add ten seconds to one that is long already. Those are three now: the races of P5.5's
+    `administration-order-receiving.spec.ts` have moved, case for case, to a file of their own,
+    `administration-order-receiving-races.spec.ts`, for the one took over a minute. After every case the ledger is
+    compared, over the whole database, with what the posted receipts and returns say of it.
   - *Files §13 there did not name:* the orders' `purchase-order-rules.ts`, for the details apart;
     `purchase-order-audit.ts` and `purchase-order-events.ts`, for what is told of the order and its requests after the
     commit; and their `index.ts`.

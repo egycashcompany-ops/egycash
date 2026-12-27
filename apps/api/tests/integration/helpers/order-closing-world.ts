@@ -1,8 +1,9 @@
-// What the two suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
+// What the three suites of an order's end share (P5 plan §12.2): the world they boot, with its buyers,
 // whoever may end their orders and two stores; an order brought by the module's own routes to wherever a
 // case begins; what a goods receipt and a supplier return do to it; and what is held after every case.
 // `administration-order-closing.spec.ts` has the acts that end an order and the close of its
-// requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it.
+// requests, `administration-order-receiving.spec.ts` what a receipt and a return move of it, and
+// `administration-order-receiving-races.spec.ts` what several of them do at once, or beside such an act.
 //
 // The goods receipts are real rows, and what the orders are told of them is the receipts' own answer.
 // `arrives` posts one by the routes. `receive` writes here all that their posting writes, for what no route
@@ -302,6 +303,15 @@ export const ordered = async (
   status?: Parameters<typeof sent>[1],
   from?: Award,
 ): Promise<Order> => sent(await drafted(lines, from), status);
+/**
+ * `n` requests of `qty` reams, and an award for all of them: the award is the slow part of an order, and
+ * a race is run several times.
+ */
+export const several = async (n: number, qty: number): Promise<{ needs: Need[]; from: Award }> => {
+  const needs: Need[] = [];
+  for (let i = 0; i < n; i += 1) needs.push(await need([[here.paper, qty]]));
+  return { needs, from: await awarded([{ for: needs.map((pr) => [pr, qty] as const) }]) };
+};
 
 // ── What ends it ────────────────────────────────────────────────────────────
 

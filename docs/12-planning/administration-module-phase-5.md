@@ -1817,13 +1817,15 @@ sends (`platform/realtime.ts:19-31`), so every act signals for itself, after the
   cancelled whole (`procurement/purchase-orders/purchase-order-progress.ts:118-128`, moved there from the events' file
   2026-12-27), so read after a cut it would leave out the very store whose list just lost a line. A keeper joins no
   order's room: this signal alone refreshes their lines due. The order's own audit file writes the pair, for the order
-  feature imports no receipt: `signalDeliveries`, which does not ask the order's status, so that P5.7 and P5.8 call it
-  too (added 2026-12-27). For a return one function of that file does all of it after the commit, the reopened order's
-  row included: `auditReceivedLinesGivenBack`, from the order as `giveBackReceivedLines` says it stood before (added
-  2026-12-27, P5.7b). For a receipt too: `auditPurchaseOrderReceived`, with the closed order's row and its requests'. It
-  reads the branches from the order as it is after, for a receipt cancels nothing of it and they are the same. The store
-  of a receipt that closes its order is so told twice, of the receipt and as a branch that the goods went to; whoever
-  hears it reads the same again (added 2026-12-27, P5.8a).
+  feature imports no receipt: `signalDeliveries`, which does not ask the order's status (added 2026-12-27). For a return
+  one function of that file does all of it after the commit, the reopened order's row included:
+  `auditReceivedLinesGivenBack`, from the order as `giveBackReceivedLines` says it stood before (added 2026-12-27,
+  P5.7b). For a receipt too: `auditPurchaseOrderReceived`, with the closed order's row and its requests'. These two tell
+  every branch that the order's lines name, that of a line cut whole before among them: nothing is due there, but a
+  draft begun before the cut may stand, and whether it is edited or posted follows the order's status (corrected
+  2026-12-27, P5.8a: a return's was `signalDeliveries`). The store of a receipt that closes its order is so told twice,
+  of the receipt and as a branch that the goods went to; whoever hears it reads the same again (added 2026-12-27,
+  P5.8a).
 - **Every cited request is signaled when its order's status changes,** also one that neither closes nor gets a quantity
   back (§1.5 C14). What the act wrote does not name them all, so their branches are read after the commit, by one
   function that the request feature exports over its `findByIds` (P5.5), for the close, the short-close, the reopening
@@ -2035,9 +2037,9 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 ### 12.2 Integration
 
 The orders' file is the slowest of the repository (127 cases, 137.5 s on `3a740c621`), and a whole file runs in one
-shard. So P5 adds twenty files by act (corrected 2026-12-25, P5.4, 2026-12-26, P5.5 and P5.6a, and 2026-12-27, P5.7a,
-P5.7b, P5.8a and P5.11a: seven, before the openings and the orders each took two, the adjustments three, the returns
-four and the receipts seven), over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
+shard. So P5 adds twenty-one files by act (corrected 2026-12-25, P5.4, 2026-12-26, P5.5 and P5.6a, and 2026-12-27,
+P5.7a, P5.7b, P5.8a and P5.11a: seven, before the openings took two, the orders and the adjustments three each, the
+returns four and the receipts seven), over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
 `administration-purchase-orders.spec.ts`. What a delivery tells goes into files of P5.11b's own too (corrected
 2026-12-27: it was to be in the receipts' and the returns'):
 
@@ -2046,7 +2048,7 @@ four and the receipts seven), over the world of `helpers/administration-fixtures
 | `administration-stock.spec.ts`: the ledger, the reads | P5.1, P5.2 |
 | `administration-opening-balances.spec.ts`; `administration-opening-balance-postings.spec.ts`, their posting (corrected 2026-12-25, P5.4: they were to be in the file above, whose 1,012 lines they would have made some 2,600; one world, `helpers/opening-balance-world.ts`) | P5.4 |
 | `administration-stock-adjustments.spec.ts`; `administration-stock-adjustment-decisions.spec.ts`, from the submission on (added 2026-12-25, P5.3b: one world, `helpers/stock-adjustment-world.ts`); `administration-stock-adjustment-notices.spec.ts`, whom it tells, its daily task and senior management's page (added 2026-12-27, P5.11a: the file of the decisions takes over a minute already) | P5.3a, P5.3b, P5.11a |
-| `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close; `administration-order-receiving.spec.ts`, what a receipt and a return move of an order (added 2026-12-26, P5.5: one world, `helpers/order-closing-world.ts`) | P5.5, P5.7, P5.8 |
+| `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close; `administration-order-receiving.spec.ts`, what a receipt and a return move of an order (added 2026-12-26, P5.5: one world, `helpers/order-closing-world.ts`); `administration-order-receiving-races.spec.ts`, several receipts at once, and one beside an act that ends the order or a request (added 2026-12-27, P5.8a: these stood in the file before it, which took over a minute) | P5.5, P5.7, P5.8 |
 | `administration-goods-receipts.spec.ts`; `administration-goods-receipt-holds.spec.ts`, the register and what a draft holds open of its order and its store; `administration-goods-receipts-due.spec.ts`, what is due at a store (added 2026-12-26, P5.6a: one world, `helpers/goods-receipt-world.ts`); `administration-goods-receipt-postings.spec.ts`, their posting; `administration-goods-receipt-corrections.spec.ts`, a draft whose order has ended, how what was typed wrongly is put right, goods that came or were used before the system heard of them, and who is told a price; `administration-goods-receipt-posting-races.spec.ts`, what meets the draft, its store or its balance; `administration-goods-receipt-order-races.spec.ts`, what meets its order or a request (added 2026-12-27, P5.8a: over the returns' world, and the two of the races share `helpers/goods-receipt-races-world.ts`; in one file the races alone took over a minute) | P5.6a, P5.9; P5.6b, P5.8b; P5.8a |
 | `administration-supplier-returns.spec.ts`; `administration-supplier-return-reads.spec.ts`, the register, what a receipt says of its returns, the prices and what a draft holds of its store; `administration-supplier-return-postings.spec.ts`, their posting; `administration-supplier-return-races.spec.ts`, what meets it (corrected 2026-12-27: one file; one world, `helpers/supplier-return-world.ts`, over the receipts') | P5.7a, P5.9; P5.7b |
 | `administration-stock-reports.spec.ts`: cards, integrity, exports | P5.10 |
@@ -2056,7 +2058,7 @@ P5.8a, a posted receipt. Until then a case that needs one writes it, as P4's pla
 the receipts and of the returns through the route (corrected 2026-12-27, P5.8a: this said that it drops the plant too).
 `arrives` begins a receipt and posts it by the routes. `receive` stays beside it, and writes all that a posting writes,
 under a number of the year 2000: it gives what no route does, an instant that the case names, a line of no order or a
-later step that fails; and it serves the two files of the orders, which ask what the orders' own functions do. In P5.5
+later step that fails; and it serves the three files of the orders, which ask what the orders' own functions do. In P5.5
 there is nothing to plant, for the acts ask the registry (§7.10): its tests register a reader that answers for them. The
 registry holds one reader, the last registered; P5.6 registers the real one, and those tests then plant receipts.
 

@@ -294,10 +294,32 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
+  edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no
+  ready-made role but the system administrator's can write one yet.
+  - «تسجيل الاستلام», beside each order and store in «بانتظار التوريد», opens the form on the two, for whoever may both
+    read goods receipts and write them. «تعديل إذن الاستلام», on a draft's page, opens the same form. While there is no
+    goods receipt yet, the page «أذون الاستلام» tells whoever may write one to start from «بانتظار التوريد».
+  - The form lists the items that the order still brings to the store, with how much of each is still to come. Nobody
+    fills in a quantity for the writer: they type what the supplier delivered, and what is accepted follows it, up to
+    what is still to come, until they type that too. What was refused is worked out, and its reason is chosen from the
+    list.
+  - An item that did not come is left empty, and is not saved. A draft may be saved with no item yet, or with goods
+    refused and no reason: the reason is needed before the posting. No more is accepted than was delivered, or than is
+    still to come; more delivered than that is marked, and can be saved with the rest refused.
+  - Above a new receipt the form says that it is saved as a draft, which adds nothing to the store's balance, and that
+    its purchase order cannot be cancelled while the draft stands. It names the other drafts for the same order and
+    store, and says when the reader approved the order, and so may not post its receipt. On a draft saved before, it
+    also says when another receipt has the same delivery-note number.
+  - When someone else saved the draft meanwhile, the form shows it as it now is with the reader's own changes kept, to
+    be checked and saved again. When its order takes no more goods, the form says so and the draft cannot be saved.
+  - When no answer comes to the save of a new receipt, the form says that it may have been saved, and links to that
+    order's drafts, in another tab, so that it is not written twice.
 - **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): what the stores still wait for, and the goods
-  receipts, «أذون الاستلام», each with its page. **No screen writes a receipt yet, or edits one:** that form is the next
-  slice, and posting a receipt, which puts its goods into the stock, comes after it.
+  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above; **posting a receipt,
+  which puts its goods into the stock, is still to come.**
   - «أذون الاستلام» is in the menu and on the module's home page, for whoever may read goods receipts: each one with its
     status, its purchase order, its supplier, its store, the number of the supplier's delivery note, how many lines it
     has and the day it was posted, and «به مرفوض» where goods were refused. It is searched by the start of its number,
@@ -332,9 +354,8 @@ its entry here in the same PR.
     list refreshes by itself.
 - **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
-  in one delivery, «إذن استلام». Its pages came with P5.W3a, above; the form that writes one is still to come. **No
-  ready-made role can write one**: until the stores start, only an account that holds every permission can, or a role
-  made by hand.
+  in one delivery, «إذن استلام». Its pages came with P5.W3a and P5.W3b, above. **No ready-made role can write one**:
+  until the stores start, only an account that holds every permission can, or a role made by hand.
   - A goods receipt is written on one purchase order that was sent to its supplier, and on one store that the order
     delivers to. For each line that came it says how much was delivered, how much was accepted, and why the rest was
     refused: damaged, not as ordered, expired, more than was ordered, or another reason in words.

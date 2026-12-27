@@ -659,13 +659,15 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, one, and the cancel its record draws (P5.W3a)', () => {
+  it('the goods receipts: list, what is due, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /receivable',
       'get /:id',
+      'post /',
+      'patch /:id',
       'post /:id/cancel',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
@@ -688,14 +690,20 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // Every write answers 204 to who may write and not read, a file's two among them.
     const controller = read('warehouses/goods-receipts/goods-receipt.controller.ts');
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
-    // The cancel alone: a draft's create and edit come with their form, and a posting with its route.
+    // The create and the cancel: a posting comes with its route (P5.W4).
     expect(
       RECEIPT_CLIENT.match(/\bpost<AdministrationGoodsReceiptDetailDto \| undefined>\(/gu),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
+    expect(RECEIPT_CLIENT).toMatch(
+      /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*'\/administration\/goods-receipts',\s*body,?\s*\)/u,
+    );
+    expect(RECEIPT_CLIENT).toMatch(
+      /patch<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
     expect(RECEIPT_CLIENT).toMatch(
       /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
     );
-    expect(RECEIPT_CLIENT).not.toMatch(/\/post`|\bpatch</u);
+    expect(RECEIPT_CLIENT).not.toMatch(/\/post`/u);
   });
 
   it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W3a)', () => {

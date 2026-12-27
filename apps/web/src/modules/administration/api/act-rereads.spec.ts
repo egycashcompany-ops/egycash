@@ -146,6 +146,7 @@ const ACTS: Case[] = [
     openingsApi.removeOpeningBalanceAttachment,
     OPENINGS,
   ],
+  ['write a receipt', receipts.useCreateGoodsReceipt, receiptsApi.createGoodsReceipt, RECEIPTS],
   ['cancel the receipt', receipts.useCancelGoodsReceipt, receiptsApi.cancelGoodsReceipt, RECEIPTS],
   [
     'add a file to the receipt',
@@ -331,35 +332,55 @@ describe('an opening’s act refused, by what says that its record is out of dat
   });
 });
 
-describe('a receipt’s act refused, by what says that its record is out of date (P5.W3a)', () => {
-  it.each(['cancel the receipt', 'add a file to the receipt', 'remove a file of the receipt'])(
-    '%s',
-    async (of) => {
-      const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
-      if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
-      const refused = (code: string): Promise<unknown[]> =>
-        after(useAct, send, new ApiError(code, 'refused', 422));
-      for (const code of [
-        ErrorCodes.STALE_DOCUMENT,
-        ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
-      ]) {
-        expect(await refused(code), code).toEqual(all);
-      }
-      // What a save may be refused for is no refusal of these; and a file taken off already has raised
-      // the version, so one no longer there is never a 404 here.
-      for (const code of [
-        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
-        ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
-        ErrorCodes.VALIDATION_FAILED,
-        ErrorCodes.FORBIDDEN,
-        ErrorCodes.NOT_FOUND,
-      ]) {
-        expect(await refused(code), code).toEqual([]);
-      }
-      // One that never left the browser changed nothing.
-      expect(await after(useAct, send, await unanswered(false))).toEqual([]);
-    },
-  );
+describe('a receipt’s act refused, by what says that its record is out of date (P5.W3a, P5.W3b)', () => {
+  const {
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  // What its order, its store and its items refuse, with no version moved: the form judged by what was
+  // still to come when it was last read.
+  const SAVE = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const EDIT: Case = [
+    'edit a receipt',
+    receipts.useUpdateGoodsReceipt,
+    receiptsApi.updateGoodsReceipt,
+    RECEIPTS,
+  ];
+  it.each([
+    { name: 'the create', of: 'write a receipt', judged: SAVE },
+    { name: 'the edit', of: 'edit a receipt', judged: SAVE },
+    { name: 'the cancel', of: 'cancel the receipt', judged: [] },
+    // One taken off already has raised the version, so a file no longer there is never a 404 here.
+    { name: 'a file attached', of: 'add a file to the receipt', judged: [] },
+    { name: 'a file taken off', of: 'remove a file of the receipt', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = [...ACTS, EDIT].find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...SAVE.filter((one) => !judged.some((mine) => mine === one)),
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+      ErrorCodes.VALIDATION_FAILED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    expect(await after(useAct, send)).toEqual(all);
+    expect(await after(useAct, send, await unanswered(true))).toEqual(all);
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+    // No box of a receipt searches the items, so none of what one found is forgotten.
+    expect(forgotten).not.toHaveBeenCalled();
+    forgotten.mockRestore();
+  });
 });
 
 describe('a stock document’s save refused for a unit that changed since', () => {

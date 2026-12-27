@@ -393,6 +393,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
   ['modules/administration/pages/GoodsReceiptDetailPage.tsx'],
+  [
+    'modules/administration/pages/GoodsReceiptEditorPage.tsx',
+    'an editor: its address names the order and the store a new receipt is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
   ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],

@@ -1,10 +1,10 @@
 // What is still to come to the reader's stores «بانتظار التوريد», proven against what it renders (P5 plan
 // §4.1, §9.4; P5.W3a): the module's board frame, and a crumb to the register for whoever may read it; one
 // row per line under the order AND the store it is of, in the server's order; the order's number as text,
-// the supplier, the store, the day and the server's own word on a late one; the drafts already written
-// there; the three figures, with what was cancelled said; each filter sent by the server's names and
-// written into the address; the order a link asked about; and what an empty list, an emptied page and a
-// failed read each say.
+// the supplier, the store, the day and the server's own word on a late one; the way to record what came of
+// it, for whoever may open the form (P5.W3b); the drafts already written there; the three figures, with what
+// was cancelled said; each filter sent by the server's names and written into the address; the order a link
+// asked about; and what an empty list, an emptied page and a failed read each say.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -53,11 +53,16 @@ import { ReceivableLinesPage } from './ReceivableLinesPage';
 const goTo = vi.hoisted(() =>
   vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
 );
+const navigate = vi.hoisted(() => vi.fn());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
-  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], goTo],
+  };
 });
 vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
   const actual = await importOriginal<typeof LastPageModule>();
@@ -265,12 +270,52 @@ describe('what is still to come', () => {
     expect(html.split(said.slice(0, said.indexOf(':'))).length - 1).toBe(1);
   });
 
-  it('offers no way to record a receipt yet, and opens nothing from a row', () => {
-    // That button comes with the receipt's form (P5.W3b).
-    const html = render([CREATE, VIEW]);
-    expect(Button).not.toHaveBeenCalled();
-    expect(html).not.toContain('goods-receipts/new');
+  it('opens nothing from a row', () => {
+    render([CREATE, VIEW]);
     expect(table()?.onRowClick).toBeUndefined();
+  });
+});
+
+describe('«تسجيل الاستلام»', () => {
+  it('opens the form on the order and the store of its own group, and says which in its name', () => {
+    const html = render([CREATE, VIEW]);
+    const buttons = vi.mocked(Button).mock.calls.map(([props]) => props);
+    // One order due at two stores has two of them, each to its own store.
+    expect(buttons.map((props) => props['aria-label'])).toEqual(
+      DUE.map(({ purchaseOrderNumber, warehouse: { name } }) =>
+        ar(`${P}.receivable.recordOf`, {
+          number: isolatedLabel(purchaseOrderNumber),
+          store: isolatedLabel(name.ar),
+        }),
+      ),
+    );
+    for (const { onClick } of buttons) (onClick as () => void)();
+    expect(navigate.mock.calls.map(([to]) => to as string)).toEqual(
+      ['po-9&warehouseId=w-1', 'po-1&warehouseId=w-1', 'po-1&warehouseId=w-2'].map(
+        (of) => `/administration/goods-receipts/new?purchaseOrderId=${of}`,
+      ),
+    );
+    for (const id of ['po-9:w-1', 'po-1:w-1', 'po-1:w-2']) {
+      const said = [...groupOf(html, id).matchAll(/<button\b[^>]*>([^<]*)<\/button>/gu)];
+      expect(said.map((m) => m[1])).toEqual(['تسجيل الاستلام']);
+    }
+  });
+
+  it('stays beside a draft already written there, which only warns', () => {
+    const drafted = receivableOrder({
+      drafts: [{ id: 'gr-7', writtenBy: null, day: '2026-12-18' }],
+    });
+    const html = render([CREATE, VIEW], '', [due([drafted])]);
+    expect(html).toContain('data-due-draft');
+    expect(Button).toHaveBeenCalledOnce();
+  });
+
+  it('is for whoever may read the receipts too: the form asks for that first', () => {
+    // `.create` alone opens this page and not the form. The other alone never stands here: the guard asks it.
+    for (const keys of [[CREATE], [VIEW]]) {
+      expect(render(keys), keys.join()).not.toContain('تسجيل الاستلام');
+      expect(Button, keys.join()).not.toHaveBeenCalled();
+    }
   });
 });
 

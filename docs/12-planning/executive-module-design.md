@@ -26,7 +26,8 @@ and, once six sample pages had been shown:
 
 **Not in it: revenue and profit.** ECMS has no accounting module, so there is no figure to show.
 A purchase request holds no amount either, so the list says how many items it asks for. A purchase
-order holds one, and the list shows it only to whoever may open the order (§5).
+order holds one, and the list shows it only to whoever may open the order (§5). A stock adjustment
+holds none: it corrects quantities.
 
 ## 2. The six pages
 
@@ -34,7 +35,7 @@ order holds one, and the list shows it only to whoever may open the order (§5).
 |---|---|---|
 | نظرة عامة | `/executive` | Six figures, the branches × figures table, the three most urgent matters, shipments over 14 days |
 | الفروع | `/executive/branches` | One branch: four figures, how it stands against the company's average, what needs following up in it |
-| الإدارات | `/executive/departments` | One of eight departments: its four figures (Administrative Affairs has five), the first of them by branch, what needs following up |
+| الإدارات | `/executive/departments` | One of eight departments: its four figures (Administrative Affairs has six), the first of them by branch, what needs following up |
 | بانتظار القرار | `/executive/decisions` | Requests waiting on management, and the figures past their limit |
 | المواعيد والمتابعات | `/executive/follow-ups` | The day's appointments and the open follow-ups — the only page where anything is typed |
 | الموجز اليومي | `/executive/brief` | All of it on one printed A4 page |
@@ -69,9 +70,9 @@ built, so it does not. Opening it takes the third role beside the second: a mana
 return to the code's list at every boot, so a key added to السكرتارية by hand would not last.
 
 No role here carries another module's approval key. A general manager who is to approve purchase
-requests, purchase orders and leave holds `administrationPurchaseRequest.approve`,
-`administrationPurchaseOrder.approve` and the leave approval too, at organization scope, as on those
-modules' own screens.
+requests, purchase orders, stock adjustments and leave holds `administrationPurchaseRequest.approve`,
+`administrationPurchaseOrder.approve`, `administrationStockAdjustment.approve` and the leave approval
+too, at organization scope, as on those modules' own screens.
 
 ## 4. The figures
 
@@ -82,7 +83,7 @@ A module may not read another's collections, so the module that owns a figure co
 its `company-figures.ts`, and `modules/executive/figures` asks for what a page needs. A provider
 that fails takes its own figures with it — they read «تعذرت قراءته الآن» — and never the page.
 
-The vocabulary is `packages/contracts/src/platform/company-figures.ts`: 33 figures, each with its
+The vocabulary is `packages/contracts/src/platform/company-figures.ts`: 34 figures, each with its
 department, its unit (count, share, money, weight), whether it is of the period or of this moment,
 whether it splits by branch, and its limit if it has one. A new figure is one entry there and one
 line in the owning module's provider.
@@ -127,8 +128,9 @@ The comparison with yesterday is written as a figure and never as an arrow, for 
 
 The list does not decide anything itself. A module that owns a request type registers a desk
 (`platform/approvals/decision-desk.ts`) that says what waits, who it waits on, and how it is
-decided; purchase requests, purchase orders, leave, and Marketing's contracts and annexes have one. A
-waiting contract or annex shows its code, its client, its title and who submitted it, and never a price.
+decided; purchase requests, purchase orders, stock adjustments, leave, and Marketing's contracts and
+annexes have one. A waiting contract or annex shows its code, its client, its title and who submitted
+it, and never a price.
 Approving here runs the owning module's own `decide`, with its rules, its audit and its notices, for
 whoever that module lets decide.
 
@@ -136,9 +138,12 @@ whoever that module lets decide.
   decide. A leave still with its line manager is not management's yet.
 - **What an order costs** is said to whoever may open the order: its row names the buyer and the number
   of lines to every reader, and its supplier and total only where the reader's own key reaches it.
+- **What a stock adjustment says**: who wrote it, how many lines it has and the warehouse whose
+  balances it would change, to every reader alike, for it holds no amount. Its last approval moves the
+  stock at once; a line that would take out more than is there refuses the approval, in words.
 - **The secretariat** cannot decide. It writes a note, which reaches whoever the request waits on
-  as a notification and stays beside the request. A purchase request's or an order's opens the
-  record itself, since its approvers need not hold this page's key.
+  as a notification and stays beside the request. A purchase request's, an order's or a stock
+  adjustment's opens the record itself, since its approvers need not hold this page's key.
 - **Alerts** are the figures of §4.3 past their limit. They are not stored and not dismissed: one
   goes when its figure does. Adding a follow-up from an alert marks it «قيد المتابعة».
 
@@ -158,8 +163,8 @@ for it, by when, and where it stands. Late is computed from the day, never store
 One HTML document (`lib/brief-document.ts`) for both the preview and the printer, Arabic, with no
 script. It prints what the reader may see: a hidden figure is not on the paper at all, and one that
 could not be read is there saying so. It stays one page by printing the first 6 alerts, 5 requests
-and 6 appointments and how many more there are, and by cutting a long appointment and an order's
-long supplier name; it was measured full, with 8 branches.
+and 6 appointments and how many more there are, and by cutting a long appointment, an order's long
+supplier name and an adjustment's long warehouse name; it was measured full, with 8 branches.
 
 ## 7. HTTP surface
 

@@ -150,6 +150,29 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     by: { path: 'submittedBy', kind: 'user' },
     why: 'who submitted the stock adjustment',
   },
+  // A goods receipt's two (P5 plan §6.9): the store's keeper and whoever posted it, as its paper prints
+  // them.
+  'administration_goods_receipts.keeperName': {
+    action: 'scrub',
+    by: { path: 'keeperEmployeeId', kind: 'employee' },
+    why: 'who kept the store when the goods receipt was posted',
+  },
+  'administration_goods_receipts.postedByName': {
+    action: 'scrub',
+    by: { path: 'postedByUserId', kind: 'user' },
+    why: 'who posted the goods receipt',
+  },
+  // A supplier return's two (P5 plan §6.9), the same.
+  'administration_supplier_returns.keeperName': {
+    action: 'scrub',
+    by: { path: 'keeperEmployeeId', kind: 'employee' },
+    why: 'who kept the store when the supplier return was posted',
+  },
+  'administration_supplier_returns.postedByName': {
+    action: 'scrub',
+    by: { path: 'postedByUserId', kind: 'user' },
+    why: 'who posted the supplier return',
+  },
 
   // ── Copies carried on the ACCOUNT rather than the employee, and still this person ──
   // The purge removes their account too, so without this the name would outlive both records it
@@ -256,6 +279,22 @@ const CLASSIFICATION: Record<string, NameCopy> = {
     why: 'an uploaded file’s name',
   },
   'administration_stock_adjustments.signedCopy.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_goods_receipts.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_goods_receipts.signedCopy.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_supplier_returns.attachments.fileName': {
+    action: 'leave',
+    why: 'an uploaded file’s name',
+  },
+  'administration_supplier_returns.signedCopy.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',
   },

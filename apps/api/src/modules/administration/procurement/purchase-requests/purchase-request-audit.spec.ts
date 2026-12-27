@@ -9,7 +9,10 @@
 // `overriddenWith` and `covers` only where it wrote them, then the type, the comment and the cuts —
 // and a return's `statusChange` with its reason, its round and the lines it folded; each followed
 // by the branch signal. P2.5: a cancel's `cancel` row, its reason where it gave one, and the same
-// signal. P4.3: a remainder's cancel, the same verb with its scope. The `consumable-history.spec.ts` posture: the platform's audit and realtime mocked.
+// signal. P4.3: a remainder's cancel, the same verb with its scope. P5.5: the status where it closed
+// the request; and a close by the end of the last order that held some of it, a `complete` row that
+// names the order and no signal of its own. The `consumable-history.spec.ts` posture: the platform's
+// audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +29,7 @@ const {
   auditPurchaseRequestAttachmentAdded,
   auditPurchaseRequestAttachmentRemoved,
   auditPurchaseRequestCancelled,
+  auditPurchaseRequestClosed,
   auditPurchaseRequestCreated,
   auditPurchaseRequestDecided,
   auditPurchaseRequestEdited,
@@ -476,6 +480,39 @@ describe('a cancel of what is left (P4 plan §7.7; P4.3)', () => {
     );
     const [row] = recorded() as { changes: { field: string }[] }[];
     expect(row?.changes.map((change) => change.field)).toEqual(['scope', 'lines', 'reason']);
+  });
+
+  it('says where the cancel closed the request, for its last order had ended before it (P5 plan §10.2)', async () => {
+    const partly = request({ status: 'approved', orderStatus: 'partiallyOrdered', __v: 4 });
+    await auditPurchaseRequestRemainderCancelled(
+      partly,
+      { ...partly, status: 'closed', orderStatus: 'fullyOrdered', __v: 5 },
+      { reason: 'x', cuts },
+    );
+    const [row] = recorded() as { action: string; changes: { field: string }[] }[];
+    expect(row?.action).toBe('cancel');
+    expect(row?.changes).toContainEqual({ field: 'status', old: 'approved', new: 'closed' });
+    expect(row?.changes).toHaveLength(5);
+  });
+});
+
+describe('a request closed by the end of its last order (P5 plan §10.2)', () => {
+  it('is one `complete` row that names the order, and its signal is the order’s act to send', async () => {
+    const purchaseOrder = { id: '64a0000000000000000000e7', number: 'PO-2026-000001' };
+    await auditPurchaseRequestClosed(request({ status: 'closed', orderStatus: 'fullyOrdered' }), {
+      purchaseOrder,
+    });
+    expect(recorded()).toEqual([
+      {
+        entityRef: purchaseRequestEntityRef('64a0000000000000000000f1'),
+        action: 'complete',
+        changes: [
+          { field: 'status', old: 'approved', new: 'closed' },
+          { field: 'purchaseOrder', old: null, new: purchaseOrder },
+        ],
+      },
+    ]);
+    expect(signals()).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
-// What an act on a purchase request or an RFQ re-reads once it is answered, or is not: its reader is told to
-// look at where the document stands, so the page has to show that (after P4.W4). Each hook is run over a real
-// QueryClient, with its call to the server alone standing in. An order's acts are `administration-keys.spec.ts`'s.
+// What an act on a purchase request, an RFQ, a stock adjustment, an opening balance or a goods receipt
+// re-reads once it is answered, or is not: its reader is told to look at where the document stands, so the
+// page has to show that (after P4.W4). Each hook is run over a real QueryClient, with its call to the server
+// alone standing in. An order's acts are `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,13 +9,22 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError, api } from '../../../shared/lib/api-client';
 import { administrationKeys } from './administration-keys';
+import * as receiptsApi from './goods-receipts-api';
+import * as receipts from './goods-receipts-queries';
+import * as openingsApi from './opening-balances-api';
+import * as openings from './opening-balances-queries';
 import * as requestsApi from './purchase-requests-api';
 import * as requests from './purchase-requests-queries';
 import * as rfqsApi from './rfqs-api';
 import * as rfqs from './rfqs-queries';
+import * as adjustmentsApi from './stock-adjustments-api';
+import * as adjustments from './stock-adjustments-queries';
 
+vi.mock('./goods-receipts-api');
+vi.mock('./opening-balances-api');
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
+vi.mock('./stock-adjustments-api');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -22,12 +32,36 @@ beforeEach(() => {
 
 const REQUESTS = [administrationKeys.purchaseRequests];
 const RFQS = [administrationKeys.rfqs, administrationKeys.purchaseRequests];
+/** The approval that settles one moves its stock, and one at the company's rung waits on management. */
+const ADJUSTMENTS = [
+  administrationKeys.stockAdjustments,
+  administrationKeys.stock,
+  ['executive', 'decisions'],
+];
+/** Its two saves send their writer back to the item box, for an item of another unit since. */
+const SAVED = [...ADJUSTMENTS, administrationKeys.items];
+/** An opening's posting moves the stock, and nothing of one waits on management; its saves are as those. */
+const OPENINGS = [administrationKeys.openingBalances, administrationKeys.stock];
+const OPENINGS_SAVED = [...OPENINGS, administrationKeys.items];
+/** An order's record says which drafts stand on it, and a posting moves the stock and the requests too. */
+const RECEIPTS = [
+  administrationKeys.goodsReceipts,
+  administrationKeys.stock,
+  administrationKeys.purchaseOrders,
+  administrationKeys.purchaseRequests,
+];
 interface Act {
   mutateAsync: (input: never) => Promise<unknown>;
 }
 type Send = (...input: never[]) => Promise<unknown>;
 /** The hook, its call to the server, and what it re-reads. */
 type Case = [string, () => Act, Send, readonly (readonly unknown[])[]];
+const WRITE: Case = [
+  'write an adjustment',
+  adjustments.useCreateStockAdjustment,
+  adjustmentsApi.createStockAdjustment,
+  SAVED,
+];
 const ACTS: Case[] = [
   ['submit', requests.useSubmitPurchaseRequest, requestsApi.submitPurchaseRequest, REQUESTS],
   ['decide', requests.useDecidePurchaseRequest, requestsApi.decidePurchaseRequest, REQUESTS],
@@ -50,6 +84,82 @@ const ACTS: Case[] = [
   ['cancel it', rfqs.useCancelRfq, rfqsApi.cancelRfq, RFQS],
   ['replace a quotation’s file', rfqs.useReplaceQuotationFile, rfqsApi.replaceQuotationFile, RFQS],
   ['withdraw a quotation', rfqs.useWithdrawQuotation, rfqsApi.withdrawQuotation, RFQS],
+  WRITE,
+  [
+    'submit an adjustment',
+    adjustments.useSubmitStockAdjustment,
+    adjustmentsApi.submitStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'decide on it',
+    adjustments.useDecideStockAdjustment,
+    adjustmentsApi.decideStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'return it',
+    adjustments.useReturnStockAdjustment,
+    adjustmentsApi.returnStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'cancel the adjustment',
+    adjustments.useCancelStockAdjustment,
+    adjustmentsApi.cancelStockAdjustment,
+    ADJUSTMENTS,
+  ],
+  [
+    'add its evidence',
+    adjustments.useAddStockAdjustmentAttachment,
+    adjustmentsApi.addStockAdjustmentAttachment,
+    ADJUSTMENTS,
+  ],
+  [
+    'remove its evidence',
+    adjustments.useRemoveStockAdjustmentAttachment,
+    adjustmentsApi.removeStockAdjustmentAttachment,
+    ADJUSTMENTS,
+  ],
+  [
+    'write an opening',
+    openings.useCreateOpeningBalance,
+    openingsApi.createOpeningBalance,
+    OPENINGS_SAVED,
+  ],
+  ['post an opening', openings.usePostOpeningBalance, openingsApi.postOpeningBalance, OPENINGS],
+  [
+    'cancel the opening',
+    openings.useCancelOpeningBalance,
+    openingsApi.cancelOpeningBalance,
+    OPENINGS,
+  ],
+  [
+    'add a file to the opening',
+    openings.useAddOpeningBalanceAttachment,
+    openingsApi.addOpeningBalanceAttachment,
+    OPENINGS,
+  ],
+  [
+    'remove a file of the opening',
+    openings.useRemoveOpeningBalanceAttachment,
+    openingsApi.removeOpeningBalanceAttachment,
+    OPENINGS,
+  ],
+  ['write a receipt', receipts.useCreateGoodsReceipt, receiptsApi.createGoodsReceipt, RECEIPTS],
+  ['cancel the receipt', receipts.useCancelGoodsReceipt, receiptsApi.cancelGoodsReceipt, RECEIPTS],
+  [
+    'add a file to the receipt',
+    receipts.useAddGoodsReceiptAttachment,
+    receiptsApi.addGoodsReceiptAttachment,
+    RECEIPTS,
+  ],
+  [
+    'remove a file of the receipt',
+    receipts.useRemoveGoodsReceiptAttachment,
+    receiptsApi.removeGoodsReceiptAttachment,
+    RECEIPTS,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -73,16 +183,21 @@ const after = async (useAct: () => Act, send: Send, error?: Error): Promise<unkn
   return spy.mock.calls.map(([filters]) => filters?.queryKey);
 };
 
-describe('an act on a request or an RFQ', () => {
+/** A write that met no answer: lost on its way back, or never sent by a browser with no network. */
+const unanswered = async (onLine: boolean): Promise<Error> => {
+  vi.stubGlobal('navigator', { onLine });
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+  const error = await api('/x', { method: 'POST' }).catch((thrown: Error) => thrown);
+  vi.unstubAllGlobals();
+  return error as Error;
+};
+
+describe('an act on a request, an RFQ, a stock adjustment, an opening balance or a goods receipt', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
-      vi.stubGlobal('navigator', { onLine: true });
-      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
-      const lost = await api('/x', { method: 'POST' }).catch((error: Error) => error);
-      vi.unstubAllGlobals();
       expect(await after(useAct, send)).toEqual(all);
-      expect(await after(useAct, send, lost as Error)).toEqual(all);
+      expect(await after(useAct, send, await unanswered(true))).toEqual(all);
       expect(await after(useAct, send, new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(all);
       expect(await after(useAct, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409))).toEqual(
         all,
@@ -91,4 +206,227 @@ describe('an act on a request or an RFQ', () => {
       expect(await after(useAct, send, new ApiError(ErrorCodes.FORBIDDEN, 'x', 403))).toEqual([]);
     },
   );
+});
+
+describe('an adjustment’s act refused, by what says that its record is out of date (P5.W1b)', () => {
+  const {
+    ADMINISTRATION_APPROVAL_NOT_PENDING,
+    ADMINISTRATION_INSUFFICIENT_STOCK,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    FORBIDDEN,
+    NOT_FOUND,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  const moved = [
+    STALE_DOCUMENT,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_APPROVAL_NOT_PENDING,
+  ];
+  // Beside those three, what each may be refused for with no version moved. A draft is judged by what it
+  // holds, and a decision by what the store does; the stock's other refusals show on no part of the record.
+  const DRAFT = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const SAVE = [...DRAFT, ADMINISTRATION_ITEM_UNIT_CHANGED];
+  const DECISION = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_INSUFFICIENT_STOCK];
+  const JUDGED: readonly string[] = [...new Set([...SAVE, ...DECISION])];
+  it.each([
+    { name: 'the create', of: 'write an adjustment', judged: SAVE },
+    { name: 'the submission', of: 'submit an adjustment', judged: DRAFT },
+    { name: 'the decision', of: 'decide on it', judged: DECISION },
+    { name: 'the return', of: 'return it', judged: DECISION },
+    { name: 'the cancel', of: 'cancel the adjustment', judged: [] },
+    // One taken off already has raised the version, so a file no longer there is never a 404 here.
+    { name: 'a file attached', of: 'add its evidence', judged: [] },
+    { name: 'a file taken off', of: 'remove its evidence', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [...moved, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
+      ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
+      ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
+      ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+      FORBIDDEN,
+      NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+  });
+});
+
+describe('an opening’s act refused, by what says that its record is out of date (P5.W2)', () => {
+  const {
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_INACTIVE,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_SEPARATION_OF_DUTIES,
+    ADMINISTRATION_STOCK_ROW_NOT_READY,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
+    FORBIDDEN,
+    NOT_FOUND,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  const moved = [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION];
+  // Beside those two, what each may be refused for with no version moved.
+  const POSTING = [
+    ADMINISTRATION_SEPARATION_OF_DUTIES,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_ITEM_INACTIVE,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST,
+  ];
+  const SAVE = [
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST,
+  ];
+  const JUDGED: readonly string[] = [...new Set([...POSTING, ...SAVE])];
+  const EDIT: Case = [
+    'edit an opening',
+    openings.useUpdateOpeningBalance,
+    openingsApi.updateOpeningBalance,
+    OPENINGS_SAVED,
+  ];
+  it.each([
+    { name: 'the create', of: 'write an opening', judged: SAVE },
+    { name: 'the edit', of: 'edit an opening', judged: SAVE },
+    { name: 'the posting', of: 'post an opening', judged: POSTING },
+    { name: 'the cancel', of: 'cancel the opening', judged: [] },
+    { name: 'a file attached', of: 'add a file to the opening', judged: [] },
+    { name: 'a file taken off', of: 'remove a file of the opening', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = [...ACTS, EDIT].find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [...moved, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
+      // The stock's row is asked for again as it stands: the record is as it was.
+      ADMINISTRATION_STOCK_ROW_NOT_READY,
+      FORBIDDEN,
+      NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    expect(await after(useAct, send)).toEqual(all);
+    expect(await after(useAct, send, await unanswered(true))).toEqual(all);
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+  });
+});
+
+describe('a receipt’s act refused, by what says that its record is out of date (P5.W3a, P5.W3b)', () => {
+  const {
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  // What its order, its store and its items refuse, with no version moved: the form judged by what was
+  // still to come when it was last read.
+  const SAVE = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  const EDIT: Case = [
+    'edit a receipt',
+    receipts.useUpdateGoodsReceipt,
+    receiptsApi.updateGoodsReceipt,
+    RECEIPTS,
+  ];
+  it.each([
+    { name: 'the create', of: 'write a receipt', judged: SAVE },
+    { name: 'the edit', of: 'edit a receipt', judged: SAVE },
+    { name: 'the cancel', of: 'cancel the receipt', judged: [] },
+    // One taken off already has raised the version, so a file no longer there is never a 404 here.
+    { name: 'a file attached', of: 'add a file to the receipt', judged: [] },
+    { name: 'a file taken off', of: 'remove a file of the receipt', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = [...ACTS, EDIT].find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...SAVE.filter((one) => !judged.some((mine) => mine === one)),
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+      ErrorCodes.VALIDATION_FAILED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    expect(await after(useAct, send)).toEqual(all);
+    expect(await after(useAct, send, await unanswered(true))).toEqual(all);
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+    // No box of a receipt searches the items, so none of what one found is forgotten.
+    expect(forgotten).not.toHaveBeenCalled();
+    forgotten.mockRestore();
+  });
+});
+
+describe('a stock document’s save refused for a unit that changed since', () => {
+  it('forgets what the items’ boxes found, for the item is picked again; no other refusal does', async () => {
+    for (const [useSave, send] of [
+      [adjustments.useCreateStockAdjustment, adjustmentsApi.createStockAdjustment],
+      [adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment],
+      [openings.useCreateOpeningBalance, openingsApi.createOpeningBalance],
+      [openings.useUpdateOpeningBalance, openingsApi.updateOpeningBalance],
+    ] as const) {
+      const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
+      await after(useSave, send, new ApiError(ErrorCodes.STALE_DOCUMENT, 'x', 409));
+      expect(forgotten).not.toHaveBeenCalled();
+      await after(
+        useSave,
+        send,
+        new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED, 'x', 409),
+      );
+      expect(forgotten.mock.calls).toEqual([
+        [{ queryKey: administrationKeys.items, type: 'inactive' }],
+      ]);
+      forgotten.mockRestore();
+    }
+  });
+});
+
+describe('an adjustment’s edit (P5.W1c)', () => {
+  const edit = (error?: Error): Promise<unknown[]> =>
+    after(adjustments.useUpdateStockAdjustment, adjustmentsApi.updateStockAdjustment, error);
+
+  it('re-reads once it is taken, and on what says that the draft it opened is out of date', async () => {
+    expect(await edit()).toEqual(SAVED);
+    for (const code of [
+      ErrorCodes.STALE_DOCUMENT,
+      ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
+      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ]) {
+      expect(await edit(new ApiError(code, 'refused', 422)), code).toEqual(SAVED);
+    }
+    expect(await edit(new ApiError(ErrorCodes.VALIDATION_FAILED, 'x', 400))).toEqual([]);
+  });
+
+  it('re-reads when no answer came: the record it may have changed is behind the form still open', async () => {
+    expect(await edit(await unanswered(true))).toEqual(SAVED);
+    expect(await edit(new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(SAVED);
+  });
 });

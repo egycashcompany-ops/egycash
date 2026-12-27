@@ -1,7 +1,8 @@
 // A stock adjustment on its chain (P5 plan §7.3; P5.3b): the Unit of a store that names a department and
-// of one that names none, which is never asked of the shared adapter; the subject it is decided as; and
-// the trail its record shows: none without a pin, none when the department left the branch, and an ended
-// one that offers nobody anything. The adapter mocked: its own answers are `shared/approvals.spec.ts`'s.
+// of one that names none, which is never asked of the shared adapter; the subject it is decided as; the
+// trail its record shows: none without a pin, none when the department left the branch, and an ended one
+// that offers nobody anything; and whom it waits on (P5.11a). The adapter mocked: its own answers are
+// `shared/approvals.spec.ts`'s.
 import type { ApprovalTrailDto } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   subjectOf: vi.fn(),
   trail: vi.fn(),
   settled: vi.fn(),
+  eligible: vi.fn(),
 }));
 vi.mock('../../shared/approvals', () => ({
   approvalUnitOf: mocks.unitOf,
@@ -22,10 +24,15 @@ vi.mock('../../shared/approvals', () => ({
   approvalSubjectOf: mocks.subjectOf,
   trailOnChain: mocks.trail,
   settledTrail: mocks.settled,
+  eligibleApproversOf: mocks.eligible,
 }));
 
-const { stockAdjustmentSubject, stockAdjustmentTrail, stockAdjustmentUnit } =
-  await import('./stock-adjustment-approval');
+const {
+  stockAdjustmentApprovers,
+  stockAdjustmentSubject,
+  stockAdjustmentTrail,
+  stockAdjustmentUnit,
+} = await import('./stock-adjustment-approval');
 
 const [BRANCH, DEPARTMENT] = [new Types.ObjectId(), new Types.ObjectId()];
 const FILED = {
@@ -125,5 +132,48 @@ describe('the trail its record shows', () => {
     mocks.unitIfFiled.mockResolvedValue(null);
     expect(await stockAdjustmentTrail(adjustment(), reader)).toBeNull();
     expect(mocks.trail).not.toHaveBeenCalled();
+  });
+});
+
+describe('whom it waits on', () => {
+  const [WRITER, SUBMITTER, DECIDER] = [
+    new Types.ObjectId(),
+    new Types.ObjectId(),
+    new Types.ObjectId(),
+  ];
+  const waiting = (changes: object = {}) =>
+    adjustment({
+      createdBy: WRITER,
+      submittedBy: SUBMITTER,
+      approvalSteps: [{ stepIndex: 0, deciderUserId: DECIDER }],
+      ...changes,
+    });
+
+  beforeEach(() => {
+    mocks.eligible.mockResolvedValue(['u7']);
+  });
+
+  it('is its live rung’s holders, less whoever wrote or submitted it and whoever decided a rung of the round', async () => {
+    expect(await stockAdjustmentApprovers(waiting())).toEqual(['u7']);
+    expect(mocks.eligible).toHaveBeenCalledWith({ requestType: TYPE, unit: FILED }, [
+      String(WRITER),
+      String(SUBMITTER),
+      String(DECIDER),
+    ]);
+  });
+
+  it('is asked in its branch alone for a store that names no department', async () => {
+    expect(await stockAdjustmentApprovers(waiting({ departmentId: null }))).toEqual(['u7']);
+    expect(mocks.eligible).toHaveBeenCalledWith(
+      { requestType: TYPE, unit: NOBODYS },
+      expect.any(Array),
+    );
+    expect(mocks.unitIfFiled).not.toHaveBeenCalled();
+  });
+
+  it('is null, and nobody is looked for, when its department has left the branch', async () => {
+    mocks.unitIfFiled.mockResolvedValue(null);
+    expect(await stockAdjustmentApprovers(waiting())).toBeNull();
+    expect(mocks.eligible).not.toHaveBeenCalled();
   });
 });

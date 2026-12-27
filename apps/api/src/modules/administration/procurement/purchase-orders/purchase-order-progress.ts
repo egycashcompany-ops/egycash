@@ -1,9 +1,10 @@
 // What orders take of what they name (P4 plan §7.5) — PURE: how much of a line each of its sources
 // still holds, what the live orders of an award hold of each offer and of each request's line, what an
 // order gives back as it ends or as part of it is cancelled, and how a new draft shares a quantity out
-// between its sources. The claims themselves move on the purchase
-// requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
+// between its sources; and where what an order holds is to go. The claims themselves move on the
+// purchase requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
 import { PO_COUNTS_AS_ORDERED, type AdministrationPurchaseOrderStatus } from '@ecms/contracts';
+import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** A line's quantity as its sources add up to it, and what was cancelled of it since. */
 export interface SourcedLine {
@@ -98,6 +99,32 @@ export const releasedSourcesOf = (
       heldBySource(line).map((qty, i) => qty - (after[i] ?? 0)),
     );
   });
+
+/** The purchase requests an order buys for, each once, those it holds nothing of any more among them. */
+export const citedRequestIds = (
+  lines: readonly { sources: readonly { purchaseRequestId: unknown }[] }[],
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ sources }) =>
+      sources.map(({ purchaseRequestId }) => String(purchaseRequestId)),
+    ),
+  ),
+];
+
+/**
+ * Where an order's goods are to go: the warehouses its lines name, or their branches, each once. A
+ * line cancelled in full before then brings nothing anywhere.
+ */
+export const deliveredTo = (
+  { lines }: Pick<AdministrationPurchaseOrderDoc, 'lines'>,
+  field: 'deliveryWarehouseId' | 'deliveryBranchId',
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ [field]: id, qty, cancelledQty }) =>
+      id === null || cancelledQty >= qty ? [] : [String(id)],
+    ),
+  ),
+];
 
 /** An order as its award counts it. */
 export interface OrderOfAward {

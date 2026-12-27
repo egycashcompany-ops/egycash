@@ -41,7 +41,13 @@ import { Types } from 'mongoose';
 import { departmentRepository } from '../../../../platform/organization';
 import { branchScopeBranches, narrowToBranch } from '../../../../shared/base/branch-scope';
 import { ForbiddenError, NotFoundError } from '../../../../shared/errors';
-import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../../shared/types';
+import {
+  hasPermission,
+  keyReachesBranch,
+  scopeOf,
+  scopeSelector,
+  type AuthContext,
+} from '../../../../shared/types';
 import { administrationPeopleService, peopleScopesOf } from '../../people/index';
 import { activeBranchIds } from '../../shared/branch-scope';
 import {
@@ -65,6 +71,7 @@ const EDIT = 'administrationWarehouse.edit';
 /** The key each document that is a store's own is written under. */
 const WRITE_KEYS: Readonly<Record<AdministrationWritableWarehouseDocument, string>> = {
   stockAdjustment: 'administrationStockAdjustment.create',
+  openingBalance: 'administrationStock.openBalance',
 };
 
 /**
@@ -170,13 +177,16 @@ class AdministrationWarehouseService {
   /**
    * The stores in use where this caller may write the document `for` names (P5 plan §4.1), by code and
    * unpaged: the ones its own create would take, so its form never offers one that it then refuses.
-   * They need no key to the stores themselves.
+   * An opening's create takes none from a key held for less than the company (OD-69 A). They need no key
+   * to the stores themselves.
    */
   async writable(
     query: ListAdministrationWritableWarehousesQuery,
     ctx: AuthContext,
   ): Promise<AdministrationWritableWarehouseDto[]> {
     const key = WRITE_KEYS[query.for];
+    if (!hasPermission(ctx, key)) throw new ForbiddenError(`${key} is required`);
+    if (query.for === 'openingBalance' && scopeOf(ctx, key) !== 'organization') return [];
     const stores = (await repository.activeIn(branchScopeBranches(scopeSelector(ctx, key)))).filter(
       ({ branchId }) => filesIn(ctx, key, String(branchId)),
     );

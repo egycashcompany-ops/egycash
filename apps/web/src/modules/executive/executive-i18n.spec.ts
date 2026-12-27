@@ -72,6 +72,11 @@ describe('senior management speaks both languages', () => {
       );
       expect(missing).toEqual([]);
     });
+
+    it(`gives no two figures one name in ${locale}: they stand side by side with their numbers`, () => {
+      const labels = COMPANY_FIGURE_KEYS.map((key) => translate(locale, `executive.figure.${key}`));
+      expect(labels.filter((label, at) => labels.indexOf(label) !== at)).toEqual([]);
+    });
   }
 
   it('keeps no string nobody asks for', () => {

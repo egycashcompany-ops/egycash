@@ -6,6 +6,7 @@
 // so the screen behind the dialog shows the row as it now is.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ErrorCodes,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
@@ -16,6 +17,7 @@ import {
   type UpdateAdministrationItem,
   type UpdateAdministrationItemCategory,
 } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
 import {
   useRecordWrite as useAdministrationWrite,
   writeCallbacks,
@@ -55,6 +57,33 @@ export const useAdministrationAct = <TInput, TResult>(
 ) => {
   const qc = useQueryClient();
   return useMutation({ mutationFn, ...orMaybeStored(writeCallbacks(qc, subtrees, rereadOn)) });
+};
+
+/**
+ * A stock document's save, and what a unit that changed since makes of it: the reader is told to pick the
+ * item again, so what the items' boxes found before goes whole. Kept while it is read again, it would
+ * offer the old unit.
+ */
+export const useStockDocumentSave = <TInput, TResult>(
+  save: (input: TInput) => Promise<TResult>,
+  subtrees: readonly (readonly unknown[])[],
+  rereadOn: readonly string[],
+) => {
+  const qc = useQueryClient();
+  return useAdministrationAct(
+    (input: TInput) =>
+      save(input).catch((error: unknown) => {
+        if (
+          error instanceof ApiError &&
+          error.code === ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED
+        ) {
+          qc.removeQueries({ queryKey: administrationKeys.items, type: 'inactive' });
+        }
+        throw error;
+      }),
+    subtrees,
+    rereadOn,
+  );
 };
 
 /** A write, and the subtrees its success — or a refusal meaning the record moved — re-reads. */
@@ -208,6 +237,51 @@ export const useItemSearch = (search: string, enabled: boolean) =>
     queryKey: itemListKey({ picker: search, isActive: true }),
     queryFn: () =>
       api.listItems({ search, isActive: true, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/**
+ * The search over the items a store may hold (P5.W1a): stocked ones alone, retired ones too, since what
+ * is left of one keeps its balance and its movements. What it asks is in its key, so it never shares
+ * the picker's answer.
+ */
+export const useStockedItemSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, stockTracked: true }),
+    queryFn: () =>
+      api.listItems({ search, stockTracked: true, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/**
+ * The search over the items a new count may name (P5.W2): stocked and active alike, which is what an
+ * opening's line takes (P5 plan §4.4).
+ */
+export const useStockedActiveItemSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, isActive: true, stockTracked: true }),
+    queryFn: () =>
+      api.listItems({
+        search,
+        isActive: true,
+        stockTracked: true,
+        page: 1,
+        pageSize: api.ITEM_PICKER_ROWS,
+      }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/**
+ * The search of a register's item filter (P5.W3a): every item, for a line may name one since retired, or
+ * one no store keeps.
+ */
+export const useItemFilterSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, all: true }),
+    queryFn: () => api.listItems({ search, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
     enabled: enabled && search.trim() !== '',
     staleTime: 30_000,
   });

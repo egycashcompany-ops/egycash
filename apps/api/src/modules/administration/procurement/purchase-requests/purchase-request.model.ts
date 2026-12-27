@@ -139,6 +139,8 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   remainderCancelledAt?: Date | null;
   remainderCancelledByUserId?: Types.ObjectId | null;
   remainderCancelReason?: string | null;
+  /** When it closed, by the act that settled the last of it. Absent on a request saved before P5.5. */
+  closedAt?: Date | null;
 }
 
 /** A localized copy that is always there. */
@@ -219,6 +221,7 @@ const purchaseRequestSchema = new Schema<AdministrationPurchaseRequestDoc>(
     remainderCancelledAt: { type: Date, default: null },
     remainderCancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     remainderCancelReason: { type: String, default: null },
+    closedAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

@@ -5,16 +5,22 @@
 // `writableBranches`, `resolveWorkBranch` — is imported from the shared
 // `apps/api/src/shared/base/branch-scope.ts` (PC-12), never copied, so a warehouse is read as ATM
 // reads its branch records. `shared/` may import only `shared/`, so the list of the company's
-// branches, which lives in `platform/organization`, is read here and handed to it. The module's
-// own two-branch helpers (`branchScopeMatchOn`, `twoBranchScopeMatch` and the `isNeverMatch` they
-// use) join this file with the documents that need them, P5 and P7.
+// branches, which lives in `platform/organization`, is read here and handed to it. Beside it is the
+// rule over another field than `branchId`, for an order's lines, each delivered to a branch of its own
+// (P5.6b). The module's two-branch helper, `twoBranchScopeMatch`, joins this file with the document that
+// needs it, P7's.
 import { branchService } from '../../../platform/organization';
-import { branchScopeBranches, type ActiveBranchIds } from '../../../shared/base/branch-scope';
+import {
+  branchScopeBranches,
+  branchScopeMatch,
+  type ActiveBranchIds,
+} from '../../../shared/base/branch-scope';
 import {
   hasPermission,
   keyReachesBranch,
   scopeSelector,
   type AuthContext,
+  type ScopeSelector,
 } from '../../../shared/types';
 
 /**
@@ -24,6 +30,26 @@ import {
  */
 export const activeBranchIds: ActiveBranchIds = async () =>
   (await branchService.options()).map((branch) => branch.id);
+
+/** A filter over `branchId`, asked of `field`: each alternative of a reach too, and no other key of it. */
+const askedOf = (match: Record<string, unknown>, field: string): Record<string, unknown> =>
+  Object.fromEntries(
+    Object.entries(match).map(([key, value]): [string, unknown] => {
+      if (key === 'branchId') return [field, value];
+      if (key !== '$or') return [key, value];
+      return [key, (value as Record<string, unknown>[]).map((clause) => askedOf(clause, field))];
+    }),
+  );
+
+/**
+ * The shared fail-closed rule for a branch that a document names by another field (design §7.10): an
+ * order's line by where it is delivered, whoever bought it. A reach that covers nothing is refused on the
+ * document's own id, and still is.
+ */
+export const branchScopeMatchOn = (
+  selector: ScopeSelector,
+  field: string,
+): Record<string, unknown> => askedOf(branchScopeMatch(selector), field);
 
 /**
  * Whether `key`, as the reader holds it now, finds a record of a branch: what the record's own route

@@ -14,7 +14,7 @@
 // under the branch the buyer works in; and an act meeting another on the same row, or two submissions
 // on the same offer, the same request or the same counter.
 //
-// A close is P5's: a case that needs a closed order plants it. After every case the claims the requests carry are the quantities the live orders hold.
+// A close has its own suites, `administration-order-closing` and `-order-receiving`: a case here that needs a closed order plants it. After every case the claims the requests carry are the quantities the live orders hold.
 import { Readable } from 'node:stream';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
@@ -2384,7 +2384,10 @@ describe('a cancel of what is left (OD-26 A; P4 plan §4.2, §4.4, §7.5)', () =
       { lineId: first, qty: 10 },
       { lineId: second, qty: 4 },
     ];
-    refused(await sent(whole), 422, BLOCKED, ['lines:nothingLeft']);
+    const all = await sent(whole);
+    refused(all, 422, BLOCKED, ['lines:nothingLeft']);
+    // The act that ends it, since no goods receipt stands on it (P5 plan §4.4).
+    expect(refusal(all).details).toMatchObject([{ message: 'cancel' }]);
     // Down to the last one, which only the cancel takes: the record says why there is no part of it.
     const last = answered<AdministrationPurchaseOrderDetailDto>(
       await sent([
@@ -3385,6 +3388,12 @@ describe('the register (P4 plan §4.1)', () => {
     expect(await found(`&search=${encodeURIComponent('النخيل')}`)).toEqual([third.id]);
     // A character the search would otherwise read as a pattern is only itself.
     expect(await found('&search=.')).toEqual([]);
+    // One that MongoDB refuses in a pattern is read as a space.
+    for (const cut of ['%00', '%E2%80%A8']) {
+      expect(await found(`&search=${cut}stationers${cut}`), cut).toEqual([third.id]);
+      const none = await found(`&purchaseRequestId=${from.pr.id}&search=${cut}`);
+      expect(none, cut).toEqual([second.id, first.id]);
+    }
   });
 
   it('takes no other parameter, and no other status: 400', async () => {
@@ -3821,7 +3830,10 @@ describe('what an order names answers for it (P4 plan §6.7, §7.7, §7.8)', () 
       );
     const rfqFor = async (who: Person) =>
       answered<AdministrationRfqDetailDto>(await as(who.token).get(`/rfqs/${from.rfq.id}`));
-    expect((await requestFor(officer)).orders).toEqual(refs);
+    // The request's say what has arrived of each too, which asks how far the request itself has come.
+    expect((await requestFor(officer)).orders).toEqual(
+      refs.map((order) => ({ ...order, receiptStatus: 'notReceived' })),
+    );
     expect((await rfqFor(officer)).orders).toEqual(refs);
     expect((await rfqFor(buyerB)).orders).toEqual([refs[0]]);
     // The requester sees how far the request went, and no order.

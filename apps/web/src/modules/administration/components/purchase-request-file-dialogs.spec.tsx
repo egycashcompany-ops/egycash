@@ -12,6 +12,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as DialogModule from '../../../shared/ui/Dialog';
+import type * as UploadModule from '../../../shared/ui/FileUpload';
+import type * as FormModule from '../../../shared/ui/form';
 import type * as ActDialogs from './act-dialogs';
 import type * as FrameModule from './AdministrationDialogFrame';
 import { ErrorCodes, type AdministrationPurchaseRequestDetailDto } from '@ecms/contracts';
@@ -19,6 +21,8 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { Dialog } from '../../../shared/ui/Dialog';
+import { FileUpload } from '../../../shared/ui/FileUpload';
+import { Input } from '../../../shared/ui/form';
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import type * as requestsApi from '../api/purchase-requests-api';
@@ -102,6 +106,18 @@ vi.mock('../../../shared/ui/Dialog', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogModule>();
   return { ...actual, Dialog: vi.fn(actual.Dialog) };
 });
+vi.mock('../../../shared/ui/FileUpload', async (importOriginal) => {
+  const actual = await importOriginal<typeof UploadModule>();
+  return { ...actual, FileUpload: vi.fn(actual.FileUpload) };
+});
+vi.mock('../../../shared/ui/form', async (importOriginal) => {
+  const actual = await importOriginal<typeof FormModule>();
+  const { createElement } = await vi.importActual<typeof ReactModule>('react');
+  return {
+    ...actual,
+    Input: vi.fn((props: Parameters<typeof actual.Input>[0]) => createElement(actual.Input, props)),
+  };
+});
 const dialog = vi.mocked(Dialog);
 
 const P = 'administration.purchaseRequests';
@@ -154,16 +170,16 @@ const refused = (
   error: ApiError,
   read: Read = {},
 ): { alert: string | null; waits: boolean } => {
-  const failure = { error, request: DRAFT };
+  const failure = { error, record: DRAFT };
   const dialog = drawn(
     which === 'add'
       ? {
-          PurchaseRequestAttachments: [true, null, null],
+          DocumentAttachments: [true, null, null],
           AddFileDialog: ['', null, false],
           useRefusedPress: [failure, { on: true }],
         }
       : {
-          PurchaseRequestAttachments: [false, null, FILE],
+          DocumentAttachments: [false, null, FILE],
           useRefusedPress: [null, { on: false }, failure, { on: FILE.attachmentId }],
         },
     read,
@@ -222,6 +238,177 @@ describe('a file’s write refused for a request that moved', () => {
   });
 });
 
+describe('a file’s write refused as it is pressed', () => {
+  const LABEL = 'صورة العطل';
+  const PHOTO = new File([new Uint8Array(2048)], 'printer-fault.jpg', { type: 'image/jpeg' });
+  const OTHER = requestFile({ attachmentId: 'a-other', label: 'فاتورة' });
+  const LISTED = { ...DRAFT, attachments: [OTHER, FILE] };
+  const lost = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const CALL = {
+    add: vi.mocked(addPurchaseRequestAttachment),
+    remove: vi.mocked(removePurchaseRequestAttachment),
+  } as const;
+  /** The dialog open, over the refusal its last press left, if any. */
+  const open = (which: 'add' | 'remove', left: unknown = null): Record<string, unknown[]> =>
+    which === 'add'
+      ? {
+          DocumentAttachments: [true, null, null],
+          AddFileDialog: [` ${LABEL} `, PHOTO, false, 1],
+          useRefusedPress: [left, { on: true }],
+        }
+      : {
+          DocumentAttachments: [false, null, FILE],
+          useRefusedPress: [null, { on: false }, left, { on: FILE.attachmentId }],
+        };
+  /** Runs the confirm of the dialog drawn last, until its call has been answered. */
+  const press = async (which: 'add' | 'remove'): Promise<void> => {
+    if (which === 'add') {
+      await vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].onSave();
+      return;
+    }
+    const { props } = dialog.mock.calls.findLast(([given]) => given.open)?.[0].footer as {
+      props: { children: { props: { onClick: () => void } }[] };
+    };
+    props.children[1]?.props.onClick();
+    await vi.waitFor(() => expect(CALL.remove).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done));
+  };
+  /** What the dialog keeps of a press refused with `error` on `LISTED`. */
+  const leftBy = async (which: 'add' | 'remove', error: ApiError): Promise<unknown> => {
+    CALL[which].mockRejectedValue(error);
+    drawn(open(which), { request: LISTED });
+    await press(which);
+    // It closes over an outcome alone: a refusal is said in it.
+    expect(page.set.DocumentAttachments, `${which}: still open`).toBeUndefined();
+    return page.set.useRefusedPress?.[-2];
+  };
+  const alertOf = (html: string): string | null =>
+    /<p role="alert"[^>]*>([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? null;
+  beforeEach(() => void vi.clearAllMocks());
+
+  it.each(['add', 'remove'] as const)(
+    'stays open and says why, of the version it was pressed on — %s',
+    async (which) => {
+      const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+      const left = await leftBy(which, forbidden);
+      expect(alertOf(drawn(open(which, left), { request: LISTED }))).toBe(
+        errorMessage(forbidden, 'ar'),
+      );
+      const moved = await leftBy(which, stale);
+      const again = (read: Read): string | null =>
+        alertOf(drawn(open(which, moved), { request: LISTED, ...read }));
+      // The page still shows the version that was refused: read again, or not to be read.
+      expect(again({ rereading: true })).toBeNull();
+      expect(again({ unread: true })).toBe(ar(`${P}.refusals.staleUnread`));
+      // And here the one after it, which a later read that fails does not take back.
+      expect(again({ request: { ...LISTED, version: 4 }, unread: true })).toBe(
+        ar(`${P}.refusals.stale`),
+      );
+    },
+  );
+
+  it('keeps which files were there: one of the same label and size is not the one just sent', async () => {
+    const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
+    const twin = requestFile({ attachmentId: 'a-twin', label: LABEL, size: PHOTO.size });
+    const had = { ...LISTED, attachments: [twin] };
+    CALL.add.mockRejectedValue(lost);
+    drawn(open('add'), { request: had });
+    await press('add');
+    const left = page.set.useRefusedPress?.[-2];
+    for (const [attachments, landed] of [
+      [[twin], 0],
+      [[twin, { ...twin, attachmentId: 'a-new' }], 1],
+    ] as const) {
+      drawn(open('add', left), {
+        request: { ...had, version: 4, attachments: [...attachments] },
+      });
+      for (const run of page.effects.useClosedWhenLanded ?? []) run();
+      expect(told).toHaveBeenCalledTimes(landed);
+    }
+  });
+
+  it.each(['add', 'remove'] as const)(
+    'sends the version the page shows by the next press, not the one refused — %s',
+    async (which) => {
+      const left = await leftBy(which, stale);
+      vi.clearAllMocks();
+      CALL[which].mockResolvedValue(DRAFT);
+      drawn(open(which, left), { request: { ...LISTED, version: 5 } });
+      // What was refused is taken back as the next press goes out.
+      const pressed = press(which);
+      expect(page.set.useRefusedPress?.[-2]).toBeNull();
+      await pressed;
+      // The file asked about, not the first of the list.
+      expect(CALL[which]).toHaveBeenCalledExactlyOnceWith(
+        which === 'add'
+          ? { id: DRAFT.id, label: LABEL, file: PHOTO, version: 5 }
+          : { id: DRAFT.id, attachmentId: FILE.attachmentId, version: 5 },
+      );
+    },
+  );
+});
+
+describe('what «إرفاق ملف» takes', () => {
+  const LABEL = 'صورة العطل';
+  const PHOTO = new File([new Uint8Array(2048)], 'printer-fault.jpg', { type: 'image/jpeg' });
+  const NOTE = new File(['x'], 'note.txt', { type: 'text/plain' });
+  const WRONG = `${P}.attachments.wrongType`;
+  const adding = (label: string, file: File | null, wrongType = false): string =>
+    drawn({
+      DocumentAttachments: [true, null, null],
+      AddFileDialog: [label, file, wrongType, 1],
+    });
+
+  it('is one file of its types: another is refused in words, and not left in the list or held', () => {
+    expect(adding(LABEL, null)).not.toContain(ar(WRONG));
+    vi.mocked(FileUpload).mock.lastCall?.[0].onFiles([PHOTO]);
+    expect(page.set.AddFileDialog).toEqual({ [-3]: PHOTO, [-2]: false });
+    // Dropped over the one picked before: neither is held, and a fresh picker lists neither.
+    adding(LABEL, PHOTO);
+    vi.mocked(FileUpload).mock.lastCall?.[0].onFiles([NOTE]);
+    expect(page.set.AddFileDialog).toEqual({ [-3]: null, [-2]: true, [-1]: 2 });
+    expect(adding(LABEL, null, true)).toContain(ar(WRONG));
+    // Its ✕ takes the file back, and the words with it.
+    vi.mocked(FileUpload).mock.lastCall?.[0].onFiles([]);
+    expect(page.set.AddFileDialog).toEqual({ [-3]: null, [-2]: false });
+  });
+
+  it('is a label as long as a file’s name may be, kept as it is typed', () => {
+    adding('', null);
+    const box = vi.mocked(Input).mock.lastCall?.[0];
+    expect(box).toMatchObject({ value: '', maxLength: 200 });
+    box?.onChange?.({ target: { value: LABEL } } as never);
+    expect(page.set.AddFileDialog).toEqual({ [-4]: LABEL });
+  });
+
+  it('is never sent without a label or a file: the confirm stops to mark what is missing', () => {
+    for (const [label, file, sends] of [
+      ['  ', PHOTO, 0],
+      [LABEL, null, 0],
+      [LABEL, PHOTO, 1],
+    ] as const) {
+      adding(label, file);
+      const send = vi.fn();
+      vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].required.guard(send)();
+      expect(send).toHaveBeenCalledTimes(sends);
+    }
+  });
+
+  it('is asked under the number of a returned draft, which a late refusal names too', () => {
+    for (const number of [null, 'PR-2026-000007']) {
+      vi.mocked(useRefusedPress).mockClear();
+      drawn({ DocumentAttachments: [true, null, null] }, { request: { ...DRAFT, number } });
+      expect(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].description).toBe(
+        number ?? undefined,
+      );
+      expect(vi.mocked(useRefusedPress).mock.calls[0]?.[1]).toEqual({
+        act: ar(`${P}.attachments.add`),
+        of: number,
+      });
+    }
+  });
+});
+
 describe('the question about one file, answered late', () => {
   afterEach(() => {
     page.since = undefined;
@@ -229,7 +416,7 @@ describe('the question about one file, answered late', () => {
 
   it('is told by that file, and not held against the next one asked about', () => {
     vi.mocked(useRefusedPress).mockClear();
-    drawn({ PurchaseRequestAttachments: [false, null, FILE] });
+    drawn({ DocumentAttachments: [false, null, FILE] });
     expect(vi.mocked(useRefusedPress).mock.calls[1]?.slice(0, 2)).toEqual([
       FILE.attachmentId,
       { act: ar(`${P}.attachments.remove`), of: isolatedLabel(FILE.label) },
@@ -243,10 +430,10 @@ describe('the question about one file, answered late', () => {
       [other, other],
     ]) {
       dialog.mockClear();
-      drawn({ PurchaseRequestAttachments: [false, null, FILE] });
+      drawn({ DocumentAttachments: [false, null, FILE] });
       page.since = since;
       dialog.mock.calls.find(([props]) => props.open)?.[0].onClose();
-      expect(page.set.PurchaseRequestAttachments?.[-1]).toBe(left);
+      expect(page.set.DocumentAttachments?.[-1]).toBe(left);
       page.since = undefined;
     }
   });
@@ -257,9 +444,9 @@ describe('«إرفاق ملف» opened again', () => {
   const PHOTO = new File([new Uint8Array(2048)], 'printer-fault.jpg', { type: 'image/jpeg' });
   /** What the dialog lets go of as it closes over a write refused with `error`, and then opened again. */
   const opened = (error: ApiError | null, unanswered = false) => {
-    const failure = error === null ? null : { error, request: DRAFT, unanswered };
+    const failure = error === null ? null : { error, record: DRAFT, unanswered };
     drawn({
-      PurchaseRequestAttachments: [false, null, null],
+      DocumentAttachments: [false, null, null],
       AddFileDialog: [LABEL, PHOTO, true, 1],
       useRefusedPress: [failure, { on: false }],
     });
@@ -273,7 +460,7 @@ describe('«إرفاق ملف» opened again', () => {
       failed: null,
     });
     const html = drawn({
-      PurchaseRequestAttachments: [true, null, null],
+      DocumentAttachments: [true, null, null],
       AddFileDialog: [label ?? LABEL, file === undefined ? PHOTO : file, false, 1],
     });
     // Opening it changes nothing: a picker made anew then would take away the focus it was given.
@@ -293,7 +480,7 @@ describe('«إرفاق ملف» opened again', () => {
   it('has them put back where the moved version is answered once it has closed', () => {
     vi.mocked(useRefusedPress).mockClear();
     drawn({
-      PurchaseRequestAttachments: [true, null, null],
+      DocumentAttachments: [true, null, null],
       AddFileDialog: [LABEL, PHOTO, false, 1],
     });
     expect(page.set.AddFileDialog).toBeUndefined();
@@ -325,17 +512,17 @@ describe('a file’s write answered', () => {
   const lost = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
   const OPEN = {
     add: () => ({
-      PurchaseRequestAttachments: [true, null, null],
+      DocumentAttachments: [true, null, null],
       AddFileDialog: [`  ${LABEL} `, PHOTO, false, 1],
     }),
-    remove: () => ({ PurchaseRequestAttachments: [false, null, FILE] }),
+    remove: () => ({ DocumentAttachments: [false, null, FILE] }),
   };
   /** Which state of the card a dialog's close sets, and what it opens the dialog with. */
   const CARD = { add: -3, remove: -1 } as const;
   beforeEach(() => void vi.clearAllMocks());
 
   const closed = (which: 'add' | 'remove'): boolean =>
-    CARD[which] in (page.set.PurchaseRequestAttachments ?? {});
+    CARD[which] in (page.set.DocumentAttachments ?? {});
 
   it('closes its own dialog, and never «إرفاق ملف» opened since for another file', async () => {
     vi.mocked(addPurchaseRequestAttachment).mockResolvedValue(DRAFT);
@@ -359,7 +546,7 @@ describe('a file’s write answered', () => {
   it('sends the focus past the removed file’s button, asked of again or not, and never past another’s', async () => {
     const request = { ...DRAFT, attachments: [FILE, { ...FILE, attachmentId: 'a-other' }] };
     const asking = (file: (typeof request.attachments)[number] | null): void => {
-      drawn({ PurchaseRequestAttachments: [false, null, file] }, { request });
+      drawn({ DocumentAttachments: [false, null, file] }, { request });
       for (const run of page.effects.RemoveFileDialog ?? []) run();
     };
     for (const [since, leaves] of [
@@ -396,7 +583,7 @@ describe('a file’s write answered', () => {
     unanswered = false,
   ): void => {
     vi.clearAllMocks();
-    const failure = { error, request: DRAFT, label: LABEL, file: PHOTO, unanswered };
+    const failure = { error, record: DRAFT, label: LABEL, file: PHOTO, unanswered };
     drawn(
       {
         ...OPEN[which](),

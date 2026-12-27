@@ -823,6 +823,71 @@ export interface GoldKeysOverviewDto {
   byDrawer: Record<string, GoldKeyHolderDto>;
 }
 
+// ── Signed papers — الأوراق الموقّعة ─────────────────────────────────────────
+//
+// «the paper is printed for sign in … we need another button for uploading this paper after sign
+// in so it will be saved on the system too» (the owner, 2026-12-13). One shelf
+// for the receipts, the orders and the month's control report. Files owns the bytes; a row here says
+// which paper they are.
+
+export const GOLD_SIGNED_PAPER_KINDS = [
+  'receiving',
+  'delivery',
+  'transfer',
+  'controlReport',
+] as const;
+export type GoldSignedPaperKind = (typeof GOLD_SIGNED_PAPER_KINDS)[number];
+
+export const GOLD_SIGNED_PAPER_FILE_CATEGORY = 'gold-signed-papers';
+
+/** What an upload may be: a phone photo of the paper, or the office scanner's PDF. */
+export const GOLD_SIGNED_PAPER_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'application/pdf',
+] as const;
+
+/**
+ * What a paper is about: its document's id, or the metal and month for a control report
+ * («gold-2026-12»), which is printed from figures and has no document.
+ */
+export const goldControlReportRef = (metal: GoldMetalType, year: number, month: number): string =>
+  `${metal}-${String(year)}-${String(month).padStart(2, '0')}`;
+
+const GoldControlReportRefSchema = z
+  .string()
+  .regex(/^(gold|silver|platinum|palladium|other)-\d{4}-(0[1-9]|1[0-2])$/);
+
+export const goldSignedPaperRefSchema = (kind: GoldSignedPaperKind) =>
+  kind === 'controlReport' ? GoldControlReportRefSchema : objectId();
+
+export interface GoldSignedPaperDto {
+  id: string;
+  kind: GoldSignedPaperKind;
+  ref: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  uploadedAt: string;
+  uploadedByName: string | null;
+}
+
+/** The signed papers of up to a page of documents at once: `?refs=id,id,id`. */
+export const listGoldSignedPapersQuerySchema = (kind: GoldSignedPaperKind) =>
+  z
+    .object({
+      refs: z
+        .string()
+        .min(1)
+        .transform((value) => [...new Set(value.split(',').filter((ref) => ref !== ''))])
+        .pipe(z.array(goldSignedPaperRefSchema(kind)).min(1).max(100)),
+    })
+    .strict();
+export interface ListGoldSignedPapersQuery {
+  refs: string[];
+}
+
 // ── Dashboard (gold controllers/dashboard.controller.js) ───────────────────
 
 export interface GoldMetalTotalDto {

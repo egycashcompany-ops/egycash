@@ -1,6 +1,6 @@
 // The replacement of a quotation's file (P3 plan §4.3, §9.4; P3.W2): the new file takes the place of
 // the current one, which stays in Files. Written after a purchase request's «إرفاق ملف»
-// (`PurchaseRequestAttachments.tsx`), and opened from two places: the record's card of quotations,
+// (`DocumentAttachments.tsx`), and opened from two places: the record's card of quotations,
 // and the quotation's own editor.
 //
 // THE CALLER HANDS IN THE QUOTATION, and so the version it is replaced at: the card its list's row as
@@ -59,9 +59,18 @@ export interface QuotationDialogProps {
   rereading: boolean;
 }
 
-/** What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. */
+/**
+ * What names a quotation in a toast, which may stand over another RFQ's page: the RFQ, and the supplier. So
+ * is an order named that has no number yet, by the award it buys of.
+ */
 export const quotationNamed = (
-  { rfqNumber, supplier }: Pick<AdministrationQuotationDto, 'rfqNumber' | 'supplier'>,
+  {
+    rfqNumber,
+    supplier,
+  }: {
+    rfqNumber: string | null;
+    supplier: Pick<AdministrationQuotationDto['supplier'], 'name'>;
+  },
   locale: Locale,
 ): string => {
   const name = isolatedLabel(localized(supplier.name, locale));

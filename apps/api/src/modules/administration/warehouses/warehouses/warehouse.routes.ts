@@ -13,7 +13,7 @@ import {
   objectId,
 } from '@ecms/contracts';
 import { authenticate } from '../../../../platform/auth';
-import { authorize } from '../../../../platform/rbac';
+import { authorize, authorizeAny } from '../../../../platform/rbac';
 import { asyncHandler, validate } from '../../../../platform/web';
 import {
   createAdministrationWarehouse,
@@ -47,11 +47,12 @@ export const buildAdministrationWarehousesRouter = (): Router => {
     validate({ query: NoQuerySchema }),
     asyncHandler(listAdministrationWarehouseBranchOptions),
   );
-  // Before '/:id' too. The stores a document of a store's own may be written on, for whoever writes it.
+  // Before '/:id' too. The stores a document of a store's own may be written on, for whoever writes it:
+  // the service asks for the key of the one that `for` names.
   router.get(
     '/writable',
     authenticate,
-    authorize('administrationStockAdjustment.create'),
+    authorizeAny('administrationStockAdjustment.create', 'administrationStock.openBalance'),
     validate({ query: ListAdministrationWritableWarehousesQuerySchema }),
     asyncHandler(listAdministrationWritableWarehouses),
   );

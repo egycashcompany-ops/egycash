@@ -1,0 +1,313 @@
+// A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.9, §7.10): the store it may be written on, the items
+// it may take in, what its lines copy of the order, what stands on an order, what is left to return of it
+// and why it would refuse a return, and what its record offers each reader. No database and no clock: the
+// service reads the facts, and these decide. What the order says of itself and of the lines is the orders'
+// `receivingRefusal`, said there once.
+import {
+  ErrorCodes,
+  POSTING_CONTENT_EDITABLE,
+  POSTING_IS_POSTED,
+  type AdministrationAvailableActionDto,
+  type AdministrationGoodsReceiptDraftProblem,
+  type AdministrationGoodsReceiptDraftRefDto,
+  type AdministrationGoodsReceiptLine,
+  type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptReturnDto,
+  type AdministrationPostingStatus,
+  type AdministrationStockDocumentActionReason,
+  type AdministrationSupplierReturnDraftProblem,
+  type ApiErrorDetail,
+  type DirectoryProfileDto,
+  type LocalizedString,
+} from '@ecms/contracts';
+import { Types } from 'mongoose';
+import { AppError, InternalError } from '../../../../shared/errors';
+import { cairoYmd } from '../../shared/cairo-day';
+import { availableActions } from '../../shared/lifecycle';
+// `import type`: the orders' index and the model load the database, and nothing here asks it.
+import type {
+  AdministrationPurchaseOrderDoc,
+  PurchaseOrderReceipts,
+} from '../../procurement/purchase-orders/index';
+import { GOODS_RECEIPT_ACTS, GOODS_RECEIPT_ACT_KEYS } from './goods-receipt-lifecycle';
+import type { GoodsReceiptReturnRef } from './goods-receipt-returns';
+import type {
+  AdministrationGoodsReceiptDoc,
+  AdministrationGoodsReceiptLineSub,
+} from './goods-receipt.model';
+import type { GoodsReceiptRef } from './goods-receipt.repository';
+
+/**
+ * 422 `ADMINISTRATION_INVALID_TRANSITION`: the act is not defined from the receipt's status. Ranked above
+ * a stale version (design §5.15): a retry with a fresh version cannot help.
+ */
+export const invalidTransition = (status: AdministrationPostingStatus): AppError => {
+  const message = `a goods receipt in ${status} cannot be changed this way`;
+  return new AppError(ErrorCodes.ADMINISTRATION_INVALID_TRANSITION, 422, message, {
+    details: [{ field: 'status', code: status, message }],
+  });
+};
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, or null: no line of the order goes to this store. Asked apart
+ * from the lines, for a draft may hold none yet, and its store is for good.
+ */
+export const otherWarehouseRefusal = (
+  { lines }: { lines: readonly { deliveryWarehouseId: unknown }[] },
+  warehouseId: string,
+): AppError | null => {
+  if (lines.some((line) => String(line.deliveryWarehouseId) === warehouseId)) return null;
+  const message = 'no line of the purchase order goes to this store';
+  const code: AdministrationGoodsReceiptDraftProblem = 'otherWarehouse';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'warehouseId', code, message }],
+  });
+};
+
+/**
+ * 422 `ADMINISTRATION_REFERENCE_INACTIVE`, a detail per line at its place in the body, or null: a retired
+ * item enters no store (OD-70 A). A line that was refused whole takes none of it in.
+ */
+export const retiredItemsRefusal = (
+  lines: readonly { acceptedQty: number; isActive: boolean }[],
+): AppError | null => {
+  const message = 'a goods receipt accepts no retired item';
+  const details = lines.flatMap(({ acceptedQty, isActive }, i) =>
+    isActive || acceptedQty === 0
+      ? []
+      : [{ field: `lines.${String(i)}.itemId`, code: 'inactive', message }],
+  );
+  return details.length === 0
+    ? null
+    : new AppError(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, 422, message, { details });
+};
+
+/** What a receipt keeps of its order from the create on: which one, whose, and of whom it buys. */
+export const orderFactsOf = ({
+  _id,
+  number,
+  branchId,
+  supplierId,
+  supplier,
+  currency,
+}: Pick<
+  AdministrationPurchaseOrderDoc,
+  '_id' | 'number' | 'branchId' | 'supplierId' | 'supplier' | 'currency'
+>): Pick<
+  AdministrationGoodsReceiptDoc,
+  | 'purchaseOrderId'
+  | 'purchaseOrderNumber'
+  | 'purchaseOrderBranchId'
+  | 'supplierId'
+  | 'supplier'
+  | 'currency'
+> => {
+  if (number === null) {
+    throw new InternalError(
+      new Error(`purchase order ${String(_id)} is received without a number`),
+    );
+  }
+  return {
+    purchaseOrderId: _id,
+    purchaseOrderNumber: number,
+    purchaseOrderBranchId: branchId,
+    supplierId,
+    supplier,
+    currency,
+  };
+};
+
+/**
+ * The lines a save stores, as they were sent and in that order: what each names is the ORDER'S line, its
+ * item, its unit and its price, and what was refused is the difference. A line of the order stands once on
+ * a receipt, so one of `stored` that is sent again keeps its id. What the order refuses is asked first.
+ */
+export const linesFrom = (
+  order: Pick<AdministrationPurchaseOrderDoc, '_id' | 'lines'>,
+  sent: readonly AdministrationGoodsReceiptLine[],
+  stored: readonly Pick<AdministrationGoodsReceiptLineSub, '_id' | 'poLineId'>[],
+): AdministrationGoodsReceiptLineSub[] => {
+  const ordered = new Map(order.lines.map((line) => [String(line._id), line]));
+  const kept = new Map(stored.map(({ _id, poLineId }) => [String(poLineId), _id]));
+  return sent.map(({ poLineId, deliveredQty, acceptedQty, reasonCode, reason, notes }) => {
+    const id = poLineId.toLowerCase();
+    const line = ordered.get(id);
+    if (line === undefined) {
+      throw new InternalError(new Error(`purchase order ${String(order._id)} has no line ${id}`));
+    }
+    return {
+      _id: kept.get(id) ?? new Types.ObjectId(),
+      poLineId: line._id,
+      itemId: line.itemId,
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitId: line.unitId,
+      unitName: line.unitName ?? null,
+      qty: deliveredQty,
+      acceptedQty,
+      rejectedQty: deliveredQty - acceptedQty,
+      reasonCode: reasonCode ?? null,
+      reason: reason ?? null,
+      notes: notes ?? null,
+      returnedQty: 0,
+      unitPriceMinor: line.unitPriceMinor,
+      movedStock: null,
+    };
+  });
+};
+
+/** Whoever wrote receipts, as the directory names them now. Nobody whose account is gone is among them. */
+type Writers = ReadonlyMap<string, Pick<DirectoryProfileDto, 'displayName'>>;
+
+/** Whoever began a receipt, by name: null once their account is gone. */
+const writerOf = (
+  { createdBy }: Pick<GoodsReceiptRef, 'createdBy'>,
+  writers: Writers,
+): LocalizedString | null => writers.get(String(createdBy))?.displayName ?? null;
+
+/** Another draft as a record names it: it has no number, so whoever wrote it and the day say which. */
+export const draftRefOf = (
+  ref: GoodsReceiptRef,
+  writers: Writers,
+): AdministrationGoodsReceiptDraftRefDto => ({
+  id: String(ref._id),
+  writtenBy: writerOf(ref, writers),
+  day: cairoYmd(ref.createdAt),
+});
+
+/**
+ * Another receipt under the same note's number. The warning is the whole company's; what is told of one
+ * that the reader may not open is its number and its status, and nothing of who, when or where.
+ */
+export const noteOf = (
+  ref: GoodsReceiptRef,
+  writers: Writers,
+  opens: boolean,
+): AdministrationGoodsReceiptNoteDto => ({
+  opens,
+  number: ref.number,
+  status: ref.status,
+  ...(opens ? draftRefOf(ref, writers) : { id: null, writtenBy: null, day: null }),
+});
+
+const postedLast = (a: GoodsReceiptRef, b: GoodsReceiptRef): number =>
+  (b.postedAt?.getTime() ?? 0) - (a.postedAt?.getTime() ?? 0) ||
+  String(b._id).localeCompare(String(a._id));
+
+/**
+ * What stands on an order, as the acts that end it are told (P5 plan §7.10): the number of the latest
+ * receipt posted on it, one reversed since among them, for what it brought was here; and each draft by its
+ * store's code, whoever wrote it, and the Cairo day it was begun, in the order they were read.
+ */
+export const standingOnOrder = (
+  refs: readonly GoodsReceiptRef[],
+  writers: Writers,
+): PurchaseOrderReceipts => {
+  const [latest] = refs.filter(({ status }) => POSTING_IS_POSTED[status]).sort(postedLast);
+  if (latest?.number === null) {
+    // Never "none was posted": the order would be cancelled over goods that are in the store.
+    throw new InternalError(
+      new Error(`goods receipt ${String(latest._id)} is posted without a number`),
+    );
+  }
+  return {
+    posted: latest?.number ?? null,
+    drafts: refs
+      .filter(({ status }) => POSTING_CONTENT_EDITABLE[status])
+      .map((ref) => {
+        const name = writerOf(ref, writers);
+        return {
+          warehouseCode: ref.warehouse.code,
+          writtenBy: [name?.ar, name?.en].find((text) => text !== undefined && text !== '') ?? '—',
+          day: cairoYmd(ref.createdAt),
+        };
+      }),
+  };
+};
+
+/** A receipt as its returns are judged by it: where it stands, and what each line took in and gave back. */
+interface ReturningReceipt {
+  status: AdministrationPostingStatus;
+  lines: readonly Pick<AdministrationGoodsReceiptLineSub, '_id' | 'acceptedQty' | 'returnedQty'>[];
+}
+
+/** What is left to return of each line of a posted receipt, by the line's id: accepted, less what went back. */
+export const returnableOf = ({ lines }: Pick<ReturningReceipt, 'lines'>): Map<string, number> =>
+  new Map(
+    lines.map(({ _id, acceptedQty, returnedQty }) => [String(_id), acceptedQty - returnedQty]),
+  );
+
+/**
+ * Why a receipt does not take back what a return names (P5 plan §4.4), as the details of the return's one
+ * refusal, or none: it is not posted; else every line that is not the receipt's, is named twice, or gives
+ * back more than is left of it, at its place in the return. A line that is not the receipt's, or is named
+ * again, is not asked its quantity.
+ */
+export const returningProblems = (
+  receipt: ReturningReceipt,
+  lines: readonly { grnLineId: string; qty: number }[],
+): ApiErrorDetail[] => {
+  const problem = (
+    field: string,
+    code: AdministrationSupplierReturnDraftProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  if (!POSTING_IS_POSTED[receipt.status]) {
+    return problem('goodsReceiptId', 'notPosted', 'goods go back of a posted goods receipt alone');
+  }
+  const left = returnableOf(receipt);
+  const seen = new Set<string>();
+  return lines.flatMap(({ grnLineId, qty }, i) => {
+    const id = grnLineId.toLowerCase();
+    const at = `lines.${String(i)}`;
+    const returnable = left.get(id);
+    if (returnable === undefined) {
+      return problem(`${at}.grnLineId`, 'unknownLine', 'the goods receipt has no such line');
+    }
+    if (seen.has(id)) {
+      return problem(
+        `${at}.grnLineId`,
+        'duplicateLine',
+        'a line of the receipt stands once on a return',
+      );
+    }
+    seen.add(id);
+    return qty > returnable ? problem(`${at}.qty`, 'qtyTooLarge', String(returnable)) : [];
+  });
+};
+
+/** A posted return as its receipt's record names it, without its id to a reader who may not open it. */
+export const returnOf = (
+  { id, number, postedAt, gaveBack, reasonCodes }: GoodsReceiptReturnRef,
+  opens: boolean,
+): AdministrationGoodsReceiptReturnDto => ({
+  opens,
+  id: opens ? id : null,
+  number,
+  day: cairoYmd(postedAt),
+  gaveBack,
+  // It stands on every line of a return or on none (OD-84 B).
+  entryError: reasonCodes.includes('entryError'),
+  reasons: [...new Set(reasonCodes)],
+});
+
+/**
+ * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
+ * disabled with `outOfReach` when that key does not write in its store's branch. A return is offered while
+ * something is left to give back.
+ */
+export const goodsReceiptActions = (
+  receipt: ReturningReceipt,
+  { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
+): AdministrationAvailableActionDto[] =>
+  availableActions(GOODS_RECEIPT_ACTS, receipt.status, (act) => {
+    const key = GOODS_RECEIPT_ACT_KEYS[act];
+    if (!holds(key)) return null;
+    if (act === 'return' && [...returnableOf(receipt).values()].every((qty) => qty <= 0)) {
+      return null;
+    }
+    const reason: AdministrationStockDocumentActionReason | null = reaches(key)
+      ? null
+      : 'outOfReach';
+    return { permission: key, enabled: reason === null, reason };
+  });

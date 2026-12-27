@@ -26,13 +26,16 @@ import { EditIcon, EyeIcon, PlusIcon, ResetIcon } from '../../../shared/ui/icons
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { useGoldDelivery, useGoldDeliveryList, useRevertGoldDelivery } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { BranchTag } from '../components/BranchTag';
 import { DeliveryEditorDialog } from '../components/DeliveryEditorDialog';
 import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtCount, fmtDate, fmtWeightValue } from '../lib/gold-format';
+import { SignedCopyControl, useSignedCopies } from '../components/SignedPaper';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { OwnerName } from '../components/OwnerMark';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -126,6 +129,10 @@ export const GoldDeliveryPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = useGoldDeliveryList(params);
   const owners = useGoldCompanyOptions();
+  const signedOf = useSignedCopies(
+    'delivery',
+    (data?.items ?? []).map((r) => r.id),
+  );
   const revert = useRevertGoldDelivery();
   const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<string | null | undefined>(undefined);
@@ -164,7 +171,11 @@ export const GoldDeliveryPage = (): JSX.Element => {
         <StatusBadge tone={docStatusTone(r.status)} label={docStatusLabel(t, r.status)} />
       ),
     },
-    { key: 'company', header: t('gold.delivery.owner'), render: (r) => r.companyName ?? '—' },
+    {
+      key: 'company',
+      header: t('gold.delivery.owner'),
+      render: (r) => <OwnerName companyId={r.companyId} name={r.companyName} />,
+    },
     { key: 'barsCount', header: t('gold.common.bars'), render: (r) => fmtCount(r.barsCount) },
     {
       key: 'totalWeight',
@@ -183,7 +194,15 @@ export const GoldDeliveryPage = (): JSX.Element => {
       header: '',
       align: 'end',
       render: (r) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex items-center justify-end gap-1">
+          {r.status !== 'draft' && (
+            <SignedCopyControl
+              kind="delivery"
+              refId={r.id}
+              paper={signedOf(r.id)}
+              title={`${t('gold.delivery.printTitle')} ${r.receiptNumber ?? ''}`}
+            />
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -223,6 +242,11 @@ export const GoldDeliveryPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.delivery')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.deliveries')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.delivery') },

@@ -11,18 +11,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationGoodsReceiptDetailDto,
+  type AdministrationOpeningBalanceDetailDto,
   type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
+  type AdministrationStockAdjustmentDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
+import { receiptDraft } from '../goods-receipt-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
+import { adjustmentDraft, openingDraft } from '../stock-fixtures';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -30,8 +35,12 @@ import {
   catalogListKey,
   departmentNamesKey,
   departmentOptionsKey,
+  goodsReceiptKey,
+  goodsReceiptListKey,
   itemKey,
   itemListKey,
+  openingBalanceKey,
+  openingBalanceListKey,
   procurementPolicyKey,
   purchaseRequestKey,
   purchaseRequestListKey,
@@ -42,13 +51,20 @@ import {
   purchaseOrderKey,
   purchaseOrderListKey,
   purchaseOrdersAwaitingDecisionKey,
+  receivableKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
+  stockBalanceListKey,
+  stockMovementListKey,
   supplierListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
   wholeCatalogKey,
+  writableWarehousesKey,
 } from './administration-keys';
 import {
   CATALOG_SUBTREES,
@@ -57,6 +73,10 @@ import {
   writeCallbacks,
   type WriteCallbacks,
 } from './catalog-queries';
+import { GOODS_RECEIPT_SUBTREES, rereadGoodsReceipt } from './goods-receipts-queries';
+import * as receiptsApi from './goods-receipts-api';
+import { OPENING_BALANCE_SUBTREES, rereadOpeningBalance } from './opening-balances-queries';
+import * as openingsApi from './opening-balances-api';
 import {
   PURCHASE_ORDER_JUDGED_REREADS,
   PURCHASE_ORDER_SUBTREES,
@@ -95,6 +115,8 @@ import {
   rfqSignedCopyCallbacks,
 } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
+import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
+import * as adjustmentsApi from './stock-adjustments-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -110,6 +132,21 @@ vi.mock('./procurement-policy-api', async (importOriginal) => ({
 vi.mock('./purchase-orders-api', async (importOriginal) => ({
   ...(await importOriginal<typeof ordersApi>()),
   getPurchaseOrder: vi.fn(),
+}));
+
+vi.mock('./stock-adjustments-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof adjustmentsApi>()),
+  getStockAdjustment: vi.fn(),
+}));
+
+vi.mock('./opening-balances-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof openingsApi>()),
+  getOpeningBalance: vi.fn(),
+}));
+
+vi.mock('./goods-receipts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof receiptsApi>()),
+  getGoodsReceipt: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -149,6 +186,34 @@ describe('the module’s query keys', () => {
     expect(reachedBy('administration.item', itemListKey({ picker: 'ورق', isActive: true }))).toBe(
       true,
     );
+    // So do the searches of the stock's filters, over the retired too (P5.W1a). What each asks is in its
+    // key, so one word typed in two boxes never shares an answer.
+    const stocked = itemListKey({ picker: 'ورق', stockTracked: true });
+    const everyStore = warehouseListKey({ picker: 'ورق', all: true });
+    expect(reachedBy('administration.item', stocked)).toBe(true);
+    expect(reachedBy('administration.warehouse', everyStore)).toBe(true);
+    expect(stocked).not.toEqual(itemListKey({ picker: 'ورق', isActive: true }));
+    expect(everyStore).not.toEqual(warehouseListKey({ picker: 'ورق', isActive: true }));
+    // An opening's line is searched over the items that are both, a third answer (P5.W2).
+    const countable = itemListKey({ picker: 'ورق', isActive: true, stockTracked: true });
+    expect(reachedBy('administration.item', countable)).toBe(true);
+    expect(countable).not.toEqual(stocked);
+    expect(countable).not.toEqual(itemListKey({ picker: 'ورق', isActive: true }));
+    // A register's filter is searched over every item, a fourth (P5.W3a).
+    const everyItem = itemListKey({ picker: 'ورق', all: true });
+    expect(reachedBy('administration.item', everyItem)).toBe(true);
+    for (const other of [stocked, countable, itemListKey({ picker: 'ورق', isActive: true })]) {
+      expect(everyItem).not.toEqual(other);
+    }
+    // The stores a document's writer may choose: one opened or retired changes them (P5.W1c). Each
+    // document asks for its own (P5.W2).
+    const writable = writableWarehousesKey('stockAdjustment');
+    const openable = writableWarehousesKey('openingBalance');
+    for (const key of [writable, openable]) {
+      expect(reachedBy('administration.warehouse', key), JSON.stringify(key)).toBe(true);
+      expect(key).not.toEqual(warehouseListKey({}));
+    }
+    expect(openable).not.toEqual(writable);
     // A request's branch signal reaches its register and its record (P2.W1), the register's
     // counts and what awaits a decision (P2.W2), and what awaits sourcing (P3.W1), and no item,
     // unit or category write moves them: none changes a request's own snapshots.
@@ -212,6 +277,65 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
+    // The stock's two lists are read under one subtree, by the same page and store, and never share an
+    // answer. A posting's signal reaches both, as does what their rows name, and an adjustment's own
+    // does not: what it moved is told on the stock's (P5.W1a).
+    const page = { page: 1, warehouseId: 'w-1' };
+    expect(stockBalanceListKey(page)).not.toEqual(stockMovementListKey(page));
+    for (const key of [stockBalanceListKey(page), stockMovementListKey(page)]) {
+      for (const topic of [
+        'administration.stock',
+        'administration.item',
+        'administration.catalogItem',
+        'administration.warehouse',
+        'administration.purchaseOrder',
+      ]) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(false);
+    }
+    // An adjustment's signal reaches its register, its record and what awaits a decision, which is a page
+    // of neither the register nor another document's; the stock's does not, for no list of adjustments
+    // says what a store holds (P5.W1b).
+    const ofAdjustments = [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+    ];
+    expect(new Set(ofAdjustments.map((key) => JSON.stringify(key))).size).toBe(3);
+    for (const elsewhere of [awaitingDecisionKey, purchaseOrdersAwaitingDecisionKey]) {
+      expect(stockAdjustmentsAwaitingDecisionKey({ page: 1 })).not.toEqual(elsewhere({ page: 1 }));
+    }
+    for (const key of ofAdjustments) {
+      expect(reachedBy('administration.stockAdjustment', key), JSON.stringify(key)).toBe(true);
+      expect(reachedBy('administration.stock', key), JSON.stringify(key)).toBe(false);
+    }
+    // An opening's signal reaches its register and its record, and neither the stock's nor an adjustment's
+    // does (P5.W2).
+    const ofOpenings = [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')];
+    expect(ofOpenings[0]).not.toEqual(ofOpenings[1]);
+    for (const key of ofOpenings) {
+      expect(reachedBy('administration.openingBalance', key), JSON.stringify(key)).toBe(true);
+      for (const topic of ['administration.stock', 'administration.stockAdjustment']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
+    // A receipt's signal reaches its register, its record and what is due, a page of neither the other's,
+    // and so does its order's; the stock's does not, nor an adjustment's (P5.W3a).
+    const ofReceipts = [
+      goodsReceiptListKey({ page: 1 }),
+      receivableKey({ page: 1 }),
+      goodsReceiptKey('gr-1'),
+    ];
+    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(3);
+    for (const key of ofReceipts) {
+      for (const topic of ['administration.goodsReceipt', 'administration.purchaseOrder']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      for (const topic of ['administration.stock', 'administration.stockAdjustment']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
     // The policy's own signal reaches the one read both its cards draw (P3.W3).
     expect(reachedBy('administration.procurementPolicy', procurementPolicyKey())).toBe(true);
     // The supplier picker's search sits under `suppliers`, so a supplier's signal refreshes it.
@@ -251,6 +375,24 @@ describe('the module’s query keys', () => {
       administrationKeys.procurementPolicy,
       administrationKeys.rfqs,
     ]);
+    // What settles an adjustment moves its stock, which the stock's lists show (P5.W1b).
+    expect(STOCK_ADJUSTMENT_SUBTREES).toEqual([
+      administrationKeys.stockAdjustments,
+      administrationKeys.stock,
+      ['executive', 'decisions'],
+    ]);
+    // An opening's posting moves the stock, and nothing of one waits on senior management (P5.W2).
+    expect(OPENING_BALANCE_SUBTREES).toEqual([
+      administrationKeys.openingBalances,
+      administrationKeys.stock,
+    ]);
+    // What a receipt posts moves the stock, its order, and the requests it buys for (P5.W3a).
+    expect(GOODS_RECEIPT_SUBTREES).toEqual([
+      administrationKeys.goodsReceipts,
+      administrationKeys.stock,
+      administrationKeys.purchaseOrders,
+      administrationKeys.purchaseRequests,
+    ]);
     expect(administrationKeys).toEqual({
       catalogs: ['administration', 'catalogs'],
       items: ['administration', 'items'],
@@ -262,6 +404,9 @@ describe('the module’s query keys', () => {
       purchaseOrders: ['administration', 'purchaseOrders'],
       stock: ['administration', 'stock'],
       stockAdjustments: ['administration', 'stockAdjustments'],
+      openingBalances: ['administration', 'openingBalances'],
+      goodsReceipts: ['administration', 'goodsReceipts'],
+      supplierReturns: ['administration', 'supplierReturns'],
     });
   });
 });
@@ -462,6 +607,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     administrationKeys.rfqs,
     // What is on order, beside what the stores hold (P5.2).
     administrationKeys.stock,
+    // What a draft receipt says is still to come of it (P5.6).
+    administrationKeys.goodsReceipts,
     // What waits on senior management, whose page lists the company's rung (P4.8).
     ['executive', 'decisions'],
   ];
@@ -736,6 +883,83 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadPurchaseOrder(new QueryClient(), 'po-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a stock adjustment, whose editor merges over it (P5.W1c)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationStockAdjustmentDetailDto) => void)[] = [];
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadStockAdjustment(qc, 'adj-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: stockAdjustmentKey('adj-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(adjustmentDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(stockAdjustmentKey('adj-1'), { staleTime: Infinity });
+    vi.mocked(adjustmentsApi.getStockAdjustment).mockResolvedValue(adjustmentDraft({ version: 4 }));
+    await expect(rereadStockAdjustment(qc, 'adj-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(adjustmentsApi.getStockAdjustment)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadStockAdjustment(new QueryClient(), 'adj-1')).rejects.toBeInstanceOf(
+      ApiError,
+    );
+  });
+
+  it('does the same for an opening balance, whose editor merges over it (P5.W2)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationOpeningBalanceDetailDto) => void)[] = [];
+    vi.mocked(openingsApi.getOpeningBalance)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadOpeningBalance(qc, 'ob-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: openingBalanceKey('ob-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(openingDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(openingBalanceKey('ob-1'), { staleTime: Infinity });
+    vi.mocked(openingsApi.getOpeningBalance).mockResolvedValue(openingDraft({ version: 4 }));
+    await expect(rereadOpeningBalance(qc, 'ob-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(openingsApi.getOpeningBalance)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadOpeningBalance(new QueryClient(), 'ob-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a goods receipt, whose editor merges over it (P5.W3b)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationGoodsReceiptDetailDto) => void)[] = [];
+    vi.mocked(receiptsApi.getGoodsReceipt)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadGoodsReceipt(qc, 'gr-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: goodsReceiptKey('gr-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(receiptDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(goodsReceiptKey('gr-1'), { staleTime: Infinity });
+    vi.mocked(receiptsApi.getGoodsReceipt).mockResolvedValue(receiptDraft({ version: 4 }));
+    await expect(rereadGoodsReceipt(qc, 'gr-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(receiptsApi.getGoodsReceipt)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadGoodsReceipt(new QueryClient(), 'gr-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

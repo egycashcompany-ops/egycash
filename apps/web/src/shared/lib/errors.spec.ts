@@ -397,15 +397,27 @@ describe('errorMessage', () => {
 
   // P4.5 — a purchase order waits on its value band's chain, not its department's alone, and whoever
   // chose its offer may not decide it either: both sentences are said of any document that is approved.
-  it('words the approval chain’s refusals for a purchase order too, not for a request alone', () => {
+  // P5.3b — a stock adjustment waits on its branch's, where its store names no department.
+  it('words the approval chain’s refusals for every document that has one, not for a request alone', () => {
     const said = (code: string, locale: 'ar' | 'en'): string =>
       errorMessage(new ApiError(code, 'x', 422), locale);
     const { ADMINISTRATION_APPROVAL_CHAIN_MISSING: missing } = ErrorCodes;
     const { ADMINISTRATION_SEPARATION_OF_DUTIES: apart } = ErrorCodes;
-    expect(said(missing, 'en')).toContain('its department or its value band');
-    expect(said(missing, 'ar')).toContain('إدارته أو على شريحة قيمته');
+    expect(said(missing, 'en')).toContain('its department, its branch or its value band');
+    expect(said(missing, 'ar')).toContain('إدارته أو فرعه أو على شريحة قيمته');
     expect(said(apart, 'en')).toContain('chose the offer this purchase order was written from');
     expect(said(apart, 'ar')).toContain('من اختار العرض الذي كُتب أمر الشراء على أساسه');
+  });
+
+  // P5.4 — an opening balance is posted by somebody who neither wrote nor edited it, and no approver
+  // decides one: the sentence names that rule, and speaks of the act and not of a decision.
+  it('words the separation of duties for whoever posts an opening balance, not for an approver alone', () => {
+    const said = (locale: 'ar' | 'en'): string =>
+      errorMessage(new ApiError(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, 'x', 403), locale);
+    expect(said('en')).toContain('wrote or edited the opening balance to be posted');
+    expect(said('en')).not.toContain('decision');
+    expect(said('ar')).toContain('من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله');
+    expect(said('ar')).not.toContain('القرار');
   });
 
   // «مهمات الموظفين» — one 403 serves two rules (employee-task-rules.ts): who adds an image (the

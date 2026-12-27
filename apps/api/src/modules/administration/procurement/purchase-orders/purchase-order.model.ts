@@ -12,9 +12,9 @@
 // from there, since what is approved is what the supplier is sent. The prices are the award's, whose
 // quotation never changes again.
 //
-// EVERY FIELD OF THE PLAN AT ONCE: the draft's and its cancel's are written from P4.4, the approval's
-// from P4.5, the paper's and the issue's from P4.6, the remainder's cancel from P4.7. `receivedQty`
-// and `receiptStatus` wait for P5's receipts.
+// WHAT ARRIVED (P5 plan §7.8). `receivedQty` is written by `purchase-order-receiving.ts` alone, as goods
+// receipts and returns are posted, and `receiptStatus` with it; an order that ends short is stored as
+// received in full, since nothing more is to come.
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
@@ -38,6 +38,7 @@ import {
 } from '../../shared/approval-trail';
 import { fileLinkSchema, type AdministrationFileLinkSub } from '../../shared/file-link';
 import { signatorySchema, type AdministrationSignatorySub } from '../../shared/signatory-snapshot';
+import { localized, optionalLocalized, warehouseSnapSchema } from '../../shared/snapshot-schemas';
 // `import type`: the mappers read this model's document, so a runtime import here would load whole
 // features under everything that maps a document.
 import type { AdministrationWarehouseSnap } from '../../warehouses/warehouses/index';
@@ -55,7 +56,7 @@ export interface AdministrationPurchaseOrderSourceSub {
 
 /**
  * One line: a line the award gave this supplier, or part of it. Its `_id` is the `lineId` an edit
- * keeps it by and, from P5, what a receipt cites. The quantity is its sources' together.
+ * keeps it by, and what a goods receipt cites. The quantity is its sources' together.
  */
 export interface AdministrationPurchaseOrderLineSub {
   _id: Types.ObjectId;
@@ -152,20 +153,18 @@ export interface AdministrationPurchaseOrderDoc extends BaseDocFields {
   cancelledByUserId: Types.ObjectId | null;
   /** Null only on a cancelled draft that never took a number. */
   cancelReason: string | null;
+  /**
+   * When it closed; and who ended it short, and why, null together on one that a goods receipt closed.
+   * Absent, all three, on an order saved before P5.5.
+   */
+  closedAt?: Date | null;
+  closedByUserId?: Types.ObjectId | null;
+  closeReason?: string | null;
   /** The latest cancel of what was left; earlier ones are in the audit trail. */
   remainderCancelledAt: Date | null;
   remainderCancelledByUserId: Types.ObjectId | null;
   remainderCancelReason: string | null;
 }
-
-/** A localized copy that is always there. */
-const localized = () => ({
-  ar: { type: String, required: true },
-  en: { type: String, required: true },
-});
-
-/** A localized copy that may be null: a unit no longer on file, a warehouse's branch. */
-const optionalLocalized = () => ({ ar: { type: String }, en: { type: String } });
 
 const sourceSchema = new Schema<AdministrationPurchaseOrderSourceSub>(
   {
@@ -173,15 +172,6 @@ const sourceSchema = new Schema<AdministrationPurchaseOrderSourceSub>(
     purchaseRequestNumber: { type: String, default: null },
     prLineId: { type: Schema.Types.ObjectId, required: true },
     qty: { type: Number, required: true, min: 1 },
-  },
-  { _id: false },
-);
-
-const warehouseSnapSchema = new Schema<AdministrationWarehouseSnap>(
-  {
-    code: { type: String, required: true },
-    name: localized(),
-    branchName: optionalLocalized(),
   },
   { _id: false },
 );
@@ -276,6 +266,9 @@ const purchaseOrderSchema = new Schema<AdministrationPurchaseOrderDoc>(
     cancelledAt: { type: Date, default: null },
     cancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     cancelReason: { type: String, default: null },
+    closedAt: { type: Date, default: null },
+    closedByUserId: { type: Schema.Types.ObjectId, default: null },
+    closeReason: { type: String, default: null },
     remainderCancelledAt: { type: Date, default: null },
     remainderCancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     remainderCancelReason: { type: String, default: null },
@@ -299,7 +292,8 @@ purchaseOrderSchema.index(
 purchaseOrderSchema.index({ supplierId: 1, status: 1 }, { name: 'ix_supplier_status' });
 // Which orders buy for a purchase request: its record, the queue's hint and its cancel's answer.
 purchaseOrderSchema.index({ 'lines.sources.purchaseRequestId': 1 }, { name: 'ix_pr' });
-// What is on its way to a branch's stores (P5 plan §7.14).
+// What is on its way to a branch's stores: how much of an item (P5 plan §7.14), and the lines due there
+// (§4.1).
 purchaseOrderSchema.index(
   { 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 },
   { name: 'ix_delivery_receipt' },

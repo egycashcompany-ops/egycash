@@ -1,0 +1,22 @@
+// What the receipt answers to its store and to its order registers as this index loads, with the manifest.
+import './goods-receipt-order-answer';
+import './goods-receipt-warehouse-hold';
+
+export { ensureDeliveryDocumentsCategory } from './goods-receipt-delivery-documents';
+export { goodsReceiptFileAuthorizer } from './goods-receipt-files';
+// What a supplier return asks of the receipt it cites (P5 plan §4.2, §7.9): the receipt itself, what is left
+// to return of its lines, and why it would refuse the return; and the reader that the returns register, so
+// that a receipt's record names those posted of it (§6.12).
+export { goodsReceiptForReturn, goodsReceiptWithin } from './goods-receipt-returning';
+export {
+  registerGoodsReceiptReturnReader,
+  type GoodsReceiptReturnReader,
+  type GoodsReceiptReturnRef,
+} from './goods-receipt-returns';
+export { returnableOf, returningProblems } from './goods-receipt-rules';
+export {
+  type AdministrationGoodsReceiptDoc,
+  type AdministrationGoodsReceiptLineSub,
+} from './goods-receipt.model';
+export { buildAdministrationGoodsReceiptsRouter } from './goods-receipt.routes';
+export { ensureGoodsReceiptNumberCounter } from './goods-receipt.service';

@@ -786,20 +786,41 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   ],
   // A purchase order moves its own screens, those of the requests it buys for — their record and the
   // queue's hint — its RFQ's record, which lists it, the stock's list of what is low, which says what is
-  // on order (P5.2), and senior management's page, where one at the company's rung waits (P4 plan
-  // §10.1).
+  // on order (P5.2), the receipts written on it, whose drafts say what is still to come (P5.6), and
+  // senior management's page, where one at the company's rung waits (P4 plan §10.1).
   'administration.purchaseOrder': [
     ['administration', 'purchaseOrders'],
     ['administration', 'purchaseRequests'],
     ['administration', 'rfqs'],
     ['administration', 'stock'],
+    ['administration', 'goodsReceipts'],
     ['executive', 'decisions'],
   ],
   // What the stores hold moves the stock's lists (P5 plan §10.1).
   'administration.stock': [['administration', 'stock']],
-  // A stock adjustment moves its own screens. What its posting does to the stock arrives on the stock's
-  // own signal (P5 plan §10).
-  'administration.stockAdjustment': [['administration', 'stockAdjustments']],
+  // A stock adjustment moves its own screens, and senior management's page, where one at the company's
+  // rung waits. What its posting does to the stock arrives on the stock's own signal (P5 plan §10).
+  'administration.stockAdjustment': [
+    ['administration', 'stockAdjustments'],
+    ['executive', 'decisions'],
+  ],
+  // An opening balance, the same.
+  'administration.openingBalance': [['administration', 'openingBalances']],
+  // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6). It is
+  // also how a store's branch hears that what is due there changed, from an order it may not open; and what
+  // is left to return of a receipt is told on each draft return of it (P5.7).
+  'administration.goodsReceipt': [
+    ['administration', 'goodsReceipts'],
+    ['administration', 'purchaseOrders'],
+    ['administration', 'supplierReturns'],
+  ],
+  // A supplier return moves its own screens, its receipt's, which names what went back of it, and the
+  // orders', whose lines may bring again what was returned (P5.7).
+  'administration.supplierReturn': [
+    ['administration', 'supplierReturns'],
+    ['administration', 'goodsReceipts'],
+    ['administration', 'purchaseOrders'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

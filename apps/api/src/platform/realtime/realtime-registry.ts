@@ -324,6 +324,15 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'administration.stock': { permission: 'administrationStock.view' },
   // Stock adjustments (P5 plan §10.1), by their stores' branches, as an order's.
   'administration.stockAdjustment': { permission: 'administrationStockAdjustment.view' },
+  // Opening balances (P5 plan §10.1), read under the stock's own key and signalled by their stores'
+  // branches too.
+  'administration.openingBalance': { permission: 'administrationStock.view' },
+  // Goods receipts (P5 plan §10.1), by their stores' branches, whoever bought the goods. An act that
+  // changes what an order sent is still to bring signals each of its stores' branches here too
+  // (`signalDeliveries`).
+  'administration.goodsReceipt': { permission: 'administrationGoodsReceipt.view' },
+  // Supplier returns (P5 plan §10.1), by their stores' branches, as their receipts.
+  'administration.supplierReturn': { permission: 'administrationSupplierReturn.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's
@@ -452,6 +461,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // `hr.applicant` is the topic that fires.
   'hr.applicantOcr':
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
+  // One kind of paper per grant, and a topic has one permission: no single one fits. The screen that
+  // files a signed paper refreshes itself.
+  'gold.signedPaper': 'filed under four different grants; the filing screen refetches itself',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
   'hr.employeeExport': 'export artifact — no screen lists exports',

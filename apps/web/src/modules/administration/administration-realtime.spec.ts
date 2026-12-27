@@ -13,15 +13,23 @@ import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
+  goodsReceiptKey,
+  goodsReceiptListKey,
+  openingBalanceKey,
+  openingBalanceListKey,
   procurementPolicyKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  receivableKey,
   rfqComparisonKey,
   rfqKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
   supplierKey,
   supplierListKey,
 } from './api/administration-keys';
@@ -42,6 +50,8 @@ const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.t
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
+const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
+const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -328,27 +338,34 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order and what waits on senior management on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order, what a receipt says is still to come and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
       [...administrationKeys.stock],
+      // A draft receipt's record says what its order still awaits (P5.6).
+      [...administrationKeys.goodsReceipts],
       // The subtree `useExecutiveDecisions` reads under (P4.8).
       ['executive', 'decisions'],
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+  it('is reached by a supplier’s signal, since an order names its supplier, by a receipt’s, since its record says what stands on it, by a return’s, since its lines may bring again what went back, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
     );
-    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.purchaseOrder',
+      'administration.supplier',
+      'administration.supplierReturn',
+    ]);
   });
 });
 
 // P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
-// Its lists' screens come with P5.W1.
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a).
 describe('the stock’s realtime row', () => {
   const stock = [...administrationKeys.stock];
 
@@ -379,15 +396,129 @@ describe('the stock’s realtime row', () => {
   });
 });
 
-// P5.3a: the adjustments' topic; their screens come in P5.W1.
+// P5.3a: the adjustments' topic (P5 plan §10.1), read by their screens (P5.W1b) and by senior management's
+// page (P5.11a). What an act re-reads locally is wider than its topic by the stock, for a posting tells
+// every other reader of the stock on the stock's own.
 describe('the stock adjustment’s realtime row', () => {
-  it('refetches the adjustments alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
-    const adjustments = [...administrationKeys.stockAdjustments];
-    expect(keysForTopic('administration.stockAdjustment')).toEqual([adjustments]);
+  const adjustments = [...administrationKeys.stockAdjustments];
+
+  it('refetches the adjustments and what waits on senior management, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    expect(keysForTopic('administration.stockAdjustment')).toEqual([
+      adjustments,
+      // The subtree `useExecutiveDecisions` reads under (P5.11a).
+      ['executive', 'decisions'],
+    ]);
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(adjustments)),
     );
     expect(reaching).toEqual(['administration.stockAdjustment']);
+  });
+
+  it('reaches the register, what awaits a decision and every record', () => {
+    for (const key of [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(adjustments);
+    }
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    for (const read of ['useStockAdjustmentsAwaitingDecision', 'useStockAdjustment']) {
+      const at = ADJUSTMENT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(
+        ADJUSTMENT_QUERIES.slice(at, ADJUSTMENT_QUERIES.indexOf('\n  });', at)),
+        read,
+      ).toContain('refetchOnWindowFocus: true');
+    }
+  });
+});
+
+// P5.4: the openings' topic, read by their screens (P5.W2).
+describe('the opening balance’s realtime row', () => {
+  const openings = [...administrationKeys.openingBalances];
+
+  it('refetches the openings alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    expect(keysForTopic('administration.openingBalance')).toEqual([openings]);
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(openings)),
+    );
+    expect(reaching).toEqual(['administration.openingBalance']);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')]) {
+      expect(key.slice(0, 2)).toEqual(openings);
+    }
+  });
+});
+
+// P5.6: the receipts' topic, read by their screens (P5.W3a).
+describe('the goods receipt’s realtime row', () => {
+  const receipts = [...administrationKeys.goodsReceipts];
+
+  it('refetches the receipts, the orders they are written on, since an order says what stands on it, and the returns, since a draft of one says what is left of its receipt', () => {
+    expect(keysForTopic('administration.goodsReceipt')).toEqual([
+      receipts,
+      [...administrationKeys.purchaseOrders],
+      [...administrationKeys.supplierReturns],
+    ]);
+  });
+
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.purchaseOrder',
+      'administration.supplierReturn',
+    ]);
+  });
+
+  it('reaches the register, what is due at the stores and every record', () => {
+    for (const key of [
+      goodsReceiptListKey({ page: 1 }),
+      receivableKey({ page: 1 }),
+      goodsReceiptKey('gr-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(receipts);
+    }
+  });
+
+  it('is joined by no holder of `.create` alone, so what is due is read again on the return to the tab', () => {
+    for (const read of ['useReceivable', 'useGoodsReceipt']) {
+      const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
+  });
+});
+
+// P5.7: the returns' topic; their screens come in P5.W4.
+describe('the supplier return’s realtime row', () => {
+  const returns = [...administrationKeys.supplierReturns];
+
+  it('refetches the returns, the receipts they are written on and the orders those came for', () => {
+    expect(keysForTopic('administration.supplierReturn')).toEqual([
+      returns,
+      [...administrationKeys.goodsReceipts],
+      [...administrationKeys.purchaseOrders],
+    ]);
+  });
+
+  it('is reached by a receipt’s signal too, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(returns)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.supplierReturn',
+    ]);
   });
 });
 

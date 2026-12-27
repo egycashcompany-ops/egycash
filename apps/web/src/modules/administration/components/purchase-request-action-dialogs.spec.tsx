@@ -367,7 +367,7 @@ describe('a refused cancel that the request no longer offers', () => {
       { id: 'po-3', number: 'PO-2026-000009', status: 'issued' as const },
       { id: 'po-2', number: 'PO-2026-000005', status: 'rejected' as const },
       { id: 'po-1', number: 'PO-2026-000004', status: 'pendingApproval' as const },
-    ];
+    ].map((order) => ({ ...order, receiptStatus: 'notReceived' as const }));
     const isolated = (n: string): string => `\u2068${n}\u2069`;
     expect(await closes('cancel', { ...ordered, orders })).toBe(
       ar(`${P}.refusals.orderedBy`, {
@@ -403,7 +403,14 @@ describe('a cancel refused because an order holds the request', () => {
       status: 'approved',
       availableActions: [],
       lines: LIVE.lines.map((line) => ({ ...line, orderedQty: 1 })),
-      orders: [{ id: 'po-9', number: 'PO-2026-000009', status: 'issued' }],
+      orders: [
+        {
+          id: 'po-9',
+          number: 'PO-2026-000009',
+          status: 'issued',
+          receiptStatus: 'notReceived',
+        },
+      ],
     });
     for (const effect of page.effects.slice(1)) {
       if (failed.mock.calls.length > 0) break;

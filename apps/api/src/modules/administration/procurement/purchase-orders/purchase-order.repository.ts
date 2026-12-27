@@ -7,6 +7,9 @@ import {
   PO_PRINTS_RECORD,
   PO_RECEIVABLE,
   type AdministrationPurchaseOrderGuardSet,
+  type ListAdministrationReceivableQuery,
+  type LocalizedString,
+  type Paginated,
 } from '@ecms/contracts';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -16,6 +19,7 @@ import {
   type AdministrationApprovalEntrySub,
   type AdministrationApprovalRoundSub,
 } from '../../shared/approval-trail';
+import { branchScopeMatchOn } from '../../shared/branch-scope';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
@@ -25,17 +29,32 @@ import {
 import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
+import { escapeRegExp, masterSearchClause } from '../../shared/master-data';
 import { invalidTransition } from './purchase-order-rules';
 import {
   AdministrationPurchaseOrderModel,
   type AdministrationPurchaseOrderDoc,
+  type AdministrationPurchaseOrderLineSub,
 } from './purchase-order.model';
 
-/** What a citation is read from: the order's number, status and branch, its award, and its sources. */
+/** What a citation is read from: the order's number, how far it is, its branch, award and sources. */
 export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
-  '_id' | 'number' | 'status' | 'branchId' | 'rfqId' | 'lines'
+  '_id' | 'number' | 'status' | 'receiptStatus' | 'branchId' | 'rfqId' | 'lines'
 >;
+
+/** What a cancel of what is left sets: its own stamps, or the order's end when it takes all of it. */
+export type PurchaseOrderRemainderSet =
+  | Pick<
+      AdministrationPurchaseOrderDoc,
+      'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
+    >
+  | Required<
+      Pick<
+        AdministrationPurchaseOrderDoc,
+        'status' | 'receiptStatus' | 'closedAt' | 'closedByUserId' | 'closeReason'
+      >
+    >;
 
 /** The stores and the items a page of the stock asks about. */
 export interface PurchaseOrderToComeOf {
@@ -50,6 +69,50 @@ export interface PurchaseOrderToCome {
   qty: number;
 }
 
+/** Where a reader receives goods: their key's selector, and the branches it writes in whole. */
+export interface PurchaseOrderLinesDueReach {
+  scope: ScopeSelector;
+  branches: 'all' | readonly string[];
+}
+
+/** What the lines due copy of an order's line: what the store is to look for, and no price. */
+const LINE_DUE_FIELDS = [
+  'itemId',
+  'itemCode',
+  'itemName',
+  'unitId',
+  'unitName',
+  'qty',
+  'receivedQty',
+  'cancelledQty',
+] as const satisfies readonly (keyof AdministrationPurchaseOrderLineSub)[];
+
+/** A line with something to come, and how much. */
+export type PurchaseOrderLineDue = Pick<
+  AdministrationPurchaseOrderLineSub,
+  (typeof LINE_DUE_FIELDS)[number]
+> & { poLineId: Types.ObjectId; toCome: number };
+
+type DecidedStep = Pick<AdministrationApprovalEntrySub, 'outcome' | 'deciderUserId'>;
+
+/** What one issued order still brings to one store, and the decisions it was approved by. No price. */
+export interface PurchaseOrderLinesDueRow {
+  purchaseOrderId: Types.ObjectId;
+  /** An order that was sent has one. */
+  number: string;
+  supplierId: Types.ObjectId;
+  supplier: { code: string; name: LocalizedString };
+  expectedDeliveryAt: Date | null;
+  warehouseId: Types.ObjectId;
+  /** The store as the order copied it. */
+  warehouse: NonNullable<AdministrationPurchaseOrderLineSub['deliveryWarehouse']>;
+  /** The store's branch, and not the buyer's. */
+  branchId: Types.ObjectId;
+  lines: PurchaseOrderLineDue[];
+  approvalSteps: DecidedStep[];
+  approvalRounds: { steps: DecidedStep[] }[];
+}
+
 /**
  * The orders of one RFQ, as `ix_rfq` answers them: the index is partial on the id's type, and an
  * equality alone does not tell the planner that the id is one, so it would read every order.
@@ -58,6 +121,23 @@ export const ofRfqFilter = (rfqId: string): Record<string, unknown> => ({
   $eq: new Types.ObjectId(rfqId),
   $type: 'objectId',
 });
+
+/**
+ * What a search asks of a group of the lines due, or null when nothing is searched: the start of its
+ * order's number, or any part of the code or the name of one of its `items`.
+ */
+const searchOfGroup = (search: string | undefined): Record<string, RegExp>[] | null => {
+  const words = masterSearchClause(search);
+  if (words === null) return null;
+  return [
+    { number: new RegExp(`^${escapeRegExp(search ?? '')}`, 'i') },
+    ...words.map((clause) =>
+      Object.fromEntries(
+        Object.entries(clause).map(([field, pattern]) => [`items.${field}`, pattern]),
+      ),
+    ),
+  ];
+};
 
 class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<AdministrationPurchaseOrderDoc> {
   protected readonly awaitingDecision = statusesWhere(PO_APPROVAL_PENDING);
@@ -162,20 +242,15 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
   }
 
   /**
-   * A cancel of what is left (OD-26 A; P4 plan §4.2): the chosen lines' `cancelledQty` raised, each
-   * within what neither arrived nor was cancelled, on the version it was judged at. The status and the
-   * totals stay, as the order was approved. Null when it matched nothing.
+   * A cancel of what is left (OD-26 A; P4 plan §4.2), or of all of it as the order ends short (P5 plan
+   * §7.10): the chosen lines' `cancelledQty` raised, each within what neither arrived nor was cancelled,
+   * on the version it was judged at. The totals stay, as the order was approved. Null when it matched
+   * nothing.
    */
   async cancelRemainderWrite(
     id: string,
     read: { version: number; from: AdministrationPurchaseOrderGuardSet },
-    change: {
-      set: Pick<
-        AdministrationPurchaseOrderDoc,
-        'remainderCancelledAt' | 'remainderCancelledByUserId' | 'remainderCancelReason'
-      >;
-      cuts: readonly LineMove[];
-    },
+    change: { set: PurchaseOrderRemainderSet; cuts: readonly LineMove[] },
     by: string,
     scope: ScopeSelector,
     session: ClientSession,
@@ -197,6 +272,56 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       )
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
+  }
+
+  // ── What goods receipts move (P5 plan §7.8, §7.9), for `purchase-order-receiving.ts` alone ──
+
+  /** The order as a posting's own transaction reads it, unscoped: whoever posts need not reach it. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * The lines' `receivedQty` moved, up by a receipt or down by what goes back, and the version raised
+   * once: `condition` is the act's guard, and there is no scope. Null when it matched nothing.
+   */
+  async moveReceived(
+    id: string,
+    condition: QueryFilter<AdministrationPurchaseOrderDoc>,
+    counter: Parameters<typeof counterMoves>[0],
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationPurchaseOrderDoc | null> {
+    const { inc, arrayFilters } = counterMoves(counter, moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, { _id: new Types.ObjectId(id), ...condition }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
+  }
+
+  /**
+   * What its lines now say has arrived of the order, right after they moved, and the order's end or its
+   * reopening with it. The version was raised with the lines.
+   */
+  async storeReceipt(
+    id: string,
+    set: Pick<AdministrationPurchaseOrderDoc, 'receiptStatus'> &
+      Partial<Pick<AdministrationPurchaseOrderDoc, 'status' | 'closedAt'>>,
+    session: ClientSession,
+  ): Promise<void> {
+    await this.model.updateOne({ _id: new Types.ObjectId(id) }, { $set: set }, { session }).exec();
   }
 
   /** A decision's entries, and what the rung that settles sets (P4 plan §4.2). */
@@ -279,9 +404,13 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
 
   /**
    * Every order citing one of these purchase requests, in any status, newest first and unscoped: the
-   * queue and the request's cancel ask for the company, not for a reader. Served by `ix_pr`.
+   * queue and the request's cancel ask for the company, not for a reader, and so does whatever would
+   * close the request, in its own transaction. Served by `ix_pr`.
    */
-  async citing(purchaseRequestIds: readonly string[]): Promise<PurchaseOrderCitationRow[]> {
+  async citing(
+    purchaseRequestIds: readonly string[],
+    session?: ClientSession,
+  ): Promise<PurchaseOrderCitationRow[]> {
     return this.model
       .find(
         this.baseFilter(undefined, {
@@ -290,7 +419,8 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
           },
         }),
       )
-      .select({ number: 1, status: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .select({ number: 1, status: 1, receiptStatus: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .session(session ?? null)
       .sort({ _id: -1 })
       .lean<PurchaseOrderCitationRow[]>()
       .exec();
@@ -359,6 +489,154 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       ])
       .exec();
     return rows.map(({ _id, qty }) => ({ ..._id, qty }));
+  }
+
+  /**
+   * One page of what is due (P5 plan §4.1): what each issued order still brings to each store within
+   * reach, the earliest delivery day first and an order without one last, then by the order's number and
+   * the store's code.
+   *
+   * The reach is asked of the branch a line is DELIVERED to, whoever bought it, so the order's own scope
+   * is not. It is asked twice: of the orders, which `ix_delivery_receipt` finds by it, and of each line,
+   * since an order may bring goods to stores of several branches. A search is asked of a whole group, by
+   * the names its items have now, so that a group it finds is shown with every line due.
+   */
+  async linesDue(
+    {
+      warehouseId,
+      supplierId,
+      purchaseOrderId,
+      search,
+      page,
+      pageSize,
+    }: ListAdministrationReceivableQuery,
+    { scope, branches }: PurchaseOrderLinesDueReach,
+  ): Promise<Paginated<PurchaseOrderLinesDueRow>> {
+    const within = {
+      $and: [
+        branchScopeMatchOn(scope, 'lines.deliveryBranchId'),
+        ...(branches === 'all'
+          ? []
+          : [{ 'lines.deliveryBranchId': { $in: branches.map((id) => new Types.ObjectId(id)) } }]),
+        ...(warehouseId === undefined
+          ? []
+          : [{ 'lines.deliveryWarehouseId': new Types.ObjectId(warehouseId) }]),
+      ],
+    };
+    const searched = searchOfGroup(search);
+    const [found] = await this.model
+      .aggregate<{ rows: PurchaseOrderLinesDueRow[]; total: { count: number }[] }>([
+        {
+          $match: this.baseFilter(undefined, {
+            $and: [
+              within,
+              { status: { $in: statusesWhere(PO_RECEIVABLE) } },
+              ...(supplierId === undefined ? [] : [{ supplierId: new Types.ObjectId(supplierId) }]),
+              ...(purchaseOrderId === undefined
+                ? []
+                : [{ _id: new Types.ObjectId(purchaseOrderId) }]),
+            ],
+          }),
+        },
+        { $unwind: '$lines' },
+        { $match: within },
+        {
+          $set: {
+            toCome: {
+              $subtract: ['$lines.qty', { $add: ['$lines.receivedQty', '$lines.cancelledQty'] }],
+            },
+          },
+        },
+        { $match: { toCome: { $gt: 0 } } },
+        ...(searched === null
+          ? []
+          : [
+              {
+                $lookup: {
+                  from: 'administration_items',
+                  localField: 'lines.itemId',
+                  foreignField: '_id',
+                  as: 'item',
+                },
+              },
+            ]),
+        {
+          $group: {
+            _id: { purchaseOrderId: '$_id', warehouseId: '$lines.deliveryWarehouseId' },
+            number: { $first: '$number' },
+            supplierId: { $first: '$supplierId' },
+            supplier: { $first: { code: '$supplier.code', name: '$supplier.name' } },
+            expectedDeliveryAt: { $first: '$expectedDeliveryAt' },
+            warehouse: { $first: '$lines.deliveryWarehouse' },
+            branchId: { $first: '$lines.deliveryBranchId' },
+            // In the order's own order.
+            lines: {
+              $push: {
+                poLineId: '$lines._id',
+                ...Object.fromEntries(LINE_DUE_FIELDS.map((field) => [field, `$lines.${field}`])),
+                toCome: '$toCome',
+              },
+            },
+            ...(searched === null ? {} : { items: { $push: { $first: '$item' } } }),
+            approvalSteps: { $first: '$approvalSteps' },
+            approvalRounds: { $first: '$approvalRounds' },
+          },
+        },
+        ...(searched === null ? [] : [{ $match: { $or: searched } }]),
+        // A null would sort before every day.
+        { $set: { undated: { $eq: ['$expectedDeliveryAt', null] } } },
+        { $sort: { undated: 1, expectedDeliveryAt: 1, number: 1, 'warehouse.code': 1 } },
+        {
+          $facet: {
+            rows: [
+              { $skip: (page - 1) * pageSize },
+              { $limit: pageSize },
+              {
+                $project: {
+                  _id: 0,
+                  purchaseOrderId: '$_id.purchaseOrderId',
+                  warehouseId: '$_id.warehouseId',
+                  number: 1,
+                  supplierId: 1,
+                  supplier: 1,
+                  expectedDeliveryAt: 1,
+                  warehouse: 1,
+                  branchId: 1,
+                  lines: 1,
+                  'approvalSteps.outcome': 1,
+                  'approvalSteps.deciderUserId': 1,
+                  'approvalRounds.steps.outcome': 1,
+                  'approvalRounds.steps.deciderUserId': 1,
+                },
+              },
+            ],
+            total: [{ $count: 'count' }],
+          },
+        },
+      ])
+      .exec();
+    const totalItems = found?.total[0]?.count ?? 0;
+    return {
+      items: found?.rows ?? [],
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
+      },
+    };
+  }
+
+  /**
+   * An order as a goods receipt meets it, whatever its status and whoever bought it: the receipt is
+   * scoped by the stores the lines go to, which its own service asks, and not by the buyer's branch.
+   */
+  async forReceiving(id: string): Promise<AdministrationPurchaseOrderDoc | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .lean<AdministrationPurchaseOrderDoc>()
+      .exec();
   }
 }
 

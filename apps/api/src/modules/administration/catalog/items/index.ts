@@ -9,7 +9,7 @@ export {
 // kept line yes (OD-70 A) — and the snapshot its line copies.
 export { activeFor as itemActiveFor } from './item-rules';
 // What a stock document's line copies of its item, and the unit its quantity stands in (P5 plan §4.4).
-export { itemCopyOf, unitChangedRefusal, type ItemLineCopy } from './item-line-copy';
+export { itemCopyOf, unitChangedRefusal, unitsNowOf, type ItemLineCopy } from './item-line-copy';
 // What the stock ledger asks of an item inside a posting, and the mark it leaves on one that moved for
 // the first time (P5 plan §7.6).
 export {

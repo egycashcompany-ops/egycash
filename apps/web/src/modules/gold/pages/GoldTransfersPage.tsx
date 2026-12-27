@@ -26,11 +26,13 @@ import { ChevronStartIcon, EditIcon, EyeIcon, PlusIcon, UndoIcon } from '../../.
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { useGoldTransfer, useGoldTransfersList, useRevertGoldTransfer } from '../api/gold-queries';
+import { GoldFigure } from '../components/GoldFigure';
 import { BranchTag } from '../components/BranchTag';
 import { TransferEditorDialog } from '../components/TransferEditorDialog';
 import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { fmtCount, fmtDate, fmtWeightValue } from '../lib/gold-format';
+import { SignedCopyControl, useSignedCopies } from '../components/SignedPaper';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
@@ -123,6 +125,10 @@ export const GoldTransfersPage = (): JSX.Element => {
   );
   const { data, isLoading, isError, error, refetch } = useGoldTransfersList(params);
   const revert = useRevertGoldTransfer();
+  const signedOf = useSignedCopies(
+    'transfer',
+    (data?.items ?? []).map((r) => r.id),
+  );
   const { confirm, confirmElement } = useGoldConfirm();
   const [target, setTarget] = useState<string | null | undefined>(undefined);
 
@@ -182,7 +188,15 @@ export const GoldTransfersPage = (): JSX.Element => {
       header: '',
       align: 'end',
       render: (r) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex items-center justify-end gap-1">
+          {r.status !== 'draft' && (
+            <SignedCopyControl
+              kind="transfer"
+              refId={r.id}
+              paper={signedOf(r.id)}
+              title={`${t('gold.transfers.printTitle')} ${r.transferNumber ?? ''}`}
+            />
+          )}
           <Button
             variant="secondary"
             size="sm"
@@ -224,6 +238,11 @@ export const GoldTransfersPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('gold.nav.transfers')}
+        figures={
+          data === undefined ? undefined : (
+            <GoldFigure value={data.meta.totalItems} label={t('gold.figure.transfers')} />
+          )
+        }
         breadcrumbs={[
           { label: t('gold.module.title'), to: '/gold' },
           { label: t('gold.nav.transfers') },

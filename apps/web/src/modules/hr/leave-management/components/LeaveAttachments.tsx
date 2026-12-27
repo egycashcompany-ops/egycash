@@ -57,7 +57,7 @@ export const LeaveAttachments = ({
           <div className="min-w-0 flex-1">
             {/* The name in its own direction on a flex child that cuts itself: the line keeps the
                 page's side, above the date, and a long name loses its end, not its beginning — the
-                project's way (`PurchaseRequestAttachments.tsx`). */}
+                project's way (`DocumentAttachments.tsx`). */}
             <p className="flex font-medium text-slate-800 dark:text-slate-100">
               <span dir="ltr" className="min-w-0 truncate">
                 {file.name}

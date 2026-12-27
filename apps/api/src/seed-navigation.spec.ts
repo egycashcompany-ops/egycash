@@ -117,7 +117,10 @@ describe('the seeded navigation catalog', () => {
     // 182 → 183: «الحسابات والبصمة», after «تسجيل البصمات» in HR (/attendance/accounts).
     // 183 → 186: Marketing and Contracts' three screens (marketing-module-design.md §10).
     // 186 → 187: its register of contracts, «العقود», after «العملاء» (§12.2).
-    expect(rows).toHaveLength(187);
+    // 187 → 188: Administrative Affairs' stock, «المخزون» (P5.W1a).
+    // 188 → 189: its stock adjustments, «التسويات المخزنية» (P5.W1b).
+    // 189 → 190: its goods receipts, «أذون الاستلام» (P5.W3a).
+    expect(rows).toHaveLength(190);
   });
 
   /**

@@ -231,6 +231,51 @@ describe('the feature graph inside the module (§3.6)', () => {
     );
   });
 
+  it('`goods-receipts` imports the order, the supplier, the store and the items it copies, and none of them imports it: the order asks it through a registry (P5 plan §7.10, §12.3)', () => {
+    const RECEIPTS = 'warehouses/goods-receipts';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RECEIPTS && entry.to !== RECEIPTS)
+        .map((entry) => entry.to),
+    );
+    // Not the ledger: a draft moves nothing, and its posting brings that import (P5.8).
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'procurement/purchase-orders',
+      'procurement/suppliers',
+      'shared',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RECEIPTS && entry.from !== RECEIPTS)
+      .map((entry) => entry.from);
+    // The module's root, for its router, its counter, its category and its files; and the returns, which
+    // are written on one (P5.7) and which it asks through a registry in its turn.
+    expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/supplier-returns']);
+  });
+
+  it('`supplier-returns` imports the receipt it is written on and its store, and nothing imports it but the root (P5 plan §7.9, §12.3)', () => {
+    const RETURNS = 'warehouses/supplier-returns';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RETURNS && entry.to !== RETURNS)
+        .map((entry) => entry.to),
+    );
+    // Neither the ledger, nor the order, nor the people: a draft moves nothing, and its posting brings
+    // the three (P5.7b).
+    expect([...imported].sort()).toEqual([
+      '',
+      'shared',
+      'warehouses/goods-receipts',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RETURNS && entry.from !== RETURNS)
+      .map((entry) => entry.from);
+    expect([...new Set(importers)]).toEqual(['']);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

@@ -108,4 +108,14 @@ describe('masterSearchClause', () => {
       'name.en',
     ]);
   });
+
+  it('matches a gap for a space: a stored name may hold the tab that a search reads as one', () => {
+    const name = masterSearchClause('HP 26A (red)')?.[2]?.['name.en'];
+    for (const stored of ['HP 26A (red)', 'hp\t26A (red)', 'HP\u0001\t 26A\u0085(red)']) {
+      expect(name?.test(stored), JSON.stringify(stored)).toBe(true);
+    }
+    for (const other of ['HP26A (red)', 'HP-26A (red)', 'HP 26A red']) {
+      expect(name?.test(other), other).toBe(false);
+    }
+  });
 });

@@ -4,14 +4,16 @@
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
-//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4) and the stock
-//      adjustment's (P5.3a), raised to its highest number;
+//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
+//      adjustment's (P5.3a), the opening balance's (P5.4), the goods receipt's (P5.6) and the supplier
+//      return's (P5.7), raised to its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
-//      the suppliers' quotations (P3.4), the signed papers (P3.6) and the evidence of what puts stock
-//      right (P5.3a), before any upload asks for one;
+//      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
+//      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
 //   4. its notification templates, the purchase request's (P2 plan §11.1), the RFQ's (P3 plan §11,
-//      P3.8) and the purchase order's (P4 plan §11.1, P4.8), before any act sends one — a send whose
-//      template is missing is swallowed, so it would tell nobody and say nothing (RK-22);
+//      P3.8), the purchase order's (P4 plan §11.1, P4.8) and the stock adjustment's (P5 plan §11.1,
+//      P5.11a), before any act sends one — a send whose template is missing is swallowed, so it would
+//      tell nobody and say nothing (RK-22);
 //   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
 //      is never touched;
 //   6. its ready-made roles (OD-78 A), as managed roles.
@@ -42,7 +44,13 @@ import {
 } from './procurement/suppliers';
 import { ensureEvidenceCategory } from './shared/evidence';
 import { ensureSignedPapersCategory } from './shared/signed-papers';
+import {
+  ensureDeliveryDocumentsCategory,
+  ensureGoodsReceiptNumberCounter,
+} from './warehouses/goods-receipts/index';
+import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
 import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
+import { ensureSupplierReturnNumberCounter } from './warehouses/supplier-returns/index';
 
 /**
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
@@ -347,6 +355,111 @@ const ensurePurchaseOrderTemplates = async (): Promise<void> => {
   });
 };
 
+/**
+ * The stock adjustment's seven notices (P5 plan §11.1; P5.11a), an order's in its own words: the number is
+ * their one variable, and no store, item or quantity goes with it. What asks for a decision is an
+ * approver's notice (`approval`); what became of the adjustment is its own course (`workflow`).
+ */
+const ensureStockAdjustmentTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentAwaitingDecision,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'تسوية مخزنية بانتظار قرارك', en: 'Stock adjustment awaiting your decision' },
+    body: {
+      ar: 'التسوية المخزنية {{number}} بانتظار قرارك.',
+      en: 'Stock adjustment {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'تسوية مخزنية ما زالت بانتظار قرارك',
+      en: 'Stock adjustment still awaiting your decision',
+    },
+    body: {
+      ar: 'التسوية المخزنية {{number}} ما زالت بانتظار قرارك.',
+      en: 'Stock adjustment {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'تسوية مخزنية لا يوجد من يبت فيها',
+      en: 'Stock adjustment with nobody to decide it',
+    },
+    body: {
+      ar: 'التسوية المخزنية {{number}} متوقفة، ولا يوجد الآن في مسار الموافقة عليها من يستطيع البت فيها.',
+      en: 'Stock adjustment {{number}} is waiting, and nobody on its approval chain can decide it now.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد تسوية مخزنية', en: 'Stock adjustment approved' },
+    body: {
+      ar: 'تم اعتماد التسوية المخزنية {{number}} وتحديث أرصدة المخزن.',
+      en: "Stock adjustment {{number}} was approved, and the warehouse's balances were updated.",
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض تسوية مخزنية', en: 'Stock adjustment rejected' },
+    body: {
+      ar: 'تم رفض التسوية المخزنية {{number}}، ولم تتغير أرصدة المخزن.',
+      en: "Stock adjustment {{number}} was rejected. The warehouse's balances did not change.",
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيدت تسوية مخزنية للتعديل', en: 'Stock adjustment returned for amendment' },
+    body: {
+      ar: 'أُعيدت إليك التسوية المخزنية {{number}} لتعديلها.',
+      en: 'Stock adjustment {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم إلغاء تسوية مخزنية', en: 'Stock adjustment cancelled' },
+    body: {
+      ar: 'تم إلغاء التسوية المخزنية {{number}} التي كانت بانتظار قرارك.',
+      en: 'Stock adjustment {{number}}, which was awaiting your decision, was cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
 export const seedAdministration = async (): Promise<void> => {
   const report = await syncDeclaredIndexes('apply', administrationModels);
   // Built at info; anything left unbuilt or unlike its declaration at warn — no field values.
@@ -397,6 +510,30 @@ export const seedAdministration = async (): Promise<void> => {
     );
   }
   try {
+    await ensureOpeningBalanceNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the opening-balance number counter was not ensured',
+    );
+  }
+  try {
+    await ensureGoodsReceiptNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the goods-receipt number counter was not ensured',
+    );
+  }
+  try {
+    await ensureSupplierReturnNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the supplier-return number counter was not ensured',
+    );
+  }
+  try {
     await ensureSupplierDocumentsCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the supplier papers category was not ensured');
@@ -425,6 +562,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn({ module: 'administration', err }, 'the evidence category was not ensured');
   }
   try {
+    await ensureDeliveryDocumentsCategory();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the delivery documents category was not ensured',
+    );
+  }
+  try {
     await ensurePurchaseRequestTemplates();
   } catch (err) {
     logger.warn(
@@ -446,6 +591,14 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the purchase-order notification templates were not ensured',
+    );
+  }
+  try {
+    await ensureStockAdjustmentTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the stock-adjustment notification templates were not ensured',
     );
   }
   try {

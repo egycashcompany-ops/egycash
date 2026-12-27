@@ -11,7 +11,15 @@
 // `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
 // and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
 // record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
-// whose names and minimums its lists show (P5.2).
+// whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
+// (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
+// as its last save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
+// `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's record says what is still
+// to come of its order. The receipt topic reaches `purchaseOrders` in turn, where an order's record says
+// what stands on it. `supplierReturns` is for the return topic and the receipt topic (P5.7): a draft's
+// record says what is left to return of its receipt. The return topic reaches `goodsReceipts` in turn,
+// where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
+import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -39,8 +47,14 @@ export const administrationKeys = {
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
   /** What each store holds of each item, and the movements that made it so (P5.2). */
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
-  /** The stock adjustments' register and each one's record (P5.3a; its screens are P5.W1's). */
+  /** The stock adjustments' register and each one's record (P5.3a). */
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
+  /** The opening balances' register and each one's record (P5.4, P5.W2). */
+  openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
+  /** The goods receipts' register, each one's record, and what is due at a store (P5.6, P5.W3). */
+  goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
+  /** The supplier returns' register and each one's record (P5.7; P5.W4's screens). */
+  supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */
@@ -63,6 +77,14 @@ export const warehouseListKey = (params: object): readonly unknown[] =>
 /** One warehouse, re-read after a stale save — under `warehouses`, so its writes reach it. */
 export const warehouseKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'warehouses', id);
+
+/**
+ * The stores a document's writer may pick (P5.W1c), one answer for each document: under `warehouses`,
+ * unlike the branches below, since a store opened or retired changes them.
+ */
+export const writableWarehousesKey = (
+  of: AdministrationWritableWarehouseDocument,
+): readonly unknown[] => listKey(ADMINISTRATION_MODULE, 'warehouses', { writable: of });
 
 /**
  * What the reader may do per branch (`GET /administration/warehouses/branch-options`). Its own
@@ -143,6 +165,52 @@ export const purchaseOrderAwardKey = (
   purchaseOrderId: string | null,
 ): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
+
+/**
+ * One page of what each store holds (P5.W1a). The stock is two lists under one subtree, so each key
+ * names its own: the same page and store asked of both would share an answer.
+ */
+export const stockBalanceListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { balances: params });
+
+/** One page of the movements (P5.W1a), and one item's totals with it. */
+export const stockMovementListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { movements: params });
+
+export const stockAdjustmentListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockAdjustments', params);
+
+/**
+ * One page of the adjustments awaiting a decision within the reader's `.approve` reach (P5.W1b) — under
+ * `stockAdjustments`, so the adjustment's topic and every act on one re-read it.
+ */
+export const stockAdjustmentsAwaitingDecisionKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockAdjustments', { awaiting: params });
+
+/** One adjustment's record (P5.W1b) — under `stockAdjustments`, so its topic and its acts re-read it. */
+export const stockAdjustmentKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'stockAdjustments', id);
+
+export const openingBalanceListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'openingBalances', params);
+
+/** One opening balance's record (P5.W2) — under `openingBalances`, so its topic and its acts re-read it. */
+export const openingBalanceKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'openingBalances', id);
+
+export const goodsReceiptListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', params);
+
+/**
+ * What is due at the reader's stores (P5.W3) — under `goodsReceipts`, so a receipt's topic and an order's
+ * re-read it, and never the register's own page of the same params.
+ */
+export const receivableKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', { receivable: params });
+
+/** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
+export const goodsReceiptKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

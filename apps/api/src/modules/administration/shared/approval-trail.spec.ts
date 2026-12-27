@@ -79,4 +79,20 @@ describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', 
       });
     }
   });
+
+  it('of a document that names no department, a unit rung left is the organization’s; a branch rung stays the branch’s', () => {
+    const [branch, organization] = [
+      { scope: 'branch', branchId: BRANCH },
+      { scope: 'organization' },
+    ];
+    for (const [chain, firstUnsettled, audience] of [
+      [rungs('branch', 'unit'), 1, organization],
+      [rungs('unit', 'branch'), 0, organization],
+      [rungs('unit', 'branch'), 1, branch],
+    ] as const) {
+      expect(
+        stuckAudienceOf({ branchId: BRANCH, departmentId: null, chain, firstUnsettled }),
+      ).toEqual(audience);
+    }
+  });
 });

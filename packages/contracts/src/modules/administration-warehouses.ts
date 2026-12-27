@@ -31,14 +31,19 @@ import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   type AdministrationApprovalRoundDto,
+  type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationQuotationFileDto,
+  type AdministrationRfqSupplierDto,
 } from './administration-procurement.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
+  AdministrationDaySchema,
+  administrationSearch,
   type AdministrationAvailableActionDto,
   type AdministrationPersonDto,
 } from './administration.js';
+import { MoneyAmountSchema } from './hr-payroll-money.js';
 
 /**
  * The kinds of store (OD-10 A): a branch's main store, a branch store, a sub-store. A quarantine
@@ -148,7 +153,7 @@ export type UpdateAdministrationWarehouse = z.infer<typeof UpdateAdministrationW
  * outside the reader's reach is a 400 `OUT_OF_REACH`, never a widening and never an empty page.
  */
 export const ListAdministrationWarehousesQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   branchId: objectId().optional(),
   type: AdministrationWarehouseTypeSchema.optional(),
   isActive: booleanQuery().optional(),
@@ -259,7 +264,7 @@ export type AdministrationStockLegProblem = (typeof ADMINISTRATION_STOCK_LEG_PRO
 // ── What the stock lists read (phase-5 §4.1, §6.12, §7.14) ──
 
 /**
- * What the balances are filtered to, among the items and the stores still in use: «تحت الحد الأدنى», on
+ * What the balances are filtered to, among the items and the stores still in use: «بلغ الحد الأدنى», on
  * hand at or under the item's own minimum, so an item with none is never in it; «نفد الرصيد», nothing on
  * hand, with a minimum or without.
  */
@@ -276,8 +281,7 @@ export const isBelowMin = (onHandQty: number, minQty: number | null): boolean =>
 /** The most days a list or a card of the stock reads at once, both ends included. */
 export const ADMINISTRATION_STOCK_RANGE_MAX_DAYS = 366;
 
-const cairoDay = z.string().refine(isYmd, { message: 'must be a real YYYY-MM-DD date' });
-const stockSearch = z.string().trim().check(utf16Max(200)).optional();
+const cairoDay = AdministrationDaySchema;
 
 /** `from` to `to`, both included: in order, and no longer than the stock's pages read. */
 const checkStockRange = (
@@ -311,7 +315,7 @@ export const ListAdministrationStockBalancesQuerySchema = PaginationQuerySchema.
     itemId: objectId().optional(),
     categoryId: objectId().optional(),
     level: z.enum(ADMINISTRATION_STOCK_BALANCE_LEVELS).optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationStockBalancesQuery = z.infer<
@@ -351,7 +355,7 @@ export const ListAdministrationStockMovementsQuerySchema = PaginationQuerySchema
     warehouseId: objectId().optional(),
     itemId: objectId().optional(),
     kinds: listQuery(z.enum(ADMINISTRATION_STOCK_MOVEMENT_KINDS)),
-    search: stockSearch,
+    search: administrationSearch(200),
     from: cairoDay,
     to: cairoDay,
   })
@@ -432,6 +436,13 @@ export const POSTING_HOLDS_WAREHOUSE: AdministrationPostingGuardSet = {
   cancelled: false,
 };
 
+/** What counts for an order and for its supplier: a cancelled one never came to be. */
+export const POSTING_STANDS: AdministrationPostingGuardSet = {
+  draft: true,
+  posted: true,
+  cancelled: false,
+};
+
 // ── What the documents that move stock share (phase-5 §4.3, §4.4, §5) ──
 
 /** The store a document moves stock in, as it was called when the document was last saved. */
@@ -464,7 +475,8 @@ export type AdministrationStockDocumentFileDto = AdministrationPurchaseRequestAt
 export type AdministrationStockDocumentSignedCopyDto = AdministrationQuotationFileDto;
 
 /**
- * Why an act that the record lists is not enabled: the act's key does not reach the store's branch; a
+ * Why an act that the record lists is not enabled: the act's key does not reach the store's branch, or, on
+ * an opening balance, is held for less than the whole company (OD-69 A), whichever branch that is; a
  * separation-of-duties pair keeps the reader off it (OD-21 B); or they stand on no rung the document
  * waits on, and no override of theirs reaches it. One list for the four documents; each reason joins
  * with the act it holds back.
@@ -477,8 +489,27 @@ export const ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS = [
 export type AdministrationStockDocumentActionReason =
   (typeof ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS)[number];
 
+/**
+ * A goods receipt, a supplier return or an opening balance posted, and a draft of one cancelled: the
+ * version it was read at, and nothing else (phase-5 §7.2). The number, its date and the instant are the
+ * server's, and a draft has told nobody, so its cancel gives no reason.
+ */
+export const PostAdministrationStockDocumentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type PostAdministrationStockDocument = z.infer<typeof PostAdministrationStockDocumentSchema>;
+export const CancelAdministrationStockDocumentSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type CancelAdministrationStockDocument = z.infer<
+  typeof CancelAdministrationStockDocumentSchema
+>;
+
 /** The documents whose writer picks a store of their own reach (phase-5 §4.1). */
-export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = ['stockAdjustment'] as const;
+export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = [
+  'stockAdjustment',
+  'openingBalance',
+] as const;
 export type AdministrationWritableWarehouseDocument =
   (typeof ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS)[number];
 
@@ -777,7 +808,7 @@ export const ListAdministrationStockAdjustmentsQuerySchema = PaginationQuerySche
     warehouseId: objectId().optional(),
     from: cairoDay.optional(),
     to: cairoDay.optional(),
-    search: stockSearch,
+    search: administrationSearch(200),
   })
   .strict();
 export type ListAdministrationStockAdjustmentsQuery = z.infer<
@@ -878,4 +909,733 @@ export interface AdministrationStockAdjustmentDetailDto extends AdministrationSt
   cancelledByUserId: string | null;
   cancelReason: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+// ── The opening balance, «رصيد افتتاحي» (phase-5 §6.6, §7.2) ──
+//
+// What a store held before its ledger began, counted on one day: each item of it once, and only as the
+// item's first movement there. It is written as a draft and posted by somebody who neither wrote nor
+// edited it. A store may take several, each of other items (OD-63 A).
+
+/** The acts an opening's record may offer (phase-5 §4.4). */
+export const ADMINISTRATION_OPENING_BALANCE_ACTIONS = ['edit', 'post', 'cancel'] as const;
+export type AdministrationOpeningBalanceAction =
+  (typeof ADMINISTRATION_OPENING_BALANCE_ACTIONS)[number];
+
+/**
+ * Why a draft is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create or an edit):
+ * 'asOfDate' with 'future', a count dated after today; 'lines.<i>.itemId' with 'notStocked', an item
+ * that no store keeps, or 'duplicateItem', one that an earlier line names. `<i>` is the line's place in
+ * the body.
+ */
+export const ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS = [
+  'future',
+  'notStocked',
+  'duplicateItem',
+] as const;
+export type AdministrationOpeningBalanceDraftProblem =
+  (typeof ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is posted (the same code's detail `code`): 'lines' with 'noLines'.
+ * What its items and its store refuse is the ledger's, `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS = ['noLines'] as const;
+export type AdministrationOpeningBalancePostProblem =
+  (typeof ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS)[number];
+
+const unitCost = MoneyAmountSchema.refine((value) => value >= 0, {
+  message: 'a cost is zero or more',
+});
+
+/**
+ * One item as it was counted. No `lineId`: an item stands once, so an edit keeps its line by `itemId`.
+ * `unitId` chooses no unit: it says which one the item was counted in, as an adjustment's line does.
+ * `unitCost` is in pounds and before tax, as a receipt's price is (OD-29 B); null, or left out, when
+ * nobody knows it.
+ */
+export const AdministrationOpeningBalanceLineSchema = z
+  .object({
+    itemId: objectId(),
+    unitId: objectId(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    unitCost: unitCost.nullable().optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+export type AdministrationOpeningBalanceLine = z.infer<
+  typeof AdministrationOpeningBalanceLineSchema
+>;
+
+/**
+ * A draft, for good on the store it names. `asOfDate` is the Cairo day the stock was counted, and dates
+ * no movement (OD-74 A). No branch, currency, number or status: each is the server's. It may hold no line
+ * yet.
+ */
+export const CreateAdministrationOpeningBalanceSchema = z
+  .object({
+    warehouseId: objectId(),
+    asOfDate: cairoDay,
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationOpeningBalanceLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationOpeningBalance = z.infer<
+  typeof CreateAdministrationOpeningBalanceSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole
+ * list. The store never changes: a body that names one is refused rather than dropped.
+ */
+export const UpdateAdministrationOpeningBalanceSchema = z
+  .object({
+    asOfDate: cairoDay.optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationOpeningBalanceLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationOpeningBalance = z.infer<
+  typeof UpdateAdministrationOpeningBalanceSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * posting, both included, so a draft is in no list filtered by them, and `search` is the start of a
+ * number, without regard to case.
+ */
+export const ListAdministrationOpeningBalancesQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationOpeningBalancesQuery = z.infer<
+  typeof ListAdministrationOpeningBalancesQuerySchema
+>;
+
+/** A row of the register. It says no cost. */
+export interface AdministrationOpeningBalanceDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  /** The Cairo day the stock was counted, YYYY-MM-DD. */
+  asOfDate: string;
+  lineCount: number;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the last save copied it, and the unit it was counted in. */
+export interface AdministrationOpeningBalanceLineDto {
+  lineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  /** What one unit cost, in pounds. Null when nobody typed one, and wherever `showsCosts` is false. */
+  unitCost: number | null;
+  notes: string | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the line's own: the quantity, and what
+   * one of it cost, are written again before the opening is posted. Null where they agree, and once it
+   * has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+}
+
+/** One of those who wrote or edited an opening. */
+export interface AdministrationOpeningBalancePreparerDto {
+  userId: string;
+  /** Null once the account is gone. */
+  name: LocalizedString | null;
+}
+
+/** The record (phase-5 §6.12). */
+export interface AdministrationOpeningBalanceDetailDto extends AdministrationOpeningBalanceDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  currency: string;
+  notes: string | null;
+  lines: AdministrationOpeningBalanceLineDto[];
+  /** Whether this reader sees costs, which tells one that nobody typed from one held back (OD-73 A). */
+  showsCosts: boolean;
+  /** Whoever wrote or edited it, its writer first: none of them posts it (`OB1`). */
+  preparedBy: AdministrationOpeningBalancePreparerDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+// ── The goods receipt, «إذن استلام» (phase-5 §6.4, §7.2) ──
+//
+// What a store took in of one purchase order, in one delivery. Delivered is accepted and refused
+// together: what is accepted enters the stock when the receipt is posted, and what is refused goes back
+// with the supplier. Its items, their units and their prices are the order's own, so the client names
+// lines of the order and quantities alone.
+
+/** Why goods were refused at the door (phase-5 §5, P5Q-3): `other` needs the reason in words. */
+export const ADMINISTRATION_REJECTION_REASONS = [
+  'damaged',
+  'offSpec',
+  'expired',
+  'surplus',
+  'other',
+] as const;
+export type AdministrationRejectionReason = (typeof ADMINISTRATION_REJECTION_REASONS)[number];
+
+/** The acts a receipt's record may offer (phase-5 §4.4): 'return' begins a supplier return of it. */
+export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = ['edit', 'cancel', 'return'] as const;
+export type AdministrationGoodsReceiptAction =
+  (typeof ADMINISTRATION_GOODS_RECEIPT_ACTIONS)[number];
+
+/**
+ * Why a receipt is not begun (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its create):
+ * 'warehouseId' with 'otherWarehouse', no line of the order goes to that store. What the order says of
+ * itself and of the lines is `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, on an edit too.
+ */
+export const ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS = ['otherWarehouse'] as const;
+export type AdministrationGoodsReceiptDraftProblem =
+  (typeof ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS)[number];
+
+/** The supplier's own number of the paper the goods came with. */
+const deliveryNoteNo = z.string().trim().min(1).check(utf16Max(100));
+
+const goodsReceiptLine = z
+  .object({
+    poLineId: objectId(),
+    deliveredQty: zod3Number().check(integer()).min(1).max(1_000_000),
+    acceptedQty: zod3Number().check(integer()).min(0).max(1_000_000),
+    reasonCode: z.enum(ADMINISTRATION_REJECTION_REASONS).optional(),
+    reason: reasonWords.optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+
+/**
+ * No more is accepted than was delivered, and a reason belongs to goods that were refused: what the body
+ * alone shows is a 400 (phase-5 §4.4). Goods refused with no reason yet are a draft's right.
+ */
+const checkRefusedPart = (
+  {
+    deliveredQty,
+    acceptedQty,
+    reasonCode,
+    reason,
+  }: Pick<
+    z.infer<typeof goodsReceiptLine>,
+    'deliveredQty' | 'acceptedQty' | 'reasonCode' | 'reason'
+  >,
+  issues: z.RefinementCtx,
+): void => {
+  if (acceptedQty > deliveredQty) {
+    issues.addIssue({
+      code: 'custom',
+      path: ['acceptedQty'],
+      message: 'no more is accepted than was delivered',
+    });
+    return;
+  }
+  if (acceptedQty < deliveredQty) return;
+  for (const [field, sent] of Object.entries({ reasonCode, reason })) {
+    if (sent === undefined) continue;
+    issues.addIssue({
+      code: 'custom',
+      path: [field],
+      message: 'nothing of this line was refused',
+    });
+  }
+};
+
+/**
+ * One line of the order as it came: what was delivered, and what of it was accepted. What was refused is
+ * the server's difference, so nobody sends it; `reasonCode` and `reason` say why. A line of the order
+ * stands once on a receipt, so an edit keeps its line by `poLineId`.
+ */
+export const AdministrationGoodsReceiptLineSchema = goodsReceiptLine.superRefine(checkRefusedPart);
+export type AdministrationGoodsReceiptLine = z.infer<typeof AdministrationGoodsReceiptLineSchema>;
+
+/**
+ * A draft, for good on the order and the store it names. No branch, supplier, item, unit, price, number
+ * or status: each is the server's. It may hold no line yet.
+ */
+export const CreateAdministrationGoodsReceiptSchema = z
+  .object({
+    purchaseOrderId: objectId(),
+    warehouseId: objectId(),
+    deliveryNoteNo: deliveryNoteNo.nullable().optional(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationGoodsReceiptLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationGoodsReceipt = z.infer<
+  typeof CreateAdministrationGoodsReceiptSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the note's number and the notes, and `lines`
+ * replaces the whole list. The order and the store never change: a body that names one is refused rather
+ * than dropped.
+ */
+export const UpdateAdministrationGoodsReceiptSchema = z
+  .object({
+    deliveryNoteNo: deliveryNoteNo.nullable().optional(),
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationGoodsReceiptLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationGoodsReceipt = z.infer<
+  typeof UpdateAdministrationGoodsReceiptSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * posting, both included, so a draft is in no list filtered by them, and `search` is the start of the
+ * receipt's number, of the order's or of the supplier's note, without regard to case.
+ */
+export const ListAdministrationGoodsReceiptsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    supplierId: objectId().optional(),
+    purchaseOrderId: objectId().optional(),
+    itemId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationGoodsReceiptsQuery = z.infer<
+  typeof ListAdministrationGoodsReceiptsQuerySchema
+>;
+
+/** A row of the register. It says no price. */
+export interface AdministrationGoodsReceiptDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  purchaseOrderId: string;
+  purchaseOrderNumber: string;
+  supplier: AdministrationRfqSupplierDto;
+  /** The supplier's own number of the paper the goods came with. */
+  deliveryNoteNo: string | null;
+  lineCount: number;
+  /** Whether anything of it was refused. */
+  hasRejected: boolean;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the order's line names it, and the unit the order counts it in. */
+export interface AdministrationGoodsReceiptLineDto {
+  lineId: string;
+  poLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  deliveredQty: number;
+  acceptedQty: number;
+  rejectedQty: number;
+  /** Why the rest was refused; null where nothing was, and on a draft that does not say yet. */
+  reasonCode: AdministrationRejectionReason | null;
+  reason: string | null;
+  notes: string | null;
+  /** What is to come of the order's line now, all its receipts told. Null once the receipt has ended. */
+  toComeQty: number | null;
+  /**
+   * The unit its item is counted in now, where that is no longer the order's: the receipt waits for the
+   * unit to be put back. Null where they agree, and once it has ended.
+   */
+  unitNow: AdministrationLineUnitDto | null;
+  /** Whether its posting moved the stock: of an item that no store keeps, it moved none. Null until then. */
+  movedStock: boolean | null;
+  /** What posted returns took back of what was accepted. Null until the receipt is posted. */
+  returnedQty: number | null;
+  /** What may still be returned of it. Null until the receipt is posted. */
+  returnableQty: number | null;
+}
+
+/** Another draft of the same order and store. It has no number: whoever wrote it and the day say which. */
+export interface AdministrationGoodsReceiptDraftRefDto {
+  id: string;
+  /** Null once the account is gone. */
+  writtenBy: LocalizedString | null;
+  /** The Cairo day it was begun, YYYY-MM-DD. */
+  day: string;
+}
+
+/**
+ * Another receipt of the same supplier with the same note number, in any branch: the same paper may have
+ * been entered twice (OD-58). A reader who may not open it learns its number and its status alone.
+ */
+export interface AdministrationGoodsReceiptNoteDto {
+  /** Whether the reader may open it: their key reaches its store. */
+  opens: boolean;
+  /** Null while it is a draft. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  /** These three are null where `opens` is false. */
+  id: string | null;
+  writtenBy: LocalizedString | null;
+  day: string | null;
+}
+
+/**
+ * A posted return of the receipt (phase-5 §6.12). One that the reader may not open is told all the same,
+ * without its `id`: what it took back is in the receipt's own lines.
+ */
+export interface AdministrationGoodsReceiptReturnDto {
+  /** Whether the reader may open it: their key of returns reaches its store. */
+  opens: boolean;
+  /** Null where `opens` is false. */
+  id: string | null;
+  number: string;
+  /** The Cairo day it was posted, YYYY-MM-DD. */
+  day: string;
+  /** Whether the order got the quantity back: one that has ended is not given back real goods. */
+  gaveBack: boolean;
+  /** Whether it corrects the receipt, and no goods left the store for the supplier. */
+  entryError: boolean;
+  /** Why, each reason once. */
+  reasons: AdministrationSupplierReturnReason[];
+}
+
+/** The record (phase-5 §6.12). It says no price. */
+export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoodsReceiptDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  notes: string | null;
+  lines: AdministrationGoodsReceiptLineDto[];
+  /** What the order says while this is a draft; null once it has ended. */
+  purchaseOrderStatus: AdministrationPurchaseOrderStatus | null;
+  /** The day the order was to come, YYYY-MM-DD. Null when it names none, and once the receipt has ended. */
+  expectedDeliveryAt: string | null;
+  /** Whether this reader may post it: whoever approved the order may not. Null once it has ended. */
+  mayPost: boolean | null;
+  /** The other drafts of the order at this store, oldest first; empty once the receipt has ended. */
+  otherDrafts: AdministrationGoodsReceiptDraftRefDto[];
+  /** Whatever else stands under the same note number; empty with none, and once the receipt has ended. */
+  sameNoteReceipts: AdministrationGoodsReceiptNoteDto[];
+  /** Its posted returns, oldest first; empty with none, and until the receipt is posted. */
+  returns: AdministrationGoodsReceiptReturnDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+/**
+ * What is due at the stores the reader receives in (phase-5 §4.1): one group for each issued order and
+ * store with something to come, whoever bought the goods, the earliest delivery day first and an order
+ * without one last. `search` is the start of the order's number, or any part of the code or the name that
+ * an item has now; it finds a group, and the group is shown whole. A store out of reach finds nothing.
+ */
+export const ListAdministrationReceivableQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    warehouseId: objectId().optional(),
+    supplierId: objectId().optional(),
+    purchaseOrderId: objectId().optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationReceivableQuery = z.infer<
+  typeof ListAdministrationReceivableQuerySchema
+>;
+
+/** A line of the order with something to come, its item and its unit as the order names them. */
+export interface AdministrationReceivableLineDto {
+  poLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  orderedQty: number;
+  receivedQty: number;
+  cancelledQty: number;
+  /** What is still to come. A draft receipt holds none of it back. */
+  toComeQty: number;
+}
+
+/** What one issued order still brings to one store. It says no price to anybody (phase-5 §9.3). */
+export interface AdministrationReceivableOrderDto {
+  purchaseOrderId: string;
+  purchaseOrderNumber: string;
+  supplier: AdministrationRfqSupplierDto;
+  /** The day the order is to come, YYYY-MM-DD; null when it names none. */
+  expectedDeliveryAt: string | null;
+  /** Whether that Cairo day has passed. */
+  isLate: boolean;
+  /** The store, as the order names it. */
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  lines: AdministrationReceivableLineDto[];
+  /** The draft receipts of the order at this store, oldest first. */
+  drafts: AdministrationGoodsReceiptDraftRefDto[];
+  /** Whether this reader may post a receipt of it: whoever approved the order may not. */
+  mayPost: boolean;
+}
+
+// ── The supplier return, «مرتجع مشتريات» (phase-5 §6.5, §7.9) ──
+//
+// Goods of one posted receipt given back to their supplier, or a line of it that was entered wrongly
+// corrected: one return is wholly the one or the other. Its store, its order, its supplier, its items,
+// their units and their prices are the receipt's own, so the client names lines of the receipt, quantities
+// and reasons alone.
+
+/**
+ * Why a line goes back (phase-5 §5, P5Q-3). `entryError` corrects the receipt, and stands on every line of
+ * a return or on none (OD-84 B); `other` needs the reason in words before the return is posted.
+ */
+export const ADMINISTRATION_SUPPLIER_RETURN_REASONS = [
+  'damaged',
+  'offSpec',
+  'expired',
+  'entryError',
+  'other',
+] as const;
+export type AdministrationSupplierReturnReason =
+  (typeof ADMINISTRATION_SUPPLIER_RETURN_REASONS)[number];
+
+/** The acts a return's record may offer (phase-5 §4.4). */
+export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationSupplierReturnAction =
+  (typeof ADMINISTRATION_SUPPLIER_RETURN_ACTIONS)[number];
+
+/**
+ * Why a draft return is not saved (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on its create and
+ * its edit): 'goodsReceiptId' with 'notPosted', of the create alone; 'lines.<i>.grnLineId' with
+ * 'unknownLine', a line the receipt does not have, or 'duplicateLine', one sent twice; 'lines.<i>.qty' with
+ * 'qtyTooLarge', `message` what is left to return; 'lines.<i>.reasonCode' with 'mixed', on each line with
+ * `entryError` beside a line with another reason.
+ */
+export const ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS = [
+  'notPosted',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'mixed',
+] as const;
+export type AdministrationSupplierReturnDraftProblem =
+  (typeof ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS)[number];
+
+/**
+ * What becomes of a returned quantity on its order (phase-5 §7.9): it is to come again; it is to come again
+ * on an order that a receipt had closed, issued anew; it goes back to the requests of an order that was
+ * ended short; or the order stays as it is.
+ */
+export const ADMINISTRATION_RETURN_OUTCOMES = [
+  'comesAgain',
+  'reopensOrder',
+  'backToRequests',
+  'orderUnchanged',
+] as const;
+export type AdministrationReturnOutcome = (typeof ADMINISTRATION_RETURN_OUTCOMES)[number];
+
+/**
+ * What goes back of one line of the receipt, and why. A line of the receipt stands once on a return, so an
+ * edit keeps its line by `grnLineId`. `other` without its words is a draft's right.
+ */
+export const AdministrationSupplierReturnLineSchema = z
+  .object({
+    grnLineId: objectId(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    reasonCode: z.enum(ADMINISTRATION_SUPPLIER_RETURN_REASONS),
+    reason: reasonWords.optional(),
+    notes: lineNotes.optional(),
+  })
+  .strict();
+export type AdministrationSupplierReturnLine = z.infer<
+  typeof AdministrationSupplierReturnLineSchema
+>;
+
+/**
+ * A draft, for good on the receipt it names. No store, branch, order, supplier, item, unit, price, number
+ * or status: each is the server's. It may hold no line yet.
+ */
+export const CreateAdministrationSupplierReturnSchema = z
+  .object({
+    goodsReceiptId: objectId(),
+    notes: notes.nullable().optional(),
+    lines: z.array(AdministrationSupplierReturnLineSchema).max(ADMINISTRATION_MAX_DOCUMENT_LINES),
+  })
+  .strict();
+export type CreateAdministrationSupplierReturn = z.infer<
+  typeof CreateAdministrationSupplierReturnSchema
+>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears the notes, and `lines` replaces the whole list.
+ * The receipt never changes: a body that names one is refused rather than dropped.
+ */
+export const UpdateAdministrationSupplierReturnSchema = z
+  .object({
+    notes: notes.nullable().optional(),
+    lines: z
+      .array(AdministrationSupplierReturnLineSchema)
+      .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+      .optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationSupplierReturn = z.infer<
+  typeof UpdateAdministrationSupplierReturnSchema
+>;
+
+/**
+ * The register's query, newest first: `status` is a comma list, `from` and `to` are Cairo days of the
+ * posting, both included, so a draft is in no list filtered by them, and `search` is the start of the
+ * return's number or of its receipt's, without regard to case.
+ */
+export const ListAdministrationSupplierReturnsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_POSTING_STATUSES)),
+    warehouseId: objectId().optional(),
+    supplierId: objectId().optional(),
+    goodsReceiptId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+    search: administrationSearch(200),
+  })
+  .strict();
+export type ListAdministrationSupplierReturnsQuery = z.infer<
+  typeof ListAdministrationSupplierReturnsQuerySchema
+>;
+
+/** A row of the register. It says no price. */
+export interface AdministrationSupplierReturnDto {
+  id: string;
+  /** Null until it is posted. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  branchName: LocalizedString;
+  goodsReceiptId: string;
+  goodsReceiptNumber: string;
+  supplier: AdministrationRfqSupplierDto;
+  /** Why its lines go back, each reason once. */
+  reasons: AdministrationSupplierReturnReason[];
+  lineCount: number;
+  postedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  version: number;
+}
+
+/** A line, its item as the receipt's line names it, and the unit the receipt counted it in. */
+export interface AdministrationSupplierReturnLineDto {
+  lineId: string;
+  grnLineId: string;
+  poLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  qty: number;
+  reasonCode: AdministrationSupplierReturnReason;
+  reason: string | null;
+  notes: string | null;
+  /** Whether the receipt's posting moved the stock of it: what moved none in moves none out. */
+  movedStock: boolean;
+  /**
+   * What is left to return of the receipt's line now: no draft holds any of it back, this one among them.
+   * Null once the return has ended.
+   */
+  returnableQty: number | null;
+  /** The order's price of one unit, in pounds. Null until it is posted, and for a reader who may see none. */
+  unitPrice: number | null;
+  /** That price times the quantity, null with it. */
+  lineValue: number | null;
+}
+
+/** The record (phase-5 §6.12). */
+export interface AdministrationSupplierReturnDetailDto extends AdministrationSupplierReturnDto {
+  /** The Cairo date its number was taken on, YYYY-MM-DD; null until it is posted. */
+  businessDate: string | null;
+  notes: string | null;
+  purchaseOrderId: string;
+  purchaseOrderNumber: string;
+  /** Whether the order got the quantity back. Null until it is posted. */
+  gaveBack: boolean | null;
+  /** The currency of its prices, null with them. */
+  currency: string | null;
+  lines: AdministrationSupplierReturnLineDto[];
+  attachments: AdministrationStockDocumentFileDto[];
+  postedByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  availableActions: AdministrationAvailableActionDto[];
+}
+
+/** What a return of one posted receipt starts from (phase-5 §4.1). */
+export const AdministrationReturnableLinesQuerySchema = z
+  .object({ goodsReceiptId: objectId() })
+  .strict();
+export type AdministrationReturnableLinesQuery = z.infer<
+  typeof AdministrationReturnableLinesQuerySchema
+>;
+
+/** A line of the receipt with something left to return. */
+export interface AdministrationReturnableLineDto {
+  grnLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  /** What was accepted, less what posted returns took back. A draft return holds none of it. */
+  returnableQty: number;
+}
+
+/** What is left to return of a posted receipt; no line once all of it went back. It says no price. */
+export interface AdministrationReturnableLinesDto {
+  goodsReceiptId: string;
+  goodsReceiptNumber: string;
+  /** What would become of the quantity on the order as it stands: of goods sent back, and of a correction. */
+  outcome: { goods: AdministrationReturnOutcome; correction: AdministrationReturnOutcome };
+  lines: AdministrationReturnableLineDto[];
 }

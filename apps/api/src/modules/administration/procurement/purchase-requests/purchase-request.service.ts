@@ -3,7 +3,8 @@
 // return and the awaiting-decision list — P2.4 — the cancel and the requester's withdrawal — P2.5
 // — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1, with
 // the RFQs that cite each line, which also hold their requests from a cancel — P3.2 — and the
-// cancel of what is left of one that is partly ordered — P4.3. A request's files are
+// cancel of what is left of one that is partly ordered — P4.3 — which closes the request when it
+// settles the last of it — P5.5. A request's files are
 // `purchase-request-files.ts`'s (P2.6), its daily sweep `purchase-request-sweeps.ts`'s (P2.7), and
 // what orders claim of its lines `purchase-request-progress.ts`'s (P4.3). Nothing is deleted: a
 // request ends in a terminal status.
@@ -61,9 +62,9 @@ import {
   type SubmitAdministrationPurchaseRequest,
   type UpdateAdministrationPurchaseRequest,
   type AdministrationAvailableActionDto,
-  type AdministrationPurchaseOrderRefDto,
   type AdministrationPurchaseRequestLineEdit,
   type AdministrationPurchaseRequestLineRfqDto,
+  type AdministrationPurchaseRequestOrderDto,
   type AdministrationPurchaseRequestSummaryDto,
   type AdministrationPurchaseRequestSummaryQuery,
   type LocalizedString,
@@ -121,17 +122,20 @@ import {
   auditPurchaseRequestRemainderCancelled,
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
+  signalPurchaseRequest,
 } from './purchase-request-audit';
 import { rfqCitationsOf } from './purchase-request-citations';
 import {
   announcePurchaseRequestApproved,
   announcePurchaseRequestCancelled,
+  announcePurchaseRequestClosed,
   announcePurchaseRequestRejected,
   announcePurchaseRequestSubmitted,
 } from './purchase-request-events';
 import {
   PURCHASE_REQUEST_TRANSITIONS,
   cancelProblem,
+  closeCondition,
   decisionTransition,
   orderStatusOf,
   sourceableQty,
@@ -149,6 +153,7 @@ import {
 import {
   awardedLineOrder,
   holdersOf,
+  openClaimsOf,
   openOrdersOf,
   orderCitationsOf,
 } from './purchase-request-orders';
@@ -481,7 +486,7 @@ class AdministrationPurchaseRequestService {
   async ordersOf(
     doc: AdministrationPurchaseRequestDoc,
     ctx: AuthContext,
-  ): Promise<AdministrationPurchaseOrderRefDto[]> {
+  ): Promise<AdministrationPurchaseRequestOrderDto[]> {
     return openOrdersOf(await orderCitationsOf([String(doc._id)], ctx));
   }
 
@@ -941,12 +946,14 @@ class AdministrationPurchaseRequestService {
 
   /**
    * The cancel of what is left of an approved request once something on it is ordered (OD-28 A; P4
-   * plan §4.2, §7.7): the chosen lines' open quantity, or every line's, moves to `cancelledQty`, and
-   * the request stays approved, since its orders are still to be received. The request is loaded
-   * under the cancel key's scope (404), which must cover its Unit (403); then its status (422), its
-   * version (409) and the act's rules (422), what an RFQ still holds of a chosen line among them
-   * (OD-28.3). One conditional write (C); its miss is answered from the request as it stands. After
-   * it, the `cancel` row and the signal, and the requester told.
+   * plan §4.2, §7.7): the chosen lines' open quantity, or every line's, moves to `cancelledQty`. The
+   * request stays approved while an order that holds some of it is still open; when nothing is left to
+   * buy and no order has, this closes it (P5 plan §7.11). It is loaded under the cancel key's scope
+   * (404), which must cover its Unit (403); then its status (422), its version (409) and the act's
+   * rules (422), what an RFQ still holds of a chosen line among them (OD-28.3). One conditional write,
+   * in the transaction that asked the orders: an order that ends meanwhile writes the request too, so
+   * this misses, and the miss is answered from the request as it stands. After it, the `cancel` row and
+   * the signal, the requester told, and the close's event.
    */
   async cancelRemainder(
     id: string,
@@ -975,27 +982,37 @@ class AdministrationPurchaseRequestService {
       ...line,
       cancelledQty: line.cancelledQty + (cancelled.get(String(line._id)) ?? 0),
     }));
+    const requestId = String(before._id);
+    const bought = closeCondition({ lines: left, hasOpenClaim: false });
     await repository.ensureCollection();
     await runAdministrationHook('purchaseRequest.cancelRemainder.beforeWrite');
-    const after = await repository.cancelRemainderWrite(
-      id,
-      input.version,
-      {
-        set: {
-          orderStatus: orderStatusOf(left),
-          remainderCancelledAt: new Date(),
-          remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
-          remainderCancelReason: input.reason,
+    const after = await unitOfWork(async (session) => {
+      const at = new Date();
+      const closes = bought && !(await openClaimsOf([requestId], session)).has(requestId);
+      const written = await repository.cancelRemainderWrite(
+        id,
+        input.version,
+        {
+          set: {
+            orderStatus: orderStatusOf(left),
+            remainderCancelledAt: at,
+            remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
+            remainderCancelReason: input.reason,
+            ...(closes && { status: 'closed' as const, closedAt: at }),
+          },
+          cuts,
         },
-        cuts,
-      },
-      ctx.userId,
-      scope,
-    );
-    if (after === null) throw await this.remainderMiss(id, input, scope);
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (written === null) throw await this.remainderMiss(id, input, scope);
+      return written;
+    });
 
     await auditPurchaseRequestRemainderCancelled(before, after, { reason: input.reason, cuts });
     await notifyRemainderCancelled(after);
+    if (after.status === 'closed') await announcePurchaseRequestClosed(after);
     return after;
   }
 
@@ -1267,4 +1284,19 @@ export const sourceableLines = async (
       branchName: request.branch.name,
     };
   });
+};
+
+/** The numbers of those of these requests that have closed, for the record of an order that cites them. */
+export const closedRequestNumbers = async (ids: readonly string[]): Promise<string[]> =>
+  (await repository.findByIds(ids))
+    .flatMap(({ status, number }) => (status === 'closed' && number !== null ? [number] : []))
+    .sort();
+
+/**
+ * The signal of every request an order cites, each with its own branch, after the act that ended the
+ * order: its record shows how far the order has come. Best-effort, for the act is committed.
+ */
+export const signalPurchaseRequests = async (ids: readonly string[]): Promise<void> => {
+  const docs = await repository.findByIds(ids).catch(() => []);
+  for (const doc of docs) signalPurchaseRequest(String(doc._id), String(doc.branchId));
 };

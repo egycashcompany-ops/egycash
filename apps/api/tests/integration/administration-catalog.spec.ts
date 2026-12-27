@@ -163,13 +163,19 @@ describe('the seed', () => {
       Object.fromEntries(roles.map((role) => [role.key, [...role.permissionKeys].sort()])),
     ).toEqual({
       // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
-      // the keeper writes, and the manager and the auditor read (P5 plan §9.1).
+      // the keeper writes, and the manager and the auditor read (P5 plan §9.1); P5.6a: the goods
+      // receipts, to be read by five; P5.7a: the supplier returns, which the keeper writes and the same two
+      // read. P5.4's key, which posts an opening balance, and P5.6a's, which
+      // writes a goods receipt, are in no role until the owner says whose they are (P5.12; P5Q-8).
       'administration-storekeeper': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationStock.view',
         'administrationStockAdjustment.create',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.create',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
       // P2.2: a department's focal point (OD-16 A), and the request keys four others gain (§9.3).
@@ -182,6 +188,7 @@ describe('the seed', () => {
       // P4.4: the purchase order's the same way, its cancel the manager's alone (OD-28 A); P4.6: its
       // print and its issue, the buyers'.
       'administration-procurement-officer': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.create',
         'administrationPurchaseOrder.edit',
@@ -198,6 +205,7 @@ describe('the seed', () => {
       // P2.5: the request's cancel, the procurement manager's own (design §6.5). P3.6: the award,
       // theirs alone, and never beside the policy's key (OD-21).
       'administration-procurement-manager': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.close',
         'administrationPurchaseOrder.create',
@@ -217,6 +225,7 @@ describe('the seed', () => {
       // P4.2: the purchase order's approve too, as every approve key (design §6.5); P5.3b: the
       // stock adjustment's.
       'administration-affairs-manager': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.approve',
         'administrationPurchaseOrder.view',
@@ -227,6 +236,7 @@ describe('the seed', () => {
         'administrationStockAdjustment.approve',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
       // P3.5: the procurement policy's, never beside an award key (P3 plan §9.3).
@@ -245,6 +255,7 @@ describe('the seed', () => {
         'administrationWarehouse.view',
       ],
       'administration-auditor': [
+        'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.export',
         'administrationPurchaseOrder.view',
@@ -254,6 +265,7 @@ describe('the seed', () => {
         'administrationStock.view',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',
+        'administrationSupplierReturn.view',
         'administrationWarehouse.view',
       ],
     });
@@ -879,6 +891,44 @@ describe('items (§2.3.4; OD-05 A codes)', () => {
       scan.map((row) => row.id),
       'a scan resolves to one row',
     ).toEqual([tape.id]);
+  });
+
+  it('reads a control character or a line separator of a search as a space, on each of the three lists', async () => {
+    const [box, group, tray] = [
+      await unit({ name: { ar: 'علبة ورق', en: 'Paper box' } }),
+      await category({ name: { ar: 'أدوات مكتب', en: 'Desk tools' } }),
+      await item({ name: { ar: 'حامل أوراق', en: 'Paper tray' } }),
+    ];
+    // MongoDB refuses a pattern with any of the three: the answer was a 500.
+    for (const cut of ['%00', '%E2%80%A8', '%E2%80%A9']) {
+      for (const [path, words, id] of [
+        ['/catalog-items?kind=unit&', `paper${cut}box`, box.id],
+        ['/item-categories?', `desk${cut}${cut}tools${cut}`, group.id],
+        ['/items?', `${cut}paper${cut}tray`, tray.id],
+      ] as const) {
+        const found = await api.get(`${path}search=${words}`);
+        expect(found.status, `${path}${words}: ${JSON.stringify(found.body)}`).toBe(200);
+        expect(data<{ id: string }[]>(found).map((row) => row.id)).toEqual([id]);
+        // Nothing else typed is no search: the whole list, as without one.
+        const { data: rows, meta } = (await api.get(path)).body as { data: unknown; meta: unknown };
+        const none = await api.get(`${path}search=${cut}`);
+        expect(none.body, `${path}${cut}`).toMatchObject({ data: rows, meta });
+      }
+    }
+  });
+
+  it('finds a name stored with a control character by its own text, and by a space in its place', async () => {
+    // A field keeps the tab of two cells pasted from a sheet, and the search reads a tab as a space.
+    const ink = await item({ name: { ar: 'محبرة حمراء', en: 'HP\t26A\u0001\u0085red' } });
+    for (const search of ['HP\t26A\u0001\u0085red', 'hp 26a red', '26A red']) {
+      const found = await api.get(`/items?search=${encodeURIComponent(search)}`);
+      expect(found.status, JSON.stringify([search, found.body])).toBe(200);
+      const rows = data<AdministrationItemDto[]>(found);
+      expect(
+        rows.map((row) => row.id),
+        JSON.stringify(search),
+      ).toEqual([ink.id]);
+    }
   });
 
   it('filters by category — a top-level category holds its subcategories’ items — by unit and by status', async () => {

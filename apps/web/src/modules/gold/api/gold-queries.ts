@@ -14,6 +14,7 @@ import {
   type CreateGoldBar,
   type CreateGoldPortalAccount,
   type GoldPortalAccountDto,
+  type GoldSignedPaperKind,
   type Paginated,
   type UpdateGoldPortalAccount,
   type CreateGoldCompany,
@@ -382,6 +383,32 @@ export const useGoldKeys = (params: api.GoldListParams) =>
     queryFn: async () => api.listKeys(params),
   });
 
+// ── Signed papers ──────────────────────────────────────────────────────────
+export const useGoldSignedPapers = (kind: GoldSignedPaperKind, refs: readonly string[]) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'signed-papers', { kind, refs: refs.join(',') }),
+    queryFn: async () => api.listSignedPapers(kind, refs),
+    enabled: refs.length > 0,
+    // The rows stay marked while the next page's copies are on their way.
+    placeholderData: (previous) => previous,
+  });
+
+const useSignedPaperMutation = <TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => qc.invalidateQueries({ queryKey: featureKey(MODULE, 'signed-papers') }),
+  });
+};
+
+export const useFileGoldSignedPaper = (kind: GoldSignedPaperKind) =>
+  useSignedPaperMutation(async ({ ref, file }: { ref: string; file: File }) =>
+    api.fileSignedPaper(kind, ref, file),
+  );
+
+export const useWithdrawGoldSignedPaper = (kind: GoldSignedPaperKind) =>
+  useSignedPaperMutation(async (id: string) => api.withdrawSignedPaper(kind, id));
+
 export const useGoldKeysOverview = () =>
   useQuery({ queryKey: listKey(MODULE, 'keysOverview'), queryFn: async () => api.keysOverview() });
 
@@ -491,4 +518,49 @@ export const useDeleteGoldPortalAccount = () => {
       invalidatePortalAccounts(qc);
     },
   });
+};
+
+// ── What needs a decision (the dashboard's «يحتاج انتباهك» row) ─────────────
+// How many receipts, deliveries and transfers are still drafts, and how many drawer keys are out.
+// One row each (`pageSize: 1`) — only the total is read. A count the viewer has no permission to see
+// is not fetched at all and comes back `null`, so the tile is left out rather than refused.
+const draftQuery = { status: ['draft'], page: 1, pageSize: 1 };
+
+export const useGoldAttention = (allowed: {
+  receiving: boolean;
+  delivery: boolean;
+  transfers: boolean;
+  keys: boolean;
+}) => {
+  const receiving = useQuery({
+    queryKey: listKey(MODULE, 'receiving', draftQuery),
+    queryFn: async () => api.listReceiving(draftQuery),
+    enabled: allowed.receiving,
+  });
+  const delivery = useQuery({
+    queryKey: listKey(MODULE, 'delivery', draftQuery),
+    queryFn: async () => api.listDelivery(draftQuery),
+    enabled: allowed.delivery,
+  });
+  const transfers = useQuery({
+    queryKey: listKey(MODULE, 'transfers', draftQuery),
+    queryFn: async () => api.listTransfers(draftQuery),
+    enabled: allowed.transfers,
+  });
+  const keys = useQuery({
+    queryKey: listKey(MODULE, 'keysOverview'),
+    queryFn: async () => api.keysOverview(),
+    enabled: allowed.keys,
+  });
+  const total = (
+    q: { data: { meta: { totalItems: number } } | undefined },
+    on: boolean,
+  ): number | null => (on && q.data !== undefined ? q.data.meta.totalItems : null);
+  return {
+    draftReceipts: total(receiving, allowed.receiving),
+    draftDeliveries: total(delivery, allowed.delivery),
+    draftTransfers: total(transfers, allowed.transfers),
+    keysOut:
+      allowed.keys && keys.data !== undefined ? Object.keys(keys.data.byDrawer).length : null,
+  };
 };

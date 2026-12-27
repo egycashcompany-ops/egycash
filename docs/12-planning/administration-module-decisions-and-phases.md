@@ -1962,6 +1962,9 @@ words in «». An answer that changes this design is applied as a revision (§22
 | Delivery (Status, §18), the start of Phase 4 | P4 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, and P3's criterion 15 (the owner's acceptance on staging) still owed | 2026-12-23 | «اعمل مقترحاتك وكمل» |
 | The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
 | Delivery (Status, §18), the start of Phase 5 | P5 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, P3's criterion 15 and P4's criterion 17 (the owner's acceptance on staging) still owed | 2026-12-24 | «أه كمل» |
+| P5Q-1 (P5 re-detail §2) | its recommendation (a): stock adjustments ship in P5, so that a balance recorded wrongly can be corrected. This adopts design §18.1 A11 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it and is still owed, so no store starts yet (P5 re-detail §15) | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 
 ---
 
@@ -6463,6 +6466,532 @@ Repository-wide findings outside this module are listed for the owner in
     is, and may still be cancelled by P5.3a's route; the chain set on `/system/approvals` stays, unused; the key leaves
     the managed role at the next boot. Once an adjustment is posted the ledger keeps what it moved, and the slice is
     changed forward and not reverted.
+- **P5.W1a built** (2026-12-25). What the stores hold and every movement have their pages, as the P5 re-detail's §9.2,
+  §9.4 and §13.2 say, with the navigation row «المخزون», the home page's tile, the card «الرصيد في المخازن» on an item's
+  page, and the refusal of a locked kind beside its box. No route, key or contract of the API changes. Where the code
+  had to choose, or does other than the re-detail says:
+  - *P5.W1 is built in three pull requests* (§3 of the re-detail, corrected there): the stock, which only reads; then
+    the adjustments' register, record and acts; then their editor. The phase then has twenty-one pull requests of code.
+    The acts come before the editor, so that no draft begins on a screen that no screen can submit or decide.
+  - *That the balance leaves out what was issued on paper* (P5Q-9) is said above the filters, not under the title: the
+    title of a page carries no second line in this module. It says also that a stock adjustment may record it, or the
+    sentence would deny a balance that one has put right. The card on an item's page says it too, since a balance is
+    read there without the stock's page (P5-R8).
+  - *The level is «بلغ الحد الأدنى»,* the word of a row's own mark and of IT's store: an item at its minimum is low, and
+    is not under it.
+  - *The item is searched for, not picked, over the balances:* the search box reads its code and its name, and one item
+    alone comes from the address, as a chip that can be taken off; no page writes one yet. The movements, whose search
+    box reads the document's number, pick theirs in a box.
+  - *A filter by store or by item finds retired ones too,* each marked, since what moved in one stays in the lists. The
+    pickers of a form still offer the active alone.
+  - *The movements keep neither their days nor their item for the next visit:* they open on the last 30 days, today
+    among them. A balance's row whose item has not moved in those days brings days of its own, from its last movement
+    on, or it would open on an empty list. A date typed at the keyboard changes the list once its year is whole.
+  - *A document's number is text until its record has a page,* even for a reader whose key opens it: the API says who
+    may open it, and the pages come with P5.W1b and the slices after it.
+  - *One item's totals stand over its movements,* a figure for each of the six kinds, over every page. Without an item
+    there are none, for the quantities of two items do not add up. They leave the table two rows on a window of 1280 by
+    720, and the frame then scrolls.
+  - *The card on an item's page is drawn for a stock item alone,* and under the stock's key alone: a service never
+    enters a store, and an empty card would say that it may. Its rows open the movements, as the stock's own do.
+  - *The box of an item's kind stays open* until Save is refused, as the unit's does: the form is not told of a
+    movement.
+  - *Lifted:* `LinkChip.tsx`, from the orders' register, whose drawing does not change. The store filter of a list's bar
+    is one hook in `WarehousePicker.tsx`, for the lists of P5.W1b and after.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+- **P5.W1b built** (2026-12-25). The stock adjustments have their register «التسويات المخزنية», their record with its
+  evidence and its four acts, and their place in the page of what awaits a decision, as the P5 re-detail's §9.2, §9.4
+  and §13.2 say, with the navigation row, the home page's tile and the count of those awaiting a decision. No route, key
+  or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *No screen begins an adjustment, or edits one.* The register has no button for a new one, and the record draws
+    nothing for the edit that the server already offers: both come with the editor, P5.W1c, which merges right after.
+    Until then the register is an empty list for whoever holds its key.
+  - *Nor does the record say anything of a signed copy,* which the server offers and answers too. Its paper comes with
+    P5.W6.
+  - *The branch's column asks the key of its own list:* the register's `.view`, and `.approve` for what awaits a
+    decision. The two may reach differently.
+  - *What the store holds now stands beside each line that takes stock out,* while the adjustment is a draft or waits. A
+    line is marked short by the rule the posting has: an item's lines are taken in their order, each after those before
+    it.
+  - *A line whose item changed its unit since says so,* with the new one, under its unit on the record and under its
+    quantity where the last approval says what it moves: nothing posts it until it is written again (§4.4, as P5.3b
+    corrected it).
+  - *A refusal names a line by its item,* since the record numbers none.
+  - *A decision that no answer came to is not sent again on the same reading,* for the last approval moves stock and no
+    act takes it back: the confirm waits until the record is read again, also when the window was closed in between.
+  - *A movement of an adjustment now opens it,* for whoever the API says may open it. The numbers of the other
+    documents stay text until their records have their pages.
+  - *The sentence on a missing approval chain names the branch too* (§9.4 of the re-detail, corrected there). It is
+    every document's: the adjustments of a store that names no department are approved by its branch's chain, or by the
+    company's where the branch has none.
+  - *What awaits a decision goes back to the last page there is* once the last row of its last page is decided: it said
+    before that nothing waits, while the pages before it still held some. All three documents' lists do.
+  - *Lifted:* `DocumentAttachments.tsx`, from the purchase request's card of files, whose drawing does not change. The
+    request keeps a thin card of its own over it. `DayBox.tsx`, one day of a filter's period, from the movements, so
+    that a date typed at the keyboard changes the register once its year is whole there too, and the registers of the
+    requests and the orders, which read the server four times for one date, with it. And
+    `shared/lib/useBackToLastPage.ts`, from the executive pages, which work as before.
+  - *Rollback* (RK-30): revert the change. The navigation row stays in the menu, and opens nothing, until it is back.
+    What was submitted or posted meanwhile stays as the API keeps it.
+- **P5.W1c built** (2026-12-26). An adjustment is written on screen, as the P5 re-detail's §9.4 and §13.2 say: one form
+  for a new one and for a stored draft, on two pages with no navigation row, opened by the register's button and by the
+  record's edit. With it the box that names a store offers those a writer may choose, and the item's box those that
+  stores keep. No route, key or contract of the API changes. Where the code had to choose, or does other than the
+  re-detail says:
+  - *Another store keeps the lines,* for a line belongs to none; only what is on hand is asked again. Once stored, a
+    draft keeps its store for good, so there it is text.
+  - *What is on hand is said only as far as it is known.* It is the draft's own figure for an item it already takes out,
+    else the stock's, under `administrationStock.view`. Where the stock answers no row the line says that none shows for
+    the reader, never 0: the answer is the same for an item that never moved there and for a store the reader's stock
+    key does not reach. A figure not read, or not to be read, is not mentioned.
+  - *Too little on hand stops no save.* The line is marked by the rule the record has, and the sentence says that the
+    last approval is refused while the stock stays as it is.
+  - *A save asks for the store, and for each line's kind, item, quantity and reason.* The words of «أخرى» and the file
+    of a write-off are asked for at the submission, as the server asks for them. The words box says so.
+  - *A kind, its reason and the words are one value when two saves meet.* Taken apart, one side's kind could meet the
+    other's reason, a pair that the server refuses without naming a box.
+  - *A quantity stands in the unit it was written in.* Each line sends that unit (§4.4). Where the item is counted in
+    another, changed since the draft was saved or picked anew, the box is empty and says what was written; so is one
+    that two saves would lay beside the other's unit. An item refused for its unit is picked again, and what the item's
+    box found before is dropped for that, so the old unit is not offered while the items are read anew.
+  - *A refusal is found by the line that was sent,* not by its number, which another line may have once the answer comes.
+    It is said until the reader changes what it names; a line taken off takes its refusal with it.
+  - *One press, one draft.* A second press sends nothing while a save is out, nor once one was taken. The module's other
+    editors rely on the button alone, which waits only once it is drawn again (done since: see below). A new
+    adjustment whose save got no answer may be sent again, after a warning that it may be there already, with a link to
+    the drafts.
+  - *What the reader typed stays on the page* when the draft is submitted or cancelled elsewhere, or its branch goes out
+    of reach, while the form is open: Save is held back with a word over it, and the red box says the status it has now
+    or the reason, with a link to its record.
+  - *A save answered after the reader left* says what became of it and takes them nowhere. The module's four other
+    editors still take them to the record; theirs is a change of its own (done since: see below), with what is
+    typed while a save is out, which all five let go once it is taken.
+  - *A box that searches* (`ReferencePicker.tsx`) tells a search that could not be read from one that found nothing, on
+    every form that has one: the list of the writable stores is read once, so the false sentence would have stayed.
+  - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and are submitted, decided or cancelled
+    from their record.
+- **P5.4 built** (2026-12-25). The opening balance of a store, as the P5 re-detail's §4.1 to §4.4, §6.6, §7.2, §7.7,
+  §7.12 and §9.1 say: written on one store as it was counted, changed, given its evidence and cancelled; posted by
+  somebody who neither wrote nor edited it (OB1), which takes its number and moves its stock in one transaction; its
+  register and its record; the key `administrationStock.openBalance`, which counts at organization scope alone (OD-69 A)
+  and is in no ready-made role until P5.12; its topic; the store its draft holds from retiring; and the stores and the
+  items it is written of, opened to its key. P5Q-2, P5Q-8 and P5Q-9 are built on what the re-detail recommends, and wait
+  for the owner's word. Where the code had to choose, or does other than the re-detail says:
+  - *The list of who prepared it is written whole* by the edit's versioned write (§6.6, corrected there), and not by
+    `$addToSet`: the write matches only the version that the list was read at. An edit that changes nothing the trail
+    compares still makes its editor one of them; a file added or taken off does not.
+  - *The posting asks no rule of an item or a store itself* (§7.7, corrected there). A retired item or store, an item no
+    longer stocked, a unit that changed and an item that has moved are the ledger's to refuse, inside the transaction,
+    in its own codes. The save asks what it may at once, and says `NOT_FIRST` in the ledger's own words.
+  - *The status is written before the lines,* so of one draft posted twice the later is told that it is posted, and not
+    that its items have moved.
+  - *The key is asked before the store.* Whoever holds it for less than the company is refused with a 403 on any store,
+    on file or not, and is offered none by `/warehouses/writable`.
+  - *Whoever writes a draft may cancel it,* for no pair names a cancel.
+  - *Each line sent names the unit it was counted in,* by the rule of an adjustment's (§4.4, corrected there): the item's
+    own, or the one its line is stored in. Where an item's unit has changed since, the posting refuses the opening until
+    that line is sent in the new one: nobody approves an opening, and nothing undoes one. The record says the item's unit
+    beside such a line. An edit that sends no lines keeps them, and refreshes the items' names.
+  - *The trail names a line's unit,* as an adjustment's does since P5.3b: a save that changes the unit alone leaves its
+    row and its signal.
+  - *The counted sheet opens to whoever reads the record* (§4.3). A cost written on it is seen there by a reader whom
+    the record tells none.
+  - *A filter's last day may not be 9999-12-31,* on any list of the module: the day after it, up to which a list reads,
+    has five digits in its year, and the request ended in a 500. The contract refuses it now, as it does a day that is
+    not one. A date that a document stores, as a quotation's last day, may still be it.
+  - *Files §13 did not give this slice,* added there: `opening-balance-warehouse-hold.ts`, and the ledger's
+    `stock-posting.ts` and `index.ts`. Its integration cases are two files of their own (§12.2, corrected there).
+  - *Rollback* (RK-30): revert the change while nothing is posted. The drafts stay in a collection that nothing reads,
+    and hold no number and no stock; their files stay in Files. No ready-made role loses a key, for none had this one.
+    Once an opening is posted the ledger keeps what it moved, and the slice is changed forward and not reverted.
+- **The module's editors after a late answer** (2026-12-26). The editors of a purchase request, an RFQ, a quotation and
+  a purchase order have the adjustment's two rules: one press sends one save, and a save answered after the reader left
+  says what became of it and takes them nowhere. The five share `components/editor-save.ts`. A late refusal, the
+  adjustment's too, names the document where something does: its number, an RFQ draft's subject, else the RFQ and the
+  supplier of a quotation or an order; and a line by its item, a quotation's by its number. After a save that got no
+  answer, one that meets a newer version is «not confirmed». A new quotation is recorded though the reader left while
+  its file went up; if the upload failed, nothing was, and it says so. What is typed while a save is out is still let go
+  once it is taken. No API call and no string changes. *Rollback* (RK-30): revert the change.
+- **P5.5 built** (2026-12-26). What a goods receipt will do to a purchase order and to the requests it buys for, as the
+  P5 re-detail's §4.1 to §4.4, §6.8, §6.12 and §7.4 to §7.11 say: the one file that writes a received quantity; the
+  close of an order by the receipt that completes it; its short-close, `POST /purchase-orders/:id/close`; the cancel of
+  an issued order, for one that no receipt was ever posted on; the reopening after a receipt entered in error; the close
+  of a request, by the end of its last order or by its own cancel of what is left; the two `.closed` events and the
+  stamps; and `receiptStatus` on the register's filter and on a request's orders. No receipt exists before P5.6, so an
+  order that nothing was received of behaves as P4 left it, and nobody can end one short yet. Where the code had to
+  choose, or does other than the re-detail says:
+  - *The act is `close`* on the record and in its route, as its key and its hook are named; the row of the machine keeps
+    the design's `shortClose`.
+  - *The question to the receipts is a registry of one reader,* the last that registers (§7.10), and not a list as the
+    one beside it: two answers to "was a receipt ever posted?" could not be told apart. It fails when its reader fails,
+    and is never read as "none".
+  - *The cancel and the short-close ask that question after their own write,* in its transaction (§7.10, added there): an
+    order that the last receipt closed meanwhile is said to be closed, whatever draft stands on it.
+  - *A receipt already posted is named by the number of the latest,* one reversed since among them; and a draft by its
+    store's code, whoever wrote it and its day, in one line, since the refusal's `message` is one string. The plan gives
+    neither, and P5.6, which writes the answer, settles both.
+  - *A receiving problem has its own list,* `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS` (§5, corrected there), for
+    the order refuses the receipt; P5.6 joins its own to it.
+  - *The settlement takes the instant of the act* (§7.11, corrected there), and the requests an order held apart from
+    what goes back to them, so nothing that goes back can be left out unseen.
+  - *A cancel of part of an order is offered only while more than one unit is to come* (§7.10, corrected there). P4
+    counted what stays ordered, which beside the new refusal would offer an act that can only be refused.
+  - *The whole of the give-back is here,* all of §7.9's table with the reopening, and tested; what calls it, its audit
+    row and its signals are P5.7's (§12.3, corrected there).
+  - *A request's cancel of what is left closes it where no order holds any of it,* so three cases of the requests' file
+    and one of the RFQs' that gave a request an ordered quantity with no order behind it now say that an order holds it
+    (§12.3, corrected there).
+  - *`closedRequests` names a closed request while the order still holds something of it* (§6.12 there says "its
+    requests"): one whose whole part went back has nothing on the order that could be ordered again.
+  - *The requester's notice goes before the closed event,* as the other acts of the request send them.
+  - *Files §13 did not give this slice,* added there: `purchase-order-desk.ts`, which reads the acts an order offers, an
+    answer that now waits for the registry; and `shared/lifecycle.ts`, whose comment says that a row the system writes
+    has an instant and nobody beside it.
+  - *The web gains words and no act:* the dialogs that cancel an order say the two new refusals, and `draftReceipt` has
+    its reason. The short-close has no button before P5.W5, whose words it needs are that slice's.
+  - *Its integration cases are two files,* over one world (§12.2, corrected there): the acts that end an order, and what
+    the receipts and the returns will move.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. No order and no request can have closed
+    before then, and the fields it adds are null or absent. Once one is posted, P4's cancel would give back to the
+    requests what has arrived, so the slice is changed forward and not reverted.
+- **P5.W2 built** (2026-12-26). The opening balance of a store, on screen, as the P5 re-detail's §9.2 to §9.4 and §13.2
+  say: its register, opened from the stock's page and by no navigation row; its record, with the evidence, the posting
+  and the cancel; and one form for a new one and for a stored draft. They stand on what P5.4 built: no route, key or
+  contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *Nobody fills in the count date.* An empty one is asked for like any box; a day put there by the page would pass for
+    the day of the count. A day after today, on Cairo's calendar, is said beside the box before any save. A year that
+    is not in four digits is said there once Save has asked for the day: typed as «26», it is the year 26 to the box,
+    and the API would take one of three digits.
+  - *An item stands on one line.* A second line of it is marked as soon as it is picked, and holds the save, which the
+    server would refuse. The items offered are the stocked ones that are not retired, a third offer of the item's box
+    (§9.4, corrected there).
+  - *A changed unit empties the quantity and the cost together,* for both were said of the old one, and each says what
+    it was. Save waits for the quantity alone: a cost may be left empty, for nobody may know it. The record and the
+    posting's dialog say the same: the quantity is written again before the posting, and the cost if it is known. Where
+    a save is refused for such a unit, the red box over the form names the item in the opening's own words, for the
+    code's sentence speaks of an approval, and an opening has none.
+  - *A Save that changes nothing sends nothing,* and goes back to the record with no word of "saved" (decided in the
+    slice's review, 2026-12-27). A save of no change would be an edit all the same, and whoever pressed it could no
+    longer post the opening. After a save that no answer came to, one is sent: that one may have landed, and the draft
+    then holds what was put back on the form since.
+  - *Two saves meet by item,* since an item stands on one line. One that both sides added stays on both cards, the
+    second marked: which count is right is the writer's to say. A line that the writer put back, after a save of theirs
+    that no answer came to had gone without it, stays: that save may be what took it off.
+  - *A refusal that only an edit can answer says whose edit it is.* Whoever edits an opening can no longer post it, so
+    the posting's dialog tells its reader to ask whoever wrote it, or to cancel it.
+  - *The posting's dialog adds the quantities up unit by unit,* for the check against the counted sheet, and lists every
+    line. No dialog says a cost, whoever reads it.
+  - *A posting that no answer came to is not sent again until the record was read again,* also when its dialog was
+    closed in between: nothing undoes one. A version that moved while the dialog stood open is said in it, and the press
+    is not held: it goes with the version that the page now shows. Where the record lists the posting no more, posted or
+    cancelled meanwhile or edited by this reader, the dialog says that instead, and the press is held.
+  - *A refusal told once its form or its dialog is gone names the opening by its store* while it is a draft, for a draft
+    has no number: a save's, the two acts', and that of a file to attach. A file to remove is named by its own label.
+  - *The button of a new one is offered by the key alone.* Whoever holds the key for less than the company sees it, and
+    the form then offers them no store (P5.4). Before P5.12 no ready-made role but the system administrator's holds the
+    key.
+  - *What the adjustment's screens had alone is shared now,* and nothing in them changes: the card of a line and its
+    boxes, a figure in the unit it was written in, the red box over a form, the list of what a posting moves, and the
+    save that forgets what the item's box found (§13.2, corrected there). One badge is there for an opening, a receipt
+    and a return, whose statuses are the same.
+  - *Rollback* (RK-30): revert the change. The drafts written meanwhile stay, and the API reads, posts and cancels them.
+    What was posted stays in the ledger, and is put right by an adjustment.
+- **P5.6a built** (2026-12-26). The goods receipt of a store as a draft, as the P5 re-detail's §4.1 to §4.4, §6.4, §6.12,
+  §7.10 and §9.1 say: written on one order that was sent and one store it delivers to, changed, given its files and
+  cancelled; its register and its record; the page `administration.goods-receipts` with its keys `.view`, in five
+  ready-made roles, and `.create`, in none until P5.12; its number's counter, its topic, the category
+  `administration-delivery-documents`, the store its draft holds from retiring, and its answer to the acts that end an
+  order. It moves no stock and nothing of an order, and P5.8 posts it. P5.6 is two pull requests (§3, corrected there):
+  what is due at a store, and the signal that refreshes it, are P5.6b. Where the code had to choose, or does other than
+  the re-detail says:
+  - *What P5.5 left open is settled* (§7.10, corrected there). An order that receipts were posted on is told the number
+    of the last by `postedAt`, one reversed since among them; a draft is told by its store's code, whoever began it, by
+    their Arabic name, and its Cairo day. A posted receipt with no number ends the act in a 500, and is never read as
+    "none".
+  - *From this slice a draft stops the buyer,* and nobody can write one but whoever holds every key, or a role made by
+    hand. The words that the web has for it since P5.5 say to post it or to cancel it; no screen does either before
+    P5.W3, and its cancel goes by the route. The dialog of an order's cancel that is refused for one closes in those
+    words, with the store, the writer and the day, and no longer as an order that changed.
+  - *A draft begun or cancelled signals its order too* (§10.1, added there), on the buyer's branch: it changes which acts
+    the order's record offers, and whoever may end the order can be of another branch than the store's, or read no
+    receipt.
+  - *A draft may leave a refusal without its reason,* and the posting asks for it (§6.4, corrected there): a line is
+    saved as it is counted.
+  - *A line copies the order's,* and not the item, at each save that sends it: what came is held against what was
+    ordered. Where the item is counted in another unit since, the record says so beside the line, as the other two
+    documents' do, and only the posting refuses it.
+  - *A store that none of the order's lines goes to is refused before the caller's reach over it is asked,* a 422 before
+    the 403, as §4.2's table has it. It is asked of the store itself, since with no line sent the orders' own rule has
+    nothing to judge.
+  - *An order out of reach is answered as one that does not exist,* and the top bar's branch is asked of the store
+    alone: judged on the order as well, its 400 could hardly be met.
+  - *An edit that sends no lines asks whether the order still receives,* and judges no stored line again: the record says
+    what is to come of each now, and the posting judges them all.
+  - *The same note's receipts are looked for over the whole company* (§6.12, corrected there), and one that the reader may
+    not open is told by its number and status alone.
+  - *Once a receipt has ended its record says nothing of its order as it stands,* nor of other receipts: it is what was.
+  - *No price on any read* (§9.3, corrected there). The order's price of each line is stored from the first save, and
+    P5.8 adds the field with the rule of who sees it.
+  - *`shared/link-write.ts` and `shared/snapshot-schemas.ts` are lifted* from the openings, the adjustments and the
+    orders, whose behaviour does not change: the one write of a listed file, and the schemas of a copied store and of a
+    name. The order as a draft meets it is read in `purchase-order-receiving.ts`, beside what the posting moves of it.
+  - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. The drafts stay in a collection that
+    nothing reads, hold no number and no stock, and stop no order any more; their files stay in Files. Once one is
+    posted the orders would hear that nothing was received, so the slice is changed forward and not reverted.
+- **P5.6b built** (2026-12-27). What is due at a store, as the P5 re-detail's §4.1, §6.12, §9.3 and §10.1 say:
+  `GET /goods-receipts/receivable`, the lines still to come of the issued orders, by order and store, for whoever holds
+  `administrationGoodsReceipt.create` over the store's branch; and the signal that the issue, the cut, the short-close
+  and the cancel of an order send to each branch its goods were to go to. P5.6 is whole with it, and P5.W3 shows it.
+  Where the code had to choose, or does other than the re-detail says:
+  - *It lists what a create would take* (§4.1, corrected there): the lines that go to a branch the key reaches whole,
+    under the top bar's choice. A key held over a department is shown nothing, for its create is refused there.
+  - *The reach is asked twice,* of the orders and of each of their lines, since one order may bring goods to stores of
+    several branches. `branchScopeMatchOn` in `shared/branch-scope.ts` asks the shared rule of another field than
+    `branchId`, in each alternative of a reach too; `twoBranchScopeMatch` still waits for P7.
+  - *A search finds a group, and the group is shown whole:* by the start of the order's number, or any part of the code
+    or the name that an item has now. A line names its item as the order does.
+  - *A retired item's line stays listed,* and is found by a search: its goods are still ordered. Only a receipt that
+    accepts units of it is refused (OD-70 A; §4.4 there).
+  - *`mayPost` speaks of pair A2 alone.* It is false for whoever approved the order, and the rest of what a posting asks
+    is P5.8's to judge.
+  - *A draft holds nothing back:* what is to come is the same beside it, and its group names it.
+  - *The stores hear only of what was due to them* (§10.1, corrected there). An approved order may be cut or cancelled
+    before it is sent, and nothing is signalled of it then. `signalDeliveries` does not ask the status itself: P5.7
+    corrects an order that had closed already, P5.8 closes one by a receipt, and each will call it as it is.
+  - *A holder of `.create` without `.view` hears no signal,* for the topic asks `.view`; their list is read again when
+    they come back to it. No ready-made role will hold the one without the other (§9.1 there).
+  - *`deliveredTo` moved to `purchase-order-progress.ts`,* which loads the contracts alone. The audit file needs it now,
+    and would have loaded the event bus from the events' file, or the people feature from the rules'.
+  - *What it reads.* Measured on 607 orders, 103 of them issued: a reader of one branch gets `ix_delivery_receipt` and
+    examines only the issued orders that go to its stores. A reader of the whole company names no branch and examines
+    all 607, unless the top bar names one, or the filter an order or a supplier. Accepted while the orders are few.
+    `receiptStatus`, the index's third key, is not asked: an issued order always has something to come.
+  - *Rollback* (RK-30; §15 there): revert the change. It writes nothing; it reads and it signals.
+- **P5.W3a built** (2026-12-27). The goods receipts on screen, but for their form, as the P5 re-detail's §9.2 to §9.4 and
+  §13.2 say: what is due at the reader's stores, «بانتظار التوريد»; the register «أذون الاستلام»; and the record, with
+  the supplier's papers and a draft's cancel. With them come the navigation row, the home page's tile, the count of what
+  is due, and the link from a movement to the receipt that made it. They stand on what P5.6 built: no route, key or
+  contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *P5.W3 is two pull requests* (§3, corrected there). No screen begins a receipt or edits one before the form, P5.W3b,
+    which merges right after. Until then the lines due have no «تسجيل الاستلام», the register says of an empty list only
+    that there is none, and the record draws nothing for the edit that the server lists. The sentence above a draft says
+    already that it can be edited; it loses those words if the form is held up by more than a day.
+  - *No button posts a receipt, and none stands disabled in its place.* A draft says it instead, first of all and to
+    every reader: nothing entered the store by it, the system does not post it yet, and its order cannot be cancelled
+    while it stands. The buyer reads there why their order cannot be. P5.W4 takes the sentence out.
+  - *Once its order takes no more goods, a draft says only that,* with the order's status, and to cancel it. The server
+    lists the edit of such a draft all the same, and refuses it; P5.8, which opens those rules again, is to list it with
+    its reason. A status that is null says nothing of the order.
+  - *What the posting will ask for is marked on the line,* and refuses nothing: more accepted than is still to come now,
+    goods refused with no reason, «أخرى» with no words, and an item counted in another unit since. What is still to come
+    is a column of a draft alone, and one that is not known is a dash and never 0.
+  - *A receipt out of the reader's reach is said, and not opened:* that the same note number stands on it, with its
+    number where it has one, and with no writer, no day and no link. The sentence names both causes, the reader's
+    permission and the branch chosen in the top bar, since the server narrows by both and does not say which it was.
+  - *Whoever approved the order is told only that they may not post its receipt* (§9.4, corrected there), and not that
+    they may write it: the ready-made role that approves orders holds no `.create`, and an order that has ended takes
+    no receipt from anybody.
+  - *The receipts' register goes back to its last page* from one past it, as the lines due do: choosing a branch in the
+    top bar keeps the page's number. The module's other registers did not yet; they do since "Registers mended", below.
+  - *The lines due say what was cancelled too* (§9.4, corrected there), under what was ordered, or the figures would not
+    add up. A group's heading names no branch, and does not say that its reader approved the order: the record does.
+  - *The order's number is text on both lists,* since whoever keeps a store holds no key of orders. The record links it
+    for whoever may read orders.
+  - *The order a link asks about is a chip,* and is not remembered. Where no row names it, its own record is asked, by
+    whoever may read orders alone.
+  - *The filters find what was retired:* a supplier, by the box of the orders' register, which draws what it drew; and
+    any item, one that no store keeps among them.
+  - *What is due is read again when its reader comes back to the page,* since a holder of `.create` without `.view`
+    hears no signal; and so is a record, whose draft shows what is still to come.
+  - *Three files that §13.2 did not name* (added there): `GoodsReceiptNotes.tsx`, what is said above a draft, which the
+    form will say too; `OrderChip.tsx`; and `SupplierFilter.tsx`, lifted from the orders' register.
+  - *A page remembers no filter that it says it leaves out.* `remembered-filters-coverage.spec.ts` checks it now, for
+    every module: the order remembered on the receipts' register had passed it.
+  - *What the buyer reads of a refused cancel stays* until P5.W4 makes it true: to post the draft or to cancel it.
+  - *Rollback* (RK-30): revert the change. The drafts stay, and the API reads and cancels them; but one that stands
+    still holds its order's cancel back, and no screen cancels it then.
+- **P5.W3b built** (2026-12-27). The form that writes a goods receipt and edits its draft, as the P5 re-detail's §9.4
+  and §13.2 say: one form on two pages with no navigation row, opened by «تسجيل الاستلام» on the lines due and by the
+  record's edit. An empty register now sends whoever may write one to the lines due. P5.W3 is whole with it. No route,
+  key or contract of the API changes. Where the code had to choose, or does other than the re-detail says:
+  - *The cards are the order's lines,* as the server lists what is due, then what the draft holds of lines due there no
+    more. None is added or taken off: one left empty did not come, and is not sent. A receipt with no line at all is
+    saved, for a draft may wait for its count.
+  - *What is accepted follows what was delivered until somebody types in its box.* From there on 0 is an answer, and an
+    emptied box asks for a number; it follows again only once both boxes are empty, so no typed figure vanishes. What a
+    stored draft says was accepted is somebody's own, and follows nothing.
+  - *What is still to come is said only where it is known.* An order that ended, one delivered whole, and one of another
+    branch than the top bar's are all read as nothing at all, so the card then says nothing of it, never 0, and no save
+    is held for it. The form says of all of them alike that nothing on the order can be received for its warehouse now,
+    in words of its own (`editor.emptyOrder`): those of the lines due speak of all the reader's warehouses, and the
+    order may still bring goods to another of them.
+  - *Save waits for the two counts alone.* More accepted than is still to come holds it only where the save sends the
+    lines: whoever mends the note's number answers for no line of an older day, which the server does not judge either.
+    Nor does it hold where the last reading of what is due failed, for its figures may be old: the server is asked.
+  - *The reason is never chosen for the writer, and holds no save* (§9.4, corrected there): a draft may lack it, and the
+    posting will ask for it. More delivered than is still to come is marked, and the mark names «زائد عن المطلوب». Once
+    nothing is refused the reason's boxes go and keep their text, and none of it is sent.
+  - *An edit sends what changed,* its lines whole once any of them differs, their order aside. A Save that changes
+    nothing sends nothing, as an opening's (P5.W2).
+  - *Two saves of a draft meet by the order's line.* What was delivered with what was accepted is one value, so that one
+    side's accepted never ends above the other's delivered; the reason with its words is another. This writer's two
+    counts, where they are kept, bring their reason over a line that refuses nothing on the other side, and their notes
+    too over one taken off there. A reason given here to a line taken off there keeps its counts with it, for alone it
+    would be of nothing. An accepted count that nobody typed still follows after it, unless it is what the draft holds
+    now.
+  - *A refusal is found by the order's line among those that were sent,* for its number there is not its card's. A count
+    that nobody typed follows a newer reading by itself, and may be right again before its writer has looked: the red
+    box over the form then still says why nothing was saved, until they type.
+  - *A save refused for its order, its store or a retired item reads the receipts again too:* the figures that the form
+    judged by are not those that the server did.
+  - *A form that is open stays open.* A reading that brings nothing more, or fails, takes away nothing that was typed. A
+    stored draft opens on its own lines where what is due cannot be read, and says over them that only those are shown.
+  - *Once its order takes no more goods a draft cannot be saved,* and the form says so with the order's status. The
+    server lists the edit of such a draft all the same, as P5.W3a found; P5.8 is to list it with its reason.
+  - *Above the form stands what stands above the record,* by the same `GoodsReceiptNotes.tsx`, and its links open in a
+    tab of their own, so that nothing typed is left. That the note's number is on another receipt is known of a stored
+    draft alone, and said while its box holds the number that was read: no route answers for a number being typed. A new
+    receipt hears of it on its record, right after its first save (§9.4, corrected there). The red box of a refused save
+    stands over them, where an opening's stands under its note: a note that goes with a newer reading would otherwise
+    take the box out of view, once it was brought there.
+  - *«تسجيل الاستلام» needs both of the receipt's keys,* as the form's route does. Whoever holds `.create` alone reads
+    what is due and has no button to a page that would refuse them.
+  - *What the stock documents' forms share takes the receipt too* (§13.2, corrected there): the red box and the save
+    that answers one press as they were, and the card of a line, which now may leave its bin out, where the lines are
+    not the writer's to take off. `quotation-form.ts` exports its reading of a whole number.
+  - *P5.W4 takes two sentences out:* `goodsReceipts.draftNote`, above a draft's record, and
+    `goodsReceipts.editor.draftOnly`, above a new form. Both say that the system does not post a receipt yet.
+  - *Rollback* (RK-30): revert the change. The drafts stay, the record shows them and cancels them, and the API edits
+    them. With P5.W3a reverted too no screen cancels one, and a draft that stands holds its order's cancel back.
+- **P5.7a built** (2026-12-27). The supplier return as a draft, as the P5 re-detail's §4.1 to §4.4, §6.5, §6.12, §7.9
+  and §9.1 say: goods of a posted receipt given back to their supplier, or a line of it that was entered wrongly
+  corrected; written on that receipt, changed, given its files and cancelled; its register and its record; the page
+  `administration.supplier-returns` with its keys `.view`, in three ready-made roles, and `.create`, the storekeeper's;
+  its number's counter, its topic and the store its draft holds from retiring. With it, what is left to return of a
+  posted receipt, `GET /goods-receipts/returnable-lines`, and what a posted receipt's record says of its returns. It
+  moves nothing. P5.7 is two pull requests (§3, corrected there): the posting is P5.7b, and comes before P5.8. Where the
+  code had to choose, or does other than the re-detail says:
+  - *Nobody can write one yet,* since no receipt can be posted before P5.8. The storekeeper's role has the key all the
+    same: it starts no store, as the openings' and the receipts' would (§3 there).
+  - *A receipt with nothing accepted stands as it was posted.* No line of it can be returned (`qty` is at least 1), so
+    one that was refused whole, or that is wrong only in what it says came or was refused, is corrected by nothing.
+    **A question for the owner,** with this default, which holds nothing back.
+  - *A draft return says no price to anybody* (§9.3, corrected there), as a draft receipt's record says none. The price
+    of each line is stored from the first save, copied from the receipt's. Once the return is posted its record says it
+    to whoever's `administrationPurchaseOrder.view` reaches the order's branch.
+  - *A posted receipt's record is filled here* (§6.12), which the re-detail gave to no slice: `movedStock`, what was
+    returned of each line and what may still be, and its returns. It gains no price: that is P5.8's.
+  - *A return that the reader may not open is named all the same,* by its number, its day and its reasons, without its
+    id: what it took back is in the receipt's own lines.
+  - *What is left stands on a draft return's lines too* (§6.12, added there), so that a refused line can be explained
+    there: the returnable lines leave out a line with nothing left. It is what is left now, and this draft holds none
+    of it back.
+  - *The returnable lines of a receipt that is not posted are a 422,* `goodsReceiptId` · `notPosted`, the create's own
+    words; of one with nothing left to return, an empty list (§4.1, corrected there). Four outcomes are named for what
+    becomes of the quantity on the order: `comesAgain`, `reopensOrder`, `backToRequests`, `orderUnchanged`.
+  - *Each of that read's two keys finds the receipt within its own reach.* A key of returns held over a department finds
+    it there, and is refused at the create, which asks the whole branch.
+  - *A receipt out of reach is answered as one that does not exist* (§4.2's 404), the branch chosen in the top bar
+    included: a receipt says its own branch, so there is no other to refuse in a 400.
+  - *A retired store or item refuses no draft.* What came in may go back. The ledger refuses the posting into a retired
+    store, and only where a line moves stock.
+  - *An edit that sends no lines judges none:* the posting judges them all.
+  - *A draft return signals its own topic alone.* It holds nothing of its receipt or of its order, so neither has
+    anything new to say.
+  - *A line in the trail says which line it is of* (§10.2, added there): a return's the receipt's, and from here a
+    receipt's the order's, which P5.6a left out. Both can hold two lines of one item, and an edit from one to the other
+    left no row and told nobody.
+  - *A receipt's record lists the act `return` before it has a screen* (P5.W4). The web draws the acts it has one for,
+    `GOODS_RECEIPT_RECORD_ACTS`, and has words for those alone.
+  - *Files §13 there did not name:* `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; the
+    receipts' `goods-receipt-returning.ts`, through which a return reads its receipt, and `goods-receipt-returnable.ts`;
+    `purchase-order-rules.ts` and the orders' `index.ts`, for what becomes of the quantity. `supplier-return-events.ts`
+    is P5.7b's.
+  - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. The drafts,
+    if there are any, stay in a collection that nothing reads, and hold no number, no stock and no store any more;
+    their files stay in Files.
+- **Registers mended** (2026-12-27). Two faults of the module's lists, found in the reviews of P5.6 and P5.W3a. A search
+  that held a NUL, U+2028 or U+2029 was answered 500, on every list of the module; and a list whose page was emptied
+  under its reader said that it holds nothing, though earlier pages did. No route or key of the API changes, and a
+  search with no control character finds what it found, or more. Where the code had to choose:
+  - *A character that nobody looks for reads as a space.* MongoDB refuses the three in a pattern: the driver a NUL, and
+    the server the two separators, which JavaScript hands it as an escape that it does not know. The other control
+    characters failed nothing, and are read alike: a tab or a line break was already passed over in an Arabic name, by
+    its folded key, and in a Latin one it found only a name stored with the same. A run of them is one space, before the
+    trim and the bound, so a search of nothing else is no search, and what was typed around it stays as it was typed.
+  - *A space of a search matches any gap of the stored text,* a run of blanks and control characters (`escapeRegExp` in
+    the module's `shared/master-data.ts`). A name or an RFQ's subject may hold a tab, pasted from two cells of a sheet,
+    and would no longer be found by its own text. A Latin name or a subject stored with either separator is found by its
+    parts alone: a search that held one failed before, and JavaScript hands MongoDB no pattern that it can match one by.
+  - *The search is written once,* `administrationSearch` in the contracts, with its bound as its argument: 100 for the
+    people and the purchase requests and 200 for the others, as before. Every search of the module is that one, the
+    pickers' among them, and `administration-search.spec.ts` holds a schema to come to it. No other text of a query
+    reaches a pattern.
+  - *Other modules' searches are as they were,* HR's register of people too, which the module's picker asks with a
+    search already read this way. The same three characters fail there, and wait for their own change.
+  - *Every paged list of the module goes back to its last page* once its page's own answer is in and is empty, as the
+    awaiting-decision lists did (P5.W1b) and the receipts' two (P5.W3a): what waits to be bought, the purchase
+    requests, the RFQs, the orders, the stock, its movements, its adjustments, the opening balances, the items, the
+    suppliers, the warehouses, and the units and categories, each tab by its own list. The address is replaced, so that
+    Back does not lead to the emptied page. The answer of another page, kept while this one is read, calls no list empty,
+    nor does its own from an earlier visit while it is read again: the list is loading. Only the first page, which has
+    none before it, keeps its empty words while it is read again.
+  - *Two lists keep their page to themselves, and go back alike:* the RFQ editor's dialog of lines still to be bought,
+    and the stores on an item's page. The first is emptied as its page is; the second hardly ever, for a store that an
+    item entered leaves that list only with its reader's reach, but one rule for all is one that a new list can be held
+    to: `paged-lists.spec.ts` reads every file of the module that draws a pager.
+  - *What waits to be bought is counted in requests,* as the server pages it, and not in the lines that the table shows.
+  - *A list that asks nothing is not empty.* The warehouses wait for the branches of their filter, and one that is no
+    longer offered goes from the address by itself, with its page. The purchase requests wait for the names of the
+    departments, and where those cannot be read their error stays in view, with its retry.
+  - *Rollback* (RK-30): revert the change. Nothing is stored by it.
+- **P5.11a built** (2026-12-27). What a stock adjustment tells, as the P5 re-detail's §11 says: seven templates, the
+  scheduled task `administration.stockAdjustmentApprovals`, and its place on senior management's page, the desk
+  `administration.stockAdjustment` with the figure `stockAdjustmentsAwaiting`. No screen of the module changes. It came
+  ahead of its place, for it needs nothing of a receipt, and closes the gap of §1.5 C21 there. What a delivery tells is
+  P5.11b, after P5.7 and P5.8 (§3, corrected there). Where the code had to choose, or does other than the re-detail
+  says:
+  - *One sweep for the three documents on a chain,* `shared/approval-sweep.ts`: what each one hands in is whom it waits
+    on, its two sends and the words of its log. The requests and the orders moved onto it with their specs untouched;
+    then one case of the requests' was made to tell the rungs left of a chain from the whole of it.
+  - *Two English bodies say "the warehouse's balances",* and §11.1 is corrected there: they said "the store's", and a
+    store is a warehouse in everything that a user reads.
+  - *What became of it is told to whoever wrote it* (`createdBy`), as an order's buyer is, and not to a colleague who
+    edited or submitted it for them.
+  - *One that awaits its decision is told of to people, never to a key:* the engine names its approvers. A store with no
+    department goes to its branch's chain, or to the company's. One whose department has left the branch tells nobody,
+    and the sweep's log names it.
+  - *Nobody can decide one of a store with no department:* while a department's rung is left on its chain, those who may
+    step in over the whole company are told, and not those over its branch alone, for no act on that rung is theirs
+    (found in review). Where that rung stands empty below the branch's, they are not told either, though they may act on
+    the branch's: the rungs are counted from the first unsettled one, and the P2 plan accepts that limit (§1.2, item 24).
+    A request and an order always have a department.
+  - *An act tells after its audit row, and before its event.* A posting signals the stock first, and what it says of an
+    item below its minimum comes last. An act's notice that could not be sent is not sent again, as those of P2 to P4
+    are not. The next morning's reminder makes good the approvers'.
+  - *An adjustment stopped twice at one rung in one day* is told of the second time only the next morning, as an order.
+  - *The sweep has no index of its own.* It names no branch and walks the adjustments by `_id`, as the two before it do,
+    keeping those that wait. `ix_branch_status_created` does not serve it (§6.10, corrected there). Accepted while the
+    adjustments are few; each run's log line says how many it swept.
+  - *Four scheduled tasks and not five.* The late deliveries' code is P5.11b's and its manifest entry P5.12's. A case
+    checks that it is not there yet.
+  - *A row on management's page hides nothing,* for an adjustment holds no amount: who wrote it, how many lines it has
+    and its warehouse, to whoever opens the page. It names no department. Approving there posts it, and an approval that
+    takes out more than there is, is refused there in words.
+  - *A note beside an adjustment opens its record,* and reaches whom it waits on.
+  - *On paper a long warehouse name is cut* as an order's supplier is, so that the row stays one line.
+  - *The adjustment's signal re-reads management's page* for whoever holds `.view`, and the five-minute read for anyone
+    else, as the order's.
+  - *A page of «الإدارة العليا» left open over the deploy is reloaded once.* The older page does not know the new figure:
+    where it shows Administrative Affairs' own, the next read of them ends on the error screen, whose button reloads.
+    The orders' figure did the same. The guard against it is the page's owners' (row 29 of the findings below).
+  - *Until a chain is set on `/system/approvals` nothing of this is sent:* no adjustment can be submitted (P5 re-detail
+    §15).
+  - *Still owed:* the fact that P5Q-2 asks for, before any store starts. P5Q-1 and P5Q-9 were answered on 2026-12-27
+    (§16.12), and the re-detail's §2 and §15 say so.
+  - *Rollback* (RK-30): revert the change. The approvers find the adjustments on the awaiting page, as before. The
+    templates stay seeded and nothing sends them; notices already sent stay, and their link opens nothing until the
+    change is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

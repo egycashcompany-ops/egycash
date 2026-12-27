@@ -1,8 +1,10 @@
-// What the two stock-adjustment suites share (P5 plan §12.2): the world they boot, with a store's writers
+// What the three stock-adjustment suites share (P5 plan §12.2): the world they boot, with a store's writers
 // and approvers; its two approval chains, one for branch A and one for the department «المخازن
 // والمشتريات»; an adjustment brought by the module's own routes to wherever a case begins; and what is
 // held after every case. `administration-stock-adjustments.spec.ts` has the draft and its record,
-// `administration-stock-adjustment-decisions.spec.ts` what is submitted, decided and posted.
+// `administration-stock-adjustment-decisions.spec.ts` what is submitted, decided and posted, and
+// `administration-stock-adjustment-notices.spec.ts` whom it tells, its daily task and senior management's
+// page (P5.11a). `opening-balance-world.ts` builds the openings' own over it (P5.4).
 import { Types } from 'mongoose';
 import request from 'supertest';
 import { expect } from 'vitest';
@@ -11,7 +13,7 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationStockAdjustmentDetailDto,
-  type AdministrationStockAdjustmentKind,
+  type AdministrationStockMovementKind,
   type AdministrationWarehouseDto,
   type ApprovalLevel,
   type ApprovalWorkflowDto,
@@ -191,7 +193,7 @@ export const returned = (who: Person, doc: Read, reason = 'راجع الكميا
 export const cancel = (doc: Read, reason?: string, who = here.keeper) =>
   act(who, doc, 'cancel', reason === undefined ? {} : { reason });
 /** What the record offers its reader: each act, on or why not. */
-export const actsOf = ({ availableActions }: Detail): string[] =>
+export const actsOf = ({ availableActions }: Pick<Detail, 'availableActions'>): string[] =>
   availableActions.map(({ key, enabled, reason }) => `${key}:${enabled ? 'on' : (reason ?? '')}`);
 
 export const pdf = (text = 'x') => ({
@@ -243,7 +245,7 @@ export const holding = async (
   warehouse: { id: string },
   { id, code, unitId }: AdministrationItemDto,
   qty: number,
-  kind: AdministrationStockAdjustmentKind = 'adjustmentIn',
+  kind: AdministrationStockMovementKind = 'adjustmentIn',
 ): Promise<void> => {
   await stockReady();
   await ensureStockRows([{ warehouseId: warehouse.id, itemId: id }]);
@@ -386,6 +388,7 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'stockAdjustment.return.beforeWrite',
   'stockAdjustment.signedCopy.beforeWrite',
   'stockAdjustment.cancel.beforeWrite',
+  'openingBalance.post.beforeWrite',
 ];
 /** Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. */
 export const heldAfterEach = async (): Promise<void> => {

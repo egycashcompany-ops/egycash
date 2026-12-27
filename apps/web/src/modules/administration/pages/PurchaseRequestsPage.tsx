@@ -45,12 +45,14 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Button } from '../../../shared/ui/Button';
-import { Input, Select } from '../../../shared/ui/form';
+import { Select } from '../../../shared/ui/form';
 import { BoxIcon, ChartIcon, InboxIcon, PlusIcon } from '../../../shared/ui/icons';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { usePurchaseRequests } from '../api/purchase-requests-queries';
 import { useDepartmentNames } from '../api/warehouses-queries';
+import { DayBox } from '../components/DayBox';
 import { PurchaseRequestStatusBadge } from '../components/PurchaseRequestStatusBadge';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import {
@@ -128,14 +130,18 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   const departmentUnread = departmentKey !== '' && departmentsFailed;
   const paramsKey = `${sp.toString()}|${departmentIds.join(',')}|${mine ? (me?.id ?? '') : ''}`;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const changeSort = (by: string): void => {
     const dir = sort !== null && sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -174,10 +180,21 @@ export const PurchaseRequestsPage = (): JSX.Element => {
   );
   // The figures open from the header, closed on the way in.
   const [figuresOpen, setFiguresOpen] = useState(false);
-  const { data, isLoading, isError, error, refetch } = usePurchaseRequests(
-    params,
-    !waitingForDepartments && !departmentUnread,
-  );
+  const asked = !waitingForDepartments && !departmentUnread;
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    usePurchaseRequests(params, asked);
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
+  // Choosing a branch in the top bar keeps the page and leaves fewer: a page past the last one would say that
+  // there is no request. Replaced in the address, so that Back does not lead there again. What is kept while
+  // nothing is asked is no answer of this page.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: asked && data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const columns: Column<AdministrationPurchaseRequestDto>[] = [
     {
@@ -412,36 +429,19 @@ export const PurchaseRequestsPage = (): JSX.Element => {
             <option value="">{t('administration.purchaseRequests.filters.everyone')}</option>
             <option value="1">{t('administration.purchaseRequests.filters.mine')}</option>
           </Select>
-          {/* Each day box in a label, as HR's registers write theirs: the label sizes to the box
-              rather than the box taking the bar's width, and names it on screen from `sm`. */}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t('administration.purchaseRequests.filters.from')}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t('administration.purchaseRequests.filters.from')}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">
-              {t('administration.purchaseRequests.filters.to')}
-            </span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t('administration.purchaseRequests.filters.toLabel')}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t('administration.purchaseRequests.filters.from')}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t('administration.purchaseRequests.filters.to')}
+            name={t('administration.purchaseRequests.filters.toLabel')}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
         </FilterBar>
 
         {/* The lower floor, unlike the module's other registers: under the band and a filter bar
@@ -451,9 +451,15 @@ export const PurchaseRequestsPage = (): JSX.Element => {
         <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
             columns={columns}
-            rows={data?.items ?? []}
+            rows={rows}
             rowKey={(request) => request.id}
-            loading={isLoading || waitingForDepartments}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            // Departments not read keep their own error in view.
+            loading={
+              isLoading ||
+              waitingForDepartments ||
+              (asked && noRow && (isPlaceholderData || (isFetching && page > 1)))
+            }
             error={departmentUnread ? departments.error : isError ? error : undefined}
             onRetry={() => void (departmentUnread ? departments.refetch() : refetch())}
             {...(sort === null ? {} : { sort })}

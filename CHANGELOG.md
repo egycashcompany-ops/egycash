@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Added
 
+- **The signed copy of a gold paper is kept in the system** (owner, 2026-12-13). The receiving receipt, the
+  delivery order, the ownership transfer order and the monthly control report each have an upload button; once
+  the photo or PDF is filed, the button becomes the stamp «موقّع» and opens it. Whoever prints a paper files its
+  copy. The control report's needs a new permission, «حفظ التقارير الموقّعة», which nobody is given by the update.
+- **A new look for the gold screens** (owner, 2026-12-13): the dashboard, bars, receiving, delivery, transfers,
+  owners, representatives, reports and portal accounts. Receiving, delivery and transfer are entered in short
+  steps that say what is still missing, and the dashboard gathers unconfirmed work behind «يحتاج انتباهك». The
+  vaults, the vault settings, the keys and the customer portal look as they did.
+- **A bank shows its own logo** beside its name on the gold screens when no logo was uploaded for it.
 - **«كيف أسمح باستخدام الموقع؟» on the attendance card** (owner, 2026-12-26: «ممكن تظهر جبنها علامة ؟ … طرق اعطاء الـ
   Access سواء اندرويد او Iphone»). The card said «استخدام الموقع محظور لهذه الصفحة» and named the browser's settings,
   not the way there. A question mark in a circle, with its question, now opens the steps in place.
@@ -285,6 +294,245 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: people are told of a stock adjustment, and the general manager sees those that wait.**
+  P5.11a of Phase 5 (`docs/12-planning/administration-module-phase-5.md` §11): a stock adjustment, «تسوية مخزنية», tells
+  the people it concerns, in the system and by e-mail.
+  - Whoever must decide it is told when it reaches them, each morning while it still waits, and when it is cancelled
+    meanwhile. If nobody on its steps can decide it, whoever may step in is told.
+  - Whoever wrote it is told that it was approved and the balances updated, that it was rejected and nothing changed, or
+    that it was returned to them for amendment.
+  - The page «بانتظار القرار» of «الإدارة العليا» lists the adjustments that wait for the last approval, with who wrote
+    each one, how many lines it has and which warehouse it changes. Whoever may approve them decides there, as on the
+    adjustment's own page. A note written beside one reaches its approvers and opens the adjustment.
+  - «تسويات مخزنية بانتظار الاعتماد» is a new figure of Administrative Affairs on the same module's pages, for the
+    whole company and by branch.
+  - No message shows a quantity or a price: each names the adjustment by its number and opens it.
+  - A page of «الإدارة العليا» left open from before this release needs one reload. Until then it may end on the error
+    screen when it reads Administrative Affairs' figures again, and that screen's own button reloads it.
+- **Administrative Affairs: the module's lists, mended.** Two faults of the module's lists.
+  - A search that holds a hidden character, as text pasted from another program may, no longer fails. The character
+    reads as a space, and one searched for alone is no search. A space in a search also finds a tab, or a wider gap, in
+    a stored name.
+  - When nothing is left on the page a reader is on, the list goes back to its last page. Another branch chosen in the
+    top bar may leave a list so, or the last row of the page once it no longer matches the filters. The list used to
+    say that it holds nothing, though its earlier pages held rows. The browser's Back does not lead to the emptied page
+    again. No list says that it is empty by the answer of another page, or while a page past its first is being read
+    again. The goods receipts, and what awaits a decision or a delivery, did so already.
+- **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
+  supplier of a goods receipt that was posted, «مرتجع مشتريات». It has no screen yet, and **nobody can write one yet**:
+  no goods receipt can be posted before a later slice.
+  - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
+    not as ordered, expired, or another reason in words.
+  - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
+    stands on every line of a return or on none, for the two do different things to the purchase order.
+  - No more goes back of a line than the store accepted, less what went back of it already. A draft holds none of it
+    back, so two drafts may name the same goods.
+  - A return takes up to 20 files, PDF or images, while it is a draft.
+  - Whoever writes returns for a store needs no permission on goods receipts or on purchase orders. A draft shows no
+    prices. Once a return is posted, its prices are shown to whoever may read the purchase order.
+  - A draft takes nothing out of the stock, and changes nothing of the receipt or of the order. While it stands its
+    store cannot be retired. Any colleague who may write in that store can change it or cancel it.
+  - The record of a posted goods receipt says for each line how much was returned and how much still may be, and names
+    the returns posted of it. A receipt of which nothing was accepted has nothing to return, and stands as it was
+    posted.
+  - Posting a return, which takes the goods out of the stock, comes in the next slice.
+  - Where an order holds one item twice, a draft goods receipt whose line is moved from one to the other now leaves a
+    row in the audit trail, and a colleague who has it open sees the change. Before, it said nothing.
+  - Two new permissions: «عرض مرتجعات المشتريات», which the storekeeper, the Administrative Affairs manager and the
+    internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
+- **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
+  edits it while it is a draft. **Posting a receipt, which puts its goods into the stock, is still to come,** and no
+  ready-made role but the system administrator's can write one yet.
+  - «تسجيل الاستلام», beside each order and store in «بانتظار التوريد», opens the form on the two, for whoever may both
+    read goods receipts and write them. «تعديل إذن الاستلام», on a draft's page, opens the same form. While there is no
+    goods receipt yet, the page «أذون الاستلام» tells whoever may write one to start from «بانتظار التوريد».
+  - The form lists the items that the order still brings to the store, with how much of each is still to come. Nobody
+    fills in a quantity for the writer: they type what the supplier delivered, and what is accepted follows it, up to
+    what is still to come, until they type that too. What was refused is worked out, and its reason is chosen from the
+    list.
+  - An item that did not come is left empty, and is not saved. A draft may be saved with no item yet, or with goods
+    refused and no reason: the reason is needed before the posting. No more is accepted than was delivered, or than is
+    still to come; more delivered than that is marked, and can be saved with the rest refused.
+  - Above a new receipt the form says that it is saved as a draft, which adds nothing to the store's balance, and that
+    its purchase order cannot be cancelled while the draft stands. It names the other drafts for the same order and
+    store, and says when the reader approved the order, and so may not post its receipt. On a draft saved before, it
+    also says when another receipt has the same delivery-note number.
+  - When someone else saved the draft meanwhile, the form shows it as it now is with the reader's own changes kept, to
+    be checked and saved again. When its order takes no more goods, the form says so and the draft cannot be saved.
+  - When no answer comes to the save of a new receipt, the form says that it may have been saved, and links to that
+    order's drafts, in another tab, so that it is not written twice.
+- **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): what the stores still wait for, and the goods
+  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above; **posting a receipt,
+  which puts its goods into the stock, is still to come.**
+  - «أذون الاستلام» is in the menu and on the module's home page, for whoever may read goods receipts: each one with its
+    status, its purchase order, its supplier, its store, the number of the supplier's delivery note, how many lines it
+    has and the day it was posted, and «به مرفوض» where goods were refused. It is searched by the start of its number,
+    of the order's or of the delivery note's, and filtered by status, store, supplier, item or the days it was posted
+    on. Suppliers and items no longer in use can be chosen there too.
+  - A receipt's page shows for each line how much the supplier delivered, how much was accepted, how much was refused
+    and why, with who wrote the receipt and the supplier's papers, «مستندات التوريد». While it is a draft, whoever may
+    write it attaches files to it there and removes them, or cancels it. No price is shown to anybody.
+  - Above a draft the page says that nothing was added to the store's balance by it, and that its purchase order cannot
+    be cancelled while it stands; or, once the order takes no more goods, that the draft is to be cancelled. It also
+    says when the reader approved the order, and so may not post its receipt, and when there is another draft for the
+    same store, or another receipt with the same delivery-note number.
+  - A draft's line shows what is still to come of it now, and is marked when more was accepted than that, when the
+    reason for a refusal is missing, or when its item is now counted in another unit.
+  - «بانتظار التوريد» opens from the page «أذون الاستلام», or from its count on the home page, for whoever may write
+    goods receipts: under each order and store, the items still to come, with how much was ordered, received, cancelled
+    and is still to come, «متأخر» once the delivery day has passed, and the drafts already written. No ready-made role
+    but the system administrator's has that permission yet.
+  - In «حركة المخزون» the number of a goods receipt opens it, for whoever may read it.
+- **Administrative Affairs: what is due at a store.** P5.6b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §10.1): the goods that a store still waits for, of the
+  purchase orders sent to their suppliers. Its page came with P5.W3a, above. **No ready-made role can read it**: it
+  needs the permission to write a goods receipt, which no ready-made role holds before the stores start.
+  - Whoever receives for a store sees each order that still brings something to it, whichever branch bought the goods:
+    its number, its supplier, the day it is to come and whether that day has passed, and for each item how much was
+    ordered, how much arrived, how much was cancelled and how much is still to come.
+  - The order with the earliest day comes first, and an order without a day comes last. The list can be searched by the
+    start of an order's number, or by the code or the name of an item, and narrowed to one store, supplier or order.
+  - Beside each order it names the draft receipts already written for that store, and it says when the reader may not
+    post a receipt because they approved the order. It shows no prices.
+  - When an order is sent, cut, closed short or cancelled, the branches of its stores are told at once, so that the
+    list refreshes by itself.
+- **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
+  in one delivery, «إذن استلام». Its pages came with P5.W3a and P5.W3b, above. **No ready-made role can write one**:
+  until the stores start, only an account that holds every permission can, or a role made by hand.
+  - A goods receipt is written on one purchase order that was sent to its supplier, and on one store that the order
+    delivers to. For each line that came it says how much was delivered, how much was accepted, and why the rest was
+    refused: damaged, not as ordered, expired, more than was ordered, or another reason in words.
+  - No more is accepted than is still to come on the line, and nothing of an item that is no longer in use.
+  - It takes the supplier's own number of the delivery note, and up to 20 files, PDF or images. When the same note
+    number was already used for that supplier, in any store, the receipt says so and is saved all the same.
+  - Whoever receives for a store writes on any order that delivers to it, whichever branch bought the goods, and needs
+    no permission on purchase orders. The receipt shows no prices.
+  - A draft adds nothing to the stock and changes nothing of the order. While it stands its store cannot be retired,
+    and its order can be neither cancelled nor closed: the answer names the store, whoever wrote the draft and its day.
+    Any colleague who may write in that store can change it or cancel it.
+  - Posting a receipt, which puts the goods into the stock, comes in a later slice.
+  - Two new permissions: «عرض أذون الاستلام», which the storekeeper, the procurement officer and manager, the
+    Administrative Affairs manager and the internal auditor now have; and «تسجيل أذون الاستلام وترحيلها», which no role
+    has yet.
+- **Administrative Affairs: opening balances, on screen.** P5.W2 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4). What a store held before the system began to
+  count it can now be written, checked and posted on the screens. **Only the system administrator can write one yet:**
+  no other role has the permission «تسجيل الأرصدة الافتتاحية وترحيلها», and it takes two people who have it.
+  - «الأرصدة الافتتاحية» opens from the page «المخزون», for whoever may read the stock: each one with its status, its
+    store, the day it was counted, how many lines it has and the day it was posted. It is searched by its number,
+    and filtered by status, by store or by the days it was posted on.
+  - «رصيد افتتاحي جديد», for whoever may write one, asks for the store and the day of the count, then for each item
+    that was counted, how many of it there were and what one cost before tax. The cost may be left empty. The form
+    says to leave out what came on a purchase order whose goods receipt is not posted yet.
+  - It says above the form that whoever writes an opening balance, or edits it, does not post it. On its page they
+    see «ترحيل» disabled, with that reason. Pressing «حفظ» with nothing changed is no edit: it saves nothing.
+  - Its page shows its lines, who prepared it, its files, and what each unit cost, to whoever may see that. The signed
+    count sheet is attached there while it is a draft.
+  - Before «ترحيل» is pressed, the window says how much enters the store of each unit, with every line under it, and
+    that the opening balance can never be edited after it.
+  - An item that has already moved in the store is named, with what to do: a stock adjustment whose reason is
+    «رصيد افتتاحي متأخر».
+  - When an item's unit has changed since it was counted, the form asks for its quantity and its cost again, and says
+    what each was.
+  - In «حركة المخزون» the number of an opening balance opens it.
+- **Administrative Affairs: how a purchase order ends once its goods come.** P5.5 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). It has no screen yet, and
+  **nothing changes until goods receipts exist**, in a slice after this one: «أمر شراء» and «طلب شراء» work as they
+  do today.
+  - A purchase order will close by itself when all that is still ordered on it has come.
+  - When only part of an order comes, whoever may cancel orders ends it with what came, «إنهاء أمر الشراء», and
+    always with a reason. What never came goes back to its purchase requests, to be ordered again.
+  - Once a goods receipt was posted on an order it is ended and no longer cancelled, for its goods are in a store.
+    Before that it is cancelled, as today. A goods receipt still in draft holds either one back until it is posted
+    or cancelled.
+  - A cancel of part of an order never takes the last of what is still to come: the answer says which of the two
+    ends the order.
+  - A purchase request will close by itself when nothing of it is left to buy and no open order still holds any of
+    it. A closed request is not opened again: what comes back to it is counted as cancelled.
+- **Administrative Affairs: leaving a form while it is being saved.** Whoever leaves the form of a purchase
+  request, an RFQ, a quotation or a purchase order before its save is answered now stays where they went,
+  and a message says what became of it: saved, not saved and why, or not confirmed. The save itself goes on.
+  Pressing «حفظ» twice in a row no longer saves twice.
+- **Administrative Affairs: opening balances of the stores.** P5.4 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.6, §7.7): what a store held before the
+  system began to count it, «رصيد افتتاحي». Its screens came with P5.W2, above.
+  - An opening balance is written on one store, as a draft: the day the stock was counted, and how much there was
+    of each item. It takes up to 20 files, PDF or images, the counted sheet among them.
+  - Somebody else posts it: whoever wrote it or edited it never does. Its quantities enter the store at that
+    moment, all of them or nothing, whatever day they were counted. It takes its number then,
+    «OB-2026-000001», and never changes again.
+  - An item enters a store this way once, and only before anything else of it has moved there. A store may take
+    several, each of other items. Stock found later is put right by a stock adjustment.
+  - What a unit cost may be left out when nobody knows it. An opening balance shows it only to whoever may write
+    them and to whoever sees the purchase orders of the whole company. The audit log keeps it in clear for whoever
+    may read that log, and a cost written on the counted sheet is seen by whoever may open the sheet.
+  - When an item's unit is changed after it was counted, the opening balance is refused until its quantities are
+    entered again: a count of pieces is never taken for one of boxes.
+  - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
+    no role but the system administrator's has it yet. Two people need it: one writes, the other posts.
+- **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
+  its last approval on the screens. **Nothing can be submitted before an approval chain for stock
+  adjustments is set** on `/system/approvals`.
+  - «تسوية مخزنية جديدة», in the register, opens the form for whoever may write one. It asks for the store,
+    among those they may write in. Once the draft is saved its store never changes.
+  - Each line asks for its kind first, «تسوية بالزيادة», «تسوية بالنقص» or «هالك», then for the item, how much
+    of it, and why, from the reasons of that kind. The items offered are those that stores keep, retired ones
+    among them.
+  - Beside a line that takes stock out stands what the store holds of the item now, for whoever may see it. A
+    line that takes more is marked and can still be saved: it is the last approval that is refused.
+  - A draft may be saved with its store alone. The words behind «أخرى», and the file of a write-off, are asked
+    for when it is submitted.
+  - «تعديل التسوية», on a draft's page, opens the same form. When someone else saved the draft meanwhile, the
+    form shows it as it now is with the reader's own changes kept, to be checked and saved again.
+  - When an item's unit has changed since a draft was written, the form asks for that line's quantity again
+    and says what it was: 40 pieces never become 40 boxes unnoticed.
+  - When no answer comes to the save of a new adjustment, the form says that it may have been saved, and links
+    to the drafts, in another tab, so that it is not written twice.
+  - A box that searches for a warehouse, an item or a supplier says so when it cannot be read, with a button
+    that asks again, instead of saying that nothing matches.
+- **Administrative Affairs: stock adjustments, decided on screen.** P5.W1b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). **Nothing can be submitted before an
+  approval chain for stock adjustments is set** on `/system/approvals`.
+  - «التسويات المخزنية» is in the menu and on the module's home page: each adjustment with its status, its
+    store, how many lines it has, who wrote it and when. It is searched by its number, and filtered by status,
+    by store or by the days it was written on.
+  - An adjustment's page shows its lines, each with its kind, its quantity and its reason, the steps of its
+    approval with the earlier rounds, and its files. While it is a draft or waits, a line that takes stock out
+    shows what the store holds of the item now, and is marked when that is not enough. A line is marked too when
+    its item is no longer counted in the unit its quantity was written in.
+  - It is submitted, approved or rejected, returned for amendment and cancelled from that page. An act that is
+    held back says why beside it. Before an approval is pressed, the window says that the last one changes the
+    store's balances, and that the adjustment can never be edited after it.
+  - «المستندات المؤيدة», PDF or images, are attached to a draft there. The page says when a write-off still
+    needs one.
+  - Whoever may approve adjustments opens those awaiting a decision from the register, or from their count on
+    the home page. That list, and those of the purchase requests and orders, go back to the last page there
+    is once a page's last row is decided.
+  - In «حركة المخزون» the number of an adjustment opens it, for whoever may read it.
+  - In the registers of the purchase requests and the orders, a typed «تاريخ الإنشاء» changes the list once
+    it is complete, not at each digit of its year.
+- **Administrative Affairs: what the stores hold, and every movement, on screen.** P5.W1a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2, §9.4). Nothing is written here: the figures
+  come from the documents that move stock, whose screens come next, so the lists stay empty until the first
+  of them is posted.
+  - «المخزون» is in the menu and on the module's home page: each item in each store, with what is on hand,
+    its minimum and the day it last moved. It is searched by the item's code or name, and filtered by
+    store, by category, or by what is at or under its minimum or has run out. With either of these two,
+    whoever sees purchase orders sees what is on its way.
+  - The page says that what was issued on paper is not taken off the balance until a stock adjustment
+    records it.
+  - «حركة المخزون», from its header or from a row, lists what came in and went out: when, by which
+    document, by whom and why. It opens on the last 30 days, or, from a row that last moved before them,
+    on that day and what followed. For one item it adds up what each kind of movement came to.
+  - An item's page shows what each store holds of it, to whoever may read the stock, under the same
+    sentence on what was issued on paper.
+  - When stock of an item has moved, the refusal to change whether it is a stock item is said beside that
+    box.
 - **Administrative Affairs: stock adjustments, approved and posted.** P5.3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.2 to §4.4, §7.3, §7.6). It has no screen yet, and
   **nothing can be submitted before an approval chain for stock adjustments is set** on
@@ -1422,6 +1670,10 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Switching working times on measures the previous days at once** (2026-12-27). A day worked while
+  «احتساب الحضور وفق مواعيد العمل» was off kept its empty figures after it was switched on, so a late arrival
+  read «تأخر وأكمل الوردية» with hours still missing. The daily sheet, the employee's record, the reports and the
+  crew list now measure it. A day payroll closed, and one already measured, stay as they are.
 - **«الخدمة قيد إعادة التشغيل» on the sign-in page in the morning, with the system up** (owner, 2026-12-26: «بتواجه
   الناس الصبح بين الساعة ٧ والساعة ٧ ونص بيقولهم الخدمة غير متاحه»). It is said when a phone's own network drops,
   most often as it moves from its data to a wifi. Since 2026-12-24 the page made one more attempt, at once.

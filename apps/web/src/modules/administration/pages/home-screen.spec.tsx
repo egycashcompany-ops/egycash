@@ -5,7 +5,8 @@
 // card is one. From P2.W2 the purchase requests' tile and their two counts — awaiting approval
 // under `.view`, awaiting a decision within reach under `.approve` — and an approver who holds the
 // approve key alone finds that count rather than the no-access panel (P2 plan §9.2). From P4.W3 the
-// same of the purchase orders' approver.
+// same of the purchase orders' approver, and from P5.W1b of the stock adjustments'. From P5.W3a the goods
+// receipts' tile under `.view`, and what is still to come under `.create`, neither with the other's key.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,26 +16,33 @@ import {
   itemListKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestListKey,
+  receivableKey,
+  stockAdjustmentsAwaitingDecisionKey,
   supplierListKey,
   warehouseListKey,
 } from '../api/administration-keys';
 import { useAdministrationItems } from '../api/catalog-queries';
+import { useReceivable } from '../api/goods-receipts-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
   usePurchaseRequestsAwaitingDecision,
 } from '../api/purchase-requests-queries';
+import { useStockAdjustmentsAwaitingDecision } from '../api/stock-adjustments-queries';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
 import { ar, item, pageOf, renderScreen, text, warehouse } from '../screen-fixtures';
+import { receivableOrder } from '../goods-receipt-fixtures';
 import { supplier } from '../supplier-fixtures';
 import { orderAwaiting } from '../purchase-order-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
+import { adjustmentAwaiting } from '../stock-fixtures';
 import {
   ADMINISTRATION_SHORTCUTS,
   AWAITING_DECISION_PARAMS,
   AdministrationHomePage,
   COUNT_LINKS,
   PENDING_REQUESTS_PARAMS,
+  RECEIVABLE_PARAMS,
 } from './AdministrationHomePage';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
@@ -80,11 +88,29 @@ vi.mock('../api/purchase-orders-queries', async () => {
     ),
   };
 });
+vi.mock('../api/stock-adjustments-queries', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../api/stock-adjustments-queries');
+  return {
+    ...actual,
+    useStockAdjustmentsAwaitingDecision: vi.fn(
+      actual.useStockAdjustmentsAwaitingDecision as (...args: unknown[]) => unknown,
+    ),
+  };
+});
+vi.mock('../api/goods-receipts-queries', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../api/goods-receipts-queries');
+  return {
+    ...actual,
+    useReceivable: vi.fn(actual.useReceivable as (...args: unknown[]) => unknown),
+  };
+});
 const itemRead = vi.mocked(useAdministrationItems);
 const warehouseRead = vi.mocked(useAdministrationWarehouses);
 const pendingRead = vi.mocked(usePurchaseRequests);
 const awaitingRead = vi.mocked(usePurchaseRequestsAwaitingDecision);
 const ordersAwaitingRead = vi.mocked(usePurchaseOrdersAwaitingDecision);
+const adjustmentsAwaitingRead = vi.mocked(useStockAdjustmentsAwaitingDecision);
+const receivableRead = vi.mocked(useReceivable);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'AdministrationHomePage.tsx'), 'utf8');
@@ -100,6 +126,11 @@ const render = (
     [purchaseRequestListKey(PENDING_REQUESTS_PARAMS), pageOf([requestRow()], 9)],
     [awaitingDecisionKey(AWAITING_DECISION_PARAMS), pageOf([requestRow()], 4)],
     [purchaseOrdersAwaitingDecisionKey(AWAITING_DECISION_PARAMS), pageOf([orderAwaiting()], 3)],
+    [
+      stockAdjustmentsAwaitingDecisionKey(AWAITING_DECISION_PARAMS),
+      pageOf([adjustmentAwaiting()], 6),
+    ],
+    [receivableKey(RECEIVABLE_PARAMS), pageOf([receivableOrder()], 5)],
   ],
   failing: readonly (readonly unknown[])[] = [],
 ): string =>
@@ -117,6 +148,11 @@ const PR_APPROVE = 'administrationPurchaseRequest.approve';
 const RFQ_VIEW = 'administrationRfq.view';
 const PO_VIEW = 'administrationPurchaseOrder.view';
 const PO_APPROVE = 'administrationPurchaseOrder.approve';
+const STOCK_VIEW = 'administrationStock.view';
+const GR_VIEW = 'administrationGoodsReceipt.view';
+const GR_CREATE = 'administrationGoodsReceipt.create';
+const ADJ_VIEW = 'administrationStockAdjustment.view';
+const ADJ_APPROVE = 'administrationStockAdjustment.approve';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
 
 const ALL = [
@@ -129,6 +165,11 @@ const ALL = [
   RFQ_VIEW,
   PO_VIEW,
   PO_APPROVE,
+  STOCK_VIEW,
+  GR_VIEW,
+  GR_CREATE,
+  ADJ_VIEW,
+  ADJ_APPROVE,
   POLICY_MANAGE,
 ];
 
@@ -203,6 +244,10 @@ describe('the Administrative Affairs home', () => {
       purchaseRequests: '/administration/purchase-requests?status=pendingApproval',
       awaitingDecision: '/administration/purchase-requests/awaiting-decision',
       ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
+      adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
+      // Its list remembers filters and takes none that says «all»: the page alone keeps the address
+      // from being bare, and a store looked at yesterday from narrowing what was counted.
+      receivable: '/administration/goods-receipts/receivable?page=1',
     });
     expect(html).toContain('href="/administration/warehouses?active=true"');
     expect(html).toContain('href="/administration/items?active=true"');
@@ -210,6 +255,8 @@ describe('the Administrative Affairs home', () => {
     expect(html).toContain('href="/administration/purchase-requests?status=pendingApproval"');
     expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
     expect(html).toContain('href="/administration/purchase-orders/awaiting-decision"');
+    expect(html).toContain('href="/administration/stock-adjustments/awaiting-decision"');
+    expect(html).toContain('href="/administration/goods-receipts/receivable?page=1"');
   });
 
   it('gives the purchase requests their tile and the count awaiting approval, under the read key (P2.W2)', () => {
@@ -252,10 +299,88 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain('href="/administration/purchase-orders"');
     expect(html).not.toContain(ar('administration.home.noAccessTitle'));
     expect(html).not.toContain(ar('administration.home.awaitingDecision'));
-    // The last of the counts, after the requests'.
+    // After the requests', as their tiles stand.
     const all = render(ALL);
     expect(all.indexOf(ar('administration.home.ordersAwaitingDecision'))).toBeGreaterThan(
       all.indexOf(ar('administration.home.awaitingDecision')),
+    );
+  });
+
+  it('gives the stock its tile, after the purchase orders, and no count (P5.W1a)', () => {
+    const html = render([STOCK_VIEW]);
+    expect(html).toContain('href="/administration/stock"');
+    expect(html).toContain(ar('administration.nav.stock'));
+    expect(html).toContain(ar('administration.home.cards.stock'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/stock')).toBe(
+      tiles.indexOf('/administration/purchase-orders') + 1,
+    );
+    // And it is no other key's; the movements open from the balances, never from here.
+    expect(render(ALL.filter((key) => key !== STOCK_VIEW))).not.toContain(
+      'href="/administration/stock"',
+    );
+    expect(render(ALL)).not.toContain('/administration/stock/movements');
+  });
+
+  it('gives the goods receipts their tile, after the stock, and no count under the read key (P5.W3a)', () => {
+    const html = render([GR_VIEW]);
+    expect(html).toContain('href="/administration/goods-receipts"');
+    expect(html).toContain(ar('administration.nav.goodsReceipts'));
+    expect(html).toContain(ar('administration.home.cards.goodsReceipts'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/goods-receipts')).toBe(
+      tiles.indexOf('/administration/stock') + 1,
+    );
+    // Whoever reads the balances does not read the receipts by that.
+    expect(render([STOCK_VIEW])).not.toContain('goods-receipts');
+  });
+
+  it('counts what is still to come to the reader’s stores, under the key that receives it alone (P5.W3a)', () => {
+    const html = render([GR_CREATE]);
+    expect(text(html)).toContain(`${ar('administration.home.dueDeliveries')}5`);
+    expect(html).toContain('href="/administration/goods-receipts/receivable?page=1"');
+    // Whoever receives and does not read the receipts has no register to open, and has this count.
+    expect(html).not.toContain('href="/administration/goods-receipts"');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(html).not.toContain(ar('administration.home.adjustmentsAwaitingDecision'));
+    // The last of the counts.
+    const all = render(ALL);
+    expect(all.indexOf(ar('administration.home.dueDeliveries'))).toBeGreaterThan(
+      all.indexOf(ar('administration.home.adjustmentsAwaitingDecision')),
+    );
+  });
+
+  it('gives the stock adjustments their tile, after the goods receipts, and no count under the read key (P5.W1b)', () => {
+    const html = render([ADJ_VIEW]);
+    expect(html).toContain('href="/administration/stock-adjustments"');
+    expect(html).toContain(ar('administration.nav.stockAdjustments'));
+    expect(html).toContain(ar('administration.home.cards.stockAdjustments'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/stock-adjustments')).toBe(
+      tiles.indexOf('/administration/goods-receipts') + 1,
+    );
+    // Whoever reads the balances does not read the adjustments by that.
+    expect(render([STOCK_VIEW])).not.toContain('stock-adjustments');
+  });
+
+  it('counts the adjustments awaiting a decision within the reader’s reach, under the approve key alone (P5.W1b)', () => {
+    const html = render([ADJ_APPROVE]);
+    expect(text(html)).toContain(`${ar('administration.home.adjustmentsAwaitingDecision')}6`);
+    expect(html).toContain('href="/administration/stock-adjustments/awaiting-decision"');
+    // Whoever approves adjustments and does not read them has no register to open, and has this count.
+    expect(html).not.toContain('href="/administration/stock-adjustments"');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(html).not.toContain(ar('administration.home.ordersAwaitingDecision'));
+    // After the orders', as their tiles stand.
+    const all = render(ALL);
+    expect(all.indexOf(ar('administration.home.adjustmentsAwaitingDecision'))).toBeGreaterThan(
+      all.indexOf(ar('administration.home.ordersAwaitingDecision')),
     );
   });
 
@@ -305,14 +430,33 @@ describe('the Administrative Affairs home', () => {
     render([PO_APPROVE]);
     expect(ordersAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
     expect(awaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    // The adjustments', never under the key that reads their register (P5.W1b).
+    adjustmentsAwaitingRead.mockClear();
+    render([PO_APPROVE, ADJ_VIEW]);
+    expect(adjustmentsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, false);
+    expect(adjustmentsAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    ordersAwaitingRead.mockClear();
+    render([ADJ_APPROVE]);
+    expect(adjustmentsAwaitingRead).toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    expect(ordersAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
+    // What is still to come, never under the key that reads the receipts (P5.W3a).
+    expect(RECEIVABLE_PARAMS).toEqual({ page: 1, pageSize: 1 });
+    receivableRead.mockClear();
+    render([ADJ_APPROVE, GR_VIEW]);
+    expect(receivableRead).toHaveBeenCalledWith(RECEIVABLE_PARAMS, false);
+    expect(receivableRead).not.toHaveBeenCalledWith(RECEIVABLE_PARAMS, true);
+    adjustmentsAwaitingRead.mockClear();
+    render([GR_CREATE]);
+    expect(receivableRead).toHaveBeenCalledWith(RECEIVABLE_PARAMS, true);
+    expect(adjustmentsAwaitingRead).not.toHaveBeenCalledWith(AWAITING_DECISION_PARAMS, true);
   });
 
   it('lays the counts two a row and three from xl wherever a document’s count is drawn, three from lg otherwise, so no name is cut', () => {
     const grid = (html: string): string =>
       /<div class="([^"]*)" data-administration-counts="">/u.exec(html)?.[1] ?? '';
     const REQUEST_GRID = 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3';
-    // However many counts stand beside it: six; five (the auditor, procurement); one or two (the
-    // requester, the approve-only reader).
+    // However many counts stand beside it: eight; seven (one approval not held); one or two (the
+    // requester, the approve-only reader, whoever receives alone).
     expect(grid(render(ALL))).toBe(REQUEST_GRID);
     expect(grid(render(ALL.filter((key) => key !== PR_APPROVE)))).toBe(REQUEST_GRID);
     expect(grid(render(ALL.filter((key) => key !== PR_VIEW)))).toBe(REQUEST_GRID);
@@ -320,6 +464,8 @@ describe('the Administrative Affairs home', () => {
     expect(grid(render([PR_VIEW]))).toBe(REQUEST_GRID);
     expect(grid(render([PR_APPROVE]))).toBe(REQUEST_GRID);
     expect(grid(render([PO_APPROVE]))).toBe(REQUEST_GRID);
+    expect(grid(render([ADJ_APPROVE]))).toBe(REQUEST_GRID);
+    expect(grid(render([GR_CREATE]))).toBe(REQUEST_GRID);
     // The registers' counts alone, three at most, sit three a row: a fourth column would stand
     // empty and cut the English «Active warehouses» at 1024 px (measured live).
     const REGISTERS_GRID = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3';
@@ -348,6 +494,12 @@ describe('the Administrative Affairs home', () => {
     expect(render([PO_APPROVE], [], [orders])).toContain(
       ar('administration.home.countUnavailable'),
     );
+    const adjustments = stockAdjustmentsAwaitingDecisionKey(AWAITING_DECISION_PARAMS);
+    expect(render([ADJ_APPROVE], [], [adjustments])).toContain(
+      ar('administration.home.countUnavailable'),
+    );
+    const receivable = render([GR_CREATE], [], [receivableKey(RECEIVABLE_PARAMS)]);
+    expect(receivable).toContain(ar('administration.home.countUnavailable'));
   });
 
   it('tells a reader who holds none of the screens so', () => {

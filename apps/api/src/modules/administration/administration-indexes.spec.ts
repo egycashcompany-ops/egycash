@@ -168,7 +168,10 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationPurchaseRequest.ux_number',
   'AdministrationRfq.ux_number',
   'AdministrationPurchaseOrder.ux_number',
+  'AdministrationGoodsReceipt.ux_number',
+  'AdministrationOpeningBalance.ux_number',
   'AdministrationStockAdjustment.ux_number',
+  'AdministrationSupplierReturn.ux_number',
 ]);
 
 /**
@@ -341,6 +344,66 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('an opening’s register and its store’s postings have their indexes, and a store may take several (P5 plan §6.6, §6.10)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationOpeningBalance')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    // None unique over its store: each opening of one is of other items (OD-63 A).
+    expect(indexes).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+    });
+  });
+
+  it('a goods receipt’s register, its store’s postings, its order’s receipts and its supplier’s have their indexes (P5 plan §6.4)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationGoodsReceipt')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_po: { purchaseOrderId: 1 },
+      ix_supplier_posted: { supplierId: 1, postedAt: -1 },
+    });
+    // Whole, but for the number's: a partial one would leave a cancel of the order to scan.
+    expect(
+      indexes
+        .filter(([, options]) => options?.partialFilterExpression !== undefined)
+        .map(([, options]) => options?.name),
+    ).toEqual(['ux_number']);
+  });
+
+  it('a supplier return’s register, its store’s postings, its receipt’s returns and its order’s have their indexes (P5 plan §6.5)', () => {
+    const indexes =
+      administrationModels
+        .find((model) => model.modelName === 'AdministrationSupplierReturn')
+        ?.schema.indexes() ?? [];
+    expect(
+      Object.fromEntries(indexes.map(([fields, options]) => [String(options?.name), fields])),
+    ).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_warehouse_posted: { warehouseId: 1, postedAt: -1 },
+      ix_receipt: { goodsReceiptId: 1 },
+      ix_po: { purchaseOrderId: 1 },
+    });
+    // Whole, but for the number's, as the receipts'.
+    expect(
+      indexes
+        .filter(([, options]) => options?.partialFilterExpression !== undefined)
+        .map(([, options]) => options?.name),
+    ).toEqual(['ux_number']);
+  });
+
   it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
     const indexes = Object.fromEntries(
       (
@@ -453,7 +516,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’ and the evidence’s file categories, the requests’ and the RFQs’ templates and the procurement policy, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’, the quotations’, the signed papers’, the evidence’s and the deliveries’ file categories, the requests’, the RFQs’, the orders’ and the stock adjustments’ templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -465,6 +528,12 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const orders = body.indexOf('await ensurePurchaseOrderNumberCounter();');
     // The year's stock-adjustment series (P5.3a): each submission raises it again first (P5.3b).
     const adjustments = body.indexOf('await ensureStockAdjustmentNumberCounter();');
+    // The year's opening-balance series (P5.4): each posting raises it again first.
+    const openings = body.indexOf('await ensureOpeningBalanceNumberCounter();');
+    // The year's goods-receipt series (P5.6a): each posting raises it again first (P5.8).
+    const receipts = body.indexOf('await ensureGoodsReceiptNumberCounter();');
+    // The year's supplier-return series (P5.7a): each posting raises it again first (P5.7b).
+    const returns = body.indexOf('await ensureSupplierReturnNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -474,10 +543,15 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const signedPapers = body.indexOf('await ensureSignedPapersCategory();');
     // What a document that puts stock right rests on (P5.3a), ensured again by a first upload too.
     const evidence = body.indexOf('await ensureEvidenceCategory();');
+    // What comes with a delivery (P5.6a), ensured again by a first upload too.
+    const deliveries = body.indexOf('await ensureDeliveryDocumentsCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     // The RFQs' two (P3.8; P3 plan §11): a step of its own, so neither feature's failure is the other's.
     const rfqTemplates = body.indexOf('await ensureRfqTemplates();');
+    // The orders' (P4.8; P4 plan §11.1), and the stock adjustments' (P5.11a; P5 plan §11.1).
+    const orderTemplates = body.indexOf('await ensurePurchaseOrderTemplates();');
+    const adjustmentTemplates = body.indexOf('await ensureStockAdjustmentTemplates();');
     // The one policy (P3.5): its first read writes it again when this step failed.
     const policy = body.indexOf('await administrationProcurementPolicyService.ensure();');
     const roles = body.indexOf('rbacService.ensureManagedRole(');
@@ -488,14 +562,20 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(rfqs).toBeGreaterThan(requests);
     expect(orders).toBeGreaterThan(rfqs);
     expect(adjustments).toBeGreaterThan(orders);
-    expect(category).toBeGreaterThan(adjustments);
+    expect(openings).toBeGreaterThan(adjustments);
+    expect(receipts).toBeGreaterThan(openings);
+    expect(returns).toBeGreaterThan(receipts);
+    expect(category).toBeGreaterThan(returns);
     expect(requestFiles).toBeGreaterThan(category);
     expect(quotationFiles).toBeGreaterThan(requestFiles);
     expect(signedPapers).toBeGreaterThan(quotationFiles);
     expect(evidence).toBeGreaterThan(signedPapers);
-    expect(templates).toBeGreaterThan(evidence);
+    expect(deliveries).toBeGreaterThan(evidence);
+    expect(templates).toBeGreaterThan(deliveries);
     expect(rfqTemplates).toBeGreaterThan(templates);
-    expect(policy).toBeGreaterThan(rfqTemplates);
+    expect(orderTemplates).toBeGreaterThan(rfqTemplates);
+    expect(adjustmentTemplates).toBeGreaterThan(orderTemplates);
+    expect(policy).toBeGreaterThan(adjustmentTemplates);
     expect(roles).toBeGreaterThan(policy);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
     for (const [from, to] of [
@@ -504,14 +584,20 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [requests, rfqs],
       [rfqs, orders],
       [orders, adjustments],
-      [adjustments, category],
+      [adjustments, openings],
+      [openings, receipts],
+      [receipts, returns],
+      [returns, category],
       [category, requestFiles],
       [requestFiles, quotationFiles],
       [quotationFiles, signedPapers],
       [signedPapers, evidence],
-      [evidence, templates],
+      [evidence, deliveries],
+      [deliveries, templates],
       [templates, rfqTemplates],
-      [rfqTemplates, policy],
+      [rfqTemplates, orderTemplates],
+      [orderTemplates, adjustmentTemplates],
+      [adjustmentTemplates, policy],
       [policy, roles],
     ] as const) {
       expect(body.slice(from, to)).toMatch(/catch \(err\)[\s\S]*logger\.warn\(/);
@@ -595,10 +681,9 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     // first write may build no collection. So the caller waits before it opens one.
     const feature = join('procurement', 'purchase-requests');
     const progress = read(join(feature, 'purchase-request-progress.ts'));
-    expect([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)).toEqual([
-      'moveOrdered',
-      'storeOrderStatus',
-    ]);
+    expect([
+      ...new Set([...progress.matchAll(/\brepository\.(\w+)\(/g)].map(([, write]) => write)),
+    ]).toEqual(['storeOrderStatus', 'moveOrdered']);
     expect(progress).not.toContain('ensureCollection');
     expect(read(join(feature, 'purchase-request.service.ts'))).toContain(
       '\n  readonly ready = repository.ensureCollection;\n',
@@ -614,11 +699,22 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       'cancel',
       'cancelRemainder',
     ]);
-    for (const body of acts) {
+    // The short-close settles its requests instead, in a transaction of its own (P5 plan §7.10).
+    const settling = orders
+      .split('\n  async ')
+      .filter((body) => body.includes('await settlePurchaseRequests('));
+    expect(settling.map((body) => body.slice(0, body.indexOf('(')))).toEqual(['close']);
+    for (const body of [...acts, ...settling]) {
       const waits = body.indexOf('await administrationPurchaseRequestService.ready();');
       expect(waits).toBeGreaterThan(0);
-      expect(waits).toBeLessThan(body.indexOf('this.writeAndGiveBack('));
+      expect(waits).toBeLessThan(body.search(/this\.writeAndGiveBack\(|unitOfWork\(/));
     }
+  });
+
+  it('what a goods receipt moves of an order waits in the receipt: the order’s share of it opens no transaction and builds no index (P5 plan §7.8)', () => {
+    const receiving = read(join('procurement', 'purchase-orders', 'purchase-order-receiving.ts'));
+    expect(receiving).toMatch(/\brepository\.moveReceived\(/);
+    expect(receiving).not.toMatch(/ensureCollection|\.ready\(|unitOfWork\(|startSession/);
   });
 
   it('the ledger’s two collections are waited for before a posting’s transaction, through `stockReady` (P5 plan §7.6)', () => {
@@ -687,11 +783,14 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
     const calls = {
       'procurement/purchase-requests/purchase-request-files.ts': list,
+      'warehouses/goods-receipts/goods-receipt-files.ts': list,
+      'warehouses/opening-balances/opening-balance-files.ts': list,
       'warehouses/stock-adjustments/stock-adjustment-files.ts': [
         ...list,
         'ensureCollection',
         'linkSignedCopy',
       ],
+      'warehouses/supplier-returns/supplier-return-files.ts': list,
     };
     expect(draftLists).toEqual(Object.keys(calls));
     for (const [host, expected] of Object.entries(calls)) {

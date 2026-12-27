@@ -1576,6 +1576,34 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'cart',
         permission: 'administrationPurchaseOrder.view',
       },
+      // What each warehouse holds of each item (P5.W1a). The movements that made it so are opened from
+      // here and have no row (OD-62 A).
+      {
+        en: 'Stock',
+        ar: 'المخزون',
+        route: '/administration/stock',
+        icon: 'layers',
+        permission: 'administrationStock.view',
+      },
+      // The register of what came to each store on its purchase orders (P5.W3a). A receipt's record and
+      // what is still to come are opened from here.
+      {
+        en: 'Goods receipts',
+        ar: 'أذون الاستلام',
+        route: '/administration/goods-receipts',
+        icon: 'inbox',
+        permission: 'administrationGoodsReceipt.view',
+      },
+      // The register of what puts a store's figures right (P5.W1b). A new adjustment, an adjustment's
+      // record and what awaits a decision are opened from here. The supplier returns join between the
+      // receipts and these, with their screens.
+      {
+        en: 'Stock adjustments',
+        ar: 'التسويات المخزنية',
+        route: '/administration/stock-adjustments',
+        icon: 'edit',
+        permission: 'administrationStockAdjustment.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {

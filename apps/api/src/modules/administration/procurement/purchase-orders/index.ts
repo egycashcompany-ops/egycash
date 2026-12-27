@@ -5,8 +5,36 @@ import './purchase-order-citations';
 import './purchase-order-item-lock';
 import './purchase-order-warehouse-hold';
 
-// What is on order, for the stock's lists (P5 plan §7.14).
-export { purchaseOrdersToCome } from './purchase-order-to-come';
+// What is on order, for the stock's lists (P5 plan §7.14), and what is due at the stores of whoever
+// receives there, for the goods receipts (§4.1).
+export {
+  purchaseOrderLinesDue,
+  purchaseOrdersToCome,
+  type PurchaseOrderLinesDue,
+} from './purchase-order-to-come';
+// What a goods receipt reads of its order (P5 plan §4.2, §7.12): the order itself, whoever approved it,
+// what is still to come of a line, why it would refuse the receipt, and what a return would do to it. With
+// them what goods receipts and supplier returns move of an order in their own transaction (§7.8, §7.9),
+// and the reader they register, so that the acts that end an order ask them whether one stands on it
+// (§7.10); and the order's signal, for whoever reads that answer on its record (§10.1).
+export { signalPurchaseOrder } from './purchase-order-audit';
+export { approversOf } from './purchase-order-readers';
+export { type AdministrationPurchaseOrderDoc } from './purchase-order.model';
+export {
+  giveBackReceivedLines,
+  purchaseOrderForReceipt,
+  receivePurchaseOrderLines,
+  type GivenBackOrder,
+  type ReceivedLine,
+  type ReceivedOrder,
+  type ReceivingBy,
+} from './purchase-order-receiving';
+export { receivingRefusal, returnOutcomeOf, toCome } from './purchase-order-rules';
+export {
+  registerPurchaseOrderReceiptReader,
+  type PurchaseOrderReceiptReader,
+  type PurchaseOrderReceipts,
+} from './purchase-order-receipts';
 // Management's desk, which the manifest registers, and the daily sweep it schedules (P4 plan §11).
 export { registerPurchaseOrderDesk } from './purchase-order-desk';
 export { purchaseOrderFileAuthorizer } from './purchase-order-files';

@@ -1,9 +1,11 @@
 // عمليات الدخول — the receipt editor, and the busiest screen in the module.
 //
-// Three columns, as the gold screen had them:
-//   LEFT   the header — who owns the shipment, who delivered it, who signed for it.
-//   MIDDLE one row per bar, with its destination vault and drawer.
-//   RIGHT  a live read-out of what those drawers will weigh AFTER the receipt is approved.
+// A guided form in four steps, ticked across the top as each is filled in:
+//   1  the receipt — its date and number, and whether our own team carried it;
+//   2  the parties — who owns the shipment, who delivered it, who signed for it;
+//   3  the bars — one numbered table row per bar, with its vault and drawer;
+//   4  where they go — what those drawers will weigh AFTER the receipt is approved.
+// The footer lists exactly what still blocks approval, and the approve button waits for it.
 //
 // The right-hand panel is not decoration: a drawer has a weight limit, and the operator needs to
 // see they are about to exceed it BEFORE approving, not as a refusal afterwards.
@@ -39,6 +41,7 @@ import {
   useUpdateGoldReceiving,
 } from '../api/gold-queries';
 import { EmployeePicker } from './EmployeePicker';
+import { RecordSignedCopy } from './SignedPaper';
 import { VehiclePicker } from './VehiclePicker';
 import { metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
@@ -52,6 +55,7 @@ import {
 } from '../lib/gold-format';
 import { printReceiptHtml } from '../lib/gold-print';
 import { parseImportFile } from './receiving-import';
+import { FieldGrid, FormSection, GuideSteps, MissingList } from './form-guide';
 import { printReceiving } from '../api/gold-api';
 import { withLatinFigures } from '../../../shared/lib/format';
 
@@ -79,8 +83,13 @@ const emptyLine = (): Line => ({
   drawerId: '',
 });
 
-/** One bar's row. Its drawer list depends on its vault, so the query lives with the row. */
-const LineRow = ({
+/**
+ * One bar, as a card of its own: a numbered heading with its delete button, then its fields in a
+ * grid that wraps to the window — every field labelled, nothing scrolled sideways. The card turns
+ * red for a repeated serial and flags its drawer until one is chosen.
+ */
+const BarCard = ({
+  index,
   line,
   vaults,
   duplicate,
@@ -88,6 +97,7 @@ const LineRow = ({
   onChange,
   onRemove,
 }: {
+  index: number;
   line: Line;
   vaults: GoldVaultDto[];
   duplicate: boolean;
@@ -97,138 +107,142 @@ const LineRow = ({
 }): JSX.Element => {
   const t = useT();
   const { data: drawers = [] } = useGoldVaultDrawers(line.vaultId, line.vaultId !== '');
+  const filled = line.serialNumber !== '' || line.weight !== '';
+  const unplaced = filled && line.drawerId === '';
+  const num = (key: keyof Line, label: string, required = false): JSX.Element => (
+    <Field label={label} required={required}>
+      <Input
+        type="number"
+        step="0.001"
+        inputMode="decimal"
+        value={line[key]}
+        disabled={readOnly}
+        className="tabular-nums"
+        onChange={(e) => {
+          onChange({ [key]: e.target.value });
+        }}
+      />
+    </Field>
+  );
   return (
     <div
-      className="flex items-end gap-2 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
-      style={{ minWidth: 900 }}
+      className={`rounded-2xl border p-4 ${
+        duplicate
+          ? 'border-red-300 bg-red-50/60 dark:border-red-500/40 dark:bg-red-500/10'
+          : 'border-slate-200 bg-white/60 dark:border-slate-700 dark:bg-slate-900/40'
+      }`}
     >
-      <Field label={t('gold.receiving.serial')}>
-        <Input
-          value={line.serialNumber}
-          disabled={readOnly}
-          error={duplicate}
-          style={{ width: 130 }}
-          onChange={(e) => {
-            onChange({ serialNumber: e.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('gold.common.brand')}>
-        <Input
-          value={line.brand}
-          disabled={readOnly}
-          style={{ width: 110 }}
-          onChange={(e) => {
-            onChange({ brand: e.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('gold.receiving.metal')}>
-        <Select
-          value={line.metalType}
-          disabled={readOnly}
-          style={{ width: 92 }}
-          onChange={(e) => {
-            onChange({ metalType: e.target.value as GoldMetalType });
-          }}
-        >
-          {metalOptions(t).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 text-sm font-extrabold text-slate-900 dark:text-slate-50">
+          <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-100 text-xs text-brand-800 dark:bg-brand-500/20 dark:text-brand-100">
+            {index + 1}
+          </span>
+          {t('gold.receiving.barCard', { number: index + 1 })}
+          {duplicate && (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-500/20 dark:text-red-300">
+              {t('gold.receiving.missingDuplicates')}
+            </span>
+          )}
+        </span>
+        {!readOnly && (
+          <Button
+            variant="ghost-danger"
+            size="sm"
+            leftIcon={<TrashIcon className="h-4 w-4" />}
+            onClick={onRemove}
+          >
+            {t('gold.common.delete')}
+          </Button>
+        )}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label={t('gold.receiving.serial')} required>
+          <Input
+            value={line.serialNumber}
+            disabled={readOnly}
+            error={duplicate}
+            dir="ltr"
+            onChange={(e) => {
+              onChange({ serialNumber: e.target.value });
+            }}
+          />
+        </Field>
+        <Field label={t('gold.receiving.metal')}>
+          <Select
+            value={line.metalType}
+            disabled={readOnly}
+            onChange={(e) => {
+              onChange({ metalType: e.target.value as GoldMetalType });
+            }}
+          >
+            {metalOptions(t).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {num('weight', t('gold.common.weight'), true)}
+        <Field label={t('gold.common.purity')}>
+          <Input
+            value={line.purity}
+            disabled={readOnly}
+            placeholder="999.9"
+            onChange={(e) => {
+              onChange({ purity: e.target.value });
+            }}
+          />
+        </Field>
+        <Field label={t('gold.common.brand')}>
+          <Input
+            value={line.brand}
+            disabled={readOnly}
+            onChange={(e) => {
+              onChange({ brand: e.target.value });
+            }}
+          />
+        </Field>
+        <Field label={t('gold.common.vault')}>
+          <Select
+            value={line.vaultId}
+            disabled={readOnly}
+            error={unplaced && line.vaultId === ''}
+            onChange={(e) => {
+              onChange({ vaultId: e.target.value, drawerId: '' });
+            }}
+          >
+            <option value="">{t('gold.form.choose')}</option>
+            {vaults.map((vault) => (
+              <option key={vault.id} value={vault.id}>
+                {vault.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('gold.common.drawer')}>
+          <Select
+            value={line.drawerId}
+            disabled={readOnly || line.vaultId === ''}
+            error={unplaced && line.vaultId !== ''}
+            onChange={(e) => {
+              onChange({ drawerId: e.target.value });
+            }}
+          >
+            <option value="">
+              {line.vaultId === '' ? t('gold.receiving.vaultFirst') : t('gold.form.choose')}
             </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('gold.common.weight')}>
-        <Input
-          type="number"
-          step="0.001"
-          value={line.weight}
-          disabled={readOnly}
-          style={{ width: 92 }}
-          onChange={(e) => {
-            onChange({ weight: e.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('gold.common.purity')}>
-        <Input
-          value={line.purity}
-          disabled={readOnly}
-          style={{ width: 78 }}
-          onChange={(e) => {
-            onChange({ purity: e.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('gold.common.vault')}>
-        <Select
-          value={line.vaultId}
-          disabled={readOnly}
-          style={{ width: 92 }}
-          onChange={(e) => {
-            onChange({ vaultId: e.target.value, drawerId: '' });
-          }}
-        >
-          <option value="">—</option>
-          {vaults.map((vault) => (
-            <option key={vault.id} value={vault.id}>
-              {vault.code}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('gold.common.drawer')}>
-        <Select
-          value={line.drawerId}
-          disabled={readOnly || line.vaultId === ''}
-          style={{ width: 88 }}
-          onChange={(e) => {
-            onChange({ drawerId: e.target.value });
-          }}
-        >
-          <option value="">—</option>
-          {drawers.map((drawer) => (
-            <option key={drawer.id} value={drawer.id}>
-              {drawer.number}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('gold.receiving.weightBeforePacking')}>
-        <Input
-          type="number"
-          step="0.001"
-          value={line.weightBeforePacking}
-          disabled={readOnly}
-          style={{ width: 100 }}
-          onChange={(e) => {
-            onChange({ weightBeforePacking: e.target.value });
-          }}
-        />
-      </Field>
-      <Field label={t('gold.receiving.weightAfterPacking')}>
-        <Input
-          type="number"
-          step="0.001"
-          value={line.weightAfterPacking}
-          disabled={readOnly}
-          style={{ width: 100 }}
-          onChange={(e) => {
-            onChange({ weightAfterPacking: e.target.value });
-          }}
-        />
-      </Field>
-      {!readOnly && (
-        <Button
-          variant="ghost-danger"
-          size="sm"
-          aria-label={t('gold.common.delete')}
-          onClick={onRemove}
-        >
-          <TrashIcon className="h-4 w-4" />
-        </Button>
-      )}
+            {drawers.map((drawer) => (
+              <option key={drawer.id} value={drawer.id}>
+                {t('gold.common.drawerNumber', { number: drawer.number })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          {num('weightBeforePacking', t('gold.receiving.weightBeforePacking'))}
+          {num('weightAfterPacking', t('gold.receiving.weightAfterPacking'))}
+        </div>
+      </div>
     </div>
   );
 };
@@ -377,6 +391,8 @@ export const ReceivingEditorDialog = ({
   );
 
   const readOnly = existing?.status === 'confirmed';
+  // The wizard: which step is on screen. Every step stays reachable from the strip above it.
+  const [stepIdx, setStepIdx] = useState(0);
   const companyReps = useGoldRepresentatives({ companyId, pageSize: 100 }, companyId !== '');
 
   // A server-numbered draft shows its number the moment the operator switches to that mode.
@@ -651,6 +667,38 @@ export const ReceivingEditorDialog = ({
     );
   }
 
+  // The guide: what each step needs, ticked as it is done, and what still blocks approval.
+  const filledLines = lines.filter((line) => line.serialNumber !== '' || line.weight !== '');
+  const infoDone = receiptDate !== '' && (!deliveredByUs || receiptNumber.trim() !== '');
+  const partiesDone = companyId !== '' && companyDelegateId !== '';
+  const barsDone =
+    filledLines.length > 0 &&
+    duplicates.size === 0 &&
+    filledLines.every((line) => line.serialNumber.trim() !== '' && Number(line.weight) > 0);
+  const placedDone = barsDone && filledLines.every((line) => line.drawerId !== '');
+  const unplacedCount = filledLines.filter((line) => line.drawerId === '').length;
+  const missing: string[] = [];
+  if (!infoDone) missing.push(t('gold.receiving.missingNumber'));
+  if (companyId === '') missing.push(t('gold.receiving.missingCompany'));
+  else if (companyDelegateId === '') missing.push(t('gold.receiving.missingDelegate'));
+  if (filledLines.length === 0) missing.push(t('gold.receiving.missingBars'));
+  if (duplicates.size > 0) missing.push(t('gold.receiving.missingDuplicates'));
+  if (filledLines.some((line) => line.serialNumber.trim() === '' || !(Number(line.weight) > 0))) {
+    missing.push(t('gold.receiving.missingBarFields'));
+  }
+  if (unplacedCount > 0) {
+    missing.push(t('gold.receiving.missingPlacement', { count: unplacedCount }));
+  }
+  // Only what the server would refuse holds the approve button back; the rest is guidance.
+  const blocked =
+    filledLines.length === 0 ||
+    duplicates.size > 0 ||
+    (deliveredByUs && receiptNumber.trim() === '') ||
+    filledLines.some((line) => line.serialNumber.trim() === '' || !(Number(line.weight) > 0));
+  const goldWeight = filledLines
+    .filter((line) => line.metalType === 'gold')
+    .reduce((sum, line) => sum + (Number(line.weight) || 0), 0);
+
   return (
     <Dialog
       open
@@ -658,15 +706,28 @@ export const ReceivingEditorDialog = ({
       title={title}
       size="full"
       footer={
-        <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {readOnly
-              ? t('gold.receiving.lockedHint')
-              : existing?.status === 'reverted'
-                ? t('gold.receiving.revertedHint')
-                : t('gold.receiving.draftHint')}
-          </span>
-          <span className="flex gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            {!readOnly && <MissingList items={missing} />}
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {readOnly
+                ? t('gold.receiving.lockedHint')
+                : existing?.status === 'reverted'
+                  ? t('gold.receiving.revertedHint')
+                  : t('gold.receiving.draftHint')}
+            </span>
+          </div>
+          <span className="flex flex-wrap gap-2">
+            {stepIdx > 0 && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setStepIdx((n) => n - 1);
+                }}
+              >
+                {t('gold.form.back')}
+              </Button>
+            )}
             <Can permission="goldReceiving.print">
               <Button
                 variant="secondary"
@@ -676,6 +737,15 @@ export const ReceivingEditorDialog = ({
                 {t('gold.common.print')}
               </Button>
             </Can>
+            {/* Once the paper is out it comes back signed, so its copy is filed right here. */}
+            {existing !== null && (
+              <RecordSignedCopy
+                kind="receiving"
+                refId={existing.id}
+                title={`${t('gold.receiving.printTitle')} ${existing.receiptNumber ?? ''}`}
+                size="md"
+              />
+            )}
             {!readOnly && (
               <Button
                 variant="secondary"
@@ -685,260 +755,315 @@ export const ReceivingEditorDialog = ({
                 {t('gold.common.saveDraft')}
               </Button>
             )}
-            {!readOnly && (
-              <Can permission="goldReceiving.confirm">
-                <Button
-                  leftIcon={<CheckIcon className="h-4 w-4" />}
-                  loading={confirm.isPending}
-                  onClick={() => void doConfirm()}
-                >
-                  {t('gold.receiving.confirm')}
-                </Button>
-              </Can>
+            {stepIdx < 3 ? (
+              <Button
+                onClick={() => {
+                  setStepIdx((n) => n + 1);
+                }}
+              >
+                {t('gold.form.next')}
+              </Button>
+            ) : (
+              !readOnly && (
+                <Can permission="goldReceiving.confirm">
+                  <Button
+                    leftIcon={<CheckIcon className="h-4 w-4" />}
+                    loading={confirm.isPending}
+                    disabled={blocked}
+                    title={blocked ? missing.join('، ') : undefined}
+                    onClick={() => void doConfirm()}
+                  >
+                    {t('gold.receiving.confirm')}
+                  </Button>
+                </Can>
+              )
             )}
           </span>
         </div>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[1fr_2.5fr_1fr]">
-        <div className="space-y-4">
-          <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-            <Field label={t('gold.receiving.receiptDate')}>
-              <Input
-                type="date"
-                value={receiptDate}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setReceiptDate(e.target.value);
-                }}
-              />
-            </Field>
-            <Checkbox
-              label={t('gold.receiving.deliveredByUs')}
-              checked={deliveredByUs}
-              disabled={readOnly}
-              onChange={(e) => {
-                setDeliveredByUs(e.target.checked);
-                if (id === null) setReceiptNumber('');
-              }}
-            />
-            <Field label={t('gold.receiving.number')}>
-              {deliveredByUs ? (
+      <GuideSteps
+        current={stepIdx}
+        onSelect={setStepIdx}
+        steps={[
+          { label: t('gold.receiving.stepInfo'), done: infoDone },
+          { label: t('gold.receiving.stepParties'), done: partiesDone },
+          { label: t('gold.receiving.stepBars'), done: barsDone },
+          { label: t('gold.receiving.stepReview'), done: placedDone },
+        ]}
+      />
+      {/* One step at a time, full width and unhurried; the steps above and the buttons below move
+          between them, and nothing typed is lost on the way. */}
+      <div className="mx-auto w-full max-w-5xl space-y-4">
+        {stepIdx === 0 && (
+          <FormSection
+            step={1}
+            title={t('gold.receiving.stepInfo')}
+            hint={t('gold.receiving.stepInfoHint')}
+            done={infoDone}
+          >
+            <FieldGrid>
+              <Field label={t('gold.receiving.receiptDate')} required>
                 <Input
-                  value={receiptNumber}
+                  type="date"
+                  value={receiptDate}
                   disabled={readOnly}
-                  placeholder={t('gold.receiving.numberManual')}
                   onChange={(e) => {
-                    setReceiptNumber(e.target.value);
+                    setReceiptDate(e.target.value);
                   }}
                 />
-              ) : (
-                <p className="rounded-lg border border-slate-200 px-3 py-2 font-bold tracking-wide text-brand-700 dark:border-slate-700 dark:text-brand-300">
-                  {receiptNumber === '' ? '…' : receiptNumber}
-                </p>
-              )}
-            </Field>
-            {deliveredByUs && (
-              <>
-                <EmployeePicker
-                  label={t('gold.receiving.teamLeader')}
-                  value={leader.id}
-                  valueLabel={leader.name}
-                  disabled={readOnly}
-                  onChange={(employeeId, name) => {
-                    setLeader({ id: employeeId, name });
-                  }}
-                />
-                <VehiclePicker
-                  label={t('gold.receiving.vehicle')}
-                  value={vehicle.id}
-                  valueLabel={vehicle.plate}
-                  disabled={readOnly}
-                  onChange={(vehicleId, plate) => {
-                    setVehicle({ id: vehicleId, plate });
-                  }}
-                />
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {t('gold.receiving.transportHint')}
-                </p>
-              </>
-            )}
-          </div>
-
-          <div className="grid gap-3">
-            <Field label={t('gold.receiving.company')}>
-              <Select
-                value={companyId}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setCompanyId(e.target.value);
-                  setCompanyDelegateId('');
-                  setCompanyDelegateNationalId('');
-                  setStorageDelegateId('');
-                  setStorageDelegateNationalId('');
-                }}
-              >
-                <option value="">{t('gold.common.select')}</option>
-                {companies.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.receiving.companyDelegate')}>
-              <Select
-                value={companyDelegateId}
-                disabled={readOnly || companyId === ''}
-                onChange={(e) => {
-                  setCompanyDelegateId(e.target.value);
-                  setCompanyDelegateNationalId(
-                    companyReps.data?.items.find((rep) => rep.id === e.target.value)?.nationalId ??
-                      '',
-                  );
-                }}
-              >
-                <option value="">
-                  {companyId === ''
-                    ? t('gold.receiving.selectCompanyFirst')
-                    : t('gold.receiving.selectDelegate')}
-                </option>
-                {(companyReps.data?.items ?? []).map((rep) => (
-                  <option key={rep.id} value={rep.id}>
-                    {rep.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.receiving.companyDelegateNationalId')}>
-              <Input
-                value={companyDelegateNationalId}
-                dir="ltr"
-                disabled={readOnly}
-                onChange={(e) => {
-                  setCompanyDelegateNationalId(e.target.value);
-                }}
-              />
-            </Field>
-            <Field label={t('gold.receiving.storageDelegate')}>
-              <Select
-                value={storageDelegateId}
-                disabled={readOnly || companyId === ''}
-                onChange={(e) => {
-                  setStorageDelegateId(e.target.value);
-                  setStorageDelegateNationalId(
-                    companyReps.data?.items.find((rep) => rep.id === e.target.value)?.nationalId ??
-                      '',
-                  );
-                }}
-              >
-                <option value="">
-                  {companyId === ''
-                    ? t('gold.receiving.selectCompanyFirst')
-                    : t('gold.receiving.selectDelegate')}
-                </option>
-                {(companyReps.data?.items ?? []).map((rep) => (
-                  <option key={rep.id} value={rep.id}>
-                    {rep.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.receiving.storageDelegateNationalId')}>
-              <Input
-                value={storageDelegateNationalId}
-                dir="ltr"
-                disabled={readOnly}
-                onChange={(e) => {
-                  setStorageDelegateNationalId(e.target.value);
-                }}
-              />
-            </Field>
-            <EmployeePicker
-              label={t('gold.common.supervisor1')}
-              value={supervisor1.id}
-              valueLabel={supervisor1.name}
-              disabled={readOnly}
-              onChange={(employeeId, name) => {
-                setSupervisor1({ id: employeeId, name });
-              }}
-            />
-            <EmployeePicker
-              label={t('gold.common.supervisor2')}
-              value={supervisor2.id}
-              valueLabel={supervisor2.name}
-              disabled={readOnly}
-              onChange={(employeeId, name) => {
-                setSupervisor2({ id: employeeId, name });
-              }}
-            />
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {t('gold.common.custodianHint')}
-            </p>
-            <Field label={t('gold.common.notes')}>
-              <Textarea
-                value={notes}
-                disabled={readOnly}
-                onChange={(e) => {
-                  setNotes(e.target.value);
-                }}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="flex min-h-0 flex-col">
-          {!readOnly && (
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                {t('gold.receiving.barsHeading', { count: lines.length })}
-                {duplicates.size > 0 && (
-                  <span className="text-xs text-red-600 dark:text-red-400">
-                    {t('gold.receiving.duplicateWarning')}
-                  </span>
-                )}
-              </p>
-              <div className="flex gap-2">
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    void onImport(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                />
-                {can('goldReceiving.import') && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    leftIcon={<UploadIcon className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      fileRef.current?.click();
+              </Field>
+              <Field label={t('gold.receiving.number')} required={deliveredByUs}>
+                {deliveredByUs ? (
+                  <Input
+                    value={receiptNumber}
+                    disabled={readOnly}
+                    placeholder={t('gold.receiving.numberManual')}
+                    onChange={(e) => {
+                      setReceiptNumber(e.target.value);
                     }}
-                  >
-                    {t('gold.receiving.import')}
-                  </Button>
+                  />
+                ) : (
+                  <p className="flex h-10 items-center rounded-lg border border-dashed border-brand-400/50 bg-brand-50/60 px-3 font-bold tracking-wide text-brand-700 dark:bg-brand-500/10 dark:text-brand-300">
+                    {receiptNumber === '' ? '…' : receiptNumber}
+                  </p>
                 )}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leftIcon={<PlusIcon className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    setLines((prev) => [...prev, emptyLine()]);
+              </Field>
+            </FieldGrid>
+            <div className="mt-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
+              <Checkbox
+                label={t('gold.receiving.deliveredByUs')}
+                checked={deliveredByUs}
+                disabled={readOnly}
+                onChange={(e) => {
+                  setDeliveredByUs(e.target.checked);
+                  if (id === null) setReceiptNumber('');
+                }}
+              />
+              {deliveredByUs && (
+                <div className="mt-3 grid gap-3">
+                  <EmployeePicker
+                    label={t('gold.receiving.teamLeader')}
+                    value={leader.id}
+                    valueLabel={leader.name}
+                    disabled={readOnly}
+                    onChange={(employeeId, name) => {
+                      setLeader({ id: employeeId, name });
+                    }}
+                  />
+                  <VehiclePicker
+                    label={t('gold.receiving.vehicle')}
+                    value={vehicle.id}
+                    valueLabel={vehicle.plate}
+                    disabled={readOnly}
+                    onChange={(vehicleId, plate) => {
+                      setVehicle({ id: vehicleId, plate });
+                    }}
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t('gold.receiving.transportHint')}
+                  </p>
+                </div>
+              )}
+            </div>
+          </FormSection>
+        )}
+        {stepIdx === 1 && (
+          <FormSection
+            step={2}
+            title={t('gold.receiving.stepParties')}
+            hint={t('gold.receiving.stepPartiesHint')}
+            done={partiesDone}
+          >
+            <div className="grid gap-3">
+              <Field label={t('gold.receiving.company')} required>
+                <Select
+                  value={companyId}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    setCompanyId(e.target.value);
+                    setCompanyDelegateId('');
+                    setCompanyDelegateNationalId('');
+                    setStorageDelegateId('');
+                    setStorageDelegateNationalId('');
                   }}
                 >
-                  {t('gold.receiving.addBar')}
-                </Button>
+                  <option value="">{t('gold.common.select')}</option>
+                  {companies.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <FieldGrid>
+                <Field label={t('gold.receiving.companyDelegate')} required>
+                  <Select
+                    value={companyDelegateId}
+                    disabled={readOnly || companyId === ''}
+                    onChange={(e) => {
+                      setCompanyDelegateId(e.target.value);
+                      setCompanyDelegateNationalId(
+                        companyReps.data?.items.find((rep) => rep.id === e.target.value)
+                          ?.nationalId ?? '',
+                      );
+                    }}
+                  >
+                    <option value="">
+                      {companyId === ''
+                        ? t('gold.receiving.selectCompanyFirst')
+                        : t('gold.receiving.selectDelegate')}
+                    </option>
+                    {(companyReps.data?.items ?? []).map((rep) => (
+                      <option key={rep.id} value={rep.id}>
+                        {rep.fullName}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.receiving.companyDelegateNationalId')}>
+                  <Input
+                    value={companyDelegateNationalId}
+                    dir="ltr"
+                    inputMode="numeric"
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      setCompanyDelegateNationalId(e.target.value);
+                    }}
+                  />
+                </Field>
+                <Field label={t('gold.receiving.storageDelegate')}>
+                  <Select
+                    value={storageDelegateId}
+                    disabled={readOnly || companyId === ''}
+                    onChange={(e) => {
+                      setStorageDelegateId(e.target.value);
+                      setStorageDelegateNationalId(
+                        companyReps.data?.items.find((rep) => rep.id === e.target.value)
+                          ?.nationalId ?? '',
+                      );
+                    }}
+                  >
+                    <option value="">
+                      {companyId === ''
+                        ? t('gold.receiving.selectCompanyFirst')
+                        : t('gold.receiving.selectDelegate')}
+                    </option>
+                    {(companyReps.data?.items ?? []).map((rep) => (
+                      <option key={rep.id} value={rep.id}>
+                        {rep.fullName}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.receiving.storageDelegateNationalId')}>
+                  <Input
+                    value={storageDelegateNationalId}
+                    dir="ltr"
+                    inputMode="numeric"
+                    disabled={readOnly}
+                    onChange={(e) => {
+                      setStorageDelegateNationalId(e.target.value);
+                    }}
+                  />
+                </Field>
+              </FieldGrid>
+              <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
+                <p className="mb-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  {t('gold.receiving.custodians')}
+                </p>
+                <FieldGrid>
+                  <EmployeePicker
+                    label={t('gold.common.supervisor1')}
+                    value={supervisor1.id}
+                    valueLabel={supervisor1.name}
+                    disabled={readOnly}
+                    onChange={(employeeId, name) => {
+                      setSupervisor1({ id: employeeId, name });
+                    }}
+                  />
+                  <EmployeePicker
+                    label={t('gold.common.supervisor2')}
+                    value={supervisor2.id}
+                    valueLabel={supervisor2.name}
+                    disabled={readOnly}
+                    onChange={(employeeId, name) => {
+                      setSupervisor2({ id: employeeId, name });
+                    }}
+                  />
+                </FieldGrid>
+                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('gold.common.custodianHint')}
+                </p>
               </div>
+              <Field label={t('gold.common.notes')}>
+                <Textarea
+                  value={notes}
+                  rows={2}
+                  disabled={readOnly}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                  }}
+                />
+              </Field>
             </div>
-          )}
-          <div className="min-h-0 flex-1 overflow-x-auto">
-            <div className="h-full min-h-[40vh] space-y-2 overflow-y-auto pe-1">
+          </FormSection>
+        )}
+        {stepIdx === 2 && (
+          <FormSection
+            step={3}
+            title={t('gold.receiving.barsHeading', { count: filledLines.length })}
+            hint={t('gold.receiving.stepBarsHint')}
+            done={placedDone}
+            actions={
+              readOnly ? undefined : (
+                <>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      void onImport(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  {can('goldReceiving.import') && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<UploadIcon className="h-3.5 w-3.5" />}
+                      title={t('gold.receiving.importHint')}
+                      onClick={() => {
+                        fileRef.current?.click();
+                      }}
+                    >
+                      {t('gold.receiving.import')}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    leftIcon={<PlusIcon className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setLines((prev) => [...prev, emptyLine()]);
+                    }}
+                  >
+                    {t('gold.receiving.addBar')}
+                  </Button>
+                </>
+              )
+            }
+          >
+            {duplicates.size > 0 && (
+              <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                {t('gold.receiving.duplicateWarning')}
+              </p>
+            )}
+            <div className="space-y-3">
               {lines.map((line, index) => (
-                <LineRow
+                <BarCard
                   key={`line-${String(index)}`}
+                  index={index}
                   line={line}
                   vaults={vaults}
                   duplicate={isDuplicate(line)}
@@ -951,35 +1076,116 @@ export const ReceivingEditorDialog = ({
                   }}
                 />
               ))}
+              {!readOnly && (
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-400/50 py-4 text-sm font-bold text-brand-700 transition hover:border-brand-500 hover:bg-brand-50/60 dark:text-brand-300 dark:hover:bg-brand-500/10"
+                  onClick={() => {
+                    setLines((prev) => [...prev, emptyLine()]);
+                  }}
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  {t('gold.receiving.addAnotherBar')}
+                </button>
+              )}
             </div>
-          </div>
-          <p className="mt-3 shrink-0 text-sm text-slate-600 dark:text-slate-300">
-            {t('gold.receiving.totalWeight')}:{' '}
-            <span className="font-bold text-brand-700 dark:text-brand-300">
-              {t('gold.common.grams', { value: fmtWeightValue(total) })}
-            </span>
-          </p>
-        </div>
+            {/* The running totals, always in view under the list. */}
+            <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                [t('gold.receiving.sumBars'), String(filledLines.length)],
+                [
+                  t('gold.receiving.totalWeight'),
+                  t('gold.common.grams', { value: fmtWeightValue(total) }),
+                ],
+                [
+                  t('gold.receiving.sumGold'),
+                  t('gold.common.grams', { value: fmtWeightValue(goldWeight) }),
+                ],
+                [
+                  t('gold.receiving.sumSilver'),
+                  t('gold.common.grams', { value: fmtWeightValue(total - goldWeight) }),
+                ],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 dark:border-slate-700 dark:bg-slate-800/50"
+                >
+                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">{label}</dt>
+                  <dd className="text-sm font-extrabold tabular-nums text-slate-900 dark:text-slate-50">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </FormSection>
+        )}
+        {stepIdx === 3 && (
+          <>
+            <FormSection
+              step={4}
+              title={t('gold.receiving.reviewTitle')}
+              hint={t('gold.receiving.reviewHint')}
+              done={placedDone}
+            >
+              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {[
+                  [t('gold.receiving.number'), receiptNumber === '' ? '…' : receiptNumber],
+                  [t('gold.receiving.receiptDate'), receiptDate],
+                  [
+                    t('gold.receiving.company'),
+                    companies.find((c) => c.value === companyId)?.label ?? '—',
+                  ],
+                  [
+                    t('gold.receiving.companyDelegate'),
+                    companyReps.data?.items.find((rep) => rep.id === companyDelegateId)?.fullName ??
+                      '—',
+                  ],
+                  [t('gold.receiving.sumBars'), String(filledLines.length)],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-3 border-b border-slate-100 py-1.5 dark:border-slate-800"
+                  >
+                    <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+                    <dd className="font-bold text-slate-900 dark:text-slate-50">{value}</dd>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-3 border-b border-slate-100 py-1.5 dark:border-slate-800">
+                  <dt className="text-slate-500 dark:text-slate-400">
+                    {t('gold.receiving.totalWeight')}:
+                  </dt>
+                  <dd className="font-extrabold text-brand-700 dark:text-brand-300">
+                    {t('gold.common.grams', { value: fmtWeightValue(total) })}
+                  </dd>
+                </div>
+              </dl>
+            </FormSection>
 
-        <div className="max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-          <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {t('gold.receiving.targetDrawers')}
-          </p>
-          {referencedVaults.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {t('gold.receiving.targetHint')}
-            </p>
-          ) : (
-            referencedVaults.map((entry) => (
-              <VaultImpact
-                key={entry.vaultId}
-                vaultId={entry.vaultId}
-                vaultCode={entry.code}
-                lines={lines.filter((line) => line.vaultId === entry.vaultId)}
-              />
-            ))
-          )}
-        </div>
+            <FormSection
+              step={5}
+              title={t('gold.receiving.targetDrawers')}
+              hint={t('gold.receiving.stepPlacementHint')}
+              done={placedDone}
+            >
+              {referencedVaults.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                  {t('gold.receiving.targetHint')}
+                </p>
+              ) : (
+                <div className="grid gap-x-4 sm:grid-cols-2 2xl:grid-cols-3">
+                  {referencedVaults.map((entry) => (
+                    <VaultImpact
+                      key={entry.vaultId}
+                      vaultId={entry.vaultId}
+                      vaultCode={entry.code}
+                      lines={lines.filter((line) => line.vaultId === entry.vaultId)}
+                    />
+                  ))}
+                </div>
+              )}
+            </FormSection>
+          </>
+        )}
       </div>
     </Dialog>
   );

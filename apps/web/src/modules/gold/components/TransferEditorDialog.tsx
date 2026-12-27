@@ -27,7 +27,9 @@ import {
   useUpdateGoldTransfer,
 } from '../api/gold-queries';
 import { BarPicker } from './BarPicker';
+import { RecordSignedCopy } from './SignedPaper';
 import { EmployeePicker } from './EmployeePicker';
+import { FieldGrid, FormSection, GuideSteps, MissingList } from './form-guide';
 import { metalLabel, metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
 import { fmtWeightValue, toDateInput, todayInput } from '../lib/gold-format';
@@ -242,6 +244,18 @@ export const TransferEditorDialog = ({
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
+  // The guide: three steps, ticked as filled in; an order with no bars cannot be approved.
+  const infoDone = transferDate !== '';
+  const ownersDone = currentOwnerId !== '' && newOwnerId !== '' && currentOwnerId !== newOwnerId;
+  const barsDone = selected.length > 0;
+  const missing: string[] = [];
+  if (currentOwnerId === '') missing.push(t('gold.transfers.missingFrom'));
+  if (newOwnerId === '') missing.push(t('gold.transfers.missingTo'));
+  if (currentOwnerId !== '' && currentOwnerId === newOwnerId) {
+    missing.push(t('gold.transfers.missingSame'));
+  }
+  if (!barsDone) missing.push(t('gold.transfers.missingBars'));
+
   const title = locked
     ? t('gold.transfers.viewTitle', { number })
     : id !== null
@@ -265,12 +279,15 @@ export const TransferEditorDialog = ({
       size="xl"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className="text-sm text-slate-600 dark:text-slate-300">
-            {t('gold.common.selectedSummary', {
-              count: selected.length,
-              weight: t('gold.common.grams', { value: fmtWeightValue(total) }),
-            })}
-          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            {!locked && <MissingList items={missing} />}
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              {t('gold.common.selectedSummary', {
+                count: selected.length,
+                weight: t('gold.common.grams', { value: fmtWeightValue(total) }),
+              })}
+            </span>
+          </div>
           <span className="flex gap-2">
             <Can permission="goldTransfer.print">
               <Button
@@ -281,6 +298,15 @@ export const TransferEditorDialog = ({
                 {t('gold.common.print')}
               </Button>
             </Can>
+            {/* Once the paper is out it comes back signed, so its copy is filed right here. */}
+            {existing !== null && (
+              <RecordSignedCopy
+                kind="transfer"
+                refId={existing.id}
+                title={`${t('gold.transfers.printTitle')} ${existing.transferNumber ?? ''}`}
+                size="md"
+              />
+            )}
             {!locked && (
               <Button
                 variant="secondary"
@@ -295,6 +321,7 @@ export const TransferEditorDialog = ({
                 <Button
                   leftIcon={<CheckIcon className="h-4 w-4" />}
                   loading={confirm.isPending}
+                  disabled={!barsDone}
                   onClick={() => void doConfirm()}
                 >
                   {t('gold.transfers.confirm')}
@@ -305,190 +332,222 @@ export const TransferEditorDialog = ({
         </div>
       }
     >
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      {!locked && (
+        <GuideSteps
+          steps={[
+            { label: t('gold.transfers.stepInfo'), done: infoDone },
+            { label: t('gold.transfers.stepOwners'), done: ownersDone },
+            { label: t('gold.transfers.stepBars'), done: barsDone },
+          ]}
+        />
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('gold.transfers.date')}>
-              <Input
-                type="date"
-                value={transferDate}
+          <FormSection
+            step={1}
+            title={t('gold.transfers.stepInfo')}
+            hint={t('gold.transfers.stepInfoHint')}
+            done={infoDone}
+          >
+            <FieldGrid>
+              <Field label={t('gold.transfers.date')}>
+                <Input
+                  type="date"
+                  value={transferDate}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setTransferDate(e.target.value);
+                  }}
+                />
+              </Field>
+              <Field label={t('gold.transfers.number')}>
+                <p className="rounded-lg border border-slate-200 px-3 py-2 font-bold tracking-wide text-brand-700 dark:border-slate-700 dark:text-brand-300">
+                  {number === '' ? '…' : number}
+                </p>
+              </Field>
+              <Field label={t('gold.common.metalType')}>
+                <Select
+                  value={metalType}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setMetalType(e.target.value as GoldMetalType | '');
+                  }}
+                >
+                  {/* «الكل», as gold's editor offered it — not the filter's «كل المعادن». */}
+                  <option value="">{t('common.filters.all')}</option>
+                  {metalOptions(t).map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <EmployeePicker
+                label={t('gold.common.supervisor1')}
+                value={supervisor1.id}
+                valueLabel={supervisor1.name}
                 disabled={locked}
-                onChange={(e) => {
-                  setTransferDate(e.target.value);
+                onChange={(employeeId, name) => {
+                  setSupervisor1({ id: employeeId, name });
                 }}
               />
-            </Field>
-            <Field label={t('gold.transfers.number')}>
-              <p className="rounded-lg border border-slate-200 px-3 py-2 font-bold tracking-wide text-brand-700 dark:border-slate-700 dark:text-brand-300">
-                {number === '' ? '…' : number}
+              <EmployeePicker
+                label={t('gold.common.supervisor2')}
+                value={supervisor2.id}
+                valueLabel={supervisor2.name}
+                disabled={locked}
+                onChange={(employeeId, name) => {
+                  setSupervisor2({ id: employeeId, name });
+                }}
+              />
+            </FieldGrid>
+          </FormSection>
+          <FormSection
+            step={2}
+            title={t('gold.transfers.stepOwners')}
+            hint={t('gold.transfers.stepOwnersHint')}
+            done={ownersDone}
+          >
+            <div className="grid gap-3">
+              <div className="space-y-3 rounded-xl border p-3 border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-800/40">
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                  {t('gold.transfers.fromLabel')}
+                </p>
+                <Field label={t('gold.transfers.currentOwner')} required>
+                  <Select
+                    value={currentOwnerId}
+                    disabled={locked}
+                    onChange={(e) => {
+                      setCurrentOwnerId(e.target.value);
+                      setCurrentDelegateId('');
+                      setCurrentNationalId('');
+                    }}
+                  >
+                    <option value="">{t('gold.common.select')}</option>
+                    {companies.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.transfers.currentOwnerDelegate')}>
+                  <Select
+                    value={currentDelegateId}
+                    disabled={locked || currentOwnerId === ''}
+                    onChange={(e) => {
+                      setCurrentDelegateId(e.target.value);
+                      setCurrentNationalId(
+                        currentReps.data?.items.find((rep) => rep.id === e.target.value)
+                          ?.nationalId ?? '',
+                      );
+                    }}
+                  >
+                    <option value="">
+                      {currentOwnerId === ''
+                        ? t('gold.transfers.selectOwnerFirst')
+                        : t('gold.receiving.selectDelegate')}
+                    </option>
+                    {(currentReps.data?.items ?? []).map((rep) => (
+                      <option key={rep.id} value={rep.id}>
+                        {rep.fullName}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.common.nationalId')}>
+                  <Input
+                    value={currentNationalId}
+                    dir="ltr"
+                    disabled={locked}
+                    onChange={(e) => {
+                      setCurrentNationalId(e.target.value);
+                    }}
+                  />
+                </Field>
+              </div>
+              <p
+                className="text-center text-lg leading-none text-brand-600 dark:text-brand-300"
+                aria-hidden="true"
+              >
+                ↓
               </p>
-            </Field>
-            <Field label={t('gold.common.metalType')}>
-              <Select
-                value={metalType}
-                disabled={locked}
-                onChange={(e) => {
-                  setMetalType(e.target.value as GoldMetalType | '');
-                }}
-              >
-                {/* «الكل», as gold's editor offered it — not the filter's «كل المعادن». */}
-                <option value="">{t('common.filters.all')}</option>
-                {metalOptions(t).map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <EmployeePicker
-              label={t('gold.common.supervisor1')}
-              value={supervisor1.id}
-              valueLabel={supervisor1.name}
-              disabled={locked}
-              onChange={(employeeId, name) => {
-                setSupervisor1({ id: employeeId, name });
-              }}
-            />
-            <EmployeePicker
-              label={t('gold.common.supervisor2')}
-              value={supervisor2.id}
-              valueLabel={supervisor2.name}
-              disabled={locked}
-              onChange={(employeeId, name) => {
-                setSupervisor2({ id: employeeId, name });
-              }}
-            />
-            {/* Gold's grid order: metal beside the first custodian, the second one alone below. */}
-            <div />
-          </div>
-
-          <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-            <p className="text-sm font-bold text-brand-700 dark:text-brand-300">
-              {t('gold.transfers.currentOwner')}
-            </p>
-            <Field label={t('gold.transfers.currentOwner')}>
-              <Select
-                value={currentOwnerId}
-                disabled={locked}
-                onChange={(e) => {
-                  setCurrentOwnerId(e.target.value);
-                  setCurrentDelegateId('');
-                  setCurrentNationalId('');
-                }}
-              >
-                <option value="">{t('gold.common.select')}</option>
-                {companies.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.transfers.currentOwnerDelegate')}>
-              <Select
-                value={currentDelegateId}
-                disabled={locked || currentOwnerId === ''}
-                onChange={(e) => {
-                  setCurrentDelegateId(e.target.value);
-                  setCurrentNationalId(
-                    currentReps.data?.items.find((rep) => rep.id === e.target.value)?.nationalId ??
-                      '',
-                  );
-                }}
-              >
-                <option value="">
-                  {currentOwnerId === ''
-                    ? t('gold.transfers.selectOwnerFirst')
-                    : t('gold.receiving.selectDelegate')}
-                </option>
-                {(currentReps.data?.items ?? []).map((rep) => (
-                  <option key={rep.id} value={rep.id}>
-                    {rep.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.common.nationalId')}>
-              <Input
-                value={currentNationalId}
-                dir="ltr"
-                disabled={locked}
-                onChange={(e) => {
-                  setCurrentNationalId(e.target.value);
-                }}
-              />
-            </Field>
-          </div>
-
-          <div className="space-y-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-            <p className="text-sm font-bold text-brand-700 dark:text-brand-300">
-              {t('gold.transfers.newOwner')}
-            </p>
-            <Field label={t('gold.transfers.newOwner')}>
-              <Select
-                value={newOwnerId}
-                disabled={locked}
-                onChange={(e) => {
-                  setNewOwnerId(e.target.value);
-                  setNewDelegateId('');
-                  setNewNationalId('');
-                }}
-              >
-                <option value="">{t('gold.common.select')}</option>
-                {companies.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.transfers.newOwnerDelegate')}>
-              <Select
-                value={newDelegateId}
-                disabled={locked || newOwnerId === ''}
-                onChange={(e) => {
-                  setNewDelegateId(e.target.value);
-                  setNewNationalId(
-                    newReps.data?.items.find((rep) => rep.id === e.target.value)?.nationalId ?? '',
-                  );
-                }}
-              >
-                <option value="">
-                  {newOwnerId === ''
-                    ? t('gold.transfers.selectOwnerFirst')
-                    : t('gold.receiving.selectDelegate')}
-                </option>
-                {(newReps.data?.items ?? []).map((rep) => (
-                  <option key={rep.id} value={rep.id}>
-                    {rep.fullName}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={t('gold.common.nationalId')}>
-              <Input
-                value={newNationalId}
-                dir="ltr"
-                disabled={locked}
-                onChange={(e) => {
-                  setNewNationalId(e.target.value);
-                }}
-              />
-            </Field>
-          </div>
-
-          <Field label={t('gold.common.notes')}>
-            <Textarea
-              value={notes}
-              disabled={locked}
-              onChange={(e) => {
-                setNotes(e.target.value);
-              }}
-            />
-          </Field>
+              <div className="space-y-3 rounded-xl border p-3 border-brand-400/50 bg-brand-50/50 dark:border-brand-400/30 dark:bg-brand-500/10">
+                <p className="text-xs font-extrabold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+                  {t('gold.transfers.toLabel')}
+                </p>
+                <Field label={t('gold.transfers.newOwner')} required>
+                  <Select
+                    value={newOwnerId}
+                    disabled={locked}
+                    onChange={(e) => {
+                      setNewOwnerId(e.target.value);
+                      setNewDelegateId('');
+                      setNewNationalId('');
+                    }}
+                  >
+                    <option value="">{t('gold.common.select')}</option>
+                    {companies.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.transfers.newOwnerDelegate')}>
+                  <Select
+                    value={newDelegateId}
+                    disabled={locked || newOwnerId === ''}
+                    onChange={(e) => {
+                      setNewDelegateId(e.target.value);
+                      setNewNationalId(
+                        newReps.data?.items.find((rep) => rep.id === e.target.value)?.nationalId ??
+                          '',
+                      );
+                    }}
+                  >
+                    <option value="">
+                      {newOwnerId === ''
+                        ? t('gold.transfers.selectOwnerFirst')
+                        : t('gold.receiving.selectDelegate')}
+                    </option>
+                    {(newReps.data?.items ?? []).map((rep) => (
+                      <option key={rep.id} value={rep.id}>
+                        {rep.fullName}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label={t('gold.common.nationalId')}>
+                  <Input
+                    value={newNationalId}
+                    dir="ltr"
+                    disabled={locked}
+                    onChange={(e) => {
+                      setNewNationalId(e.target.value);
+                    }}
+                  />
+                </Field>
+              </div>
+              <Field label={t('gold.common.notes')}>
+                <Textarea
+                  value={notes}
+                  disabled={locked}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                  }}
+                />
+              </Field>
+            </div>
+          </FormSection>
         </div>
-
-        <div className="min-w-0">
+        <FormSection
+          step={3}
+          title={t('gold.transfers.stepBars')}
+          hint={t('gold.transfers.stepBarsHint')}
+          done={barsDone}
+          className="min-w-0"
+        >
           {locked ? (
             <ul className="max-h-60 space-y-1 overflow-y-auto rounded-lg border border-slate-200 p-3 dark:border-slate-700">
               {chosen.map((bar) => (
@@ -504,9 +563,6 @@ export const TransferEditorDialog = ({
             </ul>
           ) : (
             <>
-              <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
-                {t('gold.transfers.pickBars')}
-              </p>
               <BarPicker
                 selected={selected}
                 companyId={currentOwnerId === '' ? undefined : currentOwnerId}
@@ -526,7 +582,7 @@ export const TransferEditorDialog = ({
               />
             </>
           )}
-        </div>
+        </FormSection>
       </div>
     </Dialog>
   );

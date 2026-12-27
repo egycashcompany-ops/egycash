@@ -34,6 +34,7 @@ import {
   formatNumber,
   localized,
 } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useRfqs } from '../api/rfqs-queries';
 import { RfqStatusBadge } from '../components/RfqStatusBadge';
@@ -62,14 +63,18 @@ export const RfqsPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters = search !== '' || status !== '';
 
@@ -82,7 +87,19 @@ export const RfqsPage = (): JSX.Element => {
     }),
     [page, pageSize, search, status],
   );
-  const { data, isLoading, isError, error, refetch } = useRfqs(params);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useRfqs(params);
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
+  // A draft once issued leaves the list of drafts, and a page it was alone on would say that there is none.
+  // Replaced in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const count = (value: number): JSX.Element => (
     <span className="whitespace-nowrap tabular-nums">{formatNumber(value, locale)}</span>
@@ -215,9 +232,10 @@ export const RfqsPage = (): JSX.Element => {
         <div className={BOARD_TABLE_FILL}>
           <DataTable
             columns={columns}
-            rows={data?.items ?? []}
+            rows={rows}
             rowKey={(rfq) => rfq.id}
-            loading={isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(rfq) => navigate(`/administration/rfqs/${rfq.id}`)}

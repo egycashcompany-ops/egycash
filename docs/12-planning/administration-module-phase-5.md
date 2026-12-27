@@ -161,7 +161,7 @@ The first table holds those that leave P5 nothing to choose.
 | OD-73 A, an opening's cost | **Departs.** Whoever may write an opening sees its costs, for they type them; the master-data administrator holds no key of the orders | Null for a writer without the orders' key: they could neither check nor correct what was typed | One condition |
 | OD-84 B | A return with the reason `entryError` always gives the quantity back to the order, and reopens an order that the wrong receipt had closed. One return is either an entry error or a real one, never both | Both on one document: its paper would tell the supplier that goods came back which never came | Nothing stored; one rule |
 | OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting is measured on staging, five receipts of a hundred lines at once (§12.4); the other figures stay assumptions | Waiting for figures | If the measurement fails, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
-| Design §18.1 A11, adjustments in P5 | Recommended by the design, and in no row of design §16.12. Built as a working default (P5Q-1) | Counting it as adopted: the design asks for the owner's word | — |
+| Design §18.1 A11, adjustments in P5 | Recommended by the design. Built as a working default (P5Q-1), and adopted by the owner's answer of 2026-12-27 (design §16.12; corrected that day) | Counting it as adopted before that answer: the design asks for the owner's word | — |
 
 ### 1.3 Decisions taken here
 
@@ -200,7 +200,7 @@ Engineering decisions that the frozen text leaves open. Those that change its te
 | The answer to "does this store hold stock?" when a store retires | `modules/administration-warehouses.ts:30-35` | P5.2 |
 | The scope of a document read by its lines' branches | `shared/branch-scope.ts:8-10` | P5.6 |
 | The reports router | P4's plan §1.4 item 14 | P5.10, with three reports (C6, C7) |
-| The realtime key `stock`, and an item page that shows the item's stock | `apps/web/src/platform/realtime/invalidation-registry.ts:733-734`; design §9.4 | P5.2, P5.W1 |
+| The realtime key `stock`, and an item page that shows the item's stock | `apps/web/src/platform/realtime/invalidation-registry.ts:733-734`; design §9.4 | P5.2, P5.W1a |
 | The ledger's ADR, accepted before the first code | design §18.3.2 criterion 9, §20 | Docs 2 |
 | A spec that fails on the day a receipt is written, and fixtures that plant what no act could write | `purchase-order-lifecycle.spec.ts:189-211` | P5.5 |
 
@@ -231,7 +231,7 @@ edited: design §22's entry for this re-detail lists each. Departures from an ow
 | C18 | Design §2.1 note 9, §2.6, §15.3.3 | A store's paper keeps `signatories`, a list, and `postedByName`, which HR's permanent delete rewrites by the poster's account | Each name is a field beside its id, the named keeper's among them (§6.9); an adjustment and an opening store no `postedByName`. The delete refuses a name inside a list, and looks for names only in collections that hold an employee's id (`apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts:20-24`, `:270-277`): the named keeper's id brings the receipt, the return and the adjustment into its census, and with it the name of the poster or the submitter. Design §15.3.3 has returns and adjustments among the collections with no employee path, and gives receipts one under OD-35 B alone. *Rejected:* `signatories` as on an order, whose `role` is one of three offices titled by the settings (`shared/signatory-snapshot.ts:7-12`); a list in HR's file of the collections that hold a person's account and no employee id: with the named keeper's id stored, no P5 collection that stores a name would be on it |
 | C19 | Design §20; P4's plan §1.4 C | The next free ADR is 039, or 046 | 050. 046 is reserved (`operating-branch-design.md:889`), 047 and 048 are taken, and 049 is Marketing's |
 | C20 | Design §18.2 (P5) | `go_live_runs`, if openings are loaded from a file | Not built: OD-68 B |
-| C21 | Design §18.1 A3 | Notices ship with each approval type | Those of adjustments ship in P5.11, with the others (§3). Until a chain is set on `/system/approvals`, a step of the go-live (§15), no adjustment can be submitted, so no approver waits untold |
+| C21 | Design §18.1 A3 | Notices ship with each approval type | Those of adjustments ship in P5.11a, ahead of the others (§3; corrected 2026-12-27: this said in P5.11, with the others). Until a chain is set on `/system/approvals`, a step of the go-live (§15), no adjustment can be submitted, so no approver waits untold |
 | C22 | Design §2.4.4, §5.15 | `ADMINISTRATION_INSUFFICIENT_STOCK` carries `{ have, asked }` | A detail of the API is `field`, `code` and `message` alone (`packages/contracts/src/common/index.ts:187-191`): the line, `insufficientStock`, and what is on hand. What was asked stands on the reader's screen |
 | C23 | Design §14.9 | A server file stops at 50,000 rows, and the receiving report's range is required | No cap: a register cut there says nothing of it in the file, and the module's files have none. The receipts' range is optional, as the orders' is; the ledger's stays required |
 | C24 | Design §11.4 | "A status-aware authorizer is not used" | P4's order has one (`procurement/purchase-orders/purchase-order-files.ts:36-54`), because Files asks for a delete apart. The four documents follow it (§4.3) |
@@ -249,7 +249,9 @@ edited: design §22's entry for this re-detail lists each. Departures from an ow
 Nine business questions arose. The owner started the phase before they were written, so each is a **working default**:
 P5 builds the recommendation unless they answer otherwise. They are told of all nine as this plan merges, before the
 first code, and again at the close, and design §16.12 logs an answer when they give one. **No store starts until P5Q-1,
-P5Q-2 with its fact, and P5Q-9 are answered** (§15).
+P5Q-2 with its fact, and P5Q-9 are answered** (§15). P5Q-1 and P5Q-9 were answered on 2026-12-27, each with its
+recommendation (design §16.12). The fact that P5Q-2 asks for was asked again with them and is still owed, so no store
+starts yet.
 
 | # | Question, and why it arises | P5 builds: the recommendation | Rejected | Changing it later |
 |---|---|---|---|---|
@@ -270,8 +272,10 @@ store starts before the whole phase is deployed, which P5.12 holds in code (§3,
 
 ## 3. Delivery plan: pull requests
 
-Two documentation pull requests, then nineteen of code: thirteen API slices and six web slices (OD-81 A). An API slice
-comes before the screens that use it, and carries its contracts and tests.
+Two documentation pull requests, then twenty-five of code: sixteen API slices and nine web slices (OD-81 A; nineteen
+and six until 2026-12-25, when P5.W1 was split in three, twenty-one until 2026-12-26, when P5.6 was split in two, and
+twenty-two until 2026-12-27, when P5.W3, P5.7 and P5.11 were, as the order below says). An API slice comes before the
+screens that use it, and carries its contracts and tests.
 
 | Pull request | Content | Depends on | Size (lines of code) |
 |---|---|---|---|
@@ -283,28 +287,56 @@ comes before the screens that use it, and carries its contracts and tests.
 | **P5.3b** adjustments decided | Submission, decisions, return, cancel, the posting on the last approval, the signed copy | P5.3a | ~1,300 |
 | **P5.4** opening balances | The draft and its evidence, the posting by a second person, the cancel of a draft; `administrationStock.openBalance`, in no ready-made role yet | P5.3b | ~1,100 |
 | **P5.5** what a receipt does to an order | The writers of a received quantity, the short-close, the condition on the cancel and the remainder, the reopening, a request's close, both `.closed` events and the stamps. No receipt exists: the tests write what it would | P5.2 | ~1,300 |
-| **P5.6** receipt drafts | The lines due, keys, page, roles, but for `administrationGoodsReceipt.create`; create, edit, cancel, register, record, attachments; the answer to "is there a receipt on this order?" | P5.2, P5.3a, P5.5 | ~2,150 |
-| **P5.7** supplier returns | The return with its attachments, the entry error, the reopening it causes. No posted receipt exists: the tests write theirs | P5.3b, P5.6 | ~1,500 |
+| **P5.6a** receipt drafts | Keys, page, roles, but for `administrationGoodsReceipt.create`; create, edit, cancel, register, record, attachments; the answer to "is there a receipt on this order?" | P5.2, P5.3a, P5.5 | ~2,200 |
+| **P5.6b** what is due | The lines due at a store, and the signal that an order's acts send to each store its goods go to | P5.6a | ~500 |
+| **P5.7a** return drafts | Keys, page, roles; create, edit, cancel, register, record, attachments, on a posted receipt; what is left to return of one, and what its record says of its returns. No posted receipt exists: the tests write theirs | P5.3b, P5.6 | ~2,200 |
+| **P5.7b** a return posted | The posting, the entry error's too, the reopening it causes, the event | P5.7a | ~1,700 |
 | **P5.8** a receipt posted | The posting, pair A2, the event, the races, the receipts of an order | P5.7 | ~900 |
 | **P5.9** papers | The data of the three papers, the receipt's counter and its audit row, the signed copies of receipts and returns | P5.3b, P5.8 | ~650 |
 | **P5.10** cards and files | The reports router with the two cards and the integrity report; the five exports | P5.3b, P5.4, P5.8 | ~1,200 |
-| **P5.11** notices | The templates and their audiences, the two daily tasks, the late deliveries' not armed yet, adjustments on senior management's page with their figure, the script of the staging measurement | P5.3b, P5.8 | ~900 |
-| **P5.W1** stock and adjustments | The stock list, the movements, the item's stock on its page; adjustments, with their page of waiting decisions | P5.3b | ~2,800 |
-| **P5.W2** openings | Register, editor, record, posting | P5.4, P5.W1 | ~1,300 |
-| **P5.W3** receipts | The lines due, the editor, the record, its attachments, a draft's cancel. No post button | P5.6, P5.W1 | ~2,650 |
+| **P5.11a** what an adjustment tells | Its seven templates and their audiences, its daily task, adjustments on senior management's page with their figure | P5.3b | ~600 |
+| **P5.11b** what a delivery tells | The other six templates, the late deliveries' task, not armed yet, the script of the staging measurement | P5.7, P5.8 | ~550 |
+| **P5.W1a** the stock | The stock list, the movements, the item's stock on its page, the refusal of a locked kind beside its box | P5.3b | ~1,400 |
+| **P5.W1b** adjustments decided | Their register, their record with its evidence, the four acts, their page of waiting decisions | P5.W1a | ~3,200, ~600 of them moved |
+| **P5.W1c** adjustments written | Their editor, the stores a writer may choose, the item box that offers stocked items alone | P5.W1b | ~1,550 |
+| **P5.W2** openings | Register, editor, record, posting | P5.4, P5.W1c | ~1,300 |
+| **P5.W3a** receipts on screen | The lines due, the register, the record, its attachments, a draft's cancel. No post button | P5.6, P5.W1c | ~2,150 |
+| **P5.W3b** receipts written | Their editor, opened from the lines due and from a draft's record | P5.W3a | ~1,700 |
 | **P5.W4** posting and returns | The post button and the supplier returns with it, the entry error included | P5.8, P5.W3, P5.W5 | ~1,800 |
 | **P5.W5** the order's side | The order's receipts, its received quantities, its short-close, the request's close | P5.8, P5.W3 | ~1,100 |
 | **P5.W6** papers and cards | The papers, previews and copies, the signed copies, the two cards, the integrity report, the export buttons | P5.9, P5.10, P5.W4 | ~1,750 |
 | **P5.12** the start | The two keys that start a store, `administrationStock.openBalance` and `administrationGoodsReceipt.create`, join the ready-made roles (§9.1); the late deliveries' task is armed (§11.2). Merged on the owner's word, once §15's list is done as far as step 5 | every other slice | ~80 |
 
-**Order of merging:** Docs 1, Docs 2, P5.1, P5.2, P5.3a, P5.3b, P5.W1, P5.4, P5.W2, P5.5, P5.6, P5.W3, P5.7, P5.8,
-P5.W5, P5.W4, P5.9, P5.10, P5.W6, P5.11, P5.12. P5.5 needs P5.2 alone, for `PO_RECEIVABLE` and P5.1's line counters, and
-may move up behind it.
+**Order of merging:** Docs 1, Docs 2, P5.1, P5.2, P5.3a, P5.3b, P5.W1a, P5.W1b, P5.W1c, P5.4, P5.W2, P5.5, P5.6a, P5.6b,
+P5.W3a, P5.W3b, P5.7a, P5.7b, P5.8, P5.W5, P5.W4, P5.9, P5.10, P5.W6, P5.11b, P5.12. P5.5 needs P5.2 alone, for
+`PO_RECEIVABLE` and P5.1's line counters, and may move up behind it. P5.11a needs P5.3b alone, and merges as soon as it
+is ready.
 
 - **The ways out come before the way in.** What is posted cannot be edited, so what corrects it exists first:
   adjustments before the first opening, supplier returns before the first receipt posted. P5.5 comes before any receipt,
   for one posted on an order that can still be cancelled would leave goods with no order. On the screens P5.W5 comes
   before P5.W4: until it is merged an order's page has no short-close and miscounts what is left.
+- **P5.W1 is three pull requests** (split 2026-12-25; "P5.W1" alone means the three). Counted from what they hold, they
+  come to about twice the 2,800 lines this plan gave the one, more than a review can hold. The stock goes first, for it
+  only reads. The adjustments' acts go before their editor: with the editor first, a user could begin a draft that no
+  screen submits or decides. P5.W1b and P5.W1c merge one right after the other, for between them no screen begins an
+  adjustment. *Rejected:* the register, the record and the editor together, and the decisions after them.
+- **P5.6 is two pull requests** (split 2026-12-26; "P5.6" alone means the two). The first slice of a new document came to
+  2.6 times its estimate (P5-R15), and P5.4 to 5,500 lines with its tests. The draft goes first, with its answer to the
+  orders. What is due at a store reads nothing of a receipt but its drafts and is asked by no act, so it comes after,
+  with the signal that refreshes it.
+- **P5.W3 is two pull requests** (split 2026-12-27; "P5.W3" alone means the two). The screens of the openings, P5.W2,
+  came to about three times their estimate, and their tests to more lines still. The lists and the record go first, and
+  the editor merges right after them: between the two no screen begins a receipt or edits one, and a draft written
+  through the API is read there and cancelled. The two came to about 3,850 lines of code, against the 1,400 of the one
+  (added 2026-12-27, P5.W3b).
+- **P5.7 is two pull requests** (split 2026-12-27; "P5.7" alone means the two), for the same reason. The draft goes
+  first, with what is read of a posted receipt. Between the two nobody can begin a return that nobody can post: no
+  receipt is posted before P5.8, and P5.7b merges before it.
+- **P5.11 is two pull requests** (split 2026-12-27; "P5.11" alone means the two). What an adjustment tells needs nothing
+  of a receipt, so it came ahead of its place: until then its approvers saw it on the awaiting page alone, and whoever
+  wrote it was never told what became of it (§1.5 C21). What a delivery tells keeps the place P5.11 had, after the acts
+  that send it.
 - **A merge to `main` is deployed.** So no slice may leave an act that a user can start and nobody can finish. And the
   module's ready-made roles are written back to the code's list at each boot (`administration-roles.ts:1-4`), so every
   slice that ships a key gives it at that deploy to whoever already holds the role: first P5.2, then P5.3a, P5.3b, P5.6,
@@ -362,7 +394,7 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 |---|---|---|---|---|
 | `GET /opening-balances` | `administrationStock.view` | `status` (comma list), `warehouseId`, `from`, `to` (days of posting), `search` (the start of the number), `page`, `pageSize`; newest first | register rows | P5.4 |
 | `GET /opening-balances/:id` | `administrationStock.view` | — | the record | P5.4 |
-| `POST /opening-balances` | `administrationStock.openBalance` **held at organization scope** (`shared/org-authority.ts:28-33`), else 403; the top bar, 400 | `{ warehouseId, asOfDate, notes?, lines: [{ itemId, qty, unitCost?, notes? }] }` | the record | P5.4 |
+| `POST /opening-balances` | `administrationStock.openBalance` **held at organization scope** (`shared/org-authority.ts:28-33`), else 403; the top bar, 400 | `{ warehouseId, asOfDate, notes?, lines: [{ itemId, unitId, qty, unitCost?, notes? }] }` | the record | P5.4 |
 | `PATCH /opening-balances/:id` | the same | `{ version, … }`, the same fields but `warehouseId` | the record | P5.4 |
 | `POST /opening-balances/:id/post`, `…/cancel` | the same | `{ version }` | the record | P5.4 |
 | `POST /opening-balances/:id/attachments`, `DELETE`, `GET …/:attachmentId` | the same to write; `administrationStock.view` to read | multipart with `label` and `version`; `?version=`; — | the record; the record; the bytes | P5.4 |
@@ -371,30 +403,30 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
-| `GET /goods-receipts` | `.view` | `status` (comma list), `warehouseId`, `supplierId`, `purchaseOrderId`, `itemId`, `from`, `to` (days of posting), `search` (the start of the receipt's or the order's number, or of the supplier's note number), `page`, `pageSize`; newest first | register rows | P5.6 |
-| `GET /goods-receipts/receivable` | `.create`, on each line's delivery branch (design §7.10) | `warehouseId`, `supplierId`, `purchaseOrderId`, `search` (the order's number, or an item), `page`, `pageSize`; the earliest delivery date first, an order without one last, then by the order's number and the store's code | one group an issued order and store with something to come, and `totalItems` counts the groups: its lines, the drafts open for it, whether it is late, `mayPost` (false for whoever approved the order). No price | P5.6 |
-| `GET /goods-receipts/returnable-lines` | `.view`, or `administrationSupplierReturn.create`, each under its own scope (design §7.1's document pickers); a receipt neither finds is a 404 | `goodsReceiptId` | what a return of that posted receipt starts from: its lines with something left to return, and how much; and what becomes of the quantity, for goods sent back and for a correction apart (§7.9): to come again, to come again on the order reopened, back to the requests, or no change to the order. No price | P5.7 |
+| `GET /goods-receipts` | `.view` | `status` (comma list), `warehouseId`, `supplierId`, `purchaseOrderId`, `itemId`, `from`, `to` (days of posting), `search` (the start of the receipt's or the order's number, or of the supplier's note number), `page`, `pageSize`; newest first | register rows | P5.6a |
+| `GET /goods-receipts/receivable` | `.create`, on each line's delivery branch (design §7.10), of the branches it reaches whole, as the create asks (added 2026-12-27): a key over a department is shown none | `warehouseId`, `supplierId`, `purchaseOrderId`, `search` (the start of the order's number, or any part of an item's code or name; made exact 2026-12-27), `page`, `pageSize`; the earliest delivery date first, an order without one last, then by the order's number and the store's code | one group an issued order and store with something to come, and `totalItems` counts the groups: its lines, the drafts open for it, whether it is late, `mayPost` (false for whoever approved the order). No price | P5.6b |
+| `GET /goods-receipts/returnable-lines` | `.view`, or `administrationSupplierReturn.create`, each under its own scope (design §7.1's document pickers); a receipt neither finds is a 404 | `goodsReceiptId` | what a return of that posted receipt starts from: its lines with something left to return, and how much, or an empty list when nothing is left; and what becomes of the quantity, for goods sent back and for a correction apart (§7.9): to come again, to come again on the order reopened, back to the requests, or no change to the order. No price. A receipt that is not posted is a 422, `goodsReceiptId` · `notPosted` (§4.4; both added 2026-12-27, P5.7a) | P5.7a |
 | `GET /goods-receipts/of-order/:id` | `administrationPurchaseOrder.view` or `.approve`: the order is loaded through its own scoped reader (404), then its receipts whatever their branch | — | each posted or draft receipt's number, status, store, writer and day; `opens`, whether the reader's `.view` reaches it; its returns, as on its record (§6.12), each an entry error or goods sent back, with its reasons. No price | P5.8 |
-| `GET /goods-receipts/:id` | `.view` | — | the record | P5.6 |
-| `POST /goods-receipts` | `.create`, as §4.2 says | `{ purchaseOrderId, warehouseId, deliveryNoteNo?, notes?, lines: [{ poLineId, deliveredQty, acceptedQty, reasonCode?, reason?, notes? }] }` | the record | P5.6 |
-| `PATCH /goods-receipts/:id` | `.create` | `{ version, … }`, the same fields but `purchaseOrderId` and `warehouseId` | the record | P5.6 |
-| `POST /goods-receipts/:id/cancel` | `.create` | `{ version }` | the record | P5.6 |
+| `GET /goods-receipts/:id` | `.view` | — | the record | P5.6a |
+| `POST /goods-receipts` | `.create`, as §4.2 says | `{ purchaseOrderId, warehouseId, deliveryNoteNo?, notes?, lines: [{ poLineId, deliveredQty, acceptedQty, reasonCode?, reason?, notes? }] }` | the record | P5.6a |
+| `PATCH /goods-receipts/:id` | `.create` | `{ version, … }`, the same fields but `purchaseOrderId` and `warehouseId` | the record | P5.6a |
+| `POST /goods-receipts/:id/cancel` | `.create` | `{ version }` | the record | P5.6a |
 | `POST /goods-receipts/:id/post` | `.create` | `{ version }` | the record | P5.8 |
 | `POST /goods-receipts/:id/print` | `.print` | `{}` | the paper | P5.9 |
 | `POST`, `DELETE`, `GET /goods-receipts/:id/signed-copy` | `.create` to write; `.view` to read | multipart with `version`; `?version=`; — | the record; the record; the bytes | P5.9 |
-| `POST /goods-receipts/:id/attachments`, `DELETE`, `GET …/:attachmentId` | the same | as an opening's | as an opening's | P5.6 |
+| `POST /goods-receipts/:id/attachments`, `DELETE`, `GET …/:attachmentId` | the same | as an opening's | as an opening's | P5.6a |
 | `GET /goods-receipts/export` | `.export` | the register's filters | `text/csv` (§8.3) | P5.10 |
 
 **Supplier returns** (`administrationSupplierReturn`)
 
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
-| `GET /supplier-returns` | `.view` | `status` (comma list), `warehouseId`, `supplierId`, `goodsReceiptId`, `from`, `to` (days of posting), `search` (the start of the return's or the receipt's number), `page`, `pageSize`; newest first | register rows | P5.7 |
-| `GET /supplier-returns/:id` | `.view` | — | the record | P5.7 |
-| `POST /supplier-returns` | `.create`, on the receipt's branch | `{ goodsReceiptId, notes?, lines: [{ grnLineId, qty, reasonCode, reason?, notes? }] }` | the record | P5.7 |
-| `PATCH /supplier-returns/:id` | `.create` | `{ version, … }`, the same fields but `goodsReceiptId` | the record | P5.7 |
-| `POST /supplier-returns/:id/post`, `…/cancel` | `.create` | `{ version }` | the record | P5.7 |
-| `…/:id/attachments` | as a receipt's | as a receipt's | as a receipt's | P5.7 |
+| `GET /supplier-returns` | `.view` | `status` (comma list), `warehouseId`, `supplierId`, `goodsReceiptId`, `from`, `to` (days of posting), `search` (the start of the return's or the receipt's number), `page`, `pageSize`; newest first | register rows | P5.7a |
+| `GET /supplier-returns/:id` | `.view` | — | the record | P5.7a |
+| `POST /supplier-returns` | `.create`, on the receipt's branch | `{ goodsReceiptId, notes?, lines: [{ grnLineId, qty, reasonCode, reason?, notes? }] }` | the record | P5.7a |
+| `PATCH /supplier-returns/:id` | `.create` | `{ version, … }`, the same fields but `goodsReceiptId` | the record | P5.7a |
+| `POST /supplier-returns/:id/post`, `…/cancel` | `.create` | `{ version }` | the record | P5.7b; the cancel P5.7a |
+| `…/:id/attachments` | as a receipt's | as a receipt's | as a receipt's | P5.7a |
 | `POST /supplier-returns/:id/print` | `.view` | `{}` | the paper, uncounted | P5.9 |
 | `…/:id/signed-copy` | as a receipt's | as a receipt's | as a receipt's | P5.9 |
 
@@ -420,13 +452,13 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
 | `GET /items` | gains `administrationStockAdjustment.create` and `administrationStock.openBalance` (`catalog/items/item.routes.ts:30`) | gains `stockTracked`; `true` is asked as `{ $ne: false }`, since an item written before P2.1 has no such field and is a stock item (`catalog/items/item.model.ts:38-44`), and a test holds it on such a row | as built | P5.3a; P5.4 |
-| `GET /warehouses/writable` | the create key of the document `for` names | `for` (`stockAdjustment`; from P5.4 `openingBalance`) | the active stores whose branch that key writes to and the top bar includes, unpaged, as `/warehouses/branch-options` is (`warehouses/warehouses/warehouse.routes.ts:40-46`) | P5.3a; P5.4 |
+| `GET /warehouses/writable` | the create key of the document `for` names | `for` (`stockAdjustment`; from P5.4 `openingBalance`) | the active stores whose branch that key writes to and the top bar includes, unpaged, as `/warehouses/branch-options` is (`warehouses/warehouses/warehouse.routes.ts:40-46`); 403 to whoever holds the other document's key alone, and none to whoever holds `administrationStock.openBalance` below organization scope (added 2026-12-25, P5.4) | P5.3a; P5.4 |
 | `POST /purchase-orders/:id/close` | `administrationPurchaseOrder.close`, on the order's branch | `{ version, reason }` | the order | P5.5 |
 | `POST /purchase-orders/:id/cancel`, `…/cancel-remainder` | as built | as built | as built; refused as §4.4 says | P5.5 |
 | `GET /purchase-orders`, `…/export` | as built | gain `receiptStatus` (comma list; design §14.5) | as built | P5.5 |
 | `POST /purchase-requests/:id/cancel-remainder` | as built | as built | the request, which may now be `closed` | P5.5 |
 
-- **What the client never sends:** a branch, a unit of its own choosing (an adjustment's or an opening's line may say
+- **What the client never sends:** a branch, a unit of its own choosing (an adjustment's or an opening's line says
   which unit its quantity was shown in: §4.4; added 2026-12-26, P5.3b), an item of a receipt or a return, a supplier, a
   price, a currency, a refused quantity (delivered less accepted), or whether a line moves stock.
 - An opening's `unitCost` is in pounds with at most two decimals and is stored in piasters, in the module's one currency
@@ -581,10 +613,10 @@ Where the status and code column says "the same", it is that one.
 - **What the body alone can show is a 400:** more accepted than delivered; a reason on a line of which nothing was
   refused; an adjustment's reason that is not of its line's kind (§5).
 - **A unit that changed** is refused at the posting, and of an adjustment at its submission too. A quantity stands in
-  the unit its writer was shown, and each line sent names it: 40 pieces would else be 40 boxes, with nothing said
-  (corrected 2026-12-26, P5.3b). A line that a save leaves out, or sends as it was, keeps its unit. It takes the new one
-  when it is sent with it, and a new line that names another unit than its item's is refused at the save. A receipt's comes from its order, and waits until
-  the unit is put back.
+  the unit its writer was shown, and each line sent names it, of an adjustment and of an opening alike: 40 pieces would
+  else be 40 boxes, with nothing said (corrected 2026-12-26, P5.3b and P5.4). A line that a save leaves out, or sends as
+  it was, keeps its unit. It takes the new one when it is sent with it, and a new line that names another unit than its
+  item's is refused at the save. A receipt's comes from its order, and waits until the unit is put back.
 - **`copyMoved`** is put right by whoever keeps the stores: another department is named on the store, and the draft is
   submitted again. An adjustment that already awaits its decision is cancelled and written anew, since a decision reads
   the department its submission stored (§7.3).
@@ -619,18 +651,18 @@ act `nothingLeft` then names. Every other act of an order and every act of a req
 | the same, adjustments | `ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES`, its guard sets, `ADMINISTRATION_STOCK_ADJUSTMENT_KINDS`, `ADMINISTRATION_STOCK_ADJUSTMENT_REASONS` and which kinds each fits, the acts, the problem list, the schemas, the DTOs; `ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS` and its query | P5.3a, P5.3b |
 | the same, what the documents share | `ADMINISTRATION_POSTING_STATUSES` (`draft`, `posted`, `cancelled`) and its guard sets; one list of disabled reasons for the four, `ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS`; the version beside a file and on its removal, one schema for the four; one schema for `post` and one for `cancel` of a receipt, a return and an opening, `{ version }` | P5.1; P5.3a; P5.4 |
 | the same, openings | acts, problems, schemas, DTOs | P5.4 |
-| the same, receipts | `ADMINISTRATION_REJECTION_REASONS`, acts, problems, schemas, DTOs, the lines due; then the paper; then the export's query | P5.6; P5.8 (`of-order`); P5.9; P5.10 |
+| the same, receipts | `ADMINISTRATION_REJECTION_REASONS`, acts, problems, schemas, DTOs, and, added 2026-12-26, `POSTING_STANDS` (`draft`, `posted`), what stands on an order; the lines due; then the paper; then the export's query | P5.6a; P5.6b; P5.8 (`of-order`); P5.9; P5.10 |
 | the same, returns | `ADMINISTRATION_SUPPLIER_RETURN_REASONS`, acts, problems, schemas, DTOs, the returnable lines | P5.7 |
 | the same, reports | the two cards' queries and DTOs, the integrity report's | P5.10 |
 | `modules/administration-procurement.ts` | `PO_RECEIVABLE` (`issued`), beside the order's sets | P5.2 |
-| the same | `PO_CLAIM_OPEN` (`pendingApproval`, `approved`, `issued`); `close` in the acts (`:2232-2242`), `draftReceipt` in the reasons (`:2252-2257`); `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS` and `…_CLOSE_PROBLEMS`; `CloseAdministrationPurchaseOrderSchema`; `receiptStatus` in the register's query (`:2559-2572`); `AdministrationPurchaseRequestOrderDto`, which is `AdministrationPurchaseOrderRefDto` (`:2600-2605`) with `receiptStatus`, for a request's `orders` (`:951`), so an RFQ's orders and an order's siblings stay as they are; `closedAt`, `closedByUserId`, `closedByName`, `closeReason` and `closedRequests` (§6.12) on the order's record, `closedAt` on the request's, each null on a document older than P5; the comments that name P5 (`:298`, `:303`, `:2076`, `:2089`), and those that send whoever cuts everything to the cancel alone (`:2246-2251`, `:2313-2318`, `:2535-2539`) | P5.5 |
+| the same | `PO_CLAIM_OPEN` (`pendingApproval`, `approved`, `issued`); `close` in the acts (`:2232-2242`), `draftReceipt` in the reasons (`:2252-2257`); `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS` and `…_CLOSE_PROBLEMS`, and, added 2026-12-26, `…_RECEIVE_PROBLEMS`, why an order does not take a receipt, which P5.6 joins its own to; `CloseAdministrationPurchaseOrderSchema`; `receiptStatus` in the register's query (`:2559-2572`); `AdministrationPurchaseRequestOrderDto`, which is `AdministrationPurchaseOrderRefDto` (`:2600-2605`) with `receiptStatus`, for a request's `orders` (`:951`), so an RFQ's orders and an order's siblings stay as they are; `closedAt`, `closedByUserId`, `closedByName`, `closeReason` and `closedRequests` (§6.12) on the order's record, `closedAt` on the request's, each null on a document older than P5; the comments that name P5 (`:298`, `:303`, `:2076`, `:2089`), and those that send whoever cuts everything to the cancel alone (`:2246-2251`, `:2313-2318`, `:2535-2539`) | P5.5 |
 | `modules/administration-catalog.ts` | `stockTracked` in `ListAdministrationItemsQuerySchema` (`:291-296`), and its comment (`:288-289`) | P5.3a |
 | `modules/administration.ts` | four document kinds and prefixes (`:83`, `:87-91`); `stockMovement` in the unit locks (`:251-255`); `A2` and `OB1` in the pairs (`:292`); the two file categories with their formats and size, beside `:208-220`; nine events and their payloads; thirteen templates (§11) | with the slice that writes each |
 | `errors/index.ts` | the seven codes of §4.4; the doc comments of `ADMINISTRATION_REFERENCE_INACTIVE`, `_DEACTIVATION_BLOCKED`, `_ATTACHMENT_LIMIT`, `_TRANSITION_BLOCKED`, `_SEPARATION_OF_DUTIES`, `_ITEM_UNIT_LOCKED` | with their acts |
 | `events/catalog.ts` | the entities `stockAdjustment`, `item`, `goodsReceipt`, `supplierReturn`; the action `posted`; nine entries, each `stable` with its emitter | with their emitters |
-| `modules/executive.ts` | the detail kind `stockAdjustment` (`:162-183`) | P5.11 |
-| `platform/company-figures.ts` | the figure `stockAdjustmentsAwaiting`, a count by branch | P5.11 |
-| `platform/notification-target.ts` | the two routes of §11.3 | P5.11 |
+| `modules/executive.ts` | the detail kind `stockAdjustment` (`:162-183`) | P5.11a |
+| `platform/company-figures.ts` | the figure `stockAdjustmentsAwaiting`, a count by branch | P5.11a |
+| `platform/notification-target.ts` | the two routes of §11.3 | P5.11a, the adjustment's; P5.11b |
 
 The guard sets are §7.5's, and what each record carries is §6.12's.
 
@@ -731,7 +763,7 @@ One order, one store, one delivery.
 | Field | Type | Written | Why |
 |---|---|---|---|
 | `purchaseOrderId`, `purchaseOrderNumber`, `supplierId`, `supplier`, `currency` | ids, string, snapshot, string | at the create, from the order | never null (OD-33 A) |
-| `purchaseOrderBranchId` | ObjectId | at the create | whether a reader sees prices is asked of the order's branch, not the store's (§9.3) |
+| `purchaseOrderBranchId` | ObjectId | at the create | whether a reader sees prices is asked of the order's branch, not the store's (§9.3); and the order is signalled on it (§10.1; added 2026-12-27, P5.6a) |
 | `deliveryNoteNo` | string or null | while a draft | the supplier's own number |
 | `keeperEmployeeId`, `keeperName`, `postedByName` | ObjectId or null, strings or null | at the posting | §6.9 |
 | `printCount`, `lastPrintedAt` | integer, Date or null | at each print of record | §8.1 |
@@ -742,7 +774,7 @@ One order, one store, one delivery.
 | `poLineId`, item snapshot, `notes` | ObjectId; §6.3; string or null | while a draft | the order's line; once per receipt |
 | `qty` | integer ≥ 1 | while a draft; sent as `deliveredQty` | what the supplier brought: accepted and refused together |
 | `acceptedQty`, `rejectedQty` | integers ≥ 0 | while a draft; the second is the server's difference | accepted is at most what is to come. Delivered may be more, the surplus refused for the reason `surplus` |
-| `reasonCode`, `reason` | enum or null, string or null | while a draft | of the refused part (OD-34 A); required when `rejectedQty` is above 0 |
+| `reasonCode`, `reason` | enum or null, string or null | while a draft | of the refused part (OD-34 A); asked for by the posting when `rejectedQty` is above 0, and not by a save (§4.4; corrected 2026-12-26, P5.6a: this said required) |
 | `returnedQty` | integer, 0 at the create | by a supplier return's posting | what went back of the accepted part |
 | `unitPriceMinor` | integer | while a draft, from the order's line, which no longer changes | the price, net of tax and of the order's own adjustment (P4's plan §1.2) |
 | `movedStock` | boolean or null | at the posting; null on a draft | whether the line wrote a movement: no for a line wholly refused, and for an item that is not a stock item (OD-14 C). A return and the integrity report read it, whatever the item is turned into later |
@@ -770,7 +802,7 @@ One posted receipt, whose store it is.
 |---|---|---|---|
 | `asOfDate` | Cairo day | while a draft | the day the stock was counted, at most today; never a movement's `at` |
 | `currency` | string | at the create | `EGP` |
-| `preparedByUserIds` | ObjectId[] | the creator at the create; each editor by `$addToSet` in the edit's own write | pair OB1 (§7.12) |
+| `preparedByUserIds` | ObjectId[] | the creator at the create; each editor in the edit's own write, whose `$set` carries the whole list and matches the version alone that it was read at (corrected 2026-12-25, P5.4: not by `$addToSet`) | pair OB1 (§7.12) |
 
 A line is `{ _id, item snapshot, qty, unitCostMinor, notes }`. The item is a stock item and stands once. The cost is
 optional and has the basis of a receipt's price, which the form says.
@@ -831,12 +863,12 @@ delete can rewrite a name there and refuses one inside an array
 | | `ix_item { itemId }` | an item's stock in every store |
 | | `ix_branch_item { branchId, itemId }` | the stock list in the reader's scope |
 | each of the four documents | `ux_number`, unique, partial on `{ number: { $type: 'string' } }` | the number; the counter's floor |
-| | `ix_branch_status_created { branchId, status, createdAt: -1 }` | the register; an adjustment's awaiting list and sweep |
+| | `ix_branch_status_created { branchId, status, createdAt: -1 }` | the register; an adjustment's awaiting list. Not its sweep, which names no branch and walks the collection by `_id`, as the sweeps of the requests and of the orders do (corrected 2026-12-27, P5.11a) |
 | | `ix_warehouse_posted { warehouseId, postedAt: -1 }` | the register of one store |
 | `administration_goods_receipts` | `ix_po { purchaseOrderId }` | an order's receipts; the orders' question of §7.10; the integrity report |
 | | `ix_supplier_posted { supplierId, postedAt: -1 }` | the register by supplier; the repeated delivery-note number |
 | `administration_supplier_returns` | `ix_receipt { goodsReceiptId }`, `ix_po { purchaseOrderId }` | a receipt's returns; the integrity report |
-| `administration_purchase_orders` | `ix_delivery_receipt { 'lines.deliveryBranchId', status, receiptStatus }` | what is on order (§7.14), from P5.2; the lines due, from P5.6 |
+| `administration_purchase_orders` | `ix_delivery_receipt { 'lines.deliveryBranchId', status, receiptStatus }` | what is on order (§7.14), from P5.2; the lines due, from P5.6b, for a reader of one branch or a few: one of the whole company names none, and reads every order (corrected 2026-12-27: this said P5.6) |
 
 - **A retirement and a unit edit** scan the documents without an index, as the orders' do
   (`procurement/purchase-orders/purchase-order.repository.ts:285-306`): they are rare.
@@ -856,16 +888,24 @@ write only when the row is missing or below the floor (§1.5 C13).
 
 So that no screen works a rule out again. What is null, and for whom, is §9.3's.
 
-- *A draft receipt:* on each line what is to come of it now and `unitChanged`; the order's status; `mayPost`, false for
-  whoever approved the order; the other drafts of the same order and store; the other receipts of that supplier with the
-  same note number (a warning, OD-58).
+- *A draft receipt:* on each line what is to come of it now, nothing at all once the order receives no more, and
+  `unitNow`, its item's unit where that is no longer the line's (corrected 2026-12-26, P5.6a: this said `unitChanged`);
+  the order's status and the day it is expected; `mayPost`, false for whoever approved the order; the other drafts of the
+  same order and store; the other receipts of that supplier with the same note number, drafts and posted (a warning,
+  OD-58). Those are looked for over the whole company, since one paper entered in two stores is the case the warning is
+  for: a reader who may not open one is told its number and its status alone, and not its writer, its day or its store.
+  Once the receipt is posted or cancelled all of this is null, or empty (added 2026-12-26, P5.6a).
 - *A posted receipt:* on each line `movedStock`, `returnedQty` and what may still be returned; its posted returns, each
   by its number and day, with `gaveBack`, whether it is an entry error or goods sent back, its reasons, and `opens`,
-  whether the reader's key of returns reaches it (§7.9).
-- *A return:* on each line `movedStock`; for the whole, `gaveBack`, null until it is posted.
-- *A posted receipt and a return,* for whoever may see the price (§9.3): on each line `unitPrice` and `lineValue`, the
-  unit price times the accepted quantity on a receipt, times the returned quantity on a return. Nothing adds the lines
-  up.
+  whether the reader's key of returns reaches it (§7.9). One it does not reach is named all the same, without its id.
+  P5.7a fills all of it (added 2026-12-27: no slice had it); the price of its lines is P5.8's.
+- *A return:* on each line `movedStock`, and on a draft's what is left to return of the receipt's line now, which no
+  draft holds back (added 2026-12-27, P5.7a: the returnable lines leave out a line with nothing left, so an editor could
+  not say why one is refused); for the whole, `gaveBack`, null until it is posted, and its reasons, each once, which the
+  register's row says too (§9.4; added 2026-12-27, P5.7a).
+- *A posted receipt and a posted return* (a draft return says none: corrected 2026-12-27, P5.7a), for whoever may see
+  the price (§9.3): on each line `unitPrice` and `lineValue`, the unit price times the accepted quantity on a receipt,
+  times the returned quantity on a return. Nothing adds the lines up.
 - *An adjustment:* until it ends, on each outbound line what is on hand now, and on each line `unitNow`, its item's unit
   where that is no longer the line's (added 2026-12-26, P5.3b); whenever it has a signed copy,
   `signedCopyStale` (§4.3).
@@ -877,8 +917,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
 - *A balance:* `onHandQty`, the item's `minQty`, `belowMin` (the test of `low`, §7.14: on hand at or under the minimum,
   and false for an item with none; a retired item or store may carry it, though `low` lists neither), `lastMovementAt`,
   `onOrderQty` (§7.14).
-- *A group of the lines due:* the order's number, supplier and delivery date; per line ordered, received, cancelled, to
-  come; the drafts of that order and store; `mayPost`.
+- *A group of the lines due:* the order's number, supplier and delivery date, and whether it is late (added
+  2026-12-27); per line ordered, received, cancelled, to come; the drafts of that order and store; `mayPost`.
 - *An order* adds `closedAt`, `closedByUserId`, `closedByName`, `closeReason`, and per line `receivedQty`; while it is
   issued, `closedRequests`, the numbers of its requests that have closed already (only an order reopened by a correction
   has any), whose part cannot be ordered again. *A request* adds `closedAt`, and beside each order it names that order's
@@ -1080,7 +1120,9 @@ retired **item** refuses a receipt and an opening (OD-70 A); a retired **store**
 its version (409); the pair of §7.12; the document's own rules on what is read now (§4.4); `ready()` of every collection
 it writes; the store's named keeper and their name, through the module's people (`administrationPeopleService.keepers`),
 as an adjustment reads them at its submission; `documentNumberAt`; the year's counter ensured; `stockReady()`, and
-`ensureStockRows` for the lines that may move stock; the test hook `<document>.post.beforeWrite`.
+`ensureStockRows` for the lines that may move stock; the test hook `<document>.post.beforeWrite`. Of an opening's own
+rules, its having a line is asked here and no other: what its items and its store refuse is the ledger's, asked inside
+(§7.6), and no keeper is read, for it stores none (§6.9; corrected 2026-12-25, P5.4).
 
 **Inside one `unitOfWork`.** `at` is read at the start of each attempt, and `postedAt` is that same instant.
 
@@ -1148,18 +1190,20 @@ session)` reads the order in the session and does one of these, holding in its f
 The orders own a registry, as `procurement/purchase-requests/purchase-request-orders.ts:34-50` is one for the requests:
 `registerPurchaseOrderReceiptReader`, whose one question is, for an order and a session, "was a receipt ever posted on
 it, and is one in draft?", the draft with its store and its writer. The receipts register the answer, for drafts and
-posted ones, in P5.6; until then the registry answers "never, and none", which is true.
+posted ones, in P5.6a; until then the registry answers "never, and none", which is true. Of those posted the last by
+`postedAt` is named; a draft is named by its store's code, whoever began it and its Cairo day (added 2026-12-26, P5.6a).
 
 | Act | Asks the registry | Then, in one transaction |
 |---|---|---|
 | cancel, from `issued` (row 12) | posted → refused, naming the short-close; a draft → refused | as in P4: `cancelled`, all that is held goes back |
 | short-close (row 8) | none posted → refused, naming the cancel; a draft → refused | one write, on `__v` and `PO_RECEIVABLE`: what is to come of each line joins its `cancelledQty`, `closed`, the three stamps, `receiptStatus` full. That quantity goes back to the requests, the newest first, in the one pass that settles them (§7.11) |
-| a remainder's cancel | only when nothing would be left to come, to name in `nothingLeft` the act that ends the order (§1.5 C2). A draft receipt does not stop it: the order stays where it is | as in P4. `receiptStatus` cannot have changed, and is not written |
+| a remainder's cancel | only when nothing would be left to come, to name in `nothingLeft` the act that ends the order (§1.5 C2). A draft receipt does not stop it: the order stays where it is. And it is offered only while more than one unit is to come, whatever came: P4's `hasRemainder` counted what stays ordered (added 2026-12-26, P5.5) | as in P4. `receiptStatus` cannot have changed, and is not written |
 
-**The cancel and the short-close ask inside their transaction** (§1.5 C4). A draft made after the question is not seen,
-and need not be: its posting is refused, since the order no longer receives. The answer is never read from
-`receivedQty`: a receipt wholly refused, or undone by an entry error, leaves 0 behind it, and such an order ends by a
-short-close alone.
+**The cancel and the short-close ask inside their transaction** (§1.5 C4), after their own write: an order that ended or
+moved meanwhile is told that, in the order of §4.2's step 7, and nobody is sent to clear a receipt on an order that has
+closed (added 2026-12-26, P5.5). A draft made after the question is not seen, and need not be: its posting is refused,
+since the order no longer receives. The answer is never read from `receivedQty`: a receipt wholly refused, or undone by
+an entry error, leaves 0 behind it, and such an order ends by a short-close alone.
 
 **Two ask it without a session,** since nothing is written on the answer: the order's record, for its available actions
 (§4.4), and the remainder's cancel. `remainderRefusal` (`procurement/purchase-orders/purchase-order-rules.ts:457-481`)
@@ -1170,15 +1214,17 @@ stays pure and takes the answer as an argument.
 **The condition** (design §5.4 row 9, `closeCondition`,
 `procurement/purchase-requests/purchase-request-lifecycle.ts:261-264`): every line's `orderedQty + cancelledQty ≥ qty`,
 and no order holds an open claim. **An open claim** is an order in `PO_CLAIM_OPEN` that still holds more than zero of
-the request (`heldSourcesOf`, `procurement/purchase-orders/purchase-order-progress.ts:71-80`).
+the request (`heldSourcesOf`, `procurement/purchase-orders/purchase-order-progress.ts:72-81`).
 
-**`settlePurchaseRequests(requests, stillClaimed, session)`** takes every request the order still held something of when
-it ended, each with what the act gives back to it, if anything, and goes over them once, in ascending id. An `approved`
-one takes its give-back and a raised `__v` in one write, and is judged after it; one that is closed already takes its
-give-back in the same way, `__v` raised too, and is passed over when it has none, for its order had been reopened.
-`stillClaimed(ids, session)`, handed in by the orders, says which are still claimed. One that is not, and meets the
-condition on the lines just returned, is written `closed` with `closedAt`. `orderStatus`, worked out again, and `closed`
-follow in the same transaction and do not raise `__v` a second time.
+**`settlePurchaseRequests({ held, givenBack }, { stillClaimed, at }, session)`** takes every request the order still
+held something of when it ended, and what the act gives back, if anything, and goes over the requests of both once, in
+ascending id; `at` is the act's instant, which `closedAt` stores (corrected 2026-12-26, P5.5: it was `(requests,
+stillClaimed, session)`, which named no instant). An `approved` one takes its give-back and a raised `__v` in one write,
+and is judged after it; one that is closed already takes its give-back in the same way, `__v` raised too, and is passed
+over when it has none, for its order had been reopened. `stillClaimed(ids, session)`, handed in by the orders, says
+which are still claimed. One that is not, and meets the condition on the lines just returned, is written `closed` with
+`closedAt`. `orderStatus`, worked out again, and `closed` follow in the same transaction and do not raise `__v` a second
+time.
 
 - **Writing each request, with nothing to give back too, is what makes the close free of a race** (§1.5 C5): two last
   receipts of two orders of one request each read the other order as open; they meet on the request, one is retried,
@@ -1240,7 +1286,7 @@ whose movements count in `in` like any other:
 
 ### 7.14 Low stock and what is on order
 
-`GET /stock-balances?level=` over rows that have moved (§6.2): `low` «تحت الحد الأدنى» when the item's `minQty` is set
+`GET /stock-balances?level=` over rows that have moved (§6.2): `low` «بلغ الحد الأدنى» when the item's `minQty` is set
 and `onHandQty ≤ minQty`; `out` when `onHandQty = 0`, with a minimum or without. The minimum is the item's, compared
 with each store's row by itself (OD-09). An item that a store never held is not listed: nothing says the store should
 have it. With a level, neither is a retired item or a retired store, since neither takes any more (added 2026-12-25,
@@ -1368,8 +1414,8 @@ stays last (70). They are design §6.2's names, with the export keys added by OD
 | | `administrationGoodsReceipt.create` | Record and post goods receipts · «تسجيل أذون الاستلام وترحيلها» | P5.6 |
 | | `administrationGoodsReceipt.print` | Print goods receipts · «طباعة أذون الاستلام» | P5.9 |
 | | `administrationGoodsReceipt.export` | Export goods receipts · «تصدير أذون الاستلام» | P5.10 |
-| `administration.supplier-returns` · 68 | `administrationSupplierReturn.view` | View supplier returns · «عرض مرتجعات المشتريات» | P5.7 |
-| | `administrationSupplierReturn.create` | Record and post supplier returns · «تسجيل مرتجعات المشتريات وترحيلها» | P5.7 |
+| `administration.supplier-returns` · 68 | `administrationSupplierReturn.view` | View supplier returns · «عرض مرتجعات المشتريات» | P5.7a |
+| | `administrationSupplierReturn.create` | Record and post supplier returns · «تسجيل مرتجعات المشتريات وترحيلها» | P5.7a |
 | `administration.stock-adjustments` · 69 | `administrationStockAdjustment.view` | View stock adjustments · «عرض التسويات المخزنية» | P5.3a |
 | | `administrationStockAdjustment.create` | Create, submit and cancel stock adjustments · «إنشاء التسويات المخزنية وتقديمها وإلغاؤها» | P5.3a |
 | | `administrationStockAdjustment.approve` | Approve stock adjustments · «اعتماد التسويات المخزنية» | P5.3b, with the approval type that names it |
@@ -1409,17 +1455,17 @@ adds keys to six:
 
 | Route | Page | Guard | Slice |
 |---|---|---|---|
-| `stock` | `StockPage` | `administrationStock.view` | P5.W1 |
-| `stock/movements` | `StockMovementsPage` | `administrationStock.view` | P5.W1 |
-| `stock-adjustments` | `StockAdjustmentsPage` | `administrationStockAdjustment.view` | P5.W1 |
-| `stock-adjustments/awaiting-decision` | `AwaitingDecisionPage`, told which document | `.approve` | P5.W1 |
-| `stock-adjustments/new` · `stock-adjustments/:id/edit` | `StockAdjustmentEditorPage` | `.view`, then `.create` | P5.W1 |
-| `stock-adjustments/:id` | `StockAdjustmentDetailPage` | `.view` or `.approve` | P5.W1 |
+| `stock` | `StockPage` | `administrationStock.view` | P5.W1a |
+| `stock/movements` | `StockMovementsPage` | `administrationStock.view` | P5.W1a |
+| `stock-adjustments` | `StockAdjustmentsPage` | `administrationStockAdjustment.view` | P5.W1b |
+| `stock-adjustments/awaiting-decision` | `AwaitingDecisionPage`, told which document | `.approve` | P5.W1b |
+| `stock-adjustments/new` · `stock-adjustments/:id/edit` | `StockAdjustmentEditorPage` | `.view`, then `.create` | P5.W1c |
+| `stock-adjustments/:id` | `StockAdjustmentDetailPage` | `.view` or `.approve` | P5.W1b |
 | `stock/opening-balances` · `stock/opening-balances/:id` | `OpeningBalancesPage` · `OpeningBalanceDetailPage` | `administrationStock.view` | P5.W2 |
 | `stock/opening-balances/new` · `stock/opening-balances/:id/edit` | `OpeningBalanceEditorPage` | `administrationStock.view`, then `.openBalance` | P5.W2 |
-| `goods-receipts` · `goods-receipts/:id` | `GoodsReceiptsPage` · `GoodsReceiptDetailPage` | `administrationGoodsReceipt.view` | P5.W3 |
-| `goods-receipts/receivable` | `ReceivableLinesPage` | `administrationGoodsReceipt.create` | P5.W3 |
-| `goods-receipts/new?purchaseOrderId=…&warehouseId=…` · `goods-receipts/:id/edit` | `GoodsReceiptEditorPage` | `.view`, then `.create` | P5.W3 |
+| `goods-receipts` · `goods-receipts/:id` | `GoodsReceiptsPage` · `GoodsReceiptDetailPage` | `administrationGoodsReceipt.view` | P5.W3a |
+| `goods-receipts/receivable` | `ReceivableLinesPage` | `administrationGoodsReceipt.create` | P5.W3a |
+| `goods-receipts/new?purchaseOrderId=…&warehouseId=…` · `goods-receipts/:id/edit` | `GoodsReceiptEditorPage` | `.view`, then `.create` | P5.W3b |
 | `supplier-returns` · `supplier-returns/:id` | `SupplierReturnsPage` · `SupplierReturnDetailPage` | `administrationSupplierReturn.view` | P5.W4 |
 | `supplier-returns/new?goodsReceiptId=…` · `supplier-returns/:id/edit` | `SupplierReturnEditorPage` | `.view`, then `.create` | P5.W4 |
 | `stock/item-card?item=…&warehouse=…` | `ItemCardPage` | `administrationStock.view` | P5.W6 |
@@ -1435,10 +1481,10 @@ adds keys to six:
 
 | Row | Route | Icon | Key | Slice |
 |---|---|---|---|---|
-| Stock · «المخزون» | `/administration/stock` | `layers` (`app-icon.tsx:61`) | `administrationStock.view` | P5.W1 |
-| Goods receipts · «أذون الاستلام» | `/administration/goods-receipts` | `inbox` (`:71`) | `administrationGoodsReceipt.view` | P5.W3 |
+| Stock · «المخزون» | `/administration/stock` | `layers` (`app-icon.tsx:61`) | `administrationStock.view` | P5.W1a |
+| Goods receipts · «أذون الاستلام» | `/administration/goods-receipts` | `inbox` (`:71`) | `administrationGoodsReceipt.view` | P5.W3a |
 | Supplier returns · «مرتجعات المشتريات» | `/administration/supplier-returns` | `undo`, new | `administrationSupplierReturn.view` | P5.W4 |
-| Stock adjustments · «التسويات المخزنية» | `/administration/stock-adjustments` | `edit`, new | `administrationStockAdjustment.view` | P5.W1 |
+| Stock adjustments · «التسويات المخزنية» | `/administration/stock-adjustments` | `edit`, new | `administrationStockAdjustment.view` | P5.W1b |
 
 - `undo` and `edit` are two names in `apps/web/src/platform/navigation/app-icon.tsx`; the glyphs exist
   (`apps/web/src/shared/ui/icons.tsx:483, :282`). `UndoIcon` points along the reading direction and is flipped under
@@ -1451,9 +1497,12 @@ adds keys to six:
 | After | Paths of the module | Rows of the module · of the seed | Screens with no row | Home: tiles · counts |
 |---|---|---|---|---|
 | P4 | 23 | 9 · 187 | 15 | 8 · 6 |
-| P5.W1 | 30 | 11 · 189 | 20 | 10 · 7 |
+| P5.W1a | 25 | 10 · 188 | 16 | 9 · 6 |
+| P5.W1b | 28 | 11 · 189 | 18 | 10 · 7 |
+| P5.W1c | 30 | 11 · 189 | 20 | 10 · 7 |
 | P5.W2 | 34 | 11 · 189 | 24 | 10 · 7 |
-| P5.W3 | 39 | 12 · 190 | 28 | 11 · 8 |
+| P5.W3a | 37 | 12 · 190 | 26 | 11 · 8 |
+| P5.W3b | 39 | 12 · 190 | 28 | 11 · 8 |
 | P5.W4 | 43 | 13 · 191 | 31 | 12 · 8 |
 | P5.W6 | 46 | 13 · 191 | 34 | 12 · 8 |
 
@@ -1482,7 +1531,7 @@ field for it: a dash would read as "no price".
 
 | Figure | Where it stands | Who sees it |
 |---|---|---|
-| `unitPrice`, `lineValue`, `currency` | a receipt's and a return's record; the receipts' file | whose `administrationPurchaseOrder.view` reaches **the order's** branch, stored on both as `purchaseOrderBranchId` |
+| `unitPrice`, `lineValue`, `currency` | a posted receipt's record, from P5.8, and a posted return's, whose rule is P5.7a's (§6.12; corrected 2026-12-26, P5.6a, and 2026-12-27, P5.7a: a draft of either says no price to anybody); the receipts' file | whose `administrationPurchaseOrder.view` reaches **the order's** branch, stored on both as `purchaseOrderBranchId` |
 | `unitCost`, `currency` of a movement, null also where it carries none | the movements and their file | whoever holds `administrationPurchaseOrder.view` at organization scope |
 | `unitCost` typed on an opening; `showsCosts` tells a cost nobody typed from one held back | its record and its editor | `administrationStock.openBalance` at organization scope, for they type it; or `administrationPurchaseOrder.view` at organization scope |
 | none | the balances, the lines due, the returnable lines, `of-order`, both cards, every register's row, paper, notice and event | nobody |
@@ -1500,12 +1549,14 @@ share:**
 
 - *Registers and lists* stand in the board frame (`apps/web/src/shared/ui/board-scroll.ts:6-9`), the table scrolling
   sideways inside its card. The number and the status come first, and no code, number or quantity breaks across lines.
-  Filters live in the address and are remembered; what a link alone asks shows as a chip that can be taken off, the
-  `LinkChip` of `pages/PurchaseOrdersPage.tsx:79`, moved to `components/` in P5.W1. The branch column shows only when
-  the reader sees more than one (`lib/purchase-order-view.ts:70-83`).
+  Filters live in the address and are remembered, but for the movements' days and their item (added 2026-12-25, P5.W1a);
+  what a link alone asks shows as a chip that can be taken off, the `LinkChip` of `pages/PurchaseOrdersPage.tsx:79`,
+  moved to `components/` in P5.W1a. The branch column shows only when the reader sees more than one
+  (`lib/purchase-order-view.ts:70-83`).
 - *Editors* follow `pages/PurchaseOrderEditorPage.tsx`: Save stays enabled and names what is missing, a refusal is said
   above the form and beside the line it names, a stale save merges on the record as it now is, and an unanswered create
-  says that the draft may exist and opens the register in a new tab. Lines are cards one under another, as P2's editor
+  says that the draft may exist and links to the register, in a new tab, on its drafts alone, or the filters it
+  remembers could hide the one looked for (added 2026-12-26, P5.W1c). Lines are cards one under another, as P2's editor
   draws them, so they fit a phone.
 - *Records* are one column on a phone. An act held back stands disabled with its reason in words beside it. **A
   posting's dialog** says what will move and that a posted document is never edited; when no answer comes, it closes on
@@ -1519,26 +1570,30 @@ share:**
 
 | Page | Columns | Filters | When empty |
 |---|---|---|---|
-| Stock balances «المخزون», P5.W1 | item code «كود الصنف», item «الصنف», store, unit «الوحدة», on hand «الرصيد», minimum «الحد الأدنى», last movement «آخر حركة»; under a level, on order «قيد التوريد» for whoever sees orders | store, category, item, level «المستوى»: all «كل الأرصدة», below the minimum «تحت الحد الأدنى», out of stock «نفد الرصيد» | «لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.»; filtered, «لا توجد أرصدة مطابقة لعوامل التصفية.»; under "low", «لا يوجد صنف تحت حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد.» |
-| Movements «حركة المخزون», P5.W1 | date «التاريخ», document «المستند», kind «الحركة», item code, item, store, in «وارد», out «صادر», by «بواسطة», reason «السبب», unit cost «تكلفة الوحدة قبل الضريبة»; newest first | store, item, kind, the document's number, from and to (required; opens on the last 30 days) | «لا توجد حركات في هذه الفترة.» |
+| Stock balances «المخزون», P5.W1a | item code «كود الصنف», item «الصنف», store, unit «الوحدة», on hand «الرصيد», minimum «الحد الأدنى», last movement «آخر حركة»; under a level, on order «قيد التوريد» for whoever sees orders | the item's code or name, store, category; one item as a chip, from the address (corrected 2026-12-25); level «المستوى»: all «كل الأرصدة», at or below the minimum «بلغ الحد الأدنى» (corrected 2026-12-25: this said «تحت الحد الأدنى», which an item at its minimum is not), out of stock «نفد الرصيد» | «لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.»; filtered, «لا توجد أرصدة مطابقة لعوامل التصفية.»; under "low", «لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.» |
+| Movements «حركة المخزون», P5.W1a | date «التاريخ», document «المستند», kind «الحركة», item code, item, store, in «وارد», out «صادر», by «بواسطة», reason «السبب», unit cost «تكلفة الوحدة قبل الضريبة»; newest first | store, item, kind, the document's number, from and to (required; opens on the last 30 days) | «لا توجد حركات في هذه الفترة.»; filtered, «لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.» |
 | Item card «كارت صنف», P5.W6 | date, document, kind, the other side «الطرف الآخر» (the supplier, or an adjustment's reason), in, out, balance «الرصيد»; the first row is the opening «رصيد أول المدة», the last the closing «رصيد آخر المدة» | the item, asked first; one store or «كل المخازن ضمن نطاقك»; the range | «لم يتحرك هذا الصنف في المخزن خلال هذه الفترة.», between the opening and the closing |
 | Warehouse card «كارت مخزن», P5.W6 | one row an item: code, item, unit, opening «أول المدة», in, out, closing «آخر المدة» | the store, asked first; category; the range | — |
-| Adjustments «التسويات المخزنية», P5.W1 | number, status, store, branch, lines «البنود», written by «كتبها», created | status, store, days of creation, search | — |
-| Awaiting «بانتظار القرار», P5.W1 | number, store, branch, written by, lines, waiting since | — | «لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.» |
+| Adjustments «التسويات المخزنية», P5.W1b | number, status, store, branch, lines «البنود», written by «كتبها», created | status, store, days of creation, search | — |
+| Awaiting «بانتظار القرار», P5.W1b | number, store, branch, written by, lines, waiting since | — | «لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.» |
 | Opening balances «الأرصدة الافتتاحية», P5.W2 | number, status, store, branch, count date «تاريخ الجرد», lines, posted | status, store, days of posting, search | — |
-| Lines due «بانتظار التوريد», P5.W3 | grouped by order and store: the order's number, the supplier, the store, the delivery date, «متأخر» once its day has passed; then item code, item, unit, ordered «المطلوب», received «المستلم», to come «المتبقي توريده». No price for anybody | store, supplier, search; `purchaseOrderId` as a chip | «لا يوجد ما ينتظر توريده إلى مخازنك.»; for one order, «لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.» |
+| Lines due «بانتظار التوريد», P5.W3 | grouped by order and store: the order's number, the supplier, the store, the delivery date, «متأخر» once its day has passed; then item code, item, unit, ordered «المطلوب», with what was cancelled of it under it (added 2026-12-27, P5.W3a: the figures would not add up without it), received «المستلم», to come «المتبقي توريده». No price for anybody | store, supplier, search; `purchaseOrderId` as a chip | «لا يوجد ما ينتظر توريده إلى مخازنك.»; for one order, «لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.» |
 | Receipts «أذون الاستلام», P5.W3 | number, status, order «أمر الشراء», supplier, store, branch, supplier's note number «رقم إذن تسليم المورد», lines, posted «تاريخ الترحيل»; «به مرفوض» where goods were refused | status, store, supplier, item, days of posting, search; `purchaseOrderId` as a chip | — |
 | Supplier returns «مرتجعات المشتريات», P5.W4 | number, status, receipt «إذن الاستلام», supplier, store, branch, reasons «الأسباب», lines, posted | status, store, supplier, days of posting, search; `goodsReceiptId` as a chip | — |
 
 **Stock,** after IT's store (`apps/web/src/modules/it/pages/ConsumablesPage.tsx`).
 
-- *Low* is said in colour and in words, as IT's is (`ConsumablesPage.tsx:289-300`). *Under the title, until P6 ships:*
-  «لا يخصم الرصيد ما صُرف من المخزن على الورق.» ("The balance does not take off what was issued on paper", P5Q-9).
-- *A row opens* the item's movements in that store, and from P5.W6 its card. *The header opens* «حركة المخزون», «الأرصدة
-  الافتتاحية» (P5.W2), and from P5.W6 «كارت مخزن» and, for whoever holds the key at organization scope, «مطابقة
-  الأرصدة».
+- *Low* is said in colour and in words, as IT's is (`ConsumablesPage.tsx:289-300`). *Above the filters, until P6 ships*
+  (corrected 2026-12-25, P5.W1a: this said under the title, and not that an adjustment may record it): «لا يُخصم من
+  الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.» ("What was issued on paper is not taken off the
+  balance until a stock adjustment records it", P5Q-9).
+- *A row opens* the item's movements in that store, on days that hold the last of them (added 2026-12-25, P5.W1a), and
+  from P5.W6 its card. *The header opens* «حركة المخزون», «الأرصدة الافتتاحية» (P5.W2), and from P5.W6 «كارت مخزن» and,
+  for whoever holds the key at organization scope, «مطابقة الأرصدة».
 - *The movements* show no running balance: the ledger stores none (design §2.4.7), and the item card is the page that
-  works one out. A document's number opens its record for whoever holds that document's key; for others it is text.
+  works one out. The totals of one item (§4.1) stand above its rows (added 2026-12-25, P5.W1a). A document's number
+  opens its record for whoever holds that document's key; for others it is text, and for everybody until that record has
+  its page.
 - *The item card* keeps the rule of the fleet's custody ledger
   (`apps/web/src/modules/fleet/pages/CustodyLedgerPage.tsx`): the range picks lines and never changes the balance after
   them. The choice of store does, since the balance is that store's, or the sum of all those in reach. It opens from a
@@ -1552,7 +1607,12 @@ share:**
 **Adjustments.**
 
 - *Editor:* the store, from the writable stores; then, per line, the kind first, the item, the quantity, and the
-  reason, whose list is that kind's (§5). Beside an outbound line stands what is on hand now, a hint.
+  reason, whose list is that kind's (§5). Beside an outbound line stands what is on hand now, a hint: the draft's own
+  figure, else the stock's under `administrationStock.view`, and nothing where neither is known. Where the stock answers
+  no row the line says that none shows, not 0; the draft's own figure says 0 of an item the store never held. A line
+  that takes out more is marked, and saved all the same. A quantity written in a unit that is not the item's, changed
+  since or picked anew, is asked for again, and the line says what it was (§4.4); an item picked by a slip gives the
+  quantity back when the first is picked again (added 2026-12-26, P5.W1c).
 - *Record:* lines, the trail with its earlier rounds, evidence «المستندات المؤيدة», and from P5.W6 the paper and its
   signed copy. The evidence card says before the press that a write-off needs a file (OD-76 A).
 - *Decide, return, cancel* are the orders' dialogs. **An approval that finds too little on hand** is refused by line,
@@ -1565,31 +1625,50 @@ share:**
   basis, «تكلفة الوحدة قبل الضريبة». An item that has already moved there is named at Save, with the way out: a stock
   adjustment with the reason «رصيد افتتاحي متأخر». At the hundredth line it says that a second opening takes the rest.
   Above the lines: «لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.» ("Leave out what
-  came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance", P5Q-2).
+  came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance", P5Q-2). The count
+  date is filled in by nobody, and no day after today is taken. A second line of an item is marked before any save, and
+  holds it. Where an item is counted in another unit since, its quantity and its cost are both asked for again, each
+  beside what it was; Save waits for the quantity alone (added 2026-12-26, P5.W2). The year of the count date is asked
+  for in four digits. A Save on a stored draft that changes nothing sends nothing and goes back to the record, so it
+  bars nobody from the posting (added 2026-12-27, P5.W2).
 - *The second person.* The editor says above the form: «من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.»
   ("Whoever writes or edits an opening balance does not post it: another person does") The record lists whoever wrote or
-  edited it, «أعدّه», and shows them «ترحيل» disabled with that reason.
+  edited it, «أعدّه», and shows them «ترحيل» disabled with that reason. A posting refused for what only an edit can
+  answer tells its reader to ask whoever wrote it for the edit, or to cancel it: an edit of theirs would leave them
+  unable to post it (added 2026-12-26, P5.W2).
 
 **Receipts.**
 
 - *Lines due,* after `pages/AwaitingSourcingPage.tsx`. **One button a group, «تسجيل الاستلام»,** opens the editor on
-  that order and store; there are no ticks. A draft that exists for the pair is named under the heading, with who wrote
-  it, and opens.
+  that order and store; there are no ticks. It came with the editor, P5.W3b, and is drawn for whoever holds both keys
+  that the editor's route asks (added 2026-12-27). A draft that exists for the pair is named under the heading, with who
+  wrote it, and opens for whoever may read the receipts.
 - *Editor:* the supplier, the order, the store and the delivery date are facts at the head; the supplier's note number
   is typed. Each line shows what is still to come, and two boxes: delivered «المُسلَّم من المورد» and accepted
   «المقبول». **Both open empty,** since what came is counted, not confirmed; the accepted box follows the delivered one,
   up to what is to come, until it is typed in. The refused quantity «المرفوض» is worked out; one above zero asks for its
-  reason. A line left empty did not come and is not saved.
+  reason. A line left empty did not come and is not saved. *Added 2026-12-27, P5.W3b:* the reason holds no save, for a
+  draft may lack it (§6.4): it is said to be needed before the posting. More delivered than is to come is marked, with
+  the reason that fits it, and more accepted holds the save. What is to come is said only where it is known: an order
+  that ended, one delivered whole and one of a branch that the top bar leaves out are read alike, as nothing at all. A
+  receipt with no line is saved. Once its order takes no more goods a draft cannot be saved, and the form says why.
 - *It warns, and does not refuse,* when another draft names the same order and store, and when another receipt of the
   same supplier bears the same note number (OD-58), each with its writer and a link. The post dialog says both again.
-- *Whoever approved the order* is told on the draft: «اعتمدتَ أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك
-  ترحيله.» ("You approved this purchase order, so you may write its goods receipt but not post it") Their «ترحيل» is
-  disabled with that reason.
+  (Corrected 2026-12-27, P5.W3b: only the server compares the note's number, so the editor says the second of a stored
+  draft alone, while its box holds the number that was read; a new receipt's record says it right after the first save.
+  The editor's links open in a new tab.)
+- *Whoever approved the order* is told on the draft: «اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.» ("You
+  approved this purchase order, so you may not post its goods receipt") Their «ترحيل» is disabled with that reason.
+  (Corrected 2026-12-27, P5.W3a: it said too that they may write the receipt, which an approver without
+  `administrationGoodsReceipt.create` may not, nor anybody on an order that has ended.)
 - *Record:* who wrote it, who posted it and when; lines with delivered, accepted, refused and its reason, and returned
   «المرتجع» once something was; the supplier's papers «مستندات التوريد». A draft marks the lines that changed since it
-  was saved, and can be cancelled. *From P5.W4* «ترحيل», whose dialog names the store and what will be added, or says
-  that no balance moves; «مرتجع إلى المورد»; and the receipt's returns. *From P5.W6* the paper, how many times it was
-  printed, and the signed copy.
+  was saved, and can be cancelled. Until P5.W4 it says above them that nothing posts it yet and that its order cannot be
+  cancelled while it stands; once that order takes no more goods, that the draft is to be cancelled (added 2026-12-27,
+  P5.W3a). *From P5.W4* «ترحيل», whose dialog names the store and what will be added, or says that no balance moves;
+  «مرتجع إلى المورد»; and the receipt's returns. The server lists that act, `return`, from P5.7a, and the page passes
+  over it until it has a screen (added 2026-12-27). *From P5.W6* the paper, how many times it was printed, and the
+  signed copy.
 
 **Supplier returns,** from a posted receipt.
 
@@ -1640,33 +1719,39 @@ share:**
 
 **Around them.**
 
-- *Items and stores* (P5.W1). The item's record gains the card «الرصيد في المخازن» under `administrationStock.view`: a
-  row for each store in reach that it entered, from the stock list's own read. The item's form leaves the stock box
-  open, as it does the unit: once the item has moved, the refusal `ADMINISTRATION_ITEM_KIND_LOCKED` is worded beside the
-  box after Save (`lib/refusals.ts`, whose fields gain `stockTracked`). A store that holds stock is refused its
-  retirement with words that exist, «ما زال في المخزن رصيد، فلا يمكن إيقافه.»
-- *Pickers.* `components/ItemPicker.tsx:29-32` offers the items' search to two keys more (P5.3a, P5.4), and from P5.W1,
-  for an opening or an adjustment, asks for stocked items alone. What is asked joins the search's query key,
-  `stockTracked` too, so two boxes never share an answer. `components/WarehousePicker.tsx` can read the writable stores
-  in place of the register (P5.W1).
+- *Items and stores* (P5.W1a). The item's record gains the card «الرصيد في المخازن» under `administrationStock.view`: a
+  row for each store in reach that it entered, from the stock list's own read, under the same sentence on what was
+  issued on paper (added 2026-12-25, P5-R8). The item's form leaves the stock box open, as it does the unit: once the
+  item has moved, the refusal `ADMINISTRATION_ITEM_KIND_LOCKED` is worded beside the box after Save (`lib/refusals.ts`,
+  whose fields gain `stockTracked`). A store that holds stock is refused its retirement with words that exist, «ما زال
+  في المخزن رصيد، فلا يمكن إيقافه.»
+- *Pickers.* `components/ItemPicker.tsx:29-32` offers the items' search to two keys more (P5.3a, P5.4), and asks for
+  stocked items alone: from P5.W1c for an adjustment, retired ones too, each marked (§4.4; added 2026-12-26), and from
+  P5.W2 for an opening, the active alone (corrected 2026-12-26: this put both in P5.W1c). What is asked joins the
+  search's query key, `stockTracked` too, so two boxes never share an answer. `components/WarehousePicker.tsx` can read
+  the writable stores in place of the register (P5.W1c). The filters of the stock's lists search retired stores and
+  items too, for what moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
-  and opening the list it counts: «تسويات مخزنية بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1; «توريدات منتظرة إلى
-  مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
+  and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
+  مخازنك» / "Deliveries due at your warehouses" (corrected 2026-12-27: it said "stores", and the module's English
+  screens say "warehouses"), one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
   Both are document counts for the grid's rule (`pages/AdministrationHomePage.tsx:203-209`). Items below their minimum
   are not counted there before P6 (§1.2, OD-61 A).
 - *Words that turn wider* (`apps/web/src/shared/lib/errors.ts:245-268, :493-511`; `lib/refusals.ts`):
   `ADMINISTRATION_ITEM_UNIT_LOCKED` names a stock movement too, and `ADMINISTRATION_SEPARATION_OF_DUTIES`, which speaks
-  of a decision alone, also of A2 and OB1.
+  of a decision alone, also of A2 and OB1. `ADMINISTRATION_APPROVAL_CHAIN_MISSING`, which named a department and a value
+  band, names the branch too: the chain of a store that names no department is its branch's, or the company's where the
+  branch has none (added 2026-12-25, P5.W1b).
 
 ## 10. Realtime, signals, audit and events
 
 | Topic | Permission | Invalidates | Slice |
 |---|---|---|---|
 | `administration.stock`, a signal alone | `administrationStock.view` | `stock` | P5.2 |
-| `administration.stockAdjustment` | `administrationStockAdjustment.view` | `stockAdjustments`, and from P5.11 `['executive', 'decisions']` | P5.3a, P5.11 |
+| `administration.stockAdjustment` | `administrationStockAdjustment.view` | `stockAdjustments`, and from P5.11a `['executive', 'decisions']` | P5.3a, P5.11a |
 | `administration.openingBalance` | `administrationStock.view` | `openingBalances` | P5.4 |
-| `administration.goodsReceipt` | `administrationGoodsReceipt.view` | `goodsReceipts`, `supplierReturns`, `purchaseOrders` | P5.6 |
-| `administration.supplierReturn` | `administrationSupplierReturn.view` | the same three | P5.7 |
+| `administration.goodsReceipt` | `administrationGoodsReceipt.view` | `goodsReceipts`, `purchaseOrders`, and from P5.7a, which makes the subtree, `supplierReturns` (corrected 2026-12-26, P5.6a) | P5.6a; P5.7a |
+| `administration.supplierReturn` | `administrationSupplierReturn.view` | the same three | P5.7a |
 | `administration.item`, `administration.catalogItem`, `administration.warehouse` (exist) | as built | gain `stock`, whose rows name all three (the unit's added 2026-12-25, P5.2) | P5.2 |
 | `administration.purchaseOrder` (exists) | as built | gains `stock`, for what is on order (added 2026-12-25); `goodsReceipts` | P5.2; P5.6 |
 
@@ -1693,22 +1778,25 @@ Ten topics become fifteen. A topic and its row in the web's registry land togeth
 
 The audit's own broadcast carries no branch, and `receive`, `return`, `complete` and `cancel` are not among the verbs it
 sends (`platform/realtime.ts:19-31`), so every act signals for itself, after the commit, in the shape of
-`signalPurchaseOrder` (`procurement/purchase-orders/purchase-order-audit.ts:65-72`).
+`signalPurchaseOrder` (`procurement/purchase-orders/purchase-order-audit.ts:67-74`).
 
 | Act | Signals → branch |
 |---|---|
 | Any act on a stock document, a file linked or taken off among them | its topic → the store's |
+| A draft receipt begun, or cancelled | and `purchaseOrder` → the order's (added 2026-12-27, P5.6a: a draft that stands on an order holds back its cancel and its close, §7.10, and whoever may do either can be of another branch than the store's, or read no receipt) |
 | A posting that moved stock | and `stock` → the store's, once a posting |
 | A receipt posted | and `purchaseOrder` → the order's |
 | … that closes its order | and `goodsReceipt` → each delivery branch of the order; `purchaseRequest` → each cited request's |
 | A supplier return posted | and `goodsReceipt` → the store's; `purchaseOrder` → the order's when it gave a quantity back |
 | … that reopens its order, or corrects one ended short | and `goodsReceipt` → each delivery branch; `purchaseRequest` → each cited request's |
-| An order issued, cancelled, cut or ended short | as today, and `goodsReceipt` → each delivery branch, from P5.6, when the topic exists |
+| An order issued, cancelled, cut or ended short | as today, and `goodsReceipt` → each delivery branch, from P5.6b, with the list it refreshes (corrected 2026-12-26: this said P5.6, when the topic exists). Nothing for one cut or cancelled before it was sent, whose goods were never due (added 2026-12-27) |
 
 - **Each delivery branch** is read from the order's lines **as they were before the act:** `deliveredTo` skips a line
-  cancelled whole (`procurement/purchase-orders/purchase-order-events.ts:56-65`), so read after a cut it would leave out
-  the very store whose list just lost a line. A keeper joins no order's room: this signal alone refreshes their lines
-  due. The order's own audit file writes the pair, for the order feature imports no receipt.
+  cancelled whole (`procurement/purchase-orders/purchase-order-progress.ts:118-128`, moved there from the events' file
+  2026-12-27), so read after a cut it would leave out the very store whose list just lost a line. A keeper joins no
+  order's room: this signal alone refreshes their lines due. The order's own audit file writes the pair, for the order
+  feature imports no receipt: `signalDeliveries`, which does not ask the order's status, so that P5.7 and P5.8 call it
+  too (added 2026-12-27).
 - **Every cited request is signaled when its order's status changes,** also one that neither closes nor gets a quantity
   back (§1.5 C14). What the act wrote does not name them all, so their branches are read after the commit, by one
   function that the request feature exports over its `findByIds` (P5.5), for the close, the short-close, the reopening
@@ -1752,9 +1840,12 @@ is the record itself, and nothing changes it.
 | a request's own cancel of what is left | as built | and the status, when it closes the request |
 | export | `export` | on `administration/stock/export` or `administration/goodsReceipt/export`: which report, its filters, the rows and whether it ended (as `procurement/purchase-orders/purchase-order-export.ts:240-248`) |
 
+- **A line says which line it is of** (added 2026-12-27, P5.7a): a receipt's its `poLineId`, a return's its `grnLineId`,
+  in the rows of their posting too. An order may buy one item twice for one store, so the item's code does not tell two
+  lines apart, and an edit from one to the other would leave no row and tell nobody.
 - **An order that a receipt leaves open gets no row of its own:** its record lists the receipt, whose row names the
   order, as P4 has it for a request and the order that claims it.
-- `recordAct`'s list of verbs (`procurement/purchase-orders/purchase-order-audit.ts:128-131`) gains `complete`.
+- `recordAct`'s list of verbs (`procurement/purchase-orders/purchase-order-audit.ts:149-152`) gains `complete`.
 
 ### 10.3 Events
 
@@ -1770,13 +1861,13 @@ amount.
 | `administration.item.belowMin` | instead: `warehouseId`, `warehouseCode`, `branchId`, `docType`, `docId`, `number`, `items` of `itemId`, `itemCode`, `onHandQty`, `minQty` | an outbound posting that takes an item from above its minimum to it or below: an adjustment, then a return | P5.3b, P5.7 |
 | `administration.purchaseOrder.closed` | `supplierId`, `deliveryBranchIds`, `receiptStatus`, `shortClosed` | the short-close; the receipt that completes the order | P5.5, P5.8 |
 | `administration.purchaseRequest.closed` | the submission's facts, `status`, `orderStatus` | whichever act closes it: an order's end, or its own cancel of what is left | P5.5, P5.8 |
-| `administration.supplierReturn.posted` | `warehouseId`, `supplierId`, `goodsReceiptId`, `purchaseOrderId`, `reasonCodes`, `at` | the posting | P5.7 |
+| `administration.supplierReturn.posted` | `warehouseId`, `supplierId`, `goodsReceiptId`, `purchaseOrderId`, `reasonCodes`, `at` | the posting | P5.7b |
 | `administration.goodsReceipt.posted` | `warehouseId`, `supplierId`, `purchaseOrderId`, `purchaseOrderReceiptStatus`, `at` | the posting | P5.8 |
 
 - **Order in one act:** `goodsReceipt.posted`, then `purchaseOrder.closed`, then one `purchaseRequest.closed` a request.
 - `item.belowMin` is one event a posting, however many items cross. `purchaseOrder.closed` takes its branches from the
   lines as they were before, as the signals do. `shortClosed` is written `false` on `.cancelled` today
-  (`procurement/purchase-orders/purchase-order-events.ts:95`) and stays so.
+  (`procurement/purchase-orders/purchase-order-events.ts:82`) and stays so.
 - **None is emitted for** an opening balance, a draft, one returned for amendment and then cancelled included, a return
   for amendment, a remainder's cancel, or an order that a correction reopens: `supplierReturn.posted` with `entryError`
   among its reasons is that fact.
@@ -1786,8 +1877,9 @@ amount.
 
 ## 11. Notices, the daily tasks and senior management's page
 
-All in P5.11. Until it is merged an approver finds an adjustment on the awaiting page (§1.5 C21); no keeper has the
-lines due before P5.12.
+All in P5.11: what an adjustment tells, its daily task and senior management's page in P5.11a, the rest in P5.11b (§3).
+Until P5.11a is merged an approver finds an adjustment on the awaiting page (§1.5 C21); no keeper has the lines due
+before P5.12.
 
 ### 11.1 The notices
 
@@ -1796,15 +1888,16 @@ e-mail, both languages. **The one variable is the number.** The names below drop
 three are of the category `approval`, the others `workflow`. Each opens the document it is named after, and
 `deliveryDue.late` the lines due on that order. Each is sent once by its act, but for four: the reminder and `stuck`
 once a day by `stopKey` (template, adjustment, rung, day), and the two late ones once by template, order and delivery
-date.
+date. The English of two bodies, `stockAdjustment.approved` and `.rejected`, says "the warehouse's balances" (corrected
+2026-12-27, P5.11a: they said "the store's", and a store is «المخزن» / "Warehouse" in everything a user reads).
 
 | Template | When | To | Subject en / ar | Body en / ar |
 |---|---|---|---|---|
 | `stockAdjustment.awaitingDecision` | submitted, or the next rung is reached | the live rung's eligible approvers, without the barred | Stock adjustment awaiting your decision / «تسوية مخزنية بانتظار قرارك» | Stock adjustment {{number}} is awaiting your decision. / «التسوية المخزنية {{number}} بانتظار قرارك.» |
 | `stockAdjustment.reminder` | daily, once the wait has crossed a Cairo day | the same | Stock adjustment still awaiting your decision / «تسوية مخزنية ما زالت بانتظار قرارك» | Stock adjustment {{number}} is still awaiting your decision. / «التسوية المخزنية {{number}} ما زالت بانتظار قرارك.» |
 | `stockAdjustment.stuck` | nobody can decide it where it stands | the override's holders who can open it, without A1 | Stock adjustment with nobody to decide it / «تسوية مخزنية لا يوجد من يبت فيها» | Stock adjustment {{number}} is waiting, and nobody on its approval chain can decide it now. / «التسوية المخزنية {{number}} متوقفة، ولا يوجد الآن في مسار الموافقة عليها من يستطيع البت فيها.» |
-| `stockAdjustment.approved` | the last approval posted it | whoever wrote it | Stock adjustment approved / «تم اعتماد تسوية مخزنية» | Stock adjustment {{number}} was approved, and the store's balances were updated. / «تم اعتماد التسوية المخزنية {{number}} وتحديث أرصدة المخزن.» |
-| `stockAdjustment.rejected` | rejected | whoever wrote it | Stock adjustment rejected / «تم رفض تسوية مخزنية» | Stock adjustment {{number}} was rejected. The store's balances did not change. / «تم رفض التسوية المخزنية {{number}}، ولم تتغير أرصدة المخزن.» |
+| `stockAdjustment.approved` | the last approval posted it | whoever wrote it | Stock adjustment approved / «تم اعتماد تسوية مخزنية» | Stock adjustment {{number}} was approved, and the warehouse's balances were updated. / «تم اعتماد التسوية المخزنية {{number}} وتحديث أرصدة المخزن.» |
+| `stockAdjustment.rejected` | rejected | whoever wrote it | Stock adjustment rejected / «تم رفض تسوية مخزنية» | Stock adjustment {{number}} was rejected. The warehouse's balances did not change. / «تم رفض التسوية المخزنية {{number}}، ولم تتغير أرصدة المخزن.» |
 | `stockAdjustment.returned` | returned for amendment | whoever wrote it | Stock adjustment returned for amendment / «أُعيدت تسوية مخزنية للتعديل» | Stock adjustment {{number}} was returned to you for amendment. / «أُعيدت إليك التسوية المخزنية {{number}} لتعديلها.» |
 | `stockAdjustment.cancelled` | cancelled while it awaited a decision | the approvers it was waiting on | Stock adjustment cancelled / «تم إلغاء تسوية مخزنية» | Stock adjustment {{number}}, which was awaiting your decision, was cancelled. / «تم إلغاء التسوية المخزنية {{number}} التي كانت بانتظار قرارك.» |
 | `purchaseOrder.goodsReceived` | a receipt is posted | the buyer | Goods receipt on a purchase order / «إذن استلام على أمر شراء» | A goods receipt was posted on purchase order {{number}}. Its record shows what arrived and what is still to come. / «رُحِّل إذن استلام على أمر الشراء {{number}}، وتعرض صفحته ما وصل وما بقي توريده.» |
@@ -1829,7 +1922,8 @@ date.
 ### 11.2 The two daily tasks
 
 Both are manifest entries of their own that the worker arms, `0 6 * * *`, through `runDailySweep`
-(`shared/daily-sweep.ts`): three tasks become five. *Rejected:* one task for both, where a failure in one would hold
+(`shared/daily-sweep.ts`): three tasks become five, the fourth in P5.11a and the fifth, whose code P5.11b ships, in
+P5.12 (corrected 2026-12-27: this did not say when). *Rejected:* one task for both, where a failure in one would hold
 back the other.
 
 - **`administration.stockAdjustmentApprovals`** sweeps the adjustments awaiting approval as the orders' does. What it
@@ -1844,7 +1938,7 @@ back the other.
   (`procurement/rfqs/rfq-sweeps.ts:26-29`), and is read once more just before it is told of (`:49-55`). It sends the
   buyer theirs, and the keepers of every store with something still to come theirs, each person once. The key names the
   order and its date, and no day of the run: an order is told of **once** (P5Q-5), a morning no run took place is made
-  good by the next, and the first run tells of every order already late (§15). **Its code ships in P5.11 and its
+  good by the next, and the first run tells of every order already late (§15). **Its code ships in P5.11b and its
   manifest entry in P5.12,** with the key that records a receipt: armed earlier it would call every order past its date
   late, whatever came, and use up its one notice.
 
@@ -1894,33 +1988,38 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `shared/attachments.spec.ts` | new | P5.3a | The flow over a host made for the spec: the draft alone, the author's own upload, the cap, the version, a link that is refused after the upload. The purchase request's own spec stays beside it and passes unchanged; each new document's `-files.spec.ts` holds its category, and a file on its list refused every write once it has left draft (§4.3) |
 | `warehouses/stock-adjustments/`: `stock-adjustment-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events`, and, added 2026-12-25, `-approval` `.spec.ts`; `warehouses/stock/stock-events.spec.ts`, added the same day | new | P5.3a, P5.3b | Specs 1 to 6 and 8 to 13, in the shape of `purchase-order-guards.spec.ts`; every refusal of §4.4; a reason that does not fit its kind; the evidence asked at the submission, where a file still being scanned passes and an infected one alone does not; the Unit of a store with no department; A1 and B1 on a decision, A1 alone on a return; stock asked after the engine and only when it approves, never on a rejection or on a step before the last; the last approval posting in the transaction that decides |
 | `warehouses/opening-balances/`: `opening-balance-lifecycle`, `-rules`, `-guards`, `-files`, `-audit` `.spec.ts` | new | P5.4 | OB1 over whoever wrote and whoever edited; every line that already moved named at once, not the first alone; no event |
-| `procurement/purchase-orders/purchase-order-receiving.spec.ts` | new | P5.5, changed in P5.7 and P5.8 | Spec 7: `receiptStatusOf`, "full" tested before "nothing received", with a line cut, a short-close and a return that gave back; the filter of a receipt and of a give-back, field by field; the split of a quantity among a line's requests |
+| `procurement/purchase-orders/purchase-order-receiving.spec.ts`; `purchase-order-receipts.spec.ts`, the registry with no reader, one, two and one that fails (added 2026-12-26) | new | P5.5, changed in P5.7 and P5.8 | Spec 7: `receiptStatusOf`, "full" tested before "nothing received", with a line cut, a short-close and a return that gave back (in `purchase-order-rules.spec.ts`, beside the function; corrected 2026-12-26); the filter of a receipt and of a give-back, field by field; the split of a quantity among a line's requests |
 | `purchase-order-lifecycle.spec.ts`, `-rules`, `-guards`, `-audit`, `-events` `.spec.ts` | changed | P5.5, P5.7 | Rows 7, 8, 12 and 13 with their conditions and stamps; for each state of an order crossed with no receipt, a draft one and a posted one, which of the cancel, the short-close and the remainder's cancel answers, and what the others name; an issued order offers its cancel or its short-close, never both and never neither; §12.3's cases |
 | `purchase-request-progress.spec.ts`, `-lifecycle`, `-guards`, `-events` `.spec.ts` | changed | P5.5 | `settlePurchaseRequests` writes every approved request it is given, once, in ascending id, with nothing to give back too, and a closed one only when it gets something back; `closeCondition` called; a give-back to a closed request moves the quantity from `orderedQty` to `cancelledQty` |
-| `warehouses/goods-receipts/`: `goods-receipt-lifecycle`, `-rules`, `-guards`, `-files` `.spec.ts` | new | P5.6 | Delivered, accepted and refused; a surplus; a line of another store, one named twice, a line with no reason; the lines due without a price for anybody; the registry's answer for a draft and for a posted receipt |
+| `warehouses/goods-receipts/`: `goods-receipt-lifecycle`, `-rules`, `-guards`, `-files`, and, added 2026-12-26, `-audit`, and, added 2026-12-27, `-receivable` `.spec.ts` | new | P5.6a, P5.6b | Delivered, accepted and refused; a surplus; a line of another store, one named twice, a line with no reason; the lines due without a price for anybody; the registry's answer for a draft and for a posted receipt |
+| `shared/branch-scope.spec.ts`; `procurement/purchase-orders/`: `purchase-order-audit`, `-guards`, `-progress`, `-to-come` `.spec.ts` (added 2026-12-27) | new; changed | P5.6b | The shared scope rule asked of another field, for each reach and for one that covers nothing; the branches an act signals, by the lines as they were before it, and none for an order never sent; the lines due asked of where each line goes, and handed on with who approved the order |
 | `procurement/purchase-orders/purchase-order-readers.spec.ts` | changed | P5.6 | Who approved an order: over every round, archived ones too, for an outcome `approved` alone; a delegate and an override by login |
 | `warehouses/supplier-returns/`: `supplier-return-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events` `.spec.ts` | new | P5.7 | `entryError` alone on its return; what it does to an open, a closed and a short-closed order; a return that follows the receipt line's stored `movedStock`, whatever the item's kind is today |
 | `shared/separation-of-duties.spec.ts` | changed | P5.4, P5.8 | OB1; A2, whom the orders name as its approvers refused and nobody else |
 | `goods-receipt-guards`, `-audit`, `-events` `.spec.ts` | changed, new | P5.8 | The posting's order of checks and of writes; the second row on the order it closes and on each request; one stock signal per store's branch and none when no line moved stock |
 | `goods-receipt-paper.spec.ts`; the three `-files.spec.ts` | new; changed | P5.9 | §8's paper, status by status; the signed copies on each document's own guard sets |
 | `warehouses/stock/stock-cards.spec.ts`, `reports/stock-integrity.spec.ts`, and one spec per export | new | P5.10 | Opening, in, out and closing of a range cut on Cairo days, a month's end in summer time among them; one warehouse in `moveSeq` order; each check of design §2.4.8 that P5 can meet, clean and with one planted drift; the exports as `purchase-order-export.spec.ts` |
-| the notices', sweeps', desk's and figures' specs of the adjustment; `goods-receipt-notices.spec.ts`, `supplier-return-notices.spec.ts`; `purchase-order-notices.spec.ts`, `-sweeps`, `purchase-request-notices.spec.ts`, `shared/approval-sweep.spec.ts` | new; changed | P5.11 | Each template's audience and record, the barred left out; a requester's notice without the order, sent to a closed request's too, and on a remainder's cancel to a closed request's alone; a late delivery told to the holders of the store's branch, once to a keeper of two, and to nobody of another branch; a late order told once over two runs, once more after its date moves, and not when it came between the read and the send |
-| web `lib/`: `stock-view`, `stock-adjustment-view`, `stock-adjustment-form`, `opening-balance-form`, `goods-receipt-view`, `goods-receipt-form`, `supplier-return-form`, `goods-receipt-print`, `supplier-return-print`, `stock-adjustment-print` `.spec.ts` | new | the web slice of each | Words, tones and acts; the drafts, their totals, the merge of a stale save, what a refusal points at; each paper in each of its states, Latin digits, no script |
+| the notices', sweeps', desk's and figures' specs of the adjustment; `goods-receipt-notices.spec.ts`, `supplier-return-notices.spec.ts`; `purchase-order-notices.spec.ts`, `-sweeps`, `purchase-request-notices.spec.ts`, `shared/approval-sweep.spec.ts` | new; changed | P5.11a, the adjustment's and `approval-sweep`; P5.11b | Each template's audience and record, the barred left out; a requester's notice without the order, sent to a closed request's too, and on a remainder's cancel to a closed request's alone; a late delivery told to the holders of the store's branch, once to a keeper of two, and to nobody of another branch; a late order told once over two runs, once more after its date moves, and not when it came between the read and the send |
+| web `lib/`: `stock-view`, `stock-adjustment-view`, `stock-adjustment-form`, `opening-balance-form`, `opening-balance-view` (added 2026-12-26, P5.W2), `goods-receipt-view`, `goods-receipt-form`, `supplier-return-form`, `goods-receipt-print`, `supplier-return-print`, `stock-adjustment-print` `.spec.ts` | new | the web slice of each | Words, tones and acts; the drafts, their totals, the merge of a stale save, what a refusal points at; each paper in each of its states, Latin digits, no script |
 | a screen spec per page and dialog of §9.4 (web) | new | P5.W1 to P5.W6 | Each by key, status and answer, with a moved version, a lost answer and a failed re-read, as P4's. An amount the reader may not see leaves no column, and no dash; the post button stands disabled for the order's approver, with its reason in words |
 
 ### 12.2 Integration
 
 The orders' file is the slowest of the repository (127 cases, 137.5 s on `3a740c621`), and a whole file runs in one
-shard. So P5 adds seven files by act, over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
-`administration-purchase-orders.spec.ts`:
+shard. So P5 adds fifteen files by act (corrected 2026-12-25, P5.4, 2026-12-26, P5.5 and P5.6a, and 2026-12-27, P5.7a
+and P5.11a: seven, before the openings and the orders each took two, and the adjustments, the receipts and the returns
+three), over the world of `helpers/administration-fixtures.ts`, and adds no receipt to
+`administration-purchase-orders.spec.ts`. What a delivery tells goes into files of P5.11b's own too (corrected
+2026-12-27: it was to be in the receipts' and the returns'):
 
 | File in `apps/api/tests/integration/` | Slices |
 |---|---|
-| `administration-stock.spec.ts`: the ledger, the reads, the opening balances | P5.1, P5.2, P5.4 |
-| `administration-stock-adjustments.spec.ts`; `administration-stock-adjustment-decisions.spec.ts`, from the submission on (added 2026-12-25, P5.3b: seven files, one world, `helpers/stock-adjustment-world.ts`) | P5.3a, P5.3b, P5.11 |
-| `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close | P5.5, P5.7, P5.8 |
-| `administration-goods-receipts.spec.ts` | P5.6, P5.8, P5.9, P5.11 |
-| `administration-supplier-returns.spec.ts` | P5.7, P5.9, P5.11 |
+| `administration-stock.spec.ts`: the ledger, the reads | P5.1, P5.2 |
+| `administration-opening-balances.spec.ts`; `administration-opening-balance-postings.spec.ts`, their posting (corrected 2026-12-25, P5.4: they were to be in the file above, whose 1,012 lines they would have made some 2,600; one world, `helpers/opening-balance-world.ts`) | P5.4 |
+| `administration-stock-adjustments.spec.ts`; `administration-stock-adjustment-decisions.spec.ts`, from the submission on (added 2026-12-25, P5.3b: one world, `helpers/stock-adjustment-world.ts`); `administration-stock-adjustment-notices.spec.ts`, whom it tells, its daily task and senior management's page (added 2026-12-27, P5.11a: the file of the decisions takes over a minute already) | P5.3a, P5.3b, P5.11a |
+| `administration-order-closing.spec.ts`: short-close, cancel, remainder and the requests' close; `administration-order-receiving.spec.ts`, what a receipt and a return move of an order (added 2026-12-26, P5.5: one world, `helpers/order-closing-world.ts`) | P5.5, P5.7, P5.8 |
+| `administration-goods-receipts.spec.ts`; `administration-goods-receipt-holds.spec.ts`, the register and what a draft holds open of its order and its store; `administration-goods-receipts-due.spec.ts`, what is due at a store (added 2026-12-26, P5.6a: one world, `helpers/goods-receipt-world.ts`) | P5.6a, P5.8, P5.9; P5.6b |
+| `administration-supplier-returns.spec.ts`; `administration-supplier-return-reads.spec.ts`, the register, what a receipt says of its returns, the prices and what a draft holds of its store; `administration-supplier-return-postings.spec.ts`, their posting (corrected 2026-12-27: one file; one world, `helpers/supplier-return-world.ts`, over the receipts') | P5.7a, P5.9; P5.7b |
 | `administration-stock-reports.spec.ts`: cards, integrity, exports | P5.10 |
 
 The fixtures gain an issued order with its store and its keeper, a chain for adjustments, a posted opening, and, from
@@ -1930,9 +2029,9 @@ its tests register a reader that answers for them. The registry holds one reader
 the real one, and those tests then plant receipts.
 
 **The invariant after every case.** Beside P4's `orderedClaims` (`administration-fixtures.ts:459`), an `afterEach` of
-all of these files compares over the whole database what §7.15's checks 1 and 5 compare, and the adjustments' two what
-check 4 compares of theirs (added 2026-12-25, P5.3b). So a case about something else still fails on lost stock. From
-P5.10 the same hook asks `stock-integrity`, and the report is held to agree.
+all of these files compares over the whole database what §7.15's checks 1 and 5 compare, and the adjustments' two and
+the openings' two what check 4 compares of theirs (added 2026-12-25, P5.3b and P5.4). So a case about something else
+still fails on lost stock. From P5.10 the same hook asks `stock-integrity`, and the report is held to agree.
 
 What each file must hold beside its criterion of §16:
 
@@ -1991,13 +2090,13 @@ write and lets the other finish; "together" is `Promise.all`.
 |---|---|---|---|
 | Module `administration.module.spec.ts`: keys (`:73-103`), pages and their order (`:107-117`) | 29; 8, sorted 10 to 70 | 41; 12, with 66 to 69 before the policy's 70 | P5.2, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P5.10 |
 | the same: route prefixes (`:118-129`), collections (`:130-142`) | 10; 11 | 17; 17 | P5.1 to P5.7; P5.10 for `reports` |
-| the same: scheduled tasks (`:146-150`, one case each `:175-222`), file entities (`:154-173`), of which the order alone answers a delete apart | 3; 4 | 5; 8, the four new ones as the order (§4.3) | P5.11, P5.12; P5.3a, P5.4, P5.6, P5.7 |
+| the same: scheduled tasks (`:146-150`, one case each `:175-222`), file entities (`:154-173`), of which the order alone answers a delete apart | 3; 4 | 5; 8, the four new ones as the order (§4.3) | P5.11a, P5.12; P5.3a, P5.4, P5.6, P5.7 |
 | the same: bundles, key by key (`:448-520`) | storekeeper 3, officer 12, manager 15, master-data 11 | 11, 13, 16, 13 (§9.1) | the slice of each key; P5.12 for the two that start a store |
 | the same: the auditor's keys that are no `.view` (`:639-649`), and "no other bundle exports" (`:645-648`) | 2; none | 4; the affairs manager's `administrationStock.export`, by name | P5.10 |
 | the same: topics (`:740-757`) | 10 | 15 | P5.2 to P5.7 |
 | the same: `ITEM_READ_KEYS` (`:786-803`) | 2 | 4 | P5.3a, P5.4 |
 | the same: approval types outside the order's bands (`:880-896`) | the request's | and `administration.stockAdjustment` | P5.3b |
-| the same: route census of the order (`:1046-1078`) and of the warehouse (`:1112-1127`) | 17; 5 | 18, with `POST /:id/close`; 6, with `/writable` before `/:id` | P5.5; P5.3a |
+| the same: route census of the order (`:1046-1078`; at `:1194-1258` when P5.5 turned it, with the reader of open claims among what its index registers: noted 2026-12-26) and of the warehouse (`:1112-1127`) | 17; 5 | 18, with `POST /:id/close`; 6, with `/writable` before `/:id` | P5.5; P5.3a |
 | the same: the order's hold on a warehouse (`:1097-1099`); `warehouses/warehouses/warehouse-rules.spec.ts:97-111`; API integration `administration-warehouses.spec.ts:507` | a checker is registered alone, and all are asked at once | registered with its word, and open documents asked before stock (§7.5) | P5.2 |
 | Module `administration-indexes.spec.ts`: uniques over a whole collection (`:154-159`), numbers (`:165-169`), the order's indexes (`:307-322`) | 4; 3; 5 | 5, with `ux_warehouse_item`; 7; 6, with `ix_delivery_receipt`, which `administration-purchase-orders.spec.ts:4353` holds on the database too (added 2026-12-25) | P5.1; P5.3a to P5.7; P5.2 |
 | the same: the models, equal to the manifest's collections (`:185-198`); the seed's steps in order (`:413-468`) | 11 | 17; four counters' steps and two categories' | the slice of each |
@@ -2008,42 +2107,48 @@ write and lets the other finish; "together" is `Promise.all`.
 | Module `administration-scope-guards.spec.ts`: repositories by kind (`:47-119`), reference-only departments (`:126-135`), acts per branch document (`:332-376`) | 10; 2; "there are two" | 15, the ledger a kind of its own, since no service writes through it and it has no act, and a check that `stock-reads.ts` (P5.2) and `stock-cards.ts` (P5.10) read under the reader's scope; 3; six | P5.1 to P5.7; P5.5 for the order's `close` |
 | the same: the one shape of a branch document's service (`:390-424`, `:480-484`) | every create asks the key's reach over the branch and the top bar, and writes `branchId` from the body once | each row names how its create is authorized: a key's reach over the branch; the company's level, through `assertAdministrationOrgAuthority`, for an opening; the scope its receipt was loaded under, and that receipt's branch, for a return. What is asked of the load, the version and the scope of a write stays for all six | P5.4, P5.7 |
 | Module `administration-isolation.spec.ts` (`:125-212`) | the pairs that never import one another | and no order imports `goods-receipts` or `supplier-returns`, and no receipt the returns; `stock` imports no stock document, and of the orders what is on order alone; `reports` reaches the ledger through its index alone | P5.1, P5.6, P5.7, P5.10 |
-| Module `purchase-order-lifecycle.spec.ts:191-211`, "what waits for P5's receipts" | rows 7, 8 and 13 have no act; it reads two files, so a third that writes `receivedQty` leaves it green | **widened first to the whole feature**, then turned: one writer of `receivedQty`, one of `closed`, row 12's condition | P5.5; P5.7 for row 13 |
+| Module `purchase-order-lifecycle.spec.ts:191-211`, "what waits for P5's receipts" | rows 7, 8 and 13 have no act; it reads two files, so a third that writes `receivedQty` leaves it green | **widened first to the whole feature**, then turned: one writer of `receivedQty`; two of `closed`, the receiving file for row 7 and the service for row 8 (corrected 2026-12-26: this said one); row 12's condition | P5.5, row 13 too, whose writer is in the receiving file; its caller P5.7 (corrected 2026-12-26) |
 | the same: the acts and their keys (`:213-269`) | 9 | 10, with `close` | P5.5 |
-| Module `purchase-order-rules.spec.ts:464-501` | "What arrived stays ordered, so all that is still to come may go" (`:484-490`) | **it turns over**: that cut is refused `nothingLeft` and names the short-close (§1.5) | P5.5 |
+| Module `purchase-order-rules.spec.ts:464-501` | "What arrived stays ordered, so all that is still to come may go" (`:484-490`) | **it turns over**: that cut is refused `nothingLeft` and names the short-close (§1.5); and `:499` with it, where one unit to come beside two received is no longer a part to cancel (added 2026-12-26) | P5.5 |
 | the same: the acts of an approved and an issued order (`:562-578`); `purchase-order-events.spec.ts:135`, "never closed short" | the cancel and the remainder's | and the short-close; the short-close says `shortClosed: true` | P5.5 |
 | Module `purchase-order-guards.spec.ts` (`:68-101, :114-139, :205-248, :411-459, :518-548`) | one writer; three raw writes; seven status writes; six conditional writes; two transactions | the receiving file as a second writer; its writes; `closed`; the order of the cancel's and the close's checks | P5.5, P5.7 |
 | Module `purchase-request-guards.spec.ts:88-95, :135-214, :418-435` | four raw writes and one; no status by an order's act; a remainder's cancel of one write | and the settlement's, the one that closes a request; the remainder's cancel in a transaction | P5.5 |
 | Module `purchase-order-citations.spec.ts:77-88`, `purchase-request-orders.spec.ts:61-73`; API integration `administration-purchase-orders.spec.ts:3810-3826`; web module `components/purchase-request-action-dialogs.spec.tsx:406` | an order on a request is its number and its status | and its `receiptStatus`; on an RFQ it stays as it is (`purchase-order-citations.spec.ts:119-129`) | P5.5 |
-| Module `administration.seed.spec.ts:63-70, :79-130` | the files that send, by name; 20 templates | and the new; 33 | P5.11 |
+| Module `administration.seed.spec.ts:63-70, :79-130` | the files that send, by name; 20 templates | and the new; 27, then 33 | P5.11a, P5.11b |
 | Module `shared/separation-of-duties.spec.ts:30-183`, `shared/document-number.spec.ts:133-260`, `shared/org-authority.spec.ts:37-46, :102-114` | A1, B1, B3; three kinds; six keys at the company's level, with one reason for all | and A2, OB1, with the act `post`; seven; seven, the opening's with a reason of its own | P5.4, P5.8; P5.3b to P5.8; P5.4 |
+| Module `warehouses/stock/stock-guards.spec.ts`, who posts through the ledger; module `administration-indexes.spec.ts`, whose list of files waits for its collection; module `administration.module.spec.ts` and contracts `modules/administration-warehouses.spec.ts`, who asks for `/writable`, and for which document (added 2026-12-25, P5.4) | the adjustment; the purchase request and the adjustment; the adjustment's key, for the adjustment | each document's service, by name; each document's files; the opening's too | P5.4, P5.6, P5.7, the receipt's posting P5.8 (corrected 2026-12-26); P5.4 for `/writable` |
 | Contracts `modules/administration.spec.ts:127-132, :204-224, :314-322, :337-357, :387-415, :430-433` | 3 kinds; `GRN-2026-000001` as the number of an unknown prefix; 3 locks; 12 events; 20 templates; 3 pairs | 7; `XX-2026-000001`, which no phase plans (P5.6); 4; 21; 33; 5 | as the rows above; events with their emitters, P5.3b to P5.8 |
 | Contracts `events/catalog.spec.ts:201-227, :328-335` | 12; the lexicon | 21; the new subjects | P5.3b to P5.8 |
 | Contracts `modules/administration-procurement.spec.ts:1836-1846, :1848-1853, :1882-1921` | 9 acts of an order; 4 reasons an act is not offered; 11 guard sets | 10; 5, with `draftReceipt`; 12, with `PO_RECEIVABLE`, then 13, with `PO_CLAIM_OPEN` | P5.5; the twelfth set P5.2 |
 | Module `purchase-order-export.spec.ts:79-110, :116` | 24 columns | 25: the quantity received, beside the one cancelled | P5.10 |
-| Contracts `platform/notification-target.spec.ts:32-58` | 3 of the module's routes | 5 | P5.11 |
-| `apps/api/src/seed-navigation.spec.ts:120`; `apps/api/tests/integration/auth-seed-login.spec.ts:72, :358-366, :387-403, :430` | 187 | 189, 190, 191 | P5.W1, P5.W3, P5.W4 |
+| Contracts `platform/notification-target.spec.ts:32-58` | 3 of the module's routes | 4, then 5 | P5.11a, P5.11b |
+| `apps/api/src/seed-navigation.spec.ts:120`; `apps/api/tests/integration/auth-seed-login.spec.ts:72, :358-366, :387-403, :430` | 187 | 188, 189, 190, 191; the sum also counts Marketing's four, which it lacked (added 2026-12-25) | P5.W1a, P5.W1b, P5.W3a, P5.W4 |
 | `apps/api/src/seed-navigation-administration.spec.ts:48-126, :164-176, :207-217`; API integration `administration-warehouses.spec.ts:837-851` | 15 screens with no row; 9 rows; 9 icons, none twice | 34; 13; 13, with `layers`, `inbox`, `undo` and `edit` | P5.W1 to P5.W6 |
 | API integration `administration-catalog.spec.ts:157-247` | the seven ready-made roles, key by key | §9.1 | the slice of each key |
 | API integration `administration-purchase-requests.spec.ts:3914-3927` | a give-back to a closed request leaves it closed, with nothing ordered | and the quantity is in its `cancelledQty` | P5.5 |
+| API integration `administration-purchase-requests.spec.ts`, under "the cancel of what is left": "takes every line's open quantity", "takes the lines named and no more", "two at once"; `administration-rfqs.spec.ts:2380` (added 2026-12-26) | a request with an ordered quantity and no order behind it, whose cancel of what is left leaves it approved | the same, with a reader of open claims registered that says an order holds it: with none, that cancel closes the request (§7.11) | P5.5 |
 | API integration `administration-purchase-orders.spec.ts:17, :2497-2515, :2913-2924` | "A close is P5's"; a planted `receivedQty`; a planted closed order | the words; the plants stay, since the cases are about something else | P5.5 |
 | `apps/api/src/shared/utils/stream-rows.spec.ts:110-114` | 3 files | 5: `stock-export.ts`, for the balances and the movements, and `goods-receipt-export.ts`; a card reads no cursor | P5.10 |
-| `apps/api/src/modules/executive/figures/figures.service.spec.ts:14-28`; web `modules/executive/lib/decision-view.spec.ts:16-70`, `executive-i18n.spec.ts` | five desks; a word for each figure | six; one figure more, with its words | P5.11 |
+| `apps/api/src/modules/executive/figures/figures.service.spec.ts:14-28`; web `modules/executive/lib/decision-view.spec.ts:16-70`, `executive-i18n.spec.ts` | five desks; a word for each figure | six; one figure more, with its words | P5.11a |
 | Web module `administration-routes.spec.ts:74-145, :254-359` | 23 paths; `new` three times, `edit` four; 9 rows; 15 screens without a tile | 46; seven and eight; 13; 34, slice by slice in §9.2 | P5.W1 to P5.W6 |
 | Web module `administration-api-contract.spec.ts:50-67, :398-458` | 10 routers; the order's 17 routes | 17; 18 | P5.W1 to P5.W6; P5.W5 |
 | Web module `administration-api-contract.spec.ts:107-116` | the warehouse router's five routes, exactly | six, with `/writable` before `/:id` as `/branch-options` is | P5.3a |
 | Web module `administration-realtime.spec.ts:264-391`; `apps/web/src/platform/realtime/realtime.spec.ts:186-199` | the order's row reaches orders, requests, RFQs and the decisions (`:329-337`), and two topics reach the orders (`:339-344`); the order's acts by callback, 4 (`:292`) | and receipts; four topics, with the receipt's and the return's; 5, with the short-close; the new topics' rows and write hooks | P5.2 to P5.7; the web slice of each hook |
 | Web module `api/administration-keys.spec.ts:232-258` | 8 subtrees | 13; stock among the item's and the warehouse's | P5.2 to P5.7 |
 | Web module `administration-i18n.spec.ts:50-255`, `api/act-rereads.spec.ts:31-53`, `lib/purchase-order-view.spec.ts:154-158`, `pages/purchase-order-detail-screen.spec.tsx:350-400, :731-757` | the vocabularies; 11 acts re-read; 8 acts drawn on an order | and the new; 9 on an order, with its receipts' card | P5.W1 to P5.W5 |
-| Web module `components/item-picker.spec.tsx:95-100`, `administration-api-contract.spec.ts:498-507`; `components/item-picker.spec.tsx:111-117`; `pages/awaiting-decision-screen.spec.tsx:64, :166` | 2 keys open the item box, the list the API's; the search's key and its call; two documents await a decision | 3, then 4; and `stockTracked`; three | P5.3a, P5.4; P5.W1; P5.W1 |
-| Web module `pages/purchase-request-detail-screen.spec.tsx:117-134, :1225-1462`; `components/purchase-request-file-dialogs.spec.tsx:52-68, :126-149`; `components/act-dialogs-late.spec.tsx:195-203` | they mount the request's card of attachments, read its source, and start its state by the component's name | the cases over the source and the state's names follow the code into `DocumentAttachments.tsx` | P5.W1 |
+| Web module `components/item-picker.spec.tsx:95-100`, `administration-api-contract.spec.ts:498-507`; `components/item-picker.spec.tsx:111-117`; `pages/awaiting-decision-screen.spec.tsx:64, :166` | 2 keys open the item box, the list the API's; the search's key and its call; two documents await a decision | 3, then 4; and `stockTracked`; three | P5.3a, P5.4; P5.W1c; P5.W1b |
+| Web module `pages/purchase-request-detail-screen.spec.tsx:117-134, :1225-1462`; `components/purchase-request-file-dialogs.spec.tsx:52-68, :126-149`; `components/act-dialogs-late.spec.tsx:195-203` | they mount the request's card of attachments, read its source, and start its state by the component's name | the cases over the source and the state's names follow the code into `DocumentAttachments.tsx` | P5.W1b |
+| Web module `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`, `components/item-picker.spec.tsx`, `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx` (added 2026-12-26) | 22 dialogs say a refusal that came after they were left; the files' card serves two documents; the item box has two offers; an opening's number is text among the movements | 24; three; three; it opens the opening | P5.W2 |
+| Web module `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`, `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx`; `pages/purchase-orders-screen.spec.tsx` (added 2026-12-27) | 24 dialogs say a refusal that came after they were left; the files' card serves three documents; a receipt's number is text among the movements; two lines on the supplier's filter are read in the page's source | 25; four; it opens the receipt; they are read in `components/SupplierFilter.tsx` | P5.W3a |
 | Web module `lib/remainder-form.spec.ts:104-107` | taking all that is left "is not one of an order that something of has arrived" | **it turns over**, with the API's rule | P5.W5 |
 | Web module `components/cancel-remainder-dialog.spec.tsx:336-355`, `components/purchase-order-action-dialogs.spec.tsx:287-304` | both dialogs ask the tick «لم يصل من المورد شيء مما سيُلغى.» | the tick stays; the server's refusal is worded beside it | P5.W5 |
-| Web module `pages/home-screen.spec.tsx:199-337` | 8 tiles, 6 links from a count | 12; 8; the policy's tile stays last | P5.W1, P5.W3, P5.W4 |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:46-55, :375-401` | 7 pages covered, 13 with nothing to remember | each new page in one of the two | each web slice |
+| Web module `pages/receivable-lines-screen.spec.tsx`, `pages/goods-receipts-screen.spec.tsx`, `pages/goods-receipt-detail-screen.spec.tsx`, `lib/goods-receipt-view.spec.ts` (added 2026-12-27) | what is due offers no way to record a receipt; an empty register says only that there is none; the record draws one act of a draft | «تسجيل الاستلام» for whoever holds both keys; whoever may write one is sent to what is due; two acts, the edit and the cancel | P5.W3b |
+| Web module `pages/home-screen.spec.tsx:199-337` | 8 tiles, 6 links from a count | 12; 8; the policy's tile stays last | P5.W1a, P5.W1b, P5.W3a, P5.W4 |
+| Web module `pages/item-detail-screen.spec.tsx:121-123`; `pages/items-screen.spec.tsx:276-300`, `lib/refusals.spec.ts`; `pages/purchase-orders-screen.spec.tsx:431-484` (added 2026-12-25) | an item's page asks for the item alone; the unit is the one box a movement locks; a chip is marked as the orders' | it asks for the item's stock too, under the stock's key; the kind's box is refused beside it; the chip is marked as a link's | P5.W1a |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:46-55, :375-401` | 7 pages covered, 13 with nothing to remember | each new page in one of the two; and no page remembers what it names as left out (added 2026-12-27, P5.W3a) | each web slice |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-158`, `browser-files-latin.spec.ts:39-163` | 12 composers go through the one door; each writer's figures | 15: the receipt, the return, the adjustment; the cards print through Fleet's form, which is listed, and join the second list alone | P5.W6 |
 | `apps/web/src/shared/lib/list-exports-branch.spec.ts:19-26` | 6 | 11: the five of §8.3, each under the command bar's branch | P5.W6 |
-| `apps/web/src/shared/lib/errors.spec.ts:301-409` | every code of the module has its words; the pairs' sentence speaks of an approver | seven codes more; it covers whoever posts, for OB1 and A2 | P5.1, P5.2; P5.4, P5.8 |
+| `apps/web/src/shared/lib/errors.spec.ts:301-409` | every code of the module has its words; the pairs' sentence speaks of an approver | seven codes more; it covers whoever posts, for OB1 and A2; the sentence on a missing chain names the branch too (added 2026-12-25) | P5.1, P5.2; P5.4, P5.8; P5.W1b |
 | `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.spec.ts:41-62` | 17 names a permanent delete rewrites | 19, 21, 23: the keeper's, and the poster's or the submitter's (§6.9) | P5.3a, P5.6, P5.7 |
 | API integration `workforce-reset.spec.ts:225-268, :387`; `apps/api/src/workforce-reset/targets.spec.ts:76-95` | 21 collections untouched; 16 kept by name | 22, 23, 24; 19 | the same three |
 | `scripts/check-event-reachability.mjs`'s report | 247 of 249 events are reachable | 256 of 258 | P5.3b to P5.8 |
@@ -2061,7 +2166,7 @@ handlers (`administration.module.spec.ts:143, :151`); the policy's three signato
 
 | What | Slice | Where, and by whom | Passes when |
 |---|---|---|---|
-| **RK-33: five receipts of a hundred lines posted at once,** in one series, by keepers who approved none of their orders | P5.11 ships it, in `scripts/measure-purchase-request-contention.mjs` | staging, by whoever operates it, before P5 closes. The script writes for good and is never pointed at production | all five commit, none runs out of the driver's 120 s, the slowest within 5 s. Otherwise the remedies of §7.16, in their order, before the first store starts |
+| **RK-33: five receipts of a hundred lines posted at once,** in one series, by keepers who approved none of their orders | P5.11b ships it, in `scripts/measure-purchase-request-contention.mjs` | staging, by whoever operates it, before P5 closes. The script writes for good and is never pointed at production | all five commit, none runs out of the driver's 120 s, the slowest within 5 s. Otherwise the remedies of §7.16, in their order, before the first store starts |
 | P2's criterion 8, ten submissions of a hundred lines, still owed there | — | the same session, the same script | its own five seconds |
 | Three papers, on a real printer: the receipt with one line, with a hundred, a draft and a reprint; the return; the adjustment | P5.W6 | the lead, on staging; then the owner | nothing cut, nothing on a page of its own; the owner accepts the words |
 | Every export opened in Excel, with the order's, which P4 owes | P5.W6 | the owner or a buyer, on staging | the Arabic reads, a number is a number, a code keeps its zeros |
@@ -2091,56 +2196,64 @@ elsewhere.
 | `apps/api/src/workforce-reset/targets.ts`; `apps/api/src/modules/hr/employee-management/employees/employee-name-copies.ts` | changed | P5.3a, P5.6, P5.7 | a row for each document that names a keeper, and one for each of its names: `keep`, rewritten or left (§6.13). HR's owner reviews them |
 | `warehouses/warehouses/`: `warehouse.controller.ts`, `.routes.ts`, `.service.ts`, and, added 2026-12-25, `.repository.ts` and `warehouse-snapshots.ts`; `catalog/items/`: `item.routes.ts`, `item.service.ts` (its controller needs nothing); `warehouses/stock/stock-balance.data.ts` (added the same day) | changed | P5.3a, P5.4 | `/writable`, and the store that a document is filed on; the picker's `stockTracked` and its two keys; what is on hand of a record's items (§6.12) |
 | `warehouses/stock-adjustments/`: `stock-adjustment-approval.ts`, `-events.ts`, and the draft's files above; `shared/approvals.ts`; and, added 2026-12-25, `warehouses/stock/stock-events.ts`, `stock-posting.ts`, `stock-balance.data.ts`, `index.ts` and `warehouses/warehouses/warehouse-snapshots.ts` | new; changed | P5.3b | the chain and its type; the Unit of a store with no department; the events; the posting inside the last decision |
-| `warehouses/opening-balances/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, `index.ts` | new | P5.4 | §4 |
+| `warehouses/opening-balances/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, `opening-balance-warehouse-hold.ts` (added 2026-12-25), `index.ts` | new | P5.4 | §4; the store it holds from retiring |
+| `warehouses/stock/stock-posting.ts`, `index.ts` (added 2026-12-25) | changed | P5.4 | which of an opening's items have moved in its store already, asked as its draft is saved, in the posting's own words (§4.4) |
 | `shared/separation-of-duties.ts`; `shared/org-authority.ts` | changed | P5.4, P5.8; P5.4 | OB1, then A2; the seventh key and its reason |
 | `procurement/purchase-orders/purchase-order-receiving.ts`, `purchase-order-receipts.ts` | new; the first changed | P5.5; P5.7 | the only writer of `receivedQty`; the registry the receipts answer |
 | `procurement/purchase-orders/purchase-order-citations.ts` | changed | P5.5 | what the orders tell a request: the `receiptStatus` of each, and whether one still holds a claim (§7.11) |
-| `procurement/purchase-orders/`: model, repository, rules, lifecycle, service, controller, routes, audit, events, progress, `index.ts` | changed | P5.5, P5.7 | rows 7, 8, 12 and 13; the short-close; the close's stamps |
+| `procurement/purchase-orders/`: model, repository, rules, lifecycle, service, controller, routes, audit, events, progress, `purchase-order-desk.ts` (added 2026-12-26), `index.ts`; `shared/lifecycle.ts` (added 2026-12-26) | changed | P5.5, P5.7 | rows 7, 8, 12 and 13; the short-close; the close's stamps |
 | `procurement/purchase-requests/`: model, repository, lifecycle, service, progress, `purchase-request-orders.ts`, audit, events, `index.ts` | changed | P5.5 | the settlement, the question of an open claim, row 9, `closedAt`; an order's `receiptStatus` beside its status; the remainder's cancel in a transaction |
-| `warehouses/goods-receipts/`: model, repository, service, controller, routes, lifecycle, rules, `goods-receipt-files.ts`, audit, `goods-receipt-receivable.ts`, `goods-receipt-order-answer.ts`, `index.ts` | new | P5.6 | the draft with its attachments; what is due at a store; the registry's answer, for drafts and posted receipts alike |
-| `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order.service.ts`, `purchase-order-readers.ts`, `purchase-order-audit.ts`, `index.ts` | changed | P5.6 | the lines due at a store, without a price; who approved an order (§7.12); the signal to each delivery branch when an order is issued, cut or ended (§10.1) |
-| `shared/branch-scope.ts` | changed | P5.6 | `branchScopeMatchOn`, the scope of an order by its lines' delivery branches (design §7.4) |
-| `warehouses/supplier-returns/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, events, `index.ts` | new | P5.7 | the return, with its evidence |
-| `warehouses/goods-receipts/`: repository, service, controller, routes, lifecycle, rules, `index.ts`; `goods-receipt-returns.ts` | changed; new | P5.7 | the returnable lines, the write of `returnedQty`, the act `return`; the registry the returns answer (§7.9) |
+| `shared/link-write.ts`, `snapshot-schemas.ts`, and the models and repositories of the openings, the adjustments and the orders that they were lifted from (added 2026-12-26) | new; changed | P5.6a | the one write of a listed file, and the schemas of a copied store and of a name, which a third document needs |
+| `warehouses/goods-receipts/`: model, repository, service, controller, routes, lifecycle, rules, `goods-receipt-files.ts`, audit, `goods-receipt-order-answer.ts`, `index.ts`, and, added 2026-12-26, `goods-receipt-delivery-documents.ts` and `goods-receipt-warehouse-hold.ts` | new | P5.6a | the draft with its attachments and their category; the registry's answer, for drafts and posted receipts alike; the store it holds from retiring |
+| `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order-readers.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-receiving.ts` and `purchase-order-rules.ts` | changed | P5.6a | the order as a receipt's draft reads it; who approved an order (§7.12); what is to come of a line |
+| `warehouses/goods-receipts/goods-receipt-receivable.ts`; `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order.service.ts`, `purchase-order-audit.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-to-come.ts`; and, added 2026-12-27, `purchase-order-progress.ts` and `purchase-order-events.ts` (in place of `purchase-order-rules.ts`), and the receipts' controller and routes | new; changed | P5.6b | what is due at a store, without a price; the signal to each delivery branch when an order is issued, cut or ended (§10.1) |
+| `shared/branch-scope.ts` | changed | P5.6b | `branchScopeMatchOn`, the scope of an order by its lines' delivery branches (design §7.4) |
+| `warehouses/supplier-returns/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, `index.ts`, and, added 2026-12-27, `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; `supplier-return-events.ts` | new | P5.7a; the events P5.7b | the return, with its evidence; the store it holds from retiring; the registry's answer, what was posted of a receipt |
+| `warehouses/goods-receipts/`: service, controller, routes, lifecycle, rules, audit, `index.ts`; the repository; `goods-receipt-returns.ts`, and, added 2026-12-27, `goods-receipt-returning.ts` and `goods-receipt-returnable.ts` | changed; new | P5.7a; the repository P5.7b | the act `return` and what a posted receipt's record says of its returns; the registry they answer (§7.9); the receipt as a return reads it, and in P5.7b the write of `returnedQty`; the returnable lines |
+| `procurement/purchase-orders/purchase-order-rules.ts`, `index.ts` (added 2026-12-27) | changed | P5.7a | what becomes of a returned quantity on its order, before anybody returns it |
 | `warehouses/goods-receipts/`: repository, service, controller, routes, lifecycle, rules, audit, `goods-receipt-events.ts` | changed; new | P5.8 | the posting; the receipts of an order |
 | `goods-receipt-paper.ts`, `supplier-return-paper.ts`, `stock-adjustment-paper.ts`; the `-files.ts` and the repository of receipts and returns; the service, the controller, the routes and the lifecycle of the three, and the audit of receipts and returns | new; changed | P5.9 | the data of the three papers, the receipt's count; the signed copies |
 | `reports/`: `stock-integrity.ts`, `item-card.ts`, `report.controller.ts`, `report.routes.ts`, `index.ts`; `warehouses/stock/`: `stock-cards.ts`, `stock-export.ts`; `warehouses/goods-receipts/goods-receipt-export.ts` | new | P5.10 | design §3.3's folder, first used. The integrity report stands there, since it reads the ledger, the documents and the orders, and each document imports the ledger; so does the item card's other side (§6.12) |
 | `warehouses/stock/`: `stock-reads.ts`, `stock.service.ts`, `stock-movement.repository.ts`, `stock.controller.ts`, `stock.routes.ts`, `index.ts`; `warehouses/goods-receipts/`: service, controller, routes | changed | P5.10 | the three files taken from a list's own route (§8.3) |
 | the repository and the `index.ts` of the orders, of the requests and of the four documents; `procurement/purchase-orders/purchase-order-export.ts` | changed | P5.10 | the sums the integrity report compares; the supplier of a receipt and of a return, for the item card; the quantity received in the orders' file (`:109-114`) |
-| the adjustment's `-notices.ts`, `-sweeps.ts`, `-desk.ts`, `-figures.ts`; `goods-receipt-notices.ts`; `supplier-return-notices.ts` | new | P5.11 | §11 |
-| `shared/approval-sweep.ts`; `purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-request-notices.ts`, `purchase-request-sweeps.ts`; the orders' repository; the `index.ts` of the orders and of the requests | new; changed | P5.11 | one document's sweep, for the three that wait on a chain; the late deliveries' own task, and the orders it pages; the requester's two |
-| the service of the orders, of the adjustments, of the receipts and of the returns; the adjustments' repository and `index.ts` | changed | P5.11 | the acts that send §11.1's notices; what the daily task, the desk and the figure read |
+| the adjustment's `-notices.ts`, `-sweeps.ts`, `-desk.ts`, `-figures.ts`; `goods-receipt-notices.ts`; `supplier-return-notices.ts` | new | P5.11a, the adjustment's; P5.11b | §11 |
+| `shared/approval-sweep.ts`; `purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-request-notices.ts`, `purchase-request-sweeps.ts`; the orders' repository; the `index.ts` of the orders and of the requests | new; changed | P5.11a, the shared sweep and the two `-sweeps.ts` on it; P5.11b | one document's sweep, for the three that wait on a chain; the late deliveries' own task, and the orders it pages; the requester's two |
+| the service of the orders, of the adjustments, of the receipts and of the returns; the `index.ts` of the adjustments, and not their repository, which reads what waits since P5.3b (corrected 2026-12-27, P5.11a) | changed | P5.11a, the adjustments'; P5.11b | the acts that send §11.1's notices; what the daily task, the desk and the figure read |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `administration-roles.ts`, `shared/test-hooks.ts` | changed | each; in P5.12 `administration-roles.ts` and `administration.module.ts` alone | registration, seeds, mapping, bundles, hooks |
-| `company-figures.ts`; contracts `platform/company-figures.ts`, `modules/executive.ts` | changed | P5.11 | one figure; the desk's sixth kind |
-| `apps/api/src/platform/realtime/realtime-registry.ts` | changed | P5.2 to P5.7; P5.11 | five topics; `administration.deliveryDue` among the entities that have none (§10.1) |
-| `apps/api/src/seed-navigation.ts` | changed | P5.W1, P5.W3, P5.W4 | four rows |
+| `company-figures.ts`; contracts `platform/company-figures.ts`, `modules/executive.ts` | changed | P5.11a | one figure; the desk's sixth kind |
+| `apps/api/src/platform/realtime/realtime-registry.ts` | changed | P5.2 to P5.7; P5.11b | five topics; `administration.deliveryDue` among the entities that have none (§10.1) |
+| `apps/api/src/seed-navigation.ts` | changed | P5.W1a, P5.W1b, P5.W3a, P5.W4 | four rows |
 | the contract files of §5 | changed | §5 | contracts |
-| `scripts/measure-purchase-request-contention.mjs` | changed | P5.11 | five receipts beside the ten submissions (§12.4) |
+| `scripts/measure-purchase-request-contention.mjs` | changed | P5.11b | five receipts beside the ten submissions (§12.4) |
 | comments that turn false: `item.model.ts:3`, `item-unit-lock.ts:12`, `item-rules.ts:118-119`, `item.service.ts:257-258`, `shared/branch-scope.ts:10`, `warehouses/warehouses/index.ts:10`, `warehouse-holds.ts:4, :8`, `warehouse.model.ts:3`, `warehouse-rules.ts:42`, `purchase-order.model.ts:15-17, :58`, `purchase-order.service.ts:885`, `purchase-order-lifecycle.ts:12, :93, :124`, `purchase-order-events.ts:94`, `purchase-request.model.ts:66`, `purchase-request-item-lock.ts:4`, `purchase-request-lifecycle.ts:9, :112, :259`; contracts `modules/administration-procurement.ts:298, :303, :2076, :2089`, `modules/administration-catalog.ts:230`, `modules/administration-warehouses.ts:5, :33`, `modules/administration.ts:226`, `errors/index.ts:989, :1096` | changed | with their facts | each names P5, stock or a receipt as to come |
 
 ### 13.2 Web
 
 | File | Is | Slice | Purpose |
 |---|---|---|---|
-| `api/stock-api.ts`, `stock-queries.ts`; `api/stock-adjustments-api.ts`, `stock-adjustments-queries.ts` | new | P5.W1 | calls, queries, write hooks |
-| `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P5.2 to P5.7; the registry also P5.11 | five subtrees; the topics' rows, with their topics; the row of today says that stock joins in P5 (`:734`) |
+| `api/stock-api.ts`, `stock-queries.ts`; `api/stock-adjustments-api.ts`, `stock-adjustments-queries.ts` | new | P5.W1a; P5.W1b | calls, queries, write hooks |
+| `api/administration-keys.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P5.2 to P5.7; the registry also P5.11a | five subtrees; the topics' rows, with their topics; the row of today says that stock joins in P5 (`:734`) |
 | `api/catalog-queries.ts`, `warehouses-queries.ts` (their `_SUBTREES`); `components/ItemPicker.tsx` (`:28-32`); `api/purchase-orders-queries.ts` (`PURCHASE_ORDER_SUBTREES`) | changed | P5.2; P5.3a, P5.4; P5.6 | what a write reads again, with the topics' rows; the keys the item box admits, one a slice, with the API's list. Specs of the web compare each with the API's source |
-| `pages/StockPage.tsx`, `StockMovementsPage.tsx`; `lib/stock-view.ts` | new | P5.W1 | §9.4 |
-| `pages/StockAdjustmentsPage.tsx`, `StockAdjustmentDetailPage.tsx`, `StockAdjustmentEditorPage.tsx`; `components/StockAdjustmentStatusBadge.tsx`, `StockAdjustmentLineFields.tsx`, `StockAdjustmentActionDialogs.tsx`; `lib/stock-adjustment-view.ts`, `stock-adjustment-form.ts` | new | P5.W1 | the adjustment and its decisions; its awaiting page is `AwaitingDecisionPage.tsx`, mounted once more |
-| `components/DocumentAttachments.tsx`, from `PurchaseRequestAttachments.tsx`, which stays; `pages/AwaitingDecisionPage.tsx`; `components/ItemPicker.tsx`, `WarehousePicker.tsx`; `api/catalog-api.ts`, `catalog-queries.ts`, `warehouses-api.ts`, `warehouses-queries.ts` | new; changed | P5.W1 | the card of a draft's attachments, by document: the request's file keeps its own thin card and what twelve files import from it (`isolatedLabel`, `:194`); stock items alone; the stores a key may write in |
-| `components/LinkChip.tsx`, from `pages/PurchaseOrdersPage.tsx:79`; `lib/purchase-order-view.ts` (`:70-83`); `pages/ItemDetailPage.tsx`; `components/ItemFormDialog.tsx` | new; changed | P5.W1 | the filter a link brought; the branch column under any key; the item's stock in each store; the refusal of a locked kind, beside its box |
-| `api/opening-balances-api.ts`, `-queries.ts`; `pages/OpeningBalancesPage.tsx`, `OpeningBalanceDetailPage.tsx`, `OpeningBalanceEditorPage.tsx`; `components/OpeningBalanceLineFields.tsx`, `OpeningBalanceActionDialogs.tsx`; `lib/opening-balance-form.ts` | new | P5.W2 | the opening, and its second person |
-| `api/goods-receipts-api.ts`, `-queries.ts`; `pages/ReceivableLinesPage.tsx`, `GoodsReceiptsPage.tsx`, `GoodsReceiptDetailPage.tsx`, `GoodsReceiptEditorPage.tsx`; `components/GoodsReceiptLineFields.tsx`, `GoodsReceiptStatusBadge.tsx`, `GoodsReceiptActionDialogs.tsx`; `lib/goods-receipt-view.ts`, `goods-receipt-form.ts` | new | P5.W3 | what is due, the draft with its delivery papers and its cancel, the record; no button that posts |
+| `pages/StockPage.tsx`, `StockMovementsPage.tsx`; `lib/stock-view.ts` | new | P5.W1a | §9.4 |
+| `pages/StockAdjustmentsPage.tsx`, `StockAdjustmentDetailPage.tsx`, `StockAdjustmentEditorPage.tsx`; `components/StockAdjustmentStatusBadge.tsx`, `StockAdjustmentLineFields.tsx`, `StockAdjustmentActionDialogs.tsx`; `lib/stock-adjustment-view.ts`, `stock-adjustment-form.ts` | new | P5.W1b; the editor, its line fields and its form P5.W1c | the adjustment and its decisions; its awaiting page is `AwaitingDecisionPage.tsx`, mounted once more |
+| `components/DocumentAttachments.tsx`, from `PurchaseRequestAttachments.tsx`, which stays; `pages/AwaitingDecisionPage.tsx`; `components/ItemPicker.tsx`, `WarehousePicker.tsx`; `api/catalog-api.ts`, `catalog-queries.ts`, `warehouses-api.ts`, `warehouses-queries.ts` | new; changed | P5.W1b; the pickers and their reads P5.W1c, the searches of the lists' filters P5.W1a | the card of a draft's attachments, by document: the request's file keeps its own thin card and what twelve files import from it (`isolatedLabel`, `:194`); stock items alone; the stores a key may write in |
+| `components/LinkChip.tsx`, from `pages/PurchaseOrdersPage.tsx:79`; `lib/purchase-order-view.ts` (`:70-83`); `pages/ItemDetailPage.tsx`; `components/ItemFormDialog.tsx` | new; changed | P5.W1a; the branch column P5.W1b | the filter a link brought; the branch column under any key; the item's stock in each store; the refusal of a locked kind, beside its box |
+| `api/opening-balances-api.ts`, `-queries.ts`; `pages/OpeningBalancesPage.tsx`, `OpeningBalanceDetailPage.tsx`, `OpeningBalanceEditorPage.tsx`; `components/OpeningBalanceLineFields.tsx`, `OpeningBalanceActionDialogs.tsx`; `lib/opening-balance-form.ts`, `opening-balance-view.ts` (added 2026-12-26) | new | P5.W2 | the opening, and its second person |
+| `components/PostingStatusBadge.tsx`; from the adjustment's own files, `components/StockLineBoxes.tsx`, `StockDraftParts.tsx`, `StockMoves.tsx` and `lib/stock-line-form.ts` (added 2026-12-26) | new | P5.W2 | one badge for a receipt, a return and an opening; what the forms and the dialogs of two stock documents share |
+| `api/goods-receipts-api.ts`, `-queries.ts`; `pages/ReceivableLinesPage.tsx`, `GoodsReceiptsPage.tsx`, `GoodsReceiptDetailPage.tsx`, `GoodsReceiptEditorPage.tsx`; `components/GoodsReceiptLineFields.tsx`, `GoodsReceiptActionDialogs.tsx` (corrected 2026-12-26: no badge of its own, for P5.W2's serves it); `lib/goods-receipt-view.ts`, `goods-receipt-form.ts` | new | P5.W3a; the editor, its line fields and its form P5.W3b | what is due, the draft with its delivery papers and its cancel, the record; no button that posts |
+| `components/GoodsReceiptNotes.tsx`, `OrderChip.tsx`; `components/SupplierFilter.tsx`, from `pages/PurchaseOrdersPage.tsx`; `components/DocumentAttachments.tsx`, `StockMoves.tsx`; `lib/stock-view.ts`; `api/catalog-queries.ts` (added 2026-12-27) | new; changed | P5.W3a | what is said above a draft; the chip of the order a link asked about; one filter by supplier for three lists; a receipt's files, the mark of a changed unit, and its link among the movements; the search of a list's filter by item |
+| `components/GoodsReceiptNotes.tsx`, `StockLineBoxes.tsx`; `lib/refusals.ts`, `goods-receipt-view.ts`, `quotation-form.ts`; the three pages of P5.W3a (added 2026-12-27) | changed | P5.W3b | the notes' links in a new tab, over a form; a line's card with no bin; what the server refuses of a receipt, by its line; the edit among the record's acts; the reading of a whole number, shared; the ways to the editor |
 | `api/supplier-returns-api.ts`, `-queries.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `SupplierReturnEditorPage.tsx`; `components/SupplierReturnLineFields.tsx`; `lib/supplier-return-form.ts` | new | P5.W4 | the return with its evidence |
+| `lib/goods-receipt-view.ts` (added 2026-12-27) | changed | P5.7a, P5.W4 | the acts that a receipt's record draws, `GOODS_RECEIPT_RECORD_ACTS`: the server lists `return` before it has a screen |
 | `pages/GoodsReceiptDetailPage.tsx`; `components/GoodsReceiptActionDialogs.tsx`; `api/goods-receipts-api.ts`, `-queries.ts` | changed | P5.W4 | the button that posts, the act «مرتجع إلى المورد», the receipt's returns |
 | `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5 | the order's receipts and quantities, the short-close, the request's close |
 | `lib/goods-receipt-print.ts`, `supplier-return-print.ts`, `stock-adjustment-print.ts`; `lib/administration-letterhead.ts`; `components/SignedCopyCard.tsx`; `PrintOrderDialog.tsx`, by document | new; changed | P5.W6 | the three papers under the office «المخازن»; the signed copies |
 | `pages/GoodsReceiptDetailPage.tsx`, `SupplierReturnDetailPage.tsx`, `StockAdjustmentDetailPage.tsx`; `StockPage.tsx`, `StockMovementsPage.tsx`, `GoodsReceiptsPage.tsx`; the `-api.ts` and `-queries.ts` of stock, receipts, returns and adjustments | changed | P5.W6 | the paper and the signed copy on each record; the file and the cards from each list |
 | `pages/ItemCardPage.tsx`, `WarehouseCardPage.tsx`, `StockIntegrityPage.tsx`; `api/reports-api.ts`, `reports-queries.ts`; `lib/stock-card-print.ts`; `pages/ItemDetailPage.tsx`, `WarehousesPage.tsx` | new; changed | P5.W6 | cards and integrity; the cards' print; each list's file beside its filters; the links to a card |
-| `routes.tsx`; `pages/AdministrationHomePage.tsx`; `apps/web/src/platform/navigation/app-icon.tsx` | changed | P5.W1 to P5.W6 | routes; tiles and counts; the two icons not registered yet, `edit` (P5.W1) and `undo` (P5.W4) |
+| `routes.tsx`; `pages/AdministrationHomePage.tsx`; `apps/web/src/platform/navigation/app-icon.tsx` | changed | P5.W1 to P5.W6 | routes; tiles and counts; the two icons not registered yet, `edit` (P5.W1b) and `undo` (P5.W4) |
 | `lib/refusals.ts`, `apps/web/src/shared/lib/errors.ts`, `apps/web/src/platform/localization/i18n.ts` | changed | each | words, `en` and `ar`. An API slice words the refusals an existing screen can meet |
 | `stock-fixtures.ts`, `goods-receipt-fixtures.ts`; `purchase-order-fixtures.ts`, `screen-fixtures.tsx` | new; changed | P5.W1 on | the documents the specs draw, on invented data |
-| `apps/web/src/modules/executive/lib/decision-view.ts`, `lib/brief-document.ts`, `components/FigureTile.tsx` | changed | P5.11 | the desk's row by kind; the figure's icon |
+| `apps/web/src/modules/executive/lib/decision-view.ts`, `lib/brief-document.ts`, `components/FigureTile.tsx` | changed | P5.11a | the desk's row by kind; the figure's icon |
 | comments that turn false: `components/PurchaseOrderActionDialogs.tsx:22, :424-425`, `WarehouseFormDialog.tsx:4`; `pages/ItemDetailPage.tsx:8`, `ItemsPage.tsx:7` | changed | with their facts | each names P5's receipts or stock as to come; the two on the tick say instead that the record knows only what a store has recorded |
 
 The `ui-consistency` checklist of a web slice may merge or split the components of that slice's rows; the pull request
@@ -2154,7 +2267,7 @@ says so.
 | `docs/03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md`; `docs/03-decisions/README.md` | new; changed | Docs 2 |
 | `docs/05-database/database-design.md:866`, §4D, which holds the order alone: the ledger and the four documents, the order's and the request's new fields | changed | P5.1, then the slice of each |
 | `docs/01-domain/bounded-contexts.md:94`; `docs/01-business/module-hierarchy.md:75`. Both still say that Phase 4 is being built | changed | P5.1; P5.11 |
-| `docs/12-planning/executive-module-design.md` | changed | P5.11 |
+| `docs/12-planning/executive-module-design.md` | changed | P5.11a |
 
 Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22, any answer of the owner to design
 §16.12, and to this file the corrections found while building, dated.
@@ -2187,12 +2300,13 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
   `ux_warehouse_item` two rows of one item in one store could both be counted, so `ensureStockRows` refuses until it
   stands (RK-03).
 - **Deploy.** The API and the worker go together, P5.12 too, since the two daily tasks run in the worker: one is armed
-  by P5.11, the other by P5.12; a web slice goes with or after the API slices it depends on. **The first run after P5.12
-  tells of every order already late,** once each (§11.2).
+  by P5.11a, the other by P5.12; a web slice goes with or after the API slices it depends on. **The first run after
+  P5.12 tells of every order already late,** once each (§11.2).
 
 **Before the first store starts.** First the owner has answered P5Q-1, P5Q-2 (were real orders issued since P4, and have
-their goods come?) and P5Q-9, logged in design §16.12. They are told of this list with the nine questions, and again at
-the close. Each step is theirs or an operator's, and P5.12 is merged at the end of step 5:
+their goods come?) and P5Q-9, logged in design §16.12. P5Q-1 and P5Q-9 were answered on 2026-12-27; the fact of P5Q-2
+is still owed. They are told of this list with the nine questions, and again at the close. Each step is theirs or an
+operator's, and P5.12 is merged at the end of step 5:
 
 1. The API and the worker are deployed from one commit of `main` that holds all of P5 but P5.12.
 2. The five postings of §12.4 are timed on staging, and one full rehearsal is run there, under a role made by hand with
@@ -2239,7 +2353,7 @@ opens nothing until the change is back.
 - **To stop receiving** without any of these. At once, with no deploy: the storekeeper's role is taken from its holders,
   on the users' page. To last: `administrationGoodsReceipt.create` is taken off the role in code, or P5.12 is reverted,
   which takes the opening's key off its roles too and stops the notice of late deliveries. *Rejected:* the revert of
-  P5.8, which P5.W5, P5.W4 and P5.9 to P5.11 stand on.
+  P5.8, which P5.W5, P5.W4, P5.9, P5.10 and P5.11b stand on.
 - **A revert of P5.3b strands the adjustments that wait for a decision.** They hold no stock, and are decided when the
   change is back.
 - A posting is never undone by hand on the database: §7.2 says what corrects each.
@@ -2255,7 +2369,7 @@ work add. A test file is one of §12.2's; "the lead" reads it in the pull reques
 | 2 | **The ledger is the balance.** After concurrent postings Σ movements = Σ balances, per store, item and bucket. The rows are made outside the transaction and change only inside it; the first use of one row by two postings leaves one row | `administration-stock`, and the invariant after every case of the files of §12.2 |
 | 3 | **Never below zero.** Two postings out of one row, together over what is there, end as one 200 and one 422, and no balance is negative at any time | `administration-stock-adjustments`, `administration-supplier-returns` |
 | 4 | **One door, one way.** Movements have no update and no delete path; no file outside `warehouses/stock` imports the ledger's models, but for `administration-indexes.ts`, which lists every model | `stock-guards.spec.ts`, `stock-door.spec.ts` |
-| 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` |
+| 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` for the ledger's own part, `administration-opening-balance-postings` for the rest |
 | 6 | **A receipt is one act.** It moves the order, the requests and the ledger in one transaction, or nothing. An order it closes has one audit row more; each branch whose stock moved is signaled once; its movements, and an opening's, carry `unitCostMinor` and `currency` | `administration-goods-receipts` |
 | 7 | **Never more than ordered.** Receipts at once never pass a line's quantity to come; a receipt against its order's end either commits whole or is refused | the same, `administration-order-closing` |
 | 8 | **An order can always end.** In every state, with no receipt, a draft one or a posted one, the cancel, the short-close and the remainder's cancel agree. An order with something to come has an act that ends it, once no draft receipt is in the way; a cancel never ends an order on which a receipt was posted; each refusal names the act to use, or the draft | `administration-order-closing`; `purchase-order-rules.spec.ts` |
@@ -2296,9 +2410,9 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R11 | **A name outlives its person** on a document that nothing deletes | L | M | each name stands at the top level beside its id, and the keeper's employee id brings the document into HR's census, which refuses a name nobody classified (§6.9, §6.13); an opening stores none |
 | P5-R12 | **P5.5 changes P4's machine under live orders** | M | H | a slice of its own, before any receipt exists; the old specs, changed only as §12.3 says; an order nothing was received of behaves as P4 left it |
 | P5-R13 | **A cost is read as a valuation.** It is net of tax and of the order's own charge, and an opening's is typed | M | L | the form says the basis; no page sums a cost (§9.3) |
-| P5-R14 | **The attachments' lift changes the purchase request's** | L | M | the request's own API cases stay where they are and pass unchanged (P5.3a); on the web the request's screens pass, and only the cases over the component's source and names follow it (P5.W1, §12.3) |
-| P5-R15 | **Pull requests above 500 lines,** eighteen of nineteen by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.6 and P5.W1 are the first to split if they pass what a review can hold |
-| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | seven files by act (§12.2); the slowest shard named in each pull request (RK-01) |
+| P5-R14 | **The attachments' lift changes the purchase request's** | L | M | the request's own API cases stay where they are and pass unchanged (P5.3a); on the web the request's screens pass, and only the cases over the component's source and names follow it (P5.W1b, §12.3) |
+| P5-R15 | **Pull requests above 500 lines,** twenty-three of twenty-five by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.W1 is split in three (2026-12-25, §3), P5.6, the next one that would pass what a review can hold, in two (2026-12-26, §3), and P5.W3, P5.7 and P5.11 in two each (2026-12-27, §3) |
+| P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | the files by act of §12.2; the slowest shard named in each pull request (RK-01) |
 | P5-R17 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §2 says what each costs to change; none needs a migration |
 | P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; one rehearsal answers all; the holders are read before P5.2 (§3) |
 | P5-R19 | **A store retires as goods enter it.** The retirement asks what holds the store and then writes, and a posting reads the store and writes no field of it: an opening both written and posted between the two leaves stock in a retired store | L | M | documents are asked before stock (§7.5), so a draft that stood when it asked is always seen, and an open order holds the store of its receipts; the store can be opened again, and its stock is on the list |

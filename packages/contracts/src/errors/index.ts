@@ -966,7 +966,9 @@ export const ErrorCodes = {
    * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
    * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
-   * draft edit or submission, 'warehouseId'; its items may be retired ones.
+   * draft edit or submission, 'warehouseId'; its items may be retired ones. On an opening balance's
+   * create or draft edit, 'warehouseId', or 'lines.<i>.itemId' for each line the body sends. On a goods
+   * receipt's, 'lines.<i>.itemId' alone, for each line the body sends that accepts any of the item.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -989,15 +991,17 @@ export const ErrorCodes = {
    * document not yet ended that names it; nothing was written. One detail per hold, `field`
    * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
-   * (P4.4), and a stock adjustment that has not ended the one it puts right (P5.3); the other
-   * documents that move stock join with their slices.
+   * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
+   * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), and a draft
+   * supplier return the one it takes them from (P5.7).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files, a stock adjustment's evidence; design §11.4);
-   * the file was not linked and nothing of it is kept (an upload that raced past the check is
-   * withdrawn). One detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment, of an
+   * opening balance or of a supplier return, what came with a goods receipt; design §11.4); the file
+   * was not linked and nothing of it is kept (an upload that raced past the check is withdrawn). One
+   * detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1048,12 +1052,24 @@ export const ErrorCodes = {
    * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
-   * come), or 'lines' with 'nothingLeft'. On a stock adjustment's create or draft edit, one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
-   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision
-   * and a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
-   * request's. On the posting of an opening balance or of an adjustment, 'lines.<i>.itemId' with
-   * 'notStocked' (an item that no store keeps).
+   * come), or 'lines' with 'nothingLeft' (`message` the act that ends the order, 'cancel' or 'close').
+   * On an issued order's cancel, one of `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS`: 'receipts'
+   * with 'posted' (`message` a goods receipt's number) or 'draft' (`message` its store, who wrote it
+   * and the day). On its close, one of `ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS`: 'receipts' with
+   * 'none' or 'draft'. On a goods receipt's create or draft edit, one of
+   * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, what its order says of it, as listed there; its
+   * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
+   * 'otherWarehouse'. On a supplier return's create or draft edit, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS`, as listed there; the read of what a receipt has
+   * left to return also answers 'goodsReceiptId' with 'notPosted'. On a stock adjustment's create or
+   * draft edit, one of `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its
+   * submission answers 'notStocked' again, and one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and a return also answer
+   * 'departmentId' with 'copyMoved', the store's department in place of a request's. On an opening
+   * balance's create or draft edit, one of `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed
+   * there; on its posting, one of `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an
+   * opening balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store
+   * keeps).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1099,8 +1115,9 @@ export const ErrorCodes = {
    * key, override or delegation they hold; nothing was written. One detail, `field` 'actor', `code`
    * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
    * submitted the document, so decides and returns none of it), 'B1' (the caller already decided
-   * another rung of the current round) or 'B3' (the caller chose the offer a purchase order buys, so
-   * decides none of its rungs). Another person within reach decides it.
+   * another rung of the current round), 'B3' (the caller chose the offer a purchase order buys, so
+   * decides none of its rungs) or 'OB1' (the caller wrote or edited the opening balance, so does not
+   * post it). Another person within reach decides or posts it.
    */
   ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**
@@ -1118,7 +1135,8 @@ export const ErrorCodes = {
    */
   ADMINISTRATION_ITEM_KIND_LOCKED: 'ADMINISTRATION_ITEM_KIND_LOCKED',
 
-  // ── Administrative Affairs: what a posting refuses of a store's stock
+  // ── Administrative Affairs: what a posting refuses of a store's stock, and what an opening
+  // balance's save already does of its items' first movement
   // (docs/12-planning/administration-module-phase-5.md §4.4, §7.6; ADR-050). Each leaves nothing
   // written, the document's number included. Those about a line name it by its place in the document,
   // with every other line that fails the same test; `ADMINISTRATION_WAREHOUSE_INACTIVE` names the
@@ -1132,8 +1150,9 @@ export const ErrorCodes = {
   ADMINISTRATION_INSUFFICIENT_STOCK: 'ADMINISTRATION_INSUFFICIENT_STOCK',
   /**
    * 422 — an opening balance on an item that has already moved in that store: it is accepted as the
-   * item's first movement there and never after (ADR-050 decision 6). One detail per line, `field`
-   * 'lines.<i>.itemId', `code` 'alreadyMoved'. Old stock found later enters by an adjustment.
+   * item's first movement there and never after (ADR-050 decision 6). Said when the draft is saved and
+   * again when it is posted. One detail per line, `field` 'lines.<i>.itemId', `code` 'alreadyMoved'.
+   * Old stock found later enters by an adjustment, for the reason `lateOpening`.
    */
   ADMINISTRATION_OPENING_BALANCE_NOT_FIRST: 'ADMINISTRATION_OPENING_BALANCE_NOT_FIRST',
   /**

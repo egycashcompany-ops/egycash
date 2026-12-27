@@ -14,12 +14,15 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
 import type * as SearchInputModule from '../../../shared/ui/SearchInput';
 import type * as FormModule from '../../../shared/ui/form';
+import type * as QueriesModule from '../api/purchase-orders-queries';
 import type * as ReferencePickerModule from '../components/ReferencePicker';
 import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, ErrorCodes, type MeDto } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
@@ -39,8 +42,10 @@ import {
   supplierKey,
 } from '../api/administration-keys';
 import * as ordersApi from '../api/purchase-orders-api';
+import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { useSupplierFilterSearch } from '../api/suppliers-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import { orderRow } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
@@ -56,7 +61,9 @@ import {
 } from '../screen-fixtures';
 import { PurchaseOrdersPage } from './PurchaseOrdersPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 const page = vi.hoisted(() => ({
   /** Whether the file is being written, as the page keeps it between two drawings. */
   exporting: false as unknown,
@@ -91,6 +98,18 @@ vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
 });
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/purchase-orders-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, usePurchaseOrders: vi.fn(actual.usePurchaseOrders) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
 vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
   const actual = await importOriginal<typeof FilterBarModule>();
   return { ...actual, FilterBar: vi.fn(actual.FilterBar) };
@@ -122,6 +141,7 @@ vi.mock('../components/ReferencePicker', async (importOriginal) => {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'PurchaseOrdersPage.tsx'), 'utf8');
+const SUPPLIER_FILTER = readFileSync(join(HERE, '../components/SupplierFilter.tsx'), 'utf8');
 
 const VIEW = 'administrationPurchaseOrder.view';
 const APPROVE = 'administrationPurchaseOrder.approve';
@@ -352,11 +372,16 @@ describe('its filters', () => {
     expect([day('from')?.max, day('to')?.min]).toEqual(['2026-12-31', '2026-12-01']);
     const type = (name: 'from' | 'to', value: string): void =>
       day(name)?.onChange?.({ target: { value } } as never);
+    const leave = (name: 'from' | 'to'): void =>
+      day(name)?.onBlur?.({ target: { value: '', validity: { badInput: false } } } as never);
     const without = (key: string): string =>
       at
         .split('&')
         .filter((one) => !one.startsWith(`${key}=`))
         .join('&');
+    // A date being typed asks nothing until its year is whole.
+    for (const value of ['', '0002-11-01', '0202-11-01']) type('from', value);
+    expect(goTo).not.toHaveBeenCalled();
     for (const [change, address] of [
       [() => search?.onChange('ورق'), `${at.replace('q=PO', 'q=ورق')}&size=50`],
       [() => search?.onChange(''), `${without('q')}&size=50`],
@@ -371,7 +396,7 @@ describe('its filters', () => {
       ],
       [() => picker?.onChange('', '', undefined as never), `${without('supplier')}&size=50`],
       [() => type('from', '2026-11-01'), `${at.replace('2026-12-01', '2026-11-01')}&size=50`],
-      [() => type('to', ''), `${without('to')}&size=50`],
+      [() => leave('to'), `${without('to')}&size=50`],
       [() => vi.mocked(FilterBar).mock.lastCall?.[0].onClear?.(), 'size=50'],
       [() => pages?.onPageChange(3), `${at}&page=3&size=50`],
       [() => pages?.onPageSizeChange?.(100), `${at}&size=100`],
@@ -428,9 +453,9 @@ describe('the supplier’s filter', () => {
 
   it('is said to need the right to read suppliers, and one an address holds is a chip of its own', () => {
     expect(render()).toContain(ar(`${P}.filters.supplierNoAccess`));
-    expect(render()).not.toContain('data-order-chip');
+    expect(render()).not.toContain('data-link-chip');
     const chip = (html: string): string =>
-      text(`<${html.split('data-order-chip="supplier"')[1]?.split('<button')[0] ?? ''}`);
+      text(`<${html.split('data-link-chip="supplier"')[1]?.split('<button')[0] ?? ''}`);
     const named = render(at, [[OF_ONE, pageOf([ISSUED])]]);
     expect(chip(named)).toBe('المورد الأول');
     expect(named).not.toContain(ar(`${P}.filters.supplierNoAccess`));
@@ -438,7 +463,7 @@ describe('the supplier’s filter', () => {
     expect(chip(render(at, [[OF_ONE, pageOf([])]]))).toBe(ar(`${P}.filters.supplier`));
     expect(SOURCE).toContain('onClear={() => patch({ supplier: null })}');
     expect(render(at, [[OF_ONE, pageOf([ISSUED])]], [VIEW, SUPPLIERS])).not.toContain(
-      'data-order-chip',
+      'data-link-chip',
     );
   });
 
@@ -456,15 +481,16 @@ describe('the supplier’s filter', () => {
     render(at, [none], [VIEW, SUPPLIERS]);
     expect(label()).toBe(ar(`${P}.filters.supplier`));
     // A pick is kept in both languages, with the id it was picked for: back to another supplier names it.
-    expect(SOURCE).toContain('const pickedName = picked.id === supplierId ? picked.name : null;');
-    expect(SOURCE).toContain('setPicked({ id, name: row?.name ?? null });');
+    expect(SOURCE).toContain('supplier.pick(id, row);');
+    expect(SUPPLIER_FILTER).toContain('const pickedName = picked.id === id ? picked.name : null;');
+    expect(SUPPLIER_FILTER).toContain('setPicked({ id: pickedId, name: row?.name ?? null })');
   });
 });
 
 describe('what one link asked about', () => {
   const chip = (html: string, of: 'request' | 'rfq'): string | null =>
-    html.includes(`data-order-chip="${of}"`)
-      ? text(`<${html.split(`data-order-chip="${of}"`)[1]?.split('<button')[0] ?? ''}`)
+    html.includes(`data-link-chip="${of}"`)
+      ? text(`<${html.split(`data-link-chip="${of}"`)[1]?.split('<button')[0] ?? ''}`)
       : null;
   const BOTH = `${PATH}?rfqId=rfq-1&purchaseRequestId=pr-1`;
   const LIST = purchaseOrderListKey({ ...FIRST_PAGE, rfqId: 'rfq-1', purchaseRequestId: 'pr-1' });
@@ -481,7 +507,7 @@ describe('what one link asked about', () => {
     expect(chip(rows, 'rfq')).toBe(`${ar(`${P}.filters.rfqIs`)} RFQ-2026-000007`);
     // The number is never broken, and the chip grows with its words, on a phone's width too.
     expect(rows).toContain('<span dir="ltr" class="whitespace-nowrap">RFQ-2026-000007</span>');
-    expect(rows).toMatch(/data-order-chip="rfq" class="inline-flex min-h-9 max-w-full /u);
+    expect(rows).toMatch(/data-link-chip="rfq" class="inline-flex min-h-9 max-w-full /u);
     expect(chip(rows, 'request')).toBe(ar(`${P}.filters.request`));
     // No row to say it: the RFQ's record is asked, by whoever may read one.
     const none = render(BOTH, [[LIST, pageOf([])], ...RECORDS], [VIEW, RFQS, REQUESTS]);
@@ -570,6 +596,23 @@ describe('a row, an empty register and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render(PATH, [])])
       expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(usePurchaseOrders),
+      draw: (query) => render(`${PATH}${query}`, []),
+      kept: 'status=issued',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(usePurchaseOrders),
+      draw: (page) => render(`${PATH}?page=${page}`, []),
+      row: ISSUED,
+    });
   });
 });
 

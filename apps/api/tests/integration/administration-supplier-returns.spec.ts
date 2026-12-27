@@ -282,7 +282,8 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
               reason: ' لون غير المتفق عليه ',
               notes: 'رف 3',
             }),
-            back(receipt, 0, 8, { reasonCode: 'expired' }),
+            // Words stand beside any reason, not beside `other` alone.
+            back(receipt, 0, 8, { reasonCode: 'expired', reason: 'انتهت قبل شهر' }),
           ],
           { notes: 'مع مندوب المورد' },
         );
@@ -305,6 +306,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
       goodsReceiptId: receipt.id,
       goodsReceiptNumber: receipt.number,
       supplier: supplierOf(order),
+      reasons: ['other', 'expired'],
       lineCount: 2,
       postedAt: null,
       createdByUserId: amira.id,
@@ -330,7 +332,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
         {
           ...{ lineId, grnLineId: receipt.lines[0]?.lineId, poLineId: order.lines[0]?.lineId },
           ...{ itemId: paper.id, itemCode: paper.code, itemName: paper.name, ...unit },
-          ...{ qty: 8, reasonCode: 'expired', reason: null, notes: null },
+          ...{ qty: 8, reasonCode: 'expired', reason: 'انتهت قبل شهر', notes: null },
           ...{ movedStock: true, returnableQty: 8, ...noPrice },
         },
       ],
@@ -359,8 +361,9 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
     expect(stored.supplier).toEqual(asItCame.supplier);
     expect(rooms).toEqual(roomsOfRow(doc, atA.branchId));
     expect(heardSoFar(), 'a draft is no event').toBe(from);
-    const summed = (itemCode: string, qty: number, over: object) => ({
-      ...{ itemCode, unitId: paper.unitId, qty, reason: null, notes: null },
+    const summed = (place: number, itemCode: string, qty: number, over: object) => ({
+      ...{ grnLineId: receipt.lines[place]?.lineId, itemCode, unitId: paper.unitId, qty },
+      notes: null,
       ...over,
     });
     expect(await trail('supplierReturn', doc)).toEqual([
@@ -377,10 +380,10 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
             field: 'lines',
             old: null,
             new: [
-              summed(pen.code, 2, {
+              summed(2, pen.code, 2, {
                 ...{ reasonCode: 'other', reason: 'لون غير المتفق عليه', notes: 'رف 3' },
               }),
-              summed(paper.code, 8, { reasonCode: 'expired' }),
+              summed(0, paper.code, 8, { reasonCode: 'expired', reason: 'انتهت قبل شهر' }),
             ],
           },
         ],

@@ -83,14 +83,22 @@ const leftOf = async (
 
 describe('the register (P5 plan §4.1)', () => {
   it('lists a reader’s branches, newest first, by status, store, supplier, receipt, days of posting and either number', async () => {
-    const { adel, amira, atA, atB, company, keeper, paper, reader, storeA, storeB, toner, unit } =
-      here;
-    const ours = await arrived([[paper, 10]]);
+    const { adel, amira, atA, atB, company, keeper, paper, pen } = here;
+    const { reader, storeA, storeB, toner, unit } = here;
+    const ours = await arrived([
+      [paper, 10],
+      [pen, 5],
+      [paper, 2],
+    ]);
     const theirs = await arrived([[toner, 4, storeB]]);
+    const expired = { reasonCode: 'expired' };
     // Posted a minute before a Cairo day began, and as it began.
     const midnight = cairoDayStart('2024-05-02');
     const before = new Date(midnight.getTime() - 60_000);
-    const early = await posted(await begun(ours, [back(ours, 0, 3)]), before);
+    const early = await posted(
+      await begun(ours, [back(ours, 0, 3), back(ours, 1, 1), back(ours, 2, 2, expired)]),
+      before,
+    );
     const late = await posted(await begun(theirs, [back(theirs, 0, 1)]), midnight);
     const waits = await begun(ours, [back(ours, 0, 2)], { notes: 'x' });
     const ended = got(await letGo(amira, await begun(ours)));
@@ -147,13 +155,14 @@ describe('the register (P5 plan §4.1)', () => {
     }
 
     const page = await list(company, { goodsReceiptId: ours.id, pageSize: '2', page: '2' });
-    // The whole row of one posted: it says no price.
+    // The whole row of one posted: why its lines went back, each reason once, and no price.
     expect(answered<AdministrationSupplierReturnDto[]>(page)).toEqual([
       {
         ...{ id: early.id, number, status: 'posted', warehouse: waits.warehouse },
         ...{ branchId: atA.branchId, branchName: waits.branchName },
         ...{ goodsReceiptId: ours.id, goodsReceiptNumber: ours.number },
-        ...{ supplier: supplierOf(ours.order), lineCount: 1, postedAt: before.toISOString() },
+        ...{ supplier: supplierOf(ours.order), reasons: ['damaged', 'expired'], lineCount: 3 },
+        postedAt: before.toISOString(),
         createdByUserId: amira.id,
         createdAt: expect.any(String) as string,
         version: 1,

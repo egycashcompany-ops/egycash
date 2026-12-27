@@ -6842,6 +6842,11 @@ Repository-wide findings outside this module are listed for the owner in
   - *An edit that sends no lines judges none:* the posting judges them all.
   - *A draft return signals its own topic alone.* It holds nothing of its receipt or of its order, so neither has
     anything new to say.
+  - *A line in the trail says which line it is of* (§10.2, added there): a return's the receipt's, and from here a
+    receipt's the order's, which P5.6a left out. Both can hold two lines of one item, and an edit from one to the other
+    left no row and told nobody.
+  - *A receipt's record lists the act `return` before it has a screen* (P5.W4). The web draws the acts it has one for,
+    `GOODS_RECEIPT_RECORD_ACTS`, and has words for those alone.
   - *Files §13 there did not name:* `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; the
     receipts' `goods-receipt-returning.ts`, through which a return reads its receipt, and `goods-receipt-returnable.ts`;
     `purchase-order-rules.ts` and the orders' `index.ts`, for what becomes of the quantity. `supplier-return-events.ts`

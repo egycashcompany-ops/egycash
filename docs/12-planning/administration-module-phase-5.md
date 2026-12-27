@@ -892,7 +892,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
   P5.7a fills all of it (added 2026-12-27: no slice had it); the price of its lines is P5.8's.
 - *A return:* on each line `movedStock`, and on a draft's what is left to return of the receipt's line now, which no
   draft holds back (added 2026-12-27, P5.7a: the returnable lines leave out a line with nothing left, so an editor could
-  not say why one is refused); for the whole, `gaveBack`, null until it is posted.
+  not say why one is refused); for the whole, `gaveBack`, null until it is posted, and its reasons, each once, which the
+  register's row says too (§9.4; added 2026-12-27, P5.7a).
 - *A posted receipt and a posted return* (a draft return says none: corrected 2026-12-27, P5.7a), for whoever may see
   the price (§9.3): on each line `unitPrice` and `lineValue`, the unit price times the accepted quantity on a receipt,
   times the returned quantity on a return. Nothing adds the lines up.
@@ -1648,8 +1649,9 @@ share:**
   was saved, and can be cancelled. Until P5.W4 it says above them that nothing posts it yet and that its order cannot be
   cancelled while it stands; once that order takes no more goods, that the draft is to be cancelled (added 2026-12-27,
   P5.W3a). *From P5.W4* «ترحيل», whose dialog names the store and what will be added, or says that no balance moves;
-  «مرتجع إلى المورد»; and the receipt's returns. *From P5.W6* the paper, how many times it was printed, and the signed
-  copy.
+  «مرتجع إلى المورد»; and the receipt's returns. The server lists that act, `return`, from P5.7a, and the page passes
+  over it until it has a screen (added 2026-12-27). *From P5.W6* the paper, how many times it was printed, and the
+  signed copy.
 
 **Supplier returns,** from a posted receipt.
 
@@ -1821,6 +1823,9 @@ is the record itself, and nothing changes it.
 | a request's own cancel of what is left | as built | and the status, when it closes the request |
 | export | `export` | on `administration/stock/export` or `administration/goodsReceipt/export`: which report, its filters, the rows and whether it ended (as `procurement/purchase-orders/purchase-order-export.ts:240-248`) |
 
+- **A line says which line it is of** (added 2026-12-27, P5.7a): a receipt's its `poLineId`, a return's its `grnLineId`,
+  in the rows of their posting too. An order may buy one item twice for one store, so the item's code does not tell two
+  lines apart, and an edit from one to the other would leave no row and tell nobody.
 - **An order that a receipt leaves open gets no row of its own:** its record lists the receipt, whose row names the
   order, as P4 has it for a request and the order that claims it.
 - `recordAct`'s list of verbs (`procurement/purchase-orders/purchase-order-audit.ts:149-152`) gains `complete`.
@@ -2181,7 +2186,7 @@ elsewhere.
 | `warehouses/goods-receipts/goods-receipt-receivable.ts`; `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order.service.ts`, `purchase-order-audit.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-to-come.ts`; and, added 2026-12-27, `purchase-order-progress.ts` and `purchase-order-events.ts` (in place of `purchase-order-rules.ts`), and the receipts' controller and routes | new; changed | P5.6b | what is due at a store, without a price; the signal to each delivery branch when an order is issued, cut or ended (§10.1) |
 | `shared/branch-scope.ts` | changed | P5.6b | `branchScopeMatchOn`, the scope of an order by its lines' delivery branches (design §7.4) |
 | `warehouses/supplier-returns/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, `index.ts`, and, added 2026-12-27, `supplier-return-warehouse-hold.ts` and `supplier-return-receipt-answer.ts`; `supplier-return-events.ts` | new | P5.7a; the events P5.7b | the return, with its evidence; the store it holds from retiring; the registry's answer, what was posted of a receipt |
-| `warehouses/goods-receipts/`: service, controller, routes, lifecycle, rules, `index.ts`; the repository; `goods-receipt-returns.ts`, and, added 2026-12-27, `goods-receipt-returning.ts` and `goods-receipt-returnable.ts` | changed; new | P5.7a; the repository P5.7b | the act `return` and what a posted receipt's record says of its returns; the registry they answer (§7.9); the receipt as a return reads it, and in P5.7b the write of `returnedQty`; the returnable lines |
+| `warehouses/goods-receipts/`: service, controller, routes, lifecycle, rules, audit, `index.ts`; the repository; `goods-receipt-returns.ts`, and, added 2026-12-27, `goods-receipt-returning.ts` and `goods-receipt-returnable.ts` | changed; new | P5.7a; the repository P5.7b | the act `return` and what a posted receipt's record says of its returns; the registry they answer (§7.9); the receipt as a return reads it, and in P5.7b the write of `returnedQty`; the returnable lines |
 | `procurement/purchase-orders/purchase-order-rules.ts`, `index.ts` (added 2026-12-27) | changed | P5.7a | what becomes of a returned quantity on its order, before anybody returns it |
 | `warehouses/goods-receipts/`: repository, service, controller, routes, lifecycle, rules, audit, `goods-receipt-events.ts` | changed; new | P5.8 | the posting; the receipts of an order |
 | `goods-receipt-paper.ts`, `supplier-return-paper.ts`, `stock-adjustment-paper.ts`; the `-files.ts` and the repository of receipts and returns; the service, the controller, the routes and the lifecycle of the three, and the audit of receipts and returns | new; changed | P5.9 | the data of the three papers, the receipt's count; the signed copies |
@@ -2215,6 +2220,7 @@ elsewhere.
 | `api/goods-receipts-api.ts`, `-queries.ts`; `pages/ReceivableLinesPage.tsx`, `GoodsReceiptsPage.tsx`, `GoodsReceiptDetailPage.tsx`, `GoodsReceiptEditorPage.tsx`; `components/GoodsReceiptLineFields.tsx`, `GoodsReceiptActionDialogs.tsx` (corrected 2026-12-26: no badge of its own, for P5.W2's serves it); `lib/goods-receipt-view.ts`, `goods-receipt-form.ts` | new | P5.W3a; the editor, its line fields and its form P5.W3b | what is due, the draft with its delivery papers and its cancel, the record; no button that posts |
 | `components/GoodsReceiptNotes.tsx`, `OrderChip.tsx`; `components/SupplierFilter.tsx`, from `pages/PurchaseOrdersPage.tsx`; `components/DocumentAttachments.tsx`, `StockMoves.tsx`; `lib/stock-view.ts`; `api/catalog-queries.ts` (added 2026-12-27) | new; changed | P5.W3a | what is said above a draft; the chip of the order a link asked about; one filter by supplier for three lists; a receipt's files, the mark of a changed unit, and its link among the movements; the search of a list's filter by item |
 | `api/supplier-returns-api.ts`, `-queries.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `SupplierReturnEditorPage.tsx`; `components/SupplierReturnLineFields.tsx`; `lib/supplier-return-form.ts` | new | P5.W4 | the return with its evidence |
+| `lib/goods-receipt-view.ts` (added 2026-12-27) | changed | P5.7a, P5.W4 | the acts that a receipt's record draws, `GOODS_RECEIPT_RECORD_ACTS`: the server lists `return` before it has a screen |
 | `pages/GoodsReceiptDetailPage.tsx`; `components/GoodsReceiptActionDialogs.tsx`; `api/goods-receipts-api.ts`, `-queries.ts` | changed | P5.W4 | the button that posts, the act «مرتجع إلى المورد», the receipt's returns |
 | `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5 | the order's receipts and quantities, the short-close, the request's close |
 | `lib/goods-receipt-print.ts`, `supplier-return-print.ts`, `stock-adjustment-print.ts`; `lib/administration-letterhead.ts`; `components/SignedCopyCard.tsx`; `PrintOrderDialog.tsx`, by document | new; changed | P5.W6 | the three papers under the office «المخازن»; the signed copies |

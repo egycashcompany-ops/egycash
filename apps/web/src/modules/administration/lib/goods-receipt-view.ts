@@ -2,11 +2,10 @@
 // a browser, after `lib/opening-balance-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and only one with a screen is drawn. The edit
-//     has none before P5.W3b, so nothing stands for it yet.
+//     has none before P5.W3b, nor a posted receipt's return before P5.W4: nothing stands for them yet.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting will
 //     ask for, now that other receipts of the order may have been posted since.
 import {
-  ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   PO_RECEIVABLE,
   type AdministrationAvailableActionDto,
   type AdministrationGoodsReceiptAction,
@@ -18,20 +17,21 @@ import {
 
 const P = 'administration.goodsReceipts';
 
-/** The listed acts that have a screen. */
-const DRAWN = ['cancel'] as const satisfies readonly AdministrationGoodsReceiptAction[];
-type DrawnAction = (typeof DRAWN)[number];
-const isDrawn = (key: AdministrationGoodsReceiptAction): key is DrawnAction =>
-  (DRAWN as readonly string[]).includes(key);
+/** The acts the record draws, in the order the server lists them: those that have a screen. */
+export const GOODS_RECEIPT_RECORD_ACTS = [
+  'cancel',
+] as const satisfies readonly AdministrationGoodsReceiptAction[];
 
 /** A listed act the record has a button for. */
-export type GoodsReceiptAct = AdministrationAvailableActionDto & { key: DrawnAction };
+export type GoodsReceiptAct = AdministrationAvailableActionDto & {
+  key: (typeof GOODS_RECEIPT_RECORD_ACTS)[number];
+};
 
-/** The record's buttons: what the server listed, in the contracts' order. */
+/** The record's buttons: what the server listed, of the acts drawn here. */
 export const goodsReceiptActs = ({
   availableActions,
 }: Pick<AdministrationGoodsReceiptDetailDto, 'availableActions'>): GoodsReceiptAct[] =>
-  ADMINISTRATION_GOODS_RECEIPT_ACTIONS.filter(isDrawn).flatMap((key) =>
+  GOODS_RECEIPT_RECORD_ACTS.flatMap((key) =>
     availableActions.flatMap((act): GoodsReceiptAct[] =>
       act.key === key ? [{ ...act, key }] : [],
     ),

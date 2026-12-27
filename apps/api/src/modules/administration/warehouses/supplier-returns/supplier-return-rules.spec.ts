@@ -210,6 +210,14 @@ describe('the lines a save stores (P5 plan §6.5)', () => {
     expect(lines[1]).toMatchObject({ unitId: REAM, unitName: null, unitPriceMinor: 0 });
   });
 
+  it('keep the words said beside any reason, not beside `other` alone', () => {
+    const words = 'كرتونة مبللة';
+    for (const reasonCode of ADMINISTRATION_SUPPLIER_RETURN_REASONS) {
+      const [line] = linesFrom(receipt, [sent(PENS, { reasonCode, reason: words })], []);
+      expect(line, reasonCode).toMatchObject({ reasonCode, reason: words });
+    }
+  });
+
   it('keep their ids by the receipt’s line, however it is spelled and wherever it is sent, and a new one takes its own', () => {
     const [pens, paper] = [new Types.ObjectId(), new Types.ObjectId()];
     const stored = [

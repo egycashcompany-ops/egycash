@@ -28,10 +28,12 @@ const {
 const RETURN = '64a0000000000000000000d9';
 const [BRANCH, BUYERS] = ['64a0000000000000000000b1', '64a0000000000000000000b2'];
 const PIECE = '64a0000000000000000000e1';
+/** Two lines of its receipt, which can be of one item: an order may buy it twice for one store. */
+const [CAME, CAME_TOO] = ['64a0000000000000000000a1', '64a0000000000000000000a2'];
 
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
-  grnLineId: new Types.ObjectId(),
+  grnLineId: new Types.ObjectId(CAME),
   poLineId: new Types.ObjectId(),
   itemId: new Types.ObjectId(),
   itemCode: 'ITM-00001',
@@ -47,6 +49,7 @@ const line = (over: object = {}) => ({
   ...over,
 });
 const LINE_FACTS = {
+  grnLineId: CAME,
   itemCode: 'ITM-00001',
   unitId: PIECE,
   qty: 3,
@@ -144,6 +147,14 @@ describe('the rows', () => {
     oneRow('update', [
       { field: 'notes', old: 'للمراجعة', new: null },
       { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, ...changed }] },
+    ]);
+  });
+
+  it('an edit that names the receipt’s other line of the same item says which, all else as it was', async () => {
+    const moved = line({ grnLineId: new Types.ObjectId(CAME_TOO) });
+    await auditSupplierReturnEdited(supplierReturn(), supplierReturn({ lines: [moved] }));
+    oneRow('update', [
+      { field: 'lines', old: [LINE_FACTS], new: [{ ...LINE_FACTS, grnLineId: CAME_TOO }] },
     ]);
   });
 

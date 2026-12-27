@@ -1282,6 +1282,7 @@ export const toAdministrationSupplierReturnDto = (
   goodsReceiptId: String(doc.goodsReceiptId),
   goodsReceiptNumber: doc.goodsReceiptNumber,
   supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  reasons: [...new Set(doc.lines.map(({ reasonCode }) => reasonCode))],
   lineCount: doc.lines.length,
   postedAt: isoOrNull(doc.postedAt),
   createdByUserId: idOrNull(doc.createdBy),

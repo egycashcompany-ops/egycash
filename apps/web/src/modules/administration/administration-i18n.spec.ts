@@ -13,7 +13,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_AWARDED_LINE_ORDER_STATES,
-  ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
@@ -49,6 +48,7 @@ import {
   REQUEST_REFUSAL_KEYS,
   RFQ_REFUSAL_KEYS,
 } from './lib/refusals';
+import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
 import { PURCHASE_ORDER_RECORD_ACTS } from './lib/purchase-order-view';
 import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
@@ -399,9 +399,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a).
   {
     name: 'goods receipt act',
-    keys: ADMINISTRATION_GOODS_RECEIPT_ACTIONS.map(
-      (act) => `administration.goodsReceipts.acts.${act}`,
-    ),
+    keys: GOODS_RECEIPT_RECORD_ACTS.map((act) => `administration.goodsReceipts.acts.${act}`),
   },
   {
     // Nobody decides a receipt, and whoever approved the order is held from its posting alone (P5.W4).

@@ -1556,6 +1556,8 @@ export interface AdministrationSupplierReturnDto {
   goodsReceiptId: string;
   goodsReceiptNumber: string;
   supplier: AdministrationRfqSupplierDto;
+  /** Why its lines go back, each reason once. */
+  reasons: AdministrationSupplierReturnReason[];
   lineCount: number;
   postedAt: string | null;
   createdByUserId: string | null;

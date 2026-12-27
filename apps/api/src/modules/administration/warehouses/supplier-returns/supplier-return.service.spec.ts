@@ -609,6 +609,7 @@ describe('the record (P5 plan §6.12)', () => {
       goodsReceiptId: RECEIPT,
       goodsReceiptNumber: 'GRN-2026-000007',
       supplier: { supplierId: SUPPLIER, code: 'SUP-00001', name: names('النور') },
+      reasons: ['damaged'],
       lineCount: 1,
       postedAt: null,
       createdByUserId: KEEPER,

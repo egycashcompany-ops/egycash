@@ -18,11 +18,11 @@ export const goodsReceiptEntityRef = (id: string) => ({
 });
 
 /**
- * The receipt's facts as the trail compares them (design §10.1: lines summarized): each line as its item's
- * code, the order's unit, by its id, what was delivered and accepted, and why the rest was refused. What was
- * refused is the difference, so it is not said twice, and no price is said at all: the trail is read by more
- * than those who see one (§9.3). The snapshots' names are left out: they are the store's, the supplier's
- * and the order's.
+ * The receipt's facts as the trail compares them (design §10.1: lines summarized): each line as the order's
+ * line that it brings, by its id, for an order can hold two of one item; its item's code, the order's unit,
+ * by its id, what was delivered and accepted, and why the rest was refused. What was refused is the
+ * difference, so it is not said twice, and no price is said at all: the trail is read by more than those who
+ * see one (§9.3). The snapshots' names are left out: they are the store's, the supplier's and the order's.
  */
 export const goodsReceiptSnapshot = (
   doc: AdministrationGoodsReceiptDoc,
@@ -34,14 +34,15 @@ export const goodsReceiptSnapshot = (
   purchaseOrder: doc.purchaseOrderNumber,
   deliveryNoteNo: doc.deliveryNoteNo,
   notes: doc.notes,
-  lines: doc.lines.map(({ itemCode, unitId, qty, acceptedQty, reasonCode, reason, notes }) => ({
-    itemCode,
-    unitId: String(unitId),
-    qty,
-    acceptedQty,
-    reasonCode,
-    reason,
-    notes,
+  lines: doc.lines.map((line) => ({
+    poLineId: String(line.poLineId),
+    itemCode: line.itemCode,
+    unitId: String(line.unitId),
+    qty: line.qty,
+    acceptedQty: line.acceptedQty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
   })),
 });
 

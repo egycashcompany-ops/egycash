@@ -17,10 +17,11 @@ export const supplierReturnEntityRef = (id: string) => ({
 });
 
 /**
- * The return's facts as the trail compares them (design §10.1: lines summarized): each line as its item's
- * code, the receipt's unit, by its id, its quantity and why it goes back. No price is said at all: the trail
- * is read by more than those who see one (§9.3). The snapshots' names are left out: they are the store's,
- * the supplier's and the receipt's.
+ * The return's facts as the trail compares them (design §10.1: lines summarized): each line as the receipt's
+ * line that it gives back, by its id, for a receipt can hold two of one item; its item's code, the receipt's
+ * unit, by its id, its quantity and why it goes back. No price is said at all: the trail is read by more than
+ * those who see one (§9.3). The snapshots' names are left out: they are the store's, the supplier's and the
+ * receipt's.
  */
 export const supplierReturnSnapshot = (
   doc: AdministrationSupplierReturnDoc,
@@ -31,7 +32,8 @@ export const supplierReturnSnapshot = (
   warehouse: doc.warehouse.code,
   goodsReceipt: doc.goodsReceiptNumber,
   notes: doc.notes,
-  lines: doc.lines.map(({ itemCode, unitId, qty, reasonCode, reason, notes }) => ({
+  lines: doc.lines.map(({ grnLineId, itemCode, unitId, qty, reasonCode, reason, notes }) => ({
+    grnLineId: String(grnLineId),
     itemCode,
     unitId: String(unitId),
     qty,

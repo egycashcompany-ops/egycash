@@ -313,6 +313,8 @@ its entry here in the same PR.
     the returns posted of it. A receipt of which nothing was accepted has nothing to return, and stands as it was
     posted.
   - Posting a return, which takes the goods out of the stock, comes in the next slice.
+  - Where an order holds one item twice, a draft goods receipt whose line is moved from one to the other now leaves a
+    row in the audit trail, and a colleague who has it open sees the change. Before, it said nothing.
   - Two new permissions: «عرض مرتجعات المشتريات», which the storekeeper, the Administrative Affairs manager and the
     internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
 - **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5

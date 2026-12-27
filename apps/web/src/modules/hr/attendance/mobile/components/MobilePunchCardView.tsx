@@ -24,6 +24,8 @@ import {
   WifiOffIcon,
 } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
+import { isolate } from '../lib/area-geometry';
+import { attemptDistanceText } from '../lib/distance-text';
 import { type PhoneSystem } from '../lib/this-device';
 import {
   cairoClock,
@@ -35,6 +37,7 @@ import {
   type PunchCardView,
   type PunchDay,
   type PunchLocation,
+  type PunchPlace,
   type PunchProblem,
 } from './punch-card-view';
 
@@ -441,9 +444,29 @@ const LocationHelp = ({
   );
 };
 
+/** Metres as a walk is judged by: to the ten from a hundred up — a phone's position is no finer. */
+const walkText = (meters: number, locale: Locale, t: Translate): string =>
+  attemptDistanceText(meters < 100 ? meters : Math.round(meters / 10) * 10, locale, t);
+
+/** What the server said of the position, and what the person can do about it. */
+const placeText = (place: PunchPlace, locale: Locale, t: Translate): string => {
+  switch (place.state) {
+    case 'inside':
+      return t('attendance.mobile.place.inside', { area: isolate(place.area) });
+    case 'outside':
+      return t('attendance.mobile.place.outside', {
+        distance: walkText(place.meters, locale, t),
+        area: isolate(place.area),
+      });
+    case 'noArea':
+      return t('attendance.mobile.place.noArea');
+  }
+};
+
 const LocationBox = ({
   id,
   location,
+  place,
   canRetry,
   locale,
   phone,
@@ -452,6 +475,7 @@ const LocationBox = ({
 }: {
   id: string;
   location: PunchLocation;
+  place: PunchPlace | null;
   canRetry: boolean;
   locale: Locale;
   phone: PhoneSystem;
@@ -462,29 +486,57 @@ const LocationBox = ({
   const [stepsBefore, setStepsBefore] = useState<LocationSteps | null>(null);
   const steps = locationStepsAfter(stepsBefore, location.state);
   if (steps !== stepsBefore) setStepsBefore(steps);
-  const text =
+  const found =
     location.state === 'ok'
       ? t('attendance.mobile.location.ok', { meters: metersText(location.meters, locale) })
+      : null;
+  const text =
+    found !== null
+      ? place === null
+        ? found
+        : placeText(place, locale, t)
       : location.state === 'imprecise'
         ? t('attendance.mobile.location.imprecise', {
             meters: metersText(location.meters, locale),
           })
         : t(`attendance.mobile.location.${location.state}`);
+  // Green is kept for «inside»: a position that was only found reads as «all is well», and people
+  // pressed on it from the street.
+  const tone =
+    location.state !== 'ok' || place?.state === 'inside'
+      ? LOCATION_TONE[location.state]
+      : place === null
+        ? LOCATION_TONE.locating
+        : LOCATION_TONE.imprecise;
   return (
     <div
-      className={cn('rounded-lg border px-3 py-2.5 text-sm', LOCATION_TONE[location.state])}
+      className={cn('rounded-lg border px-3 py-2.5 text-sm', tone)}
       data-location={location.state}
+      data-place={place?.state}
     >
       <p className="flex items-start gap-2">
         {location.state === 'locating' ? (
           <Spinner className="mt-0.5 h-4 w-4 shrink-0" />
-        ) : location.state === 'ok' ? (
+        ) : place?.state === 'inside' ? (
           <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
         ) : (
           <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
         )}
-        <span id={id}>{text}</span>
+        <span id={id} className={place === null ? undefined : 'font-medium'}>
+          {text}
+        </span>
       </p>
+      {found !== null && place !== null && place.state !== 'noArea' && (
+        <p className="ms-6 mt-1" data-place-hint="true">
+          {place.state === 'inside'
+            ? found
+            : place.mayBeInside
+              ? t('attendance.mobile.place.settle', {
+                  meters: metersText(location.state === 'ok' ? location.meters : 0, locale),
+                })
+              : t('attendance.mobile.place.closer')}
+        </p>
+      )}
       {location.state === 'needsPermission' && (
         <div className="mt-2.5">
           <SecondButton onClick={onAllow}>
@@ -531,18 +583,20 @@ const ReadyBody = ({
   const punching = view.busy === 'preparing' || view.busy === 'verifying';
   const locationId = useId();
   const opensId = useId();
-  // While the button is held, what holds it is read with it: the location when that is not good
-  // yet, the time it opens when a hold is the reason.
-  const describedBy = view.canPunch
-    ? undefined
-    : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
-        .filter((id): id is string => id !== null)
-        .join(' ') || undefined;
+  // What stands between the person and a punch is read with the button: the location when that is
+  // not good yet or lies outside, the time it opens when a hold is the reason.
+  const wellPlaced =
+    view.location.state === 'ok' && (view.place === null || view.place.state === 'inside');
+  const describedBy =
+    [wellPlaced ? null : locationId, view.canPunch || view.opensAt === null ? null : opensId]
+      .filter((id): id is string => id !== null)
+      .join(' ') || undefined;
   return (
     <div className="space-y-3" data-punch-kind={view.kind}>
       <LocationBox
         id={locationId}
         location={view.location}
+        place={view.place}
         canRetry={view.canRetryLocation}
         locale={locale}
         phone={phone}

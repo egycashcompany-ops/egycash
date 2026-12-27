@@ -10,6 +10,7 @@
 //   • `positionRefusal` — a fix that is stale, from the future or too rough is no position;
 //   • `areaForPunch` / `insideAreaWithTolerance` / `nearestArea` — inside an active area, with the
 //     edge tolerance the GPS needs, and how far outside an attempt was when it was not;
+//     `placeAgainstAreas` — the same answer, for the card before the press;
 //   • `workDateFor` / `yesterdayStillOpen` / `punchCountsOn` / `dayOpensAt` — which work date (D3)
 //     a punch belongs to, read off the engine's own punch window (`punchWindowFor`), and whether
 //     that window holds the punch yet;
@@ -35,6 +36,7 @@ import {
   type DevicePublicKey,
   type GeoPoint,
   type MobilePunchKind,
+  type MobilePunchPlaceDto,
   type MobilePunchRefusal,
   type MyPunchDto,
   type MyPunchOrigin,
@@ -307,6 +309,26 @@ export const areaForPunch = <T extends AreaGeometry>(
   return nearest !== null && nearest.distanceMeters <= edgeToleranceMeters(accuracyMeters)
     ? nearest
     : null;
+};
+
+/**
+ * What the card says before the press: inside, or outside and how far from which area. One test with
+ * the punch (`areaForPunch`), so the two cannot disagree about a position.
+ */
+export const placeAgainstAreas = <T extends AreaGeometry & { name: string }>(
+  point: GeoPoint,
+  accuracyMeters: number,
+  areas: readonly T[],
+): MobilePunchPlaceDto => {
+  const accepted = areaForPunch(point, accuracyMeters, areas);
+  const found = accepted ?? nearestArea(point, areas);
+  return {
+    inside: accepted !== null,
+    area:
+      found === null
+        ? null
+        : { name: found.area.name, distanceMeters: Math.round(found.distanceMeters) },
+  };
 };
 
 // ── The work date (D3) ──────────────────────────────────────────────────────

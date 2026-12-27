@@ -6,6 +6,7 @@ import {
   type ConfirmMobileDevice,
   type MobilePunch,
   type MobilePunchOptions,
+  type MobilePunchPlaceQuery,
   type RegisterMobileDevice,
   type ReportClientPunchRefusal,
 } from '@ecms/contracts';
@@ -49,6 +50,11 @@ export const confirmMobileDevice = async (req: Request, res: Response): Promise<
 export const mobilePunchOptions = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<MobilePunchOptions, never, never>(req);
   ok(res, await mobilePunchService.punchOptions(authContext(req), body));
+};
+
+export const mobilePunchPlace = async (req: Request, res: Response): Promise<void> => {
+  const { body } = validated<MobilePunchPlaceQuery, never, never>(req);
+  ok(res, await mobilePunchService.place(authContext(req), body));
 };
 
 export const mobilePunch = async (req: Request, res: Response): Promise<void> => {

@@ -44,6 +44,7 @@ import {
   type MobilePosition,
   type MobilePunchKind,
   type MobilePunchOptionsDto,
+  type MobilePunchPlaceDto,
   type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type RefusedPunchAttemptDto,
@@ -1077,6 +1078,28 @@ describe('a refused punch is kept for HR — «محاولات الحضور ال�
 
   beforeAll(async () => {
     worker = await staffWithPhone();
+  });
+
+  it('says where the phone is before the press, and keeps nothing of having asked', async () => {
+    const place = (position: { lat: number; lng: number }, more: object = {}) =>
+      call('post', `${MOBILE}/me/place`, worker.token, PHONE).send({
+        ...position,
+        accuracyMeters: 10,
+        ...more,
+      });
+    expect(ok<MobilePunchPlaceDto>(await place(HQ))).toMatchObject({
+      inside: true,
+      area: { name: 'المقر الرئيسي', distanceMeters: 0 },
+    });
+    const far = ok<MobilePunchPlaceDto>(await place(FAR));
+    // FAR lies inside an area HR paused: a paused area is not named either.
+    expect(far).toMatchObject({ inside: false, area: { name: 'المقر الرئيسي' } });
+    expect(far.area?.distanceMeters).toBeGreaterThan(950);
+    expect(await attemptsOf(worker.emp.id)).toEqual([]);
+    expect(await punchesOf(worker.emp.id)).toEqual([]);
+    // Neither a stranger's question nor one about somebody else.
+    expect((await call('post', `${MOBILE}/me/place`, 'nobody', PHONE).send(HQ)).status).toBe(401);
+    expect((await place(HQ, { employeeId: worker.emp.id })).status).toBe(400);
   });
 
   it('outside every active area: 422 outsideAreas, kept with the nearest area, nothing punched', async () => {

@@ -99,12 +99,15 @@ const SECRET_BODY_ROUTES = [
   // A29 — «بيانات الشركة في أوراق التعيين»: the company's facts (the bank code, the establishment's
   // insurance number, the signatory…) — company data, read only with the template grant.
   '/api/v1/hr/contract-templates/hiring-paper-settings',
+  // The employee's own phone check-in: where they are (Law 151/2020), before a press and in it. The
+  // trailing slash keeps HR's `mobile-devices` out.
+  '/api/v1/hr/attendance/mobile/',
 ];
 
 /**
  * The register routes (the import upload), the maintenance mailbox, the fingerprint agent's, every
- * auth route (passwords, codes, offline use's check secret), the fuel cards' (the PIN) and the
- * hiring papers' company facts.
+ * auth route (passwords, codes, offline use's check secret), the fuel cards' (the PIN), the hiring
+ * papers' company facts and the phone check-in's positions.
  */
 export const isSecretBodyUrl = (url: string): boolean => {
   const routed = url.toLowerCase().replace(/(?<!:)\/{2,}/g, '/');

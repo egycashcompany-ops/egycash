@@ -1017,7 +1017,7 @@ describe('the record (P5 plan §6.12)', () => {
     const items = itemsNow([PEN], [REAM]);
     items.delete(CARTRIDGE);
     mocks.items.mockResolvedValue(items);
-    const record = { ...(await opened(doc)), scanStates: new Map() };
+    const record = { ...(await opened(doc)), scanStates: new Map(), signedCopyScan: null };
     const { lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
     // Retired is not unkept: its posting is refused for that, and says so itself.
     expect(lines.map(({ stockTracked }) => stockTracked)).toEqual([false, true, null]);

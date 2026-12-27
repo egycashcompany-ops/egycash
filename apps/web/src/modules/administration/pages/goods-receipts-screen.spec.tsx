@@ -4,8 +4,8 @@
 // one; a receipt without a number said in words, one with refused goods marked, and the order's number no
 // link; each filter sent by the server's names and written into the address, the days labelled as the
 // posting's; the supplier and the item searched among the retired ones and those no store keeps; the order
-// a link asked about on a chip; and a row, an empty register and a failed read. What the store's filter,
-// the supplier's and the day boxes do by themselves is proven where each was first drawn.
+// a link asked about on a chip; and a row, an empty register, an emptied page and a failed read. What the
+// store's filter, the supplier's and the day boxes do by themselves is proven where each was first drawn.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
@@ -34,6 +35,7 @@ import {
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -64,7 +66,9 @@ import { STORE } from '../stock-fixtures';
 import { supplier } from '../supplier-fixtures';
 import { GoodsReceiptsPage } from './GoodsReceiptsPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
@@ -88,6 +92,10 @@ vi.mock('react-router-dom', async (importOriginal) => {
     useNavigate: () => navigate,
     useSearchParams: () => [actual.useSearchParams()[0], goTo],
   };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
@@ -506,6 +514,24 @@ describe('its filters', () => {
     expect(LinkChip).not.toHaveBeenCalled();
   });
 
+  it('are not named by a row kept from another address, and keep the pick they were given', () => {
+    // After Back the rows shown are the address's before, until this one is answered.
+    list.over = { data: pageOf([POSTED]), isLoading: false, isPlaceholderData: true };
+    render(`${PATH}?warehouse=w-9&supplier=s-9&purchaseOrderId=po-9`, [], MAY);
+    expect(picker('warehouse')).toMatchObject({
+      value: 'w-9',
+      valueLabel: ar('administration.stock.filters.warehouse'),
+    });
+    expect(picker('supplier')).toMatchObject({
+      value: 's-9',
+      valueLabel: ar(`${P}.filters.supplier`),
+    });
+    expect(chip('order')?.number).toBeUndefined();
+    // A pick is named before its rows come: each filter keeps the one it was given.
+    expect(SOURCE).toContain('store.pick(id, row);');
+    expect(SOURCE).toContain('supplier.pick(id, row);');
+  });
+
   it('are chips for whoever may not search what they name, each taken off alone', () => {
     const plain = render();
     for (const sentence of [
@@ -607,7 +633,7 @@ describe('the order a link asked about', () => {
   });
 });
 
-describe('a row, an empty register and a failed read', () => {
+describe('a row, an empty register, an emptied page and a failed read', () => {
   it('opens the receipt’s record, and offers no act on the row', () => {
     render();
     table().onRowClick?.(DRAFT);
@@ -639,6 +665,40 @@ describe('a row, an empty register and a failed read', () => {
     }
   });
 
+  it('goes back to the last page there is from one past it, as the top bar’s branch leaves it', () => {
+    render(`${PATH}?status=draft&page=3`, [
+      [goodsReceiptListKey({ page: 3, pageSize: 25, status: 'draft' }), pageOf([], 30)],
+    ]);
+    const emptied = vi.mocked(useBackToLastPage).mock.lastCall?.[0];
+    expect(emptied).toMatchObject({ page: 3, rows: 0, totalPages: 2, settled: true });
+    // Replaced, or Back would lead past the last page again; what the register is asked for stays.
+    emptied?.onPage(2);
+    expect(goTo.mock.lastCall?.[0].toString()).toBe('status=draft&page=2');
+    expect(goTo.mock.lastCall?.[1]).toEqual({ replace: true });
+    emptied?.onPage(1);
+    expect(goTo.mock.lastCall?.[0].toString()).toBe('status=draft');
+    render(`${PATH}?page=2`, [
+      [goodsReceiptListKey({ page: 2, pageSize: 25 }), pageOf([DRAFT], 26)],
+    ]);
+    expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0]).toMatchObject({ page: 2, rows: 1 });
+  });
+
+  it('stays, and calls no register empty, until this page’s own answer is in', () => {
+    const none = pageOf([]);
+    for (const [over, loading] of [
+      [{ data: none, isPlaceholderData: true }, true],
+      // An empty answer kept from before, read again now: the page may have rows since.
+      [{ data: none, isFetching: true }, true],
+      [{ data: undefined, isLoading: true }, true],
+      [{ data: none, isError: true }, false],
+    ] as const) {
+      list.over = over;
+      render(`${PATH}?page=2`, [[goodsReceiptListKey({ page: 2, pageSize: 25 }), none]]);
+      expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0].settled).toBe(false);
+      expect(table().loading, JSON.stringify(over)).toBe(loading);
+    }
+  });
+
   it('says neither over an empty page kept from before, while the next is read', () => {
     list.over = { data: pageOf([]), isLoading: false, isPlaceholderData: true };
     render(`${PATH}?status=draft`, []);
@@ -659,5 +719,8 @@ describe('a row, an empty register and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render(PATH, [])])
       expect(text(html)).not.toContain(ar(`${P}.empty.none`));
+    // And over rows already read, which would be shown as they were with nothing said.
+    list.over = { data: pageOf([POSTED]), isLoading: false, isError: true, error: new Error('x') };
+    expect(render(PATH, [])).toContain(ar('common.retry'));
   });
 });

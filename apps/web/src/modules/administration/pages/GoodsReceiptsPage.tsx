@@ -40,6 +40,7 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { InboxIcon } from '../../../shared/ui/icons';
 import { getActiveBranch } from '../../../shared/lib/api-client';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem, useItemFilterSearch } from '../api/catalog-queries';
 import { useGoodsReceipts } from '../api/goods-receipts-queries';
@@ -102,14 +103,18 @@ export const GoodsReceiptsPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const hasActiveFilters = [
     search,
@@ -122,18 +127,19 @@ export const GoodsReceiptsPage = (): JSX.Element => {
     purchaseOrderId,
   ].some((value) => value !== '');
 
-  const { data, isLoading, isPlaceholderData, isError, error, refetch } = useGoodsReceipts({
-    page,
-    pageSize,
-    ...(search === '' ? {} : { search }),
-    ...(status === '' ? {} : { status }),
-    ...(warehouseId === '' ? {} : { warehouseId }),
-    ...(supplierId === '' ? {} : { supplierId }),
-    ...(purchaseOrderId === '' ? {} : { purchaseOrderId }),
-    ...(itemId === '' ? {} : { itemId }),
-    ...(from === '' ? {} : { from }),
-    ...(to === '' ? {} : { to }),
-  });
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useGoodsReceipts({
+      page,
+      pageSize,
+      ...(search === '' ? {} : { search }),
+      ...(status === '' ? {} : { status }),
+      ...(warehouseId === '' ? {} : { warehouseId }),
+      ...(supplierId === '' ? {} : { supplierId }),
+      ...(purchaseOrderId === '' ? {} : { purchaseOrderId }),
+      ...(itemId === '' ? {} : { itemId }),
+      ...(from === '' ? {} : { from }),
+      ...(to === '' ? {} : { to }),
+    });
 
   // The page before stays while the next one loads. A row of it still names what the address holds; one
   // with no row leaves the names to the records, and cannot say that this address finds none.
@@ -163,6 +169,18 @@ export const GoodsReceiptsPage = (): JSX.Element => {
   const itemName = pickedName ?? item.data?.name;
   const itemLabel =
     itemName === undefined ? t('administration.stock.filters.item') : localized(itemName, locale);
+
+  // A page past the last one would say that there are no receipts, over a count of them: choosing a branch in
+  // the top bar keeps the page and leaves fewer, and a draft once cancelled is not in the list of drafts.
+  // Replaced in the address, so that Back does not lead there again. An empty answer kept from before is read
+  // again first.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const columns: Column<AdministrationGoodsReceiptDto>[] = [
     {
@@ -435,7 +453,8 @@ export const GoodsReceiptsPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(receipt) => receipt.id}
-            loading={isLoading || (isPlaceholderData && noRow)}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(receipt) => navigate(`/administration/goods-receipts/${receipt.id}`)}

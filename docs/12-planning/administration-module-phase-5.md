@@ -1632,9 +1632,10 @@ share:**
   reason. A line left empty did not come and is not saved.
 - *It warns, and does not refuse,* when another draft names the same order and store, and when another receipt of the
   same supplier bears the same note number (OD-58), each with its writer and a link. The post dialog says both again.
-- *Whoever approved the order* is told on the draft: «اعتمدتَ أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك
-  ترحيله.» ("You approved this purchase order, so you may write its goods receipt but not post it") Their «ترحيل» is
-  disabled with that reason.
+- *Whoever approved the order* is told on the draft: «اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.» ("You
+  approved this purchase order, so you may not post its goods receipt") Their «ترحيل» is disabled with that reason.
+  (Corrected 2026-12-27, P5.W3a: it said too that they may write the receipt, which an approver without
+  `administrationGoodsReceipt.create` may not, nor anybody on an order that has ended.)
 - *Record:* who wrote it, who posted it and when; lines with delivered, accepted, refused and its reason, and returned
   «المرتجع» once something was; the supplier's papers «مستندات التوريد». A draft marks the lines that changed since it
   was saved, and can be cancelled. Until P5.W4 it says above them that nothing posts it yet and that its order cannot be
@@ -1706,7 +1707,8 @@ share:**
   items too, for what moved in one stays (added 2026-12-25, P5.W1a).
 - *The home page.* Four tiles before the policy's, each with its row (§9.2). Two counts, each under its read's own key
   and opening the list it counts: «تسويات بانتظار قرار ضمن نطاقك» (`.approve`), P5.W1b; «توريدات منتظرة إلى
-  مخازنك» / "Deliveries due at your stores", one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
+  مخازنك» / "Deliveries due at your warehouses" (corrected 2026-12-27: it said "stores", and the module's English
+  screens say "warehouses"), one for each order and store (`administrationGoodsReceipt.create`), P5.W3.
   Both are document counts for the grid's rule (`pages/AdministrationHomePage.tsx:203-209`). Items below their minimum
   are not counted there before P6 (§1.2, OD-61 A).
 - *Words that turn wider* (`apps/web/src/shared/lib/errors.ts:245-268, :493-511`; `lib/refusals.ts`):

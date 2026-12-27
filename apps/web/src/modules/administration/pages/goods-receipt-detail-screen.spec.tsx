@@ -409,10 +409,9 @@ describe('what a draft says above its cards', () => {
       POSTING,
       { of: 'approver', words: ar(`${P}.notes.approver`), opens: null },
     ]);
-    // The plan's own sentence (§9.4).
-    expect(ar(`${P}.notes.approver`)).toBe(
-      'اعتمدت أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك ترحيله.',
-    );
+    // The plan's own sentence (§9.4). Who may write the receipt is no part of it: the reader may hold no
+    // key that writes one, and an order that has ended takes none.
+    expect(ar(`${P}.notes.approver`)).toBe('اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.');
     for (const mayPost of [true, null])
       expect(notesIn(render(receiptDraft({ mayPost }))), String(mayPost)).toEqual([POSTING]);
   });

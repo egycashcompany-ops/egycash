@@ -22153,9 +22153,9 @@ const en: Record<string, string> = {
   'administration.nav.goodsReceipts': 'Goods receipts',
   'administration.home.cards.goodsReceipts':
     'What came to the warehouses on purchase orders, what was accepted and what was refused.',
-  'administration.home.dueDeliveries': 'Deliveries due at your stores',
+  'administration.home.dueDeliveries': 'Deliveries due at your warehouses',
   'administration.goodsReceipts.receivable.title': 'Lines due',
-  'administration.goodsReceipts.receivable.searchPlaceholder': 'Purchase order number or item',
+  'administration.goodsReceipts.receivable.searchPlaceholder': 'Order number or item',
   'administration.goodsReceipts.receivable.late': 'Late',
   'administration.goodsReceipts.receivable.ordered': 'Ordered',
   'administration.goodsReceipts.receivable.received': 'Received',
@@ -22166,7 +22166,7 @@ const en: Record<string, string> = {
     'Nothing on this purchase order is still to come to your warehouses.',
   'administration.goodsReceipts.receivable.emptyFiltered':
     'Nothing still to come matches these filters.',
-  'administration.goodsReceipts.searchPlaceholder': 'Receipt, order or note number',
+  'administration.goodsReceipts.searchPlaceholder': 'Receipt, order or note no.',
   'administration.goodsReceipts.rejected': 'Has refused goods',
   'administration.goodsReceipts.filters.supplier': 'A chosen supplier',
   'administration.goodsReceipts.filters.itemNone': 'No item matches.',
@@ -22206,7 +22206,7 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.draftNote':
     'This goods receipt is a draft: nothing was added to the warehouse’s balance, and the system does not post it yet. It can be edited or cancelled, and the purchase order cannot be cancelled while it stands.',
   'administration.goodsReceipts.notes.approver':
-    'You approved this purchase order, so you may write its goods receipt but not post it.',
+    'You approved this purchase order, so you may not post its goods receipt.',
   'administration.goodsReceipts.notes.orderEnded':
     'The purchase order is now “{{status}}”, so nothing is received on it. Cancel this draft.',
   'administration.goodsReceipts.notes.otherDraft':
@@ -22218,13 +22218,13 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.notes.sameNoteOf':
     'This supplier’s delivery-note number is also on goods receipt {{number}}, of {{day}}.',
   'administration.goodsReceipts.notes.sameNoteClosed':
-    'This supplier’s delivery-note number is also on goods receipt {{number}}, which your permission does not let you open.',
+    'This supplier’s delivery-note number is also on goods receipt {{number}}, which is outside your permission’s reach or the branch chosen in the top bar.',
   'administration.goodsReceipts.notes.sameNoteDraft':
     'This supplier’s delivery-note number is also on another draft goods receipt, written by {{name}} on {{day}}.',
   'administration.goodsReceipts.notes.sameNoteDraftOf':
     'This supplier’s delivery-note number is also on another draft goods receipt, of {{day}}.',
   'administration.goodsReceipts.notes.sameNoteDraftClosed':
-    'This supplier’s delivery-note number is also on another draft goods receipt, which your permission does not let you open.',
+    'This supplier’s delivery-note number is also on another draft goods receipt, which is outside your permission’s reach or the branch chosen in the top bar.',
   'administration.goodsReceipts.notes.open': 'Open the goods receipt',
   'administration.goodsReceipts.dialogs.cancel.body':
     'A cancelled goods receipt stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is still to come changes.',
@@ -44558,7 +44558,7 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.draftNote':
     'هذا الإذن مسودة لم يُضَف بها شيء إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. يمكن تعديلها أو إلغاؤها، ولا يُلغى أمر الشراء ما دامت قائمة.',
   'administration.goodsReceipts.notes.approver':
-    'اعتمدت أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك ترحيله.',
+    'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
   'administration.goodsReceipts.notes.orderEnded':
     'حالة أمر الشراء الآن «{{status}}»، فلا يُستلم عليه شيء. ألغِ هذه المسودة.',
   'administration.goodsReceipts.notes.otherDraft':
@@ -44570,13 +44570,13 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.notes.sameNoteOf':
     'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، بتاريخ {{day}}.',
   'administration.goodsReceipts.notes.sameNoteClosed':
-    'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، ولا تتيح لك صلاحيتك فتحه.',
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، وهو خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي.',
   'administration.goodsReceipts.notes.sameNoteDraft':
     'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، كتبها {{name}} بتاريخ {{day}}.',
   'administration.goodsReceipts.notes.sameNoteDraftOf':
     'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، بتاريخ {{day}}.',
   'administration.goodsReceipts.notes.sameNoteDraftClosed':
-    'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، ولا تتيح لك صلاحيتك فتحها.',
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، وهي خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي.',
   'administration.goodsReceipts.notes.open': 'فتح إذن الاستلام',
   'administration.goodsReceipts.dialogs.cancel.body':
     'يبقى إذن الاستلام الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتبقي توريده.',

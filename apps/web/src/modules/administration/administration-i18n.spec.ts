@@ -689,7 +689,7 @@ describe('the stock’s words that would mislead by another', () => {
     ],
     // A goods receipt's, and those of what is still to come, as the plan gives them (P5.W3a).
     ['nav.goodsReceipts', 'أذون الاستلام', 'Goods receipts'],
-    ['home.dueDeliveries', 'توريدات منتظرة إلى مخازنك', 'Deliveries due at your stores'],
+    ['home.dueDeliveries', 'توريدات منتظرة إلى مخازنك', 'Deliveries due at your warehouses'],
     ['goodsReceipts.receivable.title', 'بانتظار التوريد', 'Lines due'],
     ['goodsReceipts.receivable.late', 'متأخر', 'Late'],
     ['goodsReceipts.receivable.ordered', 'المطلوب', 'Ordered'],
@@ -721,8 +721,8 @@ describe('the stock’s words that would mislead by another', () => {
     ['goodsReceipts.rejectionReasons.other', 'أخرى', 'Other'],
     [
       'goodsReceipts.notes.approver',
-      'اعتمدت أمر الشراء هذا، فلك أن تكتب إذن استلامه، ولا يجوز لك ترحيله.',
-      'You approved this purchase order, so you may write its goods receipt but not post it.',
+      'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
+      'You approved this purchase order, so you may not post its goods receipt.',
     ],
     ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
   ])('%s', (key, arabic, english) => {
@@ -743,6 +743,24 @@ describe('the stock’s words that would mislead by another', () => {
       expect(translate(locale, 'administration.goodsReceipts.lines.reasonWordsMissing')).toContain(
         translate(locale, 'administration.goodsReceipts.rejectionReasons.other'),
       );
+    }
+  });
+
+  it('say, of a receipt out of reach, that the top bar’s branch may be why (P5.W3a)', () => {
+    for (const [locale, permission, topBar] of [
+      ['ar', /صلاحيتك/u, 'الفرع المختار في الشريط العلوي'],
+      ['en', /your permission/iu, 'the branch chosen in the top bar'],
+    ] as const) {
+      // The server narrows the reader's reach to that branch, and does not say which of the two it was.
+      for (const key of [
+        'reasons.outOfReach',
+        'notes.sameNoteClosed',
+        'notes.sameNoteDraftClosed',
+      ]) {
+        const words = translate(locale, `administration.goodsReceipts.${key}`);
+        expect(words, key).toMatch(permission);
+        expect(words, key).toContain(topBar);
+      }
     }
   });
 });

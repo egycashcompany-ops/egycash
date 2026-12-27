@@ -6783,7 +6783,13 @@ Repository-wide findings outside this module are listed for the owner in
     goods refused with no reason, «أخرى» with no words, and an item counted in another unit since. What is still to come
     is a column of a draft alone, and one that is not known is a dash and never 0.
   - *A receipt out of the reader's reach is said, and not opened:* that the same note number stands on it, with its
-    number where it has one, and with no writer, no day and no link.
+    number where it has one, and with no writer, no day and no link. The sentence names both causes, the reader's
+    permission and the branch chosen in the top bar, since the server narrows by both and does not say which it was.
+  - *Whoever approved the order is told only that they may not post its receipt* (§9.4, corrected there), and not that
+    they may write it: the ready-made role that approves orders holds no `.create`, and an order that has ended takes
+    no receipt from anybody.
+  - *The receipts' register goes back to its last page* from one past it, as the lines due do: choosing a branch in the
+    top bar keeps the page's number. The module's other registers do not yet, and say there that they hold nothing.
   - *The lines due say what was cancelled too* (§9.4, corrected there), under what was ordered, or the figures would not
     add up. A group's heading names no branch, and does not say that its reader approved the order: the record does.
   - *The order's number is text on both lists,* since whoever keeps a store holds no key of orders. The record links it

@@ -434,6 +434,24 @@ describe('its filters', () => {
     expect(chip('supplier')?.label).toBe(ar(`${P}.filters.supplier`));
   });
 
+  it('are not named by a group kept from another address, and keep the pick they were given', () => {
+    // After Back the groups shown are the address's before, until this one is answered.
+    list.over = { data: pageOf(DUE), isLoading: false, isPlaceholderData: true };
+    render(MAY, '?warehouse=w-9&supplier=s-9&purchaseOrderId=po-0', []);
+    expect(store()).toMatchObject({
+      value: 'w-9',
+      valueLabel: ar('administration.stock.filters.warehouse'),
+    });
+    expect(supplierBox()).toMatchObject({
+      value: 's-9',
+      valueLabel: ar(`${P}.filters.supplier`),
+    });
+    expect(chip('order')?.number).toBeUndefined();
+    // A pick is named before its groups come: each filter keeps the one it was given.
+    expect(SOURCE).toContain('store.pick(id, row);');
+    expect(SOURCE).toContain('supplier.pick(id, row);');
+  });
+
   it('say the order a link asked about by its number, and that it is one where none can be read', () => {
     const at = '?purchaseOrderId=po-1';
     const asked = { purchaseOrderId: 'po-1' };
@@ -486,6 +504,12 @@ describe('an empty list, an emptied page and a failed read', () => {
     expect(goTo.mock.lastCall?.[1]).toEqual({ replace: true });
     emptied?.onPage(3);
     expect(goTo.mock.lastCall?.[0].toString()).toBe('page=3');
+    // To the last one there is, which need not be the first.
+    render([CREATE], '?page=4', [[receivableKey({ page: 4, pageSize: 25 }), pageOf([], 30)]]);
+    expect(vi.mocked(useBackToLastPage).mock.lastCall?.[0]).toMatchObject({
+      page: 4,
+      totalPages: 2,
+    });
     // It counts orders at a store, as the server pages them, and not their lines.
     render([CREATE], '?page=2', [
       [receivableKey({ page: 2, pageSize: 25 }), pageOf([AT_ALEX], 26)],
@@ -527,5 +551,9 @@ describe('an empty list, an emptied page and a failed read', () => {
     // Nor while the first read is out.
     for (const html of [failed, render([CREATE], '', [])])
       expect(text(html)).not.toContain(ar(`${P}.receivable.empty`));
+    // And over lines already read: whoever hears no signal is served by the read on coming back, so one
+    // that fails would leave the figures as they were with nothing said.
+    list.over = { data: pageOf(DUE), isLoading: false, isError: true, error: new Error('x') };
+    expect(render([CREATE], '', [])).toContain(ar('common.retry'));
   });
 });

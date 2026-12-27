@@ -1,13 +1,15 @@
 // What is said in amber above a draft goods receipt, each only while it is true (P5 plan §6.12, §9.4): what
-// the draft is, in the words of the page that shows it; that whoever approved the order writes its receipt
-// and does not post it; another draft of the same order and store; and another receipt of the supplier with
-// the same note number, since the same paper may have been entered twice (OD-58).
+// the draft is, in the words of the page that shows it; that whoever approved the order does not post its
+// receipt, and not that they may write one, which their key and the order's status decide; another draft of
+// the same order and store; and another receipt of the supplier with the same note number, since the same
+// paper may have been entered twice (OD-58).
 //
 // THEY WARN, AND REFUSE NOTHING, so none holds a button. All of them are of a draft: the server holds each
 // back once the receipt has ended, and the page draws them for a draft alone.
 //
-// A RECEIPT OUT OF THE READER'S REACH IS SAID AND NOT OPENED: its number where it has one, and that their
-// permission does not open it, with no writer, no day and no link.
+// A RECEIPT OUT OF THE READER'S REACH IS SAID AND NOT OPENED: its number where it has one, and both causes,
+// their permission and the branch chosen in the top bar, for the server does not say which of the two it was;
+// with no writer, no day and no link.
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {

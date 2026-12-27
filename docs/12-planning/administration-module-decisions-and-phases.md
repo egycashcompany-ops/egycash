@@ -6907,6 +6907,45 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. The drafts,
     if there are any, stay in a collection that nothing reads, and hold no number, no stock and no store any more;
     their files stay in Files.
+- **P5.7b built** (2026-12-27). A supplier return posted, as the P5 re-detail's §7.7, §7.9 and §10 say:
+  `POST /supplier-returns/:id/post`, under the one key that writes it. In one transaction it takes its number, raises
+  what went back of its receipt's lines, gives the order the quantity back where §7.9 says so, an entry error's
+  reopening and its requests' shares among it, and takes the goods out of the stock. After it, its row, `return`, the
+  reopened order's own, the signals, and the event `administration.supplierReturn.posted`. It is the third document that
+  moves stock. P5.8, whose receipts it needs, comes next. Where the code had to choose, or does other than the re-detail
+  says:
+  - *Nobody has one to post yet,* since no receipt is posted before P5.8. What the posting does is held by tests that
+    write their receipts themselves.
+  - *A second press hears that it is posted,* and never that its lines ask for too much. Its own twin may have taken the
+    quantity between the reading of the return and that of its receipt, so before any refusal of the lines the return is
+    read again and answers first (§7.7, added there). Inside the transaction the return is written before its receipt,
+    which gives the same.
+  - *What the receipt refuses is asked twice, by one rule:* before the transaction, and inside it when the write on the
+    receipt matched nothing, on the transaction's own session. The later of two returns of one line is so told what is
+    left of it as it then stands, and stays a draft without a number.
+  - *Whoever wrote a return may post it.* No pair names it (OD-21 B, §7.12).
+  - *Every line counts on the receipt and on the order,* also one that moved no stock when it came. The stock lets go of
+    the others alone, each named by its place in the return.
+  - *Whether the order got it back is said once for the return,* `gaveBack`, and not on each line (§10.2, corrected
+    there): its lines all correct or none does. A line says which requests got it back only on an order ended short, and
+    by their numbers.
+  - *Who sees the price on a posted receipt or a posted return is one rule of the orders,* `seesOrderPrices`, which P5.8
+    uses for its receipts.
+  - *The names of the poster and of the store's keeper are stored and shown by no record.* They are for the paper
+    (P5.9), which prints them as they were that day.
+  - *The store's name and code on a return are its last save's,* and its posting does not read them again: §6.3 copies
+    them on a draft, and the posting asks its store for its keeper alone.
+  - *How a return posted by mistake is put right* is §7.2's, and nothing here undoes one. Where it gave the quantity
+    back and the order is issued, a new receipt alone puts back both the order and the stock. Otherwise the goods enter
+    by an adjustment, `entryCorrection`; a line that moved no stock is left as it stands.
+  - *Left to P5.8a:* the whole chain of a line typed wrongly on an order since ended short, from the receipt to the
+    adjustment, through the routes. It needs a receipt posted by its own route. The return's own step of it is here.
+  - *Files §13 there did not name:* the orders' `purchase-order-readers.ts`, for what a posting waits for and who sees
+    a price, `purchase-order-audit.ts`, for what is told of the order after the commit, and `purchase-order-receiving.ts`,
+    which also answers with the order as it stood and with the order's line of each share; and the receipts'
+    `goods-receipt-returning.ts` and `index.ts`.
+  - *Rollback* (RK-30; §15 there): revert the change while no return is posted, and not once P5.8 is merged. Until then
+    no return can be posted, so nothing is left behind.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

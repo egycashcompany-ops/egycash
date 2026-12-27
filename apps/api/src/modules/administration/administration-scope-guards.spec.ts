@@ -512,12 +512,14 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       acts: ['CREATE', 'CREATE'],
       moves: 1,
     },
-    // A return's, the same: its receipt it loads through the receipts' index (P5.7).
+    // A return's, the same, and its posting: its receipt it loads through the receipts' index (P5.7). A
+    // posting that its lines or its receipt refuse loads it again first, to tell its own status before.
     [RETURN]: {
       authorized: REACH,
       loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
-      acts: ['CREATE', 'CREATE'],
-      moves: 1,
+      acts: ['CREATE', 'CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its receipt, its order and its stock (P5.7b).
+      moves: 2,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
@@ -732,7 +734,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
         ),
       );
     expect(uses).toEqual([
-      'warehouses/supplier-returns/supplier-return.service.ts: POSTING_IS_POSTED[doc.status] && findsBranchOf(ctx, ORDER_VIEW)(doc.purchaseOrderBranchId),',
+      'warehouses/supplier-returns/supplier-return.service.ts: showsPrices: POSTING_IS_POSTED[doc.status] && seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
     ]);
   });
 

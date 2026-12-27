@@ -2,7 +2,8 @@
 // §7.2, §7.9, §12.2; P5.7a; ADR-050): who writes one and who reads it, the draft of what goes back of a
 // posted receipt, its edit and its cancel, and the evidence of it. The register, what a receipt says of
 // its returns, who sees a price, and what a draft holds of its store are
-// `administration-supplier-return-reads.spec.ts`'s, over the same world.
+// `administration-supplier-return-reads.spec.ts`'s, over the same world; and its posting, which who may
+// and what it is refused for is here, is `administration-supplier-return-postings.spec.ts`'s.
 //
 // What a mocked spec cannot see: a receipt found by the returns' own key, whoever bought and whoever
 // received; the order in which an act is refused, over rows that are really there; what is copied of a
@@ -58,13 +59,16 @@ import {
   back,
   begun,
   bootReturns,
+  changeItem,
   edit,
   filesOf,
   got,
   left,
   letGo,
   paperOf,
+  plantItem,
   plantReturn,
+  post,
   posted,
   received,
   returnsHeldAfterEach,
@@ -150,6 +154,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     creates: (who: { token: string }) => write(who, receipt),
     writes: [
       (who: { token: string }) => edit(who, doc, { notes: 'x' }),
+      (who: { token: string }) => post(who, doc),
       (who: { token: string }) => letGo(who, doc),
       (who: { token: string }) => attach(who, doc),
       (who: { token: string }) => takeOff(who, doc),
@@ -179,11 +184,15 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
         for (const who of [reader, affairs, auditor]) expect((await one(who)).status).toBe(200);
       }
       expect((await as({ token: 'none' }).get(BASE)).status).toBe(401);
-      expect(actsOf(await shown(doc, amira))).toEqual(['edit:on', 'cancel:on']);
+      expect(actsOf(await shown(doc, amira))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await shown(doc, reader))).toEqual([]);
       // A department's holder finds what is in their branch, and their key writes in none.
       for (const one of [creates, ...writes]) refused(await one(unit), 403, 'FORBIDDEN');
-      expect(actsOf(await shown(doc, unit))).toEqual(['edit:outOfReach', 'cancel:outOfReach']);
+      expect(actsOf(await shown(doc, unit))).toEqual([
+        'edit:outOfReach',
+        'post:outOfReach',
+        'cancel:outOfReach',
+      ]);
     });
     expect(await returnsOf(receipt)).toBe(1);
   });
@@ -218,6 +227,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       await write(company, receipt, [], {}, atA.branchId),
       await as(company, atA.branchId).get(at(doc)),
       await edit(company, doc, { notes: 'x' }, atA.branchId),
+      await post(company, doc, atA.branchId),
       await letGo(company, doc, atA.branchId),
       await attach(company, doc, { activeBranchId: atA.branchId }),
     ]) {
@@ -338,7 +348,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
       ],
       attachments: [],
       ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
-      availableActions: ['edit', 'cancel'].map((key) => ({
+      availableActions: ['edit', 'post', 'cancel'].map((key) => ({
         key,
         permission: 'administrationSupplierReturn.create',
         enabled: true,
@@ -441,9 +451,9 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
   it('names what was received, whatever its item has become since, and is written of one that has retired and is kept in no store', async () => {
     const { amira, glue, paper } = here;
     const receipt = await arrived([[glue, 6]]);
-    await change('/items', glue, {
-      ...{ name: { ar: 'صمغ أبيض', en: 'White glue' }, stockTracked: false, isActive: false },
-    });
+    await changeItem(glue, { name: { ar: 'صمغ أبيض', en: 'White glue' }, isActive: false });
+    // No route says it of an item that has moved. It is the receipt that is asked, not the item.
+    await plantItem(glue, { stockTracked: false });
     const asReceived = {
       ...{ itemId: glue.id, itemCode: glue.code, itemName: glue.name },
       ...{ unitId: paper.unitId, movedStock: true },
@@ -709,6 +719,7 @@ describe('a cancel, and what has ended', () => {
         for (const doc of [ended, { ...ended, version: 9 }]) {
           for (const res of [
             await edit(company, doc, { notes: 'x' }),
+            await post(company, doc),
             await letGo(company, doc),
             await attach(company, doc),
             await takeOff(company, doc),

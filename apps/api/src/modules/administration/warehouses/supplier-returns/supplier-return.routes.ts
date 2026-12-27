@@ -1,8 +1,8 @@
 // Supplier returns (P5 plan §4.1): `administrationSupplierReturn.view` reads the register, a record and its
 // files, within its branch; `administrationSupplierReturn.create` writes a draft on a posted receipt of a
-// branch it reaches, changes it, files its evidence and cancels it. What a receipt has left to return is the
-// receipts' own route. The posting's comes with P5.7b. No return is deleted: it ends in a terminal status,
-// and the DELETE here takes a file's link off.
+// branch it reaches, changes it, files its evidence, posts it and cancels it. What a receipt has left to
+// return is the receipts' own route. No return is deleted: it ends in a terminal status, and the DELETE here
+// takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationSupplierReturnSchema,
   ListAdministrationSupplierReturnsQuerySchema,
+  PostAdministrationStockDocumentSchema,
   UpdateAdministrationSupplierReturnSchema,
   objectId,
 } from '@ecms/contracts';
@@ -26,6 +27,7 @@ import {
   getAdministrationSupplierReturn,
   getAdministrationSupplierReturnAttachment,
   listAdministrationSupplierReturns,
+  postAdministrationSupplierReturn,
   removeAdministrationSupplierReturnAttachment,
   updateAdministrationSupplierReturn,
 } from './supplier-return.controller';
@@ -62,6 +64,13 @@ export const buildAdministrationSupplierReturnsRouter = (): Router => {
     authorize('administrationSupplierReturn.create'),
     validate({ params: IdParamSchema, body: UpdateAdministrationSupplierReturnSchema }),
     asyncHandler(updateAdministrationSupplierReturn),
+  );
+  router.post(
+    '/:id/post',
+    authenticate,
+    authorize('administrationSupplierReturn.create'),
+    validate({ params: IdParamSchema, body: PostAdministrationStockDocumentSchema }),
+    asyncHandler(postAdministrationSupplierReturn),
   );
   router.post(
     '/:id/cancel',

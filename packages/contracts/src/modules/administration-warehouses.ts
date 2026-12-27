@@ -1437,7 +1437,7 @@ export type AdministrationSupplierReturnReason =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_REASONS)[number];
 
 /** The acts a return's record may offer (phase-5 §4.4). */
-export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'cancel'] as const;
+export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'post', 'cancel'] as const;
 export type AdministrationSupplierReturnAction =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_ACTIONS)[number];
 
@@ -1457,6 +1457,23 @@ export const ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS = [
 ] as const;
 export type AdministrationSupplierReturnDraftProblem =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS)[number];
+
+/**
+ * Why a draft return is not posted (the same code's detail `code`): 'lines' with 'noLines';
+ * 'lines.<i>.reason' with 'required', the reason `other` without its words; and, the receipt asked again as
+ * it stands, 'lines.<i>.qty' with 'qtyTooLarge', `message` what is left to return, and 'lines.<i>.grnLineId'
+ * with 'unknownLine' or 'duplicateLine'. `<i>` is the line's place in the return. What its items and its
+ * store refuse is the ledger's, `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+ */
+export const ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS = [
+  'noLines',
+  'required',
+  'qtyTooLarge',
+  'unknownLine',
+  'duplicateLine',
+] as const;
+export type AdministrationSupplierReturnPostProblem =
+  (typeof ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS)[number];
 
 /**
  * What becomes of a returned quantity on its order (phase-5 §7.9): it is to come again; it is to come again

@@ -1595,7 +1595,7 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.7a’s eight, each under its key and its schema, posts nothing yet, and deletes no return', () => {
+  it('serves its nine, each under its key and its schema, and deletes no return', () => {
     expect(
       routes.map((r) =>
         [
@@ -1610,6 +1610,7 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
       'GET /:id administrationSupplierReturn.view ',
       'POST / administrationSupplierReturn.create CreateAdministrationSupplierReturnSchema',
       'PATCH /:id administrationSupplierReturn.create UpdateAdministrationSupplierReturnSchema',
+      'POST /:id/post administrationSupplierReturn.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationSupplierReturn.create CancelAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationSupplierReturn.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationSupplierReturn.view ',

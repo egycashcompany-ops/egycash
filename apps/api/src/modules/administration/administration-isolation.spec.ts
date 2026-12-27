@@ -255,19 +255,21 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/supplier-returns']);
   });
 
-  it('`supplier-returns` imports the receipt it is written on and its store, and nothing imports it but the root (P5 plan §7.9, §12.3)', () => {
+  it('`supplier-returns` imports the receipt it is written on, its order, its store, its keeper and the ledger, and nothing imports it but the root (P5 plan §7.9, §12.3)', () => {
     const RETURNS = 'warehouses/supplier-returns';
     const imported = new Set(
       internal
         .filter((entry) => entry.from === RETURNS && entry.to !== RETURNS)
         .map((entry) => entry.to),
     );
-    // Neither the ledger, nor the order, nor the people: a draft moves nothing, and its posting brings
-    // the three (P5.7b).
+    // The people and the ledger are its posting's: who keeps the store, and what leaves it (P5.7b).
     expect([...imported].sort()).toEqual([
       '',
+      'people',
+      'procurement/purchase-orders',
       'shared',
       'warehouses/goods-receipts',
+      'warehouses/stock',
       'warehouses/warehouses',
     ]);
     const importers = internal

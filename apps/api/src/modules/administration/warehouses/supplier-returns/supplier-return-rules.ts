@@ -1,7 +1,8 @@
 // A supplier return's pure rules (P5 plan §4.2, §4.4, §7.9): what it copies of the receipt it cites, why a
-// draft of it is refused, what its receipt is told of it, and what its record offers each reader. No
-// database and no clock: the service reads the facts, and these decide. What the receipt refuses of its
-// lines is the receipts' `returningProblems`, said there once.
+// draft of it is refused or not posted, what its posting hands to its receipt, its order and the stock
+// ledger, what its receipt is told of it, and what its record offers each reader. No database and no clock:
+// the service reads the facts, and these decide. What the receipt refuses of its lines is the receipts'
+// `returningProblems`, said there once.
 import {
   ErrorCodes,
   POSTING_IS_POSTED,
@@ -10,13 +11,15 @@ import {
   type AdministrationStockDocumentActionReason,
   type AdministrationSupplierReturnDraftProblem,
   type AdministrationSupplierReturnLine,
+  type AdministrationSupplierReturnPostProblem,
   type ApiErrorDetail,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { AppError, InternalError } from '../../../../shared/errors';
 import { availableActions } from '../../shared/lifecycle';
-// `import type`: the receipts' index and the model load the database, and nothing here asks it.
+// `import type`: the two indexes and the model load the database, and nothing here asks it.
 import type { AdministrationGoodsReceiptDoc, GoodsReceiptReturnRef } from '../goods-receipts/index';
+import type { StockLeg, StockSource } from '../stock/index';
 import { CREATE, SUPPLIER_RETURN_ACTS } from './supplier-return-lifecycle';
 import type {
   AdministrationSupplierReturnDoc,
@@ -35,6 +38,11 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
   });
 };
 
+/** Whether every line corrects what the receipt says came, so that the return sends no goods back (OD-84 B). */
+export const correctsReceipt = (
+  lines: readonly Pick<AdministrationSupplierReturnLine, 'reasonCode'>[],
+): boolean => lines.every(({ reasonCode }) => reasonCode === 'entryError');
+
 /**
  * `mixed`, on each line that corrects the receipt beside one that sends goods back (OD-84 B): the two do
  * different things to an order that has ended, and one return does one thing.
@@ -42,7 +50,7 @@ export const invalidTransition = (status: AdministrationPostingStatus): AppError
 export const mixedProblems = (
   lines: readonly Pick<AdministrationSupplierReturnLine, 'reasonCode'>[],
 ): ApiErrorDetail[] => {
-  if (lines.every(({ reasonCode }) => reasonCode === 'entryError')) return [];
+  if (correctsReceipt(lines)) return [];
   const code: AdministrationSupplierReturnDraftProblem = 'mixed';
   return lines.flatMap(({ reasonCode }, i) =>
     reasonCode === 'entryError'
@@ -57,6 +65,12 @@ export const mixedProblems = (
   );
 };
 
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED` with every failed rule, or null when none failed. */
+const blockedBy = (details: ApiErrorDetail[], message: string): AppError | null =>
+  details.length === 0
+    ? null
+    : new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, { details });
+
 /**
  * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every failed rule of a save at once (P5 plan §4.2), or null: what
  * its receipt refuses of it, and what the return refuses itself. Of a receipt that is not posted nothing
@@ -66,18 +80,48 @@ export const draftRefusal = (
   { status }: Pick<AdministrationGoodsReceiptDoc, 'status'>,
   ofReceipt: readonly ApiErrorDetail[],
   lines: readonly Pick<AdministrationSupplierReturnLine, 'reasonCode'>[],
+): AppError | null =>
+  blockedBy(
+    [...ofReceipt, ...(POSTING_IS_POSTED[status] ? mixedProblems(lines) : [])],
+    'this supplier return cannot be saved as it is',
+  );
+
+/** What goes back of each line, by the line of its receipt and that of its order, which it moves both. */
+export const goingBack = (
+  lines: readonly Pick<AdministrationSupplierReturnLineSub, 'grnLineId' | 'poLineId' | 'qty'>[],
+): { grnLineId: string; poLineId: string; qty: number }[] =>
+  lines.map(({ grnLineId, poLineId, qty }) => ({
+    grnLineId: String(grnLineId),
+    poLineId: String(poLineId),
+    qty,
+  }));
+
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`, every rule a posting fails at once (P5 plan §4.4), or null: a
+ * return with no line, a reason `other` without its words, and what the receipt refuses of it as it stands.
+ * `mixed` is not asked again, for no save stores such lines.
+ */
+export const postingRefusal = (
+  lines: readonly Pick<AdministrationSupplierReturnLineSub, 'reasonCode' | 'reason'>[],
+  ofReceipt: readonly ApiErrorDetail[],
 ): AppError | null => {
-  const details = POSTING_IS_POSTED[status]
-    ? [...ofReceipt, ...mixedProblems(lines)]
-    : [...ofReceipt];
-  return details.length === 0
-    ? null
-    : new AppError(
-        ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
-        422,
-        'this supplier return cannot be saved as it is',
-        { details },
-      );
+  const problem = (
+    field: string,
+    code: AdministrationSupplierReturnPostProblem,
+    message: string,
+  ): ApiErrorDetail[] => [{ field, code, message }];
+  return blockedBy(
+    [
+      ...(lines.length === 0 ? problem('lines', 'noLines', 'the supplier return has no line') : []),
+      ...lines.flatMap(({ reasonCode, reason }, i) =>
+        reasonCode === 'other' && reason === null
+          ? problem(`lines.${String(i)}.reason`, 'required', 'another reason is said in words')
+          : [],
+      ),
+      ...ofReceipt,
+    ],
+    'this supplier return cannot be posted as it is',
+  );
 };
 
 /** What a return keeps of its receipt from the create on: which one, of which order, and of whom it bought. */
@@ -169,6 +213,47 @@ export const linesFrom = (
       movedStock: line.movedStock,
     };
   });
+};
+
+/**
+ * Its lines as the ledger takes them, each at its place in the return: those alone that their receipt put
+ * into the stock, whatever their items are now. A movement keeps why the goods left, and no cost.
+ */
+export const returnLegsOf = ({
+  warehouseId,
+  lines,
+}: Pick<AdministrationSupplierReturnDoc, 'warehouseId' | 'lines'>): StockLeg[] =>
+  lines.flatMap(
+    ({ _id, itemId, itemCode, unitId, qty, reasonCode, reason, movedStock }, index): StockLeg[] =>
+      movedStock
+        ? [
+            {
+              index,
+              lineId: _id,
+              warehouseId,
+              itemId,
+              itemCode,
+              unitId,
+              kind: 'supplierReturn',
+              qty,
+              reasonCode,
+              reason,
+              unitCostMinor: null,
+              currency: null,
+            },
+          ]
+        : [],
+  );
+
+/** The return as its movements name it. Its number is taken in the transaction that posts it. */
+export const returnSourceOf = ({
+  _id,
+  number,
+}: Pick<AdministrationSupplierReturnDoc, '_id' | 'number'>): StockSource => {
+  if (number === null) {
+    throw new InternalError(new Error(`supplier return ${String(_id)} is posted without a number`));
+  }
+  return { docType: 'supplierReturn', docId: _id, docNumber: number };
 };
 
 /** Posted returns as each receipt's record names them, by the receipt's id, in the order they were read. */

@@ -11,8 +11,8 @@
 // each, as is an adjustment's decision that posts nothing; and the cancel of what is left of a request,
 // an order's submission, decision, return, cancel and short-close and the cancel of what is left of it,
 // an RFQ's award and cancel, a quotation's recording and withdrawal and its file's replacement, an
-// adjustment's submission and the decision that posts it, and an opening balance's posting stop before
-// they open theirs (P3 plan §1.4 item 13).
+// adjustment's submission and the decision that posts it, and an opening balance's posting and a supplier
+// return's stop before they open theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -38,7 +38,8 @@ export type AdministrationHookPoint =
   | 'stockAdjustment.return.beforeWrite'
   | 'stockAdjustment.signedCopy.beforeWrite'
   | 'stockAdjustment.cancel.beforeWrite'
-  | 'openingBalance.post.beforeWrite';
+  | 'openingBalance.post.beforeWrite'
+  | 'supplierReturn.post.beforeWrite';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

@@ -46,14 +46,21 @@ export interface ReceivedOrder {
   closedRequests: AdministrationPurchaseRequestDoc[];
 }
 
+/** What a line of the order gave back to a request: two of its lines may buy for one line of a request. */
+export interface GivenBackSource extends HeldSource {
+  poLineId: string;
+}
+
 /** What a posted return did to the order its goods came on. */
 export interface GivenBackOrder {
+  /** As it stood: a correction may cancel a line whole, which names no store of its goods after that. */
+  before: AdministrationPurchaseOrderDoc;
   order: AdministrationPurchaseOrderDoc;
   /** Whether the order got the quantity back: one that has ended is not given back real goods. */
   gaveBack: boolean;
   reopened: boolean;
   /** What went back to the requests, of an order that ended short, and the requests written. */
-  sources: HeldSource[];
+  sources: GivenBackSource[];
   requests: MovedPurchaseRequest[];
 }
 
@@ -162,7 +169,7 @@ export const giveBackReceivedLines = async (
     throw broken(purchaseOrderId, 'has received nothing that could go back');
   }
   if (!receives && !entryError) {
-    return { order: before, gaveBack: false, reopened: false, sources: [], requests: [] };
+    return { before, order: before, gaveBack: false, reopened: false, sources: [], requests: [] };
   }
 
   const back = quantitiesBack(lines);
@@ -181,9 +188,11 @@ export const giveBackReceivedLines = async (
   );
   if (after === null) throw broken(purchaseOrderId, 'did not receive what goes back of it');
   if (short) {
-    const sources = releasedSourcesOf(before.lines, back);
+    const sources = before.lines.flatMap((line) =>
+      releasedSourcesOf([line], back).map((source) => ({ ...source, poLineId: String(line._id) })),
+    );
     const requests = await giveBackPurchaseRequestLines(sources, session);
-    return { order: after, gaveBack: true, reopened: false, sources, requests };
+    return { before, order: after, gaveBack: true, reopened: false, sources, requests };
   }
   const set = {
     receiptStatus: receiptStatusOf(after.lines),
@@ -191,6 +200,7 @@ export const giveBackReceivedLines = async (
   };
   await repository.storeReceipt(purchaseOrderId, set, session);
   return {
+    before,
     order: { ...after, ...set },
     gaveBack: true,
     reopened: !receives,

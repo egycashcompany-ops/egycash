@@ -300,6 +300,7 @@ describe('goods that go back', () => {
     expect(mocks.storeReceipt.mock.calls).toEqual([
       [ORDER, { receiptStatus: 'partiallyReceived' }, session],
     ]);
+    expect(back.before).toBe(before);
     expect(back).toMatchObject({
       order: { status: 'issued', receiptStatus: 'partiallyReceived' },
       gaveBack: true,
@@ -315,6 +316,7 @@ describe('goods that go back', () => {
       const before = { ...order('closed', line({ receivedQty: 5 })), closeReason };
       stands(before);
       expect(await giveBack(false, [PENS, 2])).toEqual({
+        before,
         order: before,
         gaveBack: false,
         reopened: false,
@@ -343,6 +345,7 @@ describe('goods that go back', () => {
     const set = { receiptStatus: 'notReceived', status: 'issued', closedAt: null };
     expect(mocks.storeReceipt.mock.calls).toEqual([[ORDER, set, session]]);
     expect(back).toEqual({
+      before,
       order: { ...before, lines: [line({ receivedQty: 0 })], ...set },
       gaveBack: true,
       reopened: true,
@@ -373,12 +376,13 @@ describe('goods that go back', () => {
       ],
     ]);
     const sources = [
-      { purchaseRequestId: EARLY, prLineId: EARLY_LINE, qty: 1 },
-      { purchaseRequestId: LATE, prLineId: LATE_LINE, qty: 1 },
+      { purchaseRequestId: EARLY, prLineId: EARLY_LINE, qty: 1, poLineId: PENS },
+      { purchaseRequestId: LATE, prLineId: LATE_LINE, qty: 1, poLineId: PENS },
     ];
     expect(mocks.giveBack).toHaveBeenCalledExactlyOnceWith(sources, session);
     // It stays ended, and nothing is to come of it still: neither status is written.
     expect(mocks.storeReceipt).not.toHaveBeenCalled();
+    expect(back.before, 'the order as it stood').toBe(before);
     expect(back).toMatchObject({
       order: { status: 'closed', closeReason: 'توقف المورد' },
       gaveBack: true,
@@ -387,6 +391,29 @@ describe('goods that go back', () => {
       requests: written,
     });
     expect(inOrder(mocks.inTransaction, mocks.moveReceived, mocks.giveBack)).toBe(true);
+  });
+
+  it('are told by the line of the order they came on, where two of its lines buy one item for one line of a request', async () => {
+    const need = (qty: number) => [{ purchaseRequestId: id(EARLY), prLineId: id(EARLY_LINE), qty }];
+    // One item for two stores: the request's line is the same, and so is the item.
+    const pens = (over: object = {}) => line({ sources: need(5), ...over });
+    const elsewhere = (over: object = {}) =>
+      pens({ _id: id(PAPER), deliveryWarehouseId: id(ELSEWHERE), ...over });
+    const before = {
+      ...order('closed', pens({ receivedQty: 5 }), elsewhere({ receivedQty: 4, cancelledQty: 1 })),
+      closeReason: 'توقف المورد',
+    };
+    stands(
+      before,
+      pens({ receivedQty: 3, cancelledQty: 2 }),
+      elsewhere({ receivedQty: 3, cancelledQty: 2 }),
+    );
+    const { sources } = await giveBack(true, [PAPER, 1], [PENS, 2]);
+    expect(sources).toEqual([
+      { purchaseRequestId: EARLY, prLineId: EARLY_LINE, qty: 2, poLineId: PENS },
+      { purchaseRequestId: EARLY, prLineId: EARLY_LINE, qty: 1, poLineId: PAPER },
+    ]);
+    expect(mocks.giveBack).toHaveBeenCalledExactlyOnceWith(sources, session);
   });
 
   it('do what the draft of the return was told they would, of every order they may come from (P5 plan §6.12)', async () => {

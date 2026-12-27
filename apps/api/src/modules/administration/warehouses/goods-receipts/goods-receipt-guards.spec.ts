@@ -2,8 +2,9 @@
 // of `opening-balance-guards.spec.ts`. Each holds a rule no type can: a status written from a second
 // place, a write that skips its version or its draft condition, a filter that spells statuses a guard set
 // already names, an order, a store or a price's branch that an edit changes, lines that an act stores
-// without asking the order first, an act that answers in another order than P5 plan §4.2's, or a draft
-// that moves stock or tells anybody. How the service answers is `goods-receipt.service.spec.ts`'s.
+// without asking the order first, an act that answers in another order than P5 plan §4.2's, what returns
+// took back written from a second place, or a draft that moves stock or tells anybody. How the service
+// answers is `goods-receipt.service.spec.ts`'s.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,7 @@ const read = (file: string): string => readFileSync(join(MODULE, file), 'utf8');
 const FEATURE = 'warehouses/goods-receipts/';
 const SERVICE = `${FEATURE}goods-receipt.service.ts`;
 const FILES = `${FEATURE}goods-receipt-files.ts`;
+const RETURNING = `${FEATURE}goods-receipt-returning.ts`;
 const REPOSITORY = `${FEATURE}goods-receipt.repository.ts`;
 const service = read(SERVICE);
 const repository = read(REPOSITORY);
@@ -59,16 +61,19 @@ describe('spec 9: one writer of a receipt’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the files’ links, and none is raw', () => {
+  it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has two of its own', () => {
     const calls =
       /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
+    const returns = /\brepository\.moveReturned\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
     expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
+    expect(feature.filter((file) => returns.test(read(file)))).toEqual([RETURNING]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by it; a draft's files are added or taken off by the shared link write.
-    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(']);
+    // A status moves by the first, and what a return takes back of the lines by the second; a draft's
+    // files are added or taken off by the shared link write.
+    expect(repository.match(raw)).toEqual(['.findOneAndUpdate(', '.findOneAndUpdate(']);
     expect(body(repository, 'private async linkWrite')).toContain('return writeLink(');
     expect(service).not.toContain('AdministrationGoodsReceiptModel');
     // A receipt is never deleted: it ends in a status.
@@ -145,6 +150,8 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       ['standingOn', 'POSTING_STANDS'],
       ['withNote', 'POSTING_STANDS'],
       ['draftsAt', 'POSTING_CONTENT_EDITABLE'],
+      // Goods go back of what came in: a draft took nothing in yet.
+      ['moveReturned', 'POSTING_IS_POSTED'],
     ] as const) {
       expect(body(repository, `async ${question}`), question).toContain(
         `status: { $in: statusesWhere(${set}) },`,
@@ -170,6 +177,35 @@ describe('what others ask of the receipts (P5 plan §6.12, §7.10)', () => {
     expect(body(repository, 'async withNote')).toMatch(
       /this\.refsWhere\(\{\s*supplierId,\s*deliveryNoteNo,\s*_id: \{ \$ne: exceptId \},/,
     );
+  });
+});
+
+describe('what supplier returns take back of a receipt (P5 plan §7.9)', () => {
+  it('has one writer in the whole module, beside a new line’s nought', () => {
+    // Every value given to the field, by name or by a counter's: its types, its schema and its reads apart.
+    const given = /(?<!everyLineHasRoom\(moves, )'returnedQty'(?= ?[,\]:])|\breturnedQty: \d+/g;
+    const found = sources().flatMap((file) =>
+      [...read(file).matchAll(given)].map(([text]) => `${file}: ${text}`),
+    );
+    expect(found).toEqual([
+      `${FEATURE}goods-receipt-rules.ts: returnedQty: 0`,
+      `${REPOSITORY}: 'returnedQty'`,
+    ]);
+    expect(body(repository, 'async moveReturned')).toContain("counterMoves('returnedQty', moves)");
+    expect(service).not.toMatch(/returnedQty/);
+  });
+
+  it('is bound by what was accepted, on the return’s session, and raises the version once; no scope, for the return was reached by its own', () => {
+    const write = body(repository, 'async moveReturned');
+    expect(write).toContain('this.baseFilter(undefined, {');
+    expect(write).toContain("...everyLineHasRoom(moves, 'returnedQty', null, 'acceptedQty'),");
+    expect(write.match(/__v[^,}]*/g)).toEqual(['__v: 1 ']);
+    expect(write).toContain("{ returnDocument: 'after', arrayFilters, session },");
+    const again = body(repository, 'async inTransaction');
+    expect(again).toContain(
+      '.findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))',
+    );
+    expect(again).toContain('.session(session)');
   });
 });
 

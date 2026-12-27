@@ -710,6 +710,21 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(receiving).not.toMatch(/ensureCollection|\.ready\(|unitOfWork\(|startSession/);
   });
 
+  it('…and says what to wait for: the orders and the requests through `purchaseOrdersReady`, and a receipt that goods go back of through `goodsReceiptsReady` (P5 plan §7.7, §7.9)', () => {
+    const readers = read(join('procurement', 'purchase-orders', 'purchase-order-readers.ts'));
+    const orders = /export const purchaseOrdersReady = async[\s\S]*?\n};/.exec(readers)?.[0] ?? '';
+    expect(orders).toContain('await repository.ensureCollection();');
+    expect(orders).toContain('await administrationPurchaseRequestService.ready();');
+    const returning = read(join('warehouses', 'goods-receipts', 'goods-receipt-returning.ts'));
+    expect(returning).toContain(
+      '\nexport const goodsReceiptsReady = repository.ensureCollection;\n',
+    );
+    // What a return takes back is written in its own transaction, where no index can be built.
+    const take = returning.slice(returning.indexOf('export const takeBackReturned'));
+    expect(take).toContain('repository.moveReturned(');
+    expect(take).not.toMatch(/ensureCollection|Ready\(|unitOfWork\(|startSession/);
+  });
+
   it('the ledger’s two collections are waited for before a posting’s transaction, through `stockReady` (P5 plan §7.6)', () => {
     const stock = join('warehouses', 'stock');
     const posting = read(join(stock, 'stock-posting.ts'));

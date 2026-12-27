@@ -2,11 +2,13 @@
 // row per act, then one `update` signal WITH its store's branch — the audit row announces itself to the
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The goods receipt's shape. A draft signals nothing else: it holds nothing of its receipt
-// and changes nothing of its order, so neither has anything new to say. It is no event and no notice.
+// and changes nothing of its order, so neither has anything new to say. What a posting moved beside the
+// return is signalled by the service, and its event is `supplier-return-events.ts`'s. It is no notice.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
+import type { GivenBackOrder } from '../../procurement/purchase-orders/index';
 import type { AdministrationSupplierReturnDoc } from './supplier-return.model';
 
 /** The audited return — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -56,7 +58,7 @@ export const signalSupplierReturn = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationSupplierReturnDoc,
-  action: 'create' | 'update' | 'cancel',
+  action: 'create' | 'update' | 'return' | 'cancel',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -80,6 +82,45 @@ export const auditSupplierReturnEdited = async (
 ): Promise<void> => {
   const changes = diffChanges(supplierReturnSnapshot(before), supplierReturnSnapshot(after));
   if (changes.length > 0) await recordAct(after, 'update', changes);
+};
+
+/**
+ * A return posted: one `return` row — its number, what left which store against which receipt, and why, and
+ * whether the order got it back. An order that had ended short handed the quantity on to its requests, so
+ * each line says which, as `sources` found them.
+ */
+export const auditSupplierReturnPosted = async (
+  before: AdministrationSupplierReturnDoc,
+  after: AdministrationSupplierReturnDoc,
+  sources: GivenBackOrder['sources'],
+): Promise<void> => {
+  const givenBackOf = (poLineId: string) =>
+    sources
+      .filter((source) => source.poLineId === poLineId)
+      .map(({ purchaseRequestId, purchaseRequestNumber, prLineId, qty }) => ({
+        purchaseRequest: purchaseRequestNumber ?? purchaseRequestId,
+        prLineId,
+        qty,
+      }));
+  await recordAct(after, 'return', [
+    ...diffChanges({ status: before.status }, { status: after.status }),
+    { field: 'number', old: before.number, new: after.number },
+    { field: 'warehouse', old: null, new: after.warehouse.code },
+    { field: 'goodsReceipt', old: null, new: after.goodsReceiptNumber },
+    { field: 'gaveBack', old: before.gaveBack, new: after.gaveBack },
+    {
+      field: 'lines',
+      old: null,
+      new: after.lines.map(({ grnLineId, poLineId, itemCode, qty, reasonCode, reason }) => ({
+        grnLineId: String(grnLineId),
+        itemCode,
+        qty,
+        reasonCode,
+        reason,
+        ...(sources.length > 0 && { givenBack: givenBackOf(String(poLineId)) }),
+      })),
+    },
+  ]);
 };
 
 /** A draft cancelled: one `cancel` row. It gives no reason, for a draft has told nobody. */

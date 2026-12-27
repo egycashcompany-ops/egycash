@@ -983,7 +983,8 @@ prefixed `administration_` and their indexes are built at boot
   a store; `{ purchaseOrderId: 1 }` what stands on an order; `{ supplierId: 1, postedAt: -1 }` a supplier's, by
   which a delivery note entered twice is found too.
 - `returnedQty` is what posted supplier returns took back of a line, never more than its `acceptedQty`. The posting of
-  a return is its only writer (P5.7b), and what is left to return is worked out from the two and stored nowhere.
+  a return is its only writer, in its own transaction, and what is left to return is worked out from the two and stored
+  nowhere.
 
 ### administration_supplier_returns
 ```
@@ -999,7 +1000,13 @@ prefixed `administration_` and their indexes are built at boot
 ```
 - What goes back of one posted goods receipt: goods given to their supplier again, or a line of it that was entered
   wrongly corrected. A draft moves nothing and holds nothing of the receipt or its order; it does hold its store from
-  retiring. Nothing posts one before P5.7b, so until then the fields of the posting and the paper are null.
+  retiring.
+- Its posting takes the number, for good, in the one transaction that raises the receipt's `returnedQty`, gives the
+  order back what it still can and its requests with it, and writes the movements, whose `at` is `postedAt`. The number,
+  `businessDate`, the names and `gaveBack` never change afterwards. Until then they are null, as `signedCopy` is until
+  the paper is signed.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
+  store without a keeper leaves both fields of the keeper null.
 - `goodsReceiptId` is named at the create and never changes, and with it the store, the order, the supplier and the
   currency. `branchId` is the store's branch, the one scope field; `purchaseOrderBranchId` is the buyer's: it scopes
   nothing, and says who sees the prices.
@@ -1007,7 +1014,8 @@ prefixed `administration_` and their indexes are built at boot
   whether the receipt's posting moved the stock of it. What moved none in moves none out, whatever the item is now.
 - `reasonCode` is `damaged`, `offSpec`, `expired`, `entryError` or `other`. `entryError` corrects the receipt, and
   stands on every line or on none.
-- `gaveBack`: whether the order's received quantities went down at the posting.
+- `gaveBack`: whether the order's received quantities went down at the posting. Goods sent back of an order that has
+  closed change nothing of it; a correction always does.
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
   `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
   a store; `{ goodsReceiptId: 1 }` what went back of a receipt; `{ purchaseOrderId: 1 }` of an order.

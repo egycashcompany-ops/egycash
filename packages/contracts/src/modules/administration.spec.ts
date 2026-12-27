@@ -9,13 +9,17 @@
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
 // and notice; from P4.5 a purchase order's four events; from P5.3b a stock adjustment's four, and an
-// item's, taken down to its minimum; from P5.5 the close of an order and of a request.
+// item's, taken down to its minimum; from P5.5 the close of an order and of a request; from P5.7b a
+// supplier return's.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
 } from './administration-procurement.js';
-import { ADMINISTRATION_STOCK_DOCUMENT_KINDS } from './administration-warehouses.js';
+import {
+  ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+} from './administration-warehouses.js';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
@@ -61,6 +65,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationSupplierReturnPostedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
   formatAdministrationMasterCode,
@@ -423,7 +428,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four and an item’s one — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one and an item’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -451,6 +456,8 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       StockAdjustmentPosted: 'administration.stockAdjustment.posted',
       StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
       StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+      // P5.7b.
+      SupplierReturnPosted: 'administration.supplierReturn.posted',
       ItemBelowMin: 'administration.item.belowMin',
     });
   });
@@ -859,5 +866,46 @@ describe('a stock adjustment’s events, and an item down to its minimum (P5.3b;
     }
     // The stores' contracts' list, which this file cannot import.
     expect([...schema.shape.docType.options]).toEqual([...ADMINISTRATION_STOCK_DOCUMENT_KINDS]);
+  });
+});
+
+describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationSupplierReturnPostedPayloadV1;
+  const payload = {
+    supplierReturnId: oid(1),
+    number: 'SRN-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    supplierId: oid(4),
+    goodsReceiptId: oid(5),
+    purchaseOrderId: oid(6),
+    reasonCodes: ['damaged', 'other'],
+    at: '2026-12-27T08:00:00.000Z',
+  };
+
+  it('names it, its store, its supplier, its receipt and its order, and why by code — no quantity, no price, no word', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    // What put a receipt right says so by its one reason.
+    const correction = { ...payload, reasonCodes: ['entryError'] };
+    expect(schema.parse(correction)).toEqual(correction);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, goodsReceiptId: 'GRN-2026-000001' },
+      { ...payload, reasonCodes: ['كرتونة مبللة'] },
+      { ...payload, reasonCodes: undefined },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('spells out the stores’ own reasons, whose list its file cannot import', () => {
+    expect([...schema.shape.reasonCodes.element.options]).toEqual([
+      ...ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+    ]);
   });
 });

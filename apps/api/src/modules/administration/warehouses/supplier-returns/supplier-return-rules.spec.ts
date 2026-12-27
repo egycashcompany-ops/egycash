@@ -1,8 +1,9 @@
 // The supplier return's pure rules (P5 plan §4.2, §4.4, §6.5, §7.9): what it refuses itself, and how it is
 // told beside what its receipt refuses; what it keeps of that receipt and what its lines copy of the
-// receipt's, whether they moved stock among it; what a receipt is told of its posted returns, though
-// nothing posts one yet (P5.7b); and what a record offers a reader. What the receipt refuses of the lines
-// is the receipts' own `returningProblems`, tested with them.
+// receipt's, whether they moved stock among it; what its posting hands to its receipt, its order and the
+// ledger; what a receipt is told of its posted returns; and what a record offers a reader. What the
+// receipt refuses of the lines is the receipts' own `returningProblems`,
+// tested with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
@@ -14,11 +15,16 @@ import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
 import {
+  correctsReceipt,
   draftRefusal,
+  goingBack,
   invalidTransition,
   linesFrom,
   mixedProblems,
+  postingRefusal,
   receiptFactsOf,
+  returnLegsOf,
+  returnSourceOf,
   returnsByReceipt,
   supplierReturnActions,
 } from './supplier-return-rules';
@@ -94,6 +100,123 @@ describe('the refusals', () => {
         'goodsReceiptId · notPosted',
       ]);
     }
+  });
+});
+
+describe('what a posting refuses (P5 plan §4.4)', () => {
+  const said = (reasonCode: AdministrationSupplierReturnReason, reason: string | null = null) => ({
+    reasonCode,
+    reason,
+  });
+
+  it('is a return with no line, and `other` without its words: the other reasons need none', () => {
+    expect(told(postingRefusal([], []))).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      'lines · noLines',
+    ]);
+    const all = ADMINISTRATION_SUPPLIER_RETURN_REASONS.map((code) => said(code));
+    expect(told(postingRefusal(all, []))).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `lines.${String(ADMINISTRATION_SUPPLIER_RETURN_REASONS.indexOf('other'))}.reason · required`,
+    ]);
+    expect(postingRefusal([said('other', 'مقاس آخر'), said('damaged')], [])).toBeNull();
+  });
+
+  it('and all that its receipt refuses, beside its own and in one answer', () => {
+    const ofReceipt = [
+      { field: 'lines.0.qty', code: 'qtyTooLarge', message: '3' },
+      { field: 'lines.2.grnLineId', code: 'unknownLine', message: 'no such line' },
+    ];
+    const lines = [said('damaged'), said('other'), said('expired'), said('other')];
+    const refused = postingRefusal(lines, ofReceipt);
+    expect(told(refused)).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      'lines.1.reason · required',
+      'lines.3.reason · required',
+      'lines.0.qty · qtyTooLarge',
+      'lines.2.grnLineId · unknownLine',
+    ]);
+    // What is left is told to the screen as the receipt said it.
+    expect(refused?.details?.slice(2)).toEqual(ofReceipt);
+    expect(told(postingRefusal([said('damaged')], ofReceipt.slice(0, 1)))).toHaveLength(2);
+  });
+});
+
+describe('what a posting hands over (P5 plan §7.6, §7.9)', () => {
+  const STORE = id('64a0000000000000000000d1');
+  const line = (over: object = {}) =>
+    ({
+      _id: id('64a0000000000000000000aa'),
+      grnLineId: id(PENS),
+      poLineId: id('64a0000000000000000000ee'),
+      itemId: id('64a0000000000000000000ff'),
+      itemCode: 'ITM-00001',
+      itemName: { ar: 'أقلام جاف', en: 'Ball pens' },
+      unitId: id('64a0000000000000000000e1'),
+      unitName: { ar: 'قطعة', en: 'Piece' },
+      qty: 3,
+      reasonCode: 'damaged',
+      reason: null,
+      notes: 'الرف 9',
+      unitPriceMinor: 18_550,
+      movedStock: true,
+      ...over,
+    }) as Parameters<typeof returnLegsOf>[0]['lines'][number];
+
+  it('is a correction to its order only where each line is one', () => {
+    expect(correctsReceipt(because('entryError', 'entryError'))).toBe(true);
+    for (const reason of ADMINISTRATION_SUPPLIER_RETURN_REASONS) {
+      expect(correctsReceipt(because(reason)), reason).toBe(reason === 'entryError');
+    }
+    expect(correctsReceipt(because('entryError', 'damaged'))).toBe(false);
+  });
+
+  it('is every line to its receipt and its order, by theirs, also one that moved no stock', () => {
+    const [first, second] = [
+      line(),
+      line({ grnLineId: id(PAPER), poLineId: id('64a0000000000000000000ed'), movedStock: false }),
+    ];
+    expect(goingBack([first, second])).toEqual([
+      { grnLineId: PENS, poLineId: '64a0000000000000000000ee', qty: 3 },
+      { grnLineId: PAPER, poLineId: '64a0000000000000000000ed', qty: 3 },
+    ]);
+  });
+
+  it('is to the ledger what its receipt put into the stock, each at its place in the return, with its reason and no cost', () => {
+    const [kept, words] = [id('64a0000000000000000000ab'), 'لون غير المتفق عليه'];
+    const legs = returnLegsOf({
+      warehouseId: STORE,
+      lines: [
+        line({ movedStock: false }),
+        line({ _id: kept, qty: 2, reasonCode: 'other', reason: words }),
+        line({ movedStock: false }),
+        line(),
+      ],
+    });
+    const leg = {
+      warehouseId: STORE,
+      itemId: id('64a0000000000000000000ff'),
+      itemCode: 'ITM-00001',
+      unitId: id('64a0000000000000000000e1'),
+      kind: 'supplierReturn',
+      unitCostMinor: null,
+      currency: null,
+    };
+    expect(legs).toEqual([
+      { ...leg, index: 1, lineId: kept, qty: 2, reasonCode: 'other', reason: words },
+      { ...leg, index: 3, lineId: line()._id, qty: 3, reasonCode: 'damaged', reason: null },
+    ]);
+    expect(returnLegsOf({ warehouseId: STORE, lines: [line({ movedStock: false })] })).toEqual([]);
+  });
+
+  it('names itself by its number, and is our own fault without one', () => {
+    const _id = id('64a0000000000000000000f3');
+    expect(returnSourceOf({ _id, number: 'SRN-2026-000001' })).toEqual({
+      docType: 'supplierReturn',
+      docId: _id,
+      docNumber: 'SRN-2026-000001',
+    });
+    expect(() => returnSourceOf({ _id, number: null })).toThrow(InternalError);
   });
 });
 
@@ -296,12 +419,13 @@ describe('what a record offers (P5 plan §4.4)', () => {
       reaches: (key) => reaches && key === CREATE,
     });
 
-  it('offers a draft’s edit and its cancel to whoever writes in its branch, and nothing once it has ended', () => {
+  it('offers a draft’s edit, its posting and its cancel to whoever writes in its branch, and nothing once it has ended', () => {
     const enabled = { permission: CREATE, enabled: true, reason: null };
     const answers = ADMINISTRATION_POSTING_STATUSES.map((status) => [status, offered(status)]);
     expect(Object.fromEntries(answers)).toEqual({
       draft: [
         { key: 'edit', ...enabled },
+        { key: 'post', ...enabled },
         { key: 'cancel', ...enabled },
       ],
       posted: [],
@@ -314,6 +438,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
       offered('draft', [true, false]).map(({ key, enabled, reason }) => [key, enabled, reason]),
     ).toEqual([
       ['edit', false, 'outOfReach'],
+      ['post', false, 'outOfReach'],
       ['cancel', false, 'outOfReach'],
     ]);
     expect(offered('draft', [false, false])).toEqual([]);

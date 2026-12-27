@@ -14,8 +14,8 @@
 // (today included) and is sent to the server as the instants those days begin and end in Cairo —
 // not the browser's zone, which on a laptop set to UTC would move every boundary by two or three
 // hours. It is deliberately not remembered: a reviewer coming back tomorrow wants this week again,
-// not last Tuesday's narrowing. The reason is remembered; the employee is not (tomorrow's question
-// is about somebody else).
+// not last Tuesday's narrowing. The reason is remembered; the employee and the area are not
+// (tomorrow's question is about somebody else, or somewhere else).
 //
 // Above the list, the refusals outside every area are gathered by the nearest one (`RefusedByArea`),
 // and picking an area there narrows the list to it. The gathering is the period's alone: it is the

@@ -1,4 +1,4 @@
-// The supplier returns the specs read (P5.W4a), as the API answers them: a row of the register, a return's
+// The supplier returns the specs read (P5.W4), as the API answers them: a row of the register, a return's
 // record as a draft, posted and cancelled, and what its receipt has left to return. Imported by specs only.
 // The names and numbers are invented: the repository is public.
 import {
@@ -100,7 +100,7 @@ export const returnDraft = (
   postedByUserId: null,
   cancelledAt: null,
   cancelledByUserId: null,
-  // As the server lists them: the edit has no page before P5.W4b.
+  // As the server lists them.
   availableActions: [act('edit', CREATE), act('post', CREATE), act('cancel', CREATE)],
   ...over,
 });

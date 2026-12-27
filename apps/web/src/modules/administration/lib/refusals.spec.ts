@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_ITEM_UNIT_LOCKS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
   ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS,
@@ -26,6 +27,7 @@ import {
   ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+  ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
   ErrorCodes,
   type Locale,
@@ -67,6 +69,7 @@ import {
   orderRefusalSentence,
   orderRefusalWords,
   orderedNumbers,
+  overReturnableWord,
   overToComeWord,
   quotationRefusalAlert,
   quotationRefusalAt,
@@ -85,6 +88,7 @@ import {
   requestRefusalSentences,
   requestRefusalWords,
   returnRefusalAlert,
+  returnRefusalAt,
   returnRefusalSentence,
   returnRefusalWords,
   RFQ_REFUSAL_KEYS,
@@ -1782,11 +1786,15 @@ describe('an opening balance’s refusal, and where its words belong (P5.W2)', (
   });
 });
 
-describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () => {
-  const G = 'administration.goodsReceipts.refusals';
+describe('a goods receipt’s refusal, and where its words belong (P5.W3b, P5.W4b)', () => {
+  const RECEIPT = 'administration.goodsReceipts';
+  const G = `${RECEIPT}.refusals`;
   const A = 'administration.stockAdjustments.refusals';
   const {
+    ADMINISTRATION_ITEM_INACTIVE: RETIRED,
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
     ADMINISTRATION_REFERENCE_INACTIVE: INACTIVE,
+    ADMINISTRATION_SEPARATION_OF_DUTIES: DUTIES,
     ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
     VALIDATION_FAILED: INVALID,
   } = ErrorCodes;
@@ -1794,10 +1802,12 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
     translate('ar', key, params);
   const onItem = (item: string, words: string): string =>
     t('administration.rfqs.refusals.onItem', { item, words });
-  const at = (line: number, part: 'acceptedQty' | 'itemId' | 'poLineId') => ({ line, part });
+  type Part = 'acceptedQty' | 'itemId' | 'poLineId' | 'reason' | 'reasonCode';
+  const at = (line: number, part: Part) => ({ line, part });
 
   /** Each detail as the API sends it, and what it becomes. */
   const ROWS = [
+    // What saving a draft answers, and the posting too, which asks the order the same again.
     [INVALID, 'branchId', 'OUT_OF_REACH', `${A}.branchOutOfReach`, null],
     [BLOCKED, 'purchaseOrderId', 'notReceivable', `${G}.notReceivable`, null],
     [BLOCKED, 'warehouseId', 'otherWarehouse', `${G}.otherWarehouse`, null],
@@ -1805,6 +1815,19 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
     [BLOCKED, 'lines.1.poLineId', 'duplicateLine', `${G}.duplicateLine`, at(1, 'poLineId')],
     [BLOCKED, 'lines.2.poLineId', 'otherWarehouse', `${G}.lineOtherWarehouse`, at(2, 'poLineId')],
     [INACTIVE, 'lines.1.itemId', 'inactive', `${G}.itemInactive`, at(1, 'itemId')],
+    // What the posting answers beside them.
+    [BLOCKED, 'lines', 'noLines', `${G}.noLines`, null],
+    [
+      BLOCKED,
+      'lines.0.reasonCode',
+      'missing',
+      `${RECEIPT}.lines.reasonMissing`,
+      at(0, 'reasonCode'),
+    ],
+    [BLOCKED, 'lines.2.reason', 'required', `${RECEIPT}.lines.reasonWordsMissing`, at(2, 'reason')],
+    [RETIRED, 'lines.1.itemId', 'inactive', `${G}.itemInactive`, at(1, 'itemId')],
+    [UNIT, 'lines.3.itemId', 'unitChanged', `${G}.unitChanged`, at(3, 'itemId')],
+    [DUTIES, 'actor', 'A2', `${RECEIPT}.reasons.separationOfDuties`, null],
   ] as const;
 
   /** More accepted than is left, whose message is what is left, and no more. */
@@ -1837,10 +1860,11 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
     expect(overToComeWord(1500)).toEqual({ key: `${G}.qtyTooLarge`, place: null, left: 1500 });
   });
 
-  it('words every problem the contracts name for a draft’s save', () => {
+  it('words every problem the contracts name for a draft’s save and for its posting', () => {
     const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
     for (const problem of [
       ...ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
       ...ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
@@ -1876,6 +1900,11 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
         '\n',
       ),
     );
+    // A changed unit is not said in the code's own words, which ask for the quantity to be written again.
+    const changed = refused(UNIT, [{ field: 'lines.0.itemId', code: 'unitChanged' }], 409);
+    expect(receiptRefusalAlert(changed, 'ar', t, { itemName })).toBe(
+      onItem('ورق تصوير', t(`${G}.unitChanged`)),
+    );
   });
 
   it('leaves to the box what a box shows, and says the code’s own once every detail has one', () => {
@@ -1905,6 +1934,16 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
       refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unknownLine' }]),
       refused(BLOCKED, [{ field: 'lines.0.acceptedQty', code: 'duplicateLine' }]),
       refused(BLOCKED, [{ field: 'lines.0.poLineId', code: 'qtyTooLarge', message: '4' }]),
+      refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unitChanged' }]),
+      refused(BLOCKED, [{ field: 'lines.0.reasonCode', code: 'required' }]),
+      refused(BLOCKED, [{ field: 'lines.0.reason', code: 'missing' }]),
+      refused(BLOCKED, [{ field: 'purchaseOrderId', code: 'noLines' }]),
+      refused(RETIRED, [{ field: 'lines.0.acceptedQty', code: 'inactive' }]),
+      refused(UNIT, [{ field: 'lines.0.itemId', code: 'inactive' }]),
+      refused(DUTIES, [{ field: 'actor', code: 'OB1' }], 403),
+      refused(ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE, [
+        { field: 'warehouseId', code: 'inactive' },
+      ]),
       ...['purchaseOrderId', 'warehouseId', 'lines.0.poLineId', 'lines.0.acceptedQty'].map(
         (field) => refused(BLOCKED, [{ field, code: 'somethingNew' }]),
       ),
@@ -1917,7 +1956,7 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
   });
 });
 
-describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
+describe('a supplier return’s refusal, and where its words belong (P5.W4a, P5.W4b)', () => {
   const V = 'administration.supplierReturns.refusals';
   const L = 'administration.stockAdjustments.lines';
   const WORDS_MISSING = 'administration.supplierReturns.lines.reasonWordsMissing';
@@ -1935,6 +1974,10 @@ describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
 
   /** Each detail as the API sends it, and what it becomes. */
   const ROWS = [
+    // What the save alone answers.
+    [BLOCKED, 'goodsReceiptId', 'notPosted', `${V}.notPosted`, null],
+    [BLOCKED, 'lines.1.reasonCode', 'mixed', `${V}.mixed`, { kind: true }],
+    // What both do, or the posting alone.
     [BLOCKED, 'lines', 'noLines', `${V}.noLines`, null],
     [BLOCKED, 'lines.0.reason', 'required', WORDS_MISSING, at(0, 'reason')],
     [BLOCKED, 'lines.1.grnLineId', 'unknownLine', `${V}.unknownLine`, at(1, 'grnLineId')],
@@ -1951,10 +1994,10 @@ describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
     '$code · $field · $detail',
     ({ code, field, detail, key, place }) => {
-      expect(returnRefusalWords(refused(code, [{ field, code: detail }]))).toEqual([
-        { key, place },
-      ]);
+      const words = returnRefusalWords(refused(code, [{ field, code: detail }]));
+      expect(words).toEqual([{ key, place }]);
       expect(RETURN_REFUSAL_KEYS).toContain(key);
+      if (place !== null) expect(returnRefusalAt(words, place)).toEqual(words[0]);
     },
   );
 
@@ -1973,13 +2016,46 @@ describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
       expect(nothing.map((word) => returnRefusalSentence(word, 'ar', t))).toEqual([t(none)]);
       expect(RETURN_REFUSAL_KEYS).toEqual(expect.arrayContaining([some, none]));
     }
+    // The form says the same of a line before it asks, with no place of its own.
+    expect(overReturnableWord(1500)).toEqual({ key: `${V}.qtyTooLarge`, place: null, left: 1500 });
+    expect(overReturnableWord(0)).toEqual({ key: `${V}.qtyNone`, place: null });
   });
 
-  it('words every problem the contracts name for a posting', () => {
+  it('words every problem the contracts name for a draft’s save and for its posting', () => {
     const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
-    for (const problem of ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS) {
+    for (const problem of [
+      ...ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
+      ...ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
+    ]) {
       expect(worded, problem).toContain(problem);
     }
+  });
+
+  it('draws a detail in its own box alone: its line’s, and the part of it that it names', () => {
+    const words = returnRefusalWords(
+      refused(BLOCKED, [
+        { field: 'goodsReceiptId', code: 'notPosted' },
+        { field: 'lines.1.grnLineId', code: 'unknownLine' },
+        { field: 'lines.1.qty', code: 'qtyTooLarge', message: '4' },
+      ]),
+    );
+    expect(returnRefusalAt(words, at(1, 'grnLineId'))?.key).toBe(`${V}.unknownLine`);
+    expect(returnRefusalAt(words, at(1, 'qty'))?.key).toBe(`${V}.qtyTooLarge`);
+    expect(returnRefusalAt(words, at(1, 'reason'))).toBeUndefined();
+    expect(returnRefusalAt(words, at(0, 'qty'))).toBeUndefined();
+    expect(returnRefusalAt(words, { kind: true })).toBeUndefined();
+  });
+
+  it('says once that two kinds do not stand on one return, however many lines it is said of', () => {
+    const mixed = refused(
+      BLOCKED,
+      [0, 2, 5].map((line) => ({ field: `lines.${line}.reasonCode`, code: 'mixed' })),
+    );
+    const itemName = (): string => 'ورق تصوير';
+    // It is of the whole return's answer: no item is named, and the question shows it where there is one.
+    expect(returnRefusalAlert(mixed, 'ar', t, { itemName })).toBe(t(`${V}.mixed`));
+    const shown = (): boolean => true;
+    expect(returnRefusalAlert(mixed, 'ar', t, { itemName, shown })).toBe(errorMessage(mixed, 'ar'));
   });
 
   it('says each detail once and on a line of its own, a line’s by its item, else by its number', () => {
@@ -2024,6 +2100,9 @@ describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
       refused(BLOCKED, [{ field: 'lines.0.reason', code: 'unknownLine' }]),
       refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unitChanged' }]),
       refused(BLOCKED, [{ field: 'goodsReceiptId', code: 'noLines' }]),
+      refused(BLOCKED, [{ field: 'lines', code: 'notPosted' }]),
+      refused(BLOCKED, [{ field: 'lines.0.reasonCode', code: 'missing' }]),
+      refused(BLOCKED, [{ field: 'lines.0.reason', code: 'mixed' }]),
       refused(UNIT, [{ field: 'lines.0.itemId', code: 'inactive' }]),
       refused(UNIT, [{ field: 'lines.0.qty', code: 'unitChanged' }]),
       ...['lines', 'lines.0.grnLineId', 'lines.0.qty', 'lines.0.reason'].map((field) =>

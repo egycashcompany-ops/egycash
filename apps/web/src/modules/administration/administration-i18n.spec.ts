@@ -420,17 +420,16 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   // A goods receipt's acts and why the API holds one of them, why goods are refused, what its cancel
   // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a); what
-  // its form says, and what a refused save is told (P5.W3b).
+  // its form says, and what a refused save is told (P5.W3b); what its posting says of itself (P5.W4b).
   {
     name: 'goods receipt act',
     keys: GOODS_RECEIPT_RECORD_ACTS.map((act) => `administration.goodsReceipts.acts.${act}`),
   },
   {
-    // Nobody decides a receipt, and whoever approved the order is held from its posting alone, which has
-    // no button before P5.W4b.
+    // Nobody decides a receipt; whoever approved the order is held from its posting.
     name: 'goods receipt act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason === 'outOfReach' || reason === 'notReceivable',
+      (reason) => reason !== 'notYourStep',
     ).map((reason) => `administration.goodsReceipts.reasons.${reason}`),
   },
   {
@@ -441,12 +440,25 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   {
     name: 'a refused receipt’s re-read',
-    keys: ['stale', 'staleUnread'].map((word) => `administration.goodsReceipts.refusals.${word}`),
+    keys: ['stale', 'staleUnread', 'moved'].map(
+      (word) => `administration.goodsReceipts.refusals.${word}`,
+    ),
   },
   {
-    name: 'what became of a receipt’s cancel that no answer came to',
-    keys: ['landed', 'overtaken'].map(
-      (word) => `administration.goodsReceipts.dialogs.cancel.${word}`,
+    name: 'what the posting of a receipt says of itself first',
+    keys: [
+      'noLines',
+      'dialogs.post.body',
+      'dialogs.post.nothingAccepted',
+      'dialogs.post.nothingKept',
+      'dialogs.post.notKept',
+      'dialogs.post.unread',
+    ].map((word) => `administration.goodsReceipts.${word}`),
+  },
+  {
+    name: 'what became of a receipt’s act that no answer came to',
+    keys: ['post', 'cancel'].flatMap((act) =>
+      ['landed', 'overtaken'].map((word) => `administration.goodsReceipts.dialogs.${act}.${word}`),
     ),
   },
   { name: 'a goods receipt refusal’s detail', keys: RECEIPT_REFUSAL_KEYS },
@@ -462,7 +474,6 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'receivable.record',
       'receivable.recordOf',
       'editor.newTitle',
-      'editor.draftOnly',
       'editor.startsFromOrder',
       'editor.linesHint',
       'editor.neededToPost',
@@ -488,21 +499,18 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'what is said above a draft receipt',
     keys: [
-      'draftNote',
-      ...[
-        'approver',
-        'orderEnded',
-        'otherDraft',
-        'otherDraftOf',
-        'sameNote',
-        'sameNoteOf',
-        'sameNoteClosed',
-        'sameNoteDraft',
-        'sameNoteDraftOf',
-        'sameNoteDraftClosed',
-        'open',
-      ].map((note) => `notes.${note}`),
-    ].map((word) => `administration.goodsReceipts.${word}`),
+      'approver',
+      'orderEnded',
+      'otherDraft',
+      'otherDraftOf',
+      'sameNote',
+      'sameNoteOf',
+      'sameNoteClosed',
+      'sameNoteDraft',
+      'sameNoteDraftOf',
+      'sameNoteDraftClosed',
+      'open',
+    ].map((note) => `administration.goodsReceipts.notes.${note}`),
   },
   {
     name: 'a mark under a draft receipt’s line',
@@ -566,7 +574,33 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   {
     name: 'an empty register of returns',
-    keys: ['filtered', 'none'].map((word) => `administration.supplierReturns.empty.${word}`),
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.supplierReturns.empty.${word}`,
+    ),
+  },
+  // What the form of a return says, and what is asked of one of its boxes (P5.W4b).
+  {
+    name: 'a return’s editor',
+    keys: [
+      'editor.newTitle',
+      'editor.startsFromReceipt',
+      'editor.nothingLeft',
+      'editor.correctionIs',
+      'editor.linesHint',
+      'editor.neededToPost',
+      'editor.recordUnknown',
+      'editor.drafts',
+      'editor.notEditable',
+      'editor.movedOn',
+      'editor.record',
+      'editor.unread',
+      'editor.returnableUnread',
+      'editor.returnableNeverRead',
+      'editor.stale',
+      'editor.staleUnread',
+      'errors.qty',
+      'lines.returnableIs',
+    ].map((word) => `administration.supplierReturns.${word}`),
   },
   // The status words every register and the item's record show, picked by a ternary.
   {
@@ -725,6 +759,9 @@ describe('a toast’s title is read whole on a phone', () => {
       // P5.W4a.
       'supplierReturns.outcomes.posted',
       'supplierReturns.outcomes.cancelled',
+      // P5.W4b.
+      'goodsReceipts.outcomes.posted',
+      'supplierReturns.updated',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -1052,6 +1089,56 @@ describe('the stock’s words that would mislead by another', () => {
     ],
     ['supplierReturns.outcomes.posted', 'رُحِّل مرتجع المشتريات', 'Supplier return posted'],
     ['supplierReturns.outcomes.cancelled', 'أُلغي مرتجع المشتريات', 'Supplier return cancelled'],
+    // A receipt's posting and the return written of it (P5.W4b).
+    ['goodsReceipts.acts.post', 'ترحيل', 'Post'],
+    ['goodsReceipts.acts.return', 'مرتجع إلى المورد', 'Return to supplier'],
+    [
+      'goodsReceipts.reasons.separationOfDuties',
+      'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
+      'You approved this purchase order, so you may not post its goods receipt.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.body',
+      'تُضاف الكميات المقبولة إلى رصيد المخزن وتُخصم من المتبقي توريده، ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا — وما قُبل فيه خطأً يُصحَّح بمرتجع نوعه «تصحيح خطأ في إدخال الاستلام».',
+      'The accepted quantities are added to the warehouse’s balance and taken off what is still to come. A posted goods receipt is never edited; a quantity accepted by mistake is corrected by a return of the kind “Correction of a receipt typed wrong”.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.nothingAccepted',
+      'لم يُقبل شيء من هذا التوريد، فلا يتغير رصيد المخزن ولا المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+      'Nothing of this delivery was accepted, so neither the warehouse’s balance nor what is still to come changes. A posted goods receipt is never edited.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.nothingKept',
+      'لا يُحفظ رصيد للأصناف المقبولة في هذا التوريد، فلا يتغير رصيد المخزن، وتُخصم الكميات من المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+      'No warehouse keeps the items accepted here, so the balance does not change. The quantities are taken off what is still to come. A posted goods receipt is never edited.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.landed',
+      'هذا الترحيل مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
+      'This posting is recorded in your name — check the goods receipt on this page.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.overtaken',
+      'لم يؤكد الخادم ترحيلك هذا الإذن، وقد رحَّله مستخدم آخر.',
+      'The server did not confirm your posting. Another user posted this goods receipt.',
+    ],
+    ['goodsReceipts.outcomes.posted', 'رُحِّل إذن الاستلام', 'Goods receipt posted'],
+    ['supplierReturns.updated', 'حُفظ مرتجع المشتريات', 'Supplier return saved'],
+    [
+      'supplierReturns.editor.nothingLeft',
+      'لم يبقَ في إذن الاستلام هذا ما يمكن إرجاعه.',
+      'Nothing on this goods receipt is left to return.',
+    ],
+    [
+      'supplierReturns.editor.correctionIs',
+      'لا تعود بهذا المرتجع بضاعة إلى المورد: يصحح ما كُتب في إذن الاستلام، وينقص رصيد المخزن بما أضافه الإذن من هذه الكمية.',
+      'Nothing goes back to the supplier: this corrects what the goods receipt says, and the warehouse’s balance goes down by what the receipt added of this quantity.',
+    ],
+    [
+      'supplierReturns.refusals.mixed',
+      'لا يجتمع تصحيح إذن الاستلام وإرجاع البضاعة في مرتجع واحد.',
+      'A correction of the receipt and goods sent back do not stand on one supplier return.',
+    ],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
@@ -1078,6 +1165,14 @@ describe('the stock’s words that would mislead by another', () => {
       expect(
         translate(locale, 'administration.supplierReturns.lines.reasonWordsMissing'),
       ).toContain(translate(locale, 'administration.supplierReturns.reasonCodes.other'));
+    }
+  });
+
+  it('name, for what was accepted by mistake, the kind of return that corrects it as its form does (P5.W4b)', () => {
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'administration.goodsReceipts.dialogs.post.body')).toContain(
+        translate(locale, 'administration.supplierReturns.kinds.correction'),
+      );
     }
   });
 

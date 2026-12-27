@@ -19,6 +19,7 @@ import {
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
   type AdministrationStockAdjustmentDetailDto,
+  type AdministrationSupplierReturnDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
@@ -28,6 +29,7 @@ import { orderDetail } from '../purchase-order-fixtures';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
 import { quotation, quotationFile, rfqDetail } from '../rfq-fixtures';
 import { adjustmentDraft, openingDraft } from '../stock-fixtures';
+import { returnDraft } from '../supplier-return-fixtures';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -122,7 +124,8 @@ import {
 import * as rfqsApi from './rfqs-api';
 import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
-import { SUPPLIER_RETURN_SUBTREES } from './supplier-returns-queries';
+import { SUPPLIER_RETURN_SUBTREES, rereadSupplierReturn } from './supplier-returns-queries';
+import * as returnsApi from './supplier-returns-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -153,6 +156,11 @@ vi.mock('./opening-balances-api', async (importOriginal) => ({
 vi.mock('./goods-receipts-api', async (importOriginal) => ({
   ...(await importOriginal<typeof receiptsApi>()),
   getGoodsReceipt: vi.fn(),
+}));
+
+vi.mock('./supplier-returns-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof returnsApi>()),
+  getSupplierReturn: vi.fn(),
 }));
 
 vi.mock('./rfqs-api', async (importOriginal) => ({
@@ -1002,6 +1010,31 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
     await expect(rereadGoodsReceipt(new QueryClient(), 'gr-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('does the same for a supplier return, whose editor merges over it (P5.W4b)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    const answers: ((dto: AdministrationSupplierReturnDetailDto) => void)[] = [];
+    vi.mocked(returnsApi.getSupplierReturn)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadSupplierReturn(qc, 'sr-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: supplierReturnKey('sr-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(returnDraft({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
+    // Held fresh, it is asked for all the same: what is held is what was refused as stale.
+    qc.setQueryDefaults(supplierReturnKey('sr-1'), { staleTime: Infinity });
+    vi.mocked(returnsApi.getSupplierReturn).mockResolvedValue(returnDraft({ version: 4 }));
+    await expect(rereadSupplierReturn(qc, 'sr-1')).resolves.toMatchObject({ version: 4 });
+    vi.mocked(returnsApi.getSupplierReturn)
+      .mockReset()
+      .mockRejectedValue(new ApiError(ErrorCodes.INTERNAL, 'x', 500));
+    await expect(rereadSupplierReturn(new QueryClient(), 'sr-1')).rejects.toBeInstanceOf(ApiError);
   });
 
   it('finds a quotation in its RFQ’s list, the read that has it, and rejects one no longer there (P3.W2)', async () => {

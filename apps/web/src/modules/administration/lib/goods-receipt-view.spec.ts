@@ -16,24 +16,32 @@ const L = 'administration.goodsReceipts.lines';
 
 describe('the record’s buttons', () => {
   it('are the listed acts in the contracts’ order, a held one with its reason', () => {
-    const [edit, held] = [act('edit', CREATE), act('cancel', CREATE, 'outOfReach')];
-    expect(goodsReceiptActs(receiptDraft({ availableActions: [held, edit] }))).toEqual([
-      edit,
-      held,
-    ]);
+    for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
+      const [edit, post, cancel] = [
+        act('edit', CREATE),
+        act('post', CREATE, reason),
+        act('cancel', CREATE, 'outOfReach'),
+      ];
+      expect(
+        goodsReceiptActs(receiptDraft({ availableActions: [cancel, post, edit] })),
+        reason ?? 'on',
+      ).toEqual([edit, post, cancel]);
+    }
+    // Of a posted one the server offers the return alone, held or not.
+    for (const reason of [null, 'outOfReach']) {
+      const returns = [act('return', 'administrationSupplierReturn.create', reason)];
+      expect(
+        goodsReceiptActs(receiptPosted({ availableActions: returns })),
+        reason ?? 'on',
+      ).toEqual(returns);
+    }
   });
 
   it('leave out an act this page has no button for, and are none once the receipt ended', () => {
-    // The server lists a draft's posting, held or not, which has no screen before P5.W4b.
-    for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
-      const listed = [act('post', CREATE, reason), act('reopen', CREATE)];
-      expect(goodsReceiptActs(receiptDraft({ availableActions: listed })), reason ?? 'on').toEqual(
-        [],
-      );
-    }
-    // Nor has the return that it offers of a posted one.
-    const returns = [act('return', 'administrationSupplierReturn.create')];
-    expect(goodsReceiptActs(receiptPosted({ availableActions: returns }))).toEqual([]);
+    const listed = [act('reopen', CREATE), act('cancel', CREATE)];
+    expect(goodsReceiptActs(receiptDraft({ availableActions: listed }))).toEqual([
+      act('cancel', CREATE),
+    ]);
     expect(goodsReceiptActs(receiptPosted())).toEqual([]);
     expect(goodsReceiptActs(receiptCancelled())).toEqual([]);
   });

@@ -1,8 +1,9 @@
 // The goods receipts' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/goods-receipts/goods-receipt.routes.ts` serves and a
 // screen asks for: the register, what is due at the stores the reader receives in, the record, an order's
-// receipts, what is left to return of a posted one, a draft written and edited, its cancel, and its papers.
-// No receipt is deleted: each ends in a terminal status, and the one DELETE here takes a file off a draft.
+// receipts, what is left to return of a posted one, a draft written and edited, its posting and its cancel,
+// and its papers. No receipt is deleted: each ends in a terminal status, and the one DELETE here takes a file
+// off a draft.
 //
 // A write answers the receipt it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -16,6 +17,7 @@ import {
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import {
@@ -79,6 +81,16 @@ export const updateGoodsReceipt = (
 ): Promise<AdministrationGoodsReceiptDetailDto | undefined> =>
   patch<AdministrationGoodsReceiptDetailDto | undefined>(
     `/administration/goods-receipts/${id}`,
+    body,
+  );
+
+/** The posting of a draft, which adds what it accepted to the stock and is never taken back. No body for a 204. */
+export const postGoodsReceipt = (
+  id: string,
+  body: PostAdministrationStockDocument,
+): Promise<AdministrationGoodsReceiptDetailDto | undefined> =>
+  post<AdministrationGoodsReceiptDetailDto | undefined>(
+    `/administration/goods-receipts/${id}/post`,
     body,
   );
 

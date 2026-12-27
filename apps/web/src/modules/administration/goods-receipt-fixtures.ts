@@ -130,7 +130,7 @@ const receiptBoxes = receiptLine({
   toComeQty: 20,
 });
 
-/** A draft for whoever may edit and cancel it, of an order that takes goods, with nothing to warn of. */
+/** A draft for whoever may edit, post and cancel it, of an order that takes goods, with nothing to warn of. */
 export const receiptDraft = (
   over: Partial<AdministrationGoodsReceiptDetailDto> = {},
 ): AdministrationGoodsReceiptDetailDto => ({
@@ -149,7 +149,7 @@ export const receiptDraft = (
   postedByUserId: null,
   cancelledAt: null,
   cancelledByUserId: null,
-  // As the server lists them: the posting has no button before P5.W4b.
+  // As the server lists them.
   availableActions: [act('edit', CREATE), act('post', CREATE), act('cancel', CREATE)],
   ...over,
 });
@@ -185,7 +185,7 @@ const postedLines = endedLines.map((line) => ({
   returnableQty: line.acceptedQty,
 }));
 
-/** Posted by somebody else: it lists no act. */
+/** Posted by somebody else: it lists no act, not to whoever may write a return of it. */
 export const receiptPosted = (
   over: Partial<AdministrationGoodsReceiptDetailDto> = {},
 ): AdministrationGoodsReceiptDetailDto =>

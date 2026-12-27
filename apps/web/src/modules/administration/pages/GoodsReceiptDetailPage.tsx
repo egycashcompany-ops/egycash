@@ -1,13 +1,14 @@
 // One goods receipt's record (P5 plan §6.12, §9.4; P5.W3a): the order and the store it was written on, the
 // supplier's papers, and what came of each line. Written after the opening balance's record.
 //
-// NOTHING POSTS A RECEIPT YET (P5.W4b), and no button stands in for it. So a draft says, first of all and to
-// every reader, that nothing entered the store by it and that its order is not cancelled while it stands. The
-// buyer reads there why their order cannot be. Once the order takes no more goods, that is what is said in its
-// place: the draft can only be cancelled.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its posting
+// and its cancel, each a dialog here (P5.W4b); of a posted receipt, the return of what may still go back, on
+// the page a return is written on. That page asks its own key too, so whoever lacks it has no button. An act
+// that is held says why in words under the buttons: a title is read with a mouse alone.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its cancel, a
-// dialog here. An act that is held says why in words under the buttons: a title is read with a mouse alone.
+// WHAT A DRAFT IS WARNED OF stands above its cards, each only while it is true, and one with nothing to say
+// draws nothing. WHOEVER APPROVED THE ORDER IS TOLD ONCE that they do not post its receipt: under the button
+// it holds, or, where another reason stands there or no button does, in amber.
 //
 // WHAT IS STILL TO COME OF A LINE is shown on a draft alone, as it is now: other receipts of the order may
 // have been posted since. What the posting will ask for is marked under it, and refuses nothing.
@@ -56,7 +57,9 @@ import {
 import { Fact } from '../components/DocumentFacts';
 import {
   CancelGoodsReceiptDialog,
+  GoodsReceiptLineMarks,
   nameOfGoodsReceipt,
+  PostGoodsReceiptDialog,
   sayGoodsReceiptOutcome,
 } from '../components/GoodsReceiptActionDialogs';
 import { GoodsReceiptNotes } from '../components/GoodsReceiptNotes';
@@ -67,7 +70,6 @@ import { StockUnitMark } from '../components/StockMoves';
 import {
   goodsReceiptActs,
   orderTakesNoMore,
-  receiptLineMarks,
   type GoodsReceiptAct,
 } from '../lib/goods-receipt-view';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
@@ -83,8 +85,8 @@ const ORDER = 'administration.purchaseOrders';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open; the edit has a page of its own. */
-type OpenAct = Exclude<GoodsReceiptAct['key'], 'edit'> | null;
+/** Which act's dialog is open; the edit and the return have pages of their own. */
+type OpenAct = Exclude<GoodsReceiptAct['key'], 'edit' | 'return'> | null;
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null): string | null => nameOf(useDirectoryProfile(id).data);
@@ -312,16 +314,7 @@ const LinesCard = ({ receipt }: { receipt: AdministrationGoodsReceiptDetailDto }
             render: (line: AdministrationGoodsReceiptLineDto) => (
               <>
                 {line.toComeQty === null ? '—' : figure(line.toComeQty)}
-                {receiptLineMarks(line, receipt.purchaseOrderStatus).map(({ key, qty }) => (
-                  <span
-                    key={key}
-                    role="note"
-                    data-receipt-mark=""
-                    className="block text-xs text-amber-700 dark:text-amber-400"
-                  >
-                    {t(key, qty === undefined ? {} : { qty: formatNumber(qty, locale) })}
-                  </span>
-                ))}
+                <GoodsReceiptLineMarks line={line} status={receipt.purchaseOrderStatus} />
               </>
             ),
           },
@@ -383,11 +376,14 @@ const ReturnsCard = ({
   );
 };
 
-/** What a draft says of itself, and what the server warns of beside it. */
+/** That its order has ended, and what the server warns of beside it. */
 const DraftNotes = ({
   receipt: { purchaseOrderStatus, mayPost, otherDrafts, sameNoteReceipts },
+  toldUnderPost,
 }: {
   receipt: AdministrationGoodsReceiptDetailDto;
+  /** Whether the held posting already says that this reader approved the order. */
+  toldUnderPost: boolean;
 }): JSX.Element => {
   const t = useT();
   return (
@@ -401,9 +397,9 @@ const DraftNotes = ({
                 status: t(`${ORDER}.status.${purchaseOrderStatus}`),
               }),
             }
-          : { of: 'posting', words: t(`${P}.draftNote`) }
+          : null
       }
-      mayPost={mayPost}
+      mayPost={toldUnderPost ? null : mayPost}
       otherDrafts={otherDrafts}
       sameNoteReceipts={sameNoteReceipts}
     />
@@ -415,6 +411,7 @@ const DraftNotes = ({
 /** One receipt's record, mounted for one id: no dialog of it outlives it. */
 const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const { data: receipt, isPending, isFetching, isPaused, error, refetch } = useGoodsReceipt(id);
   const [open, setOpen] = useState<OpenAct>(null);
@@ -444,7 +441,9 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
   // Lost with the connection, an act's re-read waits for it to come back: it has read nothing yet.
   const rereading = isFetching || isPaused;
   const title = receipt.number ?? t(stockAdjustmentUnnumberedKey(receipt.status));
-  const acts = goodsReceiptActs(receipt);
+  const acts = goodsReceiptActs(receipt).filter(
+    ({ key }) => key !== 'return' || can('administrationSupplierReturn.view'),
+  );
   const reasonOf = (act: GoodsReceiptAct): string | undefined =>
     act.enabled || act.reason === null ? undefined : t(`${P}.reasons.${act.reason}`);
   /** Why acts are held, each reason once, to stand under the buttons. */
@@ -453,7 +452,7 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
     const why = reasonOf(act);
     const common = {
       size: 'sm' as const,
-      variant: 'secondary' as const,
+      variant: act.key === 'post' ? ('primary' as const) : ('secondary' as const),
       disabled: !act.enabled,
       'data-receipt-act': act.key,
       ...(why === undefined ? {} : { title: why }),
@@ -467,6 +466,19 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => navigate(`/administration/goods-receipts/${receipt.id}/edit`)}
         >
           {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    if (act.key === 'return') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          onClick={() =>
+            navigate(`/administration/supplier-returns/new?goodsReceiptId=${receipt.id}`)
+          }
+        >
+          {t(`${P}.acts.return`)}
         </Button>
       );
     }
@@ -525,7 +537,14 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
         </div>
       )}
 
-      {receipt.status === 'draft' && <DraftNotes receipt={receipt} />}
+      {receipt.status === 'draft' && (
+        <DraftNotes
+          receipt={receipt}
+          toldUnderPost={acts.some(
+            ({ key, reason }) => key === 'post' && reason === 'separationOfDuties',
+          )}
+        />
+      )}
 
       {/* One column of zero minimum below `lg`, so no card widens past a phone's screen. */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -543,6 +562,13 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
         {receipt.returns.length > 0 && <ReturnsCard returns={receipt.returns} />}
       </div>
 
+      <PostGoodsReceiptDialog
+        open={open === 'post'}
+        onClose={close('post')}
+        receipt={receipt}
+        unread={unread}
+        rereading={rereading}
+      />
       <CancelGoodsReceiptDialog
         open={open === 'cancel'}
         onClose={close('cancel')}

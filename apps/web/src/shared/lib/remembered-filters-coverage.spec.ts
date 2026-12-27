@@ -384,8 +384,8 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
- * with no control on the page, and `page`-only lists.
+ * rather than assumed. Those that carry one are selects that edit a record, editors whose address or
+ * boxes only look like a filter, report windows with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/executive/pages/ExecutiveBriefPage.tsx'],
@@ -424,6 +424,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
   ['modules/administration/pages/SupplierReturnDetailPage.tsx'],
+  [
+    'modules/administration/pages/SupplierReturnEditorPage.tsx',
+    'an editor: its address names the receipt a new return is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/marketing/pages/AnnexDetailPage.tsx'],
   ['modules/marketing/pages/ContractDetailPage.tsx'],

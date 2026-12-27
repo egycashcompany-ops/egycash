@@ -3,7 +3,8 @@
 // the only one it answers. Written after the goods receipts' register, in the board frame (OD-83 B): only
 // the rows scroll. A row opens its record; every act on a return is there.
 //
-// NO «NEW» HERE: a return is written on one posted receipt, and a list names none.
+// NO «NEW» HERE: a return is written on one posted receipt, and a list names none. An empty register says so
+// to whoever may write one.
 //
 // Its filters are the server's, URL-synced and remembered across visits: the start of a return's number or
 // of its receipt's, several statuses at once, one store, one supplier, and the days of the posting. A draft
@@ -25,6 +26,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
+import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
@@ -69,6 +71,7 @@ const isStatus = (value: string): value is AdministrationPostingStatus =>
 
 export const SupplierReturnsPage = (): JSX.Element => {
   const t = useT();
+  const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const me = useAppSelector((state) => state.auth.me);
@@ -235,6 +238,12 @@ export const SupplierReturnsPage = (): JSX.Element => {
     },
   ];
 
+  const empty = hasActiveFilters
+    ? 'filtered'
+    : can('administrationSupplierReturn.create')
+      ? 'noneCreate'
+      : 'none';
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -346,7 +355,7 @@ export const SupplierReturnsPage = (): JSX.Element => {
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(row) => navigate(`/administration/supplier-returns/${row.id}`)}
-            empty={t(`${P}.empty.${hasActiveFilters ? 'filtered' : 'none'}`)}
+            empty={t(`${P}.empty.${empty}`)}
             stickyHead
           />
         </div>

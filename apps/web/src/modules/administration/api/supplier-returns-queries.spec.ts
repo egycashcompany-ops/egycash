@@ -1,4 +1,4 @@
-// How the supplier returns' hooks read and write (P5 plan §4.1, §9.4; P5.W4a): the register asked for as the
+// How the supplier returns' hooks read and write (P5 plan §4.1, §9.4; P5.W4): the register asked for as the
 // page hands it; the record by its id, once, again on the return to the tab, and while a file of it is being
 // scanned, for no signal says that a scan has answered; and each write handing the API what the screen handed
 // it. What each re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The
@@ -6,7 +6,7 @@
 // client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
-import { del, fetchBlob, get, getPage, post, upload } from '../../../shared/lib/api-client';
+import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
 import { returnCancelled, returnDraft, returnPosted, returnRow } from '../supplier-return-fixtures';
@@ -15,17 +15,21 @@ import { fetchSupplierReturnAttachment } from './supplier-returns-api';
 import {
   useAddSupplierReturnAttachment,
   useCancelSupplierReturn,
+  useCreateSupplierReturn,
   usePostSupplierReturn,
   useRemoveSupplierReturnAttachment,
+  useRereadSupplierReturn,
   useSupplierReturn,
   useSupplierReturns,
+  useUpdateSupplierReturn,
 } from './supplier-returns-queries';
 
 vi.mock('@tanstack/react-query', async (original) => ({
   ...(await original<object>()),
   useQuery: (options: unknown) => options,
   useMutation: (options: unknown) => options,
-  useQueryClient: () => ({}),
+  // The re-read is proved over a real client in `administration-keys.spec.ts`; here, what it asks for.
+  useQueryClient: () => ({ fetchQuery: ({ queryFn }: ReadOptions) => queryFn() }),
 }));
 vi.mock('../../../shared/lib/api-client', async (original) => ({
   ...(await original<typeof clientModule>()),
@@ -33,6 +37,7 @@ vi.mock('../../../shared/lib/api-client', async (original) => ({
   fetchBlob: vi.fn(),
   get: vi.fn(),
   getPage: vi.fn(),
+  patch: vi.fn(),
   post: vi.fn(),
   upload: vi.fn(),
 }));
@@ -50,7 +55,9 @@ const optionsOf = (hook: unknown): ReadOptions => hook as ReadOptions;
 const START = Date.parse('2026-12-24T09:00:00.000Z');
 
 beforeEach(() => {
-  for (const call of [del, fetchBlob, get, getPage, post, upload]) vi.mocked(call).mockReset();
+  for (const call of [del, fetchBlob, get, getPage, patch, post, upload]) {
+    vi.mocked(call).mockReset();
+  }
   vi.useFakeTimers();
   vi.setSystemTime(START);
 });
@@ -86,6 +93,12 @@ describe('the reads', () => {
     expect(optionsOf(useSupplierReturn('')).enabled).toBe(false);
   });
 
+  it('ask for it by its id once more after a stale save, for its form to be laid over', async () => {
+    vi.mocked(get).mockResolvedValueOnce(returnDraft({ version: 3 }));
+    await expect(useRereadSupplierReturn()('sr-1')).resolves.toEqual(returnDraft({ version: 3 }));
+    expect(get).toHaveBeenCalledExactlyOnceWith('/administration/supplier-returns/sr-1');
+  });
+
   it('ask for it again while a file is being scanned: soon at first, then less often, and no more once it answered', () => {
     const { refetchInterval, refetchIntervalInBackground } = optionsOf(useSupplierReturn('sr-1'));
     const query = { state: { data: undefined as unknown } };
@@ -111,6 +124,27 @@ describe('the reads', () => {
 describe('a write hands the API what the screen handed it', () => {
   const press = (hook: () => unknown, input: unknown): Promise<unknown> =>
     (hook() as { mutationFn: (input: unknown) => Promise<unknown> }).mutationFn(input);
+
+  it('a new draft: its receipt and what goes back, and `undefined` to whoever may not read it', async () => {
+    const body = {
+      goodsReceiptId: 'gr-1',
+      lines: [{ grnLineId: 'gl-1', qty: 5, reasonCode: 'damaged' }],
+    };
+    vi.mocked(post).mockResolvedValueOnce(returnDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useCreateSupplierReturn, body)).resolves.toEqual(returnDraft());
+    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/supplier-returns', body);
+    await expect(press(useCreateSupplierReturn, body)).resolves.toBeUndefined();
+  });
+
+  it('a draft’s edit: what changed and the version it was read at, and `undefined` as the create', async () => {
+    const body = { notes: null, version: 2 };
+    vi.mocked(patch).mockResolvedValueOnce(returnDraft()).mockResolvedValueOnce(undefined);
+    await expect(press(useUpdateSupplierReturn, { id: 'sr-1', body })).resolves.toEqual(
+      returnDraft(),
+    );
+    expect(patch).toHaveBeenCalledExactlyOnceWith('/administration/supplier-returns/sr-1', body);
+    await expect(press(useUpdateSupplierReturn, { id: 'sr-1', body })).resolves.toBeUndefined();
+  });
 
   it.each([
     ['the posting', usePostSupplierReturn, 'post', returnPosted()],

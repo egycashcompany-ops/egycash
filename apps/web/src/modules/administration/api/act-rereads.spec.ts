@@ -162,6 +162,7 @@ const ACTS: Case[] = [
     OPENINGS,
   ],
   ['write a receipt', receipts.useCreateGoodsReceipt, receiptsApi.createGoodsReceipt, RECEIPTS],
+  ['post the receipt', receipts.usePostGoodsReceipt, receiptsApi.postGoodsReceipt, RECEIPTS],
   ['cancel the receipt', receipts.useCancelGoodsReceipt, receiptsApi.cancelGoodsReceipt, RECEIPTS],
   [
     'add a file to the receipt',
@@ -175,6 +176,7 @@ const ACTS: Case[] = [
     receiptsApi.removeGoodsReceiptAttachment,
     RECEIPTS,
   ],
+  ['write a return', returns.useCreateSupplierReturn, returnsApi.createSupplierReturn, RETURNS],
   ['post a return', returns.usePostSupplierReturn, returnsApi.postSupplierReturn, RETURNS],
   ['cancel the return', returns.useCancelSupplierReturn, returnsApi.cancelSupplierReturn, RETURNS],
   [
@@ -361,16 +363,29 @@ describe('an opening’s act refused, by what says that its record is out of dat
   });
 });
 
-describe('a receipt’s act refused, by what says that its record is out of date (P5.W3a, P5.W3b)', () => {
+describe('a receipt’s act refused, by what says that its record is out of date (P5.W3, P5.W4b)', () => {
   const {
     ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_INACTIVE,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
     ADMINISTRATION_REFERENCE_INACTIVE,
+    ADMINISTRATION_SEPARATION_OF_DUTIES,
     ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
     STALE_DOCUMENT,
   } = ErrorCodes;
   // What its order, its store and its items refuse, with no version moved: the form judged by what was
   // still to come when it was last read.
   const SAVE = [ADMINISTRATION_TRANSITION_BLOCKED, ADMINISTRATION_REFERENCE_INACTIVE];
+  // And what the posting is refused for beside its order: whoever approved it, its items, its store.
+  const POSTING = [
+    ADMINISTRATION_SEPARATION_OF_DUTIES,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_ITEM_INACTIVE,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
+  ];
+  const JUDGED: readonly string[] = [...new Set([...SAVE, ...POSTING])];
   const EDIT: Case = [
     'edit a receipt',
     receipts.useUpdateGoodsReceipt,
@@ -380,6 +395,7 @@ describe('a receipt’s act refused, by what says that its record is out of date
   it.each([
     { name: 'the create', of: 'write a receipt', judged: SAVE },
     { name: 'the edit', of: 'edit a receipt', judged: SAVE },
+    { name: 'the posting', of: 'post the receipt', judged: POSTING },
     { name: 'the cancel', of: 'cancel the receipt', judged: [] },
     // One taken off already has raised the version, so a file no longer there is never a 404 here.
     { name: 'a file attached', of: 'add a file to the receipt', judged: [] },
@@ -394,8 +410,9 @@ describe('a receipt’s act refused, by what says that its record is out of date
       expect(await refused(code), code).toEqual(all);
     }
     for (const code of [
-      ...SAVE.filter((one) => !judged.some((mine) => mine === one)),
-      ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+      ...JUDGED.filter((one) => !(judged as readonly string[]).includes(one)),
+      // The stock's row is asked for again as it stands: the record is as it was.
+      ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
       ErrorCodes.VALIDATION_FAILED,
       ErrorCodes.FORBIDDEN,
       ErrorCodes.NOT_FOUND,
@@ -412,7 +429,7 @@ describe('a receipt’s act refused, by what says that its record is out of date
   });
 });
 
-describe('a return’s act refused, by what says that its record is out of date (P5.W4a)', () => {
+describe('a return’s act refused, by what says that its record is out of date (P5.W4)', () => {
   const {
     ADMINISTRATION_INSUFFICIENT_STOCK,
     ADMINISTRATION_INVALID_TRANSITION,
@@ -428,15 +445,26 @@ describe('a return’s act refused, by what says that its record is out of date 
     ADMINISTRATION_ITEM_UNIT_CHANGED,
     ADMINISTRATION_WAREHOUSE_INACTIVE,
   ];
+  // Its receipt alone: what was left of it when the form last read it is not what the server judged by.
+  const SAVE = [ADMINISTRATION_TRANSITION_BLOCKED];
+  const EDIT: Case = [
+    'edit a return',
+    returns.useUpdateSupplierReturn,
+    returnsApi.updateSupplierReturn,
+    RETURNS,
+  ];
   it.each([
+    { name: 'the create', of: 'write a return', judged: SAVE },
+    { name: 'the edit', of: 'edit a return', judged: SAVE },
     { name: 'the posting', of: 'post a return', judged: POSTING },
     { name: 'the cancel', of: 'cancel the return', judged: [] },
     // One taken off already has raised the version, so a file no longer there is never a 404 here.
     { name: 'a file attached', of: 'add a file to the return', judged: [] },
     { name: 'a file taken off', of: 'remove a file of the return', judged: [] },
   ])('$name', async ({ of, judged }) => {
-    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
+    const [, useAct, send, all] = [...ACTS, EDIT].find(([name]) => name === of) ?? [];
     if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const forgotten = vi.spyOn(QueryClient.prototype, 'removeQueries');
     const refused = (code: string): Promise<unknown[]> =>
       after(useAct, send, new ApiError(code, 'refused', 422));
     for (const code of [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, ...judged]) {
@@ -452,8 +480,13 @@ describe('a return’s act refused, by what says that its record is out of date 
     ]) {
       expect(await refused(code), code).toEqual([]);
     }
+    expect(await after(useAct, send)).toEqual(all);
+    expect(await after(useAct, send, await unanswered(true))).toEqual(all);
     // One that never left the browser changed nothing.
     expect(await after(useAct, send, await unanswered(false))).toEqual([]);
+    // No box of a return searches the items either.
+    expect(forgotten).not.toHaveBeenCalled();
+    forgotten.mockRestore();
   });
 });
 

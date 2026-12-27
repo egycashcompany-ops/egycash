@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’, the goods receipts’, the supplier returns’ and the stock adjustments’ — no act as a route, and an editor route only for the seven documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’, the goods receipts’, the supplier returns’ and the stock adjustments’ — no act as a route, and an editor route only for the eight documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -112,7 +112,9 @@ describe('the Administrative Affairs routes', () => {
         'goods-receipts/:id',
         'goods-receipts/:id/edit',
         'supplier-returns',
+        'supplier-returns/new',
         'supplier-returns/:id',
+        'supplier-returns/:id/edit',
         'stock-adjustments',
         'stock-adjustments/awaiting-decision',
         'stock-adjustments/new',
@@ -120,13 +122,14 @@ describe('the Administrative Affairs routes', () => {
         'stock-adjustments/:id/edit',
       ].sort(),
     );
-    // A request, an RFQ, a quotation, an order, a stock adjustment, an opening balance or a goods receipt of
-    // up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan §9.2, P3 plan §9.4, P4 plan
-    // §9.4, P5 plan §9.4); every other create and edit is a dialog, and no act — submit, decide, return,
-    // cancel, issue, close the bidding, withdraw, award, print, post — is ever a route. An RFQ has no `new`:
-    // the queue's lines make it. A quotation has one, under its RFQ, and so have an order, whose address
-    // names the award it is written from (P4.W2), and a receipt, whose address names the order and the
-    // store (P5.W3b). The policy is one record, edited where it is read (P3.W3).
+    // A request, an RFQ, a quotation, an order, a stock adjustment, an opening balance, a goods receipt or a
+    // supplier return of up to a hundred lines is edited on a page (design §13.4 rule 2, P2 plan §9.2, P3
+    // plan §9.4, P4 plan §9.4, P5 plan §9.4); every other create and edit is a dialog, and no act — submit,
+    // decide, return, cancel, issue, close the bidding, withdraw, award, print, post — is ever a route. An
+    // RFQ has no `new`: the queue's lines make it. A quotation has one, under its RFQ, and so have an order,
+    // whose address names the award it is written from (P4.W2), a receipt, whose address names the order and
+    // the store (P5.W3b), and a return, whose address names its receipt (P5.W4b). The policy is one record,
+    // edited where it is read (P3.W3).
     for (const act of [
       'new',
       'edit',
@@ -153,6 +156,7 @@ describe('the Administrative Affairs routes', () => {
               'purchase-orders/new',
               'stock/opening-balances/new',
               'goods-receipts/new',
+              'supplier-returns/new',
               'stock-adjustments/new',
             ]
           : act === 'edit'
@@ -163,6 +167,7 @@ describe('the Administrative Affairs routes', () => {
                 'purchase-orders/:id/edit',
                 'stock/opening-balances/:id/edit',
                 'goods-receipts/:id/edit',
+                'supplier-returns/:id/edit',
                 'stock-adjustments/:id/edit',
               ]
             : [],
@@ -173,9 +178,10 @@ describe('the Administrative Affairs routes', () => {
   it('gate every one of them, the index and the 404 excepted', () => {
     // An editor nests its write key inside the register's read key (design §13.4 rule 3): two
     // guards on each of the request's two routes, of the quotation's, of the order's, of the opening
-    // balance's, of the goods receipt's and of the stock adjustment's, and on the RFQ's one.
+    // balance's, of the goods receipt's, of the supplier return's and of the stock adjustment's, and on
+    // the RFQ's one.
     const guarded = [...ROUTES.matchAll(/<RequirePermission\s+(?:permission|anyOf)=/g)].length;
-    expect(guarded).toBe(paths.length + 13);
+    expect(guarded).toBe(paths.length + 15);
     expect(ROUTES).toContain('<Route index element={<AdministrationHomePage />} />');
     expect(ROUTES).toContain('<Route path="*" element={<NotFoundPage />} />');
     expect(ROUTES.indexOf('<Route element={<AppShell />}>')).toBeLessThan(
@@ -267,6 +273,13 @@ describe('the Administrative Affairs routes', () => {
     // One key reads the returns, the register's and the record's (P5.W4a).
     expect(guardOf('supplier-returns')).toEqual(['administrationSupplierReturn.view']);
     expect(guardOf('supplier-returns/:id')).toEqual(['administrationSupplierReturn.view']);
+    // One key writes a return and changes it (P5.W4b).
+    for (const editor of ['supplier-returns/new', 'supplier-returns/:id/edit']) {
+      expect(guardOf(editor), editor).toEqual([
+        'administrationSupplierReturn.view',
+        'administrationSupplierReturn.create',
+      ]);
+    }
     // The adjustments' three, as the orders' are (P5.W1b).
     expect(guardOf('stock-adjustments')).toEqual(['administrationStockAdjustment.view']);
     expect(guardOf('stock-adjustments/awaiting-decision')).toEqual([
@@ -345,6 +358,7 @@ describe('the pages that no guard tells apart', () => {
       ['purchase-orders', 'PurchaseOrderEditorPage'],
       ['stock/opening-balances', 'OpeningBalanceEditorPage'],
       ['goods-receipts', 'GoodsReceiptEditorPage'],
+      ['supplier-returns', 'SupplierReturnEditorPage'],
       ['stock-adjustments', 'StockAdjustmentEditorPage'],
     ] as const) {
       expect([drawnAt(`${document}/new`), drawnAt(`${document}/:id/edit`)], document).toEqual([
@@ -516,7 +530,9 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/goods-receipts/new',
       '/administration/goods-receipts/:id',
       '/administration/goods-receipts/:id/edit',
+      '/administration/supplier-returns/new',
       '/administration/supplier-returns/:id',
+      '/administration/supplier-returns/:id/edit',
       '/administration/stock-adjustments/awaiting-decision',
       '/administration/stock-adjustments/new',
       '/administration/stock-adjustments/:id',

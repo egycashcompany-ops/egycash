@@ -361,12 +361,6 @@ const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
 
 const EMPTY_ORDER = ar(`${E}.emptyOrder`);
-const DRAFT_ONLY = {
-  of: 'draftOnly',
-  words:
-    'يُحفظ إذن الاستلام مسودة لا تضيف شيئًا إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. ولا يُلغى أمر الشراء ما دامت المسودة قائمة.',
-  opens: null,
-};
 
 describe('the page', () => {
   it('is titled for what it does, under the module and the register', () => {
@@ -636,19 +630,19 @@ describe('what stands above the form', () => {
   const by = { name: isolatedLabel('هبة سالم'), day: formatYmd('2026-12-18', 'ar') };
   const OPEN = ar(`${P}.notes.open`);
 
-  it('is, on a new receipt alone, that it is saved as a draft that puts nothing in the store', () => {
-    const html = creating();
-    expect(notesIn(html)).toEqual([DRAFT_ONLY]);
-    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
+  it('is nothing while nothing is wrong, neither on a new receipt nor on a stored one', () => {
+    expect(notesIn(creating())).toEqual([]);
     afresh();
     expect(notesIn(editing())).toEqual([]);
   });
 
   it('tells whoever approved the order that they do not post its receipt, and nobody else', () => {
     const approver = { of: 'approver', words: ar(`${P}.notes.approver`), opens: null };
-    expect(notesIn(creating({ due: { ...DUE, mayPost: false } }))).toEqual([DRAFT_ONLY, approver]);
+    const html = creating({ due: { ...DUE, mayPost: false } });
+    expect(notesIn(html)).toEqual([approver]);
+    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
     // Read again as nothing, what is known of the reader stays known.
-    expect(notesIn(creating({ due: 'none' }))).toEqual([DRAFT_ONLY, approver]);
+    expect(notesIn(creating({ due: 'none' }))).toEqual([approver]);
     afresh();
     expect(notesIn(editing(receiptDraft({ mayPost: false })))).toEqual([approver]);
     afresh();
@@ -663,7 +657,7 @@ describe('what stands above the form', () => {
     };
     const drafts = [{ id: 'gr-7', ...WRITTEN }];
     const fresh = creating({ due: { ...DUE, drafts } });
-    expect(notesIn(fresh)).toEqual([DRAFT_ONLY, other]);
+    expect(notesIn(fresh)).toEqual([other]);
     // The draft edited is one of those due there, and no other than itself.
     afresh();
     const own = { ...DUE, drafts: [{ id: 'gr-1', ...WRITTEN }] };

@@ -1,6 +1,6 @@
 // One supplier return's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W4a): its number, or
-// the words of one without, as the title under the register; the acts the server lists, and no button for an
-// edit that has no page yet; its receipt, its order and its store, which of the two it is, who wrote it and
+// the words of one without, as the title under the register; the acts the server lists, the edit on a
+// page of its own (P5.W4b); its receipt, its order and its store, which of the two it is, who wrote it and
 // how it ended; what becomes of the quantity on the order, by the server's word alone and asked only by
 // whoever may ask; its files; and its lines, with what is left to return and what the posting would refuse on
 // a draft alone, and prices only where the server tells them. A record outlives a re-read that failed, says
@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
+import type * as RouterModule from 'react-router-dom';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as ReceiptQueriesModule from '../api/goods-receipts-queries';
 import type * as QueriesModule from '../api/supplier-returns-queries';
@@ -73,8 +74,15 @@ const state = vi.hoisted(() => ({
   /** The page's own `useState(null)` is the first of a drawing. */
   asked: false,
 }));
-/** The buttons as the last drawing drew them. */
-const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+/** The buttons as the last drawing drew them, and where a press goes. */
+const page = vi.hoisted(() => ({
+  buttons: [] as Record<string, unknown>[],
+  navigate: vi.fn(),
+}));
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof RouterModule>()),
+  useNavigate: () => page.navigate,
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
@@ -314,9 +322,14 @@ describe('the return’s record', () => {
 });
 
 describe('its acts', () => {
-  it('are the posting and the cancel the server listed, and none on one that was posted or cancelled', () => {
-    expect(actsIn(render(returnDraft(), [VIEW, CREATE]))).toEqual(['post:on', 'cancel:on']);
+  it('are what the server listed of a draft, and none on one that was posted or cancelled', () => {
+    expect(actsIn(render(returnDraft(), [VIEW, CREATE]))).toEqual([
+      'edit:on',
+      'post:on',
+      'cancel:on',
+    ]);
     for (const [key, variant] of [
+      ['edit', 'secondary'],
       ['post', 'primary'],
       ['cancel', 'secondary'],
     ] as const) {
@@ -328,27 +341,24 @@ describe('its acts', () => {
       expect(actsIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
   });
 
-  it('edit nothing yet, though the server lists it: no button stands for it, on or held, nor why', () => {
-    for (const reason of [null, 'outOfReach']) {
-      const listed = [act('edit', CREATE, reason), act('post', CREATE), act('cancel', CREATE)];
-      const html = render(returnDraft({ availableActions: listed }), [VIEW, CREATE]);
-      expect(actsIn(html)).toEqual(['post:on', 'cancel:on']);
-      // The two acts in the header; every other button is a card's own.
-      expect(headerOf(html).match(/<button\b/gu)).toHaveLength(2);
-      expect(reasonsIn(html), reason ?? 'on').toEqual([]);
-      expect(html).not.toContain('/edit');
-    }
+  it('open the draft’s own form by the edit, and no dialog', () => {
+    render(returnDraft(), [VIEW, CREATE]);
+    press('data-return-act', 'edit');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/supplier-returns/sr-1/edit',
+    );
+    expect(state.open).toBeNull();
   });
 
   it('say in words, once, why the server holds one', () => {
     const why = ar(`${P}.reasons.outOfReach`);
     const held = render(
       returnDraft({
-        availableActions: [act('post', CREATE, 'outOfReach'), act('cancel', CREATE, 'outOfReach')],
+        availableActions: ['edit', 'post', 'cancel'].map((key) => act(key, CREATE, 'outOfReach')),
       }),
       [VIEW, CREATE],
     );
-    expect(actsIn(held)).toEqual(['post:off', 'cancel:off']);
+    expect(actsIn(held)).toEqual(['edit:off', 'post:off', 'cancel:off']);
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     // Under them, on a line of its own, which nothing takes up while there is none to say.
@@ -560,7 +570,7 @@ describe('what becomes of the quantity on the order', () => {
       expect(html).not.toContain(ar('common.retry'));
       expect(vi.mocked(PostSupplierReturnDialog).mock.lastCall?.[0].effect).toBeNull();
       // It holds no press either: the server answers it all the same.
-      expect(actsIn(html)).toEqual(['post:on', 'cancel:on']);
+      expect(actsIn(html)).toEqual(['edit:on', 'post:on', 'cancel:on']);
     }
   });
 });

@@ -1,4 +1,4 @@
-// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3a, P5.W3b): the register and what is
+// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3, P5.W4): the register and what is
 // due asked for as the page hands them; an order's receipts by the order's id, and never another order's
 // meanwhile (P5.W5a), nor what another receipt has left to return (P5.W4a); the record asking again while a
 // file of it is being scanned, for no signal says that a scan has answered; and each write handing the API
@@ -12,6 +12,7 @@ import {
   orderReceipt,
   receiptCancelled,
   receiptDraft,
+  receiptPosted,
   receiptRow,
   receivableOrder,
 } from '../goods-receipt-fixtures';
@@ -35,6 +36,7 @@ import {
   useGoodsReceipt,
   useGoodsReceipts,
   useOrderGoodsReceipts,
+  usePostGoodsReceipt,
   useReceivable,
   useRemoveGoodsReceiptAttachment,
   useRereadGoodsReceipt,
@@ -235,18 +237,22 @@ describe('a write hands the API what the screen handed it', () => {
     await expect(press(useUpdateGoodsReceipt, { id: 'gr-1', body })).resolves.toBeUndefined();
   });
 
-  it('the cancel, and `undefined` to whoever may not read what it wrote', async () => {
-    const body = { version: 2 };
-    vi.mocked(post).mockResolvedValueOnce(receiptCancelled()).mockResolvedValueOnce(undefined);
-    await expect(press(useCancelGoodsReceipt, { id: 'gr-1', body })).resolves.toEqual(
-      receiptCancelled(),
-    );
-    expect(post).toHaveBeenCalledExactlyOnceWith(
-      '/administration/goods-receipts/gr-1/cancel',
-      body,
-    );
-    await expect(press(useCancelGoodsReceipt, { id: 'gr-1', body })).resolves.toBeUndefined();
-  });
+  it.each([
+    ['the posting', usePostGoodsReceipt, 'post', receiptPosted()],
+    ['the cancel', useCancelGoodsReceipt, 'cancel', receiptCancelled()],
+  ] as const)(
+    '%s, and `undefined` to whoever may not read what it wrote',
+    async (_name, hook, act, wrote) => {
+      const body = { version: 2 };
+      vi.mocked(post).mockResolvedValueOnce(wrote).mockResolvedValueOnce(undefined);
+      await expect(press(hook, { id: 'gr-1', body })).resolves.toEqual(wrote);
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        `/administration/goods-receipts/gr-1/${act}`,
+        body,
+      );
+      await expect(press(hook, { id: 'gr-1', body })).resolves.toBeUndefined();
+    },
+  );
 
   it('a file attached, beside what it is and the version of its draft', async () => {
     const file = new File(['%PDF'], 'delivery-note.pdf', { type: 'application/pdf' });

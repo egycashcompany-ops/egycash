@@ -1,5 +1,5 @@
 // One day of a filter bar's period: an end of the stock movements' period, of the days a request, an order
-// or a stock adjustment was written in, or of the days an opening balance was posted in.
+// or a stock adjustment was written in, or of the days an opening balance or a goods receipt was posted in.
 //
 // A browser gives a date still being typed as '', or as a day of the year 2, 20 and 202, and the address
 // would answer each with another day under the reader's hands: so the box keeps what is typed until it is

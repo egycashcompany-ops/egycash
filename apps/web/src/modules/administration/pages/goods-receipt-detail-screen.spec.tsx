@@ -1,0 +1,737 @@
+// One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
+// the words of one without, as the title under the register; the one act that has a screen, and no button
+// that posts; what a draft says of itself and what the server warns of beside it, each only while it is true;
+// its order, its store and the supplier's paper, who wrote it and how it ended; its files; and its lines,
+// with what is still to come on a draft alone and what its posting will ask for under it. A record outlives a
+// re-read that failed, says so with a retry, and goes once one is refused.
+//
+// The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
+// by one that keeps which dialog is open in `state.open`, and the buttons and the dialog are watched: a case
+// runs what a press would run, and draws the page again over what it left.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as QueriesModule from '../api/goods-receipts-queries';
+import type * as FilesModule from '../components/DocumentAttachments';
+import type * as DialogsModule from '../components/GoodsReceiptActionDialogs';
+import type * as ErrorModule from '../components/RecordErrorState';
+import {
+  ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
+  ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
+  ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_REJECTION_REASONS,
+  ErrorCodes,
+  type AdministrationGoodsReceiptDetailDto,
+  type AdministrationGoodsReceiptNoteDto,
+} from '@ecms/contracts';
+import { directoryKey } from '../../../platform/directory';
+import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
+import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { StatusBadge } from '../../../shared/ui/Badge';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { goodsReceiptKey } from '../api/administration-keys';
+import * as receiptsApi from '../api/goods-receipts-api';
+import { useGoodsReceipt } from '../api/goods-receipts-queries';
+import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttachments';
+import { CancelGoodsReceiptDialog } from '../components/GoodsReceiptActionDialogs';
+import { RecordErrorState } from '../components/RecordErrorState';
+import {
+  receiptCancelled,
+  receiptDraft,
+  receiptLine,
+  receiptPosted,
+} from '../goods-receipt-fixtures';
+import { formatYmd } from '../lib/purchase-request-view';
+import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
+import { act } from '../purchase-request-fixtures';
+import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../screen-fixtures';
+import { evidenceFile } from '../stock-fixtures';
+import { GoodsReceiptDetailPage } from './GoodsReceiptDetailPage';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+const state = vi.hoisted(() => ({
+  /** Which act's dialog the page holds open. */
+  open: null as string | null,
+  /** The page's own `useState(null)` is the first of a drawing. */
+  asked: false,
+}));
+/** The buttons as the last drawing drew them. */
+const page = vi.hoisted(() => ({ buttons: [] as Record<string, unknown>[] }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (initial !== null || state.asked) return actual.useState(initial);
+      state.asked = true;
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
+    },
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return {
+    ...actual,
+    Button: (props: Parameters<typeof actual.Button>[0]) => {
+      page.buttons.push({ ...props });
+      return actual.Button(props);
+    },
+  };
+});
+vi.mock('../components/GoodsReceiptActionDialogs', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogsModule>();
+  return { ...actual, CancelGoodsReceiptDialog: vi.fn(actual.CancelGoodsReceiptDialog) };
+});
+vi.mock('../components/DocumentAttachments', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilesModule>();
+  return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
+});
+vi.mock('../components/RecordErrorState', async (importOriginal) => {
+  const actual = await importOriginal<typeof ErrorModule>();
+  return { ...actual, RecordErrorState: vi.fn(actual.RecordErrorState) };
+});
+vi.mock('../api/goods-receipts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof receiptsApi>()),
+  getGoodsReceipt: vi.fn(),
+  fetchGoodsReceiptAttachment: vi.fn(),
+  addGoodsReceiptAttachment: vi.fn(),
+  removeGoodsReceiptAttachment: vi.fn(),
+}));
+vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, useGoodsReceipt: vi.fn(actual.useGoodsReceipt) };
+});
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(HERE, 'GoodsReceiptDetailPage.tsx'), 'utf8');
+
+type Detail = AdministrationGoodsReceiptDetailDto;
+
+const VIEW = 'administrationGoodsReceipt.view';
+const CREATE = 'administrationGoodsReceipt.create';
+const ORDERS = 'administrationPurchaseOrder.view';
+const P = 'administration.goodsReceipts';
+const STOCK = 'administration.stockAdjustments';
+const ORDER = 'administration.purchaseOrders';
+
+const profile = (userId: string, name: string, en: string) =>
+  [
+    directoryKey(userId),
+    {
+      userId,
+      displayName: { ar: name, en },
+      avatarFileId: null,
+      jobTitle: null,
+      department: null,
+      branch: null,
+      active: true,
+      workEmail: null,
+    },
+  ] as const;
+/** The keeper and the manager as the platform's directory answers for them. */
+const PEOPLE = [
+  profile('u-keeper', 'سامي ناصر', 'Samy Nasser'),
+  profile('u-manager', 'كريم فؤاد', 'Karim Fouad'),
+];
+
+const render = (
+  receipt: Detail | null = receiptPosted(),
+  keys: string[] = [VIEW],
+  {
+    failure,
+    rereading = false,
+  }: {
+    /** What the last read of the record met, over the one held: a re-read that came to nothing. */
+    failure?: Error;
+    rereading?: boolean;
+  } = {},
+): string => {
+  state.asked = false;
+  page.buttons = [];
+  const key = goodsReceiptKey('gr-1');
+  return renderScreen({
+    element: <GoodsReceiptDetailPage />,
+    route: '/administration/goods-receipts/:id',
+    path: '/administration/goods-receipts/gr-1',
+    keys,
+    seed: [...(receipt === null ? [] : [[key, receipt] as const]), ...PEOPLE],
+    fetching: rereading ? [key] : [],
+    failing: receipt === null || failure !== undefined ? [key] : [],
+    failure: failure ?? new Error('boom'),
+  });
+};
+
+const press = (by: string, value: string): void => {
+  const button = page.buttons.find((props) => props[by] === value);
+  if (button === undefined) throw new Error(`no button «${value}»`);
+  (button.onClick as () => void)();
+};
+
+/** The `<dd>` under the `<dt>` that says `label`, as markup. */
+const factMarkup = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[1] ?? '';
+};
+const fact = (html: string, label: string): string => text(factMarkup(html, label));
+/** How it ended, as label and value. */
+const stamps = (html: string): [string, string][] =>
+  [
+    ...(html.split('data-receipt-stamps')[1]?.split('</dl>')[0] ?? '').matchAll(
+      /<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/gu,
+    ),
+  ].map((m) => [text(m[1] ?? ''), text(m[2] ?? '')]);
+const actsIn = (html: string): string[] =>
+  [...html.matchAll(/<button[^>]*data-receipt-act="([a-zA-Z]+)"[^>]*>/gu)].map(
+    (m) => `${m[1] as string}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
+  );
+/** The reasons said in words, in order. */
+const reasonsIn = (html: string): string[] =>
+  [...html.matchAll(/data-act-reason=""[^>]*>([^<]*)</gu)].map((m) => m[1] ?? '');
+/** What is said in amber above a draft: which note, its words, and the receipt it opens. */
+const notesIn = (html: string): { of: string; words: string; opens: string | null }[] =>
+  [...html.matchAll(/<p role="note" data-receipt-note="([a-zA-Z]+)"[^>]*>([\s\S]*?)<\/p>/gu)].map(
+    ([, of = '', inner = '']) => ({
+      of,
+      words: text(inner),
+      opens: /href="([^"]*)"/u.exec(inner)?.[1] ?? null,
+    }),
+  );
+const headerOf = (html: string): string => html.slice(0, html.indexOf('<h3'));
+const s = (key: string): string => ar(`${STOCK}.fields.${key}`);
+const title = (html: string): string => text(/<h1[^>]*>([\s\S]*?)<\/h1>/u.exec(html)?.[1] ?? '');
+const POSTING = { of: 'posting', words: ar(`${P}.draftNote`), opens: null };
+
+beforeEach(() => {
+  state.open = null;
+  vi.clearAllMocks();
+});
+
+describe('the receipt’s record', () => {
+  it('is titled with its number, under the register, its status beside it', () => {
+    const html = render();
+    expect(title(html)).toBe('GRN-2026-000001');
+    for (const to of ['/administration', '/administration/goods-receipts']) {
+      expect(html, to).toContain(`href="${to}"`);
+    }
+    expect(title(render(receiptDraft()))).toBe(ar(`${STOCK}.unnumbered`));
+    expect(title(render(receiptCancelled()))).toBe(ar(`${STOCK}.noNumber`));
+    for (const status of ADMINISTRATION_POSTING_STATUSES) {
+      expect(headerOf(render(receiptPosted({ status }))), status).toContain(
+        renderToStaticMarkup(
+          <StatusBadge
+            tone={STOCK_ADJUSTMENT_STATUS_TONE[status]}
+            label={ar(`administration.postingStatus.${status}`)}
+          />,
+        ),
+      );
+    }
+  });
+
+  it('is mounted afresh for each receipt, and stays within a phone', () => {
+    expect(SOURCE).toContain('return <GoodsReceiptRecord key={id} id={id} />;');
+    expect(SOURCE).toContain('<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">');
+  });
+
+  it('says in the shared panel that it could not be read, with a retry, or is out of reach', async () => {
+    const read = vi.mocked(receiptsApi.getGoodsReceipt);
+    read.mockResolvedValue(receiptPosted());
+    expect(render(null)).toContain(ar('common.retry'));
+    vi.mocked(RecordErrorState).mock.lastCall?.[0].onRetry();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith('gr-1'));
+    expect(render(null)).not.toContain('<h1');
+    for (const status of [403, 404]) {
+      const gone = render(receiptPosted(), [VIEW], { failure: new ApiError('X', 'x', status) });
+      expect(gone, String(status)).not.toContain('<h1');
+      expect(gone, String(status)).toContain(ar('common.retry'));
+    }
+    const missing = new ApiError(ErrorCodes.NOT_FOUND, 'x', 404);
+    expect(withBranchChosen(() => render(null, [VIEW], { failure: missing }))).toContain(
+      `${errorMessage(missing, 'ar')} ${ar('administration.refusals.otherBranch')}`,
+    );
+  });
+
+  it('stays through a re-read that failed, and says so above itself with a retry', async () => {
+    const reread = vi.mocked(receiptsApi.getGoodsReceipt);
+    reread.mockResolvedValue(receiptPosted());
+    const html = render(receiptPosted(), [VIEW], {
+      failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503),
+    });
+    expect(title(html)).toBe('GRN-2026-000001');
+    expect(html).toMatch(/<div role="alert" data-receipt-unread=""/u);
+    expect(html).toContain(ar(`${P}.unread`));
+    press('children', ar('common.retry'));
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('gr-1'));
+    // Pressed, it shows that it is reading until that answers.
+    for (const rereading of [false, true]) {
+      render(receiptPosted(), [VIEW], { failure: new Error('boom'), rereading });
+      expect(page.buttons.find((one) => one.children === ar('common.retry'))?.loading).toBe(
+        rereading,
+      );
+    }
+    expect(render()).not.toContain('data-receipt-unread');
+  });
+});
+
+describe('its acts', () => {
+  it('are the cancel the server listed, and none on one that was posted or cancelled', () => {
+    expect(actsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual(['cancel:on']);
+    expect(page.buttons.find((props) => props['data-receipt-act'] === 'cancel')?.variant).toBe(
+      'secondary',
+    );
+    // The server's list decides, whatever the reader's keys and the status say.
+    for (const ended of [
+      receiptPosted(),
+      receiptCancelled(),
+      receiptDraft({ availableActions: [] }),
+    ])
+      expect(actsIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
+  });
+
+  it('post nothing yet, and no button stands in for it, held or not', () => {
+    const html = render(receiptDraft({ attachments: [] }), [VIEW, CREATE]);
+    const post = ar('administration.openingBalances.acts.post');
+    expect(page.buttons.map((props) => props.children)).not.toContain(post);
+    // The one act in the header; every other button is a card's own.
+    expect(headerOf(html).match(/<button\b/gu)).toHaveLength(1);
+    expect(page.buttons.filter((props) => props.variant === 'primary')).toEqual([]);
+  });
+
+  it('say in words, once, why the server holds one', () => {
+    const why = ar(`${P}.reasons.outOfReach`);
+    const held = render(
+      receiptDraft({
+        availableActions: [act('edit', CREATE, 'outOfReach'), act('cancel', CREATE, 'outOfReach')],
+      }),
+      [VIEW, CREATE],
+    );
+    expect(actsIn(held)).toEqual(['cancel:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([why]);
+    expect(held).toContain(`title="${why}"`);
+    expect(reasonsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual([]);
+  });
+
+  it('open the cancel on the live record, and close it alone', () => {
+    const receipt = receiptDraft();
+    const dialog = vi.mocked(CancelGoodsReceiptDialog);
+    render(receipt);
+    expect(dialog.mock.lastCall?.[0].open).toBe(false);
+    press('data-receipt-act', 'cancel');
+    expect(render(receipt)).toContain('role="dialog"');
+    expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, receipt });
+    const close = dialog.mock.lastCall?.[0].onClose;
+    close?.();
+    expect(state.open).toBeNull();
+    // An answer that comes once it was closed leaves alone the one opened since.
+    state.open = 'another';
+    close?.();
+    expect(state.open).toBe('another');
+  });
+
+  it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
+    const told = (): unknown[] =>
+      [CancelGoodsReceiptDialog, DocumentAttachments].map((watched) => {
+        const { unread, rereading } = vi.mocked(watched as typeof CancelGoodsReceiptDialog).mock
+          .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
+        return { unread, rereading };
+      });
+    const both = (read: unknown): unknown[] => [read, read];
+    render(receiptDraft());
+    expect(told()).toEqual(both({ unread: false, rereading: false }));
+    render(receiptDraft(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
+    expect(told()).toEqual(both({ unread: true, rereading: false }));
+    render(receiptDraft(), [VIEW], { rereading: true });
+    expect(told()).toEqual(both({ unread: false, rereading: true }));
+    // The connection dropped with the answer: the re-read is held until it is back, and read nothing.
+    vi.mocked(useGoodsReceipt).mockReturnValueOnce({
+      data: receiptDraft(),
+      isPending: false,
+      isFetching: false,
+      isPaused: true,
+      error: null,
+      refetch: vi.fn(),
+    } as unknown as ReturnType<typeof useGoodsReceipt>);
+    render(receiptDraft());
+    expect(told()).toEqual(both({ unread: false, rereading: true }));
+  });
+});
+
+describe('what a draft says above its cards', () => {
+  const WRITTEN = { writtenBy: { ar: 'هبة سالم', en: 'Heba Salem' }, day: '2026-12-18' };
+  const on = formatYmd('2026-12-18', 'ar');
+  const name = isolatedLabel('هبة سالم');
+  const NOTE: AdministrationGoodsReceiptNoteDto = {
+    id: 'gr-9',
+    number: 'GRN-2026-000009',
+    status: 'posted',
+    opens: true,
+    ...WRITTEN,
+  };
+  const number = isolatedLabel('GRN-2026-000009');
+
+  it('is that nothing entered the store by it, to every reader and whatever they may do', () => {
+    for (const keys of [[VIEW], [VIEW, CREATE], [VIEW, ORDERS]]) {
+      expect(notesIn(render(receiptDraft({ availableActions: [] }), keys))).toEqual([POSTING]);
+    }
+    const html = render(receiptDraft());
+    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
+    // An order that was not found is not one that ended.
+    expect(notesIn(render(receiptDraft({ purchaseOrderStatus: null })))).toEqual([POSTING]);
+  });
+
+  it('is in its place, once its order takes no more goods, that it can only be cancelled', () => {
+    for (const status of ['closed', 'cancelled'] as const) {
+      expect(notesIn(render(receiptDraft({ purchaseOrderStatus: status }))), status).toEqual([
+        {
+          of: 'orderEnded',
+          words: ar(`${P}.notes.orderEnded`, { status: ar(`${ORDER}.status.${status}`) }),
+          opens: null,
+        },
+      ]);
+    }
+  });
+
+  it('tells whoever approved the order that they do not post its receipt, and nobody else', () => {
+    expect(notesIn(render(receiptDraft({ mayPost: false })))).toEqual([
+      POSTING,
+      { of: 'approver', words: ar(`${P}.notes.approver`), opens: null },
+    ]);
+    // The plan's own sentence (§9.4). Who may write the receipt is no part of it: the reader may hold no
+    // key that writes one, and an order that has ended takes none.
+    expect(ar(`${P}.notes.approver`)).toBe('اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.');
+    for (const mayPost of [true, null])
+      expect(notesIn(render(receiptDraft({ mayPost }))), String(mayPost)).toEqual([POSTING]);
+  });
+
+  it('names another draft of the same order and store, by whoever wrote it, and opens it', () => {
+    const opens = '/administration/goods-receipts/gr-7';
+    const html = render(
+      receiptDraft({
+        otherDrafts: [
+          { id: 'gr-7', ...WRITTEN },
+          { id: 'gr-8', writtenBy: null, day: '2026-12-18' },
+        ],
+      }),
+    );
+    const open = ar(`${P}.notes.open`);
+    expect(notesIn(html)).toEqual([
+      POSTING,
+      {
+        of: 'otherDraft',
+        words: `${ar(`${P}.notes.otherDraft`, { name, day: on })} ${open}`,
+        opens,
+      },
+      {
+        of: 'otherDraft',
+        words: `${ar(`${P}.notes.otherDraftOf`, { day: on })} ${open}`,
+        opens: '/administration/goods-receipts/gr-8',
+      },
+    ]);
+  });
+
+  it('names another receipt of the same paper by its number, or as a draft, and opens it', () => {
+    const open = ar(`${P}.notes.open`);
+    for (const [over, words] of [
+      [{}, ar(`${P}.notes.sameNote`, { number, name, day: on })],
+      [{ writtenBy: null }, ar(`${P}.notes.sameNoteOf`, { number, day: on })],
+      [{ number: null, status: 'draft' }, ar(`${P}.notes.sameNoteDraft`, { name, day: on })],
+      [
+        { number: null, status: 'draft', writtenBy: null },
+        ar(`${P}.notes.sameNoteDraftOf`, { day: on }),
+      ],
+    ] as const) {
+      expect(notesIn(render(receiptDraft({ sameNoteReceipts: [{ ...NOTE, ...over }] })))).toEqual([
+        POSTING,
+        {
+          of: 'sameNote',
+          words: `${words} ${open}`,
+          opens: '/administration/goods-receipts/gr-9',
+        },
+      ]);
+    }
+  });
+
+  it('says of one out of the reader’s reach that it is, with no link to it', () => {
+    const closed = { ...NOTE, opens: false, id: null, writtenBy: null, day: null };
+    for (const [other, words] of [
+      [closed, ar(`${P}.notes.sameNoteClosed`, { number })],
+      [{ ...closed, number: null, status: 'draft' as const }, ar(`${P}.notes.sameNoteDraftClosed`)],
+      // What the server says of the reader's reach decides, whatever else it sent.
+      [{ ...NOTE, opens: false }, ar(`${P}.notes.sameNoteClosed`, { number })],
+    ] as const) {
+      expect(notesIn(render(receiptDraft({ sameNoteReceipts: [other] })))).toEqual([
+        POSTING,
+        { of: 'sameNote', words, opens: null },
+      ]);
+    }
+  });
+
+  it('is said of a draft alone', () => {
+    for (const ended of [receiptPosted(), receiptCancelled()]) {
+      expect(notesIn(render(ended, [VIEW, CREATE])), ended.status).toEqual([]);
+    }
+  });
+});
+
+describe('what it says of the receipt', () => {
+  it('is its order, its supplier, its store, the supplier’s paper, who wrote it and the notes', () => {
+    const html = render();
+    expect(fact(html, ar(`${ORDER}.sections.order`))).toBe('PO-2026-000001');
+    expect(fact(html, ar(`${ORDER}.columns.supplier`))).toBe('المتحدة للتوريدات');
+    expect(fact(html, s('warehouse'))).toBe('مخزن القاهرة الرئيسي');
+    expect(html).toContain('<span dir="ltr">CAI-01</span>');
+    expect(fact(html, s('branch'))).toBe('فرع القاهرة');
+    expect(fact(html, ar(`${P}.fields.deliveryNoteNo`))).toBe('DN-77/ب');
+    expect(fact(html, ar(`${P}.fields.writtenBy`))).toBe('سامي ناصر');
+    expect(fact(html, s('createdAt'))).toBe(formatDate('2026-12-19T08:00:00.000Z', 'ar'));
+    expect(fact(html, s('notes'))).toBe('وصلت مع سائق المورد');
+    const bare = render(
+      receiptDraft({ deliveryNoteNo: null, notes: null, createdByUserId: 'u-gone' }),
+    );
+    for (const label of [
+      ar(`${P}.fields.deliveryNoteNo`),
+      s('notes'),
+      ar(`${P}.fields.writtenBy`),
+    ]) {
+      expect(fact(bare, label), label).toBe('—');
+    }
+  });
+
+  it('opens the order for whoever may read orders, and names it to everyone else', () => {
+    const label = ar(`${ORDER}.sections.order`);
+    expect(factMarkup(render(receiptDraft(), [VIEW, ORDERS]), label)).toContain(
+      'href="/administration/purchase-orders/po-1"',
+    );
+    const named = factMarkup(render(receiptDraft(), [VIEW, CREATE]), label);
+    expect(named).not.toContain('<a');
+    expect(text(named)).toBe('PO-2026-000001');
+  });
+
+  it('is the day the goods are due on a draft alone, a dash where the order names none', () => {
+    const label = ar(`${ORDER}.columns.delivery`);
+    expect(fact(render(receiptDraft()), label)).toBe(formatYmd('2026-12-28', 'ar'));
+    expect(fact(render(receiptDraft({ expectedDeliveryAt: null })), label)).toBe('—');
+    for (const ended of [receiptPosted(), receiptCancelled()])
+      expect(render(ended), ended.status).not.toContain(`>${label}</dt>`);
+  });
+
+  it('is how it ended, by whom, and nothing of an end it has not reached', () => {
+    expect(stamps(render())).toEqual([
+      [s('postedAt'), formatDate(receiptPosted().postedAt ?? '', 'ar')],
+      [ar('administration.openingBalances.fields.postedBy'), 'كريم فؤاد'],
+    ]);
+    expect(stamps(render(receiptCancelled()))).toEqual([
+      [s('cancelledAt'), formatDate('2026-12-21T10:00:00.000Z', 'ar')],
+      [ar('administration.purchaseRequests.fields.cancelledBy'), 'كريم فؤاد'],
+    ]);
+    expect(stamps(render(receiptCancelled({ cancelledByUserId: 'u-gone' })))[1]?.[1]).toBe('—');
+    expect(render(receiptDraft())).not.toContain('data-receipt-stamps');
+  });
+});
+
+describe('its lines', () => {
+  const l = (key: string): string => ar(`${P}.lines.${key}`);
+  const FIRST = ['itemCode', 'item', 'unit'].map((key) => ar(`${STOCK}.lines.${key}`));
+  const CAME = ['delivered', 'accepted', 'refused', 'reasonCode'].map(l);
+  const NOTES = ar(`${STOCK}.lines.notes`);
+  const cells = (html: string, itemCode: string): string[] => rowOf(html, itemCode).map(text);
+  /** What is said under a line's figure, in amber. */
+  const marksIn = (html: string): string[] =>
+    [...html.matchAll(/<span role="note" data-receipt-mark=""[^>]*>([^<]*)</gu)].map(
+      (m) => m[1] ?? '',
+    );
+  /** The cell of what is still to come, on a draft. */
+  const TO_COME = 7;
+
+  it('say what came, what was taken in and what was refused, and why', () => {
+    const html = render(receiptDraft());
+    expect(headings(html)).toEqual([...FIRST, ...CAME, l('toCome'), NOTES]);
+    expect(cells(html, 'ITM-00001')).toEqual([
+      'ITM-00001',
+      'ورق تصوير',
+      'رزمة',
+      formatNumber(50, 'ar'),
+      formatNumber(50, 'ar'),
+      formatNumber(0, 'ar'),
+      '—',
+      formatNumber(60, 'ar'),
+      '—',
+    ]);
+    expect(cells(html, 'ITM-00002')).toEqual([
+      'ITM-00002',
+      'أقلام جاف',
+      'علبة',
+      formatNumber(12, 'ar'),
+      formatNumber(10, 'ar'),
+      formatNumber(2, 'ar'),
+      `${ar(`${P}.rejectionReasons.other`)}لون غير مطلوب`,
+      formatNumber(20, 'ar'),
+      'سُلِّمت على دفعتين',
+    ]);
+    expect(render(receiptDraft({ lines: [] }))).toContain(ar(`${P}.noLines`));
+  });
+
+  it('take what was refused from the server, and work out nothing', () => {
+    const html = render(
+      receiptDraft({
+        lines: [receiptLine({ deliveredQty: 50, acceptedQty: 40, rejectedQty: 7 })],
+      }),
+    );
+    expect(cells(html, 'ITM-00001')[5]).toBe(formatNumber(7, 'ar'));
+  });
+
+  it('name each reason in its own words', () => {
+    for (const reasonCode of ADMINISTRATION_REJECTION_REASONS) {
+      const lines = [receiptLine({ acceptedQty: 45, rejectedQty: 5, reasonCode })];
+      expect(cells(render(receiptPosted({ lines })), 'ITM-00001')[6], reasonCode).toBe(
+        ar(`${P}.rejectionReasons.${reasonCode}`),
+      );
+    }
+  });
+
+  it('say what is still to come on a draft alone, and a dash where it is not known', () => {
+    for (const ended of [receiptPosted(), receiptCancelled()]) {
+      expect(headings(render(ended)), ended.status).toEqual([...FIRST, ...CAME, NOTES]);
+    }
+    const unknown = render(receiptDraft({ lines: [receiptLine({ toComeQty: null })] }));
+    expect(cells(unknown, 'ITM-00001')[TO_COME]).toBe('—');
+    const none = render(receiptDraft({ lines: [receiptLine({ acceptedQty: 0, toComeQty: 0 })] }));
+    expect(cells(none, 'ITM-00001')[TO_COME]).toBe(formatNumber(0, 'ar'));
+  });
+
+  it('are marked with what the posting will ask for, on a draft alone', () => {
+    const lines = [
+      receiptLine({ toComeQty: 30 }),
+      receiptLine({ lineId: 'gl-2', acceptedQty: 45, rejectedQty: 5 }),
+      receiptLine({ lineId: 'gl-3', acceptedQty: 45, rejectedQty: 5, reasonCode: 'other' }),
+    ];
+    const over = ar(`${P}.lines.overToCome`, { qty: formatNumber(30, 'ar') });
+    expect(marksIn(render(receiptDraft({ lines })))).toEqual([
+      over,
+      l('reasonMissing'),
+      l('reasonWordsMissing'),
+    ]);
+    // Once the order takes no more, the note above the cards says it once.
+    expect(marksIn(render(receiptDraft({ lines, purchaseOrderStatus: 'closed' })))).toEqual([
+      l('reasonMissing'),
+      l('reasonWordsMissing'),
+    ]);
+    expect(marksIn(render(receiptDraft()))).toEqual([]);
+    for (const ended of [receiptPosted({ lines }), receiptCancelled({ lines })])
+      expect(marksIn(render(ended)), ended.status).toEqual([]);
+  });
+
+  it('say under its unit what an item is counted in since the order was written', () => {
+    const now = { unitId: 'u-case', unitName: { ar: 'كرتونة', en: 'Case' } };
+    const html = render(
+      receiptDraft({
+        lines: [
+          receiptLine({ unitNow: now }),
+          receiptLine({ lineId: 'gl-2', unitNow: { ...now, unitName: null } }),
+        ],
+      }),
+    );
+    expect([...html.matchAll(/data-receipt-unit="">([^<]*)</gu)].map(([, words]) => words)).toEqual(
+      [
+        ar(`${P}.lines.unitNow`, { unit: isolatedLabel('كرتونة') }),
+        ar(`${P}.refusals.unitChanged`),
+      ],
+    );
+    expect(render()).not.toContain('data-receipt-unit');
+  });
+
+  it('name no price to anybody', () => {
+    const html = render(receiptDraft(), [VIEW, CREATE, ORDERS]);
+    for (const key of [
+      'administration.stock.movements.columns.unitCost',
+      `${ORDER}.lines.unitPrice`,
+      `${ORDER}.lines.lineTotal`,
+    ])
+      expect(html, key).not.toContain(ar(key));
+  });
+});
+
+describe('its files', () => {
+  const ADD = 'data-receipt-files-add';
+  const handed = () => {
+    const props = vi.mocked(DocumentAttachments).mock.lastCall?.[0];
+    if (props === undefined) throw new Error('no files card');
+    return props;
+  };
+
+  it('stand on every record, and change only while the draft may be edited', () => {
+    expect(render(receiptDraft(), [VIEW, CREATE])).toContain(ADD);
+    for (const receipt of [
+      receiptPosted(),
+      receiptCancelled(),
+      receiptDraft({ availableActions: [act('cancel', CREATE)] }),
+    ]) {
+      const html = render(receipt, [VIEW, CREATE]);
+      expect(html, receipt.status).toContain('إذن تسليم المورد');
+      expect(html, receipt.status).not.toContain(ADD);
+    }
+    expect(render(receiptPosted({ attachments: [] }))).toContain(ar(`${P}.attachments.none`));
+  });
+
+  it('are the receipt’s own: its words, what a file may be, and its calls', async () => {
+    render(receiptDraft(), [VIEW, CREATE]);
+    const { of, name, takes, words, add, remove, load } = handed();
+    expect(of).toBe('receipt');
+    // A draft has no number: a refusal told once the dialog is gone goes by its order's.
+    expect(name).toBe(isolatedLabel('PO-2026-000001'));
+    expect(takes).toEqual({
+      mimes: ADMINISTRATION_DELIVERY_DOCUMENT_MIMES,
+      maxMb: ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
+    });
+    expect(words).toEqual({
+      ...Object.fromEntries(
+        ['title', 'none', 'full', 'labelHint', 'removeBody', 'unconfirmed'].map((key) => [
+          key,
+          ar(`${P}.attachments.${key}`),
+        ]),
+      ),
+      ...Object.fromEntries(
+        ['stale', 'staleUnread', 'moved'].map((key) => [key, ar(`${P}.refusals.${key}`)]),
+      ),
+    });
+    const file = new File(['x'], 'note.pdf', { type: 'application/pdf' });
+    const added = { id: 'gr-1', file, label: 'إذن تسليم المورد', version: 2 };
+    await add.mutateAsync(added);
+    expect(receiptsApi.addGoodsReceiptAttachment).toHaveBeenCalledExactlyOnceWith(added);
+    const removed = { id: 'gr-1', attachmentId: 'f-1', version: 2 };
+    await remove.mutateAsync(removed);
+    expect(receiptsApi.removeGoodsReceiptAttachment).toHaveBeenCalledExactlyOnceWith(removed);
+    void load('f-1');
+    expect(receiptsApi.fetchGoodsReceiptAttachment).toHaveBeenCalledExactlyOnceWith('gr-1', 'f-1');
+  });
+
+  it('say on a 204 that the receipt is out of reach, and read it again for a scan', async () => {
+    const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+    const reread = vi.mocked(receiptsApi.getGoodsReceipt);
+    reread.mockResolvedValue(receiptDraft());
+    render(receiptDraft({ attachments: [evidenceFile({ scanStatus: 'pending' })] }), [
+      VIEW,
+      CREATE,
+    ]);
+    const { say, onScanPending } = handed();
+    say('the outcome', receiptDraft());
+    expect(success).toHaveBeenLastCalledWith('the outcome');
+    say('the outcome', undefined);
+    expect(success).toHaveBeenLastCalledWith('the outcome', ar(`${P}.outcomes.gone`));
+    onScanPending();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('gr-1'));
+  });
+});

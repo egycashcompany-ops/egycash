@@ -274,6 +274,18 @@ export const useStockedActiveItemSearch = (search: string, enabled: boolean) =>
     staleTime: 30_000,
   });
 
+/**
+ * The search of a register's item filter (P5.W3a): every item, for a line may name one since retired, or
+ * one no store keeps.
+ */
+export const useItemFilterSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: itemListKey({ picker: search, all: true }),
+    queryFn: () => api.listItems({ search, page: 1, pageSize: api.ITEM_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
 export const useAdministrationItem = (id: string) =>
   useQuery({
     queryKey: itemKey(id),

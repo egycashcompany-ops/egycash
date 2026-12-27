@@ -13,6 +13,8 @@ import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
+  goodsReceiptKey,
+  goodsReceiptListKey,
   openingBalanceKey,
   openingBalanceListKey,
   procurementPolicyKey,
@@ -20,6 +22,7 @@ import {
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  receivableKey,
   rfqComparisonKey,
   rfqKey,
   rfqListKey,
@@ -48,6 +51,7 @@ const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
+const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -446,7 +450,7 @@ describe('the opening balance’s realtime row', () => {
   });
 });
 
-// P5.6: the receipts' topic; their screens come in P5.W3.
+// P5.6: the receipts' topic, read by their screens (P5.W3a).
 describe('the goods receipt’s realtime row', () => {
   const receipts = [...administrationKeys.goodsReceipts];
 
@@ -467,6 +471,26 @@ describe('the goods receipt’s realtime row', () => {
       'administration.purchaseOrder',
       'administration.supplierReturn',
     ]);
+  });
+
+  it('reaches the register, what is due at the stores and every record', () => {
+    for (const key of [
+      goodsReceiptListKey({ page: 1 }),
+      receivableKey({ page: 1 }),
+      goodsReceiptKey('gr-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(receipts);
+    }
+  });
+
+  it('is joined by no holder of `.create` alone, so what is due is read again on the return to the tab', () => {
+    for (const read of ['useReceivable', 'useGoodsReceipt']) {
+      const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
   });
 });
 

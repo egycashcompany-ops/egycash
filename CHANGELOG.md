@@ -315,10 +315,33 @@ its entry here in the same PR.
   - Posting a return, which takes the goods out of the stock, comes in the next slice.
   - Two new permissions: «عرض مرتجعات المشتريات», which the storekeeper, the Administrative Affairs manager and the
     internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
+- **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): what the stores still wait for, and the goods
+  receipts, «أذون الاستلام», each with its page. **No screen writes a receipt yet, or edits one:** that form is the next
+  slice, and posting a receipt, which puts its goods into the stock, comes after it.
+  - «أذون الاستلام» is in the menu and on the module's home page, for whoever may read goods receipts: each one with its
+    status, its purchase order, its supplier, its store, the number of the supplier's delivery note, how many lines it
+    has and the day it was posted, and «به مرفوض» where goods were refused. It is searched by the start of its number,
+    of the order's or of the delivery note's, and filtered by status, store, supplier, item or the days it was posted
+    on. Suppliers and items no longer in use can be chosen there too.
+  - A receipt's page shows for each line how much the supplier delivered, how much was accepted, how much was refused
+    and why, with who wrote the receipt and the supplier's papers, «مستندات التوريد». While it is a draft, whoever may
+    write it attaches files to it there and removes them, or cancels it. No price is shown to anybody.
+  - Above a draft the page says that nothing was added to the store's balance by it, and that its purchase order cannot
+    be cancelled while it stands; or, once the order takes no more goods, that the draft is to be cancelled. It also
+    says when the reader approved the order, and so may not post its receipt, and when there is another draft for the
+    same store, or another receipt with the same delivery-note number.
+  - A draft's line shows what is still to come of it now, and is marked when more was accepted than that, when the
+    reason for a refusal is missing, or when its item is now counted in another unit.
+  - «بانتظار التوريد» opens from the page «أذون الاستلام», or from its count on the home page, for whoever may write
+    goods receipts: under each order and store, the items still to come, with how much was ordered, received, cancelled
+    and is still to come, «متأخر» once the delivery day has passed, and the drafts already written. No ready-made role
+    but the system administrator's has that permission yet.
+  - In «حركة المخزون» the number of a goods receipt opens it, for whoever may read it.
 - **Administrative Affairs: what is due at a store.** P5.6b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §10.1): the goods that a store still waits for, of the
-  purchase orders sent to their suppliers. It has no screen yet, and **no ready-made role can read it**: it needs the
-  permission to write a goods receipt, which no ready-made role holds before the stores start.
+  purchase orders sent to their suppliers. Its page came with P5.W3a, above. **No ready-made role can read it**: it
+  needs the permission to write a goods receipt, which no ready-made role holds before the stores start.
   - Whoever receives for a store sees each order that still brings something to it, whichever branch bought the goods:
     its number, its supplier, the day it is to come and whether that day has passed, and for each item how much was
     ordered, how much arrived, how much was cancelled and how much is still to come.
@@ -327,11 +350,12 @@ its entry here in the same PR.
   - Beside each order it names the draft receipts already written for that store, and it says when the reader may not
     post a receipt because they approved the order. It shows no prices.
   - When an order is sent, cut, closed short or cancelled, the branches of its stores are told at once, so that the
-    list, once it has its screen, refreshes by itself.
+    list refreshes by itself.
 - **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
-  in one delivery, «إذن استلام». It has no screen yet, and **no ready-made role can write one**: until the stores
-  start, only an account that holds every permission can, or a role made by hand.
+  in one delivery, «إذن استلام». Its pages came with P5.W3a, above; the form that writes one is still to come. **No
+  ready-made role can write one**: until the stores start, only an account that holds every permission can, or a role
+  made by hand.
   - A goods receipt is written on one purchase order that was sent to its supplier, and on one store that the order
     delivers to. For each line that came it says how much was delivered, how much was accepted, and why the rest was
     refused: damaged, not as ordered, expired, more than was ordered, or another reason in words.

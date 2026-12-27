@@ -356,9 +356,9 @@ describe('a document’s number', () => {
     expect(cell('OB-2026-000001')).toContain('href="/administration/stock/opening-balances/ob-1"');
     expect(cell('ADJ-2026-000001')).toContain('href="/administration/stock-adjustments/adj-1"');
     expect(cell('ADJ-2026-000001')).toContain('dir="ltr"');
-    // The reader may not open one, and the other opens on no page yet.
+    expect(cell('GRN-2026-000003')).toContain('href="/administration/goods-receipts/gr-1"');
+    // The reader may not open this one.
     expect(cell('ADJ-2026-000002')).not.toContain('href=');
-    expect(cell('GRN-2026-000003')).not.toContain('href=');
   });
 });
 

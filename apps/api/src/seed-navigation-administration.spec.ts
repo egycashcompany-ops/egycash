@@ -148,6 +148,17 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/OpeningBalanceDetailPage.tsx',
     link: /navigate\(`\/administration\/stock\/opening-balances\/\$\{opening\.id\}\/edit`\)/u,
   },
+  // What is still to come to the reader's stores, opened from the receipts' register's action and the
+  // home's count (P5.W3a).
+  '/administration/goods-receipts/receivable': {
+    page: 'pages/GoodsReceiptsPage.tsx',
+    link: /navigate\('\/administration\/goods-receipts\/receivable'\)/u,
+  },
+  // A receipt's record, opened from its register's row — and from a movement (P5.W3a).
+  '/administration/goods-receipts/:id': {
+    page: 'pages/GoodsReceiptsPage.tsx',
+    link: /navigate\(`\/administration\/goods-receipts\/\$\{receipt\.id\}`\)/u,
+  },
   // The adjustments awaiting a decision within the reader's reach, opened from the register's action
   // and the home's count, as the orders' are (P5.W1b).
   '/administration/stock-adjustments/awaiting-decision': {
@@ -207,7 +218,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, the three procurement registers, the stock, its adjustments and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W1b, P3.W3)', () => {
+  it('are the five Phase 1 screens, the three procurement registers, the stock, the goods receipts, the stock adjustments and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W3a, P5.W1b, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -218,6 +229,7 @@ describe('the rows', () => {
       ['Requests for quotation', 'طلبات عروض الأسعار', '/administration/rfqs'],
       ['Purchase orders', 'أوامر الشراء', '/administration/purchase-orders'],
       ['Stock', 'المخزون', '/administration/stock'],
+      ['Goods receipts', 'أذون الاستلام', '/administration/goods-receipts'],
       ['Stock adjustments', 'التسويات المخزنية', '/administration/stock-adjustments'],
       ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
@@ -262,6 +274,7 @@ describe('the rows', () => {
       'chat',
       'cart',
       'layers',
+      'inbox',
       'edit',
       'settings',
     ]);

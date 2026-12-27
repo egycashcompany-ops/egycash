@@ -151,10 +151,11 @@ export const stockMovementsPath = (
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2). */
+/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a). */
 export const STOCK_DOCUMENT_PATHS: Readonly<
   Partial<Record<AdministrationStockDocumentKind, string>>
 > = {
+  goodsReceipt: '/administration/goods-receipts',
   openingBalance: '/administration/stock/opening-balances',
   stockAdjustment: '/administration/stock-adjustments',
 };

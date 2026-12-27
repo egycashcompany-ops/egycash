@@ -36,6 +36,7 @@ const ORDER_CLIENT = client('purchase-orders-api.ts');
 const STOCK_CLIENT = client('stock-api.ts');
 const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 const OPENING_CLIENT = client('opening-balances-api.ts');
+const RECEIPT_CLIENT = client('goods-receipts-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -53,7 +54,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the fourteen routers the client targets', () => {
+  it('mounts the fifteen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -65,8 +66,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       expect(MANIFEST, prefix).toContain(`prefix: '${prefix}'`);
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
-    // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b) and the opening
-    // balances' (P5.W2), and may the RFQs' (P3.W1).
+    // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b), the opening
+    // balances' (P5.W2) and the goods receipts' (P5.W3a), and may the RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -82,6 +83,9 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/opening-balances',\s*router: buildAdministrationOpeningBalancesRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/goods-receipts',\s*router: buildAdministrationGoodsReceiptsRouter\(\)/u,
     );
   });
 
@@ -655,9 +659,71 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
+  it('the goods receipts: list, what is due, one, and the cancel its record draws (P5.W3a)', () => {
+    const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
+    const served = declared(routes);
+    for (const route of [
+      'get /',
+      'get /receivable',
+      'get /:id',
+      'post /:id/cancel',
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    // A literal registered after '/:id' would be read as a receipt's id — and 400.
+    const registered = (path: string): number =>
+      routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
+    expect(registered('/receivable')).toBeGreaterThan(-1);
+    expect(registered('/receivable')).toBeLessThan(registered('/:id'));
+    for (const call of [
+      '`/administration/goods-receipts${buildQuery(params)}`',
+      '`/administration/goods-receipts/receivable${buildQuery(params)}`',
+      'get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`)',
+    ]) {
+      expect(RECEIPT_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read, a file's two among them.
+    const controller = read('warehouses/goods-receipts/goods-receipt.controller.ts');
+    expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
+    // The cancel alone: a draft's create and edit come with their form, and a posting with its route.
+    expect(
+      RECEIPT_CLIENT.match(/\bpost<AdministrationGoodsReceiptDetailDto \| undefined>\(/gu),
+    ).toHaveLength(1);
+    expect(RECEIPT_CLIENT).toMatch(
+      /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
+    );
+    expect(RECEIPT_CLIENT).not.toMatch(/\/post`|\bpatch</u);
+  });
+
+  it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W3a)', () => {
+    const adding = RECEIPT_CLIENT.slice(
+      RECEIPT_CLIENT.indexOf('export const addGoodsReceiptAttachment'),
+      RECEIPT_CLIENT.indexOf('export const removeGoodsReceiptAttachment'),
+    );
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...adding.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    expect(adding).toMatch(
+      /upload<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/attachments`/u,
+    );
+    expect(RECEIPT_CLIENT).toContain(
+      'fetchBlob(`/administration/goods-receipts/${id}/attachments/${attachmentId}`)',
+    );
+    expect(RECEIPT_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    expect(RECEIPT_CLIENT).toMatch(
+      /del<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's, the RFQ's, the order's, the adjustment's and the opening's one DELETE
-    // each remove a file's link (pinned above).
+    // The supplier's, the request's, the RFQ's, the order's, the adjustment's, the opening's and the
+    // receipt's one DELETE each remove a file's link (pinned above).
     for (const source of [
       CATALOG_CLIENT,
       WAREHOUSE_CLIENT,

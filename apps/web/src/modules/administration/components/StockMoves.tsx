@@ -1,8 +1,10 @@
 // The lines that a stock document's posting moves, as the dialog that posts it lists them (P5 plan §9.4): a
 // stock adjustment's last approval (P5.W1b) and an opening balance's posting (P5.W2). Each line is its item,
 // its quantity in the unit it was written in, and what stands in its way. No cost is among them (OD-37 A).
+// The mark of a unit that changed since stands on the records too, a goods receipt's among them (P5.W3a).
 import { type ReactNode } from 'react';
 import {
+  type AdministrationGoodsReceiptLineDto,
   type AdministrationOpeningBalanceLineDto,
   type AdministrationStockAdjustmentLineDto,
   type Locale,
@@ -13,7 +15,7 @@ import { formatNumber, localized } from '../../../shared/lib/format';
 import { isolatedLabel } from './DocumentAttachments';
 
 /** Whose lines they are, which names their marks: `data-adjustment-moves`, `data-opening-moves`. */
-type MovingDocument = 'adjustment' | 'opening';
+type MovingDocument = 'adjustment' | 'opening' | 'receipt';
 
 /** What a line whose unit changed since is told, in the words of its own document. */
 const UNIT_WORDS: Readonly<Record<MovingDocument, { now: string; unread: string }>> = {
@@ -25,18 +27,28 @@ const UNIT_WORDS: Readonly<Record<MovingDocument, { now: string; unread: string 
     now: 'administration.openingBalances.lines.unitNow',
     unread: 'administration.openingBalances.refusals.unitChanged',
   },
+  receipt: {
+    now: 'administration.goodsReceipts.lines.unitNow',
+    unread: 'administration.goodsReceipts.refusals.unitChanged',
+  },
 };
 
 /**
  * That a line's item is no longer counted in the unit its quantity was written in, with the one it has now:
- * nothing is posted of it until it is written again.
+ * nothing is posted of it until it is written again, or, on a goods receipt, whose lines are in the order's
+ * unit, until the item's unit is put back.
  */
 export const StockUnitMark = ({
   of,
   line,
 }: {
   of: MovingDocument;
-  line: Pick<AdministrationOpeningBalanceLineDto | AdministrationStockAdjustmentLineDto, 'unitNow'>;
+  line: Pick<
+    | AdministrationGoodsReceiptLineDto
+    | AdministrationOpeningBalanceLineDto
+    | AdministrationStockAdjustmentLineDto,
+    'unitNow'
+  >;
 }): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);

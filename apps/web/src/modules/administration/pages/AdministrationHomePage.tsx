@@ -21,7 +21,9 @@
 // The requests for quotation (P3.W1, P3 plan §9.4) add a tile and no count, and so does the procurement
 // policy (P3.W3), which is one record, and the stock (P5.W1a, P5 plan §9.4). The purchase orders add a
 // tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2), which their approver
-// too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4).
+// too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods receipts add a tile
+// under `.view`, and the count of what is still to come to the reader's stores under `.create`, which a
+// keeper may have alone (P5.W3a, P5 plan §9.4).
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -46,6 +48,7 @@ import {
 } from '../../../shared/ui/icons';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAdministrationItems } from '../api/catalog-queries';
+import { useReceivable } from '../api/goods-receipts-queries';
 import { usePurchaseOrdersAwaitingDecision } from '../api/purchase-orders-queries';
 import {
   usePurchaseRequests,
@@ -124,6 +127,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     permission: 'administrationStock.view',
   },
   {
+    to: '/administration/goods-receipts',
+    titleKey: 'administration.nav.goodsReceipts',
+    descKey: 'administration.home.cards.goodsReceipts',
+    icon: InboxIcon,
+    permission: 'administrationGoodsReceipt.view',
+  },
+  {
     to: '/administration/stock-adjustments',
     titleKey: 'administration.nav.stockAdjustments',
     descKey: 'administration.home.cards.stockAdjustments',
@@ -155,10 +165,14 @@ export const PENDING_REQUESTS_PARAMS = {
 /** What awaits a decision within the reader's reach, of any document: a page and nothing else. */
 export const AWAITING_DECISION_PARAMS = { page: 1, pageSize: 1 } as const;
 
+/** What is still to come to the reader's stores: one for each order at each store, as its list pages them. */
+export const RECEIVABLE_PARAMS = { page: 1, pageSize: 1 } as const;
+
 /**
  * Where a count opens: its register under the view it counts. A bare URL would restore the
  * reader's remembered filters (a branch, a kind, «retired»), so the list could disagree with the
- * figure that opened it — the query string says what is counted, as IT's help-desk counts do.
+ * figure that opened it — the query string says what is counted, as IT's help-desk counts do. What is
+ * still to come is counted whole, so its link names the first page, and no filter is restored over it.
  */
 export const COUNT_LINKS = {
   warehouses: '/administration/warehouses?active=true',
@@ -168,6 +182,7 @@ export const COUNT_LINKS = {
   awaitingDecision: '/administration/purchase-requests/awaiting-decision',
   ordersAwaitingDecision: '/administration/purchase-orders/awaiting-decision',
   adjustmentsAwaitingDecision: '/administration/stock-adjustments/awaiting-decision',
+  receivable: '/administration/goods-receipts/receivable?page=1',
 } as const;
 
 /** A count tile's figure, its loading, or the caption that says it could not be read. */
@@ -194,6 +209,7 @@ const Counts = ({
   awaitingDecision,
   ordersAwaiting,
   adjustmentsAwaiting,
+  receivable,
 }: {
   warehouses: boolean;
   items: boolean;
@@ -202,6 +218,7 @@ const Counts = ({
   awaitingDecision: boolean;
   ordersAwaiting: boolean;
   adjustmentsAwaiting: boolean;
+  receivable: boolean;
 }): JSX.Element => {
   const t = useT();
   const warehouseCount = useCountTile(useAdministrationWarehouses(COUNT_PARAMS, warehouses));
@@ -217,6 +234,7 @@ const Counts = ({
   const adjustmentsAwaitingCount = useCountTile(
     useStockAdjustmentsAwaitingDecision(AWAITING_DECISION_PARAMS, adjustmentsAwaiting),
   );
+  const receivableCount = useCountTile(useReceivable(RECEIVABLE_PARAMS, receivable));
   // The shared tile draws a name on one line only, and a document count's name is the longest — so
   // wherever one is drawn, however few counts stand beside it, they sit two a row and three from
   // `xl` (measured: two fit every name at 1024 px, three at 1280, 1440 and 1920, in both
@@ -225,7 +243,7 @@ const Counts = ({
   // three at most, sit three a row from `lg`: a fourth column would stand empty and cut «Active
   // warehouses» at 1024 px. Two whole literals, so Tailwind finds both.
   const documentCount =
-    pendingRequests || awaitingDecision || ordersAwaiting || adjustmentsAwaiting;
+    pendingRequests || awaitingDecision || ordersAwaiting || adjustmentsAwaiting || receivable;
   return (
     <div
       className={
@@ -291,6 +309,14 @@ const Counts = ({
           {...adjustmentsAwaitingCount}
         />
       )}
+      {receivable && (
+        <StatCard
+          label={t('administration.home.dueDeliveries')}
+          icon={InboxIcon}
+          to={COUNT_LINKS.receivable}
+          {...receivableCount}
+        />
+      )}
     </div>
   );
 };
@@ -306,6 +332,8 @@ export const AdministrationHomePage = (): JSX.Element => {
   const countAwaitingDecision = can('administrationPurchaseRequest.approve');
   const countOrdersAwaiting = can('administrationPurchaseOrder.approve');
   const countAdjustmentsAwaiting = can('administrationStockAdjustment.approve');
+  // Under the key its list takes: `.view` opens the receipts, and not what is still to come.
+  const countReceivable = can('administrationGoodsReceipt.create');
   const anyCount =
     countWarehouses ||
     countItems ||
@@ -313,7 +341,8 @@ export const AdministrationHomePage = (): JSX.Element => {
     countPendingRequests ||
     countAwaitingDecision ||
     countOrdersAwaiting ||
-    countAdjustmentsAwaiting;
+    countAdjustmentsAwaiting ||
+    countReceivable;
 
   return (
     <PageContainer>
@@ -334,6 +363,7 @@ export const AdministrationHomePage = (): JSX.Element => {
               awaitingDecision={countAwaitingDecision}
               ordersAwaiting={countOrdersAwaiting}
               adjustmentsAwaiting={countAdjustmentsAwaiting}
+              receivable={countReceivable}
             />
           )}
           {shortcuts.length > 0 && (

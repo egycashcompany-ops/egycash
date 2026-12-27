@@ -53,6 +53,7 @@ import {
   purchaseOrderListKey,
   purchaseOrdersAwaitingDecisionKey,
   receivableKey,
+  returnableLinesKey,
   rfqListKey,
   rfqQuotationsKey,
   stockAdjustmentKey,
@@ -61,6 +62,8 @@ import {
   stockBalanceListKey,
   stockMovementListKey,
   supplierListKey,
+  supplierReturnKey,
+  supplierReturnListKey,
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
@@ -119,6 +122,7 @@ import {
 import * as rfqsApi from './rfqs-api';
 import { STOCK_ADJUSTMENT_SUBTREES, rereadStockAdjustment } from './stock-adjustments-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
+import { SUPPLIER_RETURN_SUBTREES } from './supplier-returns-queries';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
 vi.mock('./purchase-requests-api', async (importOriginal) => ({
@@ -329,8 +333,13 @@ describe('the module’s query keys', () => {
       receivableKey({ page: 1 }),
       goodsReceiptKey('gr-1'),
       orderGoodsReceiptsKey('po-1'),
+      returnableLinesKey('gr-1'),
     ];
-    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(4);
+    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(5);
+    // What is left to return is one receipt's, and a return's signal reaches it: it says what a posting would
+    // do to the order, so the order's reaches it too, as below (P5.W4a).
+    expect(returnableLinesKey('gr-1')).not.toEqual(returnableLinesKey('gr-2'));
+    expect(reachedBy('administration.supplierReturn', returnableLinesKey('gr-1'))).toBe(true);
     // Two orders' receipts are two lists, and a return's signal reaches each: they name what went back.
     expect(orderGoodsReceiptsKey('po-1')).not.toEqual(orderGoodsReceiptsKey('po-2'));
     // Nor are they kept as what is due of it, which answers another shape.
@@ -341,6 +350,18 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
       }
       for (const topic of ['administration.stock', 'administration.stockAdjustment']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
+      }
+    }
+    // A return's signal reaches its register and its record, and so does its receipt's, for a draft says
+    // what is left of it; an order's does not, nor the stock's (P5.W4a).
+    const ofReturns = [supplierReturnListKey({ page: 1 }), supplierReturnKey('sr-1')];
+    expect(ofReturns[0]).not.toEqual(ofReturns[1]);
+    for (const key of ofReturns) {
+      for (const topic of ['administration.supplierReturn', 'administration.goodsReceipt']) {
+        expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
+      }
+      for (const topic of ['administration.purchaseOrder', 'administration.stock']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
@@ -394,8 +415,19 @@ describe('the module’s query keys', () => {
       administrationKeys.openingBalances,
       administrationKeys.stock,
     ]);
-    // What a receipt posts moves the stock, its order, and the requests it buys for (P5.W3a).
+    // What a receipt posts moves the stock, its order, and the requests it buys for (P5.W3a); its returns
+    // say what is left of it (P5.W4a).
     expect(GOODS_RECEIPT_SUBTREES).toEqual([
+      administrationKeys.goodsReceipts,
+      administrationKeys.stock,
+      administrationKeys.purchaseOrders,
+      administrationKeys.purchaseRequests,
+      administrationKeys.supplierReturns,
+    ]);
+    // What a return posts moves the same five: its receipt says what went back, and its order or the
+    // requests get the quantity again.
+    expect(SUPPLIER_RETURN_SUBTREES).toEqual([
+      administrationKeys.supplierReturns,
       administrationKeys.goodsReceipts,
       administrationKeys.stock,
       administrationKeys.purchaseOrders,

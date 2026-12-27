@@ -276,8 +276,8 @@ export const StockMovementsPage = (): JSX.Element => {
     {
       key: 'reason',
       header: t(`${P}.movements.columns.reason`),
-      render: ({ reasonCode, reason }) => {
-        const word = stockReasonKey(reasonCode);
+      render: ({ kind, reasonCode, reason }) => {
+        const word = stockReasonKey(reasonCode, kind);
         if (word === null && reason === null) return '—';
         return (
           <span className="flex max-w-xs flex-col gap-0.5 leading-tight">

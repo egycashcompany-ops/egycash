@@ -151,6 +151,7 @@ const PO_APPROVE = 'administrationPurchaseOrder.approve';
 const STOCK_VIEW = 'administrationStock.view';
 const GR_VIEW = 'administrationGoodsReceipt.view';
 const GR_CREATE = 'administrationGoodsReceipt.create';
+const SR_VIEW = 'administrationSupplierReturn.view';
 const ADJ_VIEW = 'administrationStockAdjustment.view';
 const ADJ_APPROVE = 'administrationStockAdjustment.approve';
 const POLICY_MANAGE = 'administrationProcurementPolicy.manage';
@@ -168,6 +169,7 @@ const ALL = [
   STOCK_VIEW,
   GR_VIEW,
   GR_CREATE,
+  SR_VIEW,
   ADJ_VIEW,
   ADJ_APPROVE,
   POLICY_MANAGE,
@@ -354,7 +356,26 @@ describe('the Administrative Affairs home', () => {
     );
   });
 
-  it('gives the stock adjustments their tile, after the goods receipts, and no count under the read key (P5.W1b)', () => {
+  it('gives the supplier returns their tile, after the goods receipts, and no count (P5.W4a)', () => {
+    const html = render([SR_VIEW]);
+    expect(html).toContain('href="/administration/supplier-returns"');
+    expect(html).toContain(ar('administration.nav.supplierReturns'));
+    expect(html).toContain(ar('administration.home.cards.supplierReturns'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
+    expect(tiles.indexOf('/administration/supplier-returns')).toBe(
+      tiles.indexOf('/administration/goods-receipts') + 1,
+    );
+    // Its arrow turns with the reading direction, to point back in both languages, and is as large as the
+    // others.
+    expect(html).toMatch(/<svg[^>]*class="h-6 w-6 rtl:-scale-x-100"[^>]*><path d="M9 14 4 9l5-5"/u);
+    // Whoever reads the receipts does not read the returns by that, nor whoever writes them.
+    for (const other of [GR_VIEW, 'administrationSupplierReturn.create'])
+      expect(render([other]), other).not.toContain('supplier-returns');
+  });
+
+  it('gives the stock adjustments their tile, after the supplier returns, and no count under the read key (P5.W1b)', () => {
     const html = render([ADJ_VIEW]);
     expect(html).toContain('href="/administration/stock-adjustments"');
     expect(html).toContain(ar('administration.nav.stockAdjustments'));
@@ -363,7 +384,7 @@ describe('the Administrative Affairs home', () => {
     expect(html).not.toContain(ar('administration.home.noAccessTitle'));
     const tiles = ADMINISTRATION_SHORTCUTS.map((card) => card.to);
     expect(tiles.indexOf('/administration/stock-adjustments')).toBe(
-      tiles.indexOf('/administration/goods-receipts') + 1,
+      tiles.indexOf('/administration/supplier-returns') + 1,
     );
     // Whoever reads the balances does not read the adjustments by that.
     expect(render([STOCK_VIEW])).not.toContain('stock-adjustments');

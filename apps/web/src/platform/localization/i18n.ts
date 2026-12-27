@@ -22266,6 +22266,8 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.lines.delivered': 'Delivered by the supplier',
   'administration.goodsReceipts.lines.accepted': 'Accepted',
   'administration.goodsReceipts.lines.refused': 'Refused',
+  'administration.goodsReceipts.lines.returned': 'Returned',
+  'administration.goodsReceipts.lines.value': 'Value accepted before tax',
   'administration.goodsReceipts.lines.toCome': 'Still to come',
   'administration.goodsReceipts.lines.toComeIs': 'Still to come: {{qty}}',
   'administration.goodsReceipts.lines.reasonCode': 'Reason for refusal',
@@ -22355,6 +22357,7 @@ const en: Record<string, string> = {
     'The file leaves this goods receipt’s documents. It stays in the system’s records.',
   'administration.goodsReceipts.attachments.unconfirmed':
     'The server did not confirm this — check the delivery documents on this page.',
+  'administration.goodsReceipts.returns.title': 'Returns of this goods receipt',
   'administration.goodsReceipts.updated': 'Goods receipt saved',
   'administration.goodsReceipts.errors.delivered':
     'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it came.',
@@ -22390,8 +22393,26 @@ const en: Record<string, string> = {
     'The purchase order’s lines due could not be read, so only this draft’s own lines are shown.',
   'administration.goodsReceipts.editor.emptyOrder':
     'There is nothing on this purchase order that you can receive for this warehouse now.',
-  // A supplier return (P5.W5a), as the receipt it takes back from names it: which of the two kinds it is,
-  // why, and what became of the quantity on the order (administration-module-phase-5.md §9.4).
+  // The supplier returns (P5.W4): the register, the record with its files, its posting and its cancel. The
+  // kinds, the reasons and what became of the quantity on the order are what a goods receipt and its order
+  // say of a return too (P5.W5a; administration-module-phase-5.md §9.4).
+  'administration.nav.supplierReturns': 'Supplier returns',
+  'administration.home.cards.supplierReturns':
+    'Goods sent back to suppliers, and receipts typed wrong and put right.',
+  'administration.supplierReturns.searchPlaceholder': 'Return or receipt number',
+  'administration.supplierReturns.columns.reasons': 'Reasons',
+  'administration.supplierReturns.filters.receiptIs': 'Goods receipt:',
+  'administration.supplierReturns.filters.receipt': 'A chosen goods receipt',
+  'administration.supplierReturns.filters.clearReceipt': 'Clear the goods receipt filter',
+  'administration.supplierReturns.empty.filtered': 'No supplier returns match these filters.',
+  'administration.supplierReturns.empty.none': 'No supplier returns yet.',
+  'administration.supplierReturns.sections.return': 'Supplier return',
+  'administration.supplierReturns.fields.receipt': 'Goods receipt',
+  'administration.supplierReturns.fields.kind': 'Kind of return',
+  'administration.supplierReturns.fields.effect': 'Effect on the purchase order',
+  'administration.supplierReturns.noLines': 'This supplier return has no lines yet.',
+  'administration.supplierReturns.unread':
+    'This supplier return could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.supplierReturns.kinds.goods': 'Goods sent back to the supplier',
   'administration.supplierReturns.kinds.correction': 'Correction of a receipt typed wrong',
   'administration.supplierReturns.order.tookBack':
@@ -22402,6 +22423,74 @@ const en: Record<string, string> = {
   'administration.supplierReturns.reasonCodes.expired': 'Expired',
   'administration.supplierReturns.reasonCodes.entryError': 'Receipt typed wrong',
   'administration.supplierReturns.reasonCodes.other': 'Other',
+  'administration.supplierReturns.lines.qty': 'Quantity returned',
+  'administration.supplierReturns.lines.returnable': 'Left to return',
+  'administration.supplierReturns.lines.reasonCode': 'Reason for the return',
+  'administration.supplierReturns.lines.value': 'Value returned before tax',
+  'administration.supplierReturns.lines.reasonWordsMissing':
+    'The reason “Other” is not explained yet; it is needed before posting.',
+  'administration.supplierReturns.lines.overReturnable':
+    'More than is left to return now: {{qty}}.',
+  'administration.supplierReturns.effects.comesAgain':
+    'Once posted, the quantity is still to come on the purchase order again.',
+  'administration.supplierReturns.effects.reopensOrder':
+    'The purchase order closed when its delivery was complete: posting this reopens it, and the quantity is still to come on it again.',
+  'administration.supplierReturns.effects.backToRequests':
+    'The purchase order was ended before all of it came: it stays closed, and once posted the quantity goes back to the purchase requests.',
+  'administration.supplierReturns.effects.orderUnchanged':
+    'The purchase order is closed: this return does not change it, and nothing comes on it in its place.',
+  'administration.supplierReturns.acts.post': 'Post',
+  'administration.supplierReturns.acts.cancel': 'Cancel supplier return',
+  'administration.supplierReturns.reasons.outOfReach':
+    'Your permission for this act does not reach this supplier return — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.supplierReturns.dialogs.post.title': 'Post supplier return',
+  'administration.supplierReturns.dialogs.post.body':
+    'These quantities are taken off the warehouse’s balance, as they go back to the supplier. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.bodyCorrection':
+    'These quantities are taken off the warehouse’s balance, as they were typed wrong on the goods receipt. Nothing goes back to the supplier. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.nothingMoves':
+    'None of these lines entered the warehouse’s balance when received, so the balance does not change. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.notKept':
+    'A line that never entered the warehouse’s balance takes nothing off it.',
+  'administration.supplierReturns.dialogs.post.unread':
+    'The supplier return could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.supplierReturns.dialogs.post.landed':
+    'This posting is recorded in your name — check the supplier return on this page.',
+  'administration.supplierReturns.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this supplier return.',
+  'administration.supplierReturns.dialogs.cancel.body':
+    'A cancelled supplier return stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor the purchase order changes.',
+  'administration.supplierReturns.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the supplier return on this page.',
+  'administration.supplierReturns.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this supplier return.',
+  'administration.supplierReturns.outcomes.posted': 'Supplier return posted',
+  'administration.supplierReturns.outcomes.cancelled': 'Supplier return cancelled',
+  'administration.supplierReturns.outcomes.gone': 'You can no longer open this supplier return.',
+  'administration.supplierReturns.refusals.stale':
+    'This supplier return changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.supplierReturns.refusals.staleUnread':
+    'This supplier return changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.supplierReturns.refusals.moved':
+    'This supplier return changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.supplierReturns.refusals.noLines':
+    'Add at least one line before posting the supplier return.',
+  'administration.supplierReturns.refusals.qtyTooLarge':
+    'Only {{qty}} of this line is left to return, so no more can go back.',
+  'administration.supplierReturns.refusals.qtyNone': 'Nothing of this line is left to return.',
+  'administration.supplierReturns.refusals.unknownLine': 'This line is not on the goods receipt.',
+  'administration.supplierReturns.refusals.duplicateLine':
+    'This line is on the supplier return twice. Keep it once.',
+  'administration.supplierReturns.refusals.unitChanged':
+    'This item’s unit has changed since the goods receipt was written, so the supplier return is not posted until it is put back.',
+  'administration.supplierReturns.attachments.none':
+    'No files were attached to this supplier return.',
+  'administration.supplierReturns.attachments.full':
+    'The supplier return holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.supplierReturns.attachments.labelHint':
+    'What the file is — such as a photo of the damage or the supplier’s receipt for the goods.',
+  'administration.supplierReturns.attachments.removeBody':
+    'The file leaves this supplier return’s documents. It stays in the system’s records.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -44770,6 +44859,8 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.lines.delivered': 'المُسلَّم من المورد',
   'administration.goodsReceipts.lines.accepted': 'المقبول',
   'administration.goodsReceipts.lines.refused': 'المرفوض',
+  'administration.goodsReceipts.lines.returned': 'المرتجع',
+  'administration.goodsReceipts.lines.value': 'قيمة المقبول قبل الضريبة',
   'administration.goodsReceipts.lines.toCome': 'المتبقي توريده',
   'administration.goodsReceipts.lines.toComeIs': 'المتبقي توريده: {{qty}}',
   'administration.goodsReceipts.lines.reasonCode': 'سبب الرفض',
@@ -44854,6 +44945,7 @@ const ar: Record<string, string> = {
     'يُزال الملف من مستندات إذن الاستلام هذا، ويبقى محفوظًا في سجلات النظام.',
   'administration.goodsReceipts.attachments.unconfirmed':
     'لم يؤكد الخادم هذا الإجراء — راجع مستندات التوريد في هذه الصفحة.',
+  'administration.goodsReceipts.returns.title': 'مرتجعات هذا الإذن',
   'administration.goodsReceipts.updated': 'حُفظ إذن الاستلام',
   'administration.goodsReceipts.errors.delivered':
     'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يصل منه شيء.',
@@ -44888,7 +44980,25 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.',
   'administration.goodsReceipts.editor.emptyOrder':
     'لا يوجد في أمر الشراء هذا ما يمكنك استلامه الآن لهذا المخزن.',
-  // مرتجع المشتريات (P5.W5a) كما يظهر تحت إذن الاستلام: نوعه وأسبابه وأثره في أمر الشراء.
+  // مرتجعات المشتريات (P5.W4): السجل، وصفحة المرتجع ومستنداته وترحيله وإلغاؤه. ونوعه وأسبابه وأثره في أمر
+  // الشراء يقولها إذن الاستلام وأمر الشراء أيضًا (P5.W5a).
+  'administration.nav.supplierReturns': 'مرتجعات المشتريات',
+  'administration.home.cards.supplierReturns':
+    'ما أُعيد إلى الموردين من البضائع المستلمة، وما صُحِّح من أخطاء إدخال الاستلام.',
+  'administration.supplierReturns.searchPlaceholder': 'رقم المرتجع أو إذن الاستلام',
+  'administration.supplierReturns.columns.reasons': 'الأسباب',
+  'administration.supplierReturns.filters.receiptIs': 'إذن الاستلام:',
+  'administration.supplierReturns.filters.receipt': 'إذن استلام محدَّد',
+  'administration.supplierReturns.filters.clearReceipt': 'إلغاء التصفية بإذن الاستلام',
+  'administration.supplierReturns.empty.filtered': 'لا توجد مرتجعات مشتريات مطابقة لعوامل التصفية.',
+  'administration.supplierReturns.empty.none': 'لا توجد مرتجعات مشتريات بعد.',
+  'administration.supplierReturns.sections.return': 'بيانات المرتجع',
+  'administration.supplierReturns.fields.receipt': 'إذن الاستلام',
+  'administration.supplierReturns.fields.kind': 'نوع المرتجع',
+  'administration.supplierReturns.fields.effect': 'أثره على أمر الشراء',
+  'administration.supplierReturns.noLines': 'لا توجد بنود في هذا المرتجع بعد.',
+  'administration.supplierReturns.unread':
+    'تعذّرت قراءة المرتجع من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.supplierReturns.kinds.goods': 'إرجاع بضاعة إلى المورد',
   'administration.supplierReturns.kinds.correction': 'تصحيح خطأ في إدخال الاستلام',
   'administration.supplierReturns.order.tookBack': 'خُصمت الكمية مما استُلم على أمر الشراء.',
@@ -44898,6 +45008,72 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.reasonCodes.expired': 'منتهي الصلاحية',
   'administration.supplierReturns.reasonCodes.entryError': 'خطأ في إدخال الاستلام',
   'administration.supplierReturns.reasonCodes.other': 'أخرى',
+  'administration.supplierReturns.lines.qty': 'الكمية المرتجعة',
+  'administration.supplierReturns.lines.returnable': 'المتاح للإرجاع',
+  'administration.supplierReturns.lines.reasonCode': 'سبب الإرجاع',
+  'administration.supplierReturns.lines.value': 'قيمة المرتجع قبل الضريبة',
+  'administration.supplierReturns.lines.reasonWordsMissing':
+    'لم يُوضَّح السبب «أخرى» بعد، ويلزم قبل ترحيل المرتجع.',
+  'administration.supplierReturns.lines.overReturnable':
+    'الكمية أكبر من المتاح للإرجاع الآن: {{qty}}.',
+  'administration.supplierReturns.effects.comesAgain':
+    'عند الترحيل تعود الكمية إلى المتبقي توريده على أمر الشراء.',
+  'administration.supplierReturns.effects.reopensOrder':
+    'أُغلق أمر الشراء باكتمال توريده، فيُعاد فتحه عند الترحيل وتعود الكمية إلى المتبقي توريده عليه.',
+  'administration.supplierReturns.effects.backToRequests':
+    'أُنهي أمر الشراء قبل اكتمال توريده، فيبقى مغلقًا وتعود الكمية عند الترحيل إلى طلبات الشراء.',
+  'administration.supplierReturns.effects.orderUnchanged':
+    'أمر الشراء مغلق، فلا يتغير بهذا المرتجع ولا يُنتظر عليه توريد بديل.',
+  'administration.supplierReturns.acts.post': 'ترحيل',
+  'administration.supplierReturns.acts.cancel': 'إلغاء مرتجع المشتريات',
+  'administration.supplierReturns.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذا المرتجع — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.supplierReturns.dialogs.post.title': 'ترحيل مرتجع المشتريات',
+  'administration.supplierReturns.dialogs.post.body':
+    'تُخصم كميات هذه البنود من رصيد المخزن لأنها تُعاد إلى المورد، ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.bodyCorrection':
+    'تُخصم كميات هذه البنود من رصيد المخزن لأنها سُجِّلت خطأً في إذن الاستلام، ولا يعود شيء إلى المورد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.nothingMoves':
+    'لم يدخل أي من هذه البنود رصيد المخزن عند استلامه، فلا يتغير الرصيد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.notKept':
+    'ما لم يدخل رصيد المخزن عند استلامه من هذه البنود لا يُخصم منه.',
+  'administration.supplierReturns.dialogs.post.unread':
+    'تعذّرت قراءة المرتجع من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.supplierReturns.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.supplierReturns.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا المرتجع، وقد رحَّله مستخدم آخر.',
+  'administration.supplierReturns.dialogs.cancel.body':
+    'يبقى المرتجع الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا أمر الشراء.',
+  'administration.supplierReturns.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.supplierReturns.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا المرتجع، وقد ألغاه مستخدم آخر.',
+  'administration.supplierReturns.outcomes.posted': 'رُحِّل مرتجع المشتريات',
+  'administration.supplierReturns.outcomes.cancelled': 'أُلغي مرتجع المشتريات',
+  'administration.supplierReturns.outcomes.gone': 'لم يعد بإمكانك فتح هذا المرتجع.',
+  'administration.supplierReturns.refusals.stale':
+    'تغيّر المرتجع بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.supplierReturns.refusals.staleUnread':
+    'تغيّر المرتجع بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.supplierReturns.refusals.moved':
+    'تغيّر المرتجع بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.supplierReturns.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل ترحيل المرتجع.',
+  'administration.supplierReturns.refusals.qtyTooLarge':
+    'المتاح للإرجاع من هذا البند {{qty}}، فلا يُرجَع أكثر منه.',
+  'administration.supplierReturns.refusals.qtyNone': 'لم يبقَ من هذا البند ما يُرجَع.',
+  'administration.supplierReturns.refusals.unknownLine': 'هذا البند ليس في إذن الاستلام.',
+  'administration.supplierReturns.refusals.duplicateLine':
+    'هذا البند مكرر في المرتجع. أبقِه مرة واحدة.',
+  'administration.supplierReturns.refusals.unitChanged':
+    'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الاستلام، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
+  'administration.supplierReturns.attachments.none': 'لم تُرفق بهذا المرتجع أي ملفات.',
+  'administration.supplierReturns.attachments.full':
+    'يضم المرتجع عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.supplierReturns.attachments.labelHint':
+    'ما هذا الملف — مثل صورة التلف أو إيصال المورد باستلام المرتجع.',
+  'administration.supplierReturns.attachments.removeBody':
+    'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

@@ -42,6 +42,7 @@ import {
   type AdministrationStockAdjustmentDraftProblem,
   type AdministrationStockAdjustmentSubmitProblem,
   type AdministrationStockLegProblem,
+  type AdministrationSupplierReturnPostProblem,
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
@@ -2004,6 +2005,129 @@ export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
   `${RECEIPT}.qtyTooLarge`,
   `${RECEIPT}.qtyNone`,
   `${RECEIPT}.itemInactive`,
+  `${REQUEST}.onLine`,
+  `${RFQ}.onItem`,
+];
+
+// ── A supplier return's refusals (P5 plan §4.4, §7.9; P5.W4) ────────────────
+//
+// The posting asks the receipt again what is left of each line, and the store what it holds of it; each of
+// the two says its figure as the detail's message. What the store lacks is said in the adjustment's words,
+// as of any document that takes stock out. A CHANGED UNIT IS NOT SAID IN THE CODE'S OWN WORDS, which ask for
+// the quantity to be written again: a return is in its receipt's unit, so it waits until the item's is put
+// back.
+
+const RETURN = 'administration.supplierReturns.refusals';
+
+/** Where one detail of a return's refusal is said: on a line, by its place in the return. */
+export interface ReturnRefusalPlace {
+  line: number;
+  part: 'grnLineId' | 'itemId' | 'qty' | 'reason';
+}
+
+export interface ReturnRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for the whole return. */
+  place: ReturnRefusalPlace | null;
+  /** What is left to return of the line, or on hand of its item, which the words name. */
+  left?: number;
+}
+
+const NOTHING_RETURNED = 'noLines' satisfies AdministrationSupplierReturnPostProblem;
+const RETURN_REASON_WORDS = 'required' satisfies AdministrationSupplierReturnPostProblem;
+const OVER_RETURNABLE = 'qtyTooLarge' satisfies AdministrationSupplierReturnPostProblem;
+const RETURN_LINE_IDS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly AdministrationSupplierReturnPostProblem[];
+
+const RETURN_LINE_DETAIL = /^lines\.(\d+)\.(grnLineId|itemId|qty|reason)$/u;
+
+/** What is left of a line that sends back more. */
+const overReturnableWord = (left: number, place: ReturnRefusalPlace): ReturnRefusalWord =>
+  left === 0 ? { key: `${RETURN}.qtyNone`, place } : { key: `${RETURN}.qtyTooLarge`, place, left };
+
+const returnWording = (code: string, detail: ApiErrorDetail): ReturnRefusalWord | null => {
+  const field = detail.field ?? '';
+  const at = RETURN_LINE_DETAIL.exec(field);
+  const place =
+    at === null ? null : { line: Number(at[1]), part: at[2] as ReturnRefusalPlace['part'] };
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      if (place === null) {
+        return field === 'lines' && detail.code === NOTHING_RETURNED
+          ? { key: `${RETURN}.noLines`, place }
+          : null;
+      }
+      if (place.part === 'grnLineId') {
+        return isOneOf(RETURN_LINE_IDS, detail.code)
+          ? { key: `${RETURN}.${detail.code}`, place }
+          : null;
+      }
+      if (place.part === 'reason') {
+        return detail.code === RETURN_REASON_WORDS
+          ? { key: 'administration.supplierReturns.lines.reasonWordsMissing', place }
+          : null;
+      }
+      if (place.part !== 'qty' || detail.code !== OVER_RETURNABLE) return null;
+      const left = carriedNumber(detail);
+      return left === null ? null : overReturnableWord(left, place);
+    }
+    case ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK: {
+      const there = carriedNumber(detail);
+      return there !== null && place?.part === 'qty' && detail.code === INSUFFICIENT
+        ? { ...shortLineWord(there), place }
+        : null;
+    }
+    case ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED:
+      return place?.part === 'itemId' && detail.code === UNIT_CHANGED
+        ? { key: `${RETURN}.unitChanged`, place }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of a return's refusal this module words, each with its place, in the order sent. */
+export const returnRefusalWords = (error: unknown): ReturnRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => returnWording(error.code, detail) ?? []);
+};
+
+/** One detail in words: what is left of its line, or on hand of its item, stands inside its sentence. */
+export const returnRefusalSentence = (
+  { key, left }: ReturnRefusalWord,
+  locale: Locale,
+  t: Translate,
+): string => t(key, left === undefined ? {} : { qty: formatNumber(left, locale) });
+
+/** The alert's sentence for a return's refusal. */
+export const returnRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  options: StockAlertOptions<ReturnRefusalPlace> = {},
+): string =>
+  stockRefusalAlert(
+    error,
+    returnRefusalWords(error),
+    (word) => returnRefusalSentence(word, locale, t),
+    locale,
+    t,
+    options,
+  );
+
+/** Every catalog key `returnRefusalAlert` can say — what the module's i18n spec checks. */
+export const RETURN_REFUSAL_KEYS: readonly string[] = [
+  `${RETURN}.noLines`,
+  ...RETURN_LINE_IDS.map((code) => `${RETURN}.${code}`),
+  `${RETURN}.qtyTooLarge`,
+  `${RETURN}.qtyNone`,
+  'administration.supplierReturns.lines.reasonWordsMissing',
+  `${ADJUSTMENT_LINES}.short`,
+  `${ADJUSTMENT_LINES}.shortNone`,
+  `${RETURN}.unitChanged`,
   `${REQUEST}.onLine`,
   `${RFQ}.onItem`,
 ];

@@ -1,7 +1,7 @@
 // One goods receipt's record (P5 plan §6.12, §9.4; P5.W3a): the order and the store it was written on, the
 // supplier's papers, and what came of each line. Written after the opening balance's record.
 //
-// NOTHING POSTS A RECEIPT YET (P5.W4), and no button stands in for it. So a draft says, first of all and to
+// NOTHING POSTS A RECEIPT YET (P5.W4b), and no button stands in for it. So a draft says, first of all and to
 // every reader, that nothing entered the store by it and that its order is not cancelled while it stands. The
 // buyer reads there why their order cannot be. Once the order takes no more goods, that is what is said in its
 // place: the draft can only be cancelled.
@@ -12,7 +12,11 @@
 // WHAT IS STILL TO COME OF A LINE is shown on a draft alone, as it is now: other receipts of the order may
 // have been posted since. What the posting will ask for is marked under it, and refuses nothing.
 //
-// NO PRICE stands here for anybody (§9.3), and no row adds the lines up: they are in different units.
+// WHAT WENT BACK of a posted receipt stands in two places (P5.W4a): beside each line, once something of one
+// did, and as the returns themselves, each opened by whoever may open it.
+//
+// THE PRICES ARE THE ORDER'S (§9.3), and the server sends them of a posted receipt to whoever may see them:
+// whoever may not has no column of them. No row adds the lines up: they are in different units.
 //
 // THE REGISTER'S KEY IS THE RECORD'S, so its crumb is always a link. The record is mounted afresh for each
 // `:id`, so a dialog left open across Back or Forward never acts on another receipt.
@@ -38,7 +42,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { fetchGoodsReceiptAttachment } from '../api/goods-receipts-api';
 import {
   useAddGoodsReceiptAttachment,
@@ -56,6 +60,7 @@ import {
   sayGoodsReceiptOutcome,
 } from '../components/GoodsReceiptActionDialogs';
 import { GoodsReceiptNotes } from '../components/GoodsReceiptNotes';
+import { GoodsReceiptReturns } from '../components/GoodsReceiptReturns';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { RecordErrorState } from '../components/RecordErrorState';
 import { StockUnitMark } from '../components/StockMoves';
@@ -222,10 +227,11 @@ const ReceiptCard = ({
   );
 };
 
-/** What came of each line of the order, what was taken in of it, and why the rest was refused. */
+/** What came of each line, what was taken in of it, why the rest was refused, and what went back since. */
 const LinesCard = ({ receipt }: { receipt: AdministrationGoodsReceiptDetailDto }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const { currency } = receipt;
   const figure = (qty: number): JSX.Element => (
     <span className="whitespace-nowrap tabular-nums">{formatNumber(qty, locale)}</span>
   );
@@ -272,6 +278,17 @@ const LinesCard = ({ receipt }: { receipt: AdministrationGoodsReceiptDetailDto }
       align: 'end',
       render: (line) => figure(line.rejectedQty),
     },
+    ...(receipt.lines.some(({ returnedQty }) => (returnedQty ?? 0) > 0)
+      ? [
+          {
+            key: 'returned',
+            header: t(`${P}.lines.returned`),
+            align: 'end' as const,
+            render: ({ returnedQty }: AdministrationGoodsReceiptLineDto) =>
+              figure(returnedQty ?? 0),
+          },
+        ]
+      : []),
     {
       key: 'reasonCode',
       header: t(`${P}.lines.reasonCode`),
@@ -310,6 +327,24 @@ const LinesCard = ({ receipt }: { receipt: AdministrationGoodsReceiptDetailDto }
           },
         ]
       : []),
+    ...(currency === null
+      ? []
+      : (
+          [
+            ['unitPrice', `${ORDER}.lines.unitPrice`],
+            ['lineValue', `${P}.lines.value`],
+          ] as const
+        ).map(([key, header]) => ({
+          key,
+          header: t(header),
+          align: 'end' as const,
+          render: ({ [key]: amount }: AdministrationGoodsReceiptLineDto) =>
+            amount !== null && (
+              <span className="whitespace-nowrap tabular-nums">
+                {formatMoney(amount, currency, locale)}
+              </span>
+            ),
+        }))),
     {
       key: 'notes',
       header: t(`${STOCK}.lines.notes`),
@@ -328,6 +363,21 @@ const LinesCard = ({ receipt }: { receipt: AdministrationGoodsReceiptDetailDto }
           rowKey={(line) => line.lineId}
           empty={t(`${P}.noLines`)}
         />
+      </CardBody>
+    </Card>
+  );
+};
+
+/** What went back of a posted receipt, once something did. */
+const ReturnsCard = ({
+  returns,
+}: Pick<AdministrationGoodsReceiptDetailDto, 'returns'>): JSX.Element => {
+  const t = useT();
+  return (
+    <Card className="lg:col-span-3">
+      <CardHeader title={t(`${P}.returns.title`)} />
+      <CardBody>
+        <GoodsReceiptReturns returns={returns} />
       </CardBody>
     </Card>
   );
@@ -489,6 +539,8 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
         />
 
         <LinesCard receipt={receipt} />
+
+        {receipt.returns.length > 0 && <ReturnsCard returns={receipt.returns} />}
       </div>
 
       <CancelGoodsReceiptDialog

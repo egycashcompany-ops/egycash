@@ -1,0 +1,116 @@
+// TanStack Query hooks for the supplier returns (ADR-013; P5 plan §9.4, §10). Every write re-reads the
+// `supplierReturns` subtree, the register and each record alike; the `goodsReceipts` subtree, whose record
+// names what went back of it, with what is left to return; the `stock` subtree, which a posting moves; and
+// the `purchaseOrders` and `purchaseRequests` subtrees, for a posting may give the quantity back to either.
+// The branch signal of `administration.supplierReturn` re-reads the returns, the receipts and the orders for
+// every other reader, and a receipt's signal the returns too, for a draft says what is left of its receipt.
+//
+// An act refused because the return moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
+// longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
+// dialog shows the return as it now is. So does a posting refused for what is left of its receipt, for what
+// the store holds, for an item's unit or for its store: none of them raises the version. And so does an act
+// no answer came to, which may have landed. A row of the stock not ready is asked for again as it stands,
+// and re-reads nothing.
+//
+// No signal says that a file's scan has answered, so the record asks again on the module's scan wait
+// while one of its files is pending, as a request's does.
+//
+// WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: a record is read
+// again on the return to the tab.
+import { useQuery } from '@tanstack/react-query';
+import {
+  ErrorCodes,
+  type CancelAdministrationStockDocument,
+  type PostAdministrationStockDocument,
+} from '@ecms/contracts';
+import {
+  administrationKeys,
+  supplierReturnKey,
+  supplierReturnListKey,
+} from './administration-keys';
+import { useAdministrationAct } from './catalog-queries';
+import { type AdministrationListParams } from './catalog-api';
+import { scanDelay } from './rfqs-queries';
+import * as api from './supplier-returns-api';
+
+export const useSupplierReturns = (params: AdministrationListParams) =>
+  useQuery({
+    queryKey: supplierReturnListKey(params),
+    queryFn: () => api.listSupplierReturns(params),
+    placeholderData: (prev) => prev,
+  });
+
+/** One return's record; while a file of it is being scanned, it asks again on the scan's own wait. */
+export const useSupplierReturn = (id: string) =>
+  useQuery({
+    queryKey: supplierReturnKey(id),
+    queryFn: () => api.getSupplierReturn(id),
+    enabled: id !== '',
+    retry: false,
+    refetchInterval: (query) =>
+      scanDelay(
+        query,
+        (query.state.data?.attachments ?? []).map(({ attachmentId, scanStatus }) => ({
+          fileId: attachmentId,
+          scanStatus,
+        })),
+        Date.now(),
+      ),
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+
+/** What a return's write moves: the returns, their receipts, the stock, their order, and its requests. */
+export const SUPPLIER_RETURN_SUBTREES = [
+  administrationKeys.supplierReturns,
+  administrationKeys.goodsReceipts,
+  administrationKeys.stock,
+  administrationKeys.purchaseOrders,
+  administrationKeys.purchaseRequests,
+] as const;
+
+/** The refusals of an act that mean the return moved on, so it is re-read. */
+export const SUPPLIER_RETURN_ACT_REREADS = [
+  ErrorCodes.STALE_DOCUMENT,
+  ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
+] as const;
+
+/** The same, and what can refuse a posting: its receipt, what the store holds, an item's unit, its store. */
+export const SUPPLIER_RETURN_POST_REREADS = [
+  ...SUPPLIER_RETURN_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK,
+  ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+  ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
+] as const;
+
+export const usePostSupplierReturn = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: PostAdministrationStockDocument }) =>
+      api.postSupplierReturn(id, body),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_POST_REREADS,
+  );
+
+export const useCancelSupplierReturn = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: CancelAdministrationStockDocument }) =>
+      api.cancelSupplierReturn(id, body),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_ACT_REREADS,
+  );
+
+export const useAddSupplierReturnAttachment = () =>
+  useAdministrationAct(
+    (input: api.AddSupplierReturnAttachmentInput) => api.addSupplierReturnAttachment(input),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_ACT_REREADS,
+  );
+
+export const useRemoveSupplierReturnAttachment = () =>
+  useAdministrationAct(
+    (input: { id: string; attachmentId: string; version: number }) =>
+      api.removeSupplierReturnAttachment(input),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_ACT_REREADS,
+  );

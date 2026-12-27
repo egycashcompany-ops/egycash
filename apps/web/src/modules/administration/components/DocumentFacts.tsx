@@ -1,8 +1,8 @@
 // A document's facts (P4 plan §13.2): one label and its value, as the records of a purchase request, a
-// request for quotation, a purchase order, a stock adjustment, an opening balance and a goods receipt lay
-// them out inside a `<dl>`; and, on the forms of a quotation and of an order, a figure the form works out. It
-// lays out alone: the value comes already formatted, worded and in the reader's language. The records of
-// master data, a supplier's and an item's, keep their own.
+// request for quotation, a purchase order, a stock adjustment, an opening balance, a goods receipt and a
+// supplier return lay them out inside a `<dl>`; and, on the forms of a quotation and of an order, a figure
+// the form works out. It lays out alone: the value comes already formatted, worded and in the reader's
+// language. The records of master data, a supplier's and an item's, keep their own.
 import { Link } from 'react-router-dom';
 
 /**

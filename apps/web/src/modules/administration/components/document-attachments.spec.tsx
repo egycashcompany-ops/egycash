@@ -1,8 +1,8 @@
-// The card of a document's files, proven where it is not the purchase request's own (P5 plan §9.4;
-// P5.W1b): given an adjustment, an opening balance (P5.W2) or a goods receipt (P5.W3a), its marks, its
-// words, its limits and its calls; what the files still lack, first in the card and said only to whoever may
-// attach it; and a write's outcome handed on with its answer, which a request's card says alone. Who may
-// change the files, and a write refused or never answered, are the request's specs'
+// The card of a document's files, proven where it is not the purchase request's own (P5 plan §9.4; P5.W1b):
+// given an adjustment, an opening balance (P5.W2), a goods receipt (P5.W3a) or a supplier return (P5.W4a),
+// its marks, its words, its limits and its calls; what the files still lack, first in the card and said only
+// to whoever may attach it; and a write's outcome handed on with its answer, which a request's card says
+// alone. Who may change the files, and a write refused or never answered, are the request's specs'
 // (`purchase-request-detail-screen.spec.tsx`, `purchase-request-file-dialogs.spec.tsx`): one card draws them
 // all.
 //
@@ -31,6 +31,7 @@ import { receiptCancelled, receiptDraft, receiptPosted } from '../goods-receipt-
 import { act, purchaseRequestDetail, requestFile } from '../purchase-request-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { adjustmentDraft, evidenceFile, openingDraft } from '../stock-fixtures';
+import { returnCancelled, returnDraft, returnPosted } from '../supplier-return-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { DocumentAttachments, type DocumentAttachmentsProps } from './DocumentAttachments';
 import { ModuleFileViewer } from './ModuleFileViewer';
@@ -203,6 +204,32 @@ describe('the files’ card on a goods receipt (P5.W3a)', () => {
       const html = drawn({ of: 'receipt', record });
       expect(html, record.status).not.toContain('files-add');
       expect(titled(), record.status).toEqual([ar(`${FILES}.open`)]);
+    }
+  });
+});
+
+describe('the files’ card on a supplier return (P5.W4a)', () => {
+  it('stands under its own marks, and is open to whoever may edit the draft, not who may post or cancel it alone', () => {
+    const record = returnDraft();
+    const [file] = record.attachments;
+    const html = drawn({ of: 'return', record });
+    expect(html).toContain('data-return-files-add=""');
+    expect(html).toContain(`data-return-file="${file?.attachmentId ?? ''}"`);
+    expect(html).not.toMatch(/data-(adjustment|opening|receipt|request)-|files-needed/u);
+    const others = record.availableActions.filter(({ key }) => key !== 'edit');
+    expect(others).toHaveLength(2);
+    expect(drawn({ of: 'return', record: { ...record, availableActions: others } })).not.toContain(
+      'files-add',
+    );
+  });
+
+  it('offers no change of the files once the return ended, and still opens them', () => {
+    for (const record of [returnPosted(), returnCancelled()]) {
+      expect(drawn({ of: 'return', record }), record.status).not.toContain('files-add');
+      expect(
+        page.buttons.map(({ title }) => title),
+        record.status,
+      ).toEqual([ar(`${FILES}.open`)]);
     }
   });
 });

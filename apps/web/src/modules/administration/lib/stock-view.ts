@@ -13,6 +13,7 @@ import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   addDaysYmd,
   cairoYmd,
   daysBetweenYmd,
@@ -45,14 +46,40 @@ export const isStockLevel = (value: string): value is AdministrationStockBalance
 export const isMovementKind = (value: string): value is AdministrationStockMovementKind =>
   (ADMINISTRATION_STOCK_MOVEMENT_KINDS as readonly string[]).includes(value);
 
+/** The reasons that one kind of document gives its lines, and the key of each one's words. */
+interface LineReasons {
+  codes: readonly string[];
+  words: (code: string) => string;
+}
+
+const ADJUSTMENT_REASONS: LineReasons = {
+  codes: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  words: (code) => `administration.stockAdjustments.lineReasons.${code}`,
+};
+
+/** An opening and a receipt give their lines no reason. */
+const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, LineReasons>>> = {
+  adjustmentIn: ADJUSTMENT_REASONS,
+  adjustmentOut: ADJUSTMENT_REASONS,
+  writeOff: ADJUSTMENT_REASONS,
+  supplierReturn: {
+    codes: ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+    words: (code) => `administration.supplierReturns.reasonCodes.${code}`,
+  },
+};
+
 /**
- * The words of a reason's code, or null for a code that has none yet: a supplier return's come with its
- * screens, and until then a key must not be shown in their place.
+ * The words of a line's reason, or null for a code that has none: a key must not be shown in their place.
+ * The kind decides which: an adjustment and a return share three codes, `damaged` among them, and each
+ * says them in its own words.
  */
-export const stockReasonKey = (code: string | null): string | null =>
-  (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly (string | null)[]).includes(code)
-    ? `administration.stockAdjustments.lineReasons.${String(code)}`
-    : null;
+export const stockReasonKey = (
+  code: string | null,
+  kind: AdministrationStockMovementKind,
+): string | null => {
+  const reasons = LINE_REASONS[kind];
+  return code !== null && reasons?.codes.includes(code) === true ? reasons.words(code) : null;
+};
 
 // ── The balances ────────────────────────────────────────────────────────────
 
@@ -151,13 +178,14 @@ export const stockMovementsPath = (
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a). */
+/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a, P5.W4). */
 export const STOCK_DOCUMENT_PATHS: Readonly<
   Partial<Record<AdministrationStockDocumentKind, string>>
 > = {
   goodsReceipt: '/administration/goods-receipts',
   openingBalance: '/administration/stock/opening-balances',
   stockAdjustment: '/administration/stock-adjustments',
+  supplierReturn: '/administration/supplier-returns',
 };
 
 /** The record of the document that moved the stock, or null where its number is only text. */

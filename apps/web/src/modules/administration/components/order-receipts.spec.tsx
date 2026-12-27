@@ -214,6 +214,11 @@ describe('a goods receipt of the order', () => {
     });
     const [one, two] = rows(listed(returned, orderReceipt({ number: 'GRN-2026-000002' })));
     expect(one?.match(/SRN-2026-\d+</gu)).toEqual(['SRN-2026-000001<', 'SRN-2026-000002<']);
+    // Each opens its own record, for whoever may open it (P5.W4a).
+    expect(one?.match(/supplier-returns\/[^"]+/gu)).toEqual([
+      'supplier-returns/sr-1',
+      'supplier-returns/sr-2',
+    ]);
     expect(two).not.toContain('SRN-');
     expect(two).not.toContain('<ol');
   });

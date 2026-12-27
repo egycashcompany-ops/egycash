@@ -9,6 +9,7 @@ import {
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ListAdministrationStockMovementsQuerySchema,
   addDaysYmd,
   type AdministrationStockMovementKind,
@@ -51,13 +52,36 @@ describe('words and tones', () => {
     for (const word of ['', 'low', 'stockAdjustment']) expect(isMovementKind(word)).toBe(false);
   });
 
-  it('name an adjustment’s reasons, and no code that has no words yet', () => {
+  it('name an adjustment’s reasons and a return’s, each in its own words, and no code that has none', () => {
     expect(ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES).toHaveLength(9);
-    for (const code of ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES) {
-      expect(stockReasonKey(code)).toBe(`administration.stockAdjustments.lineReasons.${code}`);
+    for (const kind of ['adjustmentIn', 'adjustmentOut', 'writeOff'] as const) {
+      for (const code of ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES) {
+        expect(stockReasonKey(code, kind), `${kind} ${code}`).toBe(
+          `administration.stockAdjustments.lineReasons.${code}`,
+        );
+      }
+      expect(stockReasonKey('offSpec', kind), kind).toBeNull();
     }
-    // A supplier return's, and a movement that gives none.
-    for (const code of ['notToSpecification', '', null]) expect(stockReasonKey(code)).toBeNull();
+    expect(ADMINISTRATION_SUPPLIER_RETURN_REASONS).toHaveLength(5);
+    for (const code of ADMINISTRATION_SUPPLIER_RETURN_REASONS) {
+      expect(stockReasonKey(code, 'supplierReturn'), code).toBe(
+        `administration.supplierReturns.reasonCodes.${code}`,
+      );
+    }
+    // Three codes are both lists': each is said as its own document says it.
+    const shared = ADMINISTRATION_SUPPLIER_RETURN_REASONS.filter((code) =>
+      (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly string[]).includes(code),
+    );
+    expect(shared).toEqual(['damaged', 'expired', 'other']);
+    // A code of neither list, none at all, and a kind whose lines give no reason.
+    for (const kind of ADMINISTRATION_STOCK_MOVEMENT_KINDS) {
+      for (const code of ['notToSpecification', '', null]) {
+        expect(stockReasonKey(code, kind), `${kind} ${String(code)}`).toBeNull();
+      }
+    }
+    for (const kind of ['openingBalance', 'goodsReceipt'] as const) {
+      expect(stockReasonKey('damaged', kind), kind).toBeNull();
+    }
   });
 });
 
@@ -178,6 +202,7 @@ describe('a movement’s document', () => {
       goodsReceipt: '/administration/goods-receipts',
       openingBalance: '/administration/stock/opening-balances',
       stockAdjustment: '/administration/stock-adjustments',
+      supplierReturn: '/administration/supplier-returns',
     });
     expect(
       ADMINISTRATION_STOCK_DOCUMENT_KINDS.map((kind) => [
@@ -186,7 +211,7 @@ describe('a movement’s document', () => {
       ]),
     ).toEqual([
       ['goodsReceipt', '/administration/goods-receipts/d-1'],
-      ['supplierReturn', null],
+      ['supplierReturn', '/administration/supplier-returns/d-1'],
       ['openingBalance', '/administration/stock/opening-balances/d-1'],
       ['stockAdjustment', '/administration/stock-adjustments/d-1'],
     ]);

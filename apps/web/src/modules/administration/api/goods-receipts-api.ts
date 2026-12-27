@@ -1,8 +1,8 @@
 // The goods receipts' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/goods-receipts/goods-receipt.routes.ts` serves and a
 // screen asks for: the register, what is due at the stores the reader receives in, the record, an order's
-// receipts, a draft written and edited, its cancel, and its papers. No receipt is deleted: each ends in a
-// terminal status, and the one DELETE here takes a file off a draft.
+// receipts, what is left to return of a posted one, a draft written and edited, its cancel, and its papers.
+// No receipt is deleted: each ends in a terminal status, and the one DELETE here takes a file off a draft.
 //
 // A write answers the receipt it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -12,6 +12,7 @@ import {
   type AdministrationGoodsReceiptDto,
   type AdministrationOrderGoodsReceiptDto,
   type AdministrationReceivableOrderDto,
+  type AdministrationReturnableLinesDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
   type Paginated,
@@ -53,6 +54,17 @@ export const getGoodsReceipt = (id: string): Promise<AdministrationGoodsReceiptD
  */
 export const listOrderGoodsReceipts = (id: string): Promise<AdministrationOrderGoodsReceiptDto[]> =>
   get<AdministrationOrderGoodsReceiptDto[]>(`/administration/goods-receipts/of-order/${id}`);
+
+/**
+ * What is left to return of a posted receipt, and what a return would do to its order as it stands. The id
+ * is the RECEIPT's.
+ */
+export const getReturnableLines = (
+  goodsReceiptId: string,
+): Promise<AdministrationReturnableLinesDto> =>
+  get<AdministrationReturnableLinesDto>(
+    `/administration/goods-receipts/returnable-lines${buildQuery({ goodsReceiptId })}`,
+  );
 
 /** A new draft, on one order at one store. No body when its writer may not read it: a 204. */
 export const createGoodsReceipt = (

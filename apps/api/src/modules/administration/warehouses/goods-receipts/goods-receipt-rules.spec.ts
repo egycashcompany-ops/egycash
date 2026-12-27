@@ -1,15 +1,17 @@
 // The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.8, §7.10): each refusal of its own with its code,
 // the field it stands at and its word; what it keeps of its order, and what its lines copy of the order's;
-// why a draft is not posted, and what its posting hands to its order and to the ledger; how it names
-// another receipt to a reader who may open it and to one who may not, and one to whoever reads its order;
-// what it answers an order that asks what stands on it; what is left to return of it, what it refuses of a
-// return, and how it names one; and what a record offers a reader, by the key they hold, where it writes,
-// and what the order says. What the order refuses is the orders' own `receivingProblems`, tested with them.
+// why a draft is not posted, and what its posting hands to its order and to the ledger; what prints of it,
+// and why nothing does; how it names another receipt to a reader who may open it and to one who may not, and
+// one to whoever reads its order; what it answers an order that asks what stands on it; what is left to
+// return of it, what it refuses of a return, and how it names one; and what a record offers a reader, by the
+// key they hold, where it writes, and what the order says. What the order refuses is the orders' own
+// `receivingProblems`, tested with them.
 import {
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   PO_RECEIVABLE,
   type AdministrationGoodsReceiptLine,
   type LocalizedString,
@@ -17,6 +19,7 @@ import {
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
+import { GOODS_RECEIPT_ACTS } from './goods-receipt-lifecycle';
 import {
   draftRefOf,
   goodsReceiptActions,
@@ -26,6 +29,8 @@ import {
   orderFactsOf,
   otherWarehouseRefusal,
   postingRefusal,
+  printRefusal,
+  printsAs,
   receiptLegsOf,
   receiptOnOrderOf,
   receiptSourceOf,
@@ -48,6 +53,7 @@ const told = (refusal: AppError | null): string[] | null =>
 const id = (hex: string) => new Types.ObjectId(hex);
 
 const CREATE = 'administrationGoodsReceipt.create';
+const PRINT = 'administrationGoodsReceipt.print';
 const [CAIRO, GIZA] = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
 const [PENS, PAPER, TONER] = [
   '64a0000000000000000000a1',
@@ -243,6 +249,28 @@ describe('what a posting hands over (P5 plan §7.8)', () => {
       docNumber: 'GRN-2026-000001',
     });
     expect(() => receiptSourceOf({ _id: ORDER, number: null })).toThrow(InternalError);
+  });
+});
+
+describe('what prints of a receipt (P5 plan §8.1)', () => {
+  it('is a preview of a draft, the paper of record of a posted one, and nothing of one that was cancelled', () => {
+    expect(
+      Object.fromEntries(
+        ADMINISTRATION_POSTING_STATUSES.map((status) => [status, printsAs(status)]),
+      ),
+    ).toEqual({ draft: 'preview', posted: 'record', cancelled: null });
+    // The record offers the act where there is something to print, and nowhere else.
+    expect(GOODS_RECEIPT_ACTS.find(({ key }) => key === 'print')?.from).toEqual(
+      ADMINISTRATION_POSTING_STATUSES.filter((status) => printsAs(status) !== null),
+    );
+  });
+
+  it('refuses the rest as blocked, by the status, in the contract’s word', () => {
+    const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+    expect(told(printRefusal())).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `status · ${word}`,
+    ]);
   });
 });
 
@@ -796,6 +824,40 @@ describe('what a record offers (P5 plan §4.4)', () => {
       const [edit, post] = offered('draft', [true, true], { status, mayPost: true });
       const enabled = PO_RECEIVABLE[status];
       expect([edit?.enabled, post?.enabled], status).toEqual([enabled, enabled]);
+    }
+  });
+
+  it('offers its paper to the key that prints, a draft’s and a posted one’s, whatever became of its order and whoever approved that', () => {
+    const prints = (
+      status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
+      reaches: boolean,
+      order: Order,
+    ) =>
+      goodsReceiptActions({ status, lines: [] }, order, {
+        holds: (key) => key === PRINT,
+        reaches: (key) => reaches && key === PRINT,
+      });
+    const open = [{ key: 'print', permission: PRINT, enabled: true, reason: null }];
+    expect(prints('draft', true, TAKES)).toEqual(open);
+    // Beside the acts that write, each of which an order that has ended, or its approval, holds.
+    for (const [order, held] of [
+      [APPROVED, [null, 'separationOfDuties', null]],
+      [{ ...closed, mayPost: false }, ['notReceivable', 'separationOfDuties', null]],
+      [null, ['notReceivable', 'notReceivable', null]],
+    ] as const) {
+      const both = goodsReceiptActions({ status: 'draft', lines: [] }, order, {
+        holds: (key) => key === PRINT || key === CREATE,
+        reaches: () => true,
+      });
+      expect(both.slice(0, 3).map(({ reason }) => reason)).toEqual(held);
+      expect(both.slice(3)).toEqual(open);
+    }
+    expect(prints('posted', true, null)).toEqual(open);
+    expect(prints('cancelled', true, null)).toEqual([]);
+    for (const status of ['draft', 'posted'] as const) {
+      expect(prints(status, false, null), status).toEqual([
+        { key: 'print', permission: PRINT, enabled: false, reason: 'outOfReach' },
+      ]);
     }
   });
 

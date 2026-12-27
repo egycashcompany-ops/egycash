@@ -164,6 +164,23 @@ describe('the stock moves with the approval that settles the chain, and no earli
   });
 });
 
+describe('its form (OD-59 A; P5 plan §8.1)', () => {
+  it('writes nothing, tells nobody, and is found under `.view` alone, whoever else may open the record', () => {
+    const print = method('print');
+    inOrder(print, [
+      'repository.findById(id, scopeSelector(ctx, VIEW))',
+      'new NotFoundError(',
+      'if (!ADJ_TAKES_SIGNED_COPY[doc.status]) throw printRefusal();',
+      'return stockAdjustmentPaper(doc);',
+    ]);
+    // Nothing is read but the adjustment, not what an item or a store is called today.
+    expect(print.match(/\bawait /g)).toHaveLength(1);
+    expect(print).not.toMatch(
+      /repository\.(?!findById\()|\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|keyReachesBranch|this\./,
+    );
+  });
+});
+
 describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
   it('the draft condition is `ADJ_CONTENT_EDITABLE`, in every write’s filter and in its refusal', () => {
     expect(repository).toMatch(

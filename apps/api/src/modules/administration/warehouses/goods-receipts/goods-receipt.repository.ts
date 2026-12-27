@@ -117,6 +117,29 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
       .exec();
   }
 
+  /**
+   * One more print of record (P5 plan §8.1): one `$inc`, on a posted receipt, which answers with the number
+   * it is, so two prints at once are never both the original. The version stays, since a print changes
+   * nothing another act is judged on. Null when it matched nothing.
+   */
+  async recordPrint(
+    id: string,
+    at: Date,
+    scope: ScopeSelector,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+        }),
+        { $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
   // ── What supplier returns take back (P5 plan §7.9), for `goods-receipt-returning.ts` alone ──
 
   /** The receipt as a return's own transaction reads it, unscoped: the return was reached by its own. */

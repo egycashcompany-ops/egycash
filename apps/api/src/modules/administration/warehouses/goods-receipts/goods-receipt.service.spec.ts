@@ -2,8 +2,9 @@
 // each refusal of a create before the next thing is read, what a draft stores of its order and of what was
 // sent, what an edit leaves alone, what a posting is refused with and what it hands to the order and to the
 // ledger, why an act that missed is refused, what the record says beside the receipt and to whom, its prices
-// among it, and what the register is asked. The orders' own rules are the real ones. The same acts run
-// through their routes, on a real database, in `administration-goods-receipts.spec.ts`.
+// among it, and what the register is asked. A print of it is `goods-receipt-print.spec.ts`'s. The orders' own
+// rules are the real ones. The same acts run through their routes, on a real database, in
+// `administration-goods-receipts.spec.ts`.
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_RECEIVABLE,
@@ -288,6 +289,8 @@ const receipt = (over: object = {}): AdministrationGoodsReceiptDoc =>
     ],
     attachments: [],
     signedCopy: null,
+    printCount: 0,
+    lastPrintedAt: null,
     postedAt: null,
     postedByUserId: null,
     cancelledAt: null,
@@ -1349,6 +1352,8 @@ describe('the record (P5 plan §6.12)', () => {
           scanStatus: 'clean',
         },
       ],
+      printCount: 0,
+      lastPrintedAt: null,
       postedByUserId: null,
       cancelledAt: null,
       cancelledByUserId: null,
@@ -1377,6 +1382,8 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: new Date('2026-12-26T00:00:00.000Z'),
       postedAt: new Date(at),
       postedByUserId: id(KEEPER),
+      printCount: 2,
+      lastPrintedAt: new Date('2026-12-27T09:30:00.000Z'),
     };
     expect(await leaves(receipt({ attachments, status: 'posted', ...posted }))).toEqual({
       ...ended,
@@ -1387,6 +1394,8 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: '2026-12-26',
       postedAt: at,
       postedByUserId: KEEPER,
+      printCount: 2,
+      lastPrintedAt: '2026-12-27T09:30:00.000Z',
     });
   });
 });

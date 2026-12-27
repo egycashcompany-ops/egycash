@@ -1,8 +1,8 @@
 // Supplier returns (P5 plan §4.1): `administrationSupplierReturn.view` reads the register, a record and its
-// files, within its branch; `administrationSupplierReturn.create` writes a draft on a posted receipt of a
-// branch it reaches, changes it, files its evidence, posts it and cancels it. What a receipt has left to
-// return is the receipts' own route. No return is deleted: it ends in a terminal status, and the DELETE here
-// takes a file's link off.
+// files, and prints the form of a posted one, within its branch; `administrationSupplierReturn.create`
+// writes a draft on a posted receipt of a branch it reaches, changes it, files its evidence, posts it and
+// cancels it. What a receipt has left to return is the receipts' own route. No return is deleted: it ends in
+// a terminal status, and the DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -13,6 +13,7 @@ import {
   CreateAdministrationSupplierReturnSchema,
   ListAdministrationSupplierReturnsQuerySchema,
   PostAdministrationStockDocumentSchema,
+  PrintAdministrationStockDocumentSchema,
   UpdateAdministrationSupplierReturnSchema,
   objectId,
 } from '@ecms/contracts';
@@ -28,6 +29,7 @@ import {
   getAdministrationSupplierReturnAttachment,
   listAdministrationSupplierReturns,
   postAdministrationSupplierReturn,
+  printAdministrationSupplierReturn,
   removeAdministrationSupplierReturnAttachment,
   updateAdministrationSupplierReturn,
 } from './supplier-return.controller';
@@ -78,6 +80,13 @@ export const buildAdministrationSupplierReturnsRouter = (): Router => {
     authorize('administrationSupplierReturn.create'),
     validate({ params: IdParamSchema, body: CancelAdministrationStockDocumentSchema }),
     asyncHandler(cancelAdministrationSupplierReturn),
+  );
+  router.post(
+    '/:id/print',
+    authenticate,
+    authorize('administrationSupplierReturn.view'),
+    validate({ params: IdParamSchema, body: PrintAdministrationStockDocumentSchema }),
+    asyncHandler(printAdministrationSupplierReturn),
   );
   // The multipart part comes first, so its text fields are the body the schema reads.
   router.post(

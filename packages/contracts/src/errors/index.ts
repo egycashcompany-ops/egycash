@@ -1071,7 +1071,9 @@ export const ErrorCodes = {
    * request's. On an opening balance's create or draft edit, one of
    * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
    * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
-   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps).
+   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
+   * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
+   * not have).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',

@@ -1,5 +1,5 @@
-// The stock adjustment's service (P5 plan §4.2, §7.3): the register, the record, and a draft written on
-// one store, changed, submitted, decided, returned for amendment and cancelled.
+// The stock adjustment's service (P5 plan §4.2, §7.3): the register, the record and its form, and a draft
+// written on one store, changed, submitted, decided, returned for amendment and cancelled.
 //
 // NOTHING MOVES BEFORE THE LAST APPROVAL, which posts it: the decision and what it moves are written
 // together or not at all, so an adjustment is never approved and still to be posted. Until then it holds
@@ -13,11 +13,13 @@ import {
   ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
+  ADJ_TAKES_SIGNED_COPY,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationLineUnitDto,
   type AdministrationStockAdjustmentGuardSet,
   type AdministrationStockAdjustmentLineEdit,
+  type AdministrationStockAdjustmentPaperDto,
   type AdministrationStockAdjustmentStatus,
   type ApprovalTrailDto,
   type CancelAdministrationStockAdjustment,
@@ -108,10 +110,12 @@ import {
   notifyReturned,
   notifyStuck,
 } from './stock-adjustment-notices';
+import { stockAdjustmentPaper } from './stock-adjustment-paper';
 import {
   cancelReasonRefusal,
   draftRefusal,
   invalidTransition,
+  printRefusal,
   retiredStoreRefusal,
   stockAdjustmentActions,
   stockLegsOf,
@@ -254,6 +258,18 @@ class AdministrationStockAdjustmentService {
       itemSnapsOf(doc.lines.map(({ itemId }) => String(itemId))),
     ]);
     return { onHand, units: unitsNowOf(items) };
+  }
+
+  /**
+   * Its form (P5 plan §8.1), of one that awaits its decision or is posted, under `.view` alone: whoever
+   * only decides it reads the record and prints nothing. It writes nothing, and is neither counted nor
+   * audited (OD-59 A).
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationStockAdjustmentPaperDto> {
+    const doc = await repository.findById(id, scopeSelector(ctx, VIEW));
+    if (doc === null) throw new NotFoundError('stock adjustment not found');
+    if (!ADJ_TAKES_SIGNED_COPY[doc.status]) throw printRefusal();
+    return stockAdjustmentPaper(doc);
   }
 
   /**

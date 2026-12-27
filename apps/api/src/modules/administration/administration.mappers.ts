@@ -137,7 +137,8 @@ import type { AdministrationWarehouseSnap } from './warehouses/warehouses/wareho
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
 /** A date-only value, stored at UTC midnight, as its 'YYYY-MM-DD'. */
-const dayOrNull = (d: Date | null): string | null => (d === null ? null : iso(d).slice(0, 10));
+export const dayOrNull = (d: Date | null): string | null =>
+  d === null ? null : iso(d).slice(0, 10);
 const idOrNull = (id: unknown): string | null =>
   id === null || id === undefined ? null : String(id);
 
@@ -1213,6 +1214,8 @@ export const toAdministrationGoodsReceiptDetailDto = (
   sameNoteReceipts,
   returns,
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),

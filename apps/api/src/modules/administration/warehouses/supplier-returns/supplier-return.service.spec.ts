@@ -1,9 +1,9 @@
 // What the returns' service answers and hands to its repository (P5 plan §4.2, §6.12), over mocked reads:
 // each refusal of a create before the next thing is read, what a draft stores of its receipt and of what
 // was sent, what an edit leaves alone, what a posting is refused for, writes and tells, why an act that
-// missed is refused, what the record says beside the return and who sees a price on it, and what the
-// register is asked. The receipts' own rules are the real ones. The same acts run through their routes, on
-// a real database, in the four `administration-supplier-return*.spec.ts` suites.
+// missed is refused, what the record says beside the return and who sees a price on it, whom its form is
+// for, and what the register is asked. The receipts' own rules are the real ones. The same acts run through
+// their routes, on a real database, in the four `administration-supplier-return*.spec.ts` suites.
 import {
   ADMINISTRATION_POSTING_STATUSES,
   type AdministrationSupplierReturnReason,
@@ -909,7 +909,38 @@ describe('the record (P5 plan §6.12)', () => {
       ['cancel', false],
     ]);
     expect(offered(supplierReturn(), caller({ [VIEW]: 'organization' }))).toEqual([]);
-    expect(offered(supplierReturn(posted), keeper())).toEqual([]);
+    // Once it is posted its form is left, for whoever reads it, a department's reader too.
+    expect(offered(supplierReturn(posted), keeper())).toEqual([['print', true]]);
+    expect(offered(supplierReturn(posted), caller({ [VIEW]: 'department' }))).toEqual([
+      ['print', true],
+    ]);
+    expect(offered(supplierReturn(posted), caller({ [CREATE]: 'organization' }))).toEqual([]);
+  });
+
+  it('prints the form of a posted one to whoever finds it, a department’s reader too, and writes nothing', async () => {
+    const keeperName = 'أمين المخزن';
+    mocks.findById.mockResolvedValue(supplierReturn({ ...posted, keeperName, postedByName: null }));
+    const paper = await service.print(RETURN, caller({ [VIEW]: 'department' }));
+    expect([paper.number, paper.keeperName]).toEqual(['SRN-2026-000001', keeperName]);
+    // Found under the key that reads, whatever other key the reader holds.
+    mocks.findById.mockClear();
+    await service.print(RETURN, caller({ [VIEW]: 'branch', [CREATE]: 'organization' }));
+    expect(mocks.findById.mock.calls).toMatchObject([[RETURN, { scope: 'branch' }]]);
+    for (const write of [mocks.ready, mocks.create, mocks.updateById, mocks.moveStatus]) {
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it('has no form of a draft nor of a cancelled one, and none of a return that is not found', async () => {
+    for (const over of [{}, cancelled]) {
+      mocks.findById.mockResolvedValue(supplierReturn(over));
+      expect(await refusal(service.print(RETURN, keeper()))).toEqual([
+        BLOCKED,
+        'status · notAvailable',
+      ]);
+    }
+    mocks.findById.mockResolvedValue(null);
+    expect(await refusal(service.print(RETURN, keeper()))).toEqual(['404 NOT_FOUND']);
   });
 
   it('leaves whole, a draft with what is left to return and no price, and a posted one with its price and none of the first', async () => {

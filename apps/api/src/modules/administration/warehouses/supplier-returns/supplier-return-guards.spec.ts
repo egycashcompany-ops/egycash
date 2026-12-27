@@ -180,6 +180,22 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.9, §10.3)', () => {
   });
 });
 
+describe('its form (OD-59 A; P5 plan §8.1)', () => {
+  it('writes nothing, tells nobody, and asks no more than to be read: only its status is left to judge', () => {
+    const print = method('print');
+    inOrder(print, [
+      'await this.get(id, ctx);',
+      'if (!POSTING_IS_POSTED[doc.status]) throw printRefusal();',
+      'return supplierReturnPaper(doc);',
+    ]);
+    // Nothing is read but the return, not what an item or a store is called today.
+    expect(print.match(/\bawait /g)).toHaveLength(1);
+    expect(print).not.toMatch(
+      /repository\.|\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|keyReachesBranch/,
+    );
+  });
+});
+
 describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
   it('the draft condition is `POSTING_CONTENT_EDITABLE`, in every write’s filter and in its refusal', () => {
     expect(repository).toMatch(

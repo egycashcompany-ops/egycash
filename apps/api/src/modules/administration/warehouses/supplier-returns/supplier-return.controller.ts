@@ -109,6 +109,15 @@ export const cancelAdministrationSupplierReturn = async (
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
 };
 
+/** Its form, which writes nothing. */
+export const printAdministrationSupplierReturn = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
+};
+
 // ── Its evidence ────────────────────────────────────────────────────────────
 
 export const addAdministrationSupplierReturnAttachment = async (

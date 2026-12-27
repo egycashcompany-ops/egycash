@@ -485,13 +485,20 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE', 'CLOSE'],
       moves: 3,
     },
-    // The record under `.view`, then `.approve`; what a decision or a return is asked of under
-    // `.approve`, then the override's; and its edit, its submission and its cancel under the one key
-    // that wrote it (P5 plan §7.3). The one read by its id alone tells management's page whom to send a
-    // note to, and its answer never reaches the caller (P5.11a).
+    // The record under `.view`, then `.approve`; its form under `.view` alone (P5.9); what a decision or a
+    // return is asked of under `.approve`, then the override's; and its edit, its submission and its cancel
+    // under the one key that wrote it (P5 plan §7.3). The one read by its id alone tells management's page
+    // whom to send a note to, and its answer never reaches the caller (P5.11a).
     [ADJUSTMENT]: {
       authorized: REACH,
-      loads: ['id, scopeSelector(ctx, key)', 'id', 'id, scope', 'id, scope', 'id, scope'],
+      loads: [
+        'id, scopeSelector(ctx, key)',
+        'id',
+        'id, scopeSelector(ctx, VIEW)',
+        'id, scope',
+        'id, scope',
+        'id, scope',
+      ],
       acts: ['CREATE', 'CREATE', 'CREATE'],
       // The submission's runs in the transaction that takes its number (P5.3b).
       moves: 2,
@@ -697,6 +704,44 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       'warehouses/goods-receipts/goods-receipt-audit.ts: signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));',
       'warehouses/goods-receipts/goods-receipt.service.ts: showsPrices: seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
     ]);
+  });
+
+  it('a receipt’s print is held to the act’s scope too, and the forms to their readers’ (P5.9)', () => {
+    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
+    expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
+    expect(read(RECEIPT)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+    const form = (file: string): string => {
+      const source = read(file.replace('.repository.ts', '.service.ts'));
+      const from = source.slice(source.indexOf('  async print('));
+      const body = from.slice(0, from.indexOf('\n  }\n'));
+      expect(body.length, `the scan found the print of ${file}`).toBeGreaterThan(100);
+      return body;
+    };
+    // The return's own read is under `.view`; the adjustment's opens to whoever decides it too.
+    expect(form(RETURN)).toContain('const doc = await this.get(id, ctx);');
+    expect(form(ADJUSTMENT)).toContain('repository.findById(id, scopeSelector(ctx, VIEW))');
+    for (const file of [RETURN, ADJUSTMENT]) {
+      expect(form(file), file).not.toMatch(/keyReachesBranch|this\.loadFor/);
+    }
+    // Each route asks its one key, so whoever only decides an adjustment prints nothing of it; and its
+    // handler answers the paper alone, never the record, which may say a price.
+    for (const [file, key] of [
+      [RECEIPT, 'administrationGoodsReceipt.print'],
+      [RETURN, 'administrationSupplierReturn.view'],
+      [ADJUSTMENT, 'administrationStockAdjustment.view'],
+    ] as const) {
+      const [, gate, name = 'none'] =
+        /'\/:id\/print',\s*authenticate,\s*(.*),\n(?:(?!router\.)[\s\S])*?asyncHandler\((\w+)\)/.exec(
+          read(file.replace('.repository.ts', '.routes.ts')),
+        ) ?? [];
+      expect(gate, file).toBe(`authorize('${key}')`);
+      const controller = read(file.replace('.repository.ts', '.controller.ts'));
+      const from = controller.slice(controller.indexOf(`export const ${name} = `));
+      const handler = from.slice(0, from.indexOf('\n};\n'));
+      expect(handler, file).toContain('ok(res, await service.print(params.id, authContext(req)));');
+      expect(handler.match(/\bservice\.|\bok\(|\bres\.|\bdetail\(/g), file).toHaveLength(2);
+    }
   });
 
   it('a return’s evidence is held to the act’s scope too, its create finds its receipt under its own key, and an edit keeps that receipt and what it says (P5.7)', () => {

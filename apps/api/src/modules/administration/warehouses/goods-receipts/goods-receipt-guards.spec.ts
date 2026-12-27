@@ -4,8 +4,9 @@
 // already names, an order, a store or a price's branch that an edit changes, lines that an act stores
 // without asking the order first, an act that answers in another order than P5 plan §4.2's, what returns
 // took back written from a second place, a posting that writes in another order than §7.7's or tells anybody
-// from inside its transaction, or another act than it that moves stock or an order. How the service answers
-// is `goods-receipt.service.spec.ts`'s.
+// from inside its transaction, another act than it that moves stock or an order, or a print whose number is
+// not the one its own write gave it. How the service answers is `goods-receipt.service.spec.ts`'s and
+// `goods-receipt-print.spec.ts`'s.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,9 +63,9 @@ describe('spec 9: one writer of a receipt’s status', () => {
     ).toEqual(['administration-indexes.ts']);
   });
 
-  it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has three of its own', () => {
+  it('inside the feature every write is the service’s but the files’ links and what returns take back, and the repository has four of its own', () => {
     const calls =
-      /\brepository\.(create|updateById|moveStatus|storeMovedStock|softDeleteById|restoreById|createManyUnordered)\(/;
+      /\brepository\.(create|updateById|moveStatus|storeMovedStock|recordPrint|softDeleteById|restoreById|createManyUnordered)\(/;
     const links = /\brepository\.(pushAttachment|pullAttachment)\(/;
     const returns = /\brepository\.moveReturned\(/;
     const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
@@ -72,12 +73,13 @@ describe('spec 9: one writer of a receipt’s status', () => {
     expect(feature.filter((file) => links.test(read(file)))).toEqual([FILES]);
     expect(feature.filter((file) => returns.test(read(file)))).toEqual([RETURNING]);
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
-    // A status moves by the first, whether each line moved stock is kept by the second, and what a return
-    // takes back of the lines is raised by the third; a draft's files are added or taken off by the
-    // shared link write.
+    // A status moves by the first, whether each line moved stock is kept by the second, a print counts by
+    // the third, and what a return takes back of the lines is raised by the fourth; a draft's files are
+    // added or taken off by the shared link write.
     expect(repository.match(raw)).toEqual([
       '.findOneAndUpdate(',
       '.updateOne(',
+      '.findOneAndUpdate(',
       '.findOneAndUpdate(',
     ]);
     expect(body(repository, 'private async linkWrite')).toContain('return writeLink(');
@@ -111,8 +113,12 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.8, §10)', () => {
     expect(others).toContain('async cancel(');
     expect(others).not.toContain('async post(');
     expect(others).not.toMatch(
-      /StockLegs\(|StockRows\(|\bstockReady\(|receivePurchaseOrderLines\(|receivingProblems\(|unitOfWork\(|runAdministrationHook\(/,
+      /StockLegs\(|StockRows\(|\bstockReady\(|receivePurchaseOrderLines\(|receivingProblems\(|unitOfWork\(/,
     );
+    // Its hook has one other beside it: a print's own.
+    expect(others.match(/runAdministrationHook\([^)]*\)/g)).toEqual([
+      "runAdministrationHook('goodsReceipt.print.beforeWrite')",
+    ]);
     expect(others).not.toMatch(
       /nextNumber\(|businessDate:|postedAt:|keeperName:|movedStock|\bannounce\w*\(|\bsignal\w+\(/,
     );
@@ -242,6 +248,8 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       ['standingOn', 'POSTING_STANDS'],
       ['withNote', 'POSTING_STANDS'],
       ['draftsAt', 'POSTING_CONTENT_EDITABLE'],
+      // A draft's preview is no print of record.
+      ['recordPrint', 'POSTING_IS_POSTED'],
       // Goods go back of what came in: a draft took nothing in yet.
       ['moveReturned', 'POSTING_IS_POSTED'],
     ] as const) {
@@ -377,10 +385,13 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
   });
 
   it('a receipt is found, reached, in its status and at its version, in that order', () => {
-    inOrder(method('loadFor'), [
+    inOrder(body(service, 'private async reached'), [
       'repository.findById(id, scope)',
       'throw new NotFoundError(',
       'keyReachesBranch(ctx, key,',
+    ]);
+    inOrder(method('loadFor'), [
+      'await this.reached(key, id, ctx);',
       'from[before.status]',
       'assertCurrentVersion(before, input.version)',
     ]);
@@ -443,6 +454,29 @@ describe('spec 10: every write is version-checked, and answers in one order (P5 
       'auditGoodsReceiptCancelled(',
     ]);
     expect(cancel).not.toMatch(/purchaseOrder|receivingRefusal|warehouseToFileOn/);
+  });
+
+  it('a print answers whether there is a paper, then counts it, and composes it of what the count answered (P5 plan §8.1)', () => {
+    const print = method('print');
+    inOrder(print, [
+      'this.reached(PRINT, id, ctx)',
+      'if (kind === null) throw printRefusal();',
+      "if (kind === 'preview') return goodsReceiptPaper(before, null);",
+      'repository.ensureCollection()',
+      "runAdministrationHook('goodsReceipt.print.beforeWrite')",
+      'repository.recordPrint(id, new Date(), scope)',
+      'auditGoodsReceiptPrinted(printed)',
+      'return goodsReceiptPaper(printed, printed.printCount);',
+    ]);
+    expect(service.match(/\brepository\.recordPrint\(/g)).toHaveLength(1);
+    // Nothing is read but the receipt, not what an item or a store is called today: those five are all it
+    // waits for. Its write raises no version, so it refuses nobody who has the record open, and it is
+    // nobody's edit.
+    expect(print.match(/\bawait /g)).toHaveLength(5);
+    expect(print).not.toMatch(/purchaseOrder|this\.loadFor|invalidTransition/);
+    const count = body(repository, 'async recordPrint');
+    expect(count).toContain('{ $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },');
+    expect(count).not.toMatch(/__v|updatedBy|session/);
   });
 
   it('each route asks the service’s act of its own name, and a write’s answer is the record for whoever may open it alone', () => {

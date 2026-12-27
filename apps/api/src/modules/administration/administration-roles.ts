@@ -21,10 +21,11 @@
 // orders and not what the stores hold; the stock adjustment's view and drafting the storekeeper's,
 // its view the Affairs manager's and the auditor's too (P5.3a), and its approve the Affairs manager's
 // (P5.3b), as every approve key; the goods receipt's view the storekeeper's, the officer's and the
-// manager's, the Affairs manager's and the auditor's (P5.6); and the supplier return's view and drafting
-// the storekeeper's, its view the Affairs manager's and the auditor's too (P5.7). The titles are the
-// design's candidates: OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole`
-// writes a title only when it creates the role, so a title changed later is renamed by hand.
+// manager's, the Affairs manager's and the auditor's (P5.6), and its print the storekeeper's alone
+// (P5.9); and the supplier return's view and drafting the storekeeper's, its view the Affairs manager's
+// and the auditor's too (P5.7). The titles are the design's candidates: OD-67's fallback, A (B, the
+// owner's words, not yet given). `ensureManagedRole` writes a title only when it creates the role, so a
+// title changed later is renamed by hand.
 //
 // TWO KEYS ARE IN NO BUNDLE YET: `administrationStock.openBalance` and `administrationGoodsReceipt.create`.
 // An item that moved before its opening was posted can never take one, so a store is started by hand, its
@@ -81,6 +82,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationSupplier.view',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.print',
       'administrationSupplierReturn.view',
       'administrationSupplierReturn.create',
       'administrationStockAdjustment.view',

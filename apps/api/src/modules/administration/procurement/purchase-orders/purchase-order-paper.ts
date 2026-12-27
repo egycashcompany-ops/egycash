@@ -11,6 +11,7 @@ import {
   toAdministrationPurchaseOrderWarehouseDto,
   toAdministrationSupplierPartyDto,
 } from '../../administration.mappers';
+import { approvalsOnPaper } from '../../shared/approval-trail';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 const dayOf = (at: Date | null): string | null => at?.toISOString().slice(0, 10) ?? null;
@@ -49,12 +50,7 @@ export const purchaseOrderPaper = (
   deliveryTerms: doc.deliveryTerms,
   paymentTerms: doc.paymentTerms,
   notes: doc.notes,
-  // A rung nobody stood on, or that a higher one answered for, has no decider to name.
-  approvals: doc.approvalSteps.flatMap(({ outcome, stepLabel, deciderName, decidedAt }) =>
-    outcome === 'approved'
-      ? [{ stepLabel: stepLabel ?? null, deciderName, decidedAt: decidedAt.toISOString() }]
-      : [],
-  ),
+  approvals: approvalsOnPaper(doc.approvalSteps),
   signatories: signatories.map(({ role, title, name }) => ({ role, title, name })),
   cancelledAt: doc.cancelledAt?.toISOString() ?? null,
 });

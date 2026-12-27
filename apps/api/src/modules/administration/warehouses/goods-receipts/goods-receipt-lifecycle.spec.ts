@@ -7,6 +7,7 @@ import {
   ADMINISTRATION_POSTING_STATUSES as STATUSES,
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
+  POSTING_STANDS,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { reachableFrom, statusesWhere, transitionsFrom } from '../../shared/lifecycle';
@@ -16,6 +17,7 @@ import {
   GOODS_RECEIPT_ACTS,
   GOODS_RECEIPT_ACT_KEYS,
   GOODS_RECEIPT_TRANSITIONS as TABLE,
+  PRINT,
 } from './goods-receipt-lifecycle';
 
 describe('the table (P5 plan §7.2)', () => {
@@ -45,7 +47,7 @@ describe('the table (P5 plan §7.2)', () => {
   });
 });
 
-it('a record offers the acts of the contract, in its order: its own from a draft alone, and a return once it is posted', () => {
+it('a record offers the acts of the contract, in its order: those that change it from a draft alone, its paper while it stands, and a return once it is posted', () => {
   expect(GOODS_RECEIPT_ACTS.map(({ key }) => key)).toEqual([
     ...ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ]);
@@ -53,15 +55,18 @@ it('a record offers the acts of the contract, in its order: its own from a draft
     { key: 'edit', from: ['draft'] },
     { key: 'post', from: ['draft'] },
     { key: 'cancel', from: ['draft'] },
+    { key: 'print', from: statusesWhere(POSTING_STANDS) },
     { key: 'return', from: statusesWhere(POSTING_IS_POSTED) },
   ]);
-  // A return is another document, under its own key.
+  // Its paper is under a key of its own, which moves nothing; a return is another document, under its own.
   expect(GOODS_RECEIPT_ACT_KEYS).toEqual({
     edit: CREATE,
     post: CREATE,
     cancel: CREATE,
+    print: 'administrationGoodsReceipt.print',
     return: 'administrationSupplierReturn.create',
   });
+  expect(TABLE.map((row) => row.permission)).not.toContain(PRINT);
   // Each act that moves the receipt starts where its row of the table does.
   for (const act of ['post', 'cancel']) {
     expect(

@@ -26,6 +26,7 @@ export type StockAdjustmentTransitionAction = 'create' | 'submit' | 'decide' | '
 
 const CREATE = 'administrationStockAdjustment.create';
 const APPROVE = 'administrationStockAdjustment.approve';
+const VIEW = 'administrationStockAdjustment.view';
 
 /** The plan's rows, in its order. */
 export const STOCK_ADJUSTMENT_TRANSITIONS: TransitionTable<
@@ -92,6 +93,7 @@ export const STOCK_ADJUSTMENT_ACTS: readonly ActDef<
   { key: 'submit', from: statusesWhere(ADJ_CONTENT_EDITABLE) },
   { key: 'decide', from: statusesWhere(ADJ_APPROVAL_PENDING) },
   { key: 'return', from: statusesWhere(ADJ_APPROVAL_PENDING) },
+  { key: 'print', from: statusesWhere(ADJ_TAKES_SIGNED_COPY) },
   { key: 'signedCopy', from: statusesWhere(ADJ_TAKES_SIGNED_COPY) },
   { key: 'cancel', from: statusesWhere(ADJ_CANCELLABLE) },
 ];
@@ -107,6 +109,7 @@ export const STOCK_ADJUSTMENT_ACT_KEYS: Readonly<
   submit: CREATE,
   decide: APPROVE,
   return: APPROVE,
+  print: VIEW,
   signedCopy: CREATE,
   cancel: CREATE,
 };

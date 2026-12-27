@@ -1,6 +1,6 @@
-// The goods receipt's service (P5 plan §4.2, §7.2, §7.7, §7.8): the register, the record, and a draft written
-// on one order and one store, changed, posted or cancelled. Until it is posted it moves no stock and no
-// order: a draft is what its writer has counted so far, and the posting judges it whole again.
+// The goods receipt's service (P5 plan §4.2, §7.2, §7.7, §7.8): the register, the record and its paper, and
+// a draft written on one order and one store, changed, posted or cancelled. Until it is posted it moves no
+// stock and no order: a draft is what its writer has counted so far, and the posting judges it whole again.
 //
 // THE STORE'S KEEPER, WHOEVER BOUGHT. An order may deliver to stores of several branches, so whether a
 // caller may receive on it is asked of the branches its lines go to, never of the buyer's; and an order
@@ -22,6 +22,7 @@ import {
   type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptPaperDto,
   type AdministrationGoodsReceiptReturnDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
@@ -80,9 +81,11 @@ import {
   auditGoodsReceiptCreated,
   auditGoodsReceiptEdited,
   auditGoodsReceiptPosted,
+  auditGoodsReceiptPrinted,
 } from './goods-receipt-audit';
 import { announceGoodsReceiptPosted } from './goods-receipt-events';
-import { CREATE, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
+import { CREATE, PRINT, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
+import { goodsReceiptPaper } from './goods-receipt-paper';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
   draftRefOf,
@@ -93,6 +96,8 @@ import {
   orderFactsOf,
   otherWarehouseRefusal,
   postingRefusal,
+  printRefusal,
+  printsAs,
   receiptLegsOf,
   receiptSourceOf,
   receivedOf,
@@ -496,6 +501,40 @@ class AdministrationGoodsReceiptService {
   }
 
   /**
+   * The receipt's paper (P5 plan §8.1). A draft's is a preview, which writes nothing and tells nobody. Once
+   * it is posted each print is counted, and THE WHOLE PAPER IS READ FROM THE RECEIPT THAT WRITE ANSWERED
+   * WITH, so its number is that print's own.
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationGoodsReceiptPaperDto> {
+    const { before, scope } = await this.reached(PRINT, id, ctx);
+    const kind = printsAs(before.status);
+    if (kind === null) throw printRefusal();
+    if (kind === 'preview') return goodsReceiptPaper(before, null);
+    await repository.ensureCollection();
+    await runAdministrationHook('goodsReceipt.print.beforeWrite');
+    const printed = await repository.recordPrint(id, new Date(), scope);
+    // Nothing leaves `posted`, so a miss is a receipt no longer there.
+    if (printed === null) throw new NotFoundError('goods receipt not found');
+    await auditGoodsReceiptPrinted(printed);
+    return goodsReceiptPaper(printed, printed.printCount);
+  }
+
+  /** The receipt `key` is asked over, and the scope that found it: 404, then 403 (P5 plan §4.2). */
+  private async reached(
+    key: string,
+    id: string,
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationGoodsReceiptDoc; scope: ScopeSelector }> {
+    const scope = scopeSelector(ctx, key);
+    const before = await repository.findById(id, scope);
+    if (before === null) throw new NotFoundError('goods receipt not found');
+    if (!keyReachesBranch(ctx, key, String(before.branchId))) {
+      throw new ForbiddenError(`${key} does not reach this goods receipt's branch`);
+    }
+    return { before, scope };
+  }
+
+  /**
    * The receipt an act of `key` writes, from one of the statuses in `from`, held to the plan's order
    * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`goods-receipt-files.ts`), but for the
    * version, which the list's own flow holds.
@@ -507,12 +546,7 @@ class AdministrationGoodsReceiptService {
     input: { version?: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationGoodsReceiptDoc; scope: ScopeSelector }> {
-    const scope = scopeSelector(ctx, key);
-    const before = await repository.findById(id, scope);
-    if (before === null) throw new NotFoundError('goods receipt not found');
-    if (!keyReachesBranch(ctx, key, String(before.branchId))) {
-      throw new ForbiddenError(`${key} does not reach this goods receipt's branch`);
-    }
+    const { before, scope } = await this.reached(key, id, ctx);
     if (!from[before.status]) throw invalidTransition(before.status);
     if (input.version !== undefined) assertCurrentVersion(before, input.version);
     return { before, scope };

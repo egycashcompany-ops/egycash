@@ -31,6 +31,7 @@ import {
   AddAdministrationPurchaseRequestAttachmentSchema,
   AdministrationPurchaseRequestAttachmentVersionQuerySchema,
   type AdministrationApprovalRoundDto,
+  type AdministrationPurchaseOrderPaperApprovalDto,
   type AdministrationPurchaseOrderStatus,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationQuotationFileDto,
@@ -506,6 +507,37 @@ export type CancelAdministrationStockDocument = z.infer<
   typeof CancelAdministrationStockDocumentSchema
 >;
 
+/**
+ * The print of a goods receipt, a supplier return or a stock adjustment (phase-5 §8.1): each has one
+ * paper, and its version does not move, so nothing is sent.
+ */
+export const PrintAdministrationStockDocumentSchema = z.object({}).strict();
+
+/**
+ * Why one of the three does not print (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on it, phase-5
+ * §4.4): 'status' with 'notAvailable', on a cancelled receipt, on a return that is not posted, and on an
+ * adjustment that neither awaits its decision nor is posted.
+ */
+export const ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS = ['notAvailable'] as const;
+export type AdministrationStockDocumentPrintProblem =
+  (typeof ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS)[number];
+
+/** The store as a paper names it (phase-5 §8.1): no paper of the three says a price or an amount. */
+export interface AdministrationStockPaperStoreDto {
+  code: string;
+  name: LocalizedString;
+  branchName: LocalizedString;
+}
+
+/** The supplier as a paper names them. */
+export interface AdministrationStockPaperSupplierDto {
+  code: string;
+  name: LocalizedString;
+}
+
+/** A rung of the chain that somebody approved, as an order's paper names it. */
+export type AdministrationStockPaperApprovalDto = AdministrationPurchaseOrderPaperApprovalDto;
+
 /** The documents whose writer picks a store of their own reach (phase-5 §4.1). */
 export const ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS = [
   'stockAdjustment',
@@ -636,6 +668,7 @@ export const ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS = [
   'submit',
   'decide',
   'return',
+  'print',
   'signedCopy',
   'cancel',
 ] as const;
@@ -912,6 +945,37 @@ export interface AdministrationStockAdjustmentDetailDto extends AdministrationSt
   availableActions: AdministrationAvailableActionDto[];
 }
 
+/** A line as the paper prints it. */
+export interface AdministrationStockAdjustmentPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  kind: AdministrationStockAdjustmentKind;
+  qty: number;
+  reasonCode: AdministrationStockAdjustmentReason;
+  reason: string | null;
+}
+
+/**
+ * «تسوية مخزنية», a form that nothing counts (phase-5 §8.1): signed while it awaits its decision, when it
+ * is marked as not approved, or printed once its last approval moved the stock.
+ */
+export interface AdministrationStockAdjustmentPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  /** 'pendingApproval' or 'posted': its mark. */
+  status: AdministrationStockAdjustmentStatus;
+  warehouse: AdministrationStockPaperStoreDto;
+  lines: AdministrationStockAdjustmentPaperLineDto[];
+  notes: string | null;
+  /** The current round's approvals so far, in the chain's order. */
+  approvals: AdministrationStockPaperApprovalDto[];
+  /** Who signs it, as they were called when it was submitted; null prints a blank line. */
+  keeperName: string | null;
+  submittedByName: string | null;
+}
+
 // ── The opening balance, «رصيد افتتاحي» (phase-5 §6.6, §7.2) ──
 //
 // What a store held before its ledger began, counted on one day: each item of it once, and only as the
@@ -1106,7 +1170,13 @@ export const ADMINISTRATION_REJECTION_REASONS = [
 export type AdministrationRejectionReason = (typeof ADMINISTRATION_REJECTION_REASONS)[number];
 
 /** The acts a receipt's record may offer (phase-5 §4.4): 'return' begins a supplier return of it. */
-export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = ['edit', 'post', 'cancel', 'return'] as const;
+export const ADMINISTRATION_GOODS_RECEIPT_ACTIONS = [
+  'edit',
+  'post',
+  'cancel',
+  'print',
+  'return',
+] as const;
 export type AdministrationGoodsReceiptAction =
   (typeof ADMINISTRATION_GOODS_RECEIPT_ACTIONS)[number];
 
@@ -1382,10 +1452,51 @@ export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoods
   /** Its posted returns, oldest first; empty with none, and until the receipt is posted. */
   returns: AdministrationGoodsReceiptReturnDto[];
   attachments: AdministrationStockDocumentFileDto[];
+  /** How many papers of record were printed, and when the last one was; a preview is not counted. */
+  printCount: number;
+  lastPrintedAt: string | null;
   postedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it: what was refused of it says why, by its code and in its own words. */
+export interface AdministrationGoodsReceiptPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  deliveredQty: number;
+  acceptedQty: number;
+  rejectedQty: number;
+  /** Null where nothing was refused, and on the preview of a draft that does not say yet. */
+  reasonCode: AdministrationRejectionReason | null;
+  reason: string | null;
+}
+
+/**
+ * «إذن استلام», a paper of record (phase-5 §8.1). `status` and `printNumber` give its mark: a draft's is a
+ * preview, with no number, day or name; once the receipt is posted the first print is the original, and
+ * each later one a numbered copy.
+ */
+export interface AdministrationGoodsReceiptPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  /** 'draft' or 'posted'. */
+  status: AdministrationPostingStatus;
+  /** Which print of record this is, from 1; null on a preview. */
+  printNumber: number | null;
+  purchaseOrderNumber: string;
+  /** The supplier's own number of the paper the goods came with. */
+  deliveryNoteNo: string | null;
+  supplier: AdministrationStockPaperSupplierDto;
+  warehouse: AdministrationStockPaperStoreDto;
+  lines: AdministrationGoodsReceiptPaperLineDto[];
+  notes: string | null;
+  /** Who signs it, as they were called when it was posted; null prints a blank line. */
+  keeperName: string | null;
+  postedByName: string | null;
 }
 
 /**
@@ -1488,7 +1599,7 @@ export type AdministrationSupplierReturnReason =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_REASONS)[number];
 
 /** The acts a return's record may offer (phase-5 §4.4). */
-export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'post', 'cancel'] as const;
+export const ADMINISTRATION_SUPPLIER_RETURN_ACTIONS = ['edit', 'post', 'cancel', 'print'] as const;
 export type AdministrationSupplierReturnAction =
   (typeof ADMINISTRATION_SUPPLIER_RETURN_ACTIONS)[number];
 
@@ -1677,6 +1788,32 @@ export interface AdministrationSupplierReturnDetailDto extends AdministrationSup
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** A line as the paper prints it. */
+export interface AdministrationSupplierReturnPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  reasonCode: AdministrationSupplierReturnReason;
+  reason: string | null;
+}
+
+/** «مرتجع مشتريات», a form that nothing counts (phase-5 §8.1): a posted return's alone. */
+export interface AdministrationSupplierReturnPaperDto {
+  number: string | null;
+  /** The Cairo date its number was taken on, YYYY-MM-DD. */
+  businessDate: string | null;
+  goodsReceiptNumber: string;
+  purchaseOrderNumber: string;
+  supplier: AdministrationStockPaperSupplierDto;
+  warehouse: AdministrationStockPaperStoreDto;
+  lines: AdministrationSupplierReturnPaperLineDto[];
+  notes: string | null;
+  /** Who signs it, as they were called when it was posted; null prints a blank line. */
+  keeperName: string | null;
+  postedByName: string | null;
 }
 
 /** What a return of one posted receipt starts from (phase-5 §4.1). */

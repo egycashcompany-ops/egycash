@@ -302,7 +302,8 @@ const stockAdjustmentPermissions = declarePermissions(
 // fail-closed by the store's branch (§7.2), and says no price: what a posted one cost is for whoever also
 // reads its order (§9.3); `create` writes a draft on an order that delivers to a store of its reach, and
 // changes, posts and cancels one, whoever began it (OD-10 A), without the keys of the orders. Whoever
-// approved an order posts none of its receipts, whatever they hold (A2).
+// approved an order posts none of its receipts, whatever they hold (A2). `print` previews a draft's paper
+// and prints a posted one's, counted; the forms of a return and of an adjustment are their readers'.
 const goodsReceiptPermissions = declarePermissions(
   'administration',
   'administrationGoodsReceipt',
@@ -314,6 +315,7 @@ const goodsReceiptPermissions = declarePermissions(
       action: 'create',
       name: { en: 'Record and post goods receipts', ar: 'تسجيل أذون الاستلام وترحيلها' },
     },
+    { action: 'print', name: { en: 'Print goods receipts', ar: 'طباعة أذون الاستلام' } },
   ],
   'administration.goods-receipts',
 );

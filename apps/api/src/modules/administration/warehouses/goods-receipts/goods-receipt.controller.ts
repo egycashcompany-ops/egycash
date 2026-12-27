@@ -1,6 +1,6 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record as its reader has it, with
 // their acts, so the screen that wrote it holds its new version; a caller who may write a receipt and
-// not open it is answered 204, with no body (P5 plan §4.2).
+// not open it is answered 204, with no body (P5 plan §4.2). A print answers its paper to whoever printed it.
 import { type Request, type Response } from 'express';
 import {
   type AddAdministrationStockDocumentFile,
@@ -132,6 +132,15 @@ export const cancelAdministrationGoodsReceipt = async (
   const { body, params } = validated<CancelAdministrationStockDocument, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+/** Its paper: a draft's preview, or a print of record, counted. */
+export const printAdministrationGoodsReceipt = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
 };
 
 // ── What came with the goods ────────────────────────────────────────────────

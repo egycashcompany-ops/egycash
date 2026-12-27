@@ -1,11 +1,11 @@
 // The supplier return's pure rules (P5 plan §4.2, §4.4, §6.5, §7.9): what it refuses itself, and how it is
 // told beside what its receipt refuses; what it keeps of that receipt and what its lines copy of the
 // receipt's, whether they moved stock among it; what its posting hands to its receipt, its order and the
-// ledger; what a receipt is told of its posted returns; and what a record offers a reader. What the
-// receipt refuses of the lines is the receipts' own `returningProblems`,
-// tested with them.
+// ledger; what a receipt is told of its posted returns; why one has no paper; and what a record offers a
+// reader. What the receipt refuses of the lines is the receipts' own `returningProblems`, tested with them.
 import {
   ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   type AdministrationPostingStatus,
   type AdministrationSupplierReturnLine,
@@ -22,6 +22,7 @@ import {
   linesFrom,
   mixedProblems,
   postingRefusal,
+  printRefusal,
   receiptFactsOf,
   returnLegsOf,
   returnSourceOf,
@@ -40,6 +41,7 @@ const told = (refusal: AppError | null): string[] | null =>
 const id = (hex: string) => new Types.ObjectId(hex);
 
 const CREATE = 'administrationSupplierReturn.create';
+const VIEW = 'administrationSupplierReturn.view';
 const [PENS, PAPER, TONER] = [
   '64a0000000000000000000a1',
   '64a0000000000000000000a2',
@@ -54,6 +56,14 @@ describe('the refusals', () => {
     expect(told(invalidTransition('cancelled'))).toEqual([
       '422 ADMINISTRATION_INVALID_TRANSITION',
       'status · cancelled',
+    ]);
+  });
+
+  it('prints a posted one alone, and says so of another by its status, in the contract’s word', () => {
+    const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+    expect(told(printRefusal())).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `status · ${word}`,
     ]);
   });
 
@@ -442,5 +452,17 @@ describe('what a record offers (P5 plan §4.4)', () => {
       ['cancel', false, 'outOfReach'],
     ]);
     expect(offered('draft', [false, false])).toEqual([]);
+  });
+
+  it('offers the form of a posted one to whoever reads it, wherever their key writes, and to nobody else', () => {
+    // A key held over a department opens the record and reaches no branch.
+    const forms = (status: AdministrationPostingStatus, held: string) =>
+      supplierReturnActions(status, { holds: (key) => key === held, reaches: () => false });
+    const enabled = { permission: VIEW, enabled: true, reason: null };
+    expect(forms('posted', VIEW)).toEqual([{ key: 'print', ...enabled }]);
+    expect(forms('posted', CREATE)).toEqual([]);
+    for (const status of ['draft', 'cancelled'] as const) {
+      expect(forms(status, VIEW), status).toEqual([]);
+    }
   });
 });

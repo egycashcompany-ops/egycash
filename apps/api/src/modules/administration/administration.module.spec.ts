@@ -87,6 +87,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationPermissions.map((p) => p.key).sort()).toEqual([
       'administrationCatalog.manage',
       'administrationGoodsReceipt.create',
+      'administrationGoodsReceipt.print',
       'administrationGoodsReceipt.view',
       'administrationItem.create',
       'administrationItem.edit',
@@ -484,6 +485,10 @@ describe('administration module manifest (Administrative Affairs)', () => {
         en: 'Record and post goods receipts',
         ar: 'تسجيل أذون الاستلام وترحيلها',
       },
+      'administrationGoodsReceipt.print': {
+        en: 'Print goods receipts',
+        ar: 'طباعة أذون الاستلام',
+      },
     });
   });
 
@@ -625,6 +630,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.view',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.print',
       'administrationSupplierReturn.view',
       'administrationSupplierReturn.create',
       'administrationStockAdjustment.view',
@@ -694,18 +700,19 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     ]);
   });
 
-  it('reads a goods receipt in the store’s bundle, the buyers’ two, the Affairs manager’s and the auditor’s (P5 plan §9.1)', () => {
-    const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
-      b.permissionKeys.includes('administrationGoodsReceipt.view'),
-    );
+  it('reads a goods receipt in the store’s bundle, the buyers’ two, the Affairs manager’s and the auditor’s, and prints one in the store’s alone (P5 plan §9.1)', () => {
+    const holders = (key: string): string[] =>
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
     // Whoever bought follows what arrived, and does not read what the stores hold.
-    expect(holders.map((b) => b.key)).toEqual([
+    expect(holders('administrationGoodsReceipt.view')).toEqual([
       'administration-storekeeper',
       'administration-procurement-officer',
       'administration-procurement-manager',
       'administration-affairs-manager',
       'administration-auditor',
     ]);
+    // Whoever signs for the goods prints their paper, each print counted (P5.9).
+    expect(holders('administrationGoodsReceipt.print')).toEqual(['administration-storekeeper']);
   });
 
   it('writes a supplier return in the storekeeper’s bundle alone, and reads one in the Affairs manager’s and the auditor’s too (P5 plan §9.1)', () => {
@@ -1447,7 +1454,7 @@ describe('the stock-adjustment routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.3a’s eight and P5.3b’s seven, each under its keys and its schema, and deletes no adjustment', () => {
+  it('serves P5.3a’s eight, P5.3b’s seven and P5.9’s form, each under its keys and its schema, and deletes no adjustment', () => {
     expect(
       routes.map((r) =>
         [
@@ -1470,6 +1477,8 @@ describe('the stock-adjustment routes (P5 plan §4.1)', () => {
       'POST /:id/decide administrationStockAdjustment.approve,approval.override DecideAdministrationStockAdjustmentSchema',
       'POST /:id/return administrationStockAdjustment.approve,approval.override ReturnAdministrationStockAdjustmentSchema',
       'POST /:id/cancel administrationStockAdjustment.create CancelAdministrationStockAdjustmentSchema',
+      // Whoever only decides one reads it, and prints nothing.
+      'POST /:id/print administrationStockAdjustment.view PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationStockAdjustment.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationStockAdjustment.view,administrationStockAdjustment.approve ',
       // Each takes a file's link off, a draft's or the signed copy's: no adjustment is ever deleted.
@@ -1563,7 +1572,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its twelve, each under its keys and its schema, and deletes no receipt', () => {
+  it('serves its thirteen, each under its keys and its schema, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1586,6 +1595,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       'PATCH /:id administrationGoodsReceipt.create UpdateAdministrationGoodsReceiptSchema',
       'POST /:id/post administrationGoodsReceipt.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationGoodsReceipt.create CancelAdministrationStockDocumentSchema',
+      'POST /:id/print administrationGoodsReceipt.print PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationGoodsReceipt.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationGoodsReceipt.view ',
       // It takes a file's link off a draft: no receipt is ever deleted.
@@ -1624,7 +1634,7 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its nine, each under its key and its schema, and deletes no return', () => {
+  it('serves its ten, each under its key and its schema, and deletes no return', () => {
     expect(
       routes.map((r) =>
         [
@@ -1641,6 +1651,8 @@ describe('the supplier-return routes (P5 plan §4.1)', () => {
       'PATCH /:id administrationSupplierReturn.create UpdateAdministrationSupplierReturnSchema',
       'POST /:id/post administrationSupplierReturn.create PostAdministrationStockDocumentSchema',
       'POST /:id/cancel administrationSupplierReturn.create CancelAdministrationStockDocumentSchema',
+      // A form that nothing counts is its readers' (OD-59 A).
+      'POST /:id/print administrationSupplierReturn.view PrintAdministrationStockDocumentSchema',
       'POST /:id/attachments administrationSupplierReturn.create AddAdministrationStockDocumentFileSchema',
       'GET /:id/attachments/:attachmentId administrationSupplierReturn.view ',
       // It takes a file's link off a draft: no return is ever deleted.

@@ -1,11 +1,12 @@
 // Goods receipts (P5 plan §4.1): `administrationGoodsReceipt.view` reads the register, a record and its
 // files, within its branch; `administrationGoodsReceipt.create` reads what is due at the stores of the
 // branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
-// with the goods, posts it and cancels it, each asked of the store's branch. What is left to return of a
-// posted receipt is also for whoever writes the returns, `administrationSupplierReturn.create`, each key
-// within its own reach. The receipts of one order are for whoever reads or approves orders, within the
-// order's reach, and no key of receipts is asked. No receipt is deleted: it ends in a terminal status, and
-// the DELETE here takes a file's link off.
+// with the goods, posts it and cancels it; `administrationGoodsReceipt.print` previews a draft's paper and
+// prints a posted one's; both are asked of the store's branch. What is left to return of a posted receipt
+// is also for whoever writes the returns, `administrationSupplierReturn.create`, each key within its own
+// reach. The receipts of one order are for whoever reads or approves orders, within the order's reach, and
+// no key of receipts is asked. No receipt is deleted: it ends in a terminal status, and the DELETE here
+// takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -18,6 +19,7 @@ import {
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationReceivableQuerySchema,
   PostAdministrationStockDocumentSchema,
+  PrintAdministrationStockDocumentSchema,
   UpdateAdministrationGoodsReceiptSchema,
   objectId,
 } from '@ecms/contracts';
@@ -36,6 +38,7 @@ import {
   listAdministrationReceivable,
   listAdministrationReturnableLines,
   postAdministrationGoodsReceipt,
+  printAdministrationGoodsReceipt,
   removeAdministrationGoodsReceiptAttachment,
   updateAdministrationGoodsReceipt,
 } from './goods-receipt.controller';
@@ -109,6 +112,13 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     authorize('administrationGoodsReceipt.create'),
     validate({ params: IdParamSchema, body: CancelAdministrationStockDocumentSchema }),
     asyncHandler(cancelAdministrationGoodsReceipt),
+  );
+  router.post(
+    '/:id/print',
+    authenticate,
+    authorize('administrationGoodsReceipt.print'),
+    validate({ params: IdParamSchema, body: PrintAdministrationStockDocumentSchema }),
+    asyncHandler(printAdministrationGoodsReceipt),
   );
   // The multipart part comes first, so its text fields are the body the schema reads.
   router.post(

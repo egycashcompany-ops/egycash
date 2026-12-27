@@ -60,7 +60,7 @@ export const signalGoodsReceipt = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationGoodsReceiptDoc,
-  action: 'create' | 'update' | 'receive' | 'cancel',
+  action: 'create' | 'update' | 'receive' | 'cancel' | 'administrationPrint',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -144,6 +144,19 @@ export const auditGoodsReceiptCancelled = async (
     diffChanges({ status: before.status }, { status: after.status }),
   );
   signalItsOrder(after);
+};
+
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which print of
+ * it. A preview writes none. Its order is not told: a print changes nothing of whether it may end.
+ */
+export const auditGoodsReceiptPrinted = async (
+  doc: AdministrationGoodsReceiptDoc,
+): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'goodsReceipt' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
 };
 
 /** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */

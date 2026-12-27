@@ -385,7 +385,7 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 | Method and path | Key and where it is checked | Body or query | Answer | Slice |
 |---|---|---|---|---|
 | `GET /goods-receipts` | `.view` | `status` (comma list), `warehouseId`, `supplierId`, `purchaseOrderId`, `itemId`, `from`, `to` (days of posting), `search` (the start of the receipt's or the order's number, or of the supplier's note number), `page`, `pageSize`; newest first | register rows | P5.6a |
-| `GET /goods-receipts/receivable` | `.create`, on each line's delivery branch (design §7.10) | `warehouseId`, `supplierId`, `purchaseOrderId`, `search` (the order's number, or an item), `page`, `pageSize`; the earliest delivery date first, an order without one last, then by the order's number and the store's code | one group an issued order and store with something to come, and `totalItems` counts the groups: its lines, the drafts open for it, whether it is late, `mayPost` (false for whoever approved the order). No price | P5.6b |
+| `GET /goods-receipts/receivable` | `.create`, on each line's delivery branch (design §7.10), of the branches it reaches whole, as the create asks (added 2026-12-27): a key over a department is shown none | `warehouseId`, `supplierId`, `purchaseOrderId`, `search` (the start of the order's number, or any part of an item's code or name; made exact 2026-12-27), `page`, `pageSize`; the earliest delivery date first, an order without one last, then by the order's number and the store's code | one group an issued order and store with something to come, and `totalItems` counts the groups: its lines, the drafts open for it, whether it is late, `mayPost` (false for whoever approved the order). No price | P5.6b |
 | `GET /goods-receipts/returnable-lines` | `.view`, or `administrationSupplierReturn.create`, each under its own scope (design §7.1's document pickers); a receipt neither finds is a 404 | `goodsReceiptId` | what a return of that posted receipt starts from: its lines with something left to return, and how much; and what becomes of the quantity, for goods sent back and for a correction apart (§7.9): to come again, to come again on the order reopened, back to the requests, or no change to the order. No price | P5.7 |
 | `GET /goods-receipts/of-order/:id` | `administrationPurchaseOrder.view` or `.approve`: the order is loaded through its own scoped reader (404), then its receipts whatever their branch | — | each posted or draft receipt's number, status, store, writer and day; `opens`, whether the reader's `.view` reaches it; its returns, as on its record (§6.12), each an entry error or goods sent back, with its reasons. No price | P5.8 |
 | `GET /goods-receipts/:id` | `.view` | — | the record | P5.6a |
@@ -849,7 +849,7 @@ delete can rewrite a name there and refuses one inside an array
 | `administration_goods_receipts` | `ix_po { purchaseOrderId }` | an order's receipts; the orders' question of §7.10; the integrity report |
 | | `ix_supplier_posted { supplierId, postedAt: -1 }` | the register by supplier; the repeated delivery-note number |
 | `administration_supplier_returns` | `ix_receipt { goodsReceiptId }`, `ix_po { purchaseOrderId }` | a receipt's returns; the integrity report |
-| `administration_purchase_orders` | `ix_delivery_receipt { 'lines.deliveryBranchId', status, receiptStatus }` | what is on order (§7.14), from P5.2; the lines due, from P5.6 |
+| `administration_purchase_orders` | `ix_delivery_receipt { 'lines.deliveryBranchId', status, receiptStatus }` | what is on order (§7.14), from P5.2; the lines due, from P5.6b, for a reader of one branch or a few: one of the whole company names none, and reads every order (corrected 2026-12-27: this said P5.6) |
 
 - **A retirement and a unit edit** scan the documents without an index, as the orders' do
   (`procurement/purchase-orders/purchase-order.repository.ts:285-306`): they are rare.
@@ -894,8 +894,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
 - *A balance:* `onHandQty`, the item's `minQty`, `belowMin` (the test of `low`, §7.14: on hand at or under the minimum,
   and false for an item with none; a retired item or store may carry it, though `low` lists neither), `lastMovementAt`,
   `onOrderQty` (§7.14).
-- *A group of the lines due:* the order's number, supplier and delivery date; per line ordered, received, cancelled, to
-  come; the drafts of that order and store; `mayPost`.
+- *A group of the lines due:* the order's number, supplier and delivery date, and whether it is late (added
+  2026-12-27); per line ordered, received, cancelled, to come; the drafts of that order and store; `mayPost`.
 - *An order* adds `closedAt`, `closedByUserId`, `closedByName`, `closeReason`, and per line `receivedQty`; while it is
   issued, `closedRequests`, the numbers of its requests that have closed already (only an order reopened by a correction
   has any), whose part cannot be ordered again. *A request* adds `closedAt`, and beside each order it names that order's
@@ -1733,7 +1733,7 @@ Ten topics become fifteen. A topic and its row in the web's registry land togeth
 
 The audit's own broadcast carries no branch, and `receive`, `return`, `complete` and `cancel` are not among the verbs it
 sends (`platform/realtime.ts:19-31`), so every act signals for itself, after the commit, in the shape of
-`signalPurchaseOrder` (`procurement/purchase-orders/purchase-order-audit.ts:65-72`).
+`signalPurchaseOrder` (`procurement/purchase-orders/purchase-order-audit.ts:67-74`).
 
 | Act | Signals → branch |
 |---|---|
@@ -1743,12 +1743,14 @@ sends (`platform/realtime.ts:19-31`), so every act signals for itself, after the
 | … that closes its order | and `goodsReceipt` → each delivery branch of the order; `purchaseRequest` → each cited request's |
 | A supplier return posted | and `goodsReceipt` → the store's; `purchaseOrder` → the order's when it gave a quantity back |
 | … that reopens its order, or corrects one ended short | and `goodsReceipt` → each delivery branch; `purchaseRequest` → each cited request's |
-| An order issued, cancelled, cut or ended short | as today, and `goodsReceipt` → each delivery branch, from P5.6b, with the list it refreshes (corrected 2026-12-26: this said P5.6, when the topic exists) |
+| An order issued, cancelled, cut or ended short | as today, and `goodsReceipt` → each delivery branch, from P5.6b, with the list it refreshes (corrected 2026-12-26: this said P5.6, when the topic exists). Nothing for one cut or cancelled before it was sent, whose goods were never due (added 2026-12-27) |
 
 - **Each delivery branch** is read from the order's lines **as they were before the act:** `deliveredTo` skips a line
-  cancelled whole (`procurement/purchase-orders/purchase-order-events.ts:56-65`), so read after a cut it would leave out
-  the very store whose list just lost a line. A keeper joins no order's room: this signal alone refreshes their lines
-  due. The order's own audit file writes the pair, for the order feature imports no receipt.
+  cancelled whole (`procurement/purchase-orders/purchase-order-progress.ts:118-128`, moved there from the events' file
+  2026-12-27), so read after a cut it would leave out the very store whose list just lost a line. A keeper joins no
+  order's room: this signal alone refreshes their lines due. The order's own audit file writes the pair, for the order
+  feature imports no receipt: `signalDeliveries`, which does not ask the order's status, so that P5.7 and P5.8 call it
+  too (added 2026-12-27).
 - **Every cited request is signaled when its order's status changes,** also one that neither closes nor gets a quantity
   back (§1.5 C14). What the act wrote does not name them all, so their branches are read after the commit, by one
   function that the request feature exports over its `findByIds` (P5.5), for the close, the short-close, the reopening
@@ -1816,7 +1818,7 @@ amount.
 - **Order in one act:** `goodsReceipt.posted`, then `purchaseOrder.closed`, then one `purchaseRequest.closed` a request.
 - `item.belowMin` is one event a posting, however many items cross. `purchaseOrder.closed` takes its branches from the
   lines as they were before, as the signals do. `shortClosed` is written `false` on `.cancelled` today
-  (`procurement/purchase-orders/purchase-order-events.ts:95`) and stays so.
+  (`procurement/purchase-orders/purchase-order-events.ts:82`) and stays so.
 - **None is emitted for** an opening balance, a draft, one returned for amendment and then cancelled included, a return
   for amendment, a remainder's cancel, or an order that a correction reopens: `supplierReturn.posted` with `entryError`
   among its reasons is that fact.
@@ -1937,7 +1939,8 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `procurement/purchase-orders/purchase-order-receiving.spec.ts`; `purchase-order-receipts.spec.ts`, the registry with no reader, one, two and one that fails (added 2026-12-26) | new | P5.5, changed in P5.7 and P5.8 | Spec 7: `receiptStatusOf`, "full" tested before "nothing received", with a line cut, a short-close and a return that gave back (in `purchase-order-rules.spec.ts`, beside the function; corrected 2026-12-26); the filter of a receipt and of a give-back, field by field; the split of a quantity among a line's requests |
 | `purchase-order-lifecycle.spec.ts`, `-rules`, `-guards`, `-audit`, `-events` `.spec.ts` | changed | P5.5, P5.7 | Rows 7, 8, 12 and 13 with their conditions and stamps; for each state of an order crossed with no receipt, a draft one and a posted one, which of the cancel, the short-close and the remainder's cancel answers, and what the others name; an issued order offers its cancel or its short-close, never both and never neither; §12.3's cases |
 | `purchase-request-progress.spec.ts`, `-lifecycle`, `-guards`, `-events` `.spec.ts` | changed | P5.5 | `settlePurchaseRequests` writes every approved request it is given, once, in ascending id, with nothing to give back too, and a closed one only when it gets something back; `closeCondition` called; a give-back to a closed request moves the quantity from `orderedQty` to `cancelledQty` |
-| `warehouses/goods-receipts/`: `goods-receipt-lifecycle`, `-rules`, `-guards`, `-files`, and, added 2026-12-26, `-audit` `.spec.ts` | new | P5.6a, P5.6b | Delivered, accepted and refused; a surplus; a line of another store, one named twice, a line with no reason; the lines due without a price for anybody; the registry's answer for a draft and for a posted receipt |
+| `warehouses/goods-receipts/`: `goods-receipt-lifecycle`, `-rules`, `-guards`, `-files`, and, added 2026-12-26, `-audit`, and, added 2026-12-27, `-receivable` `.spec.ts` | new | P5.6a, P5.6b | Delivered, accepted and refused; a surplus; a line of another store, one named twice, a line with no reason; the lines due without a price for anybody; the registry's answer for a draft and for a posted receipt |
+| `shared/branch-scope.spec.ts`; `procurement/purchase-orders/`: `purchase-order-audit`, `-guards`, `-progress`, `-to-come` `.spec.ts` (added 2026-12-27) | new; changed | P5.6b | The shared scope rule asked of another field, for each reach and for one that covers nothing; the branches an act signals, by the lines as they were before it, and none for an order never sent; the lines due asked of where each line goes, and handed on with who approved the order |
 | `procurement/purchase-orders/purchase-order-readers.spec.ts` | changed | P5.6 | Who approved an order: over every round, archived ones too, for an outcome `approved` alone; a delegate and an override by login |
 | `warehouses/supplier-returns/`: `supplier-return-lifecycle`, `-rules`, `-guards`, `-files`, `-audit`, `-events` `.spec.ts` | new | P5.7 | `entryError` alone on its return; what it does to an open, a closed and a short-closed order; a return that follows the receipt line's stored `movedStock`, whatever the item's kind is today |
 | `shared/separation-of-duties.spec.ts` | changed | P5.4, P5.8 | OB1; A2, whom the orders name as its approvers refused and nobody else |
@@ -2146,7 +2149,7 @@ elsewhere.
 | `shared/link-write.ts`, `snapshot-schemas.ts`, and the models and repositories of the openings, the adjustments and the orders that they were lifted from (added 2026-12-26) | new; changed | P5.6a | the one write of a listed file, and the schemas of a copied store and of a name, which a third document needs |
 | `warehouses/goods-receipts/`: model, repository, service, controller, routes, lifecycle, rules, `goods-receipt-files.ts`, audit, `goods-receipt-order-answer.ts`, `index.ts`, and, added 2026-12-26, `goods-receipt-delivery-documents.ts` and `goods-receipt-warehouse-hold.ts` | new | P5.6a | the draft with its attachments and their category; the registry's answer, for drafts and posted receipts alike; the store it holds from retiring |
 | `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order-readers.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-receiving.ts` and `purchase-order-rules.ts` | changed | P5.6a | the order as a receipt's draft reads it; who approved an order (§7.12); what is to come of a line |
-| `warehouses/goods-receipts/goods-receipt-receivable.ts`; `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order.service.ts`, `purchase-order-audit.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-to-come.ts` and `purchase-order-rules.ts` | new; changed | P5.6b | what is due at a store, without a price; the signal to each delivery branch when an order is issued, cut or ended (§10.1) |
+| `warehouses/goods-receipts/goods-receipt-receivable.ts`; `procurement/purchase-orders/`: `purchase-order.repository.ts`, `purchase-order.service.ts`, `purchase-order-audit.ts`, `index.ts`, and, added 2026-12-26, `purchase-order-to-come.ts`; and, added 2026-12-27, `purchase-order-progress.ts` and `purchase-order-events.ts` (in place of `purchase-order-rules.ts`), and the receipts' controller and routes | new; changed | P5.6b | what is due at a store, without a price; the signal to each delivery branch when an order is issued, cut or ended (§10.1) |
 | `shared/branch-scope.ts` | changed | P5.6b | `branchScopeMatchOn`, the scope of an order by its lines' delivery branches (design §7.4) |
 | `warehouses/supplier-returns/`: model, repository, service, controller, routes, lifecycle, rules, files, audit, events, `index.ts` | new | P5.7 | the return, with its evidence |
 | `warehouses/goods-receipts/`: repository, service, controller, routes, lifecycle, rules, `index.ts`; `goods-receipt-returns.ts` | changed; new | P5.7 | the returnable lines, the write of `returnedQty`, the act `return`; the registry the returns answer (§7.9) |

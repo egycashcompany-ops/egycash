@@ -9,6 +9,7 @@ import {
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
   type ListAdministrationGoodsReceiptsQuery,
+  type ListAdministrationReceivableQuery,
   type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import { authContext } from '../../../../platform/auth';
@@ -17,9 +18,11 @@ import { type AuthContext } from '../../../../shared/types';
 import {
   toAdministrationGoodsReceiptDetailDto,
   toAdministrationGoodsReceiptDto,
+  toAdministrationReceivableOrderDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
 import { administrationGoodsReceiptAttachments as attachments } from './goods-receipt-files';
+import { receivableOf } from './goods-receipt-receivable';
 import { type AdministrationGoodsReceiptDoc } from './goods-receipt.model';
 import { administrationGoodsReceiptService as service } from './goods-receipt.service';
 
@@ -61,6 +64,11 @@ export const listAdministrationGoodsReceipts = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationGoodsReceiptsQuery>(req);
   okPage(res, await service.list(query, authContext(req)), toAdministrationGoodsReceiptDto);
+};
+
+export const listAdministrationReceivable = async (req: Request, res: Response): Promise<void> => {
+  const { query } = validated<never, ListAdministrationReceivableQuery>(req);
+  okPage(res, await receivableOf(query, authContext(req)), toAdministrationReceivableOrderDto);
 };
 
 export const getAdministrationGoodsReceipt = async (req: Request, res: Response): Promise<void> => {

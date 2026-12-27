@@ -6689,6 +6689,33 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted. The drafts stay in a collection that
     nothing reads, hold no number and no stock, and stop no order any more; their files stay in Files. Once one is
     posted the orders would hear that nothing was received, so the slice is changed forward and not reverted.
+- **P5.6b built** (2026-12-27). What is due at a store, as the P5 re-detail's §4.1, §6.12, §9.3 and §10.1 say:
+  `GET /goods-receipts/receivable`, the lines still to come of the issued orders, by order and store, for whoever holds
+  `administrationGoodsReceipt.create` over the store's branch; and the signal that the issue, the cut, the short-close
+  and the cancel of an order send to each branch its goods were to go to. P5.6 is whole with it, and P5.W3 shows it.
+  Where the code had to choose, or does other than the re-detail says:
+  - *It lists what a create would take* (§4.1, corrected there): the lines that go to a branch the key reaches whole,
+    under the top bar's choice. A key held over a department is shown nothing, for its create is refused there.
+  - *The reach is asked twice,* of the orders and of each of their lines, since one order may bring goods to stores of
+    several branches. `branchScopeMatchOn` in `shared/branch-scope.ts` asks the shared rule of another field than
+    `branchId`, in each alternative of a reach too; `twoBranchScopeMatch` still waits for P7.
+  - *A search finds a group, and the group is shown whole:* by the start of the order's number, or any part of the code
+    or the name that an item has now. A line names its item as the order does.
+  - *`mayPost` speaks of pair A2 alone.* It is false for whoever approved the order, and the rest of what a posting asks
+    is P5.8's to judge.
+  - *A draft holds nothing back:* what is to come is the same beside it, and its group names it.
+  - *The stores hear only of what was due to them* (§10.1, corrected there). An approved order may be cut or cancelled
+    before it is sent, and nothing is signalled of it then. `signalDeliveries` does not ask the status itself: P5.7
+    corrects an order that had closed already, P5.8 closes one by a receipt, and each will call it as it is.
+  - *A holder of `.create` without `.view` hears no signal,* for the topic asks `.view`; their list is read again when
+    they come back to it. No ready-made role will hold the one without the other (§9.1 there).
+  - *`deliveredTo` moved to `purchase-order-progress.ts`,* which loads the contracts alone. The audit file needs it now,
+    and would have loaded the event bus from the events' file, or the people feature from the rules'.
+  - *What it reads.* Measured on 607 orders, 103 of them issued: a reader of one branch gets `ix_delivery_receipt` and
+    examines only the issued orders that go to its stores. A reader of the whole company names no branch and examines
+    all 607, unless the top bar names one, or the filter an order or a supplier. Accepted while the orders are few.
+    `receiptStatus`, the index's third key, is not asked: an issued order always has something to come.
+  - *Rollback* (RK-30; §15 there): revert the change. It writes nothing; it reads and it signals.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

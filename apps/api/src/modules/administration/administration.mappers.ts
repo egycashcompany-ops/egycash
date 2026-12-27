@@ -38,6 +38,7 @@ import {
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
   type AdministrationQuotationSupplierDto,
+  type AdministrationReceivableOrderDto,
   type AdministrationRfqAwardDto,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqComparisonDto,
@@ -109,6 +110,7 @@ import {
 import { type AdministrationAttachmentSub } from './shared/file-link';
 import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
 // `import type`: each service loads what loads this file.
+import type { ReceivableOrder } from './warehouses/goods-receipts/goods-receipt-receivable';
 import type { AdministrationGoodsReceiptDoc } from './warehouses/goods-receipts/goods-receipt.model';
 import type { GoodsReceiptRecord } from './warehouses/goods-receipts/goods-receipt.service';
 import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
@@ -1192,6 +1194,38 @@ export const toAdministrationGoodsReceiptDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   availableActions: actions,
+});
+
+/** What one order still brings to one store, both named as the order names them. It says no price. */
+export const toAdministrationReceivableOrderDto = (
+  due: ReceivableOrder,
+): AdministrationReceivableOrderDto => ({
+  purchaseOrderId: String(due.purchaseOrderId),
+  purchaseOrderNumber: due.number,
+  supplier: supplierOf({ supplierId: due.supplierId, ...due.supplier }),
+  expectedDeliveryAt: dayOrNull(due.expectedDeliveryAt),
+  isLate: due.isLate,
+  warehouse: {
+    warehouseId: String(due.warehouseId),
+    code: due.warehouse.code,
+    name: due.warehouse.name,
+    branchName: due.warehouse.branchName ?? null,
+  },
+  branchId: String(due.branchId),
+  lines: due.lines.map((line) => ({
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    orderedQty: line.qty,
+    receivedQty: line.receivedQty,
+    cancelledQty: line.cancelledQty,
+    toComeQty: line.toCome,
+  })),
+  drafts: due.drafts,
+  mayPost: due.mayPost,
 });
 
 // ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────

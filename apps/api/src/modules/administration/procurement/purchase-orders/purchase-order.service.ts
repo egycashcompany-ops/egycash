@@ -1029,7 +1029,12 @@ class AdministrationPurchaseOrderService {
         ),
       () => this.remainderMiss(id, input, scope),
     );
-    await auditPurchaseOrderRemainderCancelled(after, { reason: input.reason, cuts }, given);
+    await auditPurchaseOrderRemainderCancelled(
+      before,
+      after,
+      { reason: input.reason, cuts },
+      given,
+    );
     return after;
   }
 

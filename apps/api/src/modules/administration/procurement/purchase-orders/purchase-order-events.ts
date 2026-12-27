@@ -5,6 +5,7 @@
 // return, a decision that does not settle the chain, or a cancel of a remainder that ends nothing.
 import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { deliveredTo } from './purchase-order-progress';
 import { endedShort } from './purchase-order-rules';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
@@ -49,21 +50,6 @@ export const announcePurchaseOrderRejected = async (
     status: doc.status,
   });
 };
-
-/**
- * Where an order's goods are to go: the warehouses its lines name, or their branches, each once. A
- * line cancelled in full before then brings nothing anywhere.
- */
-const deliveredTo = (
-  { lines }: AdministrationPurchaseOrderDoc,
-  field: 'deliveryWarehouseId' | 'deliveryBranchId',
-): string[] => [
-  ...new Set(
-    lines.flatMap(({ [field]: id, qty, cancelledQty }) =>
-      id === null || cancelledQty >= qty ? [] : [String(id)],
-    ),
-  ),
-];
 
 /** An approved order sent to its supplier (row 6), and where its goods are to go. */
 export const announcePurchaseOrderIssued = async (

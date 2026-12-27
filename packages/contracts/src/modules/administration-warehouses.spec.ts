@@ -47,6 +47,7 @@ import {
   DecideAdministrationStockAdjustmentSchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
+  ListAdministrationReceivableQuerySchema,
   ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
   ListAdministrationStockBalancesQuerySchema,
@@ -1094,6 +1095,36 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       { sortBy: 'number' },
       { branchId: oid(2) },
       { search: 'x'.repeat(201) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('what is due at a store is asked by the store, the supplier, the order, and a word, and by no status, day or branch', () => {
+    const query = ListAdministrationReceivableQuerySchema;
+    expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
+    const filters = { warehouseId: oid(2), supplierId: oid(3), purchaseOrderId: oid(1) };
+    expect(query.parse({ ...filters, search: ' قطعه ', page: '2', pageSize: '100' })).toEqual({
+      ...filters,
+      search: 'قطعه',
+      page: 2,
+      pageSize: 100,
+    });
+    expect(query.safeParse({ search: 'أ'.repeat(200) }).success).toBe(true);
+    for (const refused of [
+      { search: 'أ'.repeat(201) },
+      { warehouseId: 'OC-ST-A' },
+      { supplierId: 'SUP-00001' },
+      { purchaseOrderId: 'PO-2026-000001' },
+      { page: 0 },
+      { pageSize: 101 },
+      // An issued order alone is due, and in one order: neither is the reader's to ask.
+      { status: 'issued' },
+      { sortBy: 'number' },
+      { from: '2026-01-01' },
+      { itemId: oid(5) },
+      // The top bar says the branch, and never the query.
+      { branchId: oid(2) },
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }

@@ -1488,7 +1488,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P5.6a’s eight, each under its one key and its schema, posts nothing yet, and deletes no receipt', () => {
+  it('serves P5.6’s nine, each under its one key and its schema, posts nothing yet, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1500,6 +1500,8 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       ),
     ).toEqual([
       'GET / administrationGoodsReceipt.view ListAdministrationGoodsReceiptsQuerySchema',
+      // What is due is for whoever writes them; and before the record, which would read its name as an id.
+      'GET /receivable administrationGoodsReceipt.create ListAdministrationReceivableQuerySchema',
       'GET /:id administrationGoodsReceipt.view ',
       'POST / administrationGoodsReceipt.create CreateAdministrationGoodsReceiptSchema',
       'PATCH /:id administrationGoodsReceipt.create UpdateAdministrationGoodsReceiptSchema',

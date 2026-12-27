@@ -1331,3 +1331,58 @@ export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoods
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
 }
+
+/**
+ * What is due at the stores the reader receives in (phase-5 §4.1): one group for each issued order and
+ * store with something to come, whoever bought the goods, the earliest delivery day first and an order
+ * without one last. `search` is the start of the order's number, or any part of the code or the name that
+ * an item has now; it finds a group, and the group is shown whole. A store out of reach finds nothing.
+ */
+export const ListAdministrationReceivableQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    warehouseId: objectId().optional(),
+    supplierId: objectId().optional(),
+    purchaseOrderId: objectId().optional(),
+    search: stockSearch,
+  })
+  .strict();
+export type ListAdministrationReceivableQuery = z.infer<
+  typeof ListAdministrationReceivableQuerySchema
+>;
+
+/** A line of the order with something to come, its item and its unit as the order names them. */
+export interface AdministrationReceivableLineDto {
+  poLineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  orderedQty: number;
+  receivedQty: number;
+  cancelledQty: number;
+  /** What is still to come. A draft receipt holds none of it back. */
+  toComeQty: number;
+}
+
+/** What one issued order still brings to one store. It says no price to anybody (phase-5 §9.3). */
+export interface AdministrationReceivableOrderDto {
+  purchaseOrderId: string;
+  purchaseOrderNumber: string;
+  supplier: AdministrationRfqSupplierDto;
+  /** The day the order is to come, YYYY-MM-DD; null when it names none. */
+  expectedDeliveryAt: string | null;
+  /** Whether that Cairo day has passed. */
+  isLate: boolean;
+  /** The store, as the order names it. */
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  branchId: string;
+  lines: AdministrationReceivableLineDto[];
+  /** The draft receipts of the order at this store, oldest first. */
+  drafts: AdministrationGoodsReceiptDraftRefDto[];
+  /** Whether this reader may post a receipt of it: whoever approved the order may not. */
+  mayPost: boolean;
+}

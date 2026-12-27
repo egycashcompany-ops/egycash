@@ -3,14 +3,16 @@
 // the organization-wide room only, since it names no branch, and a buyer whose key is a branch's
 // joins that branch's room. The RFQ's shape. An act that claims or gives back also signals each request
 // it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
-// refresh what they see of it. A submission signals its RFQ too, whose version it raised.
-import { type AuditChange } from '@ecms/contracts';
+// refresh what they see of it. A submission signals its RFQ too, whose version it raised. And an act that
+// changes what an order sent is still to bring signals the branches of its stores (P5 plan §10.1), whose
+// keepers hold no key to orders either.
+import { PO_RECEIVABLE, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
 import { signalRfq } from '../rfqs/index';
-import type { HeldSource } from './purchase-order-progress';
+import { deliveredTo, type HeldSource } from './purchase-order-progress';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -69,6 +71,25 @@ export const signalPurchaseOrder = (id: string, branchId: string): void => {
     at: new Date().toISOString(),
     branchId,
   });
+};
+
+/**
+ * What is due at an order's stores has changed (P5 plan §10.1): one signal to each branch its goods were
+ * to go to, on the goods receipts' topic, whose screens list them. It is read from the order as it was
+ * BEFORE the act, for a line cut whole sends nothing anywhere after it, and its store is the one to tell.
+ * No receipt is named, so the branch stands for one, as in the stock's signal. Whether anything was due,
+ * or is now, is asked by whoever calls it.
+ */
+export const signalDeliveries = (before: AdministrationPurchaseOrderDoc): void => {
+  for (const branchId of deliveredTo(before, 'deliveryBranchId')) {
+    publishAuditedChange({
+      // A LITERAL pair, so the realtime registry's scan can classify it.
+      entityRef: { moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId },
+      action: 'update',
+      at: new Date().toISOString(),
+      branchId,
+    });
+  }
 };
 
 /** A draft created: one `create` row, then its signal. */
@@ -218,7 +239,10 @@ export const auditPurchaseOrderReturned = async (
   );
 };
 
-/** An order sent to its supplier: one `statusChange` row — the status's move, and when. */
+/**
+ * An order sent to its supplier: one `statusChange` row — the status's move, and when. Its goods are due
+ * from then on.
+ */
 export const auditPurchaseOrderIssued = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
@@ -231,6 +255,7 @@ export const auditPurchaseOrderIssued = async (
       { status: after.status, issuedAt: after.issuedAt?.toISOString() ?? null },
     ),
   );
+  signalDeliveries(before);
 };
 
 /**
@@ -271,9 +296,10 @@ const cutsOf = (cuts: readonly CutLine[]): CutLine[] =>
 /**
  * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
  * status does not move — each line as its item's code, where it was to be delivered and the quantity
- * cut; the reason; and what went back to which request.
+ * cut; the reason; and what went back to which request. Of an order not sent yet, nothing was due.
  */
 export const auditPurchaseOrderRemainderCancelled = async (
+  before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
   cancelled: { reason: string; cuts: readonly CutLine[] },
   given: MovedQuantities,
@@ -288,6 +314,7 @@ export const auditPurchaseOrderRemainderCancelled = async (
     ],
     given,
   );
+  if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
 };
 
 /**
@@ -313,9 +340,13 @@ export const auditPurchaseOrderShortClosed = async (
     ],
     { held: givenBack, requests: [] },
   );
+  signalDeliveries(before);
 };
 
-/** An order cancelled: one `cancel` row — the status's move and the reason. */
+/**
+ * An order cancelled: one `cancel` row — the status's move and the reason. Of one never sent, nothing was
+ * due.
+ */
 export const auditPurchaseOrderCancelled = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
@@ -330,4 +361,5 @@ export const auditPurchaseOrderCancelled = async (
     ),
     given,
   );
+  if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
 };

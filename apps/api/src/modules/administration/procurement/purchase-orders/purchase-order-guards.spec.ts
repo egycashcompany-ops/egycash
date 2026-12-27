@@ -193,6 +193,26 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(drafted).not.toMatch(/status/);
   });
 
+  it('what is due at a store is asked of issued orders by where each line goes, never by who bought it, and says no price (P5 plan §4.1, §9.3)', () => {
+    const start = repository.indexOf('  async linesDue(');
+    const due = repository.slice(start, repository.indexOf('\n  }\n', start));
+    expect(due).toContain('$match: this.baseFilter(undefined, {');
+    // The reader's own selector, moved to the line, beside the branches they write in whole: the second
+    // is within the first today, and neither stands for the other.
+    expect(due).toContain("branchScopeMatchOn(scope, 'lines.deliveryBranchId'),");
+    expect(due).toContain("{ 'lines.deliveryBranchId': { $in: branches.map(");
+    // Of the orders, and again of each of their lines: an order may go to stores of several branches.
+    expect(due).toMatch(
+      /\$and: \[\s*within,\s*\{ status: \{ \$in: statusesWhere\(PO_RECEIVABLE\) \} \},/,
+    );
+    expect(due).toMatch(/\{ \$unwind: '\$lines' \},\s*\{ \$match: within \},/);
+    const copied = repository.slice(
+      repository.indexOf('const LINE_DUE_FIELDS = ['),
+      repository.indexOf('type DecidedStep'),
+    );
+    expect(`${copied}${due}`).not.toMatch(/Minor|currency/);
+  });
+
   it('no filter spells a status: the repository names none, and each question its own set', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
       expect(repository, status).not.toContain(`'${status}'`);

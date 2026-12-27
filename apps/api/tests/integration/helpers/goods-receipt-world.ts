@@ -27,9 +27,10 @@ import {
   bootOrderClosing,
   called,
   closingHeldAfterEach,
+  drafted,
   need,
-  ordered,
   read,
+  sent,
   signIn,
   toldBy,
   trail,
@@ -37,6 +38,7 @@ import {
   type Award,
   type Bought,
   type ClosingWorld,
+  type Detail,
   type Named,
   type Need,
   type Order,
@@ -81,21 +83,24 @@ export const change = async <T extends { id: string; version: number }>(
 
 /** An order's line: how many of an item, and the store it goes to, which is A's unless it says. */
 type Wanted = readonly [item: { id: string }, qty: number, store?: AdministrationWarehouseDto];
-/** Bought in A, of the one supplier; issued, unless the case stops before. */
-export const orderOf = (
-  wanted: readonly Wanted[],
-  status?: Parameters<typeof ordered>[1],
-): Promise<Order> =>
-  ordered(
+/** A draft bought in A, of the one supplier, to come on `day` where the case says one. */
+export const draftOf = (wanted: readonly Wanted[], day?: string): Promise<Detail> =>
+  drafted(
     wanted.map(([{ id }, qty, store = here.storeA]): Bought => ({
       for: [[supply, qty, supply.lines.findIndex(({ itemId }) => itemId === id)]],
       store,
     })),
-    status,
     award,
+    day,
   );
+/** The same, issued, unless the case stops before. */
+export const orderOf = async (
+  wanted: readonly Wanted[],
+  status?: Parameters<typeof sent>[1],
+  day?: string,
+): Promise<Order> => sent(await draftOf(wanted, day), status);
 /** 10 reams into A's store, and 4 toners into B's. */
-export const twoStores = (status?: Parameters<typeof ordered>[1]): Promise<Order> =>
+export const twoStores = (status?: Parameters<typeof sent>[1]): Promise<Order> =>
   orderOf(
     [
       [here.paper, 10],

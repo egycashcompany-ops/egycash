@@ -7,7 +7,8 @@
 // row of a print of record, and an `update` row of the signed copy; and after each row one `update`
 // signal carrying the order's branch, which a branch buyer's room hears and the audit row alone never
 // reaches, and one for each request that was written, on its own branch, and for the RFQ a submission
-// touched, on its. The RFQ's posture: the platform's audit and realtime mocked.
+// touched, on its; and, of an order that was sent, one for each branch its goods were still to go to (P5
+// plan §10.1). The RFQ's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ const {
   auditPurchaseOrderSubmitted,
   purchaseOrderEntityRef,
   purchaseOrderSnapshot,
+  signalDeliveries,
 } = await import('./purchase-order-audit');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,8 @@ const ORDER = '64a0000000000000000000d9';
 const BRANCH = '64a0000000000000000000b1';
 const RFQ = '64a0000000000000000000f9';
 const PR_LINE = '64a000000000000000000011';
+/** Where the goods go: a branch that need not be the buyer's. */
+const [STORES, OTHERS] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
 
 const line = (over: object = {}) => ({
   _id: new Types.ObjectId(),
@@ -58,6 +62,9 @@ const line = (over: object = {}) => ({
   unitPriceMinor: 5000,
   lineTotalMinor: 25_000,
   deliveryWarehouse: { code: 'WH-01', name: { ar: 'الرئيسي', en: 'Main' } },
+  deliveryBranchId: new Types.ObjectId(STORES),
+  receivedQty: 0,
+  cancelledQty: 0,
   notes: null,
   sources: [
     {
@@ -146,6 +153,12 @@ const BOTH = [
   ['r2', 'b2'],
 ];
 const SIGNAL = { entityRef: purchaseOrderEntityRef(ORDER), action: 'update', branchId: BRANCH };
+/** What a branch is told when what is due at its stores has changed: no receipt is named. */
+const dueAt = (branchId: string) => ({
+  entityRef: { moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId },
+  action: 'update',
+  branchId,
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -268,6 +281,7 @@ describe('one row and one signal per act', () => {
     const issued = order({ status: 'issued' });
     await auditPurchaseOrderRemainderCancelled(
       issued,
+      issued,
       {
         reason: 'اعتذر عن الباقي',
         cuts: [
@@ -295,7 +309,7 @@ describe('one row and one signal per act', () => {
         ['givenBack', null, TOLD],
       ],
     ]);
-    expect(signals()).toEqual([SIGNAL]);
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES)]);
     expect(mocks.signalRequest.mock.calls).toEqual(BOTH);
     expect(mocks.signalRfq).not.toHaveBeenCalled();
   });
@@ -331,7 +345,7 @@ describe('one row and one signal per act', () => {
         ['givenBack', null, TOLD],
       ],
     ]);
-    expect(signals()).toEqual([SIGNAL]);
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES)]);
     // Its act signals every request the order cites, and not those alone that something went back to.
     expect(mocks.signalRequest).not.toHaveBeenCalled();
   });
@@ -434,7 +448,7 @@ describe('one row and one signal per act', () => {
         ['issuedAt', null, '2026-12-20T09:30:00.000Z'],
       ],
     ]);
-    expect(signals()).toEqual([SIGNAL]);
+    expect(signals()).toEqual([SIGNAL, dueAt(STORES)]);
     expect(mocks.signalRequest).not.toHaveBeenCalled();
     expect(mocks.signalRfq).not.toHaveBeenCalled();
   });
@@ -479,5 +493,74 @@ describe('one row and one signal per act', () => {
     expect(mocks.signalRequest.mock.calls).toEqual([...BOTH, ...BOTH, ...BOTH]);
     // None of the three writes the RFQ.
     expect(mocks.signalRfq).not.toHaveBeenCalled();
+  });
+});
+
+describe('the branches an order’s goods go to (P5 plan §10.1)', () => {
+  const to = (branchId: string | null, over: object = {}) =>
+    line({ deliveryBranchId: branchId === null ? null : new Types.ObjectId(branchId), ...over });
+  const cuts = { reason: 'اعتذر', cuts: [] };
+  /** Each act that changes what an order is still to bring, from the order it read to the one it left. */
+  const ACTS: [string, (before: object, after: object) => Promise<void>][] = [
+    ['an issue', (before, after) => auditPurchaseOrderIssued(order(before), order(after))],
+    [
+      'a cancel of a part',
+      (before, after) =>
+        auditPurchaseOrderRemainderCancelled(order(before), order(after), cuts, NOTHING),
+    ],
+    [
+      'a short-close',
+      (before, after) => auditPurchaseOrderShortClosed(order(before), order(after), cuts, []),
+    ],
+    [
+      'a cancel',
+      (before, after) => auditPurchaseOrderCancelled(order(before), order(after), NOTHING),
+    ],
+  ];
+
+  it.each(ACTS)(
+    '%s signals each of them once, after the order, by the lines as they were before it',
+    async (name, act) => {
+      const status = name === 'an issue' ? 'approved' : 'issued';
+      const before = [
+        to(OTHERS),
+        to(STORES, { receivedQty: 5 }),
+        // Cancelled whole before the act: it was to bring nothing any more, there or anywhere.
+        to('64a0000000000000000000c3', { cancelledQty: 5 }),
+        to(OTHERS, { cancelledQty: 4 }),
+        to(null),
+      ];
+      const after = before.map((one) => ({ ...one, cancelledQty: one.qty - one.receivedQty }));
+      await act({ status, lines: before }, { status, lines: after });
+      expect(signals()).toEqual([SIGNAL, dueAt(OTHERS), dueAt(STORES)]);
+      expect(mocks.publish.mock.calls.at(-1)?.[0]).toMatchObject({
+        at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/) as string,
+      });
+    },
+  );
+
+  it('are told nothing of an order that was never sent, whose goods were not due', async () => {
+    for (const [name, act] of ACTS.filter(([one]) => /^a cancel/.test(one))) {
+      for (const status of ['draft', 'pendingApproval', 'approved']) {
+        mocks.publish.mockClear();
+        // Its status after it says nothing of that.
+        await act({ status }, { status: name === 'a cancel' ? 'cancelled' : status });
+        expect(signals(), `${name} · ${status}`).toEqual([SIGNAL]);
+      }
+    }
+  });
+
+  it('may be signalled by an act on an order that has ended: whether anything is due is its caller’s to ask', () => {
+    signalDeliveries(order({ status: 'closed', lines: [to(STORES), to(OTHERS)] }));
+    expect(signals()).toEqual([dueAt(STORES), dueAt(OTHERS)]);
+    mocks.publish.mockClear();
+    signalDeliveries(order({ status: 'issued', lines: [to(STORES, { cancelledQty: 5 })] }));
+    expect(signals()).toEqual([]);
+  });
+
+  it('are signalled on the goods receipts’ topic by a literal pair, which the realtime registry classifies', () => {
+    expect(readFileSync(join(HERE, 'purchase-order-audit.ts'), 'utf8')).toMatch(
+      /entityRef: \{ moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId \}/,
+    );
   });
 });

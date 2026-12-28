@@ -337,6 +337,13 @@ class ScreeningService {
     );
   }
 
+  /** Since when the one waiting longest has waited (`statusCounts`' waiting). */
+  async oldestWaiting(scope: ScopeSelector): Promise<Date | null> {
+    return (
+      await screeningRepository.countWaiting({ status: 'waiting', supersededAt: null }, scope)
+    ).oldestAt;
+  }
+
   /**
    * How the workflow engine addresses this stage (I13). Exposed so cross-stage orchestration —
    * a return to an earlier stage — drives this stage through the SAME engine, never by touching

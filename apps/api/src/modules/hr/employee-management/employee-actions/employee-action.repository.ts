@@ -4,6 +4,7 @@ import { Types } from 'mongoose';
 import {
   EMPLOYEE_EXIT_TYPES,
   SALARY_BEARING_ACTION_TYPES,
+  type EmployeeActionType,
   type EmployeeOrigin,
   type ListEmployeeActionsQuery,
   type Paginated,
@@ -152,6 +153,27 @@ class EmployeeActionRepository {
         ? []
         : [{ effectiveDate: row.effectiveDate, from: change.from, to: change.to }];
     });
+  }
+
+  /** The latest of these kinds to take effect before then, among these people, newest first. */
+  async latestApplied(params: {
+    employeeIds: readonly Types.ObjectId[];
+    types: readonly EmployeeActionType[];
+    before: Date;
+    limit: number;
+  }): Promise<EmployeeActionDoc[]> {
+    if (params.employeeIds.length === 0) return [];
+    return EmployeeActionModel.find({
+      status: 'applied',
+      effectiveDate: { $lt: params.before },
+      type: { $in: [...params.types] },
+      employeeId: { $in: [...params.employeeIds] },
+      isDeleted: false,
+    })
+      .sort({ effectiveDate: -1, _id: -1 })
+      .limit(params.limit)
+      .lean<EmployeeActionDoc[]>()
+      .exec();
   }
 
   async listForEmployee(

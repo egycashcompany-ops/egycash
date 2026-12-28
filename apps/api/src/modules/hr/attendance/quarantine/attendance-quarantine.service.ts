@@ -122,6 +122,25 @@ class AttendanceQuarantineService {
     }));
   }
 
+  /** How many lines `unmatched` holds, uncut. */
+  async countUnmatched(): Promise<number> {
+    const [row] = await AttendanceQuarantineModel.aggregate<{ count: number }>([
+      { $match: { status: 'pending', isDeleted: false } },
+      {
+        $group: {
+          _id: {
+            deviceId: '$deviceId',
+            enrollmentNo: '$enrollmentNo',
+            employeeNumber: '$employeeNumber',
+            reason: '$reason',
+          },
+        },
+      },
+      { $count: 'count' },
+    ]).exec();
+    return row?.count ?? 0;
+  }
+
   /** Hand the pending rows back to the import. Rows that now resolve become punches. */
   async retry(
     ctx: AuthContext,

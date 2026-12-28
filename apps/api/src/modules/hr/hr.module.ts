@@ -50,6 +50,7 @@ import {
 } from './recruitment/evaluation-batches';
 import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
 import { buildPastApplicationsRouter } from './recruitment/past-applications';
+import { buildHrDashboardRouter } from './dashboard';
 import { buildInquiryRouter } from './inquiry';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
@@ -343,6 +344,20 @@ const applicantReturnPermissions = declarePermissions(
     },
   ],
   'hr.applicants',
+);
+
+/**
+ * «الرئيسية» — the HR manager's home page (docs/12-planning/hr-dashboard.md). It opens the page and
+ * nothing more: each panel still needs the key of the list it counts, and is narrowed by its reach.
+ * Granted to no role here.
+ */
+const hrDashboardPermissions = declarePermissions(
+  'hr',
+  'hrDashboard',
+  { en: 'HR home page', ar: 'لوحة الموارد البشرية' },
+  ['view'],
+  [],
+  'hr.dashboard',
 );
 
 /**
@@ -1646,6 +1661,7 @@ export const hrPermissions: PermissionDef[] = [
   ...insuranceJobTitlePermissions,
   ...applicantPermissions,
   ...applicantReturnPermissions,
+  ...hrDashboardPermissions,
   ...inquiryPermissions,
   ...applicantSourcePermissions,
   ...recruitmentFormPermissions,
@@ -1700,6 +1716,13 @@ export const hrPermissions: PermissionDef[] = [
  * are the tabs' addresses — the role matrix links straight to the screen, not to a redirect.
  */
 export const hrPages: PageDef[] = [
+  {
+    id: 'hr.dashboard',
+    moduleId: 'hr',
+    name: { en: 'Home', ar: 'الرئيسية' },
+    route: '/hr-dashboard',
+    sortOrder: 0,
+  },
   {
     id: 'hr.announcements',
     moduleId: 'hr',
@@ -2088,6 +2111,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/applicants', router: buildReturnToStageRouter() },
     { prefix: '/hr/applicants', router: buildApplicantsRouter() },
     { prefix: '/hr/past-applications', router: buildPastApplicationsRouter() },
+    { prefix: '/hr/dashboard', router: buildHrDashboardRouter() },
     { prefix: '/hr/inquiry', router: buildInquiryRouter() },
     { prefix: '/hr/applicant-sources', router: buildApplicantSourcesRouter() },
     { prefix: '/hr/recruitment-form', router: buildRecruitmentFormRouter() },

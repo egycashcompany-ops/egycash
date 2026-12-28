@@ -9,7 +9,7 @@ import type {
   AttendanceShiftStartDto,
   AttendanceTimeOriginDto,
 } from '@ecms/contracts';
-import type { SheetBucket } from '../sheet-buckets';
+import type { SheetBucket, SheetPick } from '../sheet-buckets';
 
 export type ViewStatus =
   | 'present'
@@ -93,11 +93,11 @@ export interface SheetRow {
 }
 
 /** The sheet's tiles, each of them also a filter (`sheet-buckets.ts`). */
-export type SheetFilter = 'all' | SheetBucket;
+export type SheetFilter = 'all' | SheetPick;
 
 export interface SheetSummary {
   employees: number;
-  counts: Record<SheetBucket, number>;
+  counts: Record<SheetPick, number>;
   /** How many checked in each way, whichever way is being asked for. */
   byMethod: Record<AttendanceSheetMethod, number>;
   /** When everybody came, five minutes at a time. */

@@ -472,6 +472,16 @@ class EvaluationService {
     );
   }
 
+  /** Since when the one waiting longest at each phase has waited (`statusCountsByPhase`' waiting). */
+  async oldestWaitingByPhase(scope: ScopeSelector): Promise<Map<string, Date | null>> {
+    const rows = await evaluationRepository.countWaitingBy(
+      'phaseId',
+      { status: 'waiting', supersededAt: null },
+      scope,
+    );
+    return new Map(rows.map((row) => [String(row.id), row.oldestAt]));
+  }
+
   /**
    * How the workflow engine addresses this stage (I13). Exposed so cross-stage orchestration —
    * a return to an earlier stage — drives this stage through the SAME engine, never by touching

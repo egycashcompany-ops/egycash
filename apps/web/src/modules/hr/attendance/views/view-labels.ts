@@ -117,6 +117,14 @@ export const VIEW_LABEL_KEYS = [
   'allSections',
   'everyone',
   'clearFilters',
+  // Several tiles at once, and who has a way to check in: what the HR home page's figures open.
+  'came',
+  'anyLate',
+  'notCome',
+  'off',
+  'registration',
+  'registeredAny',
+  'registeredNone',
   'nobodyToday',
   // What a day means against the hours due, and the report.
   'lateBy',

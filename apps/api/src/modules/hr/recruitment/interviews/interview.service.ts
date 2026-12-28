@@ -890,6 +890,16 @@ class InterviewService {
     );
   }
 
+  /** Since when the one waiting longest at each stage has waited (`statusCountsByStage`' waiting). */
+  async oldestWaitingByStage(scope: ScopeSelector): Promise<Map<string, Date | null>> {
+    const rows = await interviewRepository.countWaitingBy(
+      'stageId',
+      { status: 'waiting', supersededAt: null },
+      scope,
+    );
+    return new Map(rows.map((row) => [String(row.id), row.oldestAt]));
+  }
+
   /**
    * How the workflow engine addresses this stage (I13). Exposed so cross-stage orchestration —
    * a return to an earlier stage — drives this stage through the SAME engine, never by touching

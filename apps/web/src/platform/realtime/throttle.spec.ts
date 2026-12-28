@@ -97,8 +97,30 @@ describe('the refetch throttle', () => {
 });
 
 describe('the throttled prefixes in the registry', () => {
-  it('are the fleet dashboard’s R1 and its period reads, live and past', () => {
-    expect(THROTTLED_KEY_PREFIXES).toEqual([NOW, LIVE, PAST]);
+  it('are the fleet dashboard’s R1 and its period reads, live and past, and the HR home page’s', () => {
+    expect(THROTTLED_KEY_PREFIXES).toEqual([
+      NOW,
+      LIVE,
+      PAST,
+      ...['today', 'people', 'hiring', 'waiting'].map((group) => ['hr', 'dashboard', group]),
+    ]);
+  });
+
+  it('ride the HR rows whose writes move a figure of the HR home page', () => {
+    const reach = (topic: string): string[] =>
+      keysForTopic(topic)
+        .filter((key) => key[0] === 'hr' && key[1] === 'dashboard')
+        .map((key) => String(key[2]))
+        .sort();
+    expect(reach('hr.employee')).toEqual(['people', 'today']);
+    expect(reach('hr.employeePhoto')).toEqual(['people']);
+    expect(reach('hr.attendancePunch')).toEqual(['today']);
+    expect(reach('hr.attendanceRegularization')).toEqual(['today', 'waiting']);
+    expect(reach('hr.leaveRequest')).toEqual(['today', 'waiting']);
+    expect(reach('hr.jobOffer')).toEqual(['hiring', 'waiting']);
+    expect(reach('hr.employeeLoan')).toEqual(['waiting']);
+    expect(reach('hr.jobRequisition')).toEqual(['waiting']);
+    expect(reach('hr.screening')).toEqual(['hiring']);
   });
 
   it('ride the fleet rows whose writes move a dashboard figure, and no other module', () => {

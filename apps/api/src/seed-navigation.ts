@@ -189,6 +189,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
     ],
     apps: [
+      // The HR manager's home page, above everything else in the module.
+      {
+        en: 'HR Home',
+        ar: 'الرئيسية',
+        route: '/hr-dashboard',
+        icon: 'home',
+        permission: 'hrDashboard.view',
+      },
       // «عايز الجزء اللى فالصورة دا يبقي جوا صفحة واحده أسمها إعدادات وتبقي فوق خالص». The six screens
       // that configure HR rather than run it — the two groups «إعدادات التوظيف» and «التواصل» — are
       // the tabs of this one page now (`HR_SETTINGS_HUB` in the contracts), and their own rows are
@@ -196,8 +204,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       // so it advertises nothing the six rows did not. The key declared here is the first tab's; it
       // is what the Applications screen displays.
       //
-      // FIRST, and in no section: the sidebar draws a module's unsectioned rows above its groups,
-      // and every other HR row is filed in one — which is what puts it «فوق خالص».
+      // FIRST after the home page, and in no section: the sidebar draws a module's unsectioned rows
+      // above its groups, and every other HR row is filed in one — which is what puts it «فوق خالص».
       {
         en: 'Settings',
         ar: 'الإعدادات',

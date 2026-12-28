@@ -11,6 +11,16 @@ its entry here in the same PR.
 
 ### Added
 
+- **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
+  then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
+  and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each
+  hiring stage, twelve months of who came and who left and why, and the latest movements.
+  - Every figure opens the list it counts. A department at the top narrows the people and the day.
+  - It has its own permission, «لوحة الموارد البشرية», which nobody is given by the update. Each panel also needs the
+    permission of the list it counts, so everybody sees their own part, in their own branches.
+  - The employees list can be narrowed by «يحتاج متابعة», and, where people who left are listed, by when somebody was
+    hired or left, why they left and how long they had served. The Excel file follows.
+  - Applicants can be narrowed by the days they applied.
 - **A rejection can be changed, and the applicant comes back** (owner, 2026-12-28: «عايز إمكانية تغيير القرار للمتقدمين إذا
   تم رفضه»). «تعديل القرار» is now on a rejected applicant's own page and on the interview boards, as well as the pages of
   the initial screening, the first interview and the checks. It asks for a reason.

@@ -46,7 +46,9 @@ import { type DateSpan } from './compensation-rules';
  * `weekend`, `holiday`, `dayOff` and `noSchedule` stay out: a worked holiday counting twice is a
  * rule nobody has granted this system either, and `noSchedule` — nobody has said when this person
  * works — is a gap in the roster rather than a fact about their attendance. Pricing a gap in
- * either direction would be inventing a labour rule out of missing configuration.
+ * either direction would be inventing a labour rule out of missing configuration. `weekend` is a
+ * weekly rest day nobody scanned on: one somebody worked is derived `present` (or `checkedIn`, …) and
+ * counts once, as any day they came.
  *
  * `substituteDay` («بدل») stays out with them: a day off given in place of a worked one, not
  * deducted (D-SO-3), exactly as `dayOff` is — which now also arrives from a `markRest` decision

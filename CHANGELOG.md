@@ -2059,6 +2059,15 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Whoever works a Friday or a Saturday is no longer told it is a rest day** (owner, 2026-12-28: «فى موظفين بيبصموا جمعة
+  وسبت بيقولهم انهم اجازة !»). Their punches were recorded, but the day itself read «يوم راحة» with no times: the weekly rest
+  day was decided before the punches were looked at.
+  - A punch now makes it a day at work, on the daily sheet, in the employee's record, in the reports and the Excel file:
+    «حاضر», «حضر فقط» or «انصراف فقط», with its times and hours. Earlier days read the same way at once, except in a month
+    payroll has closed.
+  - Nobody is due on a rest day, so nobody is late or short on it, and whoever did not punch still reads «يوم راحة».
+  - It counts as a day attended, so an allowance payroll pays per attended day pays for it.
+  - An approved leave and a public holiday are still shown as they were.
 - **«الإجراءات» on an employee's profile opens inside the screen on a phone** (owner, 2026-12-28: «بص الإجرائات بتظهر
   ازاى ؟ على الموبايل»). The list opened away from the screen, so most of it could not be read or pressed, in Arabic
   and in English. «يحتاج انتباهك» on the vault dashboard had the same fault and the same fix.

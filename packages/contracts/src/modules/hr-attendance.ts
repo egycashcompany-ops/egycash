@@ -56,7 +56,7 @@ import { type JobValueSource } from './hr-employee.js';
  * the screen says which one it is.
  *
  * A REST DAY HAS EXACTLY THREE SOURCES, and none of them is silence: the work calendar, which
- * yields `weekend` or `holiday`; a shift that genuinely does not run that day; and somebody who
+ * yields `weekend` (for whoever did not scan on it) or `holiday`; a shift that genuinely does not run that day; and somebody who
  * DECIDED the day was one — a `markRest` decision («راحة»), which derives `dayOff` with the
  * `overriddenByManager` flag. That decision is the only thing that derives `dayOff`. A stored
  * `dayOff` without the flag is a row written before `noSchedule` existed, and it stays nameable for
@@ -1021,7 +1021,7 @@ export interface AttendanceEmployeeSummaryDto {
   daysPresent: number;
   /**
    * Days anybody was due in: the period's rows less weekends, holidays, rest days, «بدل» days and
-   * leave.
+   * leave. A weekly rest day somebody worked is not a `weekend`, so it counts here and as present.
    */
   daysExpected: number;
   /**

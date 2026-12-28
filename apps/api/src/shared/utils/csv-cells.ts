@@ -3,16 +3,24 @@
 import { asciiDigits, fromMinorUnits, type Locale } from '@ecms/contracts';
 import { csvEscape, guardCsvFormula } from './csv';
 
+/** An English month beside a number, `OCT-01` or `1-Oct-26`, which a store's code may be. */
+const MONTH_AND_NUMBER =
+  /^(?=.*\d)[\d ,./-]*(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?|september|oct(ober)?|nov(ember)?|dec(ember)?)[\d ,./-]*$/i;
+
 /**
  * Text that a spreadsheet would turn into a date, a time or another number: digits and their marks
- * alone, `1/2`, `10:30`, `50%`, `0105`, or `(1)`, which it takes for -1; and `1E5`. Arabic digits count
- * as the Latin ones do, since a reader whose spreadsheet is in Arabic has «١/٢» read as a date too. A
- * plain number is read as the number it is, up to the fifteen digits a spreadsheet keeps.
+ * alone, `1/2`, `10:30`, `50%`, `0105`, `+0105`, or `(1)`, which it takes for -1; `1E5`; and a month beside
+ * a number. Arabic digits count as the Latin ones do, since a reader whose spreadsheet is in Arabic has
+ * «١/٢» read as a date too. A plain number is read as the number it is, up to the fifteen digits a
+ * spreadsheet keeps.
  */
 const retyped = (text: string): boolean => {
   const digits = asciiDigits(text);
   if (/^\d[\d.]*e[+-]?\d+$/i.test(digits)) return true;
-  return /^[( ]*\d[\d ,./:%()-]*$/.test(digits) && !/^(0|[1-9]\d{0,14})(\.\d+)?$/.test(digits);
+  if (MONTH_AND_NUMBER.test(digits)) return true;
+  return (
+    /^[+-]?[( ]*\d[\d ,./:%()-]*$/.test(digits) && !/^[+-]?(0|[1-9]\d{0,14})(\.\d+)?$/.test(digits)
+  );
 };
 
 /** What a person typed, kept as the text they typed. */

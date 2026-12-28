@@ -238,6 +238,14 @@ describe('«رخص السلاح»', () => {
     expect(html).toContain('9900001');
   });
 
+  it('makes the holder’s name open their details, and leaves an unnamed row alone', () => {
+    // «عاوز اعرض ليهم كل حاجتهم مش اسم بس او كود بس» (owner, 2026-12-28). A row HR cannot name has
+    // nobody to open, so it stays plain text rather than becoming a button that leads nowhere.
+    const html = renderWeaponLicences();
+    expect(html).toMatch(/<button[^>]*>حامل تجريبي/u);
+    expect(html).not.toMatch(/<button[^>]*>—/u);
+  });
+
   it('keeps the code on a row whose holder HR can no longer name', () => {
     // The code is STORED on the licence and the name is resolved per page: that is what makes
     // this row still readable rather than a dash with an expiry date beside it.

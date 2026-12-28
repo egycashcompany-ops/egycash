@@ -35,6 +35,7 @@ import { Input, Select } from '../../../shared/ui/form';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useProfessionalLicences } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
+import { HolderDetailsDialog } from '../components/HolderDetailsDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 import { formatDate } from '../../../shared/lib/format';
@@ -66,6 +67,8 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const [stepping, setStepping] = useState<SecurityProfessionalLicenceDto | null>(null);
   const [editing, setEditing] = useState<SecurityProfessionalLicenceDto | null>(null);
+  /** The holder whose details are open, as the licence row knows them. */
+  const [holder, setHolder] = useState<{ employeeId: string; code: string } | null>(null);
 
   const page = Number(sp.get('page') ?? '1');
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE));
@@ -114,7 +117,20 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     {
       key: 'holder',
       header: t('security.professionalLicences.columns.holder'),
-      render: (row) => <span className="block min-w-0 truncate">{row.employeeNameAr ?? DASH}</span>,
+      // The name OPENS the person: «عاوز اعرض ليهم كل حاجتهم مش اسم بس او كود بس» (owner,
+      // 2026-12-28). A row whose holder HR cannot name is not a button — there is nobody to open.
+      render: (row) =>
+        row.employeeNameAr === null ? (
+          <span className="block min-w-0 truncate">{DASH}</span>
+        ) : (
+          <button
+            type="button"
+            className="block min-w-0 truncate text-start underline decoration-dotted underline-offset-4 hover:text-brand-700 dark:hover:text-brand-300"
+            onClick={() => setHolder({ employeeId: row.employeeId, code: row.employeeCode })}
+          >
+            {row.employeeNameAr}
+          </button>
+        ),
     },
     {
       // Its own column IMMEDIATELY after the name, as in every security register («خليه عمود
@@ -296,6 +312,13 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
           />
         )}
       </div>
+
+      <HolderDetailsDialog
+        open={holder !== null}
+        onClose={() => setHolder(null)}
+        employeeId={holder?.employeeId ?? null}
+        fallbackCode={holder?.code}
+      />
 
       <LicenceStepDialog
         open={stepping !== null}

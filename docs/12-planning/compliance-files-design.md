@@ -250,10 +250,22 @@ Built after HR's `/applicant-documents` shelf, with the module's **own copy** of
 - the folder — its files, a hundred at a time with «عرض مزيد من الملفات», each with «عرض» and
   «تنزيل», and «تنزيل الكل» over every file; for the responsible person, who it is shared with (each
   name with its job title in brackets),
-  «رفع ملف», and per file «اطّلع n من m», «تغيير الاسم» and «حذف»; the screens read again when the
+  «رفع ملفات», and per file «اطّلع n من m», «تغيير الاسم» and «حذف»; the screens read again when the
   window regains focus;
-- dialogs for the folder (name, people, picture — through the shared `PhotoPickButton`), the upload
-  (the shared `FileUpload`, the kind and 20 MB checked before it is sent, with progress), the
+- the upload takes several files at once (owner, 2026-12-28: «إمكانية إن يكون فى رفع لأكثر من ملف
+  مره واحده بدل ملف ملف»): the shared `FileUpload` with `multiple`, the kind and the 20 MB of each
+  checked before it is sent — one of another kind is named and left out, and the rest are kept. One
+  file may be given a name; several each keep their own, and a name typed for one of them is never
+  sent with another. They go **one after another**, each its own request to §8's route, which still
+  takes one: the server answers for each file by itself. One bar runs over them all, with «تم رفع n
+  من m». A file that is refused does not stop the rest: those that went up leave the list, and those
+  that did not stay in it with their reasons, to be sent again.
+  While they go, «إلغاء» reads «إيقاف»: it, the × and Escape stop the run and keep the dialog open on
+  what was not sent. The file on its way is cancelled, unless its bytes have all left — that one is
+  waited for, since the server may already have it. Pressed again, the dialog waits no more and says
+  the file may be in the folder, to be checked before it is sent again (ADR-044, `lib/upload-run.ts`).
+  Leaving the page stops the run as well;
+- dialogs for the folder (name, people, picture — through the shared `PhotoPickButton`), the
   rename, the Word/Excel preview, the seen report, and the confirmations. A save refused because
   someone saved the record meanwhile is rebased on the record as it now is, keeping what was typed,
   and a folder save that stopped part-way continues from what was saved.
@@ -280,7 +292,9 @@ only the person's own edits on top of the folder as it now is).
   closed to a reader; the seen report with counts and times; a person taken off kept under
   `former`; deletes.
 - Web: i18n in both languages for every key the module uses and its refusals; the folder form's
-  rules; the persistence census entry.
+  rules; the persistence census entry; the upload of several files — what a pick keeps, the order,
+  a refused file among others, whose name a file is sent under, stopping, leaving the page, and what
+  the dialog sends, keeps and says; what a failed write reads again.
 
 ## 13. Later
 

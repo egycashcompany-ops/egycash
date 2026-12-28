@@ -199,7 +199,7 @@ describe('its form (OD-59 A; P5 plan §8.1)', () => {
     // Nothing is read but the return, not what an item or a store is called today.
     expect(print.match(/\bawait /g)).toHaveLength(1);
     expect(print).not.toMatch(
-      /repository\.|\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|keyReachesBranch/,
+      /repository\.|\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|\bpublish\w*\(|runAdministrationHook|keyReachesBranch/,
     );
   });
 });

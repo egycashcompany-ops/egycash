@@ -725,7 +725,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       expect(form(file), file).not.toMatch(/keyReachesBranch|this\.loadFor/);
     }
     // Each route asks its one key, so whoever only decides an adjustment prints nothing of it; and its
-    // handler answers the paper alone, never the record, which may say a price.
+    // handler answers the paper alone, never the record, which may say a price, and tells nobody.
     for (const [file, key] of [
       [RECEIPT, 'administrationGoodsReceipt.print'],
       [RETURN, 'administrationSupplierReturn.view'],
@@ -740,7 +740,10 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const from = controller.slice(controller.indexOf(`export const ${name} = `));
       const handler = from.slice(0, from.indexOf('\n};\n'));
       expect(handler, file).toContain('ok(res, await service.print(params.id, authContext(req)));');
-      expect(handler.match(/\bservice\.|\bok\(|\bres\.|\bdetail\(/g), file).toHaveLength(2);
+      expect(
+        handler.match(/\bservice\.|\bok\(|\bres\.|\bdetail\(|\bsignal\w*\(|\bpublish\w*\(/g),
+        file,
+      ).toHaveLength(2);
     }
   });
 

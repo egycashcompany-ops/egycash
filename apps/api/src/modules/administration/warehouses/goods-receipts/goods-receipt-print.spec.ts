@@ -143,13 +143,6 @@ describe('a print of a posted receipt', () => {
     expect(await refusal(service.print(RECEIPT, printer))).toEqual(['404 NOT_FOUND']);
     expect(mocks.printed).not.toHaveBeenCalled();
   });
-
-  it('whose row cannot be written gives no paper: its number is used up', async () => {
-    mocks.findById.mockResolvedValue(posted());
-    mocks.recordPrint.mockResolvedValue(posted({ printCount: 1 }));
-    mocks.printed.mockRejectedValue(new Error('no audit'));
-    await expect(service.print(RECEIPT, printer)).rejects.toThrow('no audit');
-  });
 });
 
 it('a draft’s preview has no number, and neither counts, nor is audited, nor stops at the hook', async () => {

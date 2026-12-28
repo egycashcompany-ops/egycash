@@ -359,6 +359,11 @@ describe.each(kinds)('the signed copy of a %s (P5 plan §4.3)', (_, { kind, of, 
         refused(empty, 400, 'VALIDATION_FAILED', [
           'file:REQUIRED:a file part named "file" is required',
         ]);
+        for (const one of [gone, doc]) {
+          refused(await uploaded(one, pdf('x', Buffer.alloc(0))), 400, 'VALIDATION_FAILED', [
+            'file:INVALID:the file is empty',
+          ]);
+        }
         // Whether it is there, and whether the key reaches it, before what the caller last read of it.
         for (const act of [file, withdraw]) {
           refused(await act(keeper, gone), 404, 'NOT_FOUND');
@@ -725,8 +730,8 @@ describe('the signed copy of a goods receipt whose goods go back, or whose order
     expect(await returns.filesOf(done)).toHaveLength(1);
   });
 
-  it('is held back neither by its order’s end, nor from whoever approved it', async () => {
-    const { affairs, paper } = here;
+  it('is held back neither by its order’s end, nor from whoever approved it, nor is that of what goes back afterwards', async () => {
+    const { affairs, amira, paper } = here;
     const approver = await alsoHolds(affairs, RECEIVE, 'organization');
     const ended = await receipts.orderOf([[paper, 2]]);
     const doc = await arrives(ended, [[0, 2]]);
@@ -734,5 +739,12 @@ describe('the signed copy of a goods receipt whose goods go back, or whose order
     const filed = record(await fileCopy(approver, doc));
     expect((await as(approver).get(copyAt(doc))).status).toBe(200);
     expect(record(await receipts.withdrawCopy(approver, filed)).signedCopy).toBeNull();
+
+    const receipt = await returns.arrived([[paper, 2]]);
+    const back = await returns.posted(await returns.begun(receipt, [returns.back(receipt, 0, 1)]));
+    // Goods found bad once the whole order came: it was over, so it takes nothing back.
+    expect((await returns.rowOf(back)).gaveBack).toBe(false);
+    expect(actsOf(back)).toContain('signedCopy:on');
+    expect(record(await returns.fileCopy(amira, back)).signedCopy).not.toBeNull();
   });
 });

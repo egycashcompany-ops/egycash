@@ -64,6 +64,7 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
     importedExited: report.counts.importedExited,
     fromRecruitment: report.counts.fromRecruitment,
     alreadyExited: report.counts.alreadyExited,
+    history: report.counts.history,
     leavers: report.counts.exited,
     unchanged: report.counts.unchanged,
     updated: report.counts.updated,
@@ -80,7 +81,8 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
     report.counts.updated > UPDATE_SAMPLE ||
     report.counts.imported > UPDATE_SAMPLE ||
     report.counts.fromRecruitment > UPDATE_SAMPLE ||
-    report.counts.exits > UPDATE_SAMPLE,
+    report.counts.exits > UPDATE_SAMPLE ||
+    report.counts.history > UPDATE_SAMPLE,
   updates: report.updates.map((u) => ({
     code: u.code,
     name: u.name,
@@ -91,6 +93,7 @@ const toDto = (report: ImportReport, names: OrgNames): RosterImportReportDto => 
   additions: report.additions,
   recruitmentHires: report.recruitmentHires,
   exits: report.exits,
+  history: report.history,
   // A refusal's two values are the diff's strings (a National ID, a status token); the enum path
   // is the only one that needs the label table, and `presentValue` picks it by path.
   refused: report.refused.map((r) => ({

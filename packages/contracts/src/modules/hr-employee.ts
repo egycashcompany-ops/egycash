@@ -1612,6 +1612,9 @@ export type RosterOrgSubject = (typeof ROSTER_ORG_SUBJECTS)[number];
  *
  * `fromRecruitment` is somebody new and on duty whose recruitment file is still open: adding them is a
  * hire, which also closes that file, so it is a decision of its own.
+ *
+ * `history` is somebody the registry already holds, on duty or gone, with an employment it has no record
+ * of. That employment is added. Nobody's service ends, and nothing else about somebody on duty changes.
  */
 export const ROSTER_IMPORT_ACTIONS = [
   'added',
@@ -1619,6 +1622,7 @@ export const ROSTER_IMPORT_ACTIONS = [
   'addedExited',
   'updated',
   'exited',
+  'history',
 ] as const;
 export type RosterImportAction = (typeof ROSTER_IMPORT_ACTIONS)[number];
 
@@ -1629,6 +1633,17 @@ export interface RosterExitDto {
   /** The last day of service, as the Resignation sheet records it (ISO date). */
   effectiveDate: string;
   reason: string | null;
+}
+
+/** Somebody already in the registry whose earlier employment the file adds to their history. */
+export interface RosterHistoryDto {
+  /** Their code in the registry, which is not the file's when they came back under a new one. */
+  code: string;
+  name: string;
+  /** On duty today: their service goes on. */
+  serving: boolean;
+  /** The employments to be added, oldest first (ISO dates). */
+  periods: { from: string; to: string }[];
 }
 
 /** Somebody on the Master sheet whose recruitment file is still open: the upload hires them. */
@@ -1653,8 +1668,10 @@ export interface RosterImportReportDto {
     importedExited: number;
     /** New, on duty and still in recruitment — hired by the upload. Not part of `imported`. */
     fromRecruitment: number;
-    /** Leavers the registry already holds as exited — nothing new to record for them. */
+    /** Leavers whose exit the registry already holds — nothing new to record for them. */
     alreadyExited: number;
+    /** Already in the registry, with an earlier employment to add to their history. */
+    history: number;
     /**
      * Everybody the file says has left, however the registry stands on them. «اللي تم إخلاء طرفهم
      * مفروض 60»: the number to check against the Resignation sheet, which no write count is.
@@ -1684,6 +1701,7 @@ export interface RosterImportReportDto {
   additions: { code: string; name: string; serving: boolean }[];
   recruitmentHires: RosterRecruitmentHireDto[];
   exits: RosterExitDto[];
+  history: RosterHistoryDto[];
   refused: RosterRefusedChangeDto[];
   rejected: RosterRejectedRowDto[];
   orgProblems: { what: RosterOrgSubject; detail: LocalizedString }[];

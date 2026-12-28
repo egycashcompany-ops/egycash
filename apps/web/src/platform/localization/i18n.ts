@@ -4468,8 +4468,15 @@ const en: Record<string, string> = {
   'employees.roster.counts.exitsDone': 'Exit recorded',
   'employees.roster.counts.addedExited': 'To be added as leavers',
   'employees.roster.counts.addedExitedDone': 'Added as leavers',
+  'employees.roster.counts.history': 'Earlier employment to be added',
+  'employees.roster.counts.historyDone': 'Earlier employment added',
+  'employees.roster.historyLeftOut': 'Earlier employment not added',
+  'employees.roster.historyHint':
+    'These are on the Resignation sheet and already have a file here, so the employment is added to the employment periods in it. Whoever is on the job stays on the job, and none of their current data changes.',
   'employees.roster.leaversLine':
-    'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} already recorded as having left.',
+    'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} whose employment is already on record.',
+  'employees.roster.leaversHistory':
+    'Another {{n}} have an earlier employment to be added to their employment periods.',
   'employees.roster.leaversRefused': 'Another {{n}} could not be recorded; the reason is below.',
   'employees.roster.exitsTitle': 'Leavers whose exit would be recorded',
   'employees.roster.pickHint':
@@ -27795,8 +27802,14 @@ const ar: Record<string, string> = {
   'employees.roster.counts.exitsDone': 'سُجِّل انتهاء خدمتهم',
   'employees.roster.counts.addedExited': 'يُضافون منتهية خدمتهم',
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
+  'employees.roster.counts.history': 'تُضاف لهم فترة توظيف سابقة',
+  'employees.roster.counts.historyDone': 'أُضيفت لهم فترة توظيف سابقة',
+  'employees.roster.historyLeftOut': 'لهم فترة توظيف سابقة لم تُضف',
+  'employees.roster.historyHint':
+    'هؤلاء واردون في ورقة Resignation ولهم ملف في النظام، فتُضاف الفترة إلى «فترات التوظيف» في ملف كلٍّ منهم. ومن هو على رأس العمل تستمر خدمته كما هي، ولا يتغيّر شيء من بياناته الحالية.',
   'employees.roster.leaversLine':
-    'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
+    'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} فترتهم مسجَّلة من قبل.',
+  'employees.roster.leaversHistory': 'و{{n}} تُضاف لهم فترة توظيف سابقة.',
   'employees.roster.leaversRefused': 'و{{n}} تعذّر تسجيلهم، والسبب بالأسفل.',
   'employees.roster.exitsTitle':
     'من سيُسجَّل انتهاء خدمتهم',

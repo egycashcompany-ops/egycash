@@ -129,6 +129,24 @@ updates employee files; fix if not).
      references filled, the applicant raised to `hired` and the offer marked, as in path 1 (any hire
      also voids the applicant's pending items on open evaluation batches); status
      `active` and no login, as every upload. A live applicant on `Resignation` is refused.
+   - **The roster upload and somebody who left** (owner, 2026-12-28: «ولو كانوا رجعوا طبعاً مش هينهي خدمتهم ..
+     هيتضاف بس فى الـ History بتاعهم»). A `Resignation` row says when an employment ended, not whether the
+     person came back. The record is found by its code, then by the National ID, and
+     `workforce-import/past-employment.ts` decides:
+     - their employment here began on or after the day the row's ended → they **came back**: the row's
+       period is pushed to `employmentPeriods` (`history` in `apply`) and nothing else is written;
+     - they are on duty and were entered here on or before that day → they **left**: the exit is recorded
+       (`exited`), with any earlier period the record lacks;
+     - they are on duty, and were entered here after that day, have punched since, or hold another code →
+       **refused by name**: it cannot be told whether they came back;
+     - they are on duty, and the registry has the row's own employment closed, but the row's exit is after
+       the one they are serving began → **refused by name**: it cannot be told which of the two it ends;
+     - they are exited → the periods the record lacks are added; the latest of them all carries `exit` and
+       `hiredAt`.
+     An exit date still to come is refused. So is a code held by somebody else; with no National ID on the row
+     or on the record, the code counts only under the same name. Of a leaver's rows only the last files a
+     weapon licence, and only if it was used. A row overlapping a period on record is that period: the
+     registry's dates stand.
 3. **Rehire**: from the exited profile or the NID-match prompt. Optionally sources terms from an
    accepted offer (`jobOfferId`) when the person returned through a fresh recruitment cycle —
    same hire mechanics, no duplication. `eligibleForRehire=false` ⇒ requires `employee.rehireOverride` (D2).

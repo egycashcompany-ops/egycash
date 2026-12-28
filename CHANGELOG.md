@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Added
 
+- **A list of leavers no longer ends the service of somebody who came back** (owner, 2026-12-28: «ولو كانوا رجعوا طبعاً
+  مش هينهي خدمتهم .. هيتضاف بس فى الـ History بتاعهم .. ولو مشيوا خالص مرجعوش هيتضافوا انهم مشيوا»). «استيراد ملف» ended the
+  service of everybody on the Resignation sheet who was still on the books.
+  - Somebody whose employment here began after the one in the file came back. The old employment is added to
+    «فترات التوظيف» on their profile; their service, job, branch and data stay as they are, and so does the code
+    they came back under. They have a number and a list of their own in the preview: «تُضاف لهم فترة توظيف سابقة».
+  - So does somebody already recorded as gone, when the file has an employment their record does not.
+  - Where the file and the registry disagree, nobody's service ends. They are listed by name with the dates:
+    entered here on the job after the day the file says they left, a scan since that day, on the job under
+    another code, or back on the job since an employment the registry already has as ended.
+  - An exit date that has not come yet records nothing, and neither does a code that belongs to somebody else, in
+    the registry or in the file. Where there is no National ID to compare, the name must match as well.
+  - Somebody on the job whose exit is newer than all that is recorded as having left, as before.
+  - The upload handles eight people at a time: a list of a thousand would have outlasted the browser.
+  - The old employments count in the length of service that yearly leave and its minimum-service rules go by,
+    unless the setting «احتساب الخدمة عبر فترات التوظيف المتعددة» is off. Leave already granted does not change.
 - **The signed copy of a gold paper is kept in the system** (owner, 2026-12-13). The receiving receipt, the
   delivery order, the ownership transfer order and the monthly control report each have an upload button; once
   the photo or PDF is filed, the button becomes the stamp «موقّع» and opens it. Whoever prints a paper files its

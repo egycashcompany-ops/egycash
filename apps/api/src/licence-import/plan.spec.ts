@@ -143,8 +143,6 @@ describe('planPracticeRow', () => {
     const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: '605/1' }), [
       practice({ licenceNumber: '600/9' }),
     ]);
-    expect(plan.conflicts).toEqual([
-      { field: 'licenceNumber', stored: '600/9', sheet: '605/1' },
-    ]);
+    expect(plan.conflicts).toEqual([{ field: 'licenceNumber', stored: '600/9', sheet: '605/1' }]);
   });
 });

@@ -135,7 +135,12 @@ export const planWeaponRow = (
 };
 
 /** A cycle that has not finished: the one a row is about. `issued` and `rejected` end a cycle. */
-const OPEN_STATUSES = new Set(['notStarted', 'documentsGenerated', 'filedWithStation', 'underCriminalCheck']);
+const OPEN_STATUSES = new Set([
+  'notStarted',
+  'documentsGenerated',
+  'filedWithStation',
+  'underCriminalCheck',
+]);
 
 /**
  * What to do about a practice row.

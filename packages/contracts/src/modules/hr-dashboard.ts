@@ -30,6 +30,8 @@ export const HR_DASHBOARD_MOVE_TYPES = [
   'rehire',
   'transfer',
   'probationConfirm',
+  // Ends the employment, as a termination.
+  'probationFail',
   ...EMPLOYEE_EXIT_TYPES,
 ] as const satisfies readonly EmployeeActionType[];
 export type HrDashboardMoveType = (typeof HR_DASHBOARD_MOVE_TYPES)[number];

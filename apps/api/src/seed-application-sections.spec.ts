@@ -85,16 +85,13 @@ describe('the parse itself', () => {
 });
 
 describe('every HR page has exactly one home', () => {
-  it('no navigation row is left out of a group — save «الإعدادات»', () => {
-    expect(NAV_ROUTES.filter((route) => !GROUPED.includes(route))).toEqual([HR_SETTINGS_HUB.route]);
-  });
-
-  // The sidebar draws a module's ungrouped rows ABOVE its groups, so being the only ungrouped HR
-  // row is exactly what puts the settings «فوق خالص». Filing it would bury it in a group; leaving
-  // another row ungrouped would put that row beside it at the top.
-  it('leaves «الإعدادات» in no group, the first HR row', () => {
-    expect(GROUPED).not.toContain(HR_SETTINGS_HUB.route);
-    expect(NAV_ROUTES[0]).toBe(HR_SETTINGS_HUB.route);
+  // The sidebar draws a module's ungrouped rows ABOVE its groups, so being ungrouped is exactly what
+  // puts the settings «فوق خالص», under the module's home page alone. Filing it would bury it in a
+  // group; leaving another row ungrouped would put that row beside the two at the top.
+  it('leaves «الرئيسية» and «الإعدادات» in no group, the first HR rows, and no other', () => {
+    const top = ['/hr-dashboard', HR_SETTINGS_HUB.route];
+    expect(NAV_ROUTES.filter((route) => !GROUPED.includes(route))).toEqual(top);
+    expect(NAV_ROUTES.slice(0, 2)).toEqual(top);
   });
 
   // The failure this prevents is a page appearing twice in one sidebar — which is what the split

@@ -155,17 +155,17 @@ class EmployeeActionRepository {
     });
   }
 
-  /** The latest of these kinds to take effect by `asOf`, among these people, newest first. */
+  /** The latest of these kinds to take effect before then, among these people, newest first. */
   async latestApplied(params: {
     employeeIds: readonly Types.ObjectId[];
     types: readonly EmployeeActionType[];
-    asOf: Date;
+    before: Date;
     limit: number;
   }): Promise<EmployeeActionDoc[]> {
     if (params.employeeIds.length === 0) return [];
     return EmployeeActionModel.find({
       status: 'applied',
-      effectiveDate: { $lte: params.asOf },
+      effectiveDate: { $lt: params.before },
       type: { $in: [...params.types] },
       employeeId: { $in: [...params.employeeIds] },
       isDeleted: false,

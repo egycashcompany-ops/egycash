@@ -263,7 +263,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             {p.registered !== null && (
               <div className="ds-field">
                 <span>{t('registration')}</span>
-                <div className="ds-seg">
+                <div className="ds-seg" role="group" aria-label={t('registration')}>
                   <button type="button" aria-pressed onClick={p.onAnyRegistration}>
                     {t(p.registered === 'none' ? 'registeredNone' : 'registeredAny')}
                     <CloseIcon />

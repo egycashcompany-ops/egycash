@@ -2,7 +2,8 @@
 //
 // THE KEYS NAME WHAT MOVES THEM (`invalidation-registry.ts`): the attendance of the day, the people
 // on the books, the hiring stages and what waits for a decision. A change somebody else makes marks
-// the figures it moves stale at once, and re-reads those on screen at most twice a minute.
+// the figures it moves stale at once, and re-reads those on screen at most twice a minute. The unknown
+// fingerprints are left to the clock: every punch could move them, and few do.
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import {
   type HrDashboardMoveDto,
@@ -22,7 +23,7 @@ const REFRESH_MS = 5 * 60_000;
 export type DepartmentIds = readonly string[];
 
 const usePanel = <T>(
-  group: 'today' | 'people' | 'hiring' | 'waiting',
+  group: 'today' | 'people' | 'hiring' | 'waiting' | 'fingerprints',
   path: string,
   enabled: boolean,
   departmentIds: DepartmentIds = [],
@@ -36,6 +37,8 @@ const usePanel = <T>(
     enabled,
     staleTime: 0,
     refetchInterval: REFRESH_MS,
+    // Another department's figures stand, dimmed, until its own arrive (`HrDashboardPage`).
+    placeholderData: (prev) => prev,
   });
 
 export const useHrToday = (departmentIds: DepartmentIds, enabled: boolean) =>
@@ -56,4 +59,4 @@ export const useHrRecruitment = () =>
 export const useHrWaiting = () => usePanel<HrDashboardWaitingDto>('waiting', 'waiting', true);
 
 export const useHrUnknownFingerprints = (enabled: boolean) =>
-  usePanel<HrDashboardUnknownFingerprintsDto>('today', 'unknown-fingerprints', enabled);
+  usePanel<HrDashboardUnknownFingerprintsDto>('fingerprints', 'unknown-fingerprints', enabled);

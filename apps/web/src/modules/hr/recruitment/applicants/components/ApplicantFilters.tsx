@@ -113,7 +113,7 @@ export const ApplicantFilters = ({
         ))}
       </Select>
       <label className="flex items-center gap-1.5 text-sm text-slate-500">
-        <span>{t('applicants.filters.appliedFrom')}</span>
+        <span className="whitespace-nowrap">{t('applicants.filters.appliedFrom')}</span>
         <Input
           type="date"
           value={value.createdFrom}

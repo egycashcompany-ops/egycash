@@ -5,6 +5,7 @@ import {
   EMPLOYEE_EXIT_TYPES,
   addDaysYmd,
   cairoYmd,
+  type EmployeeExitType,
   type HrDashboardMoveDto,
   type HrDashboardMoveType,
 } from '@ecms/contracts';
@@ -13,11 +14,14 @@ import { formatDate } from '../../../../shared/lib/format';
 import { Nothing } from './parts';
 import { useWords, type Words } from './words';
 
-const isExit = (type: HrDashboardMoveType): boolean =>
-  (EMPLOYEE_EXIT_TYPES as readonly string[]).includes(type);
+/** How somebody left, or `null`. Not passing probation ends the employment as a termination. */
+const exitOf = (type: HrDashboardMoveType): EmployeeExitType | null =>
+  type === 'probationFail'
+    ? 'termination'
+    : (EMPLOYEE_EXIT_TYPES.find((exit) => exit === type) ?? null);
 
 const toneOf = (type: HrDashboardMoveType): NonNullable<ComponentProps<typeof Badge>['tone']> => {
-  if (isExit(type)) return 'warning';
+  if (exitOf(type) !== null) return 'warning';
   return type === 'hire' || type === 'rehire' ? 'success' : 'info';
 };
 
@@ -29,8 +33,9 @@ const detail = (move: HrDashboardMoveDto, { t, name }: Words): string => {
       to: name(move.moved.to),
     });
   }
+  const exit = exitOf(move.type);
   return [
-    ...(isExit(move.type) ? [t(`employees.exitType.${move.type}`)] : []),
+    ...(exit === null ? [] : [t(`employees.exitType.${exit}`)]),
     ...(move.jobTitle === null ? [] : [name(move.jobTitle)]),
     ...(move.branch === null ? [] : [name(move.branch)]),
   ].join(' · ');
@@ -52,7 +57,7 @@ export const Moves = ({ moves }: { moves: readonly HrDashboardMoveDto[] }): JSX.
         <li key={move.id} className="flex items-start gap-3 py-2.5" data-move={move.type}>
           <span className="mt-0.5 w-24 shrink-0">
             <Badge tone={toneOf(move.type)} size="sm">
-              {t(`hrDashboard.moves.${isExit(move.type) ? 'left' : move.type}`)}
+              {t(`hrDashboard.moves.${exitOf(move.type) === null ? move.type : 'left'}`)}
             </Badge>
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">

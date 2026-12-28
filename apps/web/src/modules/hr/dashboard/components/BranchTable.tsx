@@ -37,6 +37,8 @@ export const partLink = (of: FigureOf, key: Part, show: SheetPick): string =>
 const HEAD =
   'whitespace-nowrap px-3 py-2 text-start text-xs font-medium text-slate-500 dark:text-slate-400';
 const CELL = 'px-3 py-2.5 tabular-nums text-slate-700 dark:text-slate-200';
+/** Not on a phone: there only its green start would show, and every branch would look full. */
+const BAR = 'max-sm:hidden';
 
 const DayBar = ({
   day,
@@ -89,8 +91,8 @@ export const BranchTable = ({
     const everybody = row.branchId === null;
     const of: FigureOf = { branchId: row.branchId ?? undefined, department };
     const title = everybody ? t('hrDashboard.wholeCompany') : name(row.name);
-    const figure = (value: number, to: string, what: string): JSX.Element => (
-      <td className={CELL}>
+    const figure = (value: number, to: string, what: string, className?: string): JSX.Element => (
+      <td className={cn(CELL, className)}>
         <FigureLink to={to} label={`${title} · ${what}`}>
           {n(value)}
         </FigureLink>
@@ -115,11 +117,16 @@ export const BranchTable = ({
           {title}
         </th>
         {row.people !== undefined &&
-          figure(row.people.employees, employeesLink(of), t('hrDashboard.employees'))}
+          figure(
+            row.people.employees,
+            employeesLink(of),
+            t('hrDashboard.employees'),
+            'font-semibold',
+          )}
         {row.day !== undefined && (
           <>
             <td className={cn(CELL, 'font-semibold')}>{pct(attendanceRate(row.day))}</td>
-            <td className="w-[34%] px-3 py-2.5">
+            <td className={cn('w-[34%] px-3 py-2.5', BAR)}>
               <DayBar day={row.day} label={label} n={n} />
             </td>
             {figure(row.day.came, partLink(of, 'came', 'came'), label('came'))}
@@ -149,7 +156,7 @@ export const BranchTable = ({
       </tr>
     );
   };
-  const heads = [
+  const heads: string[] = [
     t('hrDashboard.branch'),
     ...(whole.people === undefined ? [] : [t('hrDashboard.employees')]),
     ...(day === undefined
@@ -190,13 +197,18 @@ export const BranchTable = ({
         <table
           className={cn(
             'w-full border-collapse text-sm',
-            day !== undefined && (whole.people === undefined ? 'min-w-[40rem]' : 'min-w-[56rem]'),
+            day !== undefined &&
+              (whole.people === undefined ? 'sm:min-w-[40rem]' : 'sm:min-w-[56rem]'),
           )}
         >
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800">
               {heads.map((head) => (
-                <th key={head} scope="col" className={HEAD}>
+                <th
+                  key={head}
+                  scope="col"
+                  className={cn(HEAD, head === t('hrDashboard.today') && BAR)}
+                >
                   {head}
                 </th>
               ))}

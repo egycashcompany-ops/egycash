@@ -39,11 +39,12 @@ The update grants `hrDashboard.view` to no role.
   cannot be asked for a closed unit.
 - **A decision** is late (red) after 7 days; **a hiring stage** is slow (amber) when somebody has waited over 14 days.
   Ages are Cairo days since the request was filed: a requisition's from its creation, a loan's from its submission.
-- **Movements** are the latest to take effect up to today: hired, rehired, transferred, confirmed, left.
+- **Movements** are the latest to take effect up to today: hired, rehired, transferred, confirmed, left. Somebody who
+  did not pass probation left, by termination.
 
 ## 3. The department filter
 
-One department, every branch of it, remembered between visits. It narrows the people and the day. What waits for a
+One department, every branch of it the reader is shown, remembered between visits. It narrows the people and the day. What waits for a
 decision, recruitment and the unknown fingerprints stay the whole company's and say «كل الإدارات» meanwhile.
 
 ## 4. What the lists gained
@@ -63,8 +64,8 @@ The employees' Excel file and the daily sheet's print and Excel follow the same 
 ## 5. Reads
 
 `GET /api/v1/hr/dashboard/` `today`, `people`, `turnover`, `moves` (each takes `departmentId`), `waiting`,
-`recruitment`, `unknown-fingerprints`. Each is asked for apart, so one that fails says so in its own panel and never
-reads as 0.
+`recruitment`, `unknown-fingerprints`. Each is asked for apart. One that fails says so where its figures would stand
+and never reads as 0; the rest of its panel stays.
 
 A change made by anybody marks the figures it moves stale at once and re-reads them at most every 30 seconds
 (`invalidation-registry.ts`); the page also re-reads itself every five minutes, since people become late by the clock.

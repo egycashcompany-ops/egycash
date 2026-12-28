@@ -1,6 +1,7 @@
 // What every panel of the HR home page is made of — the IT home page's own shapes.
 import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useT } from '../../../../platform/localization/useT';
 import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Skeleton } from '../../../../shared/ui/Skeleton';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
@@ -42,6 +43,8 @@ const PendingRows = ({ rows }: { rows: number }): JSX.Element => (
 export interface PanelQuery<T> {
   data: T | undefined;
   isError: boolean;
+  /** Failures so far: a read being tried again after one is still a failed one. */
+  errorUpdateCount?: number;
   error: unknown;
   refetch: () => unknown;
 }
@@ -134,6 +137,19 @@ export const TodoRow = ({
 );
 
 export const TODO_LIST = 'divide-y divide-slate-100 dark:divide-slate-800';
+
+/** Under figures of which some could not be read. */
+export const SomeMissing = ({ onRetry }: { onRetry: () => void }): JSX.Element => {
+  const t = useT();
+  return (
+    <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+      {t('hrDashboard.someMissing')}
+      <button type="button" onClick={onRetry} className={LINK}>
+        {t('common.retry')}
+      </button>
+    </p>
+  );
+};
 
 /** Nothing to list, said rather than left blank. */
 export const Nothing = ({ children }: { children: string }): JSX.Element => (

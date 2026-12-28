@@ -18,6 +18,8 @@ import {
 } from '@ecms/contracts';
 import { useCan } from '../../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
+import { useAppSelector } from '../../../../store';
+import { getActiveBranch } from '../../../../shared/lib/api-client';
 import { cn } from '../../../../shared/lib/cn';
 import { formatDateTime } from '../../../../shared/lib/format';
 import { pluralKey } from '../../../../shared/lib/plural';
@@ -38,6 +40,7 @@ import {
   useDepartmentNames,
   useDepartmentReferenceOptions,
 } from '../../../organization/shared/references';
+import { readerBranchesFor } from '../../../fleet/lib/reader-branches';
 import {
   departmentGroupsIn,
   groupChoicesOf,
@@ -58,6 +61,7 @@ import { RecruitmentStages } from '../components/Recruitment';
 import {
   Panel,
   PanelLink,
+  SomeMissing,
   TODO_LIST,
   TodoRow,
   byState,
@@ -102,6 +106,30 @@ const both = <A, B>(a: PanelQuery<A>, b: PanelQuery<B>): PanelQuery<{ a: A; b: B
   };
 };
 
+/**
+ * Two answers one panel draws on, either of which stands without the other: it waits for both, goes
+ * without one that failed, and has failed only when neither came.
+ */
+const either = <A, B>(
+  a: PanelQuery<A | null>,
+  b: PanelQuery<B | null>,
+): PanelQuery<{ a: A | undefined; b: B | undefined; missing: boolean }> => {
+  const missing = [a, b].filter(
+    (one) => one.data === undefined && (one.isError || (one.errorUpdateCount ?? 0) > 0),
+  );
+  const waiting = [a, b].some((one) => one.data === undefined && !missing.includes(one));
+  const came = [a, b].some((one) => one.data !== undefined && one.data !== null);
+  return {
+    data:
+      waiting || (missing.length > 0 && !came)
+        ? undefined
+        : { a: a.data ?? undefined, b: b.data ?? undefined, missing: missing.length > 0 },
+    isError: !waiting && !came && missing.some((one) => one.isError),
+    error: missing.find((one) => one.isError)?.error,
+    refetch: () => Promise.all(missing.map((one) => one.refetch())),
+  };
+};
+
 /** For a panel that goes without what its reader may not see. */
 const optional = <T,>(shown: boolean, query: PanelQuery<T>): PanelQuery<T | null> =>
   shown ? query : { data: null, isError: false, error: null, refetch: () => null };
@@ -135,7 +163,15 @@ export const HrDashboardPage = (): JSX.Element => {
       },
     ],
   );
-  const groups = departmentGroupsIn(options.data ?? [], []);
+  // Those of the branches the reader is shown: the daily sheet drops the pick of any other, and would
+  // open on everybody.
+  const me = useAppSelector((state) => state.auth.me);
+  const reach = readerBranchesFor(
+    me,
+    seesDay ? 'attendance.view' : 'employee.view',
+    getActiveBranch(),
+  );
+  const groups = departmentGroupsIn(options.data ?? [], reach ?? []);
   const picked = splitNameList(sp.get('dept') ?? '')[0];
   // A department the list does not hold narrows nothing, and the box says «كل الإدارات» with it.
   const department = groups.find((group) => group.key === picked) ?? null;
@@ -161,6 +197,8 @@ export const HrDashboardPage = (): JSX.Element => {
   const asOf = [today, people, turnover, moves, waiting, recruitment]
     .map((query) => query.dataUpdatedAt)
     .filter((at) => at > 0);
+  /** The figures on screen are still those of the department chosen before. */
+  const changing = [today, people, turnover, moves].some((query) => query.isPlaceholderData);
 
   const tile = <T,>(
     query: PanelQuery<T>,
@@ -179,6 +217,11 @@ export const HrDashboardPage = (): JSX.Element => {
   const attention = ATTENTION.filter(({ key }) =>
     key === 'fingerprints' ? seesDevices : seesPeople,
   );
+  const attentionFigures = either(
+    optional(seesPeople, people),
+    optional(seesDevices, fingerprints),
+  );
+  const branchAnswers = either(optional(seesDay, today), optional(seesPeople, people));
   const tiles = (seesPeople ? 1 : 0) + (seesDay ? 3 : 0) + (waits ? 1 : 0);
 
   return (
@@ -223,9 +266,12 @@ export const HrDashboardPage = (): JSX.Element => {
         }
       />
       {tiles === 0 && !hires && !seesDevices ? (
-        <EmptyState title={t('hrDashboard.nothing')} />
+        <EmptyState title={t('hrDashboard.nothing')} description={t('hrDashboard.nothingNote')} />
       ) : (
-        <div className="space-y-6">
+        <div
+          className={cn('space-y-6 transition-opacity', changing && 'opacity-60')}
+          aria-busy={changing}
+        >
           {tiles > 0 && (
             <div
               className={cn(
@@ -288,10 +334,10 @@ export const HrDashboardPage = (): JSX.Element => {
                     const { count, oldestAt } = waitingTotal(rows);
                     return {
                       value: n(count),
-                      caption: [
-                        ...(wholeCompany === undefined ? [] : [wholeCompany]),
-                        oldestAt === null ? t('hrDashboard.waiting.none') : oldest(oldestAt),
-                      ].join(' · '),
+                      // The panel under it says how long; the two together do not fit a tile.
+                      caption:
+                        wholeCompany ??
+                        (oldestAt === null ? t('hrDashboard.waiting.none') : oldest(oldestAt)),
                     };
                   })}
                 />
@@ -328,36 +374,38 @@ export const HrDashboardPage = (): JSX.Element => {
             {attention.length > 0 && (
               <Panel title={t('hrDashboard.attention.title')}>
                 {byState(
-                  optional(seesPeople, people),
-                  (data) => (
-                    <ul className={TODO_LIST}>
-                      {attention.map(({ key, tone }) => {
-                        const machines = key === 'fingerprints';
-                        const count = machines ? fingerprints.data?.count : data?.attention[key];
-                        const failed = machines && fingerprints.isError && count === undefined;
-                        const hint = [
-                          failed
-                            ? t('hrDashboard.unavailable')
-                            : t(`hrDashboard.attention.${key}Hint`),
-                          ...(machines && wholeCompany !== undefined ? [wholeCompany] : []),
-                        ].join(' · ');
-                        return (
-                          <TodoRow
-                            key={key}
-                            label={t(`hrDashboard.attention.${key}`)}
-                            hint={hint}
-                            count={count === undefined ? null : n(count)}
-                            tone={count === undefined || count === 0 ? 'slate' : tone}
-                            to={
-                              machines
-                                ? '/attendance/devices'
-                                : employeesLink(of, { attention: key })
-                            }
-                            open={t('hrDashboard.open')}
-                          />
-                        );
-                      })}
-                    </ul>
+                  attentionFigures,
+                  ({ a: books, b: unknown, missing }) => (
+                    <>
+                      <ul className={TODO_LIST}>
+                        {attention.map(({ key, tone }) => {
+                          const machines = key === 'fingerprints';
+                          const count = machines ? unknown?.count : books?.attention[key];
+                          const hint = [
+                            count === undefined
+                              ? t('hrDashboard.unavailable')
+                              : t(`hrDashboard.attention.${key}Hint`),
+                            ...(machines && wholeCompany !== undefined ? [wholeCompany] : []),
+                          ].join(' · ');
+                          return (
+                            <TodoRow
+                              key={key}
+                              label={t(`hrDashboard.attention.${key}`)}
+                              hint={hint}
+                              count={count === undefined ? null : n(count)}
+                              tone={count === undefined || count === 0 ? 'slate' : tone}
+                              to={
+                                machines
+                                  ? '/attendance/devices'
+                                  : employeesLink(of, { attention: key })
+                              }
+                              open={t('hrDashboard.open')}
+                            />
+                          );
+                        })}
+                      </ul>
+                      {missing && <SomeMissing onRetry={() => void attentionFigures.refetch()} />}
+                    </>
                   ),
                   attention.length,
                 )}
@@ -368,15 +416,18 @@ export const HrDashboardPage = (): JSX.Element => {
           {(seesDay || seesPeople) && (
             <Panel title={t('hrDashboard.branches.title')}>
               {byState(
-                both(optional(seesDay, today), optional(seesPeople, people)),
-                ({ a: day, b: books }) => (
-                  <BranchTable
-                    {...branchFigures(day ?? undefined, books ?? undefined)}
-                    department={department}
-                    month={books?.month}
-                    measured={day?.measured ?? false}
-                    stillExpected={stillExpected}
-                  />
+                branchAnswers,
+                ({ a: day, b: books, missing }) => (
+                  <>
+                    <BranchTable
+                      {...branchFigures(day, books)}
+                      department={department}
+                      month={books?.month}
+                      measured={day?.measured ?? false}
+                      stillExpected={stillExpected}
+                    />
+                    {missing && <SomeMissing onRetry={() => void branchAnswers.refetch()} />}
+                  </>
                 ),
                 8,
               )}

@@ -69,7 +69,7 @@ export const MovementChart = ({
       </ul>
       <div
         dir="ltr"
-        className="flex h-52 items-end border-b border-slate-300 dark:border-slate-600"
+        className="flex h-52 items-end border-b xl:h-72 border-slate-300 dark:border-slate-600"
       >
         {data.months.map((line, index) => {
           const days = monthDays(line.month, data.period);
@@ -258,7 +258,7 @@ export const LeftDepartments = ({
   const most = Math.max(...rows.map(({ left }) => left));
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[24rem] border-collapse text-sm">
+      <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800">
             <th scope="col" className={HEAD}>

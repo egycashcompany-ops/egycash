@@ -188,7 +188,7 @@ const monthsAgo = (months: number, day = '10'): string => {
 const act = (
   key: string,
   type: EmployeeActionType,
-  effectiveDate: string,
+  effectiveDate: string | Date,
   changes: { field: string; from: unknown; to: unknown }[] = [],
   status: 'applied' | 'scheduled' = 'applied',
 ) =>
@@ -198,7 +198,7 @@ const act = (
     seq: ++seq,
     type,
     status,
-    effectiveDate: ymdToUtcDate(effectiveDate),
+    effectiveDate: typeof effectiveDate === 'string' ? ymdToUtcDate(effectiveDate) : effectiveDate,
     changes,
     payload: {},
   });
@@ -532,6 +532,13 @@ describe('the latest movements', () => {
     const mine = await panel<HrDashboardMoveDto[]>('moves', token.branchReader);
     expect(mine.map((move) => move.employeeId)).not.toContain(who['hired on the first']);
     expect(mine).toHaveLength(3);
+  });
+
+  it('lists what was saved today without a date, and whoever did not pass probation', async () => {
+    // Left empty, an action's date is the instant it was saved at.
+    await act('hired today', 'probationFail', new Date());
+    const [latest] = await panel<HrDashboardMoveDto[]>('moves');
+    expect(latest).toMatchObject({ type: 'probationFail', employeeId: who['hired today'] });
   });
 });
 

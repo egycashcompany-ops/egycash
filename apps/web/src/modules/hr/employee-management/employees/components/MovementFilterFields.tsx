@@ -29,9 +29,9 @@ const Between = ({
     <div
       role="group"
       aria-label={label}
-      className="flex flex-wrap items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400"
+      className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400"
     >
-      <span>{label}</span>
+      <span className="whitespace-nowrap">{label}</span>
       <Input
         type="date"
         value={from}

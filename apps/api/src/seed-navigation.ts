@@ -204,8 +204,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       // so it advertises nothing the six rows did not. The key declared here is the first tab's; it
       // is what the Applications screen displays.
       //
-      // FIRST, and in no section: the sidebar draws a module's unsectioned rows above its groups,
-      // and every other HR row is filed in one — which is what puts it «فوق خالص».
+      // FIRST after the home page, and in no section: the sidebar draws a module's unsectioned rows
+      // above its groups, and every other HR row is filed in one — which is what puts it «فوق خالص».
       {
         en: 'Settings',
         ar: 'الإعدادات',

@@ -7,12 +7,12 @@ import { ChevronEndIcon } from '../../../../shared/ui/icons';
 import { STAGE_SLOW_DAYS, daysSince, stageLink } from '../lib/hr-dashboard';
 import { useWords } from './words';
 
-/** The most stages one row holds with their names in full; more of them wrap. */
-const ONE_ROW: Record<number, string> = {
-  5: 'xl:grid-cols-5',
-  6: 'xl:grid-cols-6',
-  7: 'xl:grid-cols-7',
-  8: 'xl:grid-cols-8',
+/** One row from where it holds their names in full, with an arrow between each two; more of them wrap. */
+const ONE_ROW: Record<number, { row: string; arrow: string }> = {
+  5: { row: 'xl:grid-cols-5', arrow: 'xl:block' },
+  6: { row: 'xl:grid-cols-6', arrow: 'xl:block' },
+  7: { row: 'xl:grid-cols-4 min-[1400px]:grid-cols-7', arrow: 'min-[1400px]:block' },
+  8: { row: 'xl:grid-cols-4 min-[1400px]:grid-cols-8', arrow: 'min-[1400px]:block' },
 };
 
 const BOX =
@@ -32,7 +32,12 @@ export const RecruitmentStages = ({
   const label = ({ name: own, kind }: HrDashboardStageDto): string =>
     own === null ? t(`hrDashboard.stage.${kind}`) : name(own);
   return (
-    <ol className={cn('grid gap-3 max-sm:grid-cols-2 sm:grid-cols-3', oneRow ?? 'xl:grid-cols-5')}>
+    <ol
+      className={cn(
+        'grid gap-3 max-sm:grid-cols-2 sm:grid-cols-3',
+        oneRow?.row ?? 'xl:grid-cols-5',
+      )}
+    >
       {stages.map((stage, index) => {
         const slow =
           stage.oldestAt !== null && daysSince(stage.oldestAt, new Date()) > STAGE_SLOW_DAYS;
@@ -68,7 +73,12 @@ export const RecruitmentStages = ({
               </span>
             </Link>
             {oneRow !== undefined && index < boxes - 1 && (
-              <ChevronEndIcon className="absolute -end-[13px] top-1/2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-slate-400 xl:block" />
+              <ChevronEndIcon
+                className={cn(
+                  'absolute -end-[13px] top-1/2 z-10 hidden h-3.5 w-3.5 -translate-y-1/2 text-slate-400',
+                  oneRow.arrow,
+                )}
+              />
             )}
           </li>
         );
@@ -82,7 +92,10 @@ export const RecruitmentStages = ({
               'border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40',
             )}
           >
-            <span className="block truncate text-sm text-slate-600 dark:text-slate-300">
+            <span
+              className="block truncate text-sm text-slate-600 dark:text-slate-300"
+              title={t('hrDashboard.stage.hired')}
+            >
               {t('hrDashboard.stage.hired')}
             </span>
             <span className="mt-1 block text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">

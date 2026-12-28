@@ -132,6 +132,7 @@ const RECRUITMENT: HrDashboardRecruitmentDto = {
 const DEPARTMENTS = [
   { id: 'd-1', code: 'D1', name: name('الأمن'), parentId: 'b-1', catalogId: 'c-1' },
   { id: 'd-2', code: 'D2', name: name('الأمن'), parentId: 'b-2', catalogId: 'c-1' },
+  { id: 'd-9', code: 'D9', name: name('الجودة'), parentId: 'b-2', catalogId: 'c-9' },
 ];
 
 const ANSWERS: Record<string, unknown> = {
@@ -150,7 +151,7 @@ const GROUP: Record<string, string> = {
   moves: 'people',
   waiting: 'waiting',
   recruitment: 'hiring',
-  'unknown-fingerprints': 'today',
+  'unknown-fingerprints': 'fingerprints',
 };
 /** Asked for only by whoever holds it, so nobody else has it in hand. */
 const GRANT: Record<string, string> = {
@@ -174,11 +175,13 @@ const render = (
     departmentIds = '',
     answers = {},
     failed = [],
+    me = {},
   }: {
     path?: string;
     departmentIds?: string;
     answers?: Record<string, unknown>;
     failed?: string[];
+    me?: Partial<MeDto>;
   } = {},
 ): string => {
   const qc = new QueryClient({
@@ -214,6 +217,7 @@ const render = (
       auth: {
         me: {
           permissions: Object.fromEntries(permissions.map((key) => [key, 'organization'])),
+          ...me,
         } as unknown as MeDto,
         status: 'signedIn' as const,
       },
@@ -311,6 +315,38 @@ describe('the HR home page', () => {
     expect(figureAt(html, `/employees?${OWN}`)).toContain('122');
   });
 
+  it('goes without the figures one read failed to bring, and keeps the others of the panel', () => {
+    const noPeople = render(EVERYTHING, { failed: ['people'] });
+    expect(figureAt(noPeople, '/attendance/daily?show=came&branch=b-1')).toBe('61');
+    expect(noPeople).not.toContain(ar('hrDashboard.hiredThisMonth'));
+    // The machines' own count stands among the people's, which say they could not be read.
+    expect(noPeople).toContain('>23<');
+    expect(noPeople.split(ar('hrDashboard.someMissing')).length - 1).toBe(2);
+
+    const noDay = render(EVERYTHING, { failed: ['today'] });
+    expect(figureAt(noDay, `/employees?${OWN}&branch=b-1`)).toContain('122');
+    expect(noDay.split(ar('hrDashboard.someMissing')).length - 1).toBe(1);
+  });
+
+  it('offers the departments of the branches its reader is shown, and no others', () => {
+    // «الأمن» of b-1 alone; a department only another branch has narrows nothing here.
+    const me: Partial<MeDto> = {
+      permissions: { 'hrDashboard.view': 'branch', 'attendance.view': 'branch' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    };
+    const grants = ['hrDashboard.view', 'attendance.view'];
+    const mine = render(grants, {
+      me,
+      path: '/hr-dashboard?dept=catalog%3Ac-1',
+      departmentIds: 'd-1',
+    });
+    expect(figureAt(mine, '/attendance/daily?show=came&department=d-1')).toContain('61');
+    const elsewhere = render(grants, { me, path: '/hr-dashboard?dept=catalog%3Ac-9' });
+    expect(elsewhere).not.toContain('الجودة');
+    expect(figureAt(elsewhere, '/attendance/daily?show=came')).toContain('61');
+  });
+
   it('narrows the people and the day by the department, every branch of it, and says what it does not', () => {
     const path = '/hr-dashboard?dept=catalog%3Ac-1';
     const html = render(EVERYTHING, { path, departmentIds: 'd-1,d-2' });
@@ -343,5 +379,9 @@ describe('the HR home page', () => {
     const html = render(EVERYTHING);
     expect(html).toContain('من فرع أول إلى فرع ثان');
     expect(html).toContain('استقالة · سائق · فرع أول');
+    const failed = render(EVERYTHING, {
+      answers: { moves: [{ ...MOVES[1], type: 'probationFail' }] },
+    });
+    expect(failed).toContain('فصل · سائق · فرع أول');
   });
 });

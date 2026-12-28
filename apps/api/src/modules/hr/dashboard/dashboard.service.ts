@@ -7,6 +7,7 @@ import {
   EMPLOYEE_SERVICE_BANDS,
   HR_DASHBOARD_MOVES,
   HR_DASHBOARD_MOVE_TYPES,
+  addDaysYmd,
   cairoDayStart,
   cairoYmd,
   ymdOf,
@@ -284,7 +285,8 @@ class HrDashboardService {
     const actions = await employeeActionRepository.latestApplied({
       employeeIds,
       types: HR_DASHBOARD_MOVE_TYPES,
-      asOf: ymdToUtcDate(cairoYmd(new Date())),
+      // An action saved without a date takes effect at that instant, not at the day's midnight.
+      before: ymdToUtcDate(addDaysYmd(cairoYmd(new Date()), 1)),
       limit: HR_DASHBOARD_MOVES,
     });
     const places = actions.map(placeChange);

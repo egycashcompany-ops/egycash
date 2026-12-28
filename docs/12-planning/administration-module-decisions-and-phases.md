@@ -1965,6 +1965,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P5Q-1 (P5 re-detail §2) | its recommendation (a): stock adjustments ship in P5, so that a balance recorded wrongly can be corrected. This adopts design §18.1 A11 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it and is still owed, so no store starts yet (P5 re-detail §15) | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement, acceptance and rehearsal that this design and the re-details of P1 to P5 put on staging waits for a place that the owner names | 2026-12-02, recorded here 2026-12-28 | as recorded there |
 
 ---
 

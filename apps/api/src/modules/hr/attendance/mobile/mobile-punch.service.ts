@@ -43,12 +43,12 @@
 // from.
 //
 // THE DAY'S VERDICT IS NOT THE CARD'S. What `deriveDay` resolves BEFORE it counts — approved leave,
-// a public holiday, the weekly rest day, a manager's live decision — is the day row's alone: the
+// a public holiday, a manager's live decision — is the day row's alone: the
 // card shows the person's own punches and offers the next one, and never says late, absent or
-// present. So on a Friday the card shows the 09:00 check-in while the day row reads «عطلة» with no
+// present. So on a holiday the card shows the 09:00 check-in while the day row reads «عطلة» with no
 // times; under a manager's «edit times» the day row's arrival is the vouched-for 08:30 while the
 // card still names the phone's 09:10 punch. Punching stays open on all of those days — somebody
-// working a Friday records it, and the day row decides what it is worth.
+// working a holiday records it, and the day row decides what it is worth.
 //
 // THIS FILE IS THE ONE WRITER OF THE PHONE SOURCE (`punch-source-guards.spec.ts`).
 import { randomUUID } from 'node:crypto';

@@ -2,7 +2,8 @@
 // part whose tests must be able to state "same inputs, byte-identical output" and mean it.
 //
 // The resolution order is the specification, first match wins:
-//   not employed → no row · leave → onLeave · holiday → holiday · weekend → weekend ·
+//   not employed → no row · leave → onLeave · holiday → holiday ·
+//   weekend nobody scanned on → weekend (scanned on, it is read below as a day with no shift) ·
 //   decision → absent · dayOff (rest) · substituteDay («بدل») · mission («مأمورية»), or its times ·
 //   no shift → what the device saw (noSchedule · checkedIn · checkedOut · present) ·
 //   no punches → pending while the day is still being lived, else absent ·
@@ -583,12 +584,16 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
 
   // 3 / 4 — the calendar speaks before absence does.
   if (input.holiday) return { ...empty, status: 'holiday', flags };
-  if (input.weekend) return { ...empty, status: 'weekend', flags };
+  // THE WEEKLY REST DAY IS FOR WHOEVER RESTED ON IT (owner, 28 December: «فى موظفين بيبصموا جمعة وسبت
+  // بيقولهم انهم اجازة !»). A scan makes it a day at work, read from here down like any other, except
+  // that no hours were due on it: nothing to be late for, short of or over.
+  if (input.weekend && evidence.length === 0) return { ...empty, status: 'weekend', flags };
+  const shift = input.weekend ? null : input.shift;
 
   // 4b — A MANAGER DECIDED THIS DAY. It comes after the calendar and before the schedule, so a
-  // decision cannot talk over a weekend or a public holiday — nobody was expected on those, and
-  // marking somebody absent from a day they were never due is not a judgement anyone should be
-  // able to record.
+  // decision cannot talk over a public holiday, or a weekend nobody scanned on — nobody was expected
+  // on those, and marking somebody absent from a day they were never due is not a judgement anyone
+  // should be able to record.
   //
   // The punches are NOT deleted and NOT superseded: the device saw what it saw, and that evidence
   // is the whole reason a reviewer can later tell whether the manager was right. The flag is what
@@ -633,7 +638,7 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // The punches are the Cairo calendar day's, and a check-out after midnight belongs to the evening
   // it closes (`punchesByScan`) — one scan, one day, so a 05:00 punch is never the first day's
   // last-out AND the second day's first-in.
-  if (input.shift === null) {
+  if (shift === null) {
     // NOT `dayOff`, which is what this returned until production showed an entire branch marked
     // «يوم راحة» on a Tuesday. A rest day is a positive claim that the company owed this person no
     // work, and nobody had made it: the weekend and the holidays are already decided above, so
@@ -683,8 +688,8 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // The cut is the expected END, not the start: the day stops being winnable when the shift it
   // belonged to has finished, not when it began.
   if (punches.length === 0) {
-    const { start, end } = shiftWindow(input.workDate, input.shift);
-    const required = requiredMinutesOf(start, end, input.shift.breakMinutes);
+    const { start, end } = shiftWindow(input.workDate, shift);
+    const required = requiredMinutesOf(start, end, shift.breakMinutes);
     // AND WHICH WORD FOR A DAY THAT IS OVER is the owner's ruling, carried in `countAbsence`:
     // `absent` accuses, `noRecord` reports that ECMS has nothing. See that field.
     const concluded: AttendanceDayStatus = input.countAbsence ? 'absent' : 'noRecord';
@@ -709,22 +714,22 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // 7b — checked OUT, never checked in: «انصراف فقط». The device said Check-out, so the time is the
   // departure. Blank figures for the same reason as 7: with one end missing nothing was measured.
   if (pair.arrival === null) {
-    const { start, end } = shiftWindow(input.workDate, input.shift);
+    const { start, end } = shiftWindow(input.workDate, shift);
     return {
       ...empty,
       status: 'checkedOut',
       lastOutAt: pair.departure?.at ?? null,
-      requiredMinutes: requiredMinutesOf(start, end, input.shift.breakMinutes),
+      requiredMinutes: requiredMinutesOf(start, end, shift.breakMinutes),
       flags,
     };
   }
   if (pair.departure === null) {
-    const { start, end } = shiftWindow(input.workDate, input.shift);
+    const { start, end } = shiftWindow(input.workDate, shift);
     return {
       ...empty,
       status: 'checkedIn',
       firstInAt: (pair.arrival as EnginePunch).at,
-      requiredMinutes: requiredMinutesOf(start, end, input.shift.breakMinutes),
+      requiredMinutes: requiredMinutesOf(start, end, shift.breakMinutes),
       flags,
     };
   }
@@ -755,8 +760,8 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // when no scan carries a direction). workedMinutes runs between exactly those two.
   const firstIn = (pair.arrival as EnginePunch).at;
   const lastOut = pair.departure.at;
-  const { start, end } = shiftWindow(input.workDate, input.shift);
-  const requiredMinutes = requiredMinutesOf(start, end, input.shift.breakMinutes);
+  const { start, end } = shiftWindow(input.workDate, shift);
+  const requiredMinutes = requiredMinutesOf(start, end, shift.breakMinutes);
 
   // Flat presence. A check-out after midnight is simply a later instant than the check-in, so a
   // night shift's span is correct here with no special case — the day's identity was already
@@ -765,8 +770,8 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   const completed = workedMinutes >= requiredMinutes;
   const shortfallMinutes = completed ? 0 : requiredMinutes - workedMinutes;
 
-  const graceInEnd = new Date(start.getTime() + input.shift.graceInMinutes * 60_000);
-  const graceOutStart = new Date(end.getTime() - input.shift.graceOutMinutes * 60_000);
+  const graceInEnd = new Date(start.getTime() + shift.graceInMinutes * 60_000);
+  const graceOutStart = new Date(end.getTime() - shift.graceOutMinutes * 60_000);
   // `minutesBetween` floors, which is what makes «09:00 or earlier is on time» exact to the
   // owner's wording: an arrival at 09:00:40 is past the start instant but rounds to zero late
   // minutes, and the status below turns only on the MINUTES, not on the instant.

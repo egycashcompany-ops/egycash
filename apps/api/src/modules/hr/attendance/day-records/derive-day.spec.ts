@@ -125,6 +125,41 @@ describe('the resolution order — first match wins', () => {
     expect(deriveDay(base())?.status).toBe('absent');
   });
 
+  it('a weekly rest day somebody scanned on is a day at work, measured against no hours', () => {
+    // «فى موظفين بيبصموا جمعة وسبت بيقولهم انهم اجازة !» (owner, 28 December).
+    const came = deriveDay(base({ weekend: true, punches: [punch(at(11)), punch(at(15))] }));
+    expect(came).toMatchObject({
+      status: 'present',
+      firstInAt: at(11),
+      lastOutAt: at(15),
+      workedMinutes: 240,
+      // The 09:00–17:00 shift does not run on it: nothing to be late for, short of or over.
+      lateMinutes: 0,
+      earlyLeaveMinutes: 0,
+      shortfallMinutes: 0,
+      overtimeMinutes: 0,
+      requiredMinutes: null,
+    });
+    expect(deriveDay(base({ weekend: true, punches: [punch(at(11))] }))?.status).toBe('checkedIn');
+    expect(
+      deriveDay(base({ weekend: true, punches: [punch(at(15), { direction: 'out' })] }))?.status,
+    ).toBe('checkedOut');
+  });
+
+  it('and one whose only scan is another date’s stays a rest day', () => {
+    const lastNight = punch(at(8), { source: 'mobile', workDate: new Date(Date.UTC(2026, 6, 14)) });
+    expect(deriveDay(base({ weekend: true, punches: [lastNight] }))?.status).toBe('weekend');
+  });
+
+  it('a leave and a public holiday are still said over a scan', () => {
+    const scans = [punch(at(9)), punch(at(17))];
+    const leave = { leaveId: 'lv-1', halfDay: false };
+    expect(deriveDay(base({ weekend: true, leave, punches: scans }))?.status).toBe('onLeave');
+    expect(deriveDay(base({ weekend: true, holiday: true, punches: scans }))?.status).toBe(
+      'holiday',
+    );
+  });
+
   it('one punch is a CHECK-IN, not a fault — the ordinary day here (owner ruling)', () => {
     const row = deriveDay(base({ punches: [punch(at(9))] }));
     expect(row?.status).toBe('checkedIn');
@@ -378,6 +413,17 @@ describe("a manager's decision is an input, not an edit (stage 3)", () => {
         base({ leave: { leaveId: 'lv-1', halfDay: false }, decision: decided('markAbsent') }),
       )?.status,
     ).toBe('onLeave');
+  });
+
+  it('decides a weekly rest day only when somebody scanned on it', () => {
+    const scanned = { weekend: true, punches: [punch(at(9))] };
+    expect(
+      deriveDay(base({ ...scanned, decision: decided('editTimes', at(9), at(17)) })),
+    ).toMatchObject({ status: 'present', workedMinutes: 480 });
+    expect(deriveDay(base({ ...scanned, decision: decided('markRest') }))?.status).toBe('dayOff');
+    expect(
+      deriveDay(base({ weekend: true, decision: decided('markPresent', at(9)) }))?.status,
+    ).toBe('weekend');
   });
 
   it('is re-applied on every derivation, which is what makes a re-send harmless', () => {

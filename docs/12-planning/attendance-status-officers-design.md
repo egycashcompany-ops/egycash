@@ -132,7 +132,7 @@ All paths are from the repository root.
   2. a leave request in a covering status (`approved`, `active`, `completed`: `COVERING_LEAVE_STATUSES`
      in `day-inputs.ts`) → `onLeave`;
   3. holiday → `holiday`;
-  4. weekend → `weekend`;
+  4. weekend → `weekend`, unless the person scanned on it (since 2026-12-28): then the steps below read it;
   5. a decision in force: `markAbsent` → `absent`; `markPresent` and `editTimes` replace the punches;
   6. no shift and no default pattern → `noSchedule`;
   7. expected but no punch → `pending` until the shift ends, then `absent` if
@@ -527,7 +527,8 @@ groups router guards each of its routes, so the officer paths fall through to it
 
 **Derivation.** The decision step of `deriveDay` (step 5 in §2) gains three branches beside
 `markAbsent`. Each returns at once with the `overriddenByManager` flag and zero times, as `markAbsent`
-does. They sit after leave, holiday and weekend, so a decision never overrides those.
+does. They sit after leave, holiday and weekend, so a decision never overrides those. (A weekend the
+person scanned on is a day at work since 2026-12-28, and a decision answers for it as for any other.)
 
 **Why `dayOff` for «راحة»**, not a new status:
 

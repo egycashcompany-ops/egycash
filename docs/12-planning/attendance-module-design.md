@@ -85,7 +85,7 @@ Integration points — **exhaustive list**:
    date, employment periods. No writes to any employee field, ever. Who manages them, for a punch
    correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
-   is not an absence. Used as-is; no new methods required.
+   is not an absence, and a weekend somebody scanned on is a day at work (§4). Used as-is; no new methods required.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,
    `dateOnlyIso`, `isoWeekday`, `addDays`). Attendance introduces **no second notion of "today"**.
 4. **Subscribes** to `hr.leave.started` / `hr.leave.ended`: a day covered by approved leave is
@@ -191,7 +191,10 @@ Order of resolution (first match wins — the sequence is the specification):
 1. Employee not employed on that date → **no row**.
 2. Approved leave covers the date → `onLeave` (half-day leave keeps the worked half).
 3. Public holiday → `holiday`.
-4. Weekend per `work-calendar` → `weekend`.
+4. Weekend per `work-calendar`, and nobody scanned on it → `weekend`. **A scan makes it a day at work**
+   (owner, 2026-12-28: «فى موظفين بيبصموا جمعة وسبت بيقولهم انهم اجازة !»): steps 5–8 read it like any
+   other day, a manager's decision included, with no shift. Nobody was due on it, so it is never late,
+   short or over, and it counts once as an attended day, in payroll too.
 5. No shift assignment → `dayOff`.
 6. No punches → `absent`.
 7. Punch in but no punch out → `incomplete` (D6).
@@ -830,12 +833,13 @@ working hours or the branch's default pattern, which has no shift document, so t
 shift), the same window (`punchWindowFor`), the same attribution (`attributePunches`) and the same
 counting (`countedPair`, by the same setting). So the check-in the card shows is the punch the day
 row pairs as the arrival. **The day's verdict is not the card's**: what `deriveDay` resolves before
-it counts — approved leave, a public holiday, the weekly rest day, a manager's live decision — is
+it counts — approved leave, a public holiday, a manager's live decision — is
 the day row's alone. The card shows the person's own punches and offers the next one, and never
-says late, absent or present: on a Friday it shows the 09:00 check-in while the day row reads
-`weekend` with no times, and under a manager's «edit times» the day row's arrival is the
+says late, absent or present: on a public holiday it shows the 09:00 check-in while the day row reads
+`holiday` with no times, and under a manager's «edit times» the day row's arrival is the
 vouched-for 08:30 while the card still names the phone's 09:10 punch. Punching stays open on all
-of those days — somebody working a Friday records it, and the day row decides what it is worth.
+of those days — somebody working a holiday records it, and the day row decides what it is worth. On a
+Friday or a Saturday the punch makes the day a day at work (§4).
 
 **The work date is always a date whose window holds the punch** (`workDateFor`), because the day
 row draws a date's punches from that window and a phone punch counts on its own work date only:

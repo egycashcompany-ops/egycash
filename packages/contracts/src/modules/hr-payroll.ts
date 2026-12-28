@@ -70,7 +70,8 @@ export type PayItemCalcBasis = z.infer<typeof PayItemCalcBasisSchema>;
  * Every other status belongs to NO group: `incomplete`, `weekend`, `holiday`, `dayOff`,
  * `substituteDay`, `noSchedule`, `noRecord` and `pending`. Whether a day with a missing checkout
  * counts as attendance, or a worked holiday counts twice, is a labour rule — and this system has
- * not been given one.
+ * not been given one. A weekly rest day somebody scanned on is derived `present`, not `weekend`, and
+ * counts once, as any day they came.
  */
 export const PAY_ITEM_QUANTITY_SOURCES = [
   'attendedDays',

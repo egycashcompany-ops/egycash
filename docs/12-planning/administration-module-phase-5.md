@@ -266,7 +266,7 @@ P5Q-2 with its fact, and P5Q-9 are answered** (§15). P5Q-1 and P5Q-9 were answe
 recommendation (design §16.12). The fact that P5Q-2 asks for was given on 2026-12-28: nobody has worked on the system in
 this department yet, so no real order was issued and no goods came on one. How such an order is received has no case
 today, and its recommendation stays the working default for an order issued before its store starts. The three no longer
-hold a store up; §15's steps 3 to 5 do.
+hold a store up; the steps of §15 do.
 
 | # | Question, and why it arises | P5 builds: the recommendation | Rejected | Changing it later |
 |---|---|---|---|---|
@@ -1608,7 +1608,7 @@ adds keys to six:
 - **The grants no bundle may miss,** each held by a spec: every key of the module in at least one bundle, the two that
   start a store since P5.12 (§3); a page's `.view` beside every other key of the page, since a record is read under it;
   `administrationStock.openBalance` in two (P5Q-8); `administrationStockAdjustment.approve` in the affairs manager's,
-  who holds every approve key (`administration.module.spec.ts:651-660`), and not in the storekeeper's.
+  who holds every approve key (`administration.module.spec.ts:963-971`), and not in the storekeeper's.
 - **The storekeeper** keeps `administrationWarehouse.view`, `administrationItem.view` and `administrationSupplier.view`,
   which the pickers and the register's supplier filter ask for, and gets **no order key**: that is what keeps prices
   from them (§9.3), and why receiving reads its own list.
@@ -2306,7 +2306,7 @@ tells is in files of P5.11b's own too (corrected 2026-12-27: it was to be in the
 | `administration-stock-exports.spec.ts`, the three files of the lists, read as Excel reads them, and the received quantity in the orders' (added 2026-12-28, P5.10a: over the returns' world, `helpers/stock-export-world.ts`. One file was to hold the files, the cards and the integrity report, and those of P5 take half a minute to a minute each) | P5.10a |
 | `administration-stock-reports.spec.ts`, the two cards and their files; `administration-stock-integrity.spec.ts`, the integrity report: what it compares, each fault that a hand on the database can leave, and what it says beside a posting (corrected 2026-12-28, P5.10b: over the world of the file above, by `helpers/stock-card-world.ts` and `helpers/stock-integrity-world.ts`) | P5.10b |
 | `administration-delivery-notices.spec.ts`, whom a posted receipt, a posted return and goods that will not come tell, over the returns' world; `administration-late-deliveries.spec.ts`, the late deliveries' daily run, which the file calls by itself, over the receipts', and which from P5.12 its last case has the scheduler run (added 2026-12-28, P5.11b). The first also holds, after every case, that each notice of a delivery opens what its template is named after and says a number and nothing else | P5.11b; P5.12 |
-| `administration-store-start.spec.ts` (added 2026-12-28, P5.12), a store started by the ready-made roles alone, over the returns' world: §15's steps 4, 7, 8 and 9 in their order, since no rehearsal goes before them; and a keeper who is given the role before their store is opened, which spoils its opening for good | P5.12 |
+| `administration-store-start.spec.ts` (added 2026-12-28, P5.12), a store started by the ready-made roles alone, over the returns' world: the acts of §15's steps 4, 7, 8 and 9 in their order, by a keeper who holds the role from the start, since no rehearsal goes before them; and a keeper who receives before their store is opened, which spoils the opening of what came for good | P5.12 |
 
 The fixtures gain an issued order with its store and its keeper, a chain for adjustments, a posted opening, and, from
 P5.8a, a posted receipt. Until then a case that needs one writes it, as P4's planted a closed order; P5.8a runs those of
@@ -2549,7 +2549,7 @@ elsewhere.
 | `warehouses/stock/`: `stock-reads.ts`, `stock.service.ts`, `stock-movement.repository.ts`, `stock.controller.ts`, `stock.routes.ts`; `warehouses/goods-receipts/`: service, controller, routes, and, added 2026-12-28, repository and lifecycle; `procurement/purchase-orders/purchase-order-export.ts`; a comment of `apps/api/src/shared/utils/stream-rows.ts`, and `csv-cells.ts` beside it (added the same day) | changed | P5.10a | the three files taken from a list's own route (§8.3); the quantity received in the orders' file; a code that reads as a day stays text |
 | the repository and the `index.ts` of the orders, of the requests and of the four documents; and, added 2026-12-28, of `warehouses/stock/` the service, the repository, `stock-export.ts` and the `index.ts`; `shared/test-hooks.ts`, and a comment of `shared/whole-read.ts`; `administration.mappers.ts`, `administration.module.ts` | changed | P5.10b | the sums the integrity report compares; the supplier, for the item card; the ledger as the cards read it; the two cards' and the report's answers, and their router |
 | the adjustment's `-notices.ts`, `-sweeps.ts`, `-desk.ts`, `-figures.ts`; `goods-receipt-notices.ts`; `supplier-return-notices.ts`; and, added 2026-12-28, a comment of `goods-receipt-audit.ts` and of `supplier-return-audit.ts` | new; the two comments changed | P5.11a, the adjustment's; P5.11b | §11 |
-| `shared/approval-sweep.ts`; `purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-request-notices.ts`, `purchase-request-sweeps.ts`; the orders' repository, and, added 2026-12-28, `purchase-order-progress.ts`; the `index.ts` of the orders and of the requests | new; changed | P5.11a, the shared sweep and the two `-sweeps.ts` on it; P5.11b | one document's sweep, for the three that wait on a chain; the late deliveries' own task, and the orders it pages; the requester's two, and whose share of an order a receipt raised |
+| `shared/approval-sweep.ts`; `purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-request-notices.ts`, `purchase-request-sweeps.ts`; the orders' repository, and, added 2026-12-28, `purchase-order-progress.ts`; the `index.ts` of the orders and of the requests | new; changed | P5.11a, the shared sweep and the two `-sweeps.ts` on it; P5.11b; P5.12, a comment of `purchase-order-sweeps.ts` and of the orders' `index.ts` | one document's sweep, for the three that wait on a chain; the late deliveries' own task, and the orders it pages; the requester's two, and whose share of an order a receipt raised |
 | the service of the orders, of the adjustments, of the receipts and of the returns; the `index.ts` of the adjustments, and not their repository, which reads what waits since P5.3b (corrected 2026-12-27, P5.11a) | changed | P5.11a, the adjustments'; P5.11b | the acts that send §11.1's notices; what the daily task, the desk and the figure read |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `administration-roles.ts`, `shared/test-hooks.ts` | changed | each; in P5.12 `administration-roles.ts` and `administration.module.ts` alone | registration, seeds, mapping, bundles, hooks |
 | `company-figures.ts`; contracts `platform/company-figures.ts`, `modules/executive.ts` | changed | P5.11a | one figure; the desk's sixth kind |
@@ -2606,7 +2606,7 @@ says so.
 | this file; `docs/12-planning/administration-module-decisions-and-phases.md`: the row of design §16.12 for the start of P5, and a design §22 entry | new; changed | Docs 1 |
 | `docs/03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md`; `docs/03-decisions/README.md` | new; changed | Docs 2 |
 | `docs/05-database/database-design.md:866`, §4D, which holds the order alone: the ledger and the four documents, the order's and the request's new fields | changed | P5.1, then the slice of each |
-| `docs/01-domain/bounded-contexts.md:94`; `docs/01-business/module-hierarchy.md:75`. Both still say that Phase 4 is being built | changed | P5.1; P5.11; the close |
+| `docs/01-domain/bounded-contexts.md:94`; `docs/01-business/module-hierarchy.md:75`. Both still say that Phase 4 is being built | changed | P5.1; P5.11; the close; P5.12 |
 | `docs/12-planning/executive-module-design.md` | changed | P5.11a |
 
 Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22, any answer of the owner to design

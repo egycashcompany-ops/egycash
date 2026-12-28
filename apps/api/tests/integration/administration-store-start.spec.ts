@@ -1,12 +1,15 @@
 // A store started by the ready-made roles alone, over real HTTP, real grants and a real database (P5 plan
 // §15, §12.2; P5.12): each person of the case holds one seeded role and no other key, and does what the
-// plan's list says that they do, in its order. The owner starts the stores with no rehearsal (design
-// §16.12, 2026-12-28), so this is as much of one as a test can run: the count less what is still to be
-// received, its second person, goods that came first, a delivery in two parts, a receipt typed wrongly and
-// put right, a real return, what left on paper, and the integrity report at the end.
+// plan's list says that they do, in its order. The keepers alone hold their role from the start, which the
+// list gives them only once their stores are opened, so that the opening is seen refused to them. The owner
+// starts the stores with no rehearsal (design §16.12, 2026-12-28), so this is as much of one as a test can
+// run: the count less what is still to be received, its second person, goods that came first, a delivery in
+// two parts, a receipt typed wrongly and put right, a real return, what left on paper, and the integrity
+// report at the end.
 //
 // What each act does by itself, and whom it is refused, is its own spec's. This one holds that the roles, as
-// they are given out, are enough for all of it, and that none of them can do another's part.
+// they are given out, are enough for all of it, that the others are refused the opening and the receipt, and
+// that the keeper is refused the decision of their own adjustment.
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -44,7 +47,7 @@ type Opening = AdministrationOpeningBalanceDetailDto;
 type Adjustment = AdministrationStockAdjustmentDetailDto;
 
 let here: ReturnWorld;
-/** Who keeps A's stores, and B's; and who counts the masters. Of the rest the world has the manager. */
+/** Who keeps A's stores, and B's; and who looks after the master data. The others are the world's. */
 let keeper: Person;
 let keeperOfB: Person;
 let masterData: Person;
@@ -92,7 +95,7 @@ const postOf = (who: Person, path: string, { id, version }: { id: string; versio
   as(who).post(`${path}/${id}/post`, { version });
 
 describe('a store started by the ready-made roles alone (P5 plan §15; P5.12)', () => {
-  it('from the count to a clean report: each of them does their own part, and is refused another’s', async () => {
+  it('from the count to a clean report: each of them does their own part, and is refused the opening or the receipt where it is another’s', async () => {
     const { affairs, auditor, manager, officer, paper, toner } = here;
     const store = await storeOf();
     // Bought and approved by their own roles; four of its ten reams came before the count.
@@ -128,9 +131,9 @@ describe('a store started by the ready-made roles alone (P5 plan §15; P5.12)', 
     for (const who of [masterData, affairs, officer, manager, auditor]) {
       refused(await as(who).post('/goods-receipts', first), 403, 'FORBIDDEN');
     }
-    // The same role in another branch: the store is not one of theirs.
-    const elsewhere = await as(keeperOfB).post('/goods-receipts', first);
-    expect([403, 404, 422], JSON.stringify(elsewhere.body)).toContain(elsewhere.status);
+    // The same role in another branch: an order that brings theirs nothing is, to them, one that does not
+    // exist.
+    refused(await as(keeperOfB).post('/goods-receipts', first), 404, 'NOT_FOUND');
     const receive = async (lines: Record<string, unknown>[]): Promise<Receipt> => {
       const draft = answered<Receipt>(
         await as(keeper).post('/goods-receipts', receipt(lines)),
@@ -170,7 +173,8 @@ describe('a store started by the ready-made roles alone (P5 plan §15; P5.12)', 
     ]);
     expect([await onHand(store, paper), await onHand(store, toner)]).toEqual([15, 4]);
 
-    // Two reams left on paper: the keeper says so, and only the manager's approval takes them off.
+    // Two reams left on paper: the keeper says so, and only the Affairs manager's approval takes them
+    // off.
     const drafted = answered<Adjustment>(
       await as(keeper).post('/stock-adjustments', {
         warehouseId: store.id,
@@ -208,7 +212,7 @@ describe('a store started by the ready-made roles alone (P5 plan §15; P5.12)', 
     }
   });
 
-  it('a keeper who is given the role before their store is opened spoils its opening for good: hence the order of the list', async () => {
+  it('a keeper who receives before their store is opened spoils the opening of what came, for good: hence the list gives them the role last', async () => {
     const { affairs, paper } = here;
     const store = await storeOf();
     const order = await orderOf([[paper, 5, store]]);

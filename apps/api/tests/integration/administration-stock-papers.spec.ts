@@ -446,7 +446,11 @@ describe('who prints a goods receipt, and when there is nothing to print', () =>
     // The record offers it where the route would give it, and says why where it would not.
     const offered = async (who: Person): Promise<string[][]> =>
       Promise.all([draft, done, gone].map(async (doc) => actsOf(await shown(doc, who))));
-    expect(await offered(keeper)).toEqual([['print:on'], ['print:on', 'return:on'], []]);
+    expect(await offered(keeper)).toEqual([
+      ['edit:on', 'post:on', 'cancel:on', 'print:on'],
+      ['print:on', 'signedCopy:on', 'return:on'],
+      [],
+    ]);
     expect(await offered(wide)).toEqual([['print:on'], ['print:on'], []]);
     expect(await offered(unit)).toEqual([['print:outOfReach'], ['print:outOfReach'], []]);
     expect(await offered(auditor)).toEqual([[], [], []]);

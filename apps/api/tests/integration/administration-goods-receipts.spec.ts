@@ -177,7 +177,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     ],
   });
 
-  it('every route asks its own key before it says whether there is such a receipt; the ready-made roles read and write none', async () => {
+  it('every route asks its own key before it says whether there is such a receipt; the ready-made roles read, and none but the storekeeper’s writes', async () => {
     const order = await twoStores();
     const doc = got(await attach(here.mona, await begun(order)), 201);
     const { reads, readsCopy, prints, creates, writes } = routes(order, doc);

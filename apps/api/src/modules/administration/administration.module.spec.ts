@@ -31,7 +31,8 @@
 // P5.3b: their third key, in the Affairs manager's bundle, their approval type, and seven more routes;
 // P5.4: the opening balances' key, in two bundles since P5.12, their router and collection, their topic,
 // their evidence's authorizer, and the item reads and the writable stores opened to that key;
-// P5.6a: the goods receipts' page and their two keys, the one that writes since P5.12, their router
+// P5.6a: the goods receipts' page and their two keys, the one that writes in one
+// bundle since P5.12, their router
 // and collection, their topic, their files' authorizer, and what a receipt answers its store and its order.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

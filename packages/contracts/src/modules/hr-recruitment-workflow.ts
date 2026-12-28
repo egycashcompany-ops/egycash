@@ -394,6 +394,12 @@ export interface StageRecordStateDto {
   correctable: boolean;
 }
 
+/** A decision that is keeping a rejected candidate out, and what correcting it takes. */
+export interface StageRejectionDto extends StageRefDto {
+  recordId: string;
+  version: number;
+}
+
 /**
  * The candidate's CURRENT workflow state, always DERIVED from the latest active attempt (I1) —
  * never stored, never cached, never duplicated on the applicant document.
@@ -418,6 +424,12 @@ export interface WorkflowStateDto {
    * absent: they are already read-only (I1) and must not set how far the candidate has got.
    */
   stageRecords: StageRecordStateDto[];
+  /**
+   * Which decisions hold a REJECTED candidate out, the furthest stage first — empty for everybody
+   * else. Correcting the last of them brings the candidate back. A rejected candidate with none is
+   * one whose decision was already corrected: they are brought back with a restore.
+   */
+  rejections: StageRejectionDto[];
   /**
    * What the caller may do next. Capability lives HERE and nowhere else (I10) — there is no
    * `placementEditable` boolean; "can I reassign?" is `availableActions`' `reassign` entry.

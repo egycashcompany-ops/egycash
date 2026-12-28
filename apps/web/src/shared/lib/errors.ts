@@ -33,6 +33,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_MANAGER_NOT_SERVING:
       'This employee cannot be chosen as a manager: they are suspended, or no longer work here.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
+    APPLICANT_ALREADY_ACTIVE: 'This person has another application in progress.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
     NOT_FOUND: 'That item could not be found.',
@@ -390,6 +391,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_MANAGER_NOT_SERVING:
       'لا يمكن اختيار هذا الموظف مديرًا: هو موقوف عن العمل، أو لم يعد من العاملين بالشركة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
+    APPLICANT_ALREADY_ACTIVE: 'يوجد طلب توظيف آخر جارٍ لنفس الشخص.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
     NOT_FOUND: 'تعذّر العثور على هذا العنصر.',

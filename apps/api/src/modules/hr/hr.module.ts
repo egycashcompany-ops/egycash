@@ -7,6 +7,7 @@
 // approved seven-stage workflow and the handoff artifact to the Employee module (BD-008).
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
+  EmployeeActionAppliedPayloadV1,
   HrEmployeeEvents,
   HrPerformanceEvents,
   HrReportingSettingKeys,
@@ -45,6 +46,7 @@ import {
   registerBatchHireFollow,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
+  registerBatchReturnFollow,
 } from './recruitment/evaluation-batches';
 import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
 import { buildPastApplicationsRouter } from './recruitment/past-applications';
@@ -67,6 +69,7 @@ import {
 import {
   buildEmployeeActionsRouter,
   hrFileEntityAuthorizers,
+  employeeActionRepository,
   employeeActionService,
 } from './employee-management/employee-actions';
 import {
@@ -253,6 +256,8 @@ registerBatchPositionFollow();
 registerBatchMotherNameFollow();
 // Somebody hired while on an open batch comes off it.
 registerBatchHireFollow();
+// Somebody back in the pipeline can still be decided in the batch they went out in.
+registerBatchReturnFollow();
 // A name corrected on the applicant file reaches every recruitment table and open batch.
 registerApplicantNameFollow();
 
@@ -2448,6 +2453,25 @@ export const hrModule: ModuleManifest = {
         if (typeof payload.employeeId === 'string') {
           await leaveBalanceService.regrantOnRehire(payload.employeeId);
         }
+      },
+    },
+    {
+      // A corrected hire date changes what this leave year grants.
+      event: HrEmployeeEvents.EmployeeActionApplied,
+      handlerId: 'leave.grantOnHireDateChange',
+      handler: async (envelope) => {
+        const { employeeId, actionId, type } = EmployeeActionAppliedPayloadV1.parse(
+          envelope.payload,
+        );
+        if (type !== 'dataCorrection') return;
+        const action = await employeeActionRepository.getForEmployee(employeeId, actionId);
+        const moved = action.changes.find((change) => change.field === 'hiredAt');
+        if (moved === undefined) return;
+        await leaveBalanceService.regrantOnHireDateChange(
+          employeeId,
+          new Date(String(moved.from)),
+          new Date(String(moved.to)),
+        );
       },
     },
     {

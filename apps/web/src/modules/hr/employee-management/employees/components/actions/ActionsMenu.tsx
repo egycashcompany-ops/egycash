@@ -16,6 +16,7 @@ import {
   OperatingBranchDialog,
 } from './CareerDialogs';
 import {
+  HireDateDialog,
   SuspendDialog,
   ReinstateDialog,
   ProbationConfirmDialog,
@@ -40,6 +41,7 @@ type DialogKind =
   | 'exit'
   | 'rehire'
   | 'purge'
+  | 'hireDate'
   | 'changeCode';
 
 interface DialogProps {
@@ -67,6 +69,7 @@ const DIALOGS: Record<DialogKind, (props: DialogProps) => JSX.Element | null> = 
   exit: ExitDialog,
   rehire: RehireDialog,
   purge: PurgeEmployeeDialog,
+  hireDate: HireDateDialog,
   changeCode: ChangeCodeDialog,
 };
 
@@ -130,6 +133,10 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
     items.push({ kind: 'rehire', label: t('employees.actions.rehire.title') });
   }
 
+  // Of the employment they are serving: a closed record accepts nothing but a rehire.
+  if (employed && manage) {
+    items.push({ kind: 'hireDate', label: t('employees.actions.hireDate.title') });
+  }
   // Any status, exited included: a code is corrected because it is wrong, and a wrong code on a
   // leaver is still wrong on their contract and on the next roster file.
   if (changeCode) items.push({ kind: 'changeCode', label: t('employees.changeCode.title') });

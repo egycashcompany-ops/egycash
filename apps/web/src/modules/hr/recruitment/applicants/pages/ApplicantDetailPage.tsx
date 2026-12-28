@@ -32,6 +32,7 @@ import { ReferenceChip } from '../components/RefPickers';
 import { AttachmentsPanel } from '../components/AttachmentsPanel';
 import { NationalIdCardPanel } from '../components/NationalIdCardPanel';
 import { ApplicantLifecycleActions } from '../components/ApplicantLifecycleActions';
+import { EditRejectionAction } from '../components/EditRejectionAction';
 import { ApplicationHistoryCard } from '../../past-applications/components/ApplicationHistoryCard';
 import { useApplicant } from '../api/applicant-queries';
 import { CandidateTimeline } from '../../timeline/components/CandidateTimeline';
@@ -91,6 +92,7 @@ export const ApplicantDetailPage = (): JSX.Element => {
           <div className="flex items-center gap-2">
             <PurgeApplicantAction applicantId={a.id} applicantCode={a.code} applicantName={a.fullNameAr} />
             <ApplicantLifecycleActions applicantId={a.id} applicant={a} />
+            <EditRejectionAction applicant={a} />
             {a.status === 'new' && (
               <Can permission="applicant.edit">
                 <Button size="sm" leftIcon={<EditIcon className="h-4 w-4" />} onClick={() => navigate('edit')}>

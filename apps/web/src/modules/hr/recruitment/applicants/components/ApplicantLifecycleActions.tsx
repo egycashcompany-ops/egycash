@@ -1,6 +1,8 @@
 // Applicant withdraw / restore — usable FROM ANY STAGE. Given an applicant (preloaded or fetched
 // by id) it renders the one relevant lifecycle action: Withdraw while active (`new`), or Restore
-// while `withdrawn`. Restoring returns the applicant to the pipeline WITHOUT losing history — they
+// while `withdrawn` — or while `rejected` with no rejection left to edit, which is how an earlier
+// correction of the decision left some of them.
+// Restoring returns the applicant to the pipeline WITHOUT losing history — they
 // resume from the exact stage they left (visibility is derived from their records, so their
 // existing screening/interview/offer place them back automatically). Version-checked, audited,
 // permission-gated (`applicant.edit`). Shared by the applicant detail and every stage detail page.
@@ -12,6 +14,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Textarea } from '../../../../../shared/ui/form';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
+import { useWorkflowState } from '../../shared/useWorkflowMutation';
 import { useApplicant, useRestoreApplicant, useWithdrawApplicant } from '../api/applicant-queries';
 
 export const ApplicantLifecycleActions = ({
@@ -36,7 +39,10 @@ export const ApplicantLifecycleActions = ({
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [reason, setReason] = useState('');
 
-  if (a === undefined || (a.status !== 'new' && a.status !== 'withdrawn')) return null;
+  const workflow = useWorkflowState(a?.status === 'rejected' ? applicantId : '');
+  const leftOut = workflow?.applicantStatus === 'rejected' && workflow.rejections.length === 0;
+
+  if (a === undefined || (a.status !== 'new' && a.status !== 'withdrawn' && !leftOut)) return null;
 
   const submitWithdraw = async (): Promise<void> => {
     try {
@@ -72,11 +78,13 @@ export const ApplicantLifecycleActions = ({
           </Button>
         </Can>
       )}
-      {a.status === 'withdrawn' && (
+      {(a.status === 'withdrawn' || leftOut) && (
         <Can permission="applicant.edit">
           <span className="inline-flex items-center gap-2">
             {showWithdrawnHint && (
-              <span className="text-xs text-amber-700 dark:text-amber-300">{t('applicants.restore.hint')}</span>
+              <span className="text-xs text-amber-700 dark:text-amber-300">
+                {t(leftOut ? 'applicants.restore.hintCorrected' : 'applicants.restore.hint')}
+              </span>
             )}
             <Button size={size} onClick={() => { setReason(''); setRestoreOpen(true); }}>
               {t('applicants.actions.restore')}

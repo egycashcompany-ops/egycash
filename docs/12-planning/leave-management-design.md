@@ -176,7 +176,8 @@ HR path (§16).
   A filed request is released and consumed in the years its `reserve` entries name, so one filed
   for 25–31 December before L12 stays in the year it was reserved in. Manual adjustments (`leave.adjustBalances`)
   require a reason and audit + notify. Exit expires remaining balances; rehire grants fresh
-  pro-rata in the new period (R12).
+  pro-rata in the new period (R12). A corrected hire date («تغيير تاريخ التعيين») adjusts the running
+  year by the difference between the two dates' grants; manual adjustments stay.
 
 ## 5. Work calendar (`hr/work-calendar` shared feature)
 

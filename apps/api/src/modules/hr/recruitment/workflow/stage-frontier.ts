@@ -22,10 +22,15 @@
 // behind the frontier and the rulebook's deliberate late moves — withdrawing an accepted offer and
 // re-offering (RW3/OQ-3) — keep working without an exception written for them here.
 import { Types, type ClientSession, type Model } from 'mongoose';
-import { type LocalizedString, type RecruitmentStageKind } from '@ecms/contracts';
+import {
+  type InterviewOutcome,
+  type LocalizedString,
+  type RecruitmentStageKind,
+} from '@ecms/contracts';
 import { BusinessRuleError } from '../../../../shared/errors';
 import { stageBindingsInOrder } from './workflow-engine';
-import { type StageObject } from './workflow-transitions';
+import { lifecycleEffectOf } from './workflow-lifecycle';
+import { type StageObject, type WorkflowStatus } from './workflow-transitions';
 
 /**
  * Pipeline order, as positions rather than as a list. The gap between objects is wide enough that
@@ -80,15 +85,20 @@ export interface LiveStageRow {
   name: LocalizedString | null;
   status: string;
   attempt: number;
+  version: number;
   rank: number;
   open: boolean;
+  /** The decision on this record puts a candidate out (I14): a rejection, or a failed round. */
+  rejects: boolean;
 }
 
 interface RawRow {
   _id: Types.ObjectId;
   applicantId: Types.ObjectId;
   status: string;
+  outcome?: InterviewOutcome;
   attempt: number;
+  __v: number;
   stageId?: Types.ObjectId;
   phaseId?: Types.ObjectId;
   stageOrder?: number;
@@ -116,8 +126,12 @@ const toLiveRow = (
     name: row.stageName ?? row.phaseName ?? null,
     status: row.status,
     attempt: row.attempt,
+    version: row.__v,
     rank: stageRank(object, row.stageOrder ?? row.phaseOrder ?? null),
     open: OPEN_STATUSES[object].includes(row.status),
+    rejects:
+      lifecycleEffectOf(object, row.status as WorkflowStatus, row.outcome ?? null) ===
+      'permanentRejection',
   };
 };
 
@@ -308,6 +322,14 @@ const UNTOUCHED = new Set(['waiting', 'cancelled']);
  */
 export const isCorrectable = (rows: readonly LiveStageRow[], rank: number): boolean =>
   rows.filter((r) => r.rank > rank).every((r) => UNTOUCHED.has(r.status));
+
+/**
+ * The decisions that put a candidate out, the furthest stage first. Correcting one of these is
+ * always open while the candidate is rejected: everything after it was closed BY the rejection, so
+ * lifting it contradicts nobody — it hands back what the rejection took.
+ */
+export const rejectionsIn = (rows: readonly LiveStageRow[]): LiveStageRow[] =>
+  rows.filter((r) => r.rejects).sort((a, b) => b.rank - a.rank);
 
 /** The records whose decision may still be corrected, for the client to offer «تعديل القرار». */
 export const correctableRecordIds = (rows: readonly LiveStageRow[]): string[] =>

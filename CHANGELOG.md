@@ -11,6 +11,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **A rejection can be changed, and the applicant comes back** (owner, 2026-12-28: «عايز إمكانية تغيير القرار للمتقدمين إذا
+  تم رفضه»). «تعديل القرار» is now on a rejected applicant's own page and on the interview boards, as well as the pages of
+  the initial screening, the first interview and the checks. It asks for a reason.
+  - Changing it used to correct the stage and leave the applicant rejected. Now they return to the stage the decision
+    leads to, and what they had passed is not asked for again.
+  - Somebody rejected at two stages returns once both decisions are changed; the window says so.
+  - It is refused while the same person has another application in progress.
+  - Somebody who comes back while the batch they went out in is still open keeps their place in it, and their result can
+    be recorded there. Withdrawing and restoring used to leave them in a batch that could take no result for them.
+  - An applicant left out by an earlier change of the decision has «استعادة» on their page. If all their checks were
+    approved, it takes them to the Job Offer stage.
+  - It needs the permission to decide at the stage that rejected them; no new permission.
+- **«تغيير تاريخ التعيين» in the employee's actions** (owner, 2026-12-28). The old date, the new one and the reason are kept
+  in the employment history. It is there for whoever is employed, with «تنفيذ إجراءات الموظفين».
+  - This leave year's balance is worked out again from the new date; what was adjusted by hand stays.
+  - The start date and the end of the probation move with it, if they were taken from the old date.
+  - A date before the end of an earlier employment here is refused. Signed contracts and closed payroll months do not
+    change.
 - **Several files at once into a Compliance folder** (owner, 2026-12-28: «عايز إمكانية إن يكون فى رفع لأكثر من ملف مره
   واحده بدل ملف ملف»). «رفع ملفات» in a folder of «الملفات» takes as many PDF, Word and Excel files as are picked or
   dropped, up to 20 MB each.

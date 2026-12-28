@@ -10,4 +10,5 @@ export {
   registerBatchHireFollow,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
+  registerBatchReturnFollow,
 } from './evaluation-batch.consumers';

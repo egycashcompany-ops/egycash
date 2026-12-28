@@ -28,7 +28,7 @@ import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
-import { formatDate } from '../../../shared/lib/format';
+import { securityDate } from '../lib/security-date';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { SecurityWeaponsPage } from './SecurityWeaponsPage';
 
@@ -186,15 +186,17 @@ describe('«عهدة السلاح» — the register', () => {
     // 2021 entered in 2026: the date is what lets the reader judge how old the answer is.
     const html = render();
     expect(html).toContain(ar('security.weapons.columns.since'));
-    // «الأرقام»: Latin digits by default, Arabic-Indic for a reader who chose them.
-    expect(html).toContain(formatDate('2021-12-29', 'ar'));
-    expect(html).toContain('2021');
-    expect(html).not.toContain('٢٠٢١');
-    withReaderDigits('arab', () => {
-      const arabic = render();
-      expect(arabic).toContain(formatDate('2021-12-29', 'ar'));
-      expect(arabic).toContain('٢٠٢١');
-    });
+    expect(html).toContain(securityDate('2021-12-29'));
+    expect(html).toContain('29/12/2021');
+  });
+
+  it('writes that day in English for every reader, whatever «الأرقام» they chose', () => {
+    // «اي تواريخ مكتوبه هتبقا مكتوبه بال english» (the owner, 2026-12-28). It used to follow the
+    // reader's digit choice like every other figure in the app; a security date no longer does,
+    // so the reader who picked Arabic-Indic digits still reads 29/12/2021 here.
+    expect(render()).not.toContain('٢٠٢١');
+    expect(withReaderDigits('arab', () => render())).toContain('29/12/2021');
+    expect(withReaderDigits('arab', () => render())).not.toContain('٢٠٢١');
   });
 
   it('says «في الخزينة» for a weapon nobody holds', () => {

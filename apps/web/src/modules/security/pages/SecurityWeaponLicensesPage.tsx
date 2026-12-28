@@ -38,8 +38,10 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import { Input, Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { evenGaps } from '../lib/register-columns';
+import { securityDate } from '../lib/security-date';
 import {
   useDeleteWeaponLicence,
   useSecurityBranchOptions,
@@ -200,8 +202,10 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
           DASH
         ) : (
           <span className="flex items-center gap-2">
+            {/* `31/01/2027` — see `lib/security-date.ts` for why this is not the shared
+                `formatDate`, which renders «312027/01/» in this very cell. */}
             <span className="tabular-nums" dir="ltr">
-              {formatDate(row.expiresAt, locale)}
+              {securityDate(row.expiresAt)}
             </span>
             {/* Computed from the date, never stored: a stored "expired" is wrong the moment the
                 clock passes midnight and nobody updates it. */}
@@ -218,7 +222,10 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
         row.ownership === 'company' ? (
           DASH
         ) : (
-          <span className="flex flex-wrap gap-1">
+          /* NOT `flex-wrap`: two badges that wrap are «حاجه مكتوبه سطر و تكملتو سطر تحت», which
+             is what the owner ruled out (2026-12-28). They stay side by side and the column
+             takes the width they need. */
+          <span className="flex items-center gap-1">
             {row.militaryExemption === true && (
               <Badge tone="neutral">{t('security.weaponLicenses.militaryExemption')}</Badge>
             )}
@@ -347,7 +354,9 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
 
         <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
-            columns={columns}
+            /* The last column takes the width the others did not need, so the gap between every
+               pair of columns is the same one — «اظبط المسافات», 2026-12-28. */
+            columns={evenGaps(columns)}
             rows={data?.items ?? []}
             rowKey={(row) => row.id}
             loading={isLoading}

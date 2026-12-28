@@ -33,7 +33,9 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatDateTime, toReaderNumeral } from '../../../shared/lib/format';
+import { toReaderNumeral } from '../../../shared/lib/format';
+import { evenGaps } from '../lib/register-columns';
+import { securityDateTime } from '../lib/security-date';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { getLicenceLetterHtml } from '../api/security-api';
@@ -134,12 +136,13 @@ export const SecurityLicenceLettersPage = (): JSX.Element => {
     {
       key: 'generatedAt',
       header: t('security.licenceLetters.columns.generatedAt'),
-      render: (row) => formatDateTime(row.generatedAt, locale),
+      render: (row) => securityDateTime(row.generatedAt),
     },
     {
       key: 'actions',
       header: '',
-      align: 'end',
+      // No `align: 'end'` — see `lib/register-columns.ts`: this column takes the table's leftover
+      // width, and its content stays beside the row rather than at the far edge of the board.
       render: (row) => (
         <Button variant="secondary" size="sm" onClick={() => void print(row)}>
           {t('common.print')}
@@ -185,12 +188,17 @@ export const SecurityLicenceLettersPage = (): JSX.Element => {
 
         <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
-            columns={columns}
+            /* The last column takes the width the others did not need, so the gap between every
+               pair of columns is the same one — «اظبط المسافات», 2026-12-28. */
+            columns={evenGaps(columns)}
             rows={letters.data?.items ?? []}
             rowKey={(row) => row.id}
             loading={letters.isLoading}
             error={letters.error}
             empty={t('security.licenceLetters.empty')}
+            /* Every cell on one line, as in every other security register — «كل حاجه تاخد
+               مساحتها», 2026-12-13. The list of names is capped and clipped by its own cell. */
+            nowrap
           />
         </div>
 

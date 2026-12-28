@@ -22,7 +22,8 @@ import { useAppSelector } from '../../../store';
 import { useT } from '../../../platform/localization/useT';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { securityDate } from '../lib/security-date';
 import { SecurityStatusBadge } from './SecurityStatusBadge';
 import {
   useSecurityBranchOptions,
@@ -126,10 +127,10 @@ export const HolderDetailsDialog = ({
             ) : null}
           </Fact>
           <Fact label={t('security.employees.columns.birthDate')}>
-            {row.birthDate === null ? DASH : formatDate(row.birthDate, locale)}
+            {row.birthDate === null ? DASH : securityDate(row.birthDate)}
           </Fact>
           <Fact label={t('security.employees.columns.hiredAt')}>
-            {row.hiredAt === null ? DASH : formatDate(row.hiredAt, locale)}
+            {row.hiredAt === null ? DASH : securityDate(row.hiredAt)}
           </Fact>
           <Fact label={t('security.employees.columns.education')}>
             {row.educationLevel === null ? DASH : t(`applicants.education.${row.educationLevel}`)}

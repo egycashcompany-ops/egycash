@@ -17,12 +17,8 @@ import { Input } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate } from '../../../shared/lib/format';
-import {
-  useHandOverWeapon,
-  useReturnWeapon,
-  useSecurityEmployees,
-} from '../api/security-queries';
+import { securityDate } from '../lib/security-date';
+import { useHandOverWeapon, useReturnWeapon, useSecurityEmployees } from '../api/security-queries';
 
 /** Today in the Cairo calendar as `yyyy-mm-dd` — the default day, never a floor. */
 const todayYmd = (): string =>
@@ -129,7 +125,7 @@ export const WeaponHandoverDialog = ({
             {weapon?.holder != null && (
               <>
                 {' — '}
-                {t('security.weapons.columns.since')} {formatDate(weapon.holder.since, locale)}
+                {t('security.weapons.columns.since')} {securityDate(weapon.holder.since)}
               </>
             )}
           </p>

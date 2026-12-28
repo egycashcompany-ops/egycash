@@ -2031,6 +2031,24 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Every date in «الأمن» reads `31/01/2027`, instead of «312027/01/»** (owner, 2026-12-28: «اي تواريخ
+  مكتوبه هتبقا مكتوبه بال english رجعها تاني»). The expiry on both licence registers, and every other
+  date in the module, printed its day, then its year, then a stray slash — «بتكون ملغبطه بس تاريخ نفسو
+  صح», as he put it. The date itself was never wrong.
+  - The cause was invisible in the text: an Arabic-locale date carries a right-to-left mark before each
+    separator, and the left-to-right cell the registers put it in re-orders the parts around those
+    marks. Rather than fight them, the module's 15 dates are now written day-first in Latin, which
+    carries no such mark and reads the same in either direction.
+  - A security date is now the same for every reader, whoever picked الأرقام العربية under «الأرقام».
+    Every other module still follows that choice.
+- **The security registers space their columns evenly, and no cell breaks over two lines** (owner,
+  2026-12-28: «اظبط المسافات بين ال columns بس ميكنش فيه حاجه مكتوبه سطر و تكملتو سطر تحت»). On a board
+  wider than the register, the width left over was shared out in proportion to what each column held, so
+  the gaps ran from 32px to about 70px — on «رخص مزاولة المهنة», 200px split eight ways. The last column
+  takes it all now and the rest sit at the width of what they hold.
+  - The holder's name on «رخص مزاولة المهنة» is no longer clipped to «…» when the board narrows, and the
+    two badges of «الرخصة الشخصية» on «رخص السلاح» no longer stack one under the other.
+  - «المرفقات» and «خطابات الرخص» keep every cell on one line too, as the other registers already did.
 - **An old Android phone is no longer told to open Chrome, in Chrome** (the owner, 2026-12-28, over an OPPO F3).
   On Android 6 no browser can ask for a fingerprint, and the attendance card sent the person from one to
   another. It now says the phone's Android is too old, and to use the fingerprint device or a newer phone.

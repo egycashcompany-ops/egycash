@@ -909,8 +909,12 @@ on their screen's read key; a refused attempt is not audited — it is itself th
 
 - **It only reads.** There is no write route behind it and no action on a row. Resending a link,
   resetting a password and suspending an account stay on «المستخدمون», behind `user.*`.
-- **Who is on it:** everybody employed now who has a login. An employee without one is on neither side
-  of the count, even if they punched at the reader: the roster upload, for one, makes no login.
+- **Who is on it:** everybody employed now, with a login or without one. It listed only those with one
+  until the owner asked for the rest (2026-12-28: «عايزك تزود الناس اللى معملتش ومفعلتش .. أنت ظاهرلى فقط
+  اللى عمل»).
+- **«بدون حساب»** is an employee no login is found for: the roster upload, for one, makes none, and a
+  deleted login counts as none even while its id is still on the employee. They come after everybody
+  else in the order the page opens on, the newest account first, so the figure is the way to them.
 - **«مُفعّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
   password, so «لم يُفعَّل بعد» includes people who never opened the link. A login HR reset waits again
   and counts there too; a suspended one keeps the state it had and says it cannot sign in.
@@ -920,8 +924,11 @@ on their screen's read key; a refused attempt is not audited — it is itself th
   is the daily sheet's (`loadDayInputs`), so a night shift's check-out counts on the evening it closes;
   a replaced scan belongs to the day that shows its replacement.
 - The people are today's, whatever the day: somebody hired after the day shown is under «لم يبصموا».
-- The five figures cover everybody the branch and the search match; the other filters narrow the rows
-  only.
+- The six figures cover everybody the branch and the search match; the other filters narrow the rows
+  only. «إجمالي الحسابات» is the activated and the waiting together; with «بدون حساب» it is everybody, and
+  so are «بصموا» and «لم يبصموا» together.
+- The employees list prints the same two answers in «حساب» and «التفعيل», from the same rule
+  (`employees/employee-account.ts`).
 
 ---
 

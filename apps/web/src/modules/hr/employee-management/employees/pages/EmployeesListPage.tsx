@@ -527,6 +527,9 @@ export const EmployeesListPage = (): JSX.Element => {
               onRetry={() => void refetch()}
               sort={sort}
               onSortChange={changeSort}
+              // Twelve columns at the default floor scroll the status off a laptop's screen. This is
+              // the width ten of them asked for, before the account's two (2026-12-28).
+              minColumnWidth={6.25}
               onRowClick={(e) => navigate(e.id)}
             />
             {data !== undefined && data.meta.totalItems > 0 && (

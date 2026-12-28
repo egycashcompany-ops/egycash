@@ -6,6 +6,7 @@ export { employeeService } from './employee.service';
 export { toEmployeeDto, toRehireCheckResultDto } from './employee.mapper';
 export { employeeRepository } from './employee.repository';
 export { resolvePlacements, type PlacementLookup } from './employee-placement';
+export { employeeAccountOf } from './employee-account';
 export {
   ensureEmployeePhotoCategory,
   hrEmployeePhotoFileAuthorizers,

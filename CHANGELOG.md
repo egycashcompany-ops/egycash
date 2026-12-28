@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Added
 
+- **Who has an account and who activated it, on the employees list** (owner, 2026-12-28: «قبل الكارنيه تعرفنى الراجل دا ليه
+  حساب ومفعل ولا لأ»). Two columns before «الكارنيه»: «حساب» (له حساب / بدون حساب) and «التفعيل» (مُفعّل / لم يُفعَّل بعد),
+  with the reason under it when somebody cannot sign in. Whoever may open the list sees them.
+- **«الحسابات والبصمة» lists the people without an account too** (owner, 2026-12-28: «عايزك تزود الناس اللى معملتش
+  ومفعلتش .. أنت ظاهرلى فقط اللى عمل»).
+  - A sixth figure, «بدون حساب», and pressing it lists them. They have their punches like everybody else.
+  - «بصموا» and «لم يبصموا» now count everybody employed, not only the people with an account.
 - **A list of leavers no longer ends the service of somebody who came back** (owner, 2026-12-28: «ولو كانوا رجعوا طبعاً
   مش هينهي خدمتهم .. هيتضاف بس فى الـ History بتاعهم .. ولو مشيوا خالص مرجعوش هيتضافوا انهم مشيوا»). «استيراد ملف» ended the
   service of everybody on the Resignation sheet who was still on the books.

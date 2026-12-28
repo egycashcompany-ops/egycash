@@ -1189,6 +1189,22 @@ describe('the stock’s words that would mislead by another', () => {
       'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
       'This leaves nothing still to come on the order — end the order instead.',
     ],
+    // Each says which act ends the order (P5 plan §16, criterion 8).
+    [
+      'purchaseOrders.reasons.nothingLeft',
+      'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+      'One unit is left on this order — cancel the order itself.',
+    ],
+    [
+      'purchaseOrders.refusals.nothingLeft',
+      'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+      'This leaves nothing on the order — cancel the order itself.',
+    ],
+    [
+      'purchaseOrders.refusals.receiptPosted',
+      'رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء».',
+      'A goods receipt was posted on this order: end the order instead.',
+    ],
     [
       'purchaseOrders.refusals.receiptNone',
       'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',

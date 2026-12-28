@@ -405,6 +405,7 @@ export const heldAfterEach = async (): Promise<void> => {
   for (const point of HOOKS) setAdministrationHookForTests(point, null);
   const { moved, stands } = await stockBooks();
   expect(stands).toEqual(moved);
+  expect(Object.values(stands).filter(({ onHandQty }) => onHandQty < 0)).toEqual([]);
   const books = await adjustmentBooks();
   expect(books.moved).toEqual(books.asked);
   await stockIntegrityHeld(await plantedStock());

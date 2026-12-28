@@ -16,6 +16,7 @@ import { administrationStockMovementRepository as movements } from './stock-move
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODULE = resolve(HERE, '../..');
+const API = resolve(MODULE, '../..');
 
 /** Every source file of the module that is no spec, relative to its folder. */
 const sources = (dir = MODULE, out: string[] = []): string[] => {
@@ -197,6 +198,38 @@ describe('one function moves a balance (decision 2)', () => {
       `${STOCK}/stock-balance.model.ts`,
       `${STOCK}/stock-movement.model.ts`,
     ]);
+  });
+
+  it('three calls write in this folder, whatever they hang on, and no aggregation does', () => {
+    // The cases above read the two files that write, each by the name it writes through. This one reads
+    // them all, so that a write put beside a read, or through another name, is seen too.
+    const WRITES =
+      /\.(create|save|insert(?:Many|One)|update\w*|replace\w*|delete(?:Many|One)|bulkWrite|findOneAnd\w*|findByIdAnd\w*)\(/g;
+    const files = sources().filter((one) => one.startsWith(`${STOCK}/`));
+    expect(
+      files.flatMap((file) => [...codeOf(file).matchAll(WRITES)].map(([, call]) => [file, call])),
+    ).toEqual([
+      [`${STOCK}/stock-balance.data.ts`, 'create'],
+      [`${STOCK}/stock-balance.data.ts`, 'findOneAndUpdate'],
+      [`${STOCK}/stock-movement.repository.ts`, 'insertMany'],
+    ]);
+    for (const file of files) expect(codeOf(file), file).not.toMatch(/\$(merge|out)\b/);
+  });
+
+  it('nothing outside the module reaches the ledger: not its folder, its models or its collections', () => {
+    // Lint keeps the module's own files out of the folder (`stock-door.spec.ts`) and says nothing of another
+    // module's, which may import this one.
+    const outside = sources(API).filter((file) => file.startsWith('../'));
+    // The scan sees the other modules at all.
+    expect(outside).toContain('../../app.ts');
+    expect(outside.length).toBeGreaterThan(500);
+    expect(
+      outside.filter((file) =>
+        /administration\/warehouses\/stock['/]|AdministrationStock(Movement|Balance)Model\b|administrationStockMovementRepository\b|administration_stock_(movements|balances)\b/.test(
+          codeOf(file),
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('a posting runs in its caller’s transaction and opens none', () => {

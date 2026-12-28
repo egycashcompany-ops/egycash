@@ -463,6 +463,21 @@ describe('a difference', () => {
     expect(rowOf(ofNone, '1,190').map(text).slice(1, 4)).toEqual(['—', '—', '—']);
   });
 
+  it('says of a movement without a document what it moved, and where, and that the check looks for it', () => {
+    const moved = difference({ figure: 'movedQty', expected: 0, actual: 1190 });
+    const html = render({ data: with1('documents', moved) });
+    const [figure, document, ...rest] = rowOf(html, '1,190').map(text);
+    expect([figure, document]).toEqual([ar(`${I}.figure.movedQty`), '—']);
+    expect(rest).toEqual([
+      expect.stringContaining(PAPER.name.ar),
+      expect.stringContaining(STORE.name.ar),
+      '0',
+      '1,190',
+    ]);
+    expect(rowOf(html, '1,190').join('')).not.toContain('href=');
+    expect(ar(`${I}.checkIs.documents`)).toMatch(/حركة بلا مستند/u);
+  });
+
   it('links its document for a reader with any key of its record, and says one that has no number', () => {
     const link = (keys: string[], document: AdministrationStockDifferenceDto['document']) =>
       /href="([^"]+)"/u.exec(

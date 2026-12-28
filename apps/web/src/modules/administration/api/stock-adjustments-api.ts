@@ -1,16 +1,17 @@
 // The stock adjustments' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/stock-adjustments/stock-adjustment.routes.ts` serves
 // for the register, the record, what awaits a decision, the four acts, the evidence attached to a draft
-// (P5.W1b), and the draft's create and edit (P5.W1c). No adjustment is deleted: each ends in a terminal
-// status, and the one DELETE here takes a file off a draft.
+// (P5.W1b), the draft's create and edit (P5.W1c), and its paper (P5.W6a). No adjustment is deleted: each
+// ends in a terminal status, and the one DELETE here takes a file off a draft.
 //
 // A write answers the adjustment it wrote, with this reader's acts, so a screen that wrote it holds its
 // new version — except to a caller who may write and not read: the API answers 204 with no body, which
-// these calls hand back as `undefined`, the two of the files among them.
+// these calls hand back as `undefined`, the two of the files among them. The print alone answers its paper.
 import {
   type AdministrationStockAdjustmentAwaitingDecisionDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
+  type AdministrationStockAdjustmentPaperDto,
   type CancelAdministrationStockAdjustment,
   type CreateAdministrationStockAdjustment,
   type DecideAdministrationStockAdjustment,
@@ -112,6 +113,13 @@ export const cancelStockAdjustment = (
     `/administration/stock-adjustments/${id}/cancel`,
     body,
   );
+
+/**
+ * The adjustment's paper, before its decision or once it is posted: a form that nothing counts, so a POST
+ * that writes nothing, as an RFQ's (`printRfq`).
+ */
+export const printStockAdjustment = (id: string): Promise<AdministrationStockAdjustmentPaperDto> =>
+  post<AdministrationStockAdjustmentPaperDto>(`/administration/stock-adjustments/${id}/print`, {});
 
 // ── The evidence, «المستندات المؤيدة» ───────────────────────────────────────
 

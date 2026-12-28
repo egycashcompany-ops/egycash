@@ -12,6 +12,7 @@ import {
   orderReceipt,
   receiptCancelled,
   receiptDraft,
+  receiptPaper,
   receiptPosted,
   receiptRow,
   receivableOrder,
@@ -37,6 +38,7 @@ import {
   useGoodsReceipts,
   useOrderGoodsReceipts,
   usePostGoodsReceipt,
+  usePrintGoodsReceipt,
   useReceivable,
   useRemoveGoodsReceiptAttachment,
   useRereadGoodsReceipt,
@@ -253,6 +255,12 @@ describe('a write hands the API what the screen handed it', () => {
       await expect(press(hook, { id: 'gr-1', body })).resolves.toBeUndefined();
     },
   );
+
+  it('the print: nothing but the receipt it is of, answered by its paper', async () => {
+    vi.mocked(post).mockResolvedValueOnce(receiptPaper());
+    await expect(press(usePrintGoodsReceipt, 'gr-1')).resolves.toEqual(receiptPaper());
+    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/goods-receipts/gr-1/print', {});
+  });
 
   it('a file attached, beside what it is and the version of its draft', async () => {
     const file = new File(['%PDF'], 'delivery-note.pdf', { type: 'application/pdf' });

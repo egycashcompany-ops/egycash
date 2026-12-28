@@ -1,12 +1,14 @@
 // The supplier returns the specs read (P5.W4), as the API answers them: a row of the register, a return's
-// record as a draft, posted and cancelled, and what its receipt has left to return. Imported by specs only.
-// The names and numbers are invented: the repository is public.
+// record as a draft, posted and cancelled, its paper (P5.W6a), and what its receipt has left to return.
+// Imported by specs only. The names and numbers are invented: the repository is public.
 import {
   type AdministrationReturnableLineDto,
   type AdministrationReturnableLinesDto,
   type AdministrationSupplierReturnDetailDto,
   type AdministrationSupplierReturnDto,
   type AdministrationSupplierReturnLineDto,
+  type AdministrationSupplierReturnPaperDto,
+  type AdministrationSupplierReturnPaperLineDto,
 } from '@ecms/contracts';
 import { act } from './purchase-request-fixtures';
 import { evidenceFile, STORE } from './stock-fixtures';
@@ -138,6 +140,38 @@ export const returnCancelled = (
     availableActions: [],
     ...over,
   });
+
+// ── Its paper ───────────────────────────────────────────────────────────────
+
+/** Five reams that go back. */
+export const returnPaperLine = (
+  over: Partial<AdministrationSupplierReturnPaperLineDto> = {},
+): AdministrationSupplierReturnPaperLineDto => ({
+  itemCode: ITEM.itemCode,
+  itemName: ITEM.itemName,
+  unitName: ITEM.unitName,
+  qty: 5,
+  reasonCode: 'damaged',
+  reason: null,
+  ...over,
+});
+
+/** A posted return's, as the print route answers it. */
+export const returnPaper = (
+  over: Partial<AdministrationSupplierReturnPaperDto> = {},
+): AdministrationSupplierReturnPaperDto => ({
+  number: 'SRN-2026-000001',
+  businessDate: '2026-12-23',
+  goodsReceiptNumber: 'GRN-2026-000001',
+  purchaseOrderNumber: 'PO-2026-000001',
+  supplier: { code: 'SUP-00001', name: { ar: 'المتحدة للتوريدات', en: 'United Supplies' } },
+  warehouse: { code: STORE.code, name: STORE.name, branchName: { ar: 'القاهرة', en: 'Cairo' } },
+  lines: [returnPaperLine()],
+  notes: null,
+  keeperName: 'كريم فؤاد',
+  postedByName: 'هالة نبيل',
+  ...over,
+});
 
 // ── What its receipt has left to return ─────────────────────────────────────
 

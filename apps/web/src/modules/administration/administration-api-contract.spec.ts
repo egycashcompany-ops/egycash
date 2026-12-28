@@ -548,7 +548,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
   });
 
-  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, and each act its screens draw (P5.W1b, P5.W1c)', () => {
+  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, each act its screens draw, and its paper (P5.W1b, P5.W1c, P5.W6a)', () => {
     const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
     const served = declared(routes);
     const acts = ['submit', 'decide', 'return', 'cancel'];
@@ -559,6 +559,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /',
       'patch /:id',
       ...acts.map((act) => `post /:id/${act}`),
+      'post /:id/print',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -592,6 +593,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     // The signed copy has no screen yet, and a client calls nothing that no screen asks for.
     expect(ADJUSTMENT_CLIENT).not.toContain('signed-copy');
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(ADJUSTMENT_CLIENT).toContain(
+      'post<AdministrationStockAdjustmentPaperDto>(`/administration/stock-adjustments/${id}/print`, {})',
+    );
   });
 
   it('an adjustment’s evidence: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W1b)', () => {
@@ -675,7 +680,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, an order’s, what is left to return of one, one, a draft written and edited, its posting and its cancel (P5.W3, P5.W4, P5.W5a)', () => {
+  it('the goods receipts: list, what is due, an order’s, what is left to return of one, one, a draft written and edited, its posting, its cancel and its paper (P5.W3, P5.W4, P5.W5a, P5.W6a)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -688,6 +693,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'patch /:id',
       'post /:id/post',
       'post /:id/cancel',
+      'post /:id/print',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -731,6 +737,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
         ),
       );
     }
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(RECEIPT_CLIENT).toContain(
+      'post<AdministrationGoodsReceiptPaperDto>(`/administration/goods-receipts/${id}/print`, {})',
+    );
   });
 
   it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W3a)', () => {
@@ -756,7 +766,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the supplier returns: list, one, a draft written and edited, its posting and its cancel, and its files (P5.W4)', () => {
+  it('the supplier returns: list, one, a draft written and edited, its posting and its cancel, its files and its paper (P5.W4, P5.W6a)', () => {
     const served = declared(read('warehouses/supplier-returns/supplier-return.routes.ts'));
     for (const route of [
       'get /',
@@ -765,6 +775,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'patch /:id',
       'post /:id/post',
       'post /:id/cancel',
+      'post /:id/print',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
@@ -798,6 +809,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
         ),
       );
     }
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(RETURN_CLIENT).toContain(
+      'post<AdministrationSupplierReturnPaperDto>(`/administration/supplier-returns/${id}/print`, {})',
+    );
   });
 
   it('what shows why goods go back: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W4a)', () => {

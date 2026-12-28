@@ -4,9 +4,10 @@
 // chain as these do.
 //
 // THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own (P5.W1c); the
-// submission, the decision, the return and the cancel, each a dialog here (`stockAdjustmentActs`). The
-// decision and the return stand in the approval panel while it offers them, else in the header. AN ACT
-// THAT IS HELD SAYS WHY IN WORDS under the buttons: a title is read with a mouse alone.
+// submission, the decision, the return and the cancel, each a dialog here (`stockAdjustmentActs`); and its
+// paper, a form nobody counts, so nothing is asked before it (P5 plan §8.1). The decision and the return
+// stand in the approval panel while it offers them, else in the header. AN ACT THAT IS HELD SAYS WHY IN
+// WORDS under the buttons: a title is read with a mouse alone.
 //
 // THE RECORD IS OPENED UNDER `.view` OR `.approve`: whoever decides adjustments opens what they decide, so
 // the register's crumb is a link for a `.view` holder alone. It is mounted afresh for each `:id`, so a
@@ -38,10 +39,10 @@ import { ApprovalChainPanel } from '../../../platform/approvals/ApprovalChainPan
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { EditIcon } from '../../../shared/ui/icons';
+import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
-import { fetchStockAdjustmentAttachment } from '../api/stock-adjustments-api';
+import { fetchStockAdjustmentAttachment, printStockAdjustment } from '../api/stock-adjustments-api';
 import {
   useAddStockAdjustmentAttachment,
   useRemoveStockAdjustmentAttachment,
@@ -53,6 +54,7 @@ import {
 } from '../components/DocumentAttachments';
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
+import { printFormAndSay, usePaperPrint } from '../components/paper-print';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
   CancelStockAdjustmentDialog,
@@ -65,7 +67,8 @@ import {
 import { StockAdjustmentStatusBadge } from '../components/StockAdjustmentStatusBadge';
 import { StockUnitMark } from '../components/StockMoves';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
-import { readRefused } from '../lib/refusals';
+import { adjustmentRefusalAlert, readRefused } from '../lib/refusals';
+import { printStockAdjustmentPaper } from '../lib/stock-adjustment-print';
 import {
   evidenceNeed,
   shortNow,
@@ -83,8 +86,8 @@ const UNDER = 'block text-xs text-slate-500 dark:text-slate-400';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open; the edit is a page of its own. */
-type OpenAct = Exclude<StockAdjustmentAct['key'], 'edit'> | null;
+/** Which act's dialog is open; the edit is a page of its own, and the print asks nothing. */
+type OpenAct = Exclude<StockAdjustmentAct['key'], 'edit' | 'print'> | null;
 
 /** What the page is there for, at each status that has one; every other act stands beside it. */
 const PRIMARY: readonly OpenAct[] = ['submit', 'decide'];
@@ -352,6 +355,7 @@ const LinesCard = ({
 /** One adjustment's record, mounted for one id: no dialog of it outlives it. */
 const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const can = useCan();
   const navigate = useNavigate();
   const {
@@ -363,6 +367,7 @@ const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
     refetch,
   } = useStockAdjustment(id);
   const [open, setOpen] = useState<OpenAct>(null);
+  const { printing, print } = usePaperPrint(() => void refetch());
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
@@ -418,6 +423,29 @@ const StockAdjustmentRecord = ({ id }: { id: string }): JSX.Element => {
           onClick={() => navigate(`/administration/stock-adjustments/${adjustment.id}/edit`)}
         >
           {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    if (act.key === 'print') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          variant="secondary"
+          leftIcon={<PrinterIcon className="h-4 w-4" />}
+          disabled={!act.enabled || printing}
+          onClick={() =>
+            void print(() =>
+              printFormAndSay(
+                (labels) =>
+                  printStockAdjustmentPaper(() => printStockAdjustment(adjustment.id), labels),
+                (refused) => adjustmentRefusalAlert(refused, locale, t),
+                t,
+              ),
+            )
+          }
+        >
+          {t(`${P}.acts.print`)}
         </Button>
       );
     }

@@ -2,15 +2,16 @@
 // `apps/api/src/modules/administration/warehouses/goods-receipts/goods-receipt.routes.ts` serves and a
 // screen asks for: the register, what is due at the stores the reader receives in, the record, an order's
 // receipts, what is left to return of a posted one, a draft written and edited, its posting and its cancel,
-// and its papers. No receipt is deleted: each ends in a terminal status, and the one DELETE here takes a file
-// off a draft.
+// its own paper, and the files that came with the goods. No receipt is deleted: each ends in a terminal
+// status, and the one DELETE here takes a file off a draft.
 //
 // A write answers the receipt it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
-// calls hand back as `undefined`, the two of the files among them.
+// calls hand back as `undefined`, the two of the files among them. The print alone answers its paper.
 import {
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
+  type AdministrationGoodsReceiptPaperDto,
   type AdministrationOrderGoodsReceiptDto,
   type AdministrationReceivableOrderDto,
   type AdministrationReturnableLinesDto,
@@ -103,6 +104,13 @@ export const cancelGoodsReceipt = (
     `/administration/goods-receipts/${id}/cancel`,
     body,
   );
+
+/**
+ * The receipt's paper. One route answers a draft's preview and a print of record, which the server counts:
+ * the paper says which it is by its `printNumber`. Nothing is sent, for its version does not move.
+ */
+export const printGoodsReceipt = (id: string): Promise<AdministrationGoodsReceiptPaperDto> =>
+  post<AdministrationGoodsReceiptPaperDto>(`/administration/goods-receipts/${id}/print`, {});
 
 // ── What came with the goods, «مستندات التوريد» ─────────────────────────────
 

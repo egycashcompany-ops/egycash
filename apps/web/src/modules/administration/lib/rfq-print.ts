@@ -20,9 +20,8 @@
 // with nobody named keeps its line for the pen.
 //
 // Arabic whoever prints it, and Latin digits for everyone (`withLatinFigures`), as every file the
-// browser makes. The page carries no script; the tab goes through the one print door.
+// browser makes. The page carries no script; the tab goes through the letterhead's one print.
 import {
-  cairoYmd,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqAwardSheetPaperDto,
   type AdministrationRfqComparisonLineDto,
@@ -38,7 +37,6 @@ import {
   formatNumber,
   withLatinFigures,
 } from '../../../shared/lib/format';
-import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import {
   BLANK,
   PAPER_PARTS_STYLE,
@@ -46,10 +44,16 @@ import {
   administrationPaperDocument,
   cell,
   cols,
+  dateFact,
+  dayOf,
   esc,
   fact,
   figure,
+  itemCells,
   ltr,
+  named,
+  notesHtml,
+  printAdministrationPaper,
   signs,
   word,
   type PaperWindowLabels,
@@ -60,7 +64,7 @@ import { invalidReasons, offerMarks } from './rfq-view';
 const P = 'administration.rfqs.paper';
 
 const lineRow = (line: AdministrationRfqRequestPaperLineDto, index: number): string =>
-  `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${cell(line.itemName.ar)}<span class="code">${ltr(line.itemCode)}</span></td><td class="unit">${cell(line.unitName?.ar ?? null)}</td><td class="qty">${formatNumber(line.qty, 'ar')}</td><td>${cell(line.notes)}</td></tr>`;
+  `<tr>${itemCells(line, index)}<td class="qty">${formatNumber(line.qty, 'ar')}</td><td>${cell(line.notes)}</td></tr>`;
 
 const linesTable = (lines: readonly AdministrationRfqRequestPaperLineDto[]): string =>
   `<table class="lines">
@@ -75,16 +79,14 @@ const linesTable = (lines: readonly AdministrationRfqRequestPaperLineDto[]): str
 const cancelledOn = ({ cancelledAt }: Pick<AdministrationRfqPaperDto, 'cancelledAt'>): string =>
   cancelledAt === null
     ? ''
-    : ` — ${esc(word(`${P}.cancelled`))}<br />${esc(word(`${P}.cancelledOn`))}: ${esc(formatYmd(cairoYmd(new Date(cancelledAt)), 'ar'))}`;
+    : ` — ${esc(word(`${P}.cancelled`))}<br />${esc(word(`${P}.cancelledOn`))}: ${esc(dayOf(cancelledAt))}`;
 
 /** What both papers say of their RFQ: its subject, its branch, its date and by when it was answered. */
 const commonFacts = (paper: AdministrationRfqPaperDto): string =>
   [
     fact(word(`${P}.subject`), paper.subject === null ? BLANK : cell(paper.subject)),
     fact(word(`${P}.branch`), cell(paper.branch.name.ar)),
-    ...(paper.businessDate === null
-      ? []
-      : [fact(word(`${P}.date`), esc(formatYmd(paper.businessDate, 'ar')))]),
+    ...dateFact(paper.businessDate),
     fact(
       word(`${P}.responseDueAt`),
       paper.responseDueAt === null ? BLANK : esc(formatBusinessDateTime(paper.responseDueAt, 'ar')),
@@ -99,7 +101,6 @@ const requestHtml = (
   const draft = word(`${P}.draft`);
   const reference = number === null ? esc(draft) : ltr(number);
   const title = word(`${P}.title`);
-  const notes = paper.notes?.trim() ?? '';
   return administrationPaperDocument({
     title: `${title} ${number ?? draft} — ${paper.supplier.name.ar}`,
     reference,
@@ -114,7 +115,7 @@ const requestHtml = (
     ${commonFacts(paper)}
   </div>
   ${linesTable(paper.lines)}
-  ${notes === '' ? '' : `<p class="paper-notes"><b>${esc(word(`${P}.notes`))}:</b> <bdi>${esc(notes)}</bdi></p>`}
+  ${notesHtml(paper.notes)}
   ${signs(paper)}`,
   });
 };
@@ -224,7 +225,7 @@ const offersTable = (
         .map((mark) => word(`${C}.marks.${mark}`)),
       ...(against === null ? [] : [against]),
     ];
-    return `<tr><td>${cell(offer.supplier.name.ar)}<span class="code">${ltr(offer.supplier.code)}</span></td><td class="f">${formatNumber(offer.offeredQty, 'ar')}</td><td class="f">${figure(offer.unitPrice, currency)}</td><td class="f">${figure(offer.lineTotal, currency)}</td><td class="f">${offer.leadTimeDays === null ? '—' : formatNumber(offer.leadTimeDays, 'ar')}</td><td>${remarks.map((remark) => `<div>${esc(remark)}</div>`).join('')}</td></tr>`;
+    return `<tr><td>${named(offer.supplier.name, offer.supplier.code)}</td><td class="f">${formatNumber(offer.offeredQty, 'ar')}</td><td class="f">${figure(offer.unitPrice, currency)}</td><td class="f">${figure(offer.lineTotal, currency)}</td><td class="f">${offer.leadTimeDays === null ? '—' : formatNumber(offer.leadTimeDays, 'ar')}</td><td>${remarks.map((remark) => `<div>${esc(remark)}</div>`).join('')}</td></tr>`;
   });
   return `<table class="lines offers" data-line="${esc(line.itemCode)}">
     ${cols(OFFER_COLUMNS)}
@@ -262,7 +263,7 @@ const quotationRows = (
   ).flatMap(([key, value]) =>
     value === null ? [] : [`<div><b>${esc(word(key))}:</b> ${cell(value)}</div>`],
   );
-  return `<tbody><tr><td>${cell(quotation.supplier.name.ar)}<span class="code">${ltr(quotation.supplier.code)}</span>${against === null ? '' : `<div>${esc(against)}</div>`}</td><td>${quotation.supplierQuoteRef === null ? '—' : ltr(quotation.supplierQuoteRef)}</td><td class="d">${esc(formatYmd(quotation.validUntil, 'ar'))}</td><td class="f">${figure(quotation.linesTotal, currency)}</td><td class="f">${adjustment(quotation)}</td><td class="f">${figure(quotation.tax, currency)}</td><td class="f">${figure(quotation.total, currency)}</td></tr>${said.length === 0 ? '' : `<tr><td class="said" colspan="7">${said.join('')}</td></tr>`}</tbody>`;
+  return `<tbody><tr><td>${named(quotation.supplier.name, quotation.supplier.code)}${against === null ? '' : `<div>${esc(against)}</div>`}</td><td>${quotation.supplierQuoteRef === null ? '—' : ltr(quotation.supplierQuoteRef)}</td><td class="d">${esc(formatYmd(quotation.validUntil, 'ar'))}</td><td class="f">${figure(quotation.linesTotal, currency)}</td><td class="f">${adjustment(quotation)}</td><td class="f">${figure(quotation.tax, currency)}</td><td class="f">${figure(quotation.total, currency)}</td></tr>${said.length === 0 ? '' : `<tr><td class="said" colspan="7">${said.join('')}</td></tr>`}</tbody>`;
 };
 
 const quotationsTable = (paper: AdministrationRfqAwardSheetPaperDto): string => {
@@ -294,7 +295,7 @@ const awardHtml = ({ comparison, awards }: AdministrationRfqAwardSheetPaperDto):
     const winner = comparison.quotations.find(
       ({ quotationId }) => quotationId === award?.quotationId,
     );
-    return `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${cell(line.itemName.ar)}<span class="code">${ltr(line.itemCode)}</span></td>${
+    return `<tr><td class="n">${formatNumber(index + 1, 'ar')}</td><td>${named(line.itemName, line.itemCode)}</td>${
       award === undefined
         ? `<td colspan="2">${esc(word('administration.purchaseRequests.sourcing.lineNotAwarded'))}</td>`
         : `<td>${cell(winner?.supplier.name.ar ?? null)}</td><td>${cell(award.justification)}</td>`
@@ -335,11 +336,7 @@ const awardSheetHtml = (
   <p class="number-line">${reference}${cancelledOn(paper)}</p>
   <div class="facts">
     ${commonFacts(paper)}
-    ${
-      paper.awardedAt === null
-        ? ''
-        : fact(word(`${A}.awardedOn`), esc(formatYmd(cairoYmd(new Date(paper.awardedAt)), 'ar')))
-    }
+    ${paper.awardedAt === null ? '' : fact(word(`${A}.awardedOn`), esc(dayOf(paper.awardedAt)))}
   </div>
   <h2>${esc(word(`${A}.offers`))}</h2>
   ${paper.comparison.lines.map((line, index) => offersTable(line, index, paper)).join('\n  ')}
@@ -359,29 +356,16 @@ export const buildRfqAwardSheetHtml = (
 
 // ── The print ────────────────────────────────────────────────────────────────
 
-/**
- * The whole print of either paper, start to finish: the tab first, while the click still counts as the
- * reader's, then the paper. Answers the paper that was printed, or null when the browser refused the
- * tab — and then nothing is asked. A paper that is refused closes the tab and rethrows, so no empty tab
- * is left.
- */
-export const printRfqPaper = async <TPaper extends AdministrationRfqPaperDto>(
+/** The print of either paper, start to finish (`printAdministrationPaper`): neither is counted. */
+export const printRfqPaper = <TPaper extends AdministrationRfqPaperDto>(
   load: () => Promise<TPaper>,
   labels: PaperWindowLabels,
-): Promise<TPaper | null> => {
-  const win = openPrintWindow(labels.waiting);
-  if (win === null) return null;
-  try {
-    const paper: TPaper = await load();
-    writePrintWindow(
-      win,
+): Promise<TPaper | null> =>
+  printAdministrationPaper(
+    load,
+    (paper) =>
       paper.kind === 'request'
         ? buildRfqRequestHtml(paper, labels)
         : buildRfqAwardSheetHtml(paper, labels),
-    );
-    return paper;
-  } catch (error) {
-    win.close();
-    throw error;
-  }
-};
+    labels,
+  );

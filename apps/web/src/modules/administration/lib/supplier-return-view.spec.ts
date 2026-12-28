@@ -2,7 +2,10 @@
 // as the server listed them; which of the two a return is; what is said of the order; what a draft's line is
 // marked with; and the reasons in words.
 import { describe, expect, it } from 'vitest';
-import { ADMINISTRATION_RETURN_OUTCOMES } from '@ecms/contracts';
+import {
+  ADMINISTRATION_RETURN_OUTCOMES,
+  ADMINISTRATION_SUPPLIER_RETURN_ACTIONS,
+} from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { act } from '../purchase-request-fixtures';
 import {
@@ -14,6 +17,7 @@ import {
   returnPosted,
 } from '../supplier-return-fixtures';
 import {
+  SUPPLIER_RETURN_RECORD_ACTS,
   returnEffectKey,
   returnKindOf,
   returnLineMarks,
@@ -22,6 +26,7 @@ import {
 } from './supplier-return-view';
 
 const CREATE = 'administrationSupplierReturn.create';
+const VIEW = 'administrationSupplierReturn.view';
 const P = 'administration.supplierReturns';
 const correction = returnLine({ reasonCode: 'entryError' });
 
@@ -37,6 +42,11 @@ describe('the record’s buttons', () => {
       post,
       held,
     ]);
+    // The server's order is the contracts'.
+    const drawn: readonly string[] = SUPPLIER_RETURN_RECORD_ACTS;
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS.filter((key) => drawn.includes(key))).toEqual(
+      drawn,
+    );
   });
 
   it('leave out an act this page has no button for, and are none once the return ended', () => {
@@ -44,6 +54,10 @@ describe('the record’s buttons', () => {
     expect(supplierReturnActs(returnDraft({ availableActions: listed }))).toEqual([
       act('cancel', CREATE),
     ]);
+    // A posted one's paper; the signed copy of it is its card's.
+    const print = act('print', VIEW);
+    const papers = [print, act('signedCopy', CREATE)];
+    expect(supplierReturnActs(returnPosted({ availableActions: papers }))).toEqual([print]);
     expect(supplierReturnActs(returnPosted())).toEqual([]);
     expect(supplierReturnActs(returnCancelled())).toEqual([]);
   });

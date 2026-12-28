@@ -2,7 +2,8 @@
 // a browser, after `lib/opening-balance-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, the dialogs of the posting and
-//     the cancel, and the page a posted receipt's return is written on.
+//     the cancel, the print, and the page a posted receipt's return is written on. The signed copy is its
+//     own card's.
 //   • A DRAFT'S LINE IS MARKED, NOT REFUSED: it is saved as it is, and the marks say what its posting will
 //     ask for, now that other receipts of the order may have been posted since.
 import {
@@ -22,6 +23,7 @@ export const GOODS_RECEIPT_RECORD_ACTS = [
   'edit',
   'post',
   'cancel',
+  'print',
   'return',
 ] as const satisfies readonly AdministrationGoodsReceiptAction[];
 

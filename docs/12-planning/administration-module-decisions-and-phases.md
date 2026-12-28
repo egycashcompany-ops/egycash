@@ -7509,6 +7509,49 @@ Repository-wide findings outside this module are listed for the owner in
     `reports/stock-integrity-rules.ts` and `card-export.ts`, and the six `-reports.ts`.
   - *Rollback* (RK-30; §15 there): revert the change, while P5.W6 is not merged. Nothing is stored but the trail's rows
     of the cards' files, which stay; no key and no index goes with it, for P5.10a and the slices before it own them.
+- **P5.W6a1 built** (2026-12-28). A goods receipt, a supplier return and a stock adjustment are printed from their
+  records, as the P5 re-detail's §8.1, §9.4 and §13.2 say. It stands on what P5.9 built: no route, key, topic, page or
+  contract changes. Where the code had to choose, or does other than the re-detail says:
+  - *P5.W6 is three pull requests* (§3, corrected there): these papers; then the signed copies of the same three
+    documents, with the files of the three lists; then the two cards and the integrity report.
+  - *The three papers are one,* `warehousePaper` in `lib/administration-letterhead.ts`: the number and its mark, two
+    columns of facts, the lines, the notes, and the block that is signed, the store's keeper first. Each composer hands
+    in its facts, its lines and its other signers. It took from the order's composer what the four share: the cells of
+    an item, the approved steps, the words of a copy, the foot. The order's and the RFQ's two papers come out byte for
+    byte as before.
+  - *Nobody signs a sheet without goods.* The last line, the notes and the block that is signed are the last group of
+    the table (`linesTable`), which a printer keeps on one sheet, under the table's own head. A note longer than a sheet
+    is the one exception. The order's paper is as it was: its block follows its terms and its totals, and may stand on a
+    sheet of its own with them.
+  - *One print, in the letterhead* (`printAdministrationPaper`): the tab first, then the paper. A tab that was blocked,
+    a paper that was refused, and a counted paper whose tab was closed before it came are each told apart once, for five
+    composers. So the module's composers no longer import the print door by themselves, and the census that lists who
+    does (`print-window.spec.ts`) names the letterhead in their place and asks each of the five that it prints through
+    it. The re-detail counted fifteen composers there, and did not say that two of the twelve would leave.
+  - *A paper of record and a form* (`components/paper-print.ts`). The order's and the receipt's prints are counted, and
+    one that may have been counted though nobody has the paper says so, by the document's number, in place of why it
+    failed. The page then asks before the next one: where the lost print was the original, the next is a copy whose
+    original nobody holds. The RFQ's two, the return's and the adjustment's are counted by nobody, and their buttons
+    wait while one is out.
+  - *A draft posted while its page stood open* prints as what it now is, an original with a number: the page counts it,
+    and names it by the number that the paper brought.
+  - *What refuses a print reads the record again:* a paper that the document no longer has, a key or a reach that was
+    lost, a document that is gone. A print goes by no version. A receipt's reads again what its other acts read; a
+    form's, which writes nothing, the record alone.
+  - *An adjustment's mark goes by its status:* while it awaits its decision it says «غير معتمد» whatever steps have
+    approved it, for the balances move with the last. Once posted it bears none: the approvals on it say the rest, and
+    nobody counts it.
+  - *A return that corrects a receipt has the line of the supplier's representative too,* blank: P5.9 left that open.
+    The titles «القائم بالترحيل», «القائم بالتسليم», «مندوب المورد المستلم» and «مقدِّم التسوية» are the composers'
+    words. Both are for the owner to read on the first print.
+  - *Whoever may read a receipt sees how many times it was printed, and when last,* once it was.
+  - *Files that §13.2 did not name* (added there): `components/paper-print.ts`; `lib/rfq-print.ts` and
+    `purchase-order-print.ts`, which gave what the papers share, with their two pages; `lib/refusals.ts` and the three
+    `-view.ts`; and `paper-fixtures.ts`, by which the specs read a paper.
+  - *Owed:* the three papers on a real printer (§12.4).
+  - *Size:* about 1,080 lines of code and words and 1,430 of specs.
+  - *Rollback* (RK-30; §15 there): revert the change, after P5.W6b and P5.W6a2 where they are merged, and whatever is
+    posted: it holds no data, no setting and no permission. A print that was counted stays counted.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

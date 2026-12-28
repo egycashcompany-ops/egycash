@@ -2,8 +2,8 @@
 // without a browser, after `lib/purchase-order-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and the record draws those it has a screen for:
-//     the edit's page (P5.W1c), and the dialogs of the submission, the decision, the return and the cancel.
-//     The server lists the signed copy too, which waits for its card.
+//     the edit's page (P5.W1c), the dialogs of the submission, the decision, the return and the cancel, and
+//     the print. The server lists the signed copy too, which is its own card's.
 //   • WHAT THE STORE IS SHORT OF is worked out here as the posting does it: each line of an item is asked
 //     in the document's order, from what the lines before it left. It only marks the lines: a draft may be
 //     submitted short, for the stock may come before the last approval, which is judged by the server.
@@ -56,6 +56,7 @@ export const STOCK_ADJUSTMENT_RECORD_ACTS = [
   'submit',
   'decide',
   'return',
+  'print',
   'cancel',
 ] as const satisfies readonly AdministrationStockAdjustmentAction[];
 

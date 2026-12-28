@@ -1,7 +1,9 @@
 // What an act on a purchase request, an RFQ, a stock adjustment, an opening balance, a goods receipt or a
 // supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
-// stands, so the page has to show that (after P4.W4). Each hook is run over a real QueryClient, with its call
-// to the server alone standing in. An order's acts are `administration-keys.spec.ts`'s.
+// stands, so the page has to show that (after P4.W4). So does a receipt's print, by what refuses it alone
+// (P5.W6a): an adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is
+// run over a real QueryClient, with its call to the server alone standing in. An order's acts are
+// `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -426,6 +428,34 @@ describe('a receipt’s act refused, by what says that its record is out of date
     // No box of a receipt searches the items, so none of what one found is forgotten.
     expect(forgotten).not.toHaveBeenCalled();
     forgotten.mockRestore();
+  });
+});
+
+describe('a receipt’s print (P5.W6a)', () => {
+  // Not among `ACTS`: it goes by no version, and a key not held says that the button offered was out of date.
+  const [useAct, send] = [receipts.usePrintGoodsReceipt, receiptsApi.printGoodsReceipt];
+  const refused = (code: string): Promise<unknown[]> =>
+    after(useAct, send, new ApiError(code, 'refused', 422));
+
+  it('re-reads the receipt once it is counted, when it may have been, and when the record is behind', async () => {
+    expect(await after(useAct, send)).toEqual(RECEIPTS);
+    expect(await after(useAct, send, await unanswered(true))).toEqual(RECEIPTS);
+    expect(await after(useAct, send, new ApiError(ErrorCodes.INTERNAL, 'x', 500))).toEqual(
+      RECEIPTS,
+    );
+    for (const code of [
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual(RECEIPTS);
+    }
+  });
+
+  it('re-reads nothing after what says nothing of the record, or never left the browser', async () => {
+    expect(await refused(ErrorCodes.STALE_DOCUMENT)).toEqual([]);
+    expect(await refused(ErrorCodes.VALIDATION_FAILED)).toEqual([]);
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
   });
 });
 

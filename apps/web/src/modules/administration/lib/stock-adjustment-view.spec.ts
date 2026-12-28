@@ -40,6 +40,7 @@ import {
 
 const CREATE = 'administrationStockAdjustment.create';
 const APPROVE = 'administrationStockAdjustment.approve';
+const VIEW = 'administrationStockAdjustment.view';
 
 describe('words and tones', () => {
   it('give each status its pill: one posted is the green of what is settled, one refused is red', () => {
@@ -70,6 +71,7 @@ describe('the acts the record draws', () => {
     act('submit', CREATE),
     act('decide', APPROVE, 'separationOfDuties'),
     act('return', APPROVE),
+    act('print', VIEW),
     act('cancel', CREATE, 'outOfReach'),
   ];
   const acts = (
@@ -89,25 +91,25 @@ describe('the acts the record draws', () => {
     );
   });
 
-  it('leave out the signed copy, which the server lists before its card is there', () => {
-    const waiting = [act('signedCopy', CREATE), act('print', CREATE)];
-    expect(acts(null, waiting)).toEqual({ header: [], panel: [] });
+  it('leave out the signed copy, which is its card’s, and no other', () => {
+    const print = act('print', VIEW);
+    expect(acts(null, [act('signedCopy', CREATE), print])).toEqual({ header: [print], panel: [] });
     expect(stockAdjustmentActs(adjustmentDraft()).header.map(({ key }) => key)).toEqual([
       'edit',
       'submit',
       'cancel',
     ]);
-    // Posted, it takes its signed copy alone, so the record has no act on it.
-    expect(stockAdjustmentActs(adjustmentDetail())).toEqual({ header: [], panel: [] });
+    // Posted, it has its paper and the signed copy of it.
+    expect(stockAdjustmentActs(adjustmentDetail())).toEqual({ header: [print], panel: [] });
   });
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
-    const [edit, submit, decide, back, cancel] = listed;
+    const [edit, submit, decide, back, print, cancel] = listed;
     for (const trail of [
       adjustmentTrail(),
       adjustmentTrail({ viewerMayDecide: false, viewerMayOverride: true }),
     ]) {
-      expect(acts(trail)).toEqual({ header: [edit, submit, cancel], panel: [decide, back] });
+      expect(acts(trail)).toEqual({ header: [edit, submit, print, cancel], panel: [decide, back] });
     }
     // Offering none, the panel draws no button, and neither act is lost.
     expect(acts(adjustmentTrail({ viewerMayDecide: false }))).toEqual({

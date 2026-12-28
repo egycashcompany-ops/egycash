@@ -9,9 +9,15 @@ import type * as clientModule from '../../../shared/lib/api-client';
 import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
-import { returnCancelled, returnDraft, returnPosted, returnRow } from '../supplier-return-fixtures';
+import {
+  returnCancelled,
+  returnDraft,
+  returnPaper,
+  returnPosted,
+  returnRow,
+} from '../supplier-return-fixtures';
 import { supplierReturnKey, supplierReturnListKey } from './administration-keys';
-import { fetchSupplierReturnAttachment } from './supplier-returns-api';
+import { fetchSupplierReturnAttachment, printSupplierReturn } from './supplier-returns-api';
 import {
   useAddSupplierReturnAttachment,
   useCancelSupplierReturn,
@@ -162,6 +168,12 @@ describe('a write hands the API what the screen handed it', () => {
       await expect(press(hook, { id: 'sr-1', body })).resolves.toBeUndefined();
     },
   );
+
+  it('the print, which its page asks for with no hook: nothing but the return it is of', async () => {
+    vi.mocked(post).mockResolvedValueOnce(returnPaper());
+    await expect(printSupplierReturn('sr-1')).resolves.toEqual(returnPaper());
+    expect(post).toHaveBeenCalledExactlyOnceWith('/administration/supplier-returns/sr-1/print', {});
+  });
 
   it('a file attached, beside what it is and the version of its draft', async () => {
     const file = new File(['%PDF'], 'damage.pdf', { type: 'application/pdf' });

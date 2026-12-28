@@ -38,6 +38,7 @@ import {
   supplierReturnListKey,
 } from './api/administration-keys';
 import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
+import { GOODS_RECEIPT_PRINT_REREADS } from './api/goods-receipts-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
@@ -496,6 +497,18 @@ describe('the goods receipt’s realtime row', () => {
     ]) {
       expect(key.slice(0, 2)).toEqual(receipts);
     }
+  });
+
+  it('is reached again by a print of record, whose count no signal brings back (P5.W6a)', () => {
+    // A print goes by no version: what refuses it says that the record is behind.
+    expect(GOODS_RECEIPT_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(RECEIPT_QUERIES).toMatch(
+      /api\.printGoodsReceipt\(id\),\s*GOODS_RECEIPT_SUBTREES,\s*GOODS_RECEIPT_PRINT_REREADS,/u,
+    );
   });
 
   it('is joined by no holder of `.create` alone, nor an order’s by one of its `.approve` alone, so what they read is read again on the return to the tab', () => {

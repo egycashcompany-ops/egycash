@@ -1,6 +1,7 @@
 // The stock the specs read (P5.W1a), as the API answers it: a store, what it holds of an item, the
-// movements that made it so, the adjustments that put it right (P5.W1b), and the balances it opened with
-// (P5.W2). Imported by specs only. The names and numbers are invented: the repository is public.
+// movements that made it so, the adjustments that put it right (P5.W1b) with their paper (P5.W6a), and the
+// balances it opened with (P5.W2). Imported by specs only. The names and numbers are invented: the
+// repository is public.
 import {
   type AdministrationOpeningBalanceDetailDto,
   type AdministrationOpeningBalanceDto,
@@ -9,6 +10,8 @@ import {
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockAdjustmentDto,
   type AdministrationStockAdjustmentLineDto,
+  type AdministrationStockAdjustmentPaperDto,
+  type AdministrationStockAdjustmentPaperLineDto,
   type AdministrationStockBalanceDto,
   type AdministrationStockDocumentFileDto,
   type AdministrationStockMovementDto,
@@ -100,6 +103,7 @@ export const movementsPage = (
 
 const CREATE = 'administrationStockAdjustment.create';
 const APPROVE = 'administrationStockAdjustment.approve';
+const VIEW = 'administrationStockAdjustment.view';
 
 export const adjustmentRow = (
   over: Partial<AdministrationStockAdjustmentDto> = {},
@@ -198,7 +202,7 @@ export const adjustmentTrail = (over: Partial<ApprovalTrailDto> = {}): ApprovalT
   };
 };
 
-/** Posted: its stock has moved, so no line says what is on hand, and its signed copy is all it takes. */
+/** Posted: its stock has moved, so no line says what is on hand; it prints, and takes its signed copy. */
 export const adjustmentDetail = (
   over: Partial<AdministrationStockAdjustmentDetailDto> = {},
 ): AdministrationStockAdjustmentDetailDto => ({
@@ -223,7 +227,7 @@ export const adjustmentDetail = (
   cancelledAt: null,
   cancelledByUserId: null,
   cancelReason: null,
-  availableActions: [act('signedCopy', CREATE)],
+  availableActions: [act('print', VIEW), act('signedCopy', CREATE)],
   ...over,
 });
 
@@ -259,6 +263,7 @@ export const adjustmentPending = (
     availableActions: [
       act('decide', APPROVE),
       act('return', APPROVE),
+      act('print', VIEW),
       act('signedCopy', CREATE),
       act('cancel', CREATE),
     ],
@@ -281,6 +286,48 @@ export const adjustmentReturned = (
     approvalRounds: [returnedRound()],
     ...over,
   });
+
+/** Samples put in, as its paper prints them. */
+export const adjustmentPaperLine = (
+  over: Partial<AdministrationStockAdjustmentPaperLineDto> = {},
+): AdministrationStockAdjustmentPaperLineDto => ({
+  itemCode: ITEM.itemCode,
+  itemName: ITEM.itemName,
+  unitName: ITEM.unitName,
+  kind: 'adjustmentIn',
+  qty: 5,
+  reasonCode: 'samples',
+  reason: null,
+  ...over,
+});
+
+/** A posted adjustment's paper, as the print route answers it. */
+export const adjustmentPaper = (
+  over: Partial<AdministrationStockAdjustmentPaperDto> = {},
+): AdministrationStockAdjustmentPaperDto => ({
+  number: 'ADJ-2026-000001',
+  businessDate: '2026-12-18',
+  status: 'posted',
+  warehouse: { code: STORE.code, name: STORE.name, branchName: { ar: 'القاهرة', en: 'Cairo' } },
+  lines: [adjustmentPaperLine()],
+  notes: null,
+  approvals: [
+    {
+      stepLabel: { ar: 'مدير المخازن', en: 'Warehouses manager' },
+      deciderName: 'سارة نبيل',
+      decidedAt: '2026-12-19T09:00:00.000Z',
+    },
+  ],
+  keeperName: 'كريم فؤاد',
+  submittedByName: 'هالة نبيل',
+  ...over,
+});
+
+/** The same signed before its decision: nobody has approved it yet. */
+export const adjustmentPaperPending = (
+  over: Partial<AdministrationStockAdjustmentPaperDto> = {},
+): AdministrationStockAdjustmentPaperDto =>
+  adjustmentPaper({ status: 'pendingApproval', approvals: [], ...over });
 
 // ── The opening balances (P5.W2) ────────────────────────────────────────────
 

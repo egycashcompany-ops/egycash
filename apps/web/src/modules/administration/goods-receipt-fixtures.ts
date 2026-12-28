@@ -1,11 +1,13 @@
 // The goods receipts the specs read (P5.W3a), as the API answers them: what an issued order still brings to
-// a store, a receipt's row in the register, its record as a draft, posted and cancelled, and what an order's
-// own page is told of its receipts and their returns (P5.W5a). Imported by specs only. The names and numbers
-// are invented: the repository is public.
+// a store, a receipt's row in the register, its record as a draft, posted and cancelled, its paper (P5.W6a),
+// and what an order's own page is told of its receipts and their returns (P5.W5a). Imported by specs only.
+// The names and numbers are invented: the repository is public.
 import {
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
   type AdministrationGoodsReceiptLineDto,
+  type AdministrationGoodsReceiptPaperDto,
+  type AdministrationGoodsReceiptPaperLineDto,
   type AdministrationGoodsReceiptReturnDto,
   type AdministrationOrderGoodsReceiptDto,
   type AdministrationReceivableLineDto,
@@ -215,6 +217,56 @@ export const receiptCancelled = (
     cancelledAt: '2026-12-21T10:00:00.000Z',
     cancelledByUserId: 'u-manager',
     lines: endedLines,
+    ...over,
+  });
+
+// ── Its paper ───────────────────────────────────────────────────────────────
+
+/** Fifty reams came, all of them taken in. */
+export const receiptPaperLine = (
+  over: Partial<AdministrationGoodsReceiptPaperLineDto> = {},
+): AdministrationGoodsReceiptPaperLineDto => ({
+  itemCode: ITEM.itemCode,
+  itemName: ITEM.itemName,
+  unitName: ITEM.unitName,
+  deliveredQty: 50,
+  acceptedQty: 50,
+  rejectedQty: 0,
+  reasonCode: null,
+  reason: null,
+  ...over,
+});
+
+/** The first print of record of a posted receipt, as the print route answers it. */
+export const receiptPaper = (
+  over: Partial<AdministrationGoodsReceiptPaperDto> = {},
+): AdministrationGoodsReceiptPaperDto => ({
+  number: 'GRN-2026-000001',
+  businessDate: '2026-12-20',
+  status: 'posted',
+  printNumber: 1,
+  purchaseOrderNumber: ORDER.purchaseOrderNumber,
+  deliveryNoteNo: 'DN-4471',
+  supplier: { code: ORDER.supplier.code, name: ORDER.supplier.name },
+  warehouse: { code: STORE.code, name: STORE.name, branchName: { ar: 'القاهرة', en: 'Cairo' } },
+  lines: [receiptPaperLine()],
+  notes: null,
+  keeperName: 'كريم فؤاد',
+  postedByName: 'هالة نبيل',
+  ...over,
+});
+
+/** A draft's preview: no number, no day and nobody's name. */
+export const receiptPreview = (
+  over: Partial<AdministrationGoodsReceiptPaperDto> = {},
+): AdministrationGoodsReceiptPaperDto =>
+  receiptPaper({
+    number: null,
+    businessDate: null,
+    status: 'draft',
+    printNumber: null,
+    keeperName: null,
+    postedByName: null,
     ...over,
   });
 

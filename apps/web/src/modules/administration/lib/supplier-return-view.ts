@@ -1,8 +1,8 @@
 // How the supplier returns' screens read one (P5 plan §6.12, §7.9, §9.4): pure, so a spec proves each rule
 // without a browser, after `lib/goods-receipt-view.ts`.
 //
-//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, and the dialogs of the posting
-//     and the cancel.
+//   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1): the edit's page, the dialogs of the posting and
+//     the cancel, and the print. The signed copy is its own card's.
 //   • A RETURN IS WHOLLY ONE OF TWO, goods that go back or a correction of the receipt (OD-84 B). The server
 //     keeps no such word: the reason of its lines says which.
 //   • WHAT BECOMES OF THE QUANTITY ON THE ORDER IS THE SERVER'S WORD, for a draft and for a posted return
@@ -26,6 +26,7 @@ export const SUPPLIER_RETURN_RECORD_ACTS = [
   'edit',
   'post',
   'cancel',
+  'print',
 ] as const satisfies readonly AdministrationSupplierReturnAction[];
 
 /** A listed act the record has a button for. */

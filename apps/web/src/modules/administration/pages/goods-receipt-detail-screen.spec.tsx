@@ -1,7 +1,7 @@
 // One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
 // the words of one without, as the title under the register; the acts the server lists, the posting and the
-// return among them (P5.W4b); what a draft is warned of, each only while it is true, and its reader's own
-// approval of the order once;
+// return among them (P5.W4b), and its paper, a preview or one of record (P5.W6a); what a draft is warned of,
+// each only while it is true, and its reader's own approval of the order once;
 // its order, its store and the supplier's paper, who wrote it and how it ended; its files; its lines, with
 // what is still to come on a draft alone and what its posting will ask for under it, what went back of them
 // once something did, and their prices where the server tells them (P5.W4a); and its returns. A record
@@ -20,6 +20,7 @@ import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/goods-receipts-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
 import type * as DialogsModule from '../components/GoodsReceiptActionDialogs';
+import type * as PrintDialogModule from '../components/PrintOrderDialog';
 import type * as ErrorModule from '../components/RecordErrorState';
 import {
   ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB,
@@ -29,28 +30,33 @@ import {
   ErrorCodes,
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptPaperDto,
 } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
+import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { goodsReceiptKey } from '../api/administration-keys';
 import * as receiptsApi from '../api/goods-receipts-api';
-import { useGoodsReceipt } from '../api/goods-receipts-queries';
+import { useGoodsReceipt, usePrintGoodsReceipt } from '../api/goods-receipts-queries';
 import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttachments';
 import {
   CancelGoodsReceiptDialog,
   PostGoodsReceiptDialog,
 } from '../components/GoodsReceiptActionDialogs';
+import { usePrintsSoFar } from '../components/PrintOrderDialog';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
   ENDED_ORDER_ACTS,
   receiptCancelled,
   receiptDraft,
   receiptLine,
+  receiptPaper,
   receiptPosted,
+  receiptPreview,
   receiptReturn,
 } from '../goods-receipt-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
@@ -117,6 +123,10 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
 });
+vi.mock('../components/PrintOrderDialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof PrintDialogModule>();
+  return { ...actual, usePrintsSoFar: vi.fn(actual.usePrintsSoFar) };
+});
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
   return { ...actual, RecordErrorState: vi.fn(actual.RecordErrorState) };
@@ -127,11 +137,20 @@ vi.mock('../api/goods-receipts-api', async (importOriginal) => ({
   fetchGoodsReceiptAttachment: vi.fn(),
   addGoodsReceiptAttachment: vi.fn(),
   removeGoodsReceiptAttachment: vi.fn(),
+  printGoodsReceipt: vi.fn(),
 }));
 vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
-  return { ...actual, useGoodsReceipt: vi.fn(actual.useGoodsReceipt) };
+  return {
+    ...actual,
+    useGoodsReceipt: vi.fn(actual.useGoodsReceipt),
+    usePrintGoodsReceipt: vi.fn(actual.usePrintGoodsReceipt),
+  };
 });
+vi.mock('../../../shared/lib/print-window', () => ({
+  openPrintWindow: vi.fn(),
+  writePrintWindow: vi.fn(),
+}));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'GoodsReceiptDetailPage.tsx'), 'utf8');
@@ -140,6 +159,7 @@ type Detail = AdministrationGoodsReceiptDetailDto;
 
 const VIEW = 'administrationGoodsReceipt.view';
 const CREATE = 'administrationGoodsReceipt.create';
+const PRINT = 'administrationGoodsReceipt.print';
 const ORDERS = 'administrationPurchaseOrder.view';
 const RETURNS = 'administrationSupplierReturn.view';
 const RETURN = 'administrationSupplierReturn.create';
@@ -438,6 +458,196 @@ describe('its acts', () => {
     } as unknown as ReturnType<typeof useGoodsReceipt>);
     render(receiptDraft());
     expect(told()).toEqual(all({ unread: false, rereading: true }));
+  });
+});
+
+describe('its paper (P5.W6a)', () => {
+  const mayPrint = [act('print', PRINT)];
+  const open = vi.mocked(openPrintWindow);
+  const written = vi.mocked(writePrintWindow);
+  const asked = vi.mocked(receiptsApi.printGoodsReceipt);
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const FAILED = ar('administration.rfqs.paper.failed');
+  const COUNTED = ar(`${P}.paper.maybeCounted`, { number: 'GRN-2026-000001' });
+  const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+  const printed = (count = 1): Detail =>
+    receiptPosted({
+      availableActions: mayPrint,
+      printCount: count,
+      lastPrintedAt: '2026-12-21T09:00:00.000Z',
+    });
+  beforeEach(() => {
+    open.mockReset().mockReturnValue({ close: vi.fn() } as unknown as Window);
+    written.mockReset();
+    asked.mockReset().mockResolvedValue(receiptPaper());
+  });
+
+  it('is offered between the other acts, in the look of the others, and held in words', () => {
+    const drafted = receiptDraft({
+      availableActions: [
+        act('edit', CREATE),
+        act('post', CREATE),
+        act('cancel', CREATE),
+        ...mayPrint,
+      ],
+    });
+    expect(actsIn(render(drafted, [VIEW, CREATE, PRINT]))).toEqual([
+      'edit:on',
+      'post:on',
+      'cancel:on',
+      'print:on',
+    ]);
+    expect(page.buttons.find((props) => props['data-receipt-act'] === 'print')).toMatchObject({
+      size: 'sm',
+      variant: 'secondary',
+      children: 'طباعة إذن الاستلام',
+    });
+    const listed = [act('print', PRINT), act('signedCopy', CREATE), act('return', RETURN)];
+    expect(
+      actsIn(render(receiptPosted({ availableActions: listed }), [VIEW, RETURNS, RETURN])),
+    ).toEqual(['print:on', 'return:on']);
+    const held = render(receiptPosted({ availableActions: [act('print', PRINT, 'outOfReach')] }));
+    expect(actsIn(held)).toEqual(['print:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([ar(`${P}.reasons.outOfReach`)]);
+  });
+
+  it('is printed at the press the first time, and so is a preview: no dialog, and the tab first', async () => {
+    for (const [receipt, paper, title] of [
+      [receiptPosted({ availableActions: mayPrint }), receiptPaper(), 'GRN-2026-000001'],
+      [receiptDraft({ availableActions: mayPrint }), receiptPreview(), 'مسودة'],
+    ] as const) {
+      vi.clearAllMocks();
+      asked.mockResolvedValue(paper);
+      render(receipt);
+      press('data-receipt-act', 'print');
+      // Opened within the click, before anything is awaited.
+      expect(open, receipt.status).toHaveBeenCalledExactlyOnceWith(ar('common.loading'));
+      await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(1));
+      expect(written.mock.lastCall?.[1], receipt.status).toContain(title);
+      expect(state.open, receipt.status).toBeNull();
+      expect(asked, receipt.status).toHaveBeenCalledExactlyOnceWith('gr-1');
+      expect(open.mock.invocationCallOrder[0]).toBeLessThan(asked.mock.invocationCallOrder[0] ?? 0);
+      expect(said, receipt.status).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is made one at a time, by a button that says so and keeps the focus', () => {
+    vi.mocked(usePrintGoodsReceipt).mockReturnValueOnce({
+      isPending: true,
+      mutateAsync: asked,
+    } as unknown as ReturnType<typeof usePrintGoodsReceipt>);
+    // One that was printed before, which would else ask first.
+    const html = render(printed());
+    expect(actsIn(html)).toEqual(['print:on']);
+    expect(/<button[^>]*data-receipt-act="print"[^>]*>/u.exec(html)?.[0]).toContain(
+      'aria-disabled="true"',
+    );
+    press('data-receipt-act', 'print');
+    expect(open).not.toHaveBeenCalled();
+    expect(state.open).toBeNull();
+    expect(render(printed())).not.toContain('aria-disabled="true"');
+  });
+
+  it('is asked about once one was printed, and nothing is opened or sent before the confirm', async () => {
+    expect(render(printed())).not.toContain('role="dialog"');
+    press('data-receipt-act', 'print');
+    expect(state.open).toBe('print');
+    const html = render(printed());
+    const asks = html.slice(html.indexOf('role="dialog"'));
+    expect(asks).toContain(ar(`${P}.acts.print`));
+    expect(asks).toContain(ar(`${P}.dialogs.print.body`));
+    expect(asks).toContain('data-order-prints=""');
+    expect(open).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+    press('children', ar('common.print'));
+    // The confirm is the click the tab opens in.
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(state.open).toBeNull();
+    await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(1));
+    expect(asked).toHaveBeenCalledExactlyOnceWith('gr-1');
+  });
+
+  it('asks before the second though the record does not say the first yet, or never may', () => {
+    const receipt = receiptPosted({ availableActions: mayPrint });
+    const counting = vi.fn();
+    for (const known of [
+      { count: 1, unsure: false },
+      { count: 0, unsure: true },
+    ]) {
+      state.open = null;
+      vi.mocked(usePrintsSoFar).mockReturnValueOnce({ ...known, lastAt: null, counting });
+      render(receipt);
+      press('data-receipt-act', 'print');
+      expect(open).not.toHaveBeenCalled();
+      expect(state.open).toBe('print');
+    }
+  });
+
+  it('sends each print through what counts them, for the receipt as it was last read', async () => {
+    const counting = vi.fn((send: () => Promise<AdministrationGoodsReceiptPaperDto>) => send());
+    const known = { count: 0, lastAt: null, unsure: false, counting };
+    vi.mocked(usePrintsSoFar).mockReturnValueOnce(known);
+    const receipt = receiptPosted({ availableActions: mayPrint });
+    render(receipt);
+    const told = (): unknown[] | undefined => vi.mocked(usePrintsSoFar).mock.lastCall;
+    expect(told()).toEqual([receipt, true, expect.any(Number)]);
+    expect(told()?.[2]).toBeGreaterThan(0);
+    press('data-receipt-act', 'print');
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledExactlyOnceWith('gr-1'));
+    expect(counting).toHaveBeenCalledOnce();
+    // A draft's preview is counted by nobody, and neither is what a cancelled one never prints.
+    for (const other of [receiptDraft(), receiptCancelled()]) {
+      render(other);
+      expect(told(), other.status).toEqual([other, false, expect.any(Number)]);
+    }
+  });
+
+  it('says why none came: a blocked tab, its refusal in the receipt’s words, or a count in doubt', async () => {
+    const none = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'status', code: 'notAvailable', message: 'x' },
+    ]);
+    const posted = receiptPosted({ availableActions: mayPrint });
+    const drafted = receiptDraft({ availableActions: mayPrint });
+    for (const [receipt, error, why] of [
+      [posted, none, ar(`${P}.refusals.paperNotAvailable`)],
+      [posted, broken, COUNTED],
+      [drafted, broken, errorMessage(broken, 'ar')],
+    ] as const) {
+      said.mockClear();
+      asked.mockRejectedValue(error);
+      render(receipt);
+      press('data-receipt-act', 'print');
+      await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, why));
+    }
+    // One posted by somebody since, whose tab was closed before its paper came: a draft has no number.
+    said.mockClear();
+    asked.mockResolvedValue(receiptPaper());
+    open.mockReturnValue({ close: vi.fn(), closed: true } as unknown as Window);
+    render(drafted);
+    press('data-receipt-act', 'print');
+    await vi.waitFor(() => expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, COUNTED));
+    said.mockClear();
+    asked.mockClear();
+    open.mockReturnValue(null);
+    render(posted);
+    press('data-receipt-act', 'print');
+    await vi.waitFor(() =>
+      expect(said).toHaveBeenCalledExactlyOnceWith(
+        FAILED,
+        ar('administration.rfqs.paper.popupBlocked'),
+      ),
+    );
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('is counted last among how the receipt ended, and not before the first', () => {
+    const counted = [ar(`${ORDER}.fields.printCount`), ar(`${ORDER}.fields.lastPrintedAt`)];
+    expect(stamps(render(printed(1250))).slice(-2)).toEqual([
+      [counted[0], formatNumber(1250, 'ar')],
+      [counted[1], formatDate('2026-12-21T09:00:00.000Z', 'ar')],
+    ]);
+    const unprinted = render();
+    for (const label of counted) expect(unprinted).not.toContain(label);
   });
 });
 

@@ -27,6 +27,7 @@ import {
   ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
   ErrorCodes,
@@ -1487,6 +1488,8 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b, P5
     [BLOCKED, 'lines.0.lineId', 'unknownLine', `${P}.unknownLine`, { line: 0, part: 'lineId' }],
     [BLOCKED, 'lines.1.lineId', 'duplicateLine', `${P}.duplicateLine`, { line: 1, part: 'lineId' }],
     [INVALID, 'branchId', 'OUT_OF_REACH', `${P}.branchOutOfReach`, { warehouse: true }],
+    // What its print answers of one that has no paper now.
+    [BLOCKED, 'status', 'notAvailable', `${P}.paperNotAvailable`, null],
   ] as const;
 
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
@@ -1499,11 +1502,12 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b, P5
     },
   );
 
-  it('words every problem the contracts name for a draft’s save and for its submission', () => {
+  it('words every problem the contracts name for a draft’s save, its submission and its print', () => {
     const worded = ROWS.map(([, , detail]): string => detail);
     for (const problem of [
       ...ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
       ...ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+      ...ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
     }
@@ -1639,6 +1643,7 @@ describe('a stock adjustment’s refusal, and where its words belong (P5.W1b, P5
         'lines.0.reason',
         'attachments',
         'departmentId',
+        'status',
       ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew' }])),
       refused(ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES, [], 403),
     ]) {
@@ -1828,6 +1833,8 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b, P5.W4
     [RETIRED, 'lines.1.itemId', 'inactive', `${G}.itemInactive`, at(1, 'itemId')],
     [UNIT, 'lines.3.itemId', 'unitChanged', `${G}.unitChanged`, at(3, 'itemId')],
     [DUTIES, 'actor', 'A2', `${RECEIPT}.reasons.separationOfDuties`, null],
+    // What its print answers of one that has no paper now.
+    [BLOCKED, 'status', 'notAvailable', `${G}.paperNotAvailable`, null],
   ] as const;
 
   /** More accepted than is left, whose message is what is left, and no more. */
@@ -1860,12 +1867,13 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b, P5.W4
     expect(overToComeWord(1500)).toEqual({ key: `${G}.qtyTooLarge`, place: null, left: 1500 });
   });
 
-  it('words every problem the contracts name for a draft’s save and for its posting', () => {
+  it('words every problem the contracts name for a draft’s save, its posting and its print', () => {
     const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
     for (const problem of [
       ...ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
       ...ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
       ...ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS,
+      ...ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
     }
@@ -1944,9 +1952,13 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b, P5.W4
       refused(ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE, [
         { field: 'warehouseId', code: 'inactive' },
       ]),
-      ...['purchaseOrderId', 'warehouseId', 'lines.0.poLineId', 'lines.0.acceptedQty'].map(
-        (field) => refused(BLOCKED, [{ field, code: 'somethingNew' }]),
-      ),
+      ...[
+        'purchaseOrderId',
+        'warehouseId',
+        'lines.0.poLineId',
+        'lines.0.acceptedQty',
+        'status',
+      ].map((field) => refused(BLOCKED, [{ field, code: 'somethingNew' }])),
       refused(BLOCKED, []),
     ]) {
       expect(receiptRefusalWords(error)).toEqual([]);
@@ -1983,6 +1995,8 @@ describe('a supplier return’s refusal, and where its words belong (P5.W4a, P5.
     [BLOCKED, 'lines.1.grnLineId', 'unknownLine', `${V}.unknownLine`, at(1, 'grnLineId')],
     [BLOCKED, 'lines.2.grnLineId', 'duplicateLine', `${V}.duplicateLine`, at(2, 'grnLineId')],
     [UNIT, 'lines.1.itemId', 'unitChanged', `${V}.unitChanged`, at(1, 'itemId')],
+    // What its print answers of one that has no paper now.
+    [BLOCKED, 'status', 'notAvailable', `${V}.paperNotAvailable`, null],
   ] as const;
 
   /** More than is left to return, or than the store holds: its message is the figure, and no more. */
@@ -2021,11 +2035,12 @@ describe('a supplier return’s refusal, and where its words belong (P5.W4a, P5.
     expect(overReturnableWord(0)).toEqual({ key: `${V}.qtyNone`, place: null });
   });
 
-  it('words every problem the contracts name for a draft’s save and for its posting', () => {
+  it('words every problem the contracts name for a draft’s save, its posting and its print', () => {
     const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
     for (const problem of [
       ...ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
       ...ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
+      ...ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
     ]) {
       expect(worded, problem).toContain(problem);
     }
@@ -2105,7 +2120,7 @@ describe('a supplier return’s refusal, and where its words belong (P5.W4a, P5.
       refused(BLOCKED, [{ field: 'lines.0.reason', code: 'mixed' }]),
       refused(UNIT, [{ field: 'lines.0.itemId', code: 'inactive' }]),
       refused(UNIT, [{ field: 'lines.0.qty', code: 'unitChanged' }]),
-      ...['lines', 'lines.0.grnLineId', 'lines.0.qty', 'lines.0.reason'].map((field) =>
+      ...['lines', 'lines.0.grnLineId', 'lines.0.qty', 'lines.0.reason', 'status'].map((field) =>
         refused(BLOCKED, [{ field, code: 'somethingNew' }]),
       ),
       refused(BLOCKED, []),

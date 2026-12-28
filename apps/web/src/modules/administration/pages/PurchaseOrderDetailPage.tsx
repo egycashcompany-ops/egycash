@@ -60,7 +60,6 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { toast } from '../../../shared/ui/toast/toast-store';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { useOrderGoodsReceipts } from '../api/goods-receipts-queries';
 import {
@@ -73,6 +72,7 @@ import { ClosePurchaseOrderDialog } from '../components/ClosePurchaseOrderDialog
 import { Fact } from '../components/DocumentFacts';
 import { EarlierRounds } from '../components/EarlierRounds';
 import { OrderReceipts } from '../components/OrderReceipts';
+import { printRecordAndSay } from '../components/paper-print';
 import { PrintOrderDialog, usePrintsSoFar } from '../components/PrintOrderDialog';
 import {
   CancelPurchaseOrderDialog,
@@ -102,7 +102,7 @@ import {
   type TakenSince,
 } from '../lib/purchase-order-view';
 import { actOf, formatYmd, nameOf } from '../lib/purchase-request-view';
-import { draftMoved, maybeStored, orderRefusalAlert, readRefused } from '../lib/refusals';
+import { draftMoved, orderRefusalAlert, readRefused } from '../lib/refusals';
 import { orderLineLeft } from '../lib/remainder-form';
 
 const P = 'administration.purchaseOrders';
@@ -121,40 +121,26 @@ const NEXT_FACTS =
 type Translate = ReturnType<typeof useT>;
 
 /**
- * Prints the order's paper, and says why when none was printed: the browser blocked the tab, the server
- * refused it, or it failed on the way. One that may have been counted says so in place of its failure:
- * the server had answered its number, or never answered for an order whose prints are counted (`status`).
- * It names the order, whose page the reader may have left meanwhile.
- * The toast's title is cut to one line, so the reason is its description.
+ * Prints the order's paper, or says why none came (`printRecordAndSay`): its `status` says whether its
+ * prints are counted.
  */
-export const printOrderAndSay = async (
+export const printOrderAndSay = (
   load: () => Promise<AdministrationPurchaseOrderPaperDto>,
   { number, status }: Pick<AdministrationPurchaseOrderDetailDto, 'number' | 'status'>,
   locale: Locale,
   t: Translate,
-): Promise<void> => {
-  /** What the server answered, kept for a tab that could not be written after it. */
-  const server: { paper?: AdministrationPurchaseOrderPaperDto } = {};
-  try {
-    const printed = await printPurchaseOrderPaper(async () => (server.paper = await load()), {
-      waiting: t('common.loading'),
-      print: t('common.print'),
-      close: t('common.close'),
-    });
-    if (printed === null) toast.error(t(`${R}.paper.failed`), t(`${R}.paper.popupBlocked`));
-  } catch (error) {
-    const counted =
-      server.paper === undefined
-        ? maybeStored(error) && PO_PRINTS_RECORD[status]
-        : server.paper.printNumber !== null;
-    toast.error(
-      t(`${R}.paper.failed`),
-      counted
-        ? t(`${P}.paper.maybeCounted`, { number: number ?? '' })
-        : orderRefusalAlert(error, locale, t),
-    );
-  }
-};
+): Promise<void> =>
+  printRecordAndSay(
+    printPurchaseOrderPaper,
+    load,
+    {
+      counts: PO_PRINTS_RECORD[status],
+      number,
+      maybeCounted: (named) => t(`${P}.paper.maybeCounted`, { number: named }),
+      refusal: (error) => orderRefusalAlert(error, locale, t),
+    },
+    t,
+  );
 
 /** Which act's dialog is open; the edit is a page of its own. */
 type OpenAct = Exclude<PurchaseOrderAct['key'], 'edit'> | null;
@@ -807,7 +793,11 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
   }, [receipts.error]);
   const print = usePrintPurchaseOrder();
   const [open, setOpen] = useState<OpenAct>(null);
-  const prints = usePrintsSoFar(order, dataUpdatedAt);
+  const prints = usePrintsSoFar<AdministrationPurchaseOrderPaperDto>(
+    order,
+    order !== undefined && PO_PRINTS_RECORD[order.status],
+    dataUpdatedAt,
+  );
   /** Closes the dialog of the act answered, and never another opened while its answer was out. */
   const close = (answered: OpenAct) => (): void =>
     setOpen((now) => (now === answered ? null : now));
@@ -1061,6 +1051,8 @@ const PurchaseOrderRecord = ({ id }: { id: string }): JSX.Element => {
       <PrintOrderDialog
         open={open === 'print'}
         onClose={close('print')}
+        title={t(`${P}.acts.print`)}
+        body={t(`${P}.dialogs.print.body`)}
         prints={prints}
         onPrint={() => void printNow()}
       />

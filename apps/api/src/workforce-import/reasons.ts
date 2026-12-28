@@ -18,6 +18,10 @@ import type { LocalizedString } from '@ecms/contracts';
 
 const both = (ar: string, en: string): LocalizedString => ({ ar, en });
 
+/** `28/02/2021`: slashes keep a date in its own order inside an Arabic sentence, dashes do not. */
+export const onDay = (date: Date): string =>
+  date.toISOString().slice(0, 10).split('-').reverse().join('/');
+
 /** Why a ROW could not be read at all (`plan.ts`). */
 export const rowReasons = {
   noCode: () => both('لا يوجد كود موظف', 'no employee code'),
@@ -46,6 +50,11 @@ export const rowReasons = {
     ),
 } as const;
 
+const CAME_BACK_OR_LEFT = both(
+  'في حالة العودة إلى العمل يلزم تاريخ العودة، وفي حالة ترك العمل تُنهى الخدمة من ملف الموظف.',
+  'If they came back, the date they came back is needed; if they left, end their service from their file.',
+);
+
 /** Why a PERSON who was read could still not be imported (`run.ts`). */
 export const personReasons = {
   codeHeldByDeleted: (code: string) =>
@@ -69,6 +78,56 @@ export const personReasons = {
     both(
       `الرقم القومي مسجَّل لموظف على رأس العمل بكود ${code}`,
       `this National ID already belongs to employee ${code}, who is employed`,
+    ),
+  codeOfSomebodyElse: (code: string) =>
+    both(
+      `الكود ${code} مسجَّل في النظام لشخص آخر برقم قومي مختلف`,
+      `code ${code} belongs to somebody else in the registry, with a different National ID`,
+    ),
+  /** Only the code matches: with no National ID on one side, the name is all there is to go by. */
+  codeUnderAnotherName: (code: string, name: string) =>
+    both(
+      `الكود ${code} مسجَّل في النظام باسم «${name}»، ولا يوجد رقم قومي في الملف أو في السجل يؤكد أنه الشخص نفسه`,
+      `code ${code} is registered to “${name}”, and there is no National ID in the file or on the ` +
+        'record to confirm it is the same person',
+    ),
+  codeTwiceInFile: (code: string, name: string) =>
+    both(
+      `الكود ${code} وارد في الملف لشخص آخر أيضًا: ${name}`,
+      `code ${code} is in the file for somebody else too: ${name}`,
+    ),
+  exitNotYetDue: (leftAt: string) =>
+    both(
+      `تاريخ الاستبعاد في الملف ${leftAt} لم يأتِ بعد، فلم يُسجَّل شيء. إذا كان التاريخ صحيحًا يُعاد رفع الملف بعده، وإلا يُصحَّح في الملف.`,
+      `the file's exit date, ${leftAt}, has not come yet, so nothing was recorded. If the date is right, ` +
+        'upload the file again after it; if not, correct it in the file.',
+    ),
+  // The four below: the file says they left, the registry has them on duty, and it cannot be told whether
+  // they came back (`past-employment.ts`). Their service is never ended on it, so each says what is needed.
+  endedHereAlready: (name: string, endedAt: string, since: string, leftAt: string) =>
+    both(
+      `${name}: الفترة الواردة في الملف مسجَّلة في النظام منتهية يوم ${endedAt}، والخدمة الحالية منذ ${since}، وتاريخ الاستبعاد في الملف ${leftAt}. لم تُنهَ الخدمة. إذا كان الاستبعاد من الخدمة الحالية فتُنهى من ملف الموظف.`,
+      `${name}: the employment in the file ended here on ${endedAt}, they have been on duty again since ` +
+        `${since}, and the file's exit date is ${leftAt}. Their service was not ended. If it is the ` +
+        'current employment that ended, end it from their file.',
+    ),
+  onDutySinceEarlier: (name: string, since: string, leftAt: string) =>
+    both(
+      `${name}: على رأس العمل في النظام منذ ${since}، وتاريخ الاستبعاد في الملف ${leftAt} أقدم من إضافة الاسم إلى النظام. لم تُنهَ الخدمة. ${CAME_BACK_OR_LEFT.ar}`,
+      `${name}: on duty here since ${since}, and the file's exit date, ${leftAt}, is older than ` +
+        `their record in the system. Their service was not ended. ${CAME_BACK_OR_LEFT.en}`,
+    ),
+  scannedAfterLeaving: (name: string, leftAt: string, scannedAt: string) =>
+    both(
+      `${name}: توجد بصمة يوم ${scannedAt} بعد تاريخ الاستبعاد في الملف ${leftAt}. لم تُنهَ الخدمة. ${CAME_BACK_OR_LEFT.ar}`,
+      `${name}: scanned on ${scannedAt}, after the file's exit date, ${leftAt}. ` +
+        `Their service was not ended. ${CAME_BACK_OR_LEFT.en}`,
+    ),
+  onDutyUnderAnotherCode: (name: string, code: string, since: string, leftAt: string) =>
+    both(
+      `${name}: على رأس العمل في النظام بكود ${code} منذ ${since}، وتاريخ الاستبعاد في الملف ${leftAt}. لم تُنهَ الخدمة. ${CAME_BACK_OR_LEFT.ar}`,
+      `${name}: on duty here under code ${code} since ${since}, and the file's exit date is ` +
+        `${leftAt}. Their service was not ended. ${CAME_BACK_OR_LEFT.en}`,
     ),
   exitedUnderAnotherCode: (code: string) =>
     both(

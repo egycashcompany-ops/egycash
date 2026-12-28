@@ -12,7 +12,7 @@
 //
 // So a mutation the engine makes WITHOUT recording a change entry is deliberately absent —
 // `employmentPeriods` is the notable one (an exit closes the open period, a rehire pushes a new
-// one, `dataCorrection` rewrites the first one's `hiredAt`, and none of the three records it).
+// one, `dataCorrection` rewrites the current one's `hiredAt`, and none of the three records it).
 // Listing it would mean claiming a collision the change log cannot evidence.
 //
 // A WARNING, NEVER A BLOCK. Two actions may legitimately touch one field — a raise scheduled for

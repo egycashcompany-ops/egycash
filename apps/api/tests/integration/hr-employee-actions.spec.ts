@@ -852,6 +852,35 @@ describe('personnel actions — rehire (same number, D2 override)', () => {
     expect(after.employmentPeriods[1]?.exitedAt).toBeNull();
   });
 
+  it('corrects the hire date of the employment they are serving, never of the one before it', async () => {
+    const emp = await exited(true);
+    const rehired = await action(emp.id, 'rehire', {
+      type: 'rehire',
+      terms: {
+        jobTitleId: JOB_TITLE_ID,
+        departmentId: DEPARTMENT_ID,
+        branchId: BRANCH_ID,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+        startDate: START_DATE,
+      },
+      version: emp.version,
+    });
+    expect(rehired.status).toBe(201);
+    const before = await reread(emp.id);
+    const corrected = await action(emp.id, 'employment', {
+      type: 'dataCorrection',
+      hiringDate: '2026-12-01',
+      reason: 'the day they came back',
+      version: before.version,
+    });
+    expect(corrected.status).toBe(201);
+    const after = await reread(emp.id);
+    expect(after.hiredAt.slice(0, 10)).toBe('2026-12-01');
+    expect(after.employmentPeriods[0]).toEqual(before.employmentPeriods[0]);
+    expect(after.employmentPeriods[1]?.hiredAt.slice(0, 10)).toBe('2026-12-01');
+  });
+
   it('the rehire-check endpoint surfaces the exited match by national id', async () => {
     // Register directly with a NID, exit, then check.
     const nid = nextNid();

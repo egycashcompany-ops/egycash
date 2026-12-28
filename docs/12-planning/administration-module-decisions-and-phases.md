@@ -7671,6 +7671,94 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change, by itself, at any time: it holds no data, no setting and no
     permission. P5.10b is not reverted before it, or the three pages answer that nothing was found; nor are P5.W6a2 and
     P5.W6a1.
+- **P5.11b built** (2026-12-28). What the deliveries of an order tell, as the P5 re-detail's §11 says: six notices, in
+  the system and by e-mail. A posted goods receipt tells the buyer of its order, and whoever asked for the goods it
+  accepted. A posted supplier return tells the buyer and, where it corrects a receipt of an order that was ended short,
+  whoever asked for what it gives back. An order ended short tells whoever asked for what will not come, and a part
+  cancelled of an order that a correction opened again tells those of them whose request has closed. The last two are of
+  late deliveries: the morning after an order's delivery date, its buyer and whoever receives at its stores are to be
+  told that something is still to come. **No late delivery is told of before P5.12,** the start of the stores: the code
+  is here, and nothing runs it. With it comes the script that measures contention, which now posts five goods receipts
+  too. No page, route, key, field, index, event or word of the trail is new. Where the code had to choose, or does other
+  than the re-detail says:
+  - *Nobody is left out for having done it,* as since P2: a buyer who posted the receipt of their own order hears of it
+    as its buyer. The buyer is whoever wrote the order (`createdBy`).
+  - *A notice says one number, and opens a page that its reader may open:* the buyer's the order, a requester's their
+    own request, without the order's number, and a keeper's «بانتظار التوريد» with that order's lines alone, for a
+    keeper may not open an order. No notice names the receipt or the return, a price or the supplier.
+  - *Whose goods came is read from the order as the receipt left it* (`requestsReceivedFor`): what has arrived of a line
+    goes to its requests in their order, the oldest first (OD-25 A), so of two receipts at one moment each tells its own
+    part. Goods that were all refused are told to the buyer alone.
+  - *What will not come is told of what was given back,* to closed requests too. A part cancelled is told only where the
+    request has closed by the time it is read, after the commit: on any other it can be ordered again. An order
+    cancelled whole says what it said before the receipts, and nothing more.
+  - *They go after the commit, the audit rows and the signals, and before the events.* One that cannot be sent undoes
+    nothing and holds back none of the others, and is not sent again, as those of P2 to P4 are not.
+  - *A late delivery is told once* for a person, an order and its delivery date, so a morning with no run is made good
+    by the next. The order is read again just before, and only the stores that still wait for something are told. Its
+    two notices are both tried before the failure of either fails the run; a template that is switched off fails it
+    every morning until it is on again. Two runs at one moment leave one notice each, though either may be recorded as
+    failed; the next finds nothing left to say.
+  - *Why it is not armed:* until receipts are recorded every order past its date would be called late, whatever came,
+    and its one notice would be spent. The module still has four scheduled tasks, a case fails if it has a fifth, and
+    the route that runs a task by hand answers 404 for this one. **Its first run after P5.12 tells** each buyer, once
+    for each order, of every issued order of theirs that is past its delivery date and not recorded as received in full,
+    whatever came of it on paper; and whoever may then post a receipt at a store of such an order. The storekeeper's
+    role has no holder at that moment (§15 there), so a keeper hears on the first run after they get it.
+  - *Owed by the web before then* (§11.3, added there): with another branch chosen in the top bar, the page that a
+    keeper's notice opens is empty, and says that nothing of the order is still to come to their warehouses.
+  - *No index serves that sweep* (§6.10, added there): each run walks the orders' collection by `_id`, as the sweeps
+    before it walk theirs, and one line of the log says how many orders it swept and what came of them. Each late order
+    it reads again, asks who receives at each of its branches, and looks up one key a person, every morning until its
+    goods are recorded. On a developer's machine, shared with other work, over 500 issued orders of 5 and then of 100
+    lines: none late, 0.2 and 1.5 seconds; 50 late, about 7.5 seconds on the first morning, for 300 notices, and 1.2 and
+    2.4 on the next; all 500 late, about 65 seconds for 2,700 notices, for 50 of the orders had been told of already,
+    and 11 and 13 on the next. With 5,000 closed orders beside them, and 50 late that had been told of, 1.3 seconds.
+    The first run is the long one. If the orders grow many, an index is the remedy.
+  - *The script,* `scripts/measure-purchase-request-contention.mjs`, posts five receipts of a hundred lines at once,
+    beside its ten submissions of requests and ten of orders. **It now checks and stops unless it is given `--write`,**
+    for the first two halves too: whoever ran it before has to add it. It takes no other argument. It reads the API's
+    address from `ECMS_STAGING_URL`, a name older than the decision below, and the logins' tokens from the variables
+    that its header lists: for the receipts `ECMS_KEEPER_TOKENS` and `ECMS_ISSUED_ORDER_IDS`, five of each, every order
+    another one, or neither. Made by hand first: five issued orders, each of a hundred lines of items kept in stock, its
+    hundred to one store, the same for the five or another for each; and five keepers who approved none of them, under a
+    role that holds `administrationItem.view`, and `administrationGoodsReceipt.create` and `.view` over the store's
+    branch, for without the last a keeper who writes a draft is answered with no record. All of it is read before the
+    first write, with every login, so that one that has run out ends a dry run too; a token with a line break in it is
+    refused by its place in the list and is not printed. A run that breaks off while it drafts says how many drafts it
+    leaves, for each holds what it names until somebody cancels it. **What it posts is for good,** and an item that it
+    moved can never take an opening balance in that store: so never in production, and never with the stores or the
+    items of the rehearsal. It refuses a shell whose `NODE_ENV` is `production` and prints the address it would write
+    to, but the API does not say which environment it is, so that is for whoever runs it to read.
+  - *Its figures on a developer's machine,* where the API and its database ran beside other work: ten requests of a
+    hundred lines submitted at once, the slowest in 0.7 seconds; ten orders of a hundred lines, 2.1; five receipts of a
+    hundred lines into one store, 1.2. All committed, and their numbers followed one another. The mark is five seconds.
+    They show that the script works and that the postings do not stand in one another's way there; they settle neither
+    criterion 13 of the re-detail nor criterion 8 of P2.
+  - *There is no staging* (§1 there, corrected). The company has production alone, by its owner's decision of 2026-12-02
+    (ADR-043, decision 11), and the re-detail, like this design (§18.3.2), the plans of P2 to P4 and the entries above,
+    asked for the measurement, the rehearsal and the owner's acceptance there. Each place of the re-detail that did now
+    says where the thing can be tried, or that it cannot be measured until the owner names a place. *Still owed by the
+    owner:* that place.
+  - *Working defaults, for the owner:* that a requester is not told that their request has closed; that one whose goods
+    went back and came again hears twice that goods arrived; that a keeper who gets the key later is told of each order
+    that is late at their store by then; that a keeper who approved an order, and so may not post its receipt, is told
+    that it is late all the same, for a colleague may; and that whoever is the buyer, a requester and a keeper of one
+    order hears as each.
+  - *Seen, and left as it is:* the platform puts a notice in the inbox of an account that is disabled too, and these are
+    no exception. And no act moves the delivery date of an issued order today, so that a late one is told of again after
+    its date moves is tried only on a date that a test writes.
+  - *The tests are two files more* (§12.2, corrected there): `administration-delivery-notices.spec.ts`, 14 cases of the
+    receipts, the returns and the goods that will not come, each of which lists every notice that its act wrote; and
+    `administration-late-deliveries.spec.ts`, 13 of the daily run, which the file calls by itself. The script has a spec
+    of its own, `administration-contention-script.spec.ts`, among the module's, for the API's runner reads none under
+    `scripts/`: 37 cases, against a server that the spec plays.
+  - *Size:* about 750 lines of code and 2,630 of specs. A run of CI takes about 11 minutes.
+  - *Files §13 there did not name* (added there): `procurement/purchase-orders/purchase-order-progress.ts`, and a
+    comment in the audit file of the receipts and in that of the returns.
+  - *Rollback* (RK-30; §15 there): revert the change, and not while P5.12 stands, which arms the late deliveries' task.
+    Nobody is told of a delivery then, as before it. The templates stay seeded and nothing sends them; notices already
+    sent stay, and a keeper's, if any was sent, opens nothing until the change is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

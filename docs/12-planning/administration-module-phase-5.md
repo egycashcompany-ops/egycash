@@ -286,8 +286,9 @@ Two documentation pull requests, then thirty of code: eighteen API slices and tw
 six until 2026-12-25, when P5.W1 was split in three, twenty-one until 2026-12-26, when P5.6 was split in two, twenty-two
 until 2026-12-27, when P5.W3, P5.W4, P5.7, P5.8 and P5.11 were, and twenty-seven until 2026-12-28, when P5.10 was and
 P5.W6 was split in three, as the order below says). The two rows of P5.W5 are one pull request (added 2026-12-27,
-P5.W5), and so is the one row of P5.9, built in two parts (added 2026-12-28, P5.9). An API slice comes before the
-screens that use it, and carries its contracts and tests.
+P5.W5), and so is the one row of P5.9, built in two parts (added 2026-12-28, P5.9). Two more, which mend what the module
+had before, came of the phase's reviews and are not counted here: its older editors (#1056) and its registers (#1065;
+added 2026-12-28). An API slice comes before the screens that use it, and carries its contracts and tests.
 
 | Pull request | Content | Depends on | Size (lines of code) |
 |---|---|---|---|
@@ -2649,10 +2650,11 @@ operator's, and P5.12 is merged at the end of step 5:
 
 1. The API and the worker are deployed from one commit of `main` that holds all of P5 but P5.12.
 2. The five postings of §12.4 are timed, and one full rehearsal is run, in a place that the owner names, for there is no
-   staging (§1; corrected 2026-12-28, P5.11b: this said on staging). Until they name one this step cannot be done. The
-   rehearsal is run under a role made by hand with the two keys that wait for P5.12: an opening that leaves out goods
-   which came on an order not received yet, that order's receipt (added 2026-12-28, for criterion 18), a receipt in two
-   parts, a wrong receipt corrected, a real return, an adjustment approved, the integrity report clean.
+   staging (§1; corrected 2026-12-28, P5.11b: this said on staging). Until they name one this step cannot be done, and
+   no store starts, unless they write that it may start without them (added at the close, 2026-12-28). The rehearsal is
+   run under a role made by hand with the two keys that wait for P5.12: an opening that leaves out goods which came on
+   an order not received yet, that order's receipt (added 2026-12-28, for criterion 18), a receipt in two parts, a wrong
+   receipt corrected, a real return, an adjustment approved, the integrity report clean.
 3. Each item's kind and unit are read once more. Both lock with the item's first movement.
 4. The storekeeper's role is first taken off whoever holds it, on the users' page: with a chain set, an approved
    adjustment could be an item's first movement. Then, on `/system/approvals`: a chain for stock adjustments, its last
@@ -2707,7 +2709,7 @@ Design §18.3.2's nine, worded so that one test or one reading decides each, and
 work add. A test file is one of §12.2's; "the lead" reads it in the pull request or at the close. The files of 6, 7, 9,
 10, 14, 15 and 18 are corrected 2026-12-27, as P5.8a wrote them: what one file of the receipts was to hold is in four
 more; and, on 2026-12-28, those of 16 and 17 as P5.9 wrote them, of 15 and 20 as P5.10a did, of 19 as P5.10b did, and of
-22 as P5.11b did. The same day, as the phase was read against them at its close, the files of 3, 6, 7, 8 and 19 are
+22 as P5.11b did. The same day, as the phase was read against them at its close, the files of 3, 6, 7, 8, 19 and 20 are
 corrected, and the words of 4, 6, 8, 11, 15, 23 and 25, each to what the code does and the sections above say.
 
 | # | Holds when | Checked by |
@@ -2731,7 +2733,7 @@ corrected, and the words of 4, 6, 8, 11, 15, 23 and 25, each to what the code do
 | 17 | **The files.** An adjustment that writes goods off is not submitted without its evidence; a draft receipt takes its delivery papers and a posted one no more; the signed copies follow each document's own guard sets | the file of each document; the copies of a receipt and of a return `administration-stock-signed-copies`, an adjustment's `administration-stock-adjustment-decisions` |
 | 18 | **Goods that came first.** An order whose goods came before their receipt ends closed, with the balance equal to the count (P5Q-2) | `administration-goods-receipt-corrections`; then the rehearsal |
 | 19 | **The cards and the report.** Opening plus in less out is closing; the card of an item's whole history in one store never shows a balance below zero (§7.13 says when one of some days may); `stock-integrity` finds nothing over all that the files of §12.2 wrote but what their worlds planted, and finds one planted drift of each of its checks | `administration-stock-reports`, `administration-stock-integrity` and the invariant; then §12.4's fourth row, for the cards on paper |
-| 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-exports`, the two cards' `administration-stock-reports`; the owner or a buyer, for Excel |
+| 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-exports`, the two cards' `administration-stock-reports`, the orders' `administration-purchase-orders`; the owner or a buyer, for Excel |
 | 21 | **Nothing out of reach.** Each of the twelve keys is in a ready-made role once P5.12 is merged, and the two that start a store in none before it; each page has a row, or a page that links to it | `administration.module.spec.ts`, `seed-navigation-administration.spec.ts` |
 | 22 | **The notices.** Each act tells the audience §11.1 names, and nobody else; a late order is told once | `administration-stock-adjustment-notices`, `administration-delivery-notices`, `administration-late-deliveries` |
 | 23 | **The gates.** Every pin of §12.3 is moved in its slice; the CI jobs are green, each within its limit; about how many CI minutes in each pull request, and the measured ones in design §22, in the entry that says what is built (RK-01) | the lead, in each pull request |

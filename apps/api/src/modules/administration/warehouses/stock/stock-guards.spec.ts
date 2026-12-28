@@ -202,9 +202,10 @@ describe('one function moves a balance (decision 2)', () => {
 
   it('three calls write in this folder, whatever they hang on, and no aggregation does', () => {
     // The cases above read the two files that write, each by the name it writes through. This one reads
-    // them all, so that a write put beside a read, or through another name, is seen too.
+    // them all, so that a write put beside a read, through another name, or by a method that the
+    // repository inherits (`createManyUnordered`), is seen too.
     const WRITES =
-      /\.(create|save|insert(?:Many|One)|update\w*|replace\w*|delete(?:Many|One)|bulkWrite|findOneAnd\w*|findByIdAnd\w*)\(/g;
+      /\.(create\w*|save|insert(?:Many|One)|update\w*|replace\w*|delete(?:Many|One)|bulk\w+|findOneAnd\w*|findByIdAnd\w*)\(/g;
     const files = sources().filter((one) => one.startsWith(`${STOCK}/`));
     expect(
       files.flatMap((file) => [...codeOf(file).matchAll(WRITES)].map(([, call]) => [file, call])),
@@ -223,10 +224,12 @@ describe('one function moves a balance (decision 2)', () => {
     // The scan sees the other modules at all.
     expect(outside).toContain('../../app.ts');
     expect(outside.length).toBeGreaterThan(500);
+    // Each file is read whole, comments too: `codeOf` takes a `/*` inside a string for a comment, and
+    // would drop the code after it.
     expect(
       outside.filter((file) =>
-        /administration\/warehouses\/stock['/]|AdministrationStock(Movement|Balance)Model\b|administrationStockMovementRepository\b|administration_stock_(movements|balances)\b/.test(
-          codeOf(file),
+        /administration\/warehouses\/stock['/]|AdministrationStock(Movement|Balance)(Model)?\b|administrationStockMovementRepository\b|administration_stock_(movements|balances)\b/.test(
+          readFileSync(join(MODULE, file), 'utf8'),
         ),
       ),
     ).toEqual([]);

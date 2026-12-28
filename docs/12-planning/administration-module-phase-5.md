@@ -95,8 +95,9 @@ phases before it do). The company has production alone, by its owner's decision 
 `docs/03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md`, decision 11). So what they and this plan ask for there
 has no place yet, and each passage of this plan that named staging now says where the thing can be tried, or that it
 cannot be measured until the owner names a place. Every merge reaches production, where the owner can open the pages of
-all four phases; but what is submitted or posted there is real, and a part of it is for good. Whether to try it there,
-with records they agree to, or in a place made for it, is theirs to say, and nothing here says it for them.
+all four phases; but what is submitted or posted there is real, and a part of it is for good. Whether to accept them
+there, with records they agree to, or in a place made for it, is theirs to say, and nothing here says it for them. The
+contention runs are never made there, and nor is the rehearsal: nothing is posted there before a store starts (§12.4).
 
 ### 1.1 What P5 builds
 
@@ -338,10 +339,10 @@ needs P5.3b alone, and merges as soon as it is ready.
   only reads. The adjustments' acts go before their editor: with the editor first, a user could begin a draft that no
   screen submits or decides. P5.W1b and P5.W1c merge one right after the other, for between them no screen begins an
   adjustment. *Rejected:* the register, the record and the editor together, and the decisions after them.
-- **P5.6 is two pull requests** (split 2026-12-26; "P5.6" alone means the two). The first slice of a new document came to
-  2.6 times its estimate (P5-R15), and P5.4 to 5,500 lines with its tests. The draft goes first, with its answer to the
-  orders. What is due at a store reads nothing of a receipt but its drafts and is asked by no act, so it comes after,
-  with the signal that refreshes it.
+- **P5.6 is two pull requests** (split 2026-12-26; "P5.6" alone means the two). The first slice of a new document came
+  to 2.6 times its estimate (P5-R15), and P5.4 to 5,500 lines with its tests. The draft goes first, with its answer to
+  the orders. What is due at a store reads nothing of a receipt but its drafts and is asked by no act, so it comes
+  after, with the signal that refreshes it.
 - **P5.W3 is two pull requests** (split 2026-12-27; "P5.W3" alone means the two). The screens of the openings, P5.W2,
   came to about three times their estimate, and their tests to more lines still. The lists and the record go first, and
   the editor merges right after them: between the two no screen begins a receipt or edits one, and a draft written
@@ -1747,7 +1748,7 @@ cards' files P5.W6b).
 | Adjustments «التسويات المخزنية», P5.W1b | number, status, store, branch, lines «البنود», written by «كتبها», created | status, store, days of creation, search | — |
 | Awaiting «بانتظار القرار», P5.W1b | number, store, branch, written by, lines, waiting since | — | «لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.» |
 | Opening balances «الأرصدة الافتتاحية», P5.W2 | number, status, store, branch, count date «تاريخ الجرد», lines, posted | status, store, days of posting, search | — |
-| Lines due «بانتظار التوريد», P5.W3 | grouped by order and store: the order's number, the supplier, the store, the delivery date, «متأخر» once its day has passed; then item code, item, unit, ordered «المطلوب», with what was cancelled of it under it (added 2026-12-27, P5.W3a: the figures would not add up without it), received «المستلم», to come «المتبقي توريده». No price for anybody | store, supplier, search; `purchaseOrderId` as a chip | «لا يوجد ما ينتظر توريده إلى مخازنك.»; for one order, «لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.» |
+| Lines due «بانتظار التوريد», P5.W3 | grouped by order and store: the order's number, the supplier, the store, the delivery date, «متأخر» once its day has passed; then item code, item, unit, ordered «المطلوب», with what was cancelled of it under it (added 2026-12-27, P5.W3a: the figures would not add up without it), received «المستلم», to come «المتبقي توريده». No price for anybody | store, supplier, search; `purchaseOrderId` as a chip | «لا يوجد ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.»; for one order, «لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.» (corrected 2026-12-28, P5.11b: neither named the branch) |
 | Receipts «أذون الاستلام», P5.W3 | number, status, order «أمر الشراء», supplier, store, branch, supplier's note number «رقم إذن تسليم المورد», lines, posted «تاريخ الترحيل»; «به مرفوض» where goods were refused | status, store, supplier, item, days of posting, search; `purchaseOrderId` as a chip | — |
 | Supplier returns «مرتجعات المشتريات», P5.W4a | number, status, receipt «إذن الاستلام», supplier, store, branch, reasons «الأسباب», lines, posted | status, store, supplier, days of posting, search; `goodsReceiptId` as a chip | — |
 
@@ -2216,9 +2217,9 @@ back the other.
   order's, but the link cannot be the order's: a keeper may not open one. The pair names no record (§10.1), as
   `hr/attendanceStatusDecisions` (`:47`) does not. The lines due are of the branch chosen in the top bar, so a keeper
   who receives at two branches, and has the other one chosen, opens the link on an empty list. The page said then that
-  nothing on this order was still to come to their warehouses, which was not so. Its two sentences for an empty list now
-  speak «في حدود الفرع المختار في الشريط العلوي», as those of the stock and the warehouses do (added 2026-12-28,
-  P5.11b).
+  nothing on this order was still to come to their warehouses, which was not so. Its two sentences for a list that no
+  filter narrows now speak «في حدود الفرع المختار في الشريط العلوي», as the item's own stock and its card do (added
+  2026-12-28, P5.11b).
 
 ### 11.4 Senior management's page «بانتظار القرار»
 
@@ -2282,9 +2283,9 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 
 The orders' file is the slowest of the repository (127 cases, 137.5 s on `3a740c621`), and a whole file runs in one
 shard. So P5 adds twenty-eight files by act (corrected 2026-12-25, P5.4, 2026-12-26, P5.5 and P5.6a, 2026-12-27, P5.7a,
-P5.7b, P5.8a, P5.8b and P5.11a, and 2026-12-28, P5.9, P5.10a and P5.11b: seven, before the openings took two, the orders
-and the adjustments three each, the returns four, the receipts eight, the papers and the signed copies one each, the
-files, the cards and the integrity report one each, and what the deliveries tell two), over the world of
+P5.7b, P5.8a, P5.8b and P5.11a, and 2026-12-28, P5.9, P5.10a, P5.10b and P5.11b: seven, before the openings took two,
+the orders and the adjustments three each, the returns four, the receipts eight, the papers and the signed copies one
+each, the files, the cards and the integrity report one each, and what the deliveries tell two), over the world of
 `helpers/administration-fixtures.ts`, and adds no receipt to `administration-purchase-orders.spec.ts`. What a delivery
 tells is in files of P5.11b's own too (corrected 2026-12-27: it was to be in the receipts' and the returns'):
 
@@ -2426,6 +2427,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | Module `administration.module.spec.ts`, `administration-isolation.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts`; module `warehouses/stock/`: `stock-guards`, `stock.service` `.spec.ts`; contracts `modules/administration-warehouses.spec.ts` (added 2026-12-28) | sixteen routers; the returns alone import the receipts, and only the module's root the returns; three files of the stock only read; its service asks each of its two keys twice | seventeen, the last with five routes; the reports too, which import the ledger, the four documents, the orders and the requests, and which nothing but the root imports; five, with `stock-cards.ts` and `stock-ledger-sums.ts`; and, for the two cards, twice the key that their route hands it. The report's key is asked for the whole company, and its sums by nobody else | P5.10b |
 | API integration `administration-stock.spec.ts`; helpers `administration-fixtures.ts`, `order-closing-world.ts`, `stock-adjustment-world.ts` (added 2026-12-28) | after a case each file asks its own sums of the balances and the counters | and the integrity report, with what its world planted told by name (§12.2) | P5.10b |
 | Module `warehouses/goods-receipts/` and `warehouses/supplier-returns/`: `goods-receipt-guards`, `supplier-return-guards` `.spec.ts`, and the two `.service.spec.ts`; module `procurement/purchase-orders/`: `purchase-order-guards`, `purchase-order-sweeps` `.spec.ts`; module `administration.seed.spec.ts` (added 2026-12-28) | no act of a receipt or of a return is a notice; a short-close and a remainder's cancel tell nobody; the orders have one sweep, whose two sends alone throw | the posting is, sent by one file of each folder, after the commit and before the events, and never inside the transaction; the short-close tells the requesters of what it gives back, and the remainder's cancel those of closed requests; two, the second with a page of its own, and four sends that throw | P5.11b |
+| Web module `administration-i18n.spec.ts` (added 2026-12-28) | the two sentences of an empty «بانتظار التوريد» speak of all the reader's warehouses | they name the branch chosen in the top bar | P5.11b |
 | Contracts `modules/administration.spec.ts:127-132, :204-224, :314-322, :337-357, :387-415, :430-433` | 3 kinds; `GRN-2026-000001` as the number of an unknown prefix; 3 locks; 12 events; 20 templates; 3 pairs | 7; `XX-2026-000001`, which no phase plans (P5.6); 4; 21; 33; 5 | as the rows above; events with their emitters, P5.3b to P5.8 |
 | Contracts `events/catalog.spec.ts:201-227, :328-335` | 12; the lexicon | 21; the new subjects | P5.3b to P5.8 |
 | Contracts `modules/administration-procurement.spec.ts:1836-1846, :1848-1853, :1882-1921` | 9 acts of an order; 4 reasons an act is not offered; 11 guard sets | 10; 5, with `draftReceipt`; 12, with `PO_RECEIVABLE`, then 13, with `PO_CLAIM_OPEN` | P5.5; the twelfth set P5.2 |

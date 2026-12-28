@@ -3,7 +3,8 @@
 // branches it reaches, writes a draft on an order and a store it delivers to, changes it, files what came
 // with the goods, posts it, files the copy of its paper that was signed, and cancels a draft;
 // `administrationGoodsReceipt.print` previews a draft's paper and prints a posted one's; both are asked of
-// the store's branch. What is left to return of a posted receipt is also for whoever writes the returns,
+// the store's branch; and `administrationGoodsReceipt.export` takes the register away as a file. What is
+// left to return of a posted receipt is also for whoever writes the returns,
 // `administrationSupplierReturn.create`, each key within its own reach. The receipts of one order are for
 // whoever reads or approves orders, within the order's reach, and no key of receipts is asked. No receipt is
 // deleted: it ends in a terminal status, and each DELETE here takes a file's link off.
@@ -17,6 +18,7 @@ import {
   AdministrationStockDocumentFileVersionSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
+  ExportAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationReceivableQuerySchema,
   PostAdministrationStockDocumentSchema,
@@ -32,6 +34,7 @@ import {
   addAdministrationGoodsReceiptAttachment,
   cancelAdministrationGoodsReceipt,
   createAdministrationGoodsReceipt,
+  exportAdministrationGoodsReceipts,
   fileAdministrationGoodsReceiptSignedCopy,
   getAdministrationGoodsReceipt,
   getAdministrationGoodsReceiptAttachment,
@@ -59,7 +62,14 @@ export const buildAdministrationGoodsReceiptsRouter = (): Router => {
     validate({ query: ListAdministrationGoodsReceiptsQuerySchema }),
     asyncHandler(listAdministrationGoodsReceipts),
   );
-  // These two before the record's, which would read their words as an id.
+  // These three before the record's, which would read their words as an id.
+  router.get(
+    '/export',
+    authenticate,
+    authorize('administrationGoodsReceipt.export'),
+    validate({ query: ExportAdministrationGoodsReceiptsQuerySchema }),
+    asyncHandler(exportAdministrationGoodsReceipts),
+  );
   router.get(
     '/receivable',
     authenticate,

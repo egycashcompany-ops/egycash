@@ -5,7 +5,9 @@ import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { InternalError } from '../../../../shared/errors';
 import { type ScopeSelector } from '../../../../shared/types';
+import { type ClosableCursor } from '../../../../shared/utils/stream-rows';
 import { collectionReady } from '../../shared/collection-ready';
+import { WHOLE_READ } from '../../shared/whole-read';
 import {
   AdministrationStockMovementModel,
   type AdministrationStockMovementDoc,
@@ -13,6 +15,12 @@ import {
 
 /** A movement as a posting hands it over: the row less what every row carries. */
 export type NewStockMovement = Omit<AdministrationStockMovementDoc, keyof BaseDocFields>;
+
+/** The movements of a whole file, and what they name, each once. */
+export interface StockMovementsToExport {
+  cursor: () => ClosableCursor<AdministrationStockMovementDoc>;
+  refs: () => Promise<{ warehouseIds: string[]; itemIds: string[]; userIds: string[] }>;
+}
 
 class AdministrationStockMovementRepository extends BaseRepository<AdministrationStockMovementDoc> {
   /** Awaited before a posting begins: an insert inside a transaction must not create a collection. */
@@ -59,6 +67,33 @@ class AdministrationStockMovementRepository extends BaseRepository<Administratio
       ])
       .exec();
     return Object.fromEntries(rows.map(({ _id, qty }) => [_id, qty]));
+  }
+
+  /** Every movement `filter` finds within `scope`, for the list's file, in the list's order. */
+  toExport(
+    filter: QueryFilter<AdministrationStockMovementDoc>,
+    scope: ScopeSelector,
+  ): StockMovementsToExport {
+    const found = this.baseFilter(scope, filter);
+    const named = async (field: 'warehouseId' | 'itemId' | 'byUserId'): Promise<string[]> =>
+      (await this.model.distinct(field, found).exec()).map(String);
+    return {
+      cursor: () =>
+        this.model
+          .find(found)
+          .sort({ at: -1, _id: -1 })
+          .setOptions(WHOLE_READ)
+          .lean<AdministrationStockMovementDoc[]>()
+          .cursor() as ClosableCursor<AdministrationStockMovementDoc>,
+      refs: async () => {
+        const [warehouseIds, itemIds, userIds] = await Promise.all([
+          named('warehouseId'),
+          named('itemId'),
+          named('byUserId'),
+        ]);
+        return { warehouseIds, itemIds, userIds };
+      },
+    };
   }
 
   /**

@@ -29,6 +29,7 @@ import {
   type AdministrationPurchaseOrderStatus,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
+  type ExportAdministrationGoodsReceiptsQuery,
   type ListAdministrationGoodsReceiptsQuery,
   type Paginated,
   type PostAdministrationStockDocument,
@@ -45,6 +46,7 @@ import {
   type AppError,
 } from '../../../../shared/errors';
 import {
+  hasPermission,
   keyReachesBranch,
   scopeSelector,
   type AuthContext,
@@ -84,7 +86,8 @@ import {
   auditGoodsReceiptPrinted,
 } from './goods-receipt-audit';
 import { announceGoodsReceiptPosted } from './goods-receipt-events';
-import { CREATE, PRINT, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
+import { type GoodsReceiptsFound } from './goods-receipt-export';
+import { CREATE, EXPORT, PRINT, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
 import { goodsReceiptPaper } from './goods-receipt-paper';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
@@ -110,6 +113,9 @@ import {
   type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
+
+/** Without it, the register's file has no column of a price. */
+const SEES_PRICES = 'administrationPurchaseOrder.view';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -174,6 +180,32 @@ class AdministrationGoodsReceiptService {
     query: ListAdministrationGoodsReceiptsQuery,
     ctx: AuthContext,
   ): Promise<Paginated<AdministrationGoodsReceiptDoc>> {
+    return repository.list({
+      filter: this.registerFilter(query),
+      page: query.page,
+      pageSize: query.pageSize,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+      sortableFields: ['createdAt'],
+      scope: scopeSelector(ctx, VIEW),
+    });
+  }
+
+  /**
+   * What the register's file holds (P5 plan §8.3): every receipt the filters find within `.export`'s own
+   * reach, whatever the caller's `.view` reaches. Its prices stand for a holder of the orders' `.view`
+   * alone, and of each receipt where that key reaches its order's branch (§9.3).
+   */
+  toExport(query: ExportAdministrationGoodsReceiptsQuery, ctx: AuthContext): GoodsReceiptsFound {
+    const filter = this.registerFilter(query);
+    return {
+      cursor: () => repository.toExport(filter, scopeSelector(ctx, EXPORT)),
+      seesPricesOf: hasPermission(ctx, SEES_PRICES) ? seesOrderPrices(ctx) : null,
+    };
+  }
+
+  /** The register's filters, which its file takes too. */
+  private registerFilter(query: ExportAdministrationGoodsReceiptsQuery): Record<string, unknown> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
     for (const [field, id] of [
@@ -195,15 +227,7 @@ class AdministrationGoodsReceiptService {
       const start = new RegExp(`^${escapeRegExp(query.search)}`, 'i');
       filter.$or = [{ number: start }, { purchaseOrderNumber: start }, { deliveryNoteNo: start }];
     }
-    return repository.list({
-      filter,
-      page: query.page,
-      pageSize: query.pageSize,
-      sortBy: 'createdAt',
-      sortDir: 'desc',
-      sortableFields: ['createdAt'],
-      scope: scopeSelector(ctx, VIEW),
-    });
+    return filter;
   }
 
   async get(id: string, ctx: AuthContext): Promise<AdministrationGoodsReceiptDoc> {

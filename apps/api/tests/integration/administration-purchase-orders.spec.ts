@@ -15,8 +15,6 @@
 // on the same offer, the same request or the same counter.
 //
 // A close has its own suites, `administration-order-closing` and `-order-receiving`: a case here that needs a closed order plants it. After every case the claims the requests carry are the quantities the live orders hold.
-import { Readable } from 'node:stream';
-import ExcelJS from 'exceljs';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -82,6 +80,7 @@ import {
   type AdministrationWorld,
   type OfferedQuotation,
 } from './helpers/administration-fixtures';
+import { sheetOf } from './helpers/csv-sheet';
 import { commandsOn } from './helpers/explain-plan';
 
 const VIEW = 'administrationPurchaseOrder.view';
@@ -3404,18 +3403,6 @@ describe('the register (P4 plan §4.1)', () => {
 });
 
 describe('the register taken away as a file (P4 plan §8.5; OD-60 A)', () => {
-  /** What Excel would hold: the headings, then a row per line, each cell the text it was sent as. */
-  const sheetOf = async (res: Answer): Promise<Record<string, string>[]> => {
-    expect(res.status, res.text).toBe(200);
-    const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]), {
-      map: (cell: string) => cell,
-    });
-    const [headers = [], ...rows] = sheet
-      .getSheetValues()
-      .slice(1)
-      .map((row) => (row as string[]).slice(1));
-    return rows.map((row) => Object.fromEntries(headers.map((name, at) => [name, row[at] ?? ''])));
-  };
   const exported = (query: string, who: { token: string } = auditor, activeBranchId?: string) =>
     as(who.token, activeBranchId).get(`/purchase-orders/export?${query}`);
   /** The trail's rows of the exports asked with `filter`, once `n` landed: each does after its file. */
@@ -3482,16 +3469,18 @@ describe('the register taken away as a file (P4 plan §8.5; OD-60 A)', () => {
         row.Branch,
         row['Line number'],
         row.Quantity,
+        row['Received quantity'],
         row['Cancelled quantity'],
         row[NET],
         row[TOTAL],
       ]),
     ).toEqual([
-      ['', 'Draft', 'Branch B', '1', '1', '0', '50.00', '50.00'],
+      ['', 'Draft', 'Branch B', '1', '1', '0', '0', '50.00', '50.00'],
       // A draft with no line yet is in the register, so it is in its file.
-      ['', 'Draft', 'Branch A', '', '', '', '0.00', '0.00'],
-      [sent.number, 'Issued', 'Branch A', '1', '6', '2', '900.00', '950.00'],
-      [sent.number, 'Issued', 'Branch A', '2', '3', '0', '', ''],
+      ['', 'Draft', 'Branch A', '', '', '', '', '0.00', '0.00'],
+      // Nothing has come of it: `administration-stock-exports.spec.ts` has one that something came of.
+      [sent.number, 'Issued', 'Branch A', '1', '6', '0', '2', '900.00', '950.00'],
+      [sent.number, 'Issued', 'Branch A', '2', '3', '0', '0', '', ''],
     ]);
     expect(rows[2]).toMatchObject({
       Date: cairoYmd(new Date()),

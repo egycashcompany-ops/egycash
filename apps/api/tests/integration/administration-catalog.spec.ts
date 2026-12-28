@@ -225,7 +225,7 @@ describe('the seed', () => {
         'administrationWarehouse.view',
       ],
       // P4.2: the purchase order's approve too, as every approve key (design §6.5); P5.3b: the
-      // stock adjustment's.
+      // stock adjustment's; P5.10a: the one export, the stock's.
       'administration-affairs-manager': [
         'administrationGoodsReceipt.view',
         'administrationItem.view',
@@ -234,6 +234,7 @@ describe('the seed', () => {
         'administrationPurchaseRequest.approve',
         'administrationPurchaseRequest.view',
         'administrationRfq.view',
+        'administrationStock.export',
         'administrationStock.view',
         'administrationStockAdjustment.approve',
         'administrationStockAdjustment.view',
@@ -256,7 +257,9 @@ describe('the seed', () => {
         'administrationWarehouse.edit',
         'administrationWarehouse.view',
       ],
+      // Every export as it ships: P5.10a, the stock's and the goods receipts'.
       'administration-auditor': [
+        'administrationGoodsReceipt.export',
         'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.export',
@@ -264,6 +267,7 @@ describe('the seed', () => {
         'administrationPurchaseRequest.view',
         'administrationRfq.export',
         'administrationRfq.view',
+        'administrationStock.export',
         'administrationStock.view',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',

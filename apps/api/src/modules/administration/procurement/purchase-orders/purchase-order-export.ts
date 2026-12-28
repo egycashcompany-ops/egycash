@@ -108,6 +108,12 @@ export const PURCHASE_ORDER_EXPORT_COLUMNS: readonly CsvColumn<OrderRow>[] = [
   },
   { ar: 'الكمية', en: 'Quantity', cell: ofLine(({ qty }) => String(qty)) },
   {
+    // What its goods receipts accepted, less what their returns gave back to it (P5 plan §8.3).
+    ar: 'الكمية المستلمة',
+    en: 'Received quantity',
+    cell: ofLine(({ receivedQty }) => String(receivedQty)),
+  },
+  {
     ar: 'الكمية الملغاة',
     en: 'Cancelled quantity',
     cell: ofLine(({ cancelledQty }) => String(cancelledQty)),

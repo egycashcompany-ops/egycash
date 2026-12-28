@@ -9,6 +9,7 @@ import {
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
+import { type ClosableCursor } from '../../../../shared/utils/stream-rows';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
@@ -22,6 +23,7 @@ import {
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { WHOLE_READ } from '../../shared/whole-read';
 import { invalidTransition } from './goods-receipt-rules';
 import {
   AdministrationGoodsReceiptModel,
@@ -189,6 +191,19 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
       .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
       .exec();
     return numberFloorFrom(series, rows);
+  }
+
+  /** Every receipt `filter` finds within `scope`, for the register's file, in the register's order. */
+  toExport(
+    filter: Record<string, unknown>,
+    scope: ScopeSelector,
+  ): ClosableCursor<AdministrationGoodsReceiptDoc> {
+    return this.model
+      .find(this.baseFilter(scope, filter))
+      .sort({ createdAt: -1, _id: -1 })
+      .setOptions(WHOLE_READ)
+      .lean<AdministrationGoodsReceiptDoc[]>()
+      .cursor() as ClosableCursor<AdministrationGoodsReceiptDoc>;
   }
 
   /** Whether a draft is written on a store (OD-70 B): a retirement waits for it. */

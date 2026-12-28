@@ -323,6 +323,13 @@ export type ListAdministrationStockBalancesQuery = z.infer<
   typeof ListAdministrationStockBalancesQuerySchema
 >;
 
+/** The balances' file (phase-5 §8.3): the list's filters, and every row they find rather than a page. */
+export const ExportAdministrationStockBalancesQuerySchema =
+  ListAdministrationStockBalancesQuerySchema.omit({ page: true, pageSize: true }).strict();
+export type ExportAdministrationStockBalancesQuery = z.infer<
+  typeof ExportAdministrationStockBalancesQuerySchema
+>;
+
 /** What one store holds of one item that has ever moved in it. */
 export interface AdministrationStockBalanceDto {
   warehouseId: string;
@@ -345,10 +352,10 @@ export interface AdministrationStockBalanceDto {
 }
 
 /**
- * The movements' query, newest first: `kinds` is a comma list, `search` the start of a document's
- * number, `from` and `to` Cairo days, both included.
+ * What the movements' list and its file both ask by, before its range is judged: zod leaves no field out
+ * of a schema that is judged already.
  */
-export const ListAdministrationStockMovementsQuerySchema = PaginationQuerySchema.pick({
+const StockMovementsQuery = PaginationQuerySchema.pick({
   page: true,
   pageSize: true,
 })
@@ -360,10 +367,27 @@ export const ListAdministrationStockMovementsQuerySchema = PaginationQuerySchema
     from: cairoDay,
     to: cairoDay,
   })
-  .strict()
-  .superRefine(checkStockRange);
+  .strict();
+
+/**
+ * The movements' query, newest first: `kinds` is a comma list, `search` the start of a document's
+ * number, `from` and `to` Cairo days, both included.
+ */
+export const ListAdministrationStockMovementsQuerySchema =
+  StockMovementsQuery.superRefine(checkStockRange);
 export type ListAdministrationStockMovementsQuery = z.infer<
   typeof ListAdministrationStockMovementsQuerySchema
+>;
+
+/** The movements' file (phase-5 §8.3): the list's filters, its range among them, and no page. */
+export const ExportAdministrationStockMovementsQuerySchema = StockMovementsQuery.omit({
+  page: true,
+  pageSize: true,
+})
+  .strict()
+  .superRefine(checkStockRange);
+export type ExportAdministrationStockMovementsQuery = z.infer<
+  typeof ExportAdministrationStockMovementsQuerySchema
 >;
 
 /** One movement, its store and its item as they are called now: null for one that is no longer there. */
@@ -1321,6 +1345,13 @@ export const ListAdministrationGoodsReceiptsQuerySchema = PaginationQuerySchema.
   .strict();
 export type ListAdministrationGoodsReceiptsQuery = z.infer<
   typeof ListAdministrationGoodsReceiptsQuerySchema
+>;
+
+/** The register's file (phase-5 §8.3): its filters, and every receipt they find rather than a page. */
+export const ExportAdministrationGoodsReceiptsQuerySchema =
+  ListAdministrationGoodsReceiptsQuerySchema.omit({ page: true, pageSize: true }).strict();
+export type ExportAdministrationGoodsReceiptsQuery = z.infer<
+  typeof ExportAdministrationGoodsReceiptsQuerySchema
 >;
 
 /** A row of the register. It says no price. */

@@ -2,8 +2,8 @@
 // each refusal of a create before the next thing is read, what a draft stores of its order and of what was
 // sent, what an edit leaves alone, what a posting is refused with and what it hands to the order and to the
 // ledger, why an act that missed is refused, what the record says beside the receipt and to whom, its prices
-// among it, and what the register is asked. A print of it is `goods-receipt-print.spec.ts`'s. The orders' own
-// rules are the real ones. The same acts run through their routes, on a real database, in
+// among it, and what the register and its file are asked. A print of it is `goods-receipt-print.spec.ts`'s.
+// The orders' own rules are the real ones. The same acts run through their routes, on a real database, in
 // `administration-goods-receipts.spec.ts`.
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   moveStatus: vi.fn(),
   findById: vi.fn(),
   list: vi.fn(),
+  toExport: vi.fn(),
   draftsAt: vi.fn(),
   withNote: vi.fn(),
   returns: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('./goods-receipt.repository', () => ({
     moveStatus: mocks.moveStatus,
     findById: mocks.findById,
     list: mocks.list,
+    toExport: mocks.toExport,
     draftsAt: mocks.draftsAt,
     withNote: mocks.withNote,
     storeMovedStock: mocks.storeMovedStock,
@@ -115,6 +117,7 @@ const { toAdministrationGoodsReceiptDetailDto } = await import('../../administra
 
 const VIEW = 'administrationGoodsReceipt.view';
 const CREATE = 'administrationGoodsReceipt.create';
+const EXPORT = 'administrationGoodsReceipt.export';
 const id = (hex: string) => new Types.ObjectId(hex);
 const [CAIRO_BRANCH, GIZA_BRANCH, BUYERS_BRANCH] = [
   '64a0000000000000000000b1',
@@ -1489,5 +1492,70 @@ describe('the register (P5 plan §4.1)', () => {
     const note = typed.at(-1)?.deliveryNoteNo;
     expect([note?.test('4471/ب'), note?.test('44.*/ب')]).toEqual([false, true]);
     expect((await asked({ search: '' })).filter).toEqual({});
+  });
+});
+
+describe('the register’s file (P5 plan §8.3)', () => {
+  const ORDER_VIEW = 'administrationPurchaseOrder.view';
+
+  it('holds what the register’s own filters find, in the scope of `.export`, whatever `.view` reaches', async () => {
+    mocks.toExport.mockReturnValue('the cursor');
+    const query = {
+      status: ['posted' as const],
+      warehouseId: CAIRO,
+      supplierId: GIZA,
+      purchaseOrderId: ORDER,
+      itemId: PEN,
+      from: '2026-12-01',
+      to: '2026-12-24',
+      search: 'po-2026',
+    };
+    await service.list({ page: 1, pageSize: 25, ...query }, keeper());
+    const { filter } = mocks.list.mock.lastCall?.[0] as { filter: Record<string, unknown> };
+    expect(Object.keys(filter)).toHaveLength(7);
+
+    const near = caller({ [VIEW]: 'organization', [EXPORT]: 'branch' });
+    const file = service.toExport(query, near);
+    // Nothing is read until its rows are wanted: a HEAD request wants none.
+    expect(mocks.toExport).not.toHaveBeenCalled();
+    expect(file.cursor()).toBe('the cursor');
+    expect(mocks.toExport.mock.lastCall).toEqual([
+      filter,
+      expect.objectContaining({ scope: 'branch', branchId: CAIRO_BRANCH }),
+    ]);
+
+    // The top bar narrows a file as it does a list; and the other key opens none, whoever let it by.
+    const reach = (ctx: AuthContext) => {
+      service.toExport({}, ctx).cursor();
+      return mocks.toExport.mock.lastCall;
+    };
+    expect(reach(caller({ [EXPORT]: 'organization' }, { activeBranchId: GIZA_BRANCH }))).toEqual([
+      {},
+      expect.objectContaining({ scope: 'branch', branchId: GIZA_BRANCH }),
+    ]);
+    expect(reach(caller({ [VIEW]: 'organization' }))?.[1]).toMatchObject({ scope: 'own' });
+  });
+
+  it('says a price by the orders’ `.view` alone, of the branches it reads: to one who lacks it there is no column (P5 plan §9.3)', () => {
+    const sees = (permissions: Record<string, DataScope>, over: Partial<AuthContext> = {}) => {
+      const { seesPricesOf } = service.toExport(
+        {},
+        caller({ [EXPORT]: 'organization', ...permissions }, over),
+      );
+      return (
+        seesPricesOf && [BUYERS_BRANCH, CAIRO_BRANCH].map((branch) => seesPricesOf(id(branch)))
+      );
+    };
+    expect(sees({ [ORDER_VIEW]: 'organization' })).toEqual([true, true]);
+    expect(sees({ [ORDER_VIEW]: 'branch' })).toEqual([false, true]);
+    expect(sees({ [ORDER_VIEW]: 'own' })).toEqual([false, false]);
+    // With a branch chosen in the top bar, of its orders alone, as on a receipt's record.
+    expect(sees({ [ORDER_VIEW]: 'organization' }, { activeBranchId: CAIRO_BRANCH })).toEqual([
+      false,
+      true,
+    ]);
+    expect(sees({})).toBeNull();
+    expect(sees({ 'administrationPurchaseOrder.approve': 'organization' })).toBeNull();
+    expect(sees({ [VIEW]: 'organization', [CREATE]: 'organization' })).toBeNull();
   });
 });

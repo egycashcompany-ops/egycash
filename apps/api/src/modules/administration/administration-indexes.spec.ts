@@ -637,9 +637,9 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(read('people/people.service.ts')).not.toMatch(
       /administration\w*Repository|\brepository\.|ensureCollection|\.create\(|updateById|findOneAndUpdate/,
     );
-    // The stock's lists are read through `stock-reads.ts`: what a store holds changes only as a
-    // document is posted (P5 plan §7.6).
-    for (const file of ['stock.service.ts', 'stock-reads.ts']) {
+    // The stock's lists and files are read through `stock-reads.ts`: what a store holds changes only as
+    // a document is posted (P5 plan §7.6).
+    for (const file of ['stock.service.ts', 'stock-reads.ts', 'stock-export.ts']) {
       expect(read(join('warehouses', 'stock', file)), file).not.toMatch(
         /postStockLegs|ensureStockRows|moveBalance|insertLegs|\.create\(|\.update\w*\(|\.insert\w*\(|findOneAndUpdate|\$(merge|out)\b/,
       );

@@ -16,6 +16,8 @@ import { postingTransitions } from '../../shared/posting-lifecycle';
 export const CREATE = 'administrationGoodsReceipt.create';
 export const VIEW = 'administrationGoodsReceipt.view';
 export const PRINT = 'administrationGoodsReceipt.print';
+/** Takes the register away as a file, within its own reach. */
+export const EXPORT = 'administrationGoodsReceipt.export';
 /** The supplier returns' own key, over the same branch: a return is another document. */
 export const RETURN = 'administrationSupplierReturn.create';
 /** What opens a return that its receipt names. */

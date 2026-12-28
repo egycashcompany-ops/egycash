@@ -9,6 +9,7 @@ import {
   type AdministrationStockDocumentFileVersion,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
+  type ExportAdministrationGoodsReceiptsQuery,
   type ListAdministrationGoodsReceiptsQuery,
   type ListAdministrationReceivableQuery,
   type PostAdministrationStockDocument,
@@ -24,6 +25,7 @@ import {
   toAdministrationReturnableLinesDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
+import { streamGoodsReceiptExport } from './goods-receipt-export';
 import {
   administrationGoodsReceiptAttachments as attachments,
   administrationGoodsReceiptSignedCopy as signedCopy,
@@ -73,6 +75,16 @@ export const listAdministrationGoodsReceipts = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationGoodsReceiptsQuery>(req);
   okPage(res, await service.list(query, authContext(req)), toAdministrationGoodsReceiptDto);
+};
+
+/** The register as a file, within the caller's `.export` reach. */
+export const exportAdministrationGoodsReceipts = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ExportAdministrationGoodsReceiptsQuery>(req);
+  const ctx = authContext(req);
+  await streamGoodsReceiptExport(res, service.toExport(query, ctx), query, ctx.locale);
 };
 
 export const listAdministrationReceivable = async (req: Request, res: Response): Promise<void> => {

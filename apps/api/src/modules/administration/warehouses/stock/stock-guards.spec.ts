@@ -97,7 +97,10 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
 
   it('it writes through one method, called in one place', () => {
     const repository = codeOf(`${STOCK}/stock-movement.repository.ts`);
+    // The first two read for its file.
     expect([...repository.matchAll(/this\.model\s*\.(\w+)\(/g)].map(([, call]) => call)).toEqual([
+      'distinct',
+      'find',
       'insertMany',
     ]);
     expect(naming(/\.insertLegs\(/)).toEqual([`${STOCK}/stock-posting.ts`]);
@@ -142,6 +145,18 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
     expect(await refused({ kind: 'issue', direction: 'up' })).toEqual(['kind', 'direction']);
     expect(await refused({ byUserId: null, source: undefined })).toEqual(
       expect.arrayContaining(['byUserId', 'source.docId', 'source.lineId']),
+    );
+  });
+});
+
+describe('the stock’s files (P5 plan §8.3)', () => {
+  it('are each sent of their own list, by what was asked, in the reader’s language', () => {
+    const controller = codeOf(`${STOCK}/stock.controller.ts`);
+    expect(controller).toMatch(
+      /await streamStockBalanceExport\(\s*res,\s*await service\.balancesToExport\(query, ctx\),\s*query,\s*ctx\.locale,\s*\)/,
+    );
+    expect(controller).toMatch(
+      /await streamStockMovementExport\(\s*res,\s*service\.movementsToExport\(query, ctx\),\s*query,\s*ctx\.locale,?\s*\)/,
     );
   });
 });

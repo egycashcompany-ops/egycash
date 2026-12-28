@@ -54,6 +54,9 @@ import {
   CreateAdministrationSupplierReturnSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
+  ExportAdministrationGoodsReceiptsQuerySchema,
+  ExportAdministrationStockBalancesQuerySchema,
+  ExportAdministrationStockMovementsQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationReceivableQuerySchema,
@@ -396,6 +399,55 @@ describe('reading the stock (P5 plan §4.1, §7.14)', () => {
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
+  });
+
+  it('each file takes its list’s filters and no page: it holds every row they find (§8.3)', () => {
+    const balances = ExportAdministrationStockBalancesQuerySchema;
+    expect(balances.parse({})).toEqual({});
+    const filters = { itemId: oid(3), categoryId: oid(4), level: 'low', search: 'قلم' };
+    expect(balances.parse({ ...filters, warehouseId: `${oid(1)},${oid(2)}` })).toEqual({
+      ...filters,
+      warehouseId: [oid(1), oid(2)],
+    });
+    const movements = ExportAdministrationStockMovementsQuerySchema;
+    const days = { from: '2026-03-01', to: '2026-03-01' };
+    expect(movements.parse(days)).toEqual(days);
+    const more = { warehouseId: oid(1), itemId: oid(2), search: 'GRN-2026' };
+    expect(movements.parse({ ...days, ...more, kinds: 'writeOff,goodsReceipt' })).toEqual({
+      ...days,
+      ...more,
+      kinds: ['writeOff', 'goodsReceipt'],
+    });
+    // A filter that a list gains is its file's too.
+    for (const [file, list] of [
+      [balances, ListAdministrationStockBalancesQuerySchema],
+      [movements, ListAdministrationStockMovementsQuerySchema],
+    ] as const) {
+      expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+        Object.keys(list.shape).sort(),
+      );
+    }
+    for (const refused of [{ page: '1' }, { pageSize: '25' }, { branchId: oid(1) }]) {
+      const said = JSON.stringify(refused);
+      expect(balances.safeParse(refused).success, said).toBe(false);
+      expect(movements.safeParse({ ...days, ...refused }).success, said).toBe(false);
+    }
+  });
+
+  it('the movements’ file needs its days as the list does, a year of them at most (§8.3)', () => {
+    const problems = (range: Record<string, string>) =>
+      ExportAdministrationStockMovementsQuerySchema.safeParse(range).error?.issues.map(
+        ({ path, message }) => [path.join('.'), message],
+      );
+    expect(problems({ from: '2028-01-01', to: '2028-12-31' })).toBeUndefined();
+    expect(problems({ from: '2028-01-01', to: '2029-01-01' })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+    expect(problems({ from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+    expect(problems({})?.map(([field]) => field)).toEqual(['from', 'to']);
+    expect(problems({ from: '2026-03-01' })?.map(([field]) => field)).toEqual(['to']);
   });
 });
 
@@ -1141,6 +1193,29 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       { search: 'x'.repeat(201) },
     ]) {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('the register’s file takes the register’s filters, its days optional, and no page (§8.3)', () => {
+    const file = ExportAdministrationGoodsReceiptsQuerySchema;
+    expect(file.parse({})).toEqual({});
+    const filters = { warehouseId: oid(2), supplierId: oid(3), itemId: oid(5), from: '2026-01-01' };
+    expect(file.parse({ ...filters, status: 'draft,posted', search: ' po-2026 ' })).toEqual({
+      ...filters,
+      status: ['draft', 'posted'],
+      search: 'po-2026',
+    });
+    expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+      Object.keys(ListAdministrationGoodsReceiptsQuerySchema.shape).sort(),
+    );
+    for (const refused of [
+      { page: '1' },
+      { pageSize: '25' },
+      { status: 'approved' },
+      { to: '9999-12-31' },
+      { branchId: oid(2) },
+    ]) {
+      expect(file.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });
 

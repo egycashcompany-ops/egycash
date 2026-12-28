@@ -526,13 +526,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
   });
 
   it('the stock: what each store holds and what moved, both read and nothing else (P5.W1a)', () => {
-    // One list a router, each under the key its pages are guarded by.
+    // One list a router, each under the key its pages are guarded by; and its file under another, which
+    // no page asks for yet.
     const routes = read('warehouses/stock/stock.routes.ts');
-    expect([...declared(routes)]).toEqual(['get /']);
-    expect(routes.match(/router\.get\(/gu)).toHaveLength(2);
+    expect([...declared(routes)]).toEqual(['get /', 'get /export']);
+    expect(routes.match(/router\.get\(/gu)).toHaveLength(4);
     expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
       'administrationStock.view',
+      'administrationStock.export',
       'administrationStock.view',
+      'administrationStock.export',
     ]);
     expect(STOCK_CLIENT).toContain(
       'getPage<AdministrationStockBalanceDto>(`/administration/stock-balances${buildQuery(params)}`)',

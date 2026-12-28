@@ -115,8 +115,12 @@ export const runLicenceImport = async (opts: {
     branches.map((branch) => [String(branch._id), normalizeArabic(branch.name?.ar ?? '')]),
   );
 
-  // ONE read of the directory, however many rows the file has — and leavers are in it.
-  const people = await employeeRepository.findNamesAnyStateSystem();
+  // ONE read of the directory, however many rows the file has — and LEAVERS ARE IN IT, which is the
+  // whole reason this read and not `findForReportingSystem`: that one is employed-only, because a
+  // reporting line is about who works here now, and 1 134 of the 2 985 people on file have left.
+  // The owner was explicit (2026-12-24): «كل اللي ساب الشركه بردو هنحط معلوماتهه». A name that
+  // matched nobody because the man resigned is a row lost, not a row handled.
+  const people = await employeeRepository.listNamesForMatchSystem();
   const directory = indexDirectory(
     people.map((person): DirectoryPerson => {
       const branchId = person.branchId === null ? null : String(person.branchId);

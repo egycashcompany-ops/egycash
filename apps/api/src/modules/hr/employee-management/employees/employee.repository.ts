@@ -93,14 +93,6 @@ export type ReportingEmployeeFacts = Pick<
   >;
 };
 
-/**
- * What a name-keyed import reads of a person (`findNamesAnyStateSystem`): who they are and where
- * they are placed, and nothing else.
- */
-export type EmployeeNameFacts = Pick<EmployeeDoc, '_id' | 'code' | 'status' | 'branchId'> & {
-  personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
-};
-
 const EMPLOYED_NOW: QueryFilter<EmployeeDoc> = {
   status: { $in: [...EMPLOYED_STATUSES] },
   isDeleted: false,
@@ -253,28 +245,6 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         'employment.personalManagerFrom': 1,
       })
       .lean<ReportingEmployeeFacts[]>()
-      .exec();
-  }
-
-  /**
-   * Every person the company has a record of, by name — EMPLOYED OR NOT.
-   *
-   * For an import whose only key is a name. `findForReportingSystem` above is deliberately
-   * employed-only, because a reporting line is about who works here now; this one cannot be, and
-   * the owner is the reason (2026-12-24): «كل اللي ساب الشركه بردو هنحط معلوماتهه». 221 of the
-   * 1 025 rows on his licence sheets belong to somebody who has left, and their licences are part
-   * of the record — a name that matched nobody because the man resigned is a row lost, not a row
-   * handled.
-   *
-   * Deleted records are still excluded: a deleted record is not a person who left, it is a record
-   * somebody withdrew. Company-wide and projected, as the reporting read is, because the whole
-   * directory is read at once and nothing but the name, the code and the placement is wanted.
-   */
-  async findNamesAnyStateSystem(): Promise<EmployeeNameFacts[]> {
-    return this.model
-      .find({ isDeleted: false })
-      .select({ code: 1, status: 1, branchId: 1, 'personal.fullNameAr': 1 })
-      .lean<EmployeeNameFacts[]>()
       .exec();
   }
 
@@ -500,7 +470,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   async listNamesForMatchSystem(): Promise<EmployeeDoc[]> {
     return this.model
       .find({ isDeleted: false })
-      .select('code status personal.fullNameAr personal.fullNameEn')
+      // `branchId` rides along for the licence import, which has two men of one name to tell apart
+      // and the branch the sheet wrote beside them as the only thing that can do it.
+      .select('code status branchId personal.fullNameAr personal.fullNameEn')
       .lean<EmployeeDoc[]>()
       .exec();
   }

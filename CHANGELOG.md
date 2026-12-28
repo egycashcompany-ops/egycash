@@ -306,6 +306,23 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the papers of the warehouses, on screen.** P5.W6a1 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §8.1, §9.4): a goods receipt, a supplier return and a stock
+  adjustment are printed from their pages. **No ready-made role but the system administrator's can post a goods receipt
+  yet,** and until it is posted its paper is a preview.
+  - «طباعة إذن الاستلام», on a goods receipt's page, opens the paper «إذن استلام»: its purchase order, the supplier and
+    the number of their delivery note, the warehouse, and how much of each item was delivered, accepted and refused, and
+    why. The warehouse's keeper signs it, then whoever posted it, then whoever delivered the goods.
+  - The paper of a draft is marked «مسودة». Once the receipt is posted, the first print is «أصل» and each one since is
+    «نسخة رقم n»: from the second on, the page asks first, and says how many there were and when the last was. The
+    receipt's page says both as well. If the answer to a print is lost, the page says that it may have been counted, and
+    asks before the next.
+  - «طباعة مرتجع المشتريات», on the page of a posted return, opens the paper «مرتجع مشتريات»: how much of each item goes
+    back, and why. The supplier's representative who takes the goods signs it too.
+  - «طباعة التسوية», on a stock adjustment's page, opens the paper «تسوية مخزنية» once it is posted, and before that
+    while it awaits its decision, marked «غير معتمد». It names who approved each step.
+  - The foot of every page names the document, once it has a number, and says which page it is of how many. The last
+    line of the goods stands on the sheet that is signed.
 - **Administrative Affairs: the item card, the warehouse card and the integrity report.** P5.10b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.13, §7.15): the system's API gives «كارت صنف», «كارت مخزن» and
   «مطابقة الأرصدة». **No page draws them yet:** the pages come with P5.W6.
@@ -347,8 +364,8 @@ its entry here in the same PR.
 - **Administrative Affairs: the printed papers of the warehouses, and their signed copies.** P5.9 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.3, §8.1): the system's API gives everything that the paper of
   a goods receipt, «إذن استلام», of a supplier return, «مرتجع مشتريات», and of a stock adjustment, «تسوية مخزنية», says,
-  and keeps the signed copy of a receipt and of a return. **No page prints them or takes such a copy yet:** the pages
-  come with P5.W6.
+  and keeps the signed copy of a receipt and of a return. The buttons that print them came with P5.W6a1, above. **No
+  page takes such a copy yet:** that comes with P5.W6a2.
   - A new permission, «طباعة أذون الاستلام», prints goods receipts. The ready-made role «أمين المخزن» gets it with this
     update, and so does whoever holds that role. A supplier return and a stock adjustment are printed by whoever holds
     the permission to view them; whoever only approves adjustments prints none.

@@ -9,6 +9,7 @@ import {
   desktopSitePhone,
   inMainBrowser,
   isPhone,
+  isTooOld,
   phoneSystem,
 } from './this-device';
 
@@ -32,6 +33,10 @@ const UA = {
     'Mozilla/5.0 (Linux; U; Android 14; ar-eg; CPH2363 Build/TP1A.220905.001) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.5970.168 Mobile Safari/537.36 HeyTapBrowser/45.15.2.1',
   vivoBrowser:
     'Mozilla/5.0 (Linux; Android 15; V2529) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.200 Mobile Safari/537.36 VivoBrowser/16.9.4.0',
+  android6Chrome:
+    'Mozilla/5.0 (Linux; Android 6.0; CPH1609) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/106.0.0.0 Mobile Safari/537.36',
+  android6Opera:
+    'Mozilla/5.0 (Linux; U; Android 6.0; CPH1609 Build/MRA58K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/106.0.5249.126 Mobile Safari/537.36 OPR/99.9.2254.3510',
   insideAnotherApp:
     'Mozilla/5.0 (Linux; Android 11; RMX2101 Build/RKQ1.201217.002) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36',
   insideAnotherAppCapitals:
@@ -209,6 +214,40 @@ describe('which browser the phone is in', () => {
     vi.stubGlobal('navigator', { userAgent: UA.miBrowser, credentials: { create } });
     vi.stubGlobal('PublicKeyCredential', undefined);
     expect(canAskFingerprint()).toBe(false);
+  });
+});
+
+describe('isTooOld: no browser on the phone can ask for a fingerprint', () => {
+  it('says so of an Android before 7, whichever browser it is asked from', () => {
+    expect(isTooOld({ userAgent: UA.android6Chrome })).toBe(true);
+    expect(isTooOld({ userAgent: UA.android6Opera })).toBe(true);
+    expect(isTooOld({ userAgent: UA.android6Chrome.replace('Android 6.0', 'Android 5.1.1') })).toBe(
+      true,
+    );
+  });
+
+  it('says so of one asking for the desktop site, which names no Android, by its last Chrome', () => {
+    const desktop = (chrome: number) =>
+      `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chrome}.0.0.0 Safari/537.36`;
+    const phone = { maxTouchPoints: 5, screen: { width: 360, height: 640 } };
+    expect(isTooOld({ ...phone, userAgent: desktop(106) })).toBe(true);
+    // A later Chrome is on a later Android, another browser may have Chrome beside it, and a
+    // computer is not a phone.
+    expect(isTooOld({ ...phone, userAgent: desktop(107) })).toBe(false);
+    expect(isTooOld({ ...phone, userAgent: `${desktop(106)} OPR/72.0.0.0` })).toBe(false);
+    expect(isTooOld({ userAgent: desktop(106), maxTouchPoints: 0 })).toBe(false);
+  });
+
+  it('not of Android 7 or later, an iPhone, or a browser that does not say', () => {
+    for (const userAgent of [
+      UA.android6Chrome.replace('Android 6.0', 'Android 7.0'),
+      UA.chromeAndroidReduced,
+      UA.miBrowser,
+      UA.googleAppIphone,
+      '',
+    ]) {
+      expect(isTooOld({ userAgent })).toBe(false);
+    }
   });
 });
 

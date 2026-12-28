@@ -1059,17 +1059,21 @@ export const ErrorCodes = {
    * 'none' or 'draft'. On a goods receipt's create or draft edit, one of
    * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, what its order says of it, as listed there; its
    * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
-   * 'otherWarehouse'. On a supplier return's create or draft edit, one of
+   * 'otherWarehouse'. Its posting asks the order again and, in the same answer, one of
+   * `ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS`: 'lines' with 'noLines', 'lines.<i>.reasonCode' with
+   * 'missing', or 'lines.<i>.reason' with 'required'. On a supplier return's create or draft edit, one of
    * `ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS`, as listed there; the read of what a receipt has
-   * left to return also answers 'goodsReceiptId' with 'notPosted'. On a stock adjustment's create or
-   * draft edit, one of `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its
-   * submission answers 'notStocked' again, and one of
-   * `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and a return also answer
-   * 'departmentId' with 'copyMoved', the store's department in place of a request's. On an opening
-   * balance's create or draft edit, one of `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed
-   * there; on its posting, one of `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an
-   * opening balance or of an adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store
-   * keeps).
+   * left to return also answers 'goodsReceiptId' with 'notPosted'; the return's posting, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS`. On a stock adjustment's create or draft edit, one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
+   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and
+   * a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
+   * request's. On an opening balance's create or draft edit, one of
+   * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
+   * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
+   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
+   * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
+   * not have).
    * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
@@ -1116,8 +1120,9 @@ export const ErrorCodes = {
    * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
    * submitted the document, so decides and returns none of it), 'B1' (the caller already decided
    * another rung of the current round), 'B3' (the caller chose the offer a purchase order buys, so
-   * decides none of its rungs) or 'OB1' (the caller wrote or edited the opening balance, so does not
-   * post it). Another person within reach decides or posts it.
+   * decides none of its rungs), 'OB1' (the caller wrote or edited the opening balance, so does not
+   * post it) or 'A2' (the caller approved the purchase order, in any round, so posts no goods receipt
+   * of it). Another person within reach decides or posts it.
    */
   ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**

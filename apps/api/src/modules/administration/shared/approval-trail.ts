@@ -1,11 +1,14 @@
 // What a document on an approval chain stores of it, and what is read back (design §2.1, §5.2): a
 // rung's entry with its two snapshots, the rounds a return archived, the entries a decision
-// appends, the DTO a record sends, who hears of a document nobody can decide, and when its current
-// wait began. Moved from the purchase request's files before a second document needed them (P4 plan
-// §1.4 item 7), and what is any module's from here to `platform/approval-hosts` before Marketing's
-// contracts needed it. The engine itself is reached through `shared/approvals.ts` alone, and the
-// writes are `shared/approval-host.ts`'s.
-import { type ApprovalLevel } from '@ecms/contracts';
+// appends, the DTO a record sends, the approvals a paper names, who hears of a document nobody can
+// decide, and when its current wait began. Moved from the purchase request's files before a second
+// document needed them (P4 plan §1.4 item 7), and what is any module's from here to
+// `platform/approval-hosts` before Marketing's contracts needed it. The engine itself is reached through
+// `shared/approvals.ts` alone, and the writes are `shared/approval-host.ts`'s.
+import {
+  type AdministrationPurchaseOrderPaperApprovalDto,
+  type ApprovalLevel,
+} from '@ecms/contracts';
 import {
   approvalRoundSchemaOf,
   type ApprovalEntrySub,
@@ -26,6 +29,19 @@ export {
 /** A round a return archived (design §5.2, Rounds), the one way a round of this module ends. */
 export type AdministrationApprovalRoundSub = ApprovalRoundSub<'returned'>;
 export const approvalRoundSchema = approvalRoundSchemaOf(['returned']);
+
+// ── As a paper prints it ────────────────────────────────────────────────────
+
+/** The current round's approvals as a document's paper names them, in the chain's order. */
+export const approvalsOnPaper = (
+  steps: readonly Pick<ApprovalEntrySub, 'outcome' | 'stepLabel' | 'deciderName' | 'decidedAt'>[],
+): AdministrationPurchaseOrderPaperApprovalDto[] =>
+  // A rung nobody stood on, or that a higher one answered for, has no decider to name.
+  steps.flatMap(({ outcome, stepLabel, deciderName, decidedAt }) =>
+    outcome === 'approved'
+      ? [{ stepLabel: stepLabel ?? null, deciderName, decidedAt: decidedAt.toISOString() }]
+      : [],
+  );
 
 // ── Nobody to decide it (PRQ-2 (b); P2 plan §8.6, §11.1) ────────────────────
 

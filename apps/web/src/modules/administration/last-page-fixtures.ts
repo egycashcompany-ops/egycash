@@ -12,6 +12,9 @@ interface WatchedRead {
   mockReturnValueOnce: (answer: never) => unknown;
 }
 
+/** A page of a list as its read answers it: the rows and the pager's facts, or a card around them (P5.W6b). */
+type Answer = (rows: unknown[], totalItems?: number) => unknown;
+
 /** What the list last told of its page. */
 export const pageTold = (): Parameters<typeof useBackToLastPage>[0] | undefined =>
   vi.mocked(useBackToLastPage).mock.lastCall?.[0];
@@ -36,14 +39,16 @@ export const expectWayBack = ({
   draw,
   kept,
   goTo,
+  answer = pageOf,
 }: {
   read: WatchedRead;
   draw: (query: string) => unknown;
+  answer?: Answer;
   /** One filter of the list, as its address writes it. */
   kept: string;
   goTo: Mock<(sp: URLSearchParams, options?: { replace: boolean }) => void>;
 }): void => {
-  answerOnce(read, pageOf([], 30));
+  answerOnce(read, answer([], 30));
   draw(`?${kept}&page=3`);
   const told = pageTold();
   expect(told).toMatchObject({ page: 3, rows: 0, totalPages: 2, settled: true });
@@ -67,18 +72,20 @@ export const expectOwnAnswerFirst = ({
   read,
   draw,
   row,
+  answer = pageOf,
   waits = () => vi.mocked(DataTable).mock.lastCall?.[0].loading === true,
 }: {
   read: WatchedRead;
   draw: (page: number) => string;
   /** Any one of the list. */
   row: unknown;
+  answer?: Answer;
   /** The list says that it is being read, in place of its empty words. */
   waits?: (html: string) => boolean;
 }): void => {
-  const none = pageOf([]);
+  const none = answer([]);
   const refused = { isError: true, error: new Error('boom') };
-  for (const [page, data, over, waiting] of [
+  for (const [page, data, over, waiting, rows = 0] of [
     // The page before it, kept while this one is read, or while nothing may be asked. Each flag alone.
     [2, none, { isPlaceholderData: true }, true],
     // Its own from a visit before, read again now: it may have rows since.
@@ -87,16 +94,12 @@ export const expectOwnAnswerFirst = ({
     [1, none, { isFetching: true }, false],
     [2, undefined, { isLoading: true, isFetching: true }, true],
     [2, none, refused, false],
-    [2, pageOf([row]), { isPlaceholderData: true, isFetching: true }, false],
+    [2, answer([row]), { isPlaceholderData: true, isFetching: true }, false, 1],
   ] as const) {
     answerOnce(read, data, over);
     const html = draw(page);
-    const which = JSON.stringify([page, data?.items.length, over]);
-    expect(pageTold(), which).toMatchObject({
-      page,
-      rows: data?.items.length ?? 0,
-      settled: false,
-    });
+    const which = JSON.stringify([page, rows, data !== undefined, over]);
+    expect(pageTold(), which).toMatchObject({ page, rows, settled: false });
     expect(waits(html), which).toBe(waiting);
   }
   answerOnce(read, none);

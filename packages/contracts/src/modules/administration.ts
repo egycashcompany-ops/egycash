@@ -364,10 +364,11 @@ export type AdministrationApprovalUnitProblem =
  * the document's requester, creator or submitter, on every decision and every return; B1, the
  * decider of another rung of the current round, on every decision; B3, whoever chose the offer that a
  * purchase order buys, on every decision of it (P4.5a); OB1, whoever wrote or edited an opening
- * balance, on its posting (P5.4). They bind override holders and delegates too. A document's later
- * pairs (A2, A3, B2, B4) join with the phases that check them.
+ * balance, on its posting (P5.4); A2, whoever approved a purchase order, in any round of it, on the
+ * posting of a goods receipt of it (P5.8). They bind override holders and delegates too. A document's
+ * later pairs (A3, B2, B4) join with the phases that check them.
  */
-export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3', 'OB1'] as const;
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3', 'OB1', 'A2'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 
@@ -415,7 +416,8 @@ export interface AdministrationSignatoryDto {
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
 // and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
 // four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
-// of an order and of a request, with the act that ends an order short (P5.5).
+// of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
+// with its posting (P5.7b); and a goods receipt's one, with its own (P5.8).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
@@ -436,6 +438,8 @@ export const AdministrationEvents = {
   StockAdjustmentPosted: 'administration.stockAdjustment.posted',
   StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
   StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  SupplierReturnPosted: 'administration.supplierReturn.posted',
+  GoodsReceiptPosted: 'administration.goodsReceipt.posted',
   ItemBelowMin: 'administration.item.belowMin',
 } as const;
 export type AdministrationEventName =
@@ -680,6 +684,53 @@ export type AdministrationStockAdjustmentCancelledPayload = z.infer<
 >;
 
 /**
+ * Goods went back to their supplier, or a receipt entered in error was put right: `reasonCodes` is then
+ * `entryError` alone (phase-5 §10.3). Each reason once, and none in words; `at` is the instant of the
+ * posting. No quantity and no price.
+ *
+ * The reasons are spelled out for the reason the request's order status is, above; the contracts' spec
+ * holds the two lists equal.
+ */
+export const AdministrationSupplierReturnPostedPayloadV1 = z.object({
+  supplierReturnId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  supplierId: objectId(),
+  goodsReceiptId: objectId(),
+  purchaseOrderId: objectId(),
+  reasonCodes: z.array(z.enum(['damaged', 'offSpec', 'expired', 'entryError', 'other'])),
+  at: z.string(),
+});
+export type AdministrationSupplierReturnPostedPayload = z.infer<
+  typeof AdministrationSupplierReturnPostedPayloadV1
+>;
+
+/**
+ * A goods receipt was posted: what it accepted is in its store, and its order counts it (phase-5 §10.3).
+ * `purchaseOrderReceiptStatus` is how far the order has come with it: 'notReceived' where all of it was
+ * refused and nothing had come before. `at` is the instant of the posting. No quantity and no price.
+ *
+ * The receipt status is spelled out for the reason the request's order status is, above; the contracts'
+ * spec holds the two lists equal.
+ */
+export const AdministrationGoodsReceiptPostedPayloadV1 = z.object({
+  goodsReceiptId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  supplierId: objectId(),
+  purchaseOrderId: objectId(),
+  purchaseOrderReceiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  at: z.string(),
+});
+export type AdministrationGoodsReceiptPostedPayload = z.infer<
+  typeof AdministrationGoodsReceiptPostedPayloadV1
+>;
+
+/**
  * A posting took items out of a store, from above their minimum to it or below (OD-09; phase-5 §10.3):
  * one event a posting, naming the store, the document and each such item with what is left of it.
  *
@@ -717,7 +768,10 @@ export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationIte
  * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
  * order, and a request's requester of what was ordered or cancelled of it. The stock adjustment's seven
  * (P5.11a; phase-5 §11.1), an order's in its own words: what asks for a decision goes to whom it waits
- * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it.
+ * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it. And what
+ * the deliveries of an order tell (P5.11b): its buyer, of each receipt and return posted on it and once its
+ * delivery date has passed; whoever receives at a store that something late is still to come to; and the
+ * requesters it bought for, of what arrived for them and of what will not.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -753,6 +807,13 @@ export const AdministrationTemplates = {
   StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
   StockAdjustmentReturned: 'administration.stockAdjustment.returned',
   StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  // P5.11b: what arrived of an order, what went back of it, and what is late.
+  PurchaseOrderGoodsReceived: 'administration.purchaseOrder.goodsReceived',
+  PurchaseOrderGoodsReturned: 'administration.purchaseOrder.goodsReturned',
+  PurchaseOrderDeliveryLate: 'administration.purchaseOrder.deliveryLate',
+  DeliveryDueLate: 'administration.deliveryDue.late',
+  PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
+  PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

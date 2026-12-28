@@ -152,8 +152,8 @@ class UserRepository extends BaseRepository<UserDoc> {
 
   /**
    * These accounts, with the fields that say who the login is and whether it was ever activated.
-   * Unscoped: HR's accounts page has already bounded WHOSE accounts it asks about, by the
-   * employee's branch.
+   * Unscoped: HR's accounts page and employees list have already bounded WHOSE accounts they ask
+   * about, by the employee's branch.
    */
   async accountFactsAmong(userIds: readonly string[]): Promise<UserDoc[]> {
     const ids = [...new Set(userIds)].filter((id) => Types.ObjectId.isValid(id));
@@ -165,6 +165,15 @@ class UserRepository extends BaseRepository<UserDoc> {
           'security.lockedUntil activation.tokenHash activation.expiresAt',
       )
       .lean<UserDoc[]>()
+      .exec();
+  }
+
+  /** Every live login, with what says whether it was ever activated and nothing else. Unscoped. */
+  async listForActivation(): Promise<Pick<UserDoc, '_id' | 'status' | 'passwordHash'>[]> {
+    return this.model
+      .find({ isDeleted: false })
+      .select('status passwordHash')
+      .lean<Pick<UserDoc, '_id' | 'status' | 'passwordHash'>[]>()
       .exec();
   }
 

@@ -615,8 +615,11 @@ class EmployeeActionService {
         const newHiredAt = new Date(String(p['hiringDate']));
         changes.push({ field: 'hiredAt', from: employee.hiredAt.toISOString(), to: newHiredAt.toISOString() });
         employee.hiredAt = newHiredAt;
-        const first = employee.employmentPeriods[0];
-        if (first !== undefined) first.hiredAt = newHiredAt;
+        // `hiredAt` is the current employment's, or the last one's: never an earlier one's.
+        const current =
+          employee.employmentPeriods.find((per) => per.exitedAt === null) ??
+          employee.employmentPeriods.at(-1);
+        if (current !== undefined) current.hiredAt = newHiredAt;
         break;
       }
       default:

@@ -37,6 +37,7 @@ import { useReceivable } from '../api/goods-receipts-queries';
 import { isolatedLabel } from '../components/DocumentAttachments';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
+  ENDED_ORDER_ACTS,
   receiptCancelled,
   receiptDraft,
   receiptLine,
@@ -360,12 +361,6 @@ const crashed = new ApiError(ErrorCodes.INTERNAL, 'x', 500);
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
 
 const EMPTY_ORDER = ar(`${E}.emptyOrder`);
-const DRAFT_ONLY = {
-  of: 'draftOnly',
-  words:
-    'يُحفظ إذن الاستلام مسودة لا تضيف شيئًا إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. ولا يُلغى أمر الشراء ما دامت المسودة قائمة.',
-  opens: null,
-};
 
 describe('the page', () => {
   it('is titled for what it does, under the module and the register', () => {
@@ -444,11 +439,13 @@ describe('the page', () => {
   });
 
   it('draws no form where the server offers no edit, and says why with the way back', () => {
-    const reason = ar(`${P}.reasons.outOfReach`);
-    for (const [receipt, name, words] of [
-      [receiptPosted(), 'GRN-2026-000001', false],
-      [receiptDraft({ availableActions: [act('edit', CREATE, 'outOfReach')] }), 'unnumbered', true],
-      [receiptCancelled(), 'noNumber', false],
+    const shut = (reason: string) =>
+      receiptDraft({ availableActions: [act('edit', CREATE, reason)] });
+    for (const [receipt, name, held] of [
+      [receiptPosted(), 'GRN-2026-000001', null],
+      [shut('outOfReach'), 'unnumbered', 'outOfReach'],
+      [shut('notReceivable'), 'unnumbered', 'notReceivable'],
+      [receiptCancelled(), 'noNumber', null],
     ] as const) {
       afresh();
       const html = editing(receipt);
@@ -456,7 +453,11 @@ describe('the page', () => {
       expect(html).toContain(ar(`${E}.notEditable`));
       const label = name.startsWith('GRN') ? name : ar(`${STOCK}.${name}`);
       expect(html).toMatch(new RegExp(`href="${REGISTER}/gr-1"[^>]*>${label}</a>`, 'u'));
-      expect(html.includes(reason)).toBe(words);
+      for (const reason of ['outOfReach', 'notReceivable']) {
+        expect(html.includes(ar(`${P}.reasons.${reason}`)), `${name} ${reason}`).toBe(
+          reason === held,
+        );
+      }
       // Nor is what is due asked for, which only a form would show.
       expect(vi.mocked(useReceivable).mock.lastCall?.[1]).toBe(false);
     }
@@ -629,19 +630,19 @@ describe('what stands above the form', () => {
   const by = { name: isolatedLabel('هبة سالم'), day: formatYmd('2026-12-18', 'ar') };
   const OPEN = ar(`${P}.notes.open`);
 
-  it('is, on a new receipt alone, that it is saved as a draft that puts nothing in the store', () => {
-    const html = creating();
-    expect(notesIn(html)).toEqual([DRAFT_ONLY]);
-    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
+  it('is nothing while nothing is wrong, neither on a new receipt nor on a stored one', () => {
+    expect(notesIn(creating())).toEqual([]);
     afresh();
     expect(notesIn(editing())).toEqual([]);
   });
 
   it('tells whoever approved the order that they do not post its receipt, and nobody else', () => {
     const approver = { of: 'approver', words: ar(`${P}.notes.approver`), opens: null };
-    expect(notesIn(creating({ due: { ...DUE, mayPost: false } }))).toEqual([DRAFT_ONLY, approver]);
+    const html = creating({ due: { ...DUE, mayPost: false } });
+    expect(notesIn(html)).toEqual([approver]);
+    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
     // Read again as nothing, what is known of the reader stays known.
-    expect(notesIn(creating({ due: 'none' }))).toEqual([DRAFT_ONLY, approver]);
+    expect(notesIn(creating({ due: 'none' }))).toEqual([approver]);
     afresh();
     expect(notesIn(editing(receiptDraft({ mayPost: false })))).toEqual([approver]);
     afresh();
@@ -656,7 +657,7 @@ describe('what stands above the form', () => {
     };
     const drafts = [{ id: 'gr-7', ...WRITTEN }];
     const fresh = creating({ due: { ...DUE, drafts } });
-    expect(notesIn(fresh)).toEqual([DRAFT_ONLY, other]);
+    expect(notesIn(fresh)).toEqual([other]);
     // The draft edited is one of those due there, and no other than itself.
     afresh();
     const own = { ...DUE, drafts: [{ id: 'gr-1', ...WRITTEN }] };
@@ -720,17 +721,22 @@ describe('what stands above the form', () => {
     for (const status of ['closed', 'cancelled'] as const) {
       afresh();
       const words = ar(`${E}.orderEnded`, { status: ar(`${ORDER}.status.${status}`) });
-      const ended = (): string =>
-        editing(receiptDraft({ purchaseOrderStatus: status }), { due: 'none' });
-      const html = typedOn(ended, [[NOTES, 'وصلت ناقصة']]);
+      // The form was open: of an order that had ended by then the page draws none.
+      typedOn(editing, [[NOTES, 'وصلت ناقصة']]);
+      const html = editing(
+        receiptDraft({ purchaseOrderStatus: status, availableActions: ENDED_ORDER_ACTS }),
+        { due: 'none' },
+      );
+      expect(html, status).toContain('وصلت ناقصة</textarea>');
       expect(notesIn(html), status).toEqual([{ of: 'orderEnded', words, opens: null }]);
-      expect(heldBy(html), status).toBe(words);
-      expect(save(), status).toMatchObject({ disabled: true, title: words });
+      const why = ar(`${P}.reasons.notReceivable`);
+      expect(heldBy(html), status).toBe(why);
+      expect(save(), status).toMatchObject({ disabled: true, title: why });
       // Its lines stand, and say nothing of what an order that ended still brings.
       expect(keysOf(html), status).toEqual(['pl-1', 'pl-2']);
       expect(html, status).not.toContain(ar(`${P}.lines.toCome`));
       expect(html, status).not.toContain(EMPTY_ORDER);
-      expect(alertOf(html), status).toBeNull();
+      expect(alertOf(html), status).toBe(why);
       await pressSave();
       expect(update, status).not.toHaveBeenCalled();
     }
@@ -1516,9 +1522,12 @@ describe('a save judged against a draft that has moved on', () => {
       'sameNote',
     ]);
     const words = ar(`${E}.orderEnded`, { status: ar(`${ORDER}.status.closed`) });
-    const ended = editing({ ...newest, purchaseOrderStatus: 'closed' }, { due: 'none' });
+    const ended = editing(
+      { ...newest, purchaseOrderStatus: 'closed', availableActions: ENDED_ORDER_ACTS },
+      { due: 'none' },
+    );
     expect(notesIn(ended)[0]).toEqual({ of: 'orderEnded', words, opens: null });
-    expect(heldBy(ended)).toBe(words);
+    expect(heldBy(ended)).toBe(ar(`${P}.reasons.notReceivable`));
   });
 
   it('keeps what was typed when the draft was posted elsewhere, and names what it became', async () => {

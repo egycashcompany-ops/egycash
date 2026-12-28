@@ -1,9 +1,9 @@
 // Stock adjustments (P5 plan §4.1): `administrationStockAdjustment.view` reads the register, a record
-// and its files, and `.approve` a record and its files, since whoever decides it sees all of it; `.create`
-// writes a draft on a store of its reach, changes it, files its evidence, submits it, files the copy that
-// was signed, and cancels it; `.approve`, or the platform's override, decides and returns. No route posts:
-// the approval that settles the chain does. No adjustment is deleted: it ends in a terminal status, and
-// each DELETE here takes a file's link off.
+// and its files, and `.approve` a record and its files, since whoever decides it sees all of it; its form
+// is `.view`'s alone; `.create` writes a draft on a store of its reach, changes it, files its evidence,
+// submits it, files the copy that was signed, and cancels it; `.approve`, or the platform's override,
+// decides and returns. No route posts: the approval that settles the chain does. No adjustment is deleted:
+// it ends in a terminal status, and each DELETE here takes a file's link off.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -16,6 +16,7 @@ import {
   DecideAdministrationStockAdjustmentSchema,
   ListAdministrationStockAdjustmentsAwaitingDecisionQuerySchema,
   ListAdministrationStockAdjustmentsQuerySchema,
+  PrintAdministrationStockDocumentSchema,
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationStockAdjustmentSchema,
@@ -36,6 +37,7 @@ import {
   getAdministrationStockAdjustmentSignedCopy,
   listAdministrationStockAdjustments,
   listAdministrationStockAdjustmentsAwaitingDecision,
+  printAdministrationStockAdjustment,
   removeAdministrationStockAdjustmentAttachment,
   returnAdministrationStockAdjustment,
   submitAdministrationStockAdjustment,
@@ -111,6 +113,13 @@ export const buildAdministrationStockAdjustmentsRouter = (): Router => {
     authorize('administrationStockAdjustment.create'),
     validate({ params: IdParamSchema, body: CancelAdministrationStockAdjustmentSchema }),
     asyncHandler(cancelAdministrationStockAdjustment),
+  );
+  router.post(
+    '/:id/print',
+    authenticate,
+    authorize('administrationStockAdjustment.view'),
+    validate({ params: IdParamSchema, body: PrintAdministrationStockDocumentSchema }),
+    asyncHandler(printAdministrationStockAdjustment),
   );
   // The multipart part comes first, so its text fields are the body the schema reads.
   router.post(

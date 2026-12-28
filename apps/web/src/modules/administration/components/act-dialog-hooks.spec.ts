@@ -2,14 +2,15 @@
 // as the dialog closes and is not taken in once it has closed, nor by the next opening, which is not drawn
 // over it; a press, which is out until all that it does has ended; and a choice, which stands on the
 // version it was made on alone, but while it is being sent. And the way to a box that keeps a press from
-// being sent; and an order's prints so far, which a page knows before its record says them (P4.W4).
+// being sent; and the prints so far of an order or a receipt, which a page knows before its record says them
+// (P4.W4, P5.W6a).
 //
 // The suite runs in node with no DOM. The hooks are called as a component would call them, over a React
 // whose `useState` and `useRef` keep what they hold in `kept` from one drawing to the next, and whose
 // `useEffect` runs its effect at once where a dependency changed.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
-import { ErrorCodes } from '@ecms/contracts';
+import { ErrorCodes, PO_PRINTS_RECORD } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { ar } from '../screen-fixtures';
@@ -369,8 +370,8 @@ describe('a choice', () => {
 describe('the prints of an order so far', () => {
   const LAST = '2026-12-19T22:30:00.000Z';
   const order = orderDetail({ status: 'approved', printCount: 1, lastPrintedAt: LAST });
-  const drawn = (now: Parameters<typeof usePrintsSoFar>[0] = order, readAt = 100) =>
-    drawing(() => usePrintsSoFar(now, readAt));
+  const drawn = (now = order, readAt = 100) =>
+    drawing(() => usePrintsSoFar(now, PO_PRINTS_RECORD[now.status], readAt));
   const printed = (printNumber: number | null) => () =>
     Promise.resolve(orderPaper({ printNumber }));
   const lost = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
@@ -386,7 +387,20 @@ describe('the prints of an order so far', () => {
     // A preview has no number, and takes nothing back.
     await drawn().counting(printed(null));
     expect(drawn()).toMatchObject({ count: 2 });
-    expect(drawn(undefined)).toMatchObject({ unsure: false });
+    expect(drawing(() => usePrintsSoFar(undefined, false, 0))).toMatchObject({ unsure: false });
+  });
+
+  it('keep the highest number of two answered the other way round', async () => {
+    await drawn().counting(printed(3));
+    await drawn().counting(printed(2));
+    expect(drawn()).toMatchObject({ count: 3 });
+  });
+
+  it('count the one the server counted of a document that the page still holds uncounted', async () => {
+    // Approved by somebody since this page read it.
+    const pending = orderDetail({ status: 'pendingApproval' });
+    await drawn(pending).counting(printed(1));
+    expect(drawn(pending)).toMatchObject({ count: 1, lastAt: null, unsure: false });
   });
 
   it('keep the one known when the next fails, and are in doubt until the record is read again', async () => {

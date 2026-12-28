@@ -69,6 +69,7 @@ export const renderScreen = ({
   failing = [],
   failure = new Error('boom'),
   me = {},
+  locale = 'ar',
 }: {
   element: ReactElement;
   route: string;
@@ -81,6 +82,8 @@ export const renderScreen = ({
   failure?: Error;
   /** What this reader has beside the keys: a home branch, for a rule that reads one. */
   me?: Partial<MeDto>;
+  /** The language it is read in. */
+  locale?: Locale;
 }): string => {
   const qc = new QueryClient({
     // `retryOnMount: false`, or a failed read would be shown as loading again on mount.
@@ -104,7 +107,7 @@ export const renderScreen = ({
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
-      locale: { locale: 'ar' as Locale, dir: 'rtl' as const },
+      locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: { ...meWith(keys), ...me }, status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
@@ -134,6 +137,14 @@ export const withBranchChosen = <T,>(run: () => T): T => {
 
 /** Text without its markup. */
 export const text = (markup: string): string => markup.replace(/<[^>]*>/gu, '').trim();
+
+/** What a card says over its table of the store it is of, part by part. */
+export const storeOver = (html: string): string[] =>
+  [
+    ...(/data-card-warehouse="">([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? '').matchAll(
+      /<span[^>]*>([\s\S]*?)<\/span>/gu,
+    ),
+  ].map((part) => text(part[1] ?? ''));
 
 /** The table's column headings, in order. */
 export const headings = (html: string): string[] =>

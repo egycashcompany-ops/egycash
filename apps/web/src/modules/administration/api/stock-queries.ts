@@ -1,7 +1,8 @@
 // TanStack Query hooks for the stock (ADR-013; P5 plan §4.1): two reads under one subtree, `stock`, which
-// the stock's own signal re-reads after every posting. An adjustment's editor asks the balances one item
-// at a time, for the figure beside its line (P5.W1c). Nothing here writes. Whoever may read them joins
-// the room that is told (§10.1), so none is read again on the return to the tab.
+// the stock's own signal re-reads after every posting; the two cards are read under it too, by
+// `reports-queries.ts`. An adjustment's editor asks the balances one item at a time, for the figure beside
+// its line (P5.W1c). Nothing here writes. Whoever may read them joins the room that is told (§10.1), so
+// none is read again on the return to the tab.
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { stockBalanceListKey, stockMovementListKey } from './administration-keys';
 import { type AdministrationListParams } from './catalog-api';

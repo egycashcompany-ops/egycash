@@ -1,9 +1,10 @@
 // «الحسابات والبصمة» (owner, 2026-12-24): the employees' logins, which of them were activated, and
 // who punched on the day shown. It reads and never writes.
 //
-// The people are the ones employed now, within the reader's reach, who HAVE a login. A punch is
-// given to the day the daily sheet gives it to (`loadDayInputs`), so the two pages cannot disagree
-// about a night shift's check-out.
+// The people are the ones employed now, within the reader's reach, WITH A LOGIN OR WITHOUT ONE:
+// it listed only those who had one until the owner asked for the rest (2026-12-28). A punch is given
+// to the day the daily sheet gives it to (`loadDayInputs`), so the two pages cannot disagree about a
+// night shift's check-out.
 import {
   cairoYmd,
   isYmd,
@@ -16,6 +17,7 @@ import { ValidationError } from '../../../../shared/errors';
 import { type ScopeSelector } from '../../../../shared/types';
 import { userService } from '../../../../platform/users';
 import {
+  employeeAccountOf,
   employeeRepository,
   resolvePlacements,
   type EmployeeDoc,
@@ -33,7 +35,7 @@ import {
 /** The daily sheet's own guard against a read nobody meant, not a limit anybody meets. */
 const EMPLOYEES_CAP = 10_000;
 
-const isoOrNull = (at: Date | null): string | null => (at === null ? null : at.toISOString());
+const isoOrNull = (at: Date | null | undefined): string | null => at?.toISOString() ?? null;
 
 class EmployeeAccountsService {
   async list(
@@ -59,7 +61,8 @@ class EmployeeAccountsService {
       day,
       today: day === todayYmd,
       totals: accountTotals(lines),
-      rows: page.lines.map(({ employee, account, punches }): EmployeeAccountRowDto => {
+      rows: page.lines.map((line): EmployeeAccountRowDto => {
+        const { employee, account, state, accountStatus, punches } = line;
         const { branch, department, jobTitle } = placements.for(employee);
         const photoFileId = employee.personal.photoFileId ?? null;
         return {
@@ -70,14 +73,14 @@ class EmployeeAccountsService {
           branch: branch?.name ?? null,
           department: department?.name ?? null,
           jobTitle: jobTitle?.name ?? null,
-          username: account.username,
-          phone: account.phone,
-          state: account.activated ? 'activated' : 'notActivated',
-          accountStatus: account.accountStatus,
-          createdAt: account.createdAt.toISOString(),
+          state,
+          accountStatus,
+          username: account?.username ?? null,
+          phone: account?.phone ?? null,
+          createdAt: isoOrNull(account?.createdAt),
           // A login HR reset keeps the date it was first activated; it is waiting again all the same.
-          activatedAt: account.activated ? isoOrNull(account.activatedAt) : null,
-          lastLoginAt: isoOrNull(account.lastLoginAt),
+          activatedAt: account?.activated === true ? isoOrNull(account.activatedAt) : null,
+          lastLoginAt: isoOrNull(account?.lastLoginAt),
           punches,
         };
       }),
@@ -101,22 +104,16 @@ class EmployeeAccountsService {
       EMPLOYEES_CAP,
       scope,
     );
-    const accounts = await userService.accountFactsAmong(
-      employees.flatMap((employee) => (employee.userId === null ? [] : [String(employee.userId)])),
-    );
-    const holders = employees.flatMap((employee) => {
-      const account = accounts.get(String(employee.userId));
-      return account === undefined ? [] : [{ employee, account }];
-    });
-    if (holders.length === 0) return [];
-    const [inputs, replaced] = await Promise.all([
-      loadDayInputs(
-        holders.map((holder) => holder.employee),
-        workDate,
-        workDate,
+    if (employees.length === 0) return [];
+    const [accounts, inputs, replaced] = await Promise.all([
+      userService.accountFactsAmong(
+        employees.flatMap((employee) =>
+          employee.userId === null ? [] : [String(employee.userId)],
+        ),
       ),
+      loadDayInputs(employees, workDate, workDate),
       punchRepository.replacedIn(
-        holders.map((holder) => holder.employee._id),
+        employees.map((employee) => employee._id),
         OWN_PUNCH_SOURCES,
         scanWindowFor(workDate),
       ),
@@ -127,14 +124,19 @@ class EmployeeAccountsService {
       if (list === undefined) replacedOf.set(punch.employeeId, [punch]);
       else list.push(punch);
     }
-    return holders.map((holder) => ({
-      ...holder,
-      punches: ownPunches(
-        // Null for somebody not employed on that date: they did not punch, which is what is asked.
-        inputs.assemble(holder.employee, workDate, now)?.punches ?? [],
-        replacedOf.get(String(holder.employee._id)),
-      ),
-    }));
+    return employees.map((employee) => {
+      const account = accounts.get(String(employee.userId)) ?? null;
+      return {
+        employee,
+        account,
+        ...employeeAccountOf(account),
+        punches: ownPunches(
+          // Null for somebody not employed on that date: they did not punch, which is what is asked.
+          inputs.assemble(employee, workDate, now)?.punches ?? [],
+          replacedOf.get(String(employee._id)),
+        ),
+      };
+    });
   }
 }
 

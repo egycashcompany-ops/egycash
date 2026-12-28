@@ -128,6 +128,21 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockPage.tsx',
     link: /navigate\('\/administration\/stock\/movements'\)/u,
   },
+  // An item's card, opened from the item's record, and from its balance and the movements (P5.W6b).
+  '/administration/stock/item-card': {
+    page: 'pages/ItemDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock\/item-card\?item=\$\{item\.id\}`\)/u,
+  },
+  // A store's card, opened from its row in the register, and from the balances' header (P5.W6b).
+  '/administration/stock/warehouse-card': {
+    page: 'pages/WarehousesPage.tsx',
+    link: /navigate\(`\/administration\/stock\/warehouse-card\?warehouse=\$\{row\.id\}`\)/u,
+  },
+  // The integrity report, opened from the balances' header by whoever reads the whole company's (P5.W6b).
+  '/administration/reports/stock-integrity': {
+    page: 'pages/StockPage.tsx',
+    link: /navigate\('\/administration\/reports\/stock-integrity'\)/u,
+  },
   // The opening balances, opened from the balances' header too (P5.W2).
   '/administration/stock/opening-balances': {
     page: 'pages/StockPage.tsx',
@@ -168,6 +183,21 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
   '/administration/goods-receipts/:id/edit': {
     page: 'pages/GoodsReceiptDetailPage.tsx',
     link: /navigate\(`\/administration\/goods-receipts\/\$\{receipt\.id\}\/edit`\)/u,
+  },
+  // A new return's editor, opened from the posted receipt whose goods go back (P5.W4b).
+  '/administration/supplier-returns/new': {
+    page: 'pages/GoodsReceiptDetailPage.tsx',
+    link: /navigate\(`\/administration\/supplier-returns\/new\?goodsReceiptId=\$\{receipt\.id\}`\)/u,
+  },
+  // A return's record, opened from its register's row — and from its receipt and a movement (P5.W4a).
+  '/administration/supplier-returns/:id': {
+    page: 'pages/SupplierReturnsPage.tsx',
+    link: /navigate\(`\/administration\/supplier-returns\/\$\{row\.id\}`\)/u,
+  },
+  // Its editor, opened from the record's own action (P5.W4b).
+  '/administration/supplier-returns/:id/edit': {
+    page: 'pages/SupplierReturnDetailPage.tsx',
+    link: /navigate\(`\/administration\/supplier-returns\/\$\{supplierReturn\.id\}\/edit`\)/u,
   },
   // The adjustments awaiting a decision within the reader's reach, opened from the register's action
   // and the home's count, as the orders' are (P5.W1b).
@@ -228,7 +258,7 @@ describe('the Administrative Affairs category', () => {
 });
 
 describe('the rows', () => {
-  it('are the five Phase 1 screens, the three procurement registers, the stock, the goods receipts, the stock adjustments and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W3a, P5.W1b, P3.W3)', () => {
+  it('are the five Phase 1 screens, the three procurement registers, the stock, the goods receipts, the supplier returns, the stock adjustments and the policy, in order (P2.W1, P3.W1, P4.W1, P5.W1a, P5.W3a, P5.W4a, P5.W1b, P3.W3)', () => {
     expect(rows.map((row) => [row.en, row.ar, row.route])).toEqual([
       ['Administrative Affairs Home', 'الرئيسية', '/administration'],
       ['Warehouses', 'المخازن', '/administration/warehouses'],
@@ -240,6 +270,7 @@ describe('the rows', () => {
       ['Purchase orders', 'أوامر الشراء', '/administration/purchase-orders'],
       ['Stock', 'المخزون', '/administration/stock'],
       ['Goods receipts', 'أذون الاستلام', '/administration/goods-receipts'],
+      ['Supplier returns', 'مرتجعات المشتريات', '/administration/supplier-returns'],
       ['Stock adjustments', 'التسويات المخزنية', '/administration/stock-adjustments'],
       ['Procurement policy', 'سياسة المشتريات', '/administration/procurement-policy'],
     ]);
@@ -285,6 +316,7 @@ describe('the rows', () => {
       'cart',
       'layers',
       'inbox',
+      'undo',
       'edit',
       'settings',
     ]);

@@ -4,8 +4,8 @@
 //   • THE MOVEMENTS ARE ASKED FOR A RANGE, always: the server answers none without its two days. A visit
 //     opens on the last thirty, and a range the server would refuse is refused here first, by its own
 //     two rules, so the reader is told at once and in words.
-//   • A BALANCE'S ROW OPENS ITS MOVEMENTS. An item that last moved before those thirty days brings days
-//     of its own, or its row would open on an empty list.
+//   • A BALANCE'S ROW OPENS ITS MOVEMENTS, and its button the item's card (P5.W6b), on the same days. An
+//     item that last moved before those thirty brings days of its own, or its row would open on an empty list.
 //   • A DOCUMENT IS A LINK only when the reader may open it and its kind has a page: the API says the
 //     first (`opens`), which is true of a kind whose screens are not built yet.
 import {
@@ -13,6 +13,7 @@ import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   addDaysYmd,
   cairoYmd,
   daysBetweenYmd,
@@ -45,14 +46,40 @@ export const isStockLevel = (value: string): value is AdministrationStockBalance
 export const isMovementKind = (value: string): value is AdministrationStockMovementKind =>
   (ADMINISTRATION_STOCK_MOVEMENT_KINDS as readonly string[]).includes(value);
 
+/** The reasons that one kind of document gives its lines, and the key of each one's words. */
+interface LineReasons {
+  codes: readonly string[];
+  words: (code: string) => string;
+}
+
+const ADJUSTMENT_REASONS: LineReasons = {
+  codes: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES,
+  words: (code) => `administration.stockAdjustments.lineReasons.${code}`,
+};
+
+/** An opening and a receipt give their lines no reason. */
+const LINE_REASONS: Readonly<Partial<Record<AdministrationStockMovementKind, LineReasons>>> = {
+  adjustmentIn: ADJUSTMENT_REASONS,
+  adjustmentOut: ADJUSTMENT_REASONS,
+  writeOff: ADJUSTMENT_REASONS,
+  supplierReturn: {
+    codes: ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+    words: (code) => `administration.supplierReturns.reasonCodes.${code}`,
+  },
+};
+
 /**
- * The words of a reason's code, or null for a code that has none yet: a supplier return's come with its
- * screens, and until then a key must not be shown in their place.
+ * The words of a line's reason, or null for a code that has none: a key must not be shown in their place.
+ * The kind decides which: an adjustment and a return share three codes, `damaged` among them, and each
+ * says them in its own words.
  */
-export const stockReasonKey = (code: string | null): string | null =>
-  (ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES as readonly (string | null)[]).includes(code)
-    ? `administration.stockAdjustments.lineReasons.${String(code)}`
-    : null;
+export const stockReasonKey = (
+  code: string | null,
+  kind: AdministrationStockMovementKind,
+): string | null => {
+  const reasons = LINE_REASONS[kind];
+  return code !== null && reasons?.codes.includes(code) === true ? reasons.words(code) : null;
+};
 
 // ── The balances ────────────────────────────────────────────────────────────
 
@@ -128,36 +155,43 @@ export const stockRangeProblem = ({ from, to }: StockRange): StockRangeProblem |
 };
 
 /**
- * The movements of a balance, by its item and its store. One that last moved before the days a visit
- * opens on brings its own: from that movement on, for as long as one read takes.
+ * The days on which a balance's movements are opened, and none where the days a visit opens on hold the
+ * last of them: an older one brings its own, from that movement on, for as long as one read takes.
  */
+export const daysOfBalance = (
+  { lastMovementAt }: Pick<AdministrationStockBalanceDto, 'lastMovementAt'>,
+  today: string,
+): Partial<StockRange> => {
+  const from = cairoYmd(new Date(lastMovementAt));
+  if (from >= defaultStockRange(today).from) return {};
+  const to = addDaysYmd(from, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
+  return to < today ? { from, to } : { from };
+};
+
+/** The movements of a balance, by its item and its store. */
 export const stockMovementsPath = (
-  {
-    itemId,
-    warehouseId,
-    lastMovementAt,
-  }: Pick<AdministrationStockBalanceDto, 'itemId' | 'lastMovementAt' | 'warehouseId'>,
+  balance: Pick<AdministrationStockBalanceDto, 'itemId' | 'lastMovementAt' | 'warehouseId'>,
   today: string,
 ): string => {
-  const asked = new URLSearchParams({ item: itemId, warehouse: warehouseId });
-  const moved = cairoYmd(new Date(lastMovementAt));
-  if (moved < defaultStockRange(today).from) {
-    asked.set('from', moved);
-    const last = addDaysYmd(moved, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
-    if (last < today) asked.set('to', last);
-  }
+  const { itemId, warehouseId } = balance;
+  const asked = new URLSearchParams({
+    item: itemId,
+    warehouse: warehouseId,
+    ...daysOfBalance(balance, today),
+  });
   return `/administration/stock/movements?${asked.toString()}`;
 };
 
 // ── A movement ──────────────────────────────────────────────────────────────
 
-/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a). */
+/** Where each kind of document opens; a kind joins with its screens (P5.W1b, P5.W2, P5.W3a, P5.W4). */
 export const STOCK_DOCUMENT_PATHS: Readonly<
   Partial<Record<AdministrationStockDocumentKind, string>>
 > = {
   goodsReceipt: '/administration/goods-receipts',
   openingBalance: '/administration/stock/opening-balances',
   stockAdjustment: '/administration/stock-adjustments',
+  supplierReturn: '/administration/supplier-returns',
 };
 
 /** The record of the document that moved the stock, or null where its number is only text. */

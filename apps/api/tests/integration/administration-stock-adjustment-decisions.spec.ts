@@ -235,7 +235,7 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
       approvalRounds: [],
       version: doc.version + 1,
     });
-    expect(actsOf(sent)).toEqual(['signedCopy:on', 'cancel:on']);
+    expect(actsOf(sent)).toEqual(['print:on', 'signedCopy:on', 'cancel:on']);
     const row = await stored(doc);
     // A store that names no department goes to its branch's chain.
     expect(row).toMatchObject({
@@ -393,6 +393,7 @@ describe('a submission (P5 plan §4.2, §7.3 row 2)', () => {
     expect(actsOf(await record(sent, sole))).toEqual([
       'decide:separationOfDuties',
       'return:separationOfDuties',
+      'print:on',
       'signedCopy:on',
       'cancel:on',
     ]);
@@ -467,7 +468,7 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
       number: doc.number,
       postedByUserId: affairs.id,
       approvalTrail: { currentStep: null, viewerMayDecide: false, viewerMayOverride: false },
-      availableActions: [],
+      availableActions: [{ key: 'print', permission: VIEW, enabled: true, reason: null }],
     });
     const at = new Date(done.postedAt ?? 0);
     const source = {
@@ -679,6 +680,7 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
     expect(actsOf(await record(below, overrider))).toEqual([
       'decide:separationOfDuties',
       'return:on',
+      'print:on',
     ]);
     expect(answered(await returned(overrider, below)).status).toBe('draft');
   });
@@ -746,15 +748,20 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
   it('opens by either key, each under its own scope, and offers what the routes would do', async () => {
     const sent = await submitted((await taking(5, 1)).doc);
     const near = await alsoEverywhere('view-a', VIEW, world.branchAId, APPROVE);
-    expect(actsOf(await record(sent, near))).toEqual(['decide:on', 'return:on']);
+    expect(actsOf(await record(sent, near))).toEqual(['decide:on', 'return:on', 'print:on']);
     // At work in the other branch by the top bar, they read it by `.view` and decide nothing here.
     expect(actsOf(await record(sent, near, world.branchBId))).toEqual([
       'decide:outOfReach',
       'return:outOfReach',
+      'print:on',
     ]);
     // `.view` misses it and `.approve` finds it; so does the answer to what they decide.
     const far = await alsoEverywhere('view-b', VIEW, world.branchBId, APPROVE);
-    expect(actsOf(await record(sent, far))).toEqual(['decide:on', 'return:on']);
+    expect(actsOf(await record(sent, far))).toEqual(['decide:on', 'return:on', 'print:outOfReach']);
+    // Its form is printed by whoever `.view` finds it for, and by nobody else.
+    const form = `/stock-adjustments/${sent.id}/print`;
+    refused(await as(far).post(form, {}), 404, 'NOT_FOUND');
+    expect((await as(near, world.branchBId).post(form, {})).status).toBe(200);
     expect(answered(await decide(far, sent, 'approved')).status).toBe('posted');
   });
 
@@ -781,7 +788,7 @@ describe('a decision, and the posting that the last one is (P5 plan §7.3 rows 3
     await plant(sent, { departmentId: new Types.ObjectId(wh.departmentBId) });
     const now = await record(sent, companyHead);
     expect(now.approvalTrail).toBeNull();
-    expect(actsOf(now)).toEqual(['decide:notYourStep', 'return:notYourStep']);
+    expect(actsOf(now)).toEqual(['decide:notYourStep', 'return:notYourStep', 'print:on']);
     for (const act of [decide(companyHead, sent, 'approved'), returned(companyHead, sent)]) {
       refused(await act, 422, BLOCKED, ['departmentId:copyMoved']);
     }

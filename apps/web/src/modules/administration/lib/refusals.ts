@@ -15,9 +15,12 @@ import {
   ErrorCodes,
   parseAdministrationNumber,
   type AdministrationGoodsReceiptDraftProblem,
+  type AdministrationGoodsReceiptPostProblem,
   type AdministrationOpeningBalanceDraftProblem,
   type AdministrationOpeningBalancePostProblem,
+  type AdministrationPurchaseOrderAction,
   type AdministrationPurchaseOrderCancelProblem,
+  type AdministrationPurchaseOrderCloseProblem,
   type AdministrationPurchaseOrderDraftProblem,
   type AdministrationPurchaseOrderPrintProblem,
   type AdministrationPurchaseOrderReceiveProblem,
@@ -39,7 +42,10 @@ import {
   type AdministrationSeparationOfDutiesPair,
   type AdministrationStockAdjustmentDraftProblem,
   type AdministrationStockAdjustmentSubmitProblem,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationStockLegProblem,
+  type AdministrationSupplierReturnDraftProblem,
+  type AdministrationSupplierReturnPostProblem,
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
@@ -190,12 +196,16 @@ export const draftMoved = (error: unknown): boolean =>
   readRefused(error) ||
   (error instanceof ApiError && error.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION);
 
+/** Whether what was asked for is not there, or is out of the reader's reach: the server says no more. */
+export const wasNotFound = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404;
+
 /**
  * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
  * the server answers for a record outside it as for one that does not exist.
  */
 export const mayBeOfAnotherBranch = (error: unknown): boolean =>
-  error instanceof ApiError && error.status === 404 && getActiveBranch() !== null;
+  wasNotFound(error) && getActiveBranch() !== null;
 
 export { carryEdits } from '../../../shared/lib/form-edits';
 
@@ -710,7 +720,7 @@ export const RFQ_REFUSAL_KEYS: readonly string[] = [
 
 // ── A file that did not arrive (P3.W2) ──────────────────────────────────────
 
-/** What a multipart route of a document's files answers a request whose file part it could not read. */
+/** What a multipart route of the module answers for a file part that it could not read, or that is empty. */
 const FILE_PART_PROBLEMS = ['REQUIRED', 'INVALID'] as const;
 const FILE_MISSING = `${RFQ}.fileMissing`;
 
@@ -720,8 +730,8 @@ const filePartMissing = (code: string, detail: ApiErrorDetail): boolean =>
   isOneOf(FILE_PART_PROBLEMS, detail.code);
 
 /**
- * The word for a file that was sent and could not be read, for its box: a quotation's, or a signed
- * copy's.
+ * The word for a file that was sent and could not be read, or had nothing in it, for its box: a
+ * quotation's, a signed copy's, one attached to a document, or a supplier's paper.
  */
 export const fileMissingKey = (error: unknown): string | undefined =>
   error instanceof ApiError &&
@@ -1092,7 +1102,9 @@ const ORDER_MISSING = 'missing' satisfies AdministrationPurchaseOrderSubmitProbl
 const ORDER_PAST = 'past' satisfies AdministrationPurchaseOrderSubmitProblem;
 const ORDER_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationPurchaseOrderPrintProblem;
 const RECEIPT_POSTED = 'posted' satisfies AdministrationPurchaseOrderCancelProblem;
-const RECEIPT_DRAFT = 'draft' satisfies AdministrationPurchaseOrderCancelProblem;
+const RECEIPT_DRAFT = 'draft' satisfies AdministrationPurchaseOrderCancelProblem &
+  AdministrationPurchaseOrderCloseProblem;
+const RECEIPT_NONE = 'none' satisfies AdministrationPurchaseOrderCloseProblem;
 
 const ORDER_LINE_DETAIL =
   /^lines\.(\d+)\.(deliveryWarehouseId|itemId|lineId|qty|quotationLineId)$/u;
@@ -1199,6 +1211,7 @@ const orderWording = (code: string, detail: ApiErrorDetail): OrderRefusalWord | 
       if (is('receipts', RECEIPT_DRAFT)) {
         return { key: `${ORDER}.receiptDraft`, place: null, said: detail.message };
       }
+      if (is('receipts', RECEIPT_NONE)) return { key: `${ORDER}.receiptNone`, place: null };
       return is('departmentId', COPY_MOVED) ? { key: `${ORDER}.copyMoved`, place: null } : null;
     }
     // A warehouse, an item or the supplier, retired since it was chosen.
@@ -1340,6 +1353,7 @@ export const ORDER_REFUSAL_KEYS: readonly string[] = [
   `${ORDER}.paperNotAvailable`,
   `${ORDER}.receiptPosted`,
   `${ORDER}.receiptDraft`,
+  `${ORDER}.receiptNone`,
   `${ORDER}.copyMoved`,
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${ORDER}.chain.${code}`),
   `${REQUEST}.onLine`,
@@ -1370,6 +1384,9 @@ const REMAINDER_WHOLE = {
   order: readonly AdministrationPurchaseOrderRemainderProblem[];
   request: readonly AdministrationPurchaseRequestRemainderProblem[];
 };
+
+/** What the server names, as that detail's message, where the act that ends the order is its short-close. */
+const ENDS_SHORT = 'close' satisfies AdministrationPurchaseOrderAction;
 
 /** Whose part is cancelled. */
 export type RemainderOf = keyof typeof REMAINDER_WHOLE;
@@ -1431,7 +1448,10 @@ const remainderWording = (
       : null;
   }
   if (field === 'lines' && isOneOf(REMAINDER_WHOLE[of], detail.code)) {
-    return { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
+    // By the server's word and not the record's: the page may show the order as it was before the answer.
+    return of === 'order' && detail.message === ENDS_SHORT
+      ? { key: `${ORDER}.nothingLeftClose`, place: null }
+      : { key: `${of === 'order' ? ORDER : REQUEST}.${detail.code}`, place: null };
   }
   const rfqId = RFQ_DETAIL.exec(field)?.[1];
   if (of === 'request' && rfqId !== undefined && detail.code === REMAINDER_CITED) {
@@ -1506,6 +1526,7 @@ export const REMAINDER_REFUSAL_KEYS: readonly string[] = [
   ...Object.values(REMAINDER_WORDS).flatMap((words) => Object.values(words)),
   `${ORDER}.duplicateLine`,
   ...REMAINDER_WHOLE.order.map((code) => `${ORDER}.${code}`),
+  `${ORDER}.nothingLeftClose`,
   ...REMAINDER_WHOLE.request.map((code) => `${REQUEST}.${code}`),
   `${REQUEST}.remainderCited`,
   `${REQUEST}.remainderCitedDraft`,
@@ -1570,6 +1591,9 @@ export const shortLineWord = (
     ? { key: `${ADJUSTMENT_LINES}.shortNone`, place }
     : { key: `${ADJUSTMENT_LINES}.short`, place, left };
 
+/** The print's, of the three documents of the warehouses alike: it has no paper as it stands now. */
+const STOCK_PAPER_NOT_AVAILABLE = 'notAvailable' satisfies AdministrationStockDocumentPrintProblem;
+
 const adjustmentWording = (
   code: string,
   detail: ApiErrorDetail,
@@ -1599,6 +1623,9 @@ const adjustmentWording = (
       if (is('lines', ADJUSTMENT_NO_LINES)) return { key: `${ADJUSTMENT}.noLines`, place: null };
       if (is('attachments', EVIDENCE_MISSING)) {
         return { key: `${ADJUSTMENT}.evidenceMissing`, place: null };
+      }
+      if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+        return { key: `${ADJUSTMENT}.paperNotAvailable`, place: null };
       }
       // A draft may go to another department; one submitted holds the one it went under.
       return is('departmentId', COPY_MOVED)
@@ -1730,6 +1757,7 @@ export const ADJUSTMENT_REFUSAL_KEYS: readonly string[] = [
   `${ADJUSTMENT}.notStocked`,
   `${ADJUSTMENT}.reasonMissing`,
   `${ADJUSTMENT}.evidenceMissing`,
+  `${ADJUSTMENT}.paperNotAvailable`,
   `${ADJUSTMENT}.copyMoved`,
   `${ADJUSTMENT}.copyMovedPending`,
   `${ADJUSTMENT}.warehouseInactive`,
@@ -1867,18 +1895,23 @@ export const OPENING_REFUSAL_KEYS: readonly string[] = [
   `${RFQ}.onItem`,
 ];
 
-// ── A goods receipt's refusals (P5 plan §4.2, §7.4; P5.W3b) ─────────────────
+// ── A goods receipt's refusals (P5 plan §4.2, §4.4, §7.4; P5.W3b, P5.W4b) ───
 //
 // Saving a draft asks its order whether it still takes goods, whether each line is due at the receipt's
 // store, and whether no more is accepted than is left to come. An item retired since may be delivered,
 // but none of it accepted, so its words belong beside what was accepted, as those of too much do.
+//
+// The posting asks the order the same again, and what a save lets pass: that something came, and why the
+// rest was refused. Its items are the ledger's to judge, in codes of its own, and nobody who approved the
+// order posts what came on it. A CHANGED UNIT IS SAID IN THE RECEIPT'S WORDS: the code's own ask for the
+// quantity to be written again, and a receipt is in its order's unit.
 
 const RECEIPT = 'administration.goodsReceipts.refusals';
 
-/** Where one detail of a receipt's refusal is said: on a line the save sent, by its place among them. */
+/** Where one detail of a receipt's refusal is said: on a line, by its place among those the server judged. */
 export interface ReceiptRefusalPlace {
   line: number;
-  part: 'acceptedQty' | 'itemId' | 'poLineId';
+  part: 'acceptedQty' | 'itemId' | 'poLineId' | 'reason' | 'reasonCode';
 }
 
 export interface ReceiptRefusalWord {
@@ -1898,8 +1931,22 @@ const RECEIPT_LINE_IDS = [
   'unknownLine',
   'duplicateLine',
 ] as const satisfies readonly AdministrationPurchaseOrderReceiveProblem[];
+const NOTHING_CAME = 'noLines' satisfies AdministrationGoodsReceiptPostProblem;
+/** What a posting asks of a reason and a save does not, by the box that lacks it, as the record marks it. */
+const RECEIPT_REASONS = {
+  reasonCode: {
+    problem: 'missing' satisfies AdministrationGoodsReceiptPostProblem,
+    key: 'administration.goodsReceipts.lines.reasonMissing',
+  },
+  reason: {
+    problem: 'required' satisfies AdministrationGoodsReceiptPostProblem,
+    key: 'administration.goodsReceipts.lines.reasonWordsMissing',
+  },
+} as const;
+/** Whoever approved an order does not post what came on it. */
+const APPROVED_IT = 'A2' satisfies AdministrationSeparationOfDutiesPair;
 
-const RECEIPT_LINE_DETAIL = /^lines\.(\d+)\.(acceptedQty|itemId|poLineId)$/u;
+const RECEIPT_LINE_DETAIL = /^lines\.(\d+)\.(acceptedQty|itemId|poLineId|reason|reasonCode)$/u;
 
 /** What is left of a line that accepts more: the server's words and the form's own, before it is asked. */
 export const overToComeWord = (
@@ -1916,16 +1963,28 @@ const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWor
   const at = RECEIPT_LINE_DETAIL.exec(field);
   const place =
     at === null ? null : { line: Number(at[1]), part: at[2] as ReceiptRefusalPlace['part'] };
+  const ofItem = (problem: string, key: string): ReceiptRefusalWord | null =>
+    place?.part === 'itemId' && detail.code === problem ? { key, place } : null;
   switch (code) {
     case ErrorCodes.VALIDATION_FAILED:
       return is('branchId', 'OUT_OF_REACH')
         ? { key: `${ADJUSTMENT}.branchOutOfReach`, place: null }
         : null;
+    // The save's code for a retired item, and the posting's.
     case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
-      return place?.part === 'itemId' && detail.code === RETIRED
-        ? { key: `${RECEIPT}.itemInactive`, place }
+    case ErrorCodes.ADMINISTRATION_ITEM_INACTIVE:
+      return ofItem(RETIRED, `${RECEIPT}.itemInactive`);
+    case ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED:
+      return ofItem(UNIT_CHANGED, `${RECEIPT}.unitChanged`);
+    case ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES:
+      return is('actor', APPROVED_IT)
+        ? { key: 'administration.goodsReceipts.reasons.separationOfDuties', place: null }
         : null;
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      if (is('lines', NOTHING_CAME)) return { key: `${RECEIPT}.noLines`, place: null };
+      if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+        return { key: `${RECEIPT}.paperNotAvailable`, place: null };
+      }
       if (is('purchaseOrderId', NOT_RECEIVABLE)) {
         return { key: `${RECEIPT}.notReceivable`, place: null };
       }
@@ -1935,6 +1994,10 @@ const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWor
         return isOneOf(RECEIPT_LINE_IDS, detail.code)
           ? { key: `${RECEIPT}.${detail.code}`, place }
           : null;
+      }
+      if (place?.part === 'reasonCode' || place?.part === 'reason') {
+        const { problem, key } = RECEIPT_REASONS[place.part];
+        return detail.code === problem ? { key, place } : null;
       }
       if (place?.part !== 'acceptedQty' || detail.code !== OVER_TO_COME) return null;
       const left = carriedNumber(detail);
@@ -1991,6 +2054,167 @@ export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
   `${RECEIPT}.qtyTooLarge`,
   `${RECEIPT}.qtyNone`,
   `${RECEIPT}.itemInactive`,
+  `${RECEIPT}.unitChanged`,
+  `${RECEIPT}.noLines`,
+  `${RECEIPT}.paperNotAvailable`,
+  ...Object.values(RECEIPT_REASONS).map(({ key }) => key),
+  'administration.goodsReceipts.reasons.separationOfDuties',
+  `${REQUEST}.onLine`,
+  `${RFQ}.onItem`,
+];
+
+// ── A supplier return's refusals (P5 plan §4.2, §4.4, §7.9; P5.W4) ──────────
+//
+// A save asks its receipt whether it is posted, whether each line is the receipt's and named once, and
+// whether no more goes back than is left of it; and that no line corrects the receipt beside one that sends
+// goods back. That last is the answer to the form's one question, not a line's: it is said once, there.
+//
+// The posting asks the receipt again what is left of each line, and the store what it holds of it; each of
+// the two says its figure as the detail's message. What the store lacks is said in the adjustment's words,
+// as of any document that takes stock out. A CHANGED UNIT IS NOT SAID IN THE CODE'S OWN WORDS, which ask for
+// the quantity to be written again: a return is in its receipt's unit, so it waits until the item's is put
+// back.
+
+const RETURN = 'administration.supplierReturns.refusals';
+
+type ReturnLinePart = 'grnLineId' | 'itemId' | 'qty' | 'reason';
+
+/**
+ * Where one detail of a return's refusal is said: on a line, by its place among those the server judged, or
+ * on which of the two kinds the whole return is.
+ */
+export type ReturnRefusalPlace = { line: number; part: ReturnLinePart } | { kind: true };
+
+export interface ReturnRefusalWord {
+  /** The catalog key that words it. */
+  key: string;
+  /** Its place, or null for the whole return. */
+  place: ReturnRefusalPlace | null;
+  /** What is left to return of the line, or on hand of its item, which the words name. */
+  left?: number;
+}
+
+const NOTHING_RETURNED = 'noLines' satisfies AdministrationSupplierReturnPostProblem;
+const RETURN_REASON_WORDS = 'required' satisfies AdministrationSupplierReturnPostProblem;
+const RECEIPT_NOT_POSTED = 'notPosted' satisfies AdministrationSupplierReturnDraftProblem;
+const TWO_KINDS = 'mixed' satisfies AdministrationSupplierReturnDraftProblem;
+/** What a save and the posting both ask of a line. */
+const OVER_RETURNABLE = 'qtyTooLarge' satisfies AdministrationSupplierReturnDraftProblem &
+  AdministrationSupplierReturnPostProblem;
+const RETURN_LINE_IDS = [
+  'unknownLine',
+  'duplicateLine',
+] as const satisfies readonly (AdministrationSupplierReturnDraftProblem &
+  AdministrationSupplierReturnPostProblem)[];
+
+const RETURN_LINE_DETAIL = /^lines\.(\d+)\.(grnLineId|itemId|qty|reason)$/u;
+const RETURN_REASON_CODE = /^lines\.\d+\.reasonCode$/u;
+
+/** What is left of a line that sends back more: the server's words and the form's own, before it is asked. */
+export const overReturnableWord = (
+  left: number,
+  place: ReturnRefusalPlace | null = null,
+): ReturnRefusalWord =>
+  left === 0 ? { key: `${RETURN}.qtyNone`, place } : { key: `${RETURN}.qtyTooLarge`, place, left };
+
+const returnWording = (code: string, detail: ApiErrorDetail): ReturnRefusalWord | null => {
+  const field = detail.field ?? '';
+  const is = (at: string, problem: string): boolean => field === at && detail.code === problem;
+  const at = RETURN_LINE_DETAIL.exec(field);
+  const place = at === null ? null : { line: Number(at[1]), part: at[2] as ReturnLinePart };
+  switch (code) {
+    case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      if (place === null) {
+        if (is('lines', NOTHING_RETURNED)) return { key: `${RETURN}.noLines`, place };
+        if (is('goodsReceiptId', RECEIPT_NOT_POSTED)) return { key: `${RETURN}.notPosted`, place };
+        if (is('status', STOCK_PAPER_NOT_AVAILABLE)) {
+          return { key: `${RETURN}.paperNotAvailable`, place };
+        }
+        return RETURN_REASON_CODE.test(field) && detail.code === TWO_KINDS
+          ? { key: `${RETURN}.mixed`, place: { kind: true } }
+          : null;
+      }
+      if (place.part === 'grnLineId') {
+        return isOneOf(RETURN_LINE_IDS, detail.code)
+          ? { key: `${RETURN}.${detail.code}`, place }
+          : null;
+      }
+      if (place.part === 'reason') {
+        return detail.code === RETURN_REASON_WORDS
+          ? { key: 'administration.supplierReturns.lines.reasonWordsMissing', place }
+          : null;
+      }
+      if (place.part !== 'qty' || detail.code !== OVER_RETURNABLE) return null;
+      const left = carriedNumber(detail);
+      return left === null ? null : overReturnableWord(left, place);
+    }
+    case ErrorCodes.ADMINISTRATION_INSUFFICIENT_STOCK: {
+      const there = carriedNumber(detail);
+      return there !== null && place?.part === 'qty' && detail.code === INSUFFICIENT
+        ? { ...shortLineWord(there), place }
+        : null;
+    }
+    case ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED:
+      return place?.part === 'itemId' && detail.code === UNIT_CHANGED
+        ? { key: `${RETURN}.unitChanged`, place }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Every detail of a return's refusal this module words, each with its place, in the order sent. */
+export const returnRefusalWords = (error: unknown): ReturnRefusalWord[] => {
+  if (!(error instanceof ApiError)) return [];
+  return (error.details ?? []).flatMap((detail) => returnWording(error.code, detail) ?? []);
+};
+
+/** One detail in words: what is left of its line, or on hand of its item, stands inside its sentence. */
+export const returnRefusalSentence = (
+  { key, left }: ReturnRefusalWord,
+  locale: Locale,
+  t: Translate,
+): string => t(key, left === undefined ? {} : { qty: formatNumber(left, locale) });
+
+const sameReturnPlace = (a: ReturnRefusalPlace, b: ReturnRefusalPlace): boolean =>
+  'kind' in a || 'kind' in b ? 'kind' in a && 'kind' in b : a.line === b.line && a.part === b.part;
+
+/** The first detail placed there, for the box that draws it. */
+export const returnRefusalAt = (
+  words: readonly ReturnRefusalWord[],
+  place: ReturnRefusalPlace,
+): ReturnRefusalWord | undefined =>
+  words.find((word) => word.place !== null && sameReturnPlace(word.place, place));
+
+/** The alert's sentence for a return's refusal. */
+export const returnRefusalAlert = (
+  error: unknown,
+  locale: Locale,
+  t: Translate,
+  options: StockAlertOptions<ReturnRefusalPlace> = {},
+): string =>
+  stockRefusalAlert(
+    error,
+    returnRefusalWords(error),
+    (word) => returnRefusalSentence(word, locale, t),
+    locale,
+    t,
+    options,
+  );
+
+/** Every catalog key `returnRefusalAlert` can say — what the module's i18n spec checks. */
+export const RETURN_REFUSAL_KEYS: readonly string[] = [
+  `${RETURN}.noLines`,
+  `${RETURN}.notPosted`,
+  `${RETURN}.paperNotAvailable`,
+  `${RETURN}.mixed`,
+  ...RETURN_LINE_IDS.map((code) => `${RETURN}.${code}`),
+  `${RETURN}.qtyTooLarge`,
+  `${RETURN}.qtyNone`,
+  'administration.supplierReturns.lines.reasonWordsMissing',
+  `${ADJUSTMENT_LINES}.short`,
+  `${ADJUSTMENT_LINES}.shortNone`,
+  `${RETURN}.unitChanged`,
   `${REQUEST}.onLine`,
   `${RFQ}.onItem`,
 ];

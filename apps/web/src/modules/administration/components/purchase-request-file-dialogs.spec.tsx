@@ -2,8 +2,9 @@
 // (P2 plan §4.3, §9.5), proven against what they render: as the act dialogs, each says nothing of a
 // request that moved, and waits, until it has been read again, and never says that the page shows the
 // request as it now is while it could not be; and «إرفاق ملف» opened again after a moved version still
-// holds the label and the file. A write no answer came to is told once the request shows it. What each
-// asks and sends is the record's spec's.
+// holds the label and the file. A write no answer came to is told once the request shows it. That the file
+// sent could not be read is said at its box, until another is picked. What each asks and sends is the
+// record's spec's.
 //
 // The suite runs in node with no DOM, so nothing is pressed: React's `useState` is replaced by one
 // that starts the card with a dialog open, and that dialog with its refusal, and keeps what is set.
@@ -306,6 +307,47 @@ describe('a file’s write refused as it is pressed', () => {
       );
     },
   );
+
+  it('says at the file’s box that it could not be read, and no more once the file is another', async () => {
+    const PDF = new File(['x'], 'printer-fault.pdf', { type: 'application/pdf' });
+    const words = ar('administration.rfqs.refusals.fileMissing');
+    const unread = new ApiError(ErrorCodes.VALIDATION_FAILED, 'server english', 400, [
+      { field: 'file', code: 'INVALID', message: 'the file is empty' },
+    ]);
+    const over = (left: unknown, file: File | null, wrongType = false): string =>
+      drawn(
+        { ...open('add', left), AddFileDialog: [LABEL, file, wrongType, 1] },
+        { request: LISTED },
+      );
+    const left = await leftBy('add', unread);
+    const html = over(left, PHOTO);
+    // The alert has the code's own sentence; the box has this one, once, in the place of its hint.
+    expect(alertOf(html)).toBe(errorMessage(unread, 'ar'));
+    expect(html.split(words)).toHaveLength(2);
+    expect(html.indexOf(words)).toBeGreaterThan(html.indexOf(PHOTO.name));
+    expect(html).not.toContain(ar(`${P}.attachments.fileHint`));
+    // The next press is not held.
+    expect(vi.mocked(AdministrationDialogFrame).mock.lastCall?.[0].busy).toBe(false);
+    for (const [file, wrongType] of [
+      [PDF, false],
+      [null, false],
+      [null, true],
+    ] as const) {
+      const another = over(left, file, wrongType);
+      expect(alertOf(another)).toBeNull();
+      expect(another).not.toContain(words);
+      expect(another.includes(ar(`${P}.attachments.wrongType`))).toBe(wrongType);
+    }
+    // Any other refusal stays, whatever is picked, and says nothing at the box.
+    const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'x', 403);
+    const other = await leftBy('add', forbidden);
+    for (const file of [PHOTO, PDF]) {
+      const kept = over(other, file);
+      expect(alertOf(kept)).toBe(errorMessage(forbidden, 'ar'));
+      expect(kept).not.toContain(words);
+      expect(kept).toContain(ar(`${P}.attachments.fileHint`));
+    }
+  });
 
   it('keeps which files were there: one of the same label and size is not the one just sent', async () => {
     const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');

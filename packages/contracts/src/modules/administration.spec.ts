@@ -9,13 +9,17 @@
 // request files' category; from P2.4 the pairs that keep a person off a decision, the approval's and
 // the rejection's events and the requester's and the stuck notices; from P2.5 the cancel's event
 // and notice; from P4.5 a purchase order's four events; from P5.3b a stock adjustment's four, and an
-// item's, taken down to its minimum; from P5.5 the close of an order and of a request.
+// item's, taken down to its minimum; from P5.5 the close of an order and of a request; from P5.7b a
+// supplier return's.
 import { describe, expect, it } from 'vitest';
 import {
   ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
 } from './administration-procurement.js';
-import { ADMINISTRATION_STOCK_DOCUMENT_KINDS } from './administration-warehouses.js';
+import {
+  ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+} from './administration-warehouses.js';
 import {
   ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS,
   ADMINISTRATION_DOCUMENT_DIGITS,
@@ -40,6 +44,7 @@ import {
   ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
   ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
+  AdministrationGoodsReceiptPostedPayloadV1,
   AdministrationItemBelowMinPayloadV1,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseOrderApprovedPayloadV1,
@@ -61,6 +66,7 @@ import {
   AdministrationStockAdjustmentPostedPayloadV1,
   AdministrationStockAdjustmentRejectedPayloadV1,
   AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationSupplierReturnPostedPayloadV1,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
   administrationSearch,
@@ -485,7 +491,7 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four and an item’s one — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s five events, an RFQ’s three, an order’s six, a stock adjustment’s four, a supplier return’s one and an item’s one — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
@@ -513,6 +519,10 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       StockAdjustmentPosted: 'administration.stockAdjustment.posted',
       StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
       StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+      // P5.7b.
+      SupplierReturnPosted: 'administration.supplierReturn.posted',
+      // P5.8.
+      GoodsReceiptPosted: 'administration.goodsReceipt.posted',
       ItemBelowMin: 'administration.item.belowMin',
     });
   });
@@ -580,6 +590,13 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
       StockAdjustmentReturned: 'administration.stockAdjustment.returned',
       StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+      // P5.11b: what the deliveries of an order tell its buyer, its stores' keepers and its requesters.
+      PurchaseOrderGoodsReceived: 'administration.purchaseOrder.goodsReceived',
+      PurchaseOrderGoodsReturned: 'administration.purchaseOrder.goodsReturned',
+      PurchaseOrderDeliveryLate: 'administration.purchaseOrder.deliveryLate',
+      DeliveryDueLate: 'administration.deliveryDue.late',
+      PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
+      PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
     });
   });
 });
@@ -596,9 +613,9 @@ describe('the decision (P2.4)', () => {
     requesterEmployeeId: oid(5),
   };
 
-  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B); and OB1, off an opening balance’s posting (P5.4)', () => {
+  it('names the pairs that keep a person off a decision: A1, B1 and, of an order, B3 (OD-21 B); and those that keep one off a posting: OB1, of an opening balance (P5.4), and A2, of an order’s goods receipt (P5.8)', () => {
     // ADMINISTRATION_SEPARATION_OF_DUTIES's detail codes, on the field 'actor'.
-    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3', 'OB1']);
+    expect([...ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS]).toEqual(['A1', 'B1', 'B3', 'OB1', 'A2']);
   });
 
   it.each([
@@ -929,5 +946,85 @@ describe('a stock adjustment’s events, and an item down to its minimum (P5.3b;
     }
     // The stores' contracts' list, which this file cannot import.
     expect([...schema.shape.docType.options]).toEqual([...ADMINISTRATION_STOCK_DOCUMENT_KINDS]);
+  });
+});
+
+describe('a supplier return’s event (P5.7b; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationSupplierReturnPostedPayloadV1;
+  const payload = {
+    supplierReturnId: oid(1),
+    number: 'SRN-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    supplierId: oid(4),
+    goodsReceiptId: oid(5),
+    purchaseOrderId: oid(6),
+    reasonCodes: ['damaged', 'other'],
+    at: '2026-12-27T08:00:00.000Z',
+  };
+
+  it('names it, its store, its supplier, its receipt and its order, and why by code — no quantity, no price, no word', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    // What put a receipt right says so by its one reason.
+    const correction = { ...payload, reasonCodes: ['entryError'] };
+    expect(schema.parse(correction)).toEqual(correction);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, goodsReceiptId: 'GRN-2026-000001' },
+      { ...payload, reasonCodes: ['كرتونة مبللة'] },
+      { ...payload, reasonCodes: undefined },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('spells out the stores’ own reasons, whose list its file cannot import', () => {
+    expect([...schema.shape.reasonCodes.element.options]).toEqual([
+      ...ADMINISTRATION_SUPPLIER_RETURN_REASONS,
+    ]);
+  });
+});
+
+describe('a goods receipt’s event (P5.8; phase-5 §10.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const schema = AdministrationGoodsReceiptPostedPayloadV1;
+  const payload = {
+    goodsReceiptId: oid(1),
+    number: 'GRN-2026-000001',
+    branchId: oid(2),
+    lineCount: 3,
+    warehouseId: oid(3),
+    supplierId: oid(4),
+    purchaseOrderId: oid(5),
+    purchaseOrderReceiptStatus: 'partiallyReceived',
+    at: '2026-12-27T08:00:00.000Z',
+  };
+
+  it('names it, its store, its supplier and its order, and how far the order has come — no quantity, no price, no word', () => {
+    expect(schema.parse(payload)).toEqual(payload);
+    expect(Object.keys(schema.shape).sort()).toEqual(Object.keys(payload).sort());
+    // Whatever else a sender put beside them goes no further.
+    expect(schema.parse({ ...payload, acceptedQty: 5, unitPrice: 185.5 })).toEqual(payload);
+    for (const wrong of [
+      // Only its posting is an event, and a posted one has its number.
+      { ...payload, number: null },
+      { ...payload, purchaseOrderId: 'PO-2026-000001' },
+      { ...payload, purchaseOrderReceiptStatus: 'closed' },
+      { ...payload, lineCount: 1.5 },
+      { ...payload, at: undefined },
+    ]) {
+      expect(schema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
+  it('spells out the orders’ own receipt statuses, whose list its file cannot import', () => {
+    expect([...schema.shape.purchaseOrderReceiptStatus.options]).toEqual([
+      ...ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+    ]);
   });
 });

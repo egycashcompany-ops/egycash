@@ -8,6 +8,7 @@ import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scopeSelector, type AuthContext } from '../../../../shared/types';
 import { type PurchaseOrderLinesDue } from '../../procurement/purchase-orders/index';
+import { postingPairRefusal } from '../../shared/separation-of-duties';
 
 const mocks = vi.hoisted(() => ({ due: vi.fn(), draftsAt: vi.fn(), names: vi.fn() }));
 vi.mock('../../procurement/purchase-orders/index', async (importOriginal) => ({
@@ -245,17 +246,18 @@ describe('what stands beside the lines', () => {
   });
 
   it('is whether this reader may post a receipt of it, which whoever approved the order may not (A2)', async () => {
+    // An order that nobody is named on, the last.
+    const approvers = [[APPROVER, KEEPER], [APPROVER], []];
     mocks.due.mockResolvedValue({
-      items: [
-        due({ approverUserIds: [APPROVER, KEEPER] }),
-        due(),
-        // An order that nobody is named on.
-        due({ approverUserIds: [] }),
-      ],
+      items: approvers.map((approverUserIds) => due({ approverUserIds })),
       meta,
     });
     const { items } = await receivableOf(query, caller('branch'));
     expect(items.map(({ mayPost }) => mayPost)).toEqual([false, true, true]);
+    // As the posting itself would answer them.
+    for (const [i, ids] of approvers.entries()) {
+      expect(postingPairRefusal('A2', ids, KEEPER) === null).toBe(items[i]?.mayPost);
+    }
     // Who did approve it goes no further than this.
     expect(JSON.stringify(items)).not.toContain(APPROVER);
     expect(items.flatMap((one) => Object.keys(one))).not.toContain('approverUserIds');

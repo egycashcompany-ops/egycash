@@ -4,7 +4,7 @@
 // says of what went back; who sees a price; and what a draft holds of its store.
 //
 // The draft itself, its edits, its cancel and its files are `administration-supplier-returns.spec.ts`'s,
-// over the same world.
+// and its posting `administration-supplier-return-postings.spec.ts`'s, over the same world.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdministrationReturnableLinesDto,
@@ -83,7 +83,7 @@ const leftOf = async (
 
 describe('the register (P5 plan §4.1)', () => {
   it('lists a reader’s branches, newest first, by status, store, supplier, receipt, days of posting and either number', async () => {
-    const { adel, amira, atA, atB, company, keeper, paper, pen } = here;
+    const { adel, amira, atA, atB, company, paper, pen } = here;
     const { reader, storeA, storeB, toner, unit } = here;
     const ours = await arrived([
       [paper, 10],
@@ -146,7 +146,7 @@ describe('the register (P5 plan §4.1)', () => {
       [company, { search: number.toLowerCase() }, [0]],
       [company, { search: ' srn-2024-' }, [1, 0]],
       [company, { search: theirs.number }, [4, 1]],
-      [company, { search: 'grn-2024' }, [4, 3, 2, 1, 0]],
+      [company, { search: 'grn-' }, [4, 3, 2, 1, 0]],
       [company, { search: number.slice(4) }, []],
       [company, { search: '.*' }, []],
       [amira, { search: ours.number, goodsReceiptId: ours.id, status: 'draft' }, [2]],
@@ -162,7 +162,7 @@ describe('the register (P5 plan §4.1)', () => {
         ...{ branchId: atA.branchId, branchName: waits.branchName },
         ...{ goodsReceiptId: ours.id, goodsReceiptNumber: ours.number },
         ...{ supplier: supplierOf(ours.order), reasons: ['damaged', 'expired'], lineCount: 3 },
-        postedAt: before.toISOString(),
+        postedAt: early.postedAt,
         createdByUserId: amira.id,
         createdAt: expect.any(String) as string,
         version: 1,
@@ -181,7 +181,7 @@ describe('the register (P5 plan §4.1)', () => {
       expect((await list(company, query)).status, JSON.stringify(query)).toBe(400);
     }
     const record = await shown(early, reader);
-    expect(record).toMatchObject({ businessDate: '2024-05-01', postedByUserId: keeper.id });
+    expect(record).toMatchObject({ businessDate: '2024-05-01', postedByUserId: amira.id });
   });
 });
 
@@ -397,10 +397,10 @@ describe('what the receipt’s record says of what went back (P5 plan §6.12, §
       [doc.id],
       'return:outOfReach',
     ]);
-    // Whoever writes receipts there writes no return by that.
+    // Whoever writes receipts there files its signed copy, and writes no return by that.
     expect(
       await seen(await everywhere('r-6', ['administrationGoodsReceipt.create'], 'branch')),
-    ).toEqual([[null]]);
+    ).toEqual([[null], 'signedCopy:on']);
   });
 
   it('says nothing of a return, and offers none, while it is a draft or once it was let go of', async () => {
@@ -465,11 +465,18 @@ describe('who sees a price (P5 plan §9.3; OD-73 A)', () => {
     expect(await priced(doc)).toEqual(
       readers.map(([who, sees]) => (sees ? [who, 'EGP', [50, 150]] : [who, null, [null, null]])),
     );
-    // The receipt's own record says none, to whomever.
+    // The receipt's own record says them to whoever reads that order, and to nobody else.
     const all = [RECEIPTS, RETURN, RETURNS, VIEW];
     const reads = await signIn('p-reads', all, 'organization', here.atB);
+    for (const [who, currency, unitPrice, lineValue] of [
+      [reads, 'EGP', 50, 200],
+      [here.hala, null, null, null],
+    ] as const) {
+      const record = await receiptShown(receipt, who);
+      expect(record).toMatchObject({ currency, lines: [{ unitPrice, lineValue }] });
+    }
+    // What is left to return of it, and the register of its returns, say none, to whomever.
     const raw = JSON.stringify([
-      await receiptShown(receipt, reads),
       await leftOf(reads, receipt),
       answered(await as(reads).get(`${BASE}?goodsReceiptId=${receipt.id}`)),
     ]);
@@ -479,7 +486,7 @@ describe('who sees a price (P5 plan §9.3; OD-73 A)', () => {
 
 describe('what a draft holds of its store (OD-70 B)', () => {
   it('it does not retire under one, and does once the draft is let go of or posted; what came in there may still go back', async () => {
-    const { amira, atA, paper, world } = here;
+    const { amira, atA, paper, visit, world } = here;
     const store = await made<AdministrationWarehouseDto>('/warehouses', {
       code: 'SR-HELD',
       name: { ar: 'مخزن يغلق', en: 'A store that closes' },
@@ -495,23 +502,30 @@ describe('what a draft holds of its store (OD-70 B)', () => {
       if (res.status === 200) ({ version } = answered<AdministrationWarehouseDto>(res));
       return res;
     };
-    const receipt = await arrived([[paper, 5, store]]);
-    const held = async () => {
-      refused(await active(false), 422, 'ADMINISTRATION_DEACTIVATION_BLOCKED', [
-        'isActive:openDocument',
-      ]);
+    // The visits move nothing as they come: the store holds the paper alone.
+    const receipt = await arrived([
+      [paper, 5, store],
+      [visit, 3, store],
+    ]);
+    const held = async (...by: string[]) => {
+      refused(
+        await active(false),
+        422,
+        'ADMINISTRATION_DEACTIVATION_BLOCKED',
+        by.map((one) => `isActive:${one}`),
+      );
     };
-    const doc = await begun(receipt);
-    await held();
-    got(await letGo(amira, doc));
+    const whole = await begun(receipt, [back(receipt, 0, 5)]);
+    await held('holdsStock', 'openDocument');
+    await posted(whole);
     answered(await active(false));
     // It has retired: what came in there goes back all the same.
-    const late = await begun(receipt, [back(receipt, 0, 1)]);
+    const late = await begun(receipt, [back(receipt, 1, 1)]);
     expect(late.warehouse).toMatchObject({ warehouseId: store.id, code: 'SR-HELD' });
-    const saved = got(await edit(amira, late, { lines: [back(receipt, 0, 2)] }));
+    const saved = got(await edit(amira, late, { lines: [back(receipt, 1, 2)] }));
     answered(await active(true));
-    await held();
-    await posted(saved);
+    await held('openDocument');
+    got(await letGo(amira, saved));
     answered(await active(false));
     expect((await as(amira).get(at(saved))).status, 'what it was is still read').toBe(200);
   });

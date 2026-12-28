@@ -24,11 +24,19 @@ import {
 } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import { invalidTransition } from './stock-adjustment-rules';
 import {
   AdministrationStockAdjustmentModel,
   type AdministrationStockAdjustmentDoc,
+  type AdministrationStockAdjustmentLineSub,
 } from './stock-adjustment.model';
+
+/** An adjustment as the integrity report reads it: what it moved. */
+export type ReportedStockAdjustment = Pick<
+  AdministrationStockAdjustmentDoc,
+  '_id' | 'number' | 'warehouseId'
+> & { lines: Pick<AdministrationStockAdjustmentLineSub, '_id' | 'itemId' | 'kind' | 'qty'>[] };
 
 class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<AdministrationStockAdjustmentDoc> {
   protected readonly awaitingDecision = statusesWhere(ADJ_APPROVAL_PENDING);
@@ -137,6 +145,21 @@ class AdministrationStockAdjustmentRepository extends ApprovalHostRepository<Adm
       warehouseId: new Types.ObjectId(warehouseId),
       status: { $in: statusesWhere(ADJ_CANCELLABLE) },
     });
+  }
+
+  /** The adjustments that `filter` finds, whoever asks and in whatever branch, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationStockAdjustmentDoc>,
+  ): Promise<ReportedStockAdjustment[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.kind',
+      'lines.qty',
+    ]);
   }
 
   // ── Its files (P5 plan §4.3) ─────────────────────────────────────────────────

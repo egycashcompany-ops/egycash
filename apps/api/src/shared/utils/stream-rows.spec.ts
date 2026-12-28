@@ -97,8 +97,8 @@ describe('a HEAD request', () => {
 });
 
 describe('the streamed exports', () => {
-  // The audit export and the purchase orders' have a behavioural spec each; the ATM register export
-  // has none, so this holds them all to the shared loop that is tested above.
+  // The audit export and Administrative Affairs' three have a behavioural spec each; the ATM register
+  // export has none, so this holds them all to the shared loop that is tested above.
   //
   // THE ATTENDANCE EXPORT LEFT THIS LIST on 18 November, and not by being excused. It stopped
   // being a query over day documents: it resolves each date through the same service call the
@@ -111,6 +111,8 @@ describe('the streamed exports', () => {
     'platform/audit/audit.export.ts',
     'modules/atm/register/register-export.ts',
     'modules/administration/procurement/purchase-orders/purchase-order-export.ts',
+    'modules/administration/warehouses/stock/stock-export.ts',
+    'modules/administration/warehouses/goods-receipts/goods-receipt-export.ts',
   ])(
     '%s reads its cursor through streamRows, audits every outcome and answers HEAD alone',
     (file) => {

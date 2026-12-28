@@ -1,13 +1,20 @@
 // Who a purchase order tells, and what it says (P4 plan §11.1; P4.8): each notice's template, audience,
 // one variable and record, whole; nothing told of an order never numbered, or to nobody; every act's
-// send swallowed when anything of it fails, so the act it follows stands, while the daily sweep's two
-// throw, for its run to fail. The platform is mocked: who holds a key at a scope is the integration
+// send swallowed when anything of it fails, so the act it follows stands, while the daily sweeps' throw,
+// for their run to fail. And of a delivery (P5 plan §11.1; P5.11b): its buyer and its stores' keepers once
+// it is late, under a key that names its date and neither the run's day nor a branch, and which requests a
+// posting has something to tell of. The platform is mocked: who holds a key at a scope is the integration
 // suite's.
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
-const mocks = vi.hoisted(() => ({ notify: vi.fn(), holders: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  notify: vi.fn(),
+  holders: vi.fn(),
+  goodsReceived: vi.fn(),
+  deliveryEnded: vi.fn(),
+}));
 vi.mock('../../../../platform/notifications', () => ({
   notificationsService: { notify: mocks.notify },
 }));
@@ -15,20 +22,30 @@ vi.mock('../../../../platform/rbac', () => ({
   rbacService: { listUserIdsWithPermission: mocks.holders },
 }));
 // Each index loads its whole feature; the order's audit file asks one signal of each.
-vi.mock('../purchase-requests/index', () => ({ signalPurchaseRequest: vi.fn() }));
+vi.mock('../purchase-requests/index', () => ({
+  signalPurchaseRequest: vi.fn(),
+  notifyGoodsReceived: mocks.goodsReceived,
+  notifyDeliveryEnded: mocks.deliveryEnded,
+}));
 vi.mock('../rfqs/index', () => ({ signalRfq: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: vi.fn() } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: vi.fn() }));
-// The readers' rule sits beside the branches a screen is offered, which these ask nothing of.
+// The readers' rule sits beside the branches a screen is offered, and beside what a posting waits for,
+// neither of which these ask anything of.
 vi.mock('../../../../platform/organization', () => ({ branchService: {} }));
+vi.mock('./purchase-order.repository', () => ({ administrationPurchaseOrderRepository: {} }));
 
 const {
   notifyApproved,
   notifyAwaitingDecision,
   notifyCancelled,
   notifyRejected,
+  notifyRequestersGivenBack,
+  notifyRequestersReceived,
   notifyReturned,
   notifyStuck,
+  sendDeliveryDueLate,
+  sendDeliveryLate,
   sendReminder,
   sendStuck,
 } = await import('./purchase-order-notices');
@@ -40,6 +57,7 @@ const AWARDER = '64a0000000000000000000a3';
 const ISSUER = '64a0000000000000000000a4';
 const DECIDER = '64a0000000000000000000a5';
 const BRANCH = '64a0000000000000000000b1';
+const OTHER_BRANCH = '64a0000000000000000000b2';
 const NUMBER = 'PO-2026-000001';
 const APPROVE = 'administrationPurchaseOrder.approve';
 
@@ -178,6 +196,109 @@ describe('nobody can decide it', () => {
       new Set(['branch']),
     );
     expect(mocks.notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('a delivery that is late (P5 plan §11.1; P5.11b)', () => {
+  /** Due on the 23rd, which its key says; an order is told of once for that day. */
+  const late = (over: object = {}) =>
+    order({ expectedDeliveryAt: new Date('2026-12-23T00:00:00.000Z'), ...over });
+
+  it('its buyer, who opens the order', async () => {
+    await sendDeliveryLate(late());
+    expect(mocks.notify.mock.calls).toEqual([
+      [
+        {
+          template: 'administration.purchaseOrder.deliveryLate',
+          to: { userIds: [BUYER] },
+          ...said,
+        },
+        { idempotencyKey: `administration.purchaseOrder.deliveryLate:${ORDER}:2026-12-23` },
+      ],
+    ]);
+  });
+
+  it('whoever may record a receipt in each branch, who opens the lines due and not the order, under one key for all the branches', async () => {
+    await sendDeliveryDueLate(late(), [BRANCH, OTHER_BRANCH]);
+    expect(mocks.notify.mock.calls).toEqual(
+      [BRANCH, OTHER_BRANCH].map((branchId) => [
+        {
+          template: 'administration.deliveryDue.late',
+          to: { permission: 'administrationGoodsReceipt.create', scope: 'branch', branchId },
+          data: { number: NUMBER },
+          entityRef: { moduleId: 'administration', entityType: 'deliveryDue', entityId: ORDER },
+        },
+        { idempotencyKey: `administration.deliveryDue.late:${ORDER}:2026-12-23` },
+      ]),
+    );
+  });
+
+  it('one branch after another, so that a keeper of both is not written to twice at once', async () => {
+    let told: () => void = () => undefined;
+    mocks.notify.mockReturnValueOnce(new Promise<void>((resolve) => (told = resolve)));
+    const sending = sendDeliveryDueLate(late(), [BRANCH, OTHER_BRANCH]);
+    await new Promise((turn) => setTimeout(turn, 5));
+    expect(mocks.notify).toHaveBeenCalledTimes(1);
+    told();
+    await sending;
+    expect(mocks.notify).toHaveBeenCalledTimes(2);
+  });
+
+  it('nobody, of an order with no date or no number, and no keeper where it names no store', async () => {
+    for (const none of [late({ expectedDeliveryAt: null }), late({ number: null })]) {
+      await sendDeliveryLate(none);
+      await sendDeliveryDueLate(none, [BRANCH]);
+    }
+    await sendDeliveryDueLate(late(), []);
+    expect(mocks.notify).not.toHaveBeenCalled();
+  });
+
+  it('both throw, for the sweep’s run to fail and be retried', async () => {
+    mocks.notify.mockRejectedValue(new Error('notifications unavailable'));
+    await expect(sendDeliveryLate(late())).rejects.toThrow('unavailable');
+    await expect(sendDeliveryDueLate(late(), [BRANCH])).rejects.toThrow('unavailable');
+  });
+});
+
+describe('whose requests a posting has something to tell of (P5 plan §11.1; P5.11b)', () => {
+  const [FIRST, SECOND] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+  const [PENS, PAPER] = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
+  const line = (lineId: string, receivedQty: number) => ({
+    _id: id(lineId),
+    qty: 10,
+    receivedQty,
+    sources: [
+      { purchaseRequestId: id(FIRST), qty: 6 },
+      { purchaseRequestId: id(SECOND), qty: 4 },
+    ],
+  });
+  const accepted = (index: number, poLineId: string, acceptedQty: number) => ({
+    index,
+    poLineId,
+    acceptedQty,
+  });
+
+  it('a receipt: those it brought goods for, by the order as it left it', async () => {
+    const after = order({ lines: [line(PENS, 8), line(PAPER, 5)] });
+    await notifyRequestersReceived(after, [accepted(0, PENS, 2), accepted(1, PAPER, 0)]);
+    // The first request's six of the pens had come before, and nothing of the paper was accepted.
+    expect(mocks.goodsReceived.mock.calls).toEqual([[[SECOND]]]);
+    expect(mocks.deliveryEnded).not.toHaveBeenCalled();
+  });
+
+  it('a return: those it gave a quantity back to, which is none unless the order ended short', async () => {
+    const source = (purchaseRequestId: string) => ({
+      purchaseRequestId,
+      purchaseRequestNumber: 'PR-2026-000001',
+      prLineId: PENS,
+      poLineId: PENS,
+      itemCode: 'ITM-00001',
+      qty: 1,
+    });
+    await notifyRequestersGivenBack({ sources: [source(FIRST), source(SECOND)] });
+    await notifyRequestersGivenBack({ sources: [] });
+    expect(mocks.deliveryEnded.mock.calls).toEqual([[[FIRST, SECOND]], [[]]]);
+    expect(mocks.goodsReceived).not.toHaveBeenCalled();
   });
 });
 

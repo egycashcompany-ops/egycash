@@ -17,8 +17,12 @@
 // (§5.3). Its keeper is shown as HR answers today: a keeper
 // who has left is marked, and one HR no longer knows is flagged until a keeper is named again
 // (OD-64 keeper (i)).
+//
+// A row has a second button, of the store's card «كارت مخزن» (P5.W6b), for whoever may read the stock, whether
+// or not its edit is offered: a retired store keeps its stock and its card. The stock's key may reach other
+// branches than this register's, and the card then says that the store was not found.
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_WAREHOUSE_TYPES,
   type AdministrationWarehouseBranchOptionDto,
@@ -38,7 +42,7 @@ import { Badge, StatusBadge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { RowActions } from '../../../shared/ui/RowActions';
 import { Select } from '../../../shared/ui/form';
-import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
+import { EditIcon, PlusIcon, WarehouseIcon } from '../../../shared/ui/icons';
 import { localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -105,6 +109,7 @@ export const canOpenWarehouse = (
 export const WarehousesPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -243,20 +248,35 @@ export const WarehousesPage = (): JSX.Element => {
       key: 'actions',
       header: t('administration.warehouses.columns.actions'),
       align: 'end',
-      render: (row) =>
-        row.canEdit ? (
+      render: (row) => {
+        const readsStock = can('administrationStock.view');
+        return readsStock || row.canEdit ? (
           <RowActions className="justify-end">
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={`${t('administration.warehouses.edit')} — ${localized(row.name, locale)}`}
-              title={t('administration.warehouses.edit')}
-              onClick={() => setDialog({ warehouse: row })}
-            >
-              <EditIcon className="h-4 w-4" />
-            </Button>
+            {row.canEdit ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`${t('administration.warehouses.edit')} — ${localized(row.name, locale)}`}
+                title={t('administration.warehouses.edit')}
+                onClick={() => setDialog({ warehouse: row })}
+              >
+                <EditIcon className="h-4 w-4" />
+              </Button>
+            ) : null}
+            {readsStock && (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`${t('administration.stock.warehouseCard.title')} — ${localized(row.name, locale)}`}
+                title={t('administration.stock.warehouseCard.title')}
+                onClick={() => navigate(`/administration/stock/warehouse-card?warehouse=${row.id}`)}
+              >
+                <WarehouseIcon className="h-4 w-4" />
+              </Button>
+            )}
           </RowActions>
-        ) : null,
+        ) : null;
+      },
     },
   ];
 

@@ -11,9 +11,9 @@
 //      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
 //      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
 //   4. its notification templates, the purchase request's (P2 plan §11.1), the RFQ's (P3 plan §11,
-//      P3.8), the purchase order's (P4 plan §11.1, P4.8) and the stock adjustment's (P5 plan §11.1,
-//      P5.11a), before any act sends one — a send whose template is missing is swallowed, so it would
-//      tell nobody and say nothing (RK-22);
+//      P3.8), the purchase order's (P4 plan §11.1, P4.8), its deliveries' (P5 plan §11.1, P5.11b) and
+//      the stock adjustment's (P5.11a), before any act sends one — a send whose template is missing is
+//      swallowed, so it would tell nobody and say nothing (RK-22);
 //   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
 //      is never touched;
 //   6. its ready-made roles (OD-78 A), as managed roles.
@@ -197,6 +197,33 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     variables: ['number'],
     defaultExpiryHours: null,
   });
+  // What became of the goods (P5 plan §11.1; P5.11b): some arrived, or will not.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestGoodsReceived,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'وصلت بنود من طلبك', en: 'Items of your request have arrived' },
+    body: {
+      ar: 'استلم المخزن بنودًا من طلب الشراء {{number}}.',
+      en: 'The warehouse received items of your request {{number}}.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestDeliveryEnded,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'بنود من طلبك لن تصل', en: 'Items of your request will not arrive' },
+    body: {
+      ar: 'لن تصل بنود من طلب الشراء {{number}}. إن كان الطلب مغلقًا لزمها طلب جديد، وإلا أمكن شراؤها من جديد.',
+      en: 'Items of your request {{number}} will not arrive. If the request is closed they need a new one; otherwise they can be ordered again.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
 };
 
 /**
@@ -254,9 +281,10 @@ const ensureRfqTemplates = async (): Promise<void> => {
 };
 
 /**
- * The purchase order's seven notices (P4 plan §11.1; P4.8), a request's in its own words: the number is
- * their one variable, and no supplier, item or amount goes with it. What asks for a decision is an
- * approver's notice (`approval`); what became of the order is its own course (`workflow`).
+ * The purchase order's seven notices (P4 plan §11.1; P4.8), a request's in its own words, and the four of
+ * its deliveries (P5.11b): the number is their one variable, and no supplier, item or amount goes with it.
+ * What asks for a decision is an approver's notice (`approval`); what became of the order is its own course
+ * (`workflow`).
  */
 const ensurePurchaseOrderTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -348,6 +376,59 @@ const ensurePurchaseOrderTemplates = async (): Promise<void> => {
     body: {
       ar: 'تم إلغاء أمر الشراء {{number}} الذي كان بانتظار قرارك.',
       en: 'Purchase order {{number}}, which was awaiting your decision, was cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  // What its deliveries tell it (P5 plan §11.1; P5.11b): its buyer, and whoever receives at its stores.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderGoodsReceived,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'إذن استلام على أمر شراء', en: 'Goods receipt on a purchase order' },
+    body: {
+      ar: 'رُحِّل إذن استلام على أمر الشراء {{number}}، وتعرض صفحته ما وصل وما بقي توريده.',
+      en: 'A goods receipt was posted on purchase order {{number}}. Its record shows what arrived and what is still to come.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderGoodsReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'مرتجع مشتريات على أمر شراء', en: 'Supplier return on a purchase order' },
+    body: {
+      ar: 'رُحِّل مرتجع مشتريات على أمر الشراء {{number}}.',
+      en: 'A supplier return was posted on purchase order {{number}}.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderDeliveryLate,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أمر شراء تأخر توريده', en: 'Purchase order past its delivery date' },
+    body: {
+      ar: 'انقضى موعد تسليم أمر الشراء {{number}} ولم يُسجَّل استلام كل ما فيه بعد.',
+      en: 'The delivery date of purchase order {{number}} has passed, and not all of it is recorded as received.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.DeliveryDueLate,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'توريد تأخر وصوله إلى مخزنك', en: 'A delivery to your warehouse is late' },
+    body: {
+      ar: 'انقضى موعد تسليم أمر الشراء {{number}}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.',
+      en: 'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the warehouse.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],

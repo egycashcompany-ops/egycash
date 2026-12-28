@@ -15,13 +15,15 @@ import { orderDetail } from '../purchase-order-fixtures';
 import { quotation as quotationOf, rfqComparison, rfqDetail, rfqDraft } from '../rfq-fixtures';
 import { ar, renderScreen } from '../screen-fixtures';
 import { adjustmentDetail, openingDraft } from '../stock-fixtures';
+import { returnDraft } from '../supplier-return-fixtures';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
 import { AwardDialog } from './AwardDialog';
 import {
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
-import { CancelGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
+import { ClosePurchaseOrderDialog } from './ClosePurchaseOrderDialog';
+import { CancelGoodsReceiptDialog, PostGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
 import {
   CancelOpeningBalanceDialog,
   PostOpeningBalanceDialog,
@@ -50,6 +52,10 @@ import {
   SubmitStockAdjustmentDialog,
 } from './StockAdjustmentActionDialogs';
 import { SubmitPurchaseOrderDialog } from './SubmitPurchaseOrderDialog';
+import {
+  CancelSupplierReturnDialog,
+  PostSupplierReturnDialog,
+} from './SupplierReturnActionDialogs';
 import { sayGoneOrDone, useClosedWhenActGone, useRefusedPress } from './act-dialogs';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -87,8 +93,10 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
 const adjustment = adjustmentDetail();
 /** Both its acts are pressed on a draft, which has no number. */
 const opening = openingDraft();
-/** Nor has this one: it goes by its order's. */
+/** Nor has this one, of both its acts: it goes by its order's. */
 const receipt = receiptDraft();
+/** Nor this one: it goes by its receipt's. */
+const supplierReturn = returnDraft();
 const order = orderDetail();
 const request = purchaseRequestDetail();
 const rfq = rfqDetail();
@@ -102,6 +110,7 @@ const DIALOGS = [
   ['purchaseOrders', 'return', <ReturnPurchaseOrderDialog {...read} order={order} />],
   ['purchaseOrders', 'issue', <IssuePurchaseOrderDialog {...read} order={order} />],
   ['purchaseOrders', 'cancel', <CancelPurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'end short', <ClosePurchaseOrderDialog {...read} order={order} />],
   [
     'purchaseOrders',
     'cancel a part',
@@ -154,7 +163,18 @@ const DIALOGS = [
     'cancel an opening',
     <CancelOpeningBalanceDialog {...read} opening={opening} />,
   ],
+  ['goodsReceipts', 'post a receipt', <PostGoodsReceiptDialog {...read} receipt={receipt} />],
   ['goodsReceipts', 'cancel a receipt', <CancelGoodsReceiptDialog {...read} receipt={receipt} />],
+  [
+    'supplierReturns',
+    'post a return',
+    <PostSupplierReturnDialog {...read} supplierReturn={supplierReturn} effect={null} />,
+  ],
+  [
+    'supplierReturns',
+    'cancel a return',
+    <CancelSupplierReturnDialog {...read} supplierReturn={supplierReturn} />,
+  ],
 ] as const;
 const ABOUT = {
   purchaseOrders: order.number,
@@ -165,6 +185,7 @@ const ABOUT = {
   stockAdjustments: adjustment.number,
   openingBalances: isolatedLabel(opening.warehouse.name.ar),
   goodsReceipts: isolatedLabel(receipt.purchaseOrderNumber),
+  supplierReturns: isolatedLabel(supplierReturn.goodsReceiptNumber),
 };
 
 /** The acts that ask for nothing in words. A file and an award's choices are their own specs'. */
@@ -175,7 +196,10 @@ const NOTHING_TYPED: readonly string[] = [
   'replace the file',
   'post an opening',
   'cancel an opening',
+  'post a receipt',
   'cancel a receipt',
+  'post a return',
+  'cancel a return',
 ];
 
 const forbidden = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
@@ -198,6 +222,7 @@ describe('a refusal that comes after its dialog was closed', () => {
       rfq,
       quotation,
       receipt,
+      supplierReturn,
       record: order,
       comparison: rfqComparison(),
       sent: [],
@@ -224,11 +249,16 @@ describe('a refusal that comes after its dialog was closed', () => {
   it.each(DIALOGS)('is not called refused where it may have landed: %s, %s', (of, act, element) => {
     vi.mocked(useClosedWhenActGone).mockClear();
     renderScreen({ element, route: '/', path: '/', keys: [] });
-    // An order's record tells whether its act landed, and so do an adjustment's, an opening's, a receipt's
-    // and an award's.
+    // An order's record tells whether its act landed, and so do an adjustment's, an opening's, a receipt's,
+    // a return's and an award's.
     const tells =
-      ['purchaseOrders', 'stockAdjustments', 'openingBalances', 'goodsReceipts'].includes(of) ||
-      ['award', 'cancel the rest'].includes(act);
+      [
+        'purchaseOrders',
+        'stockAdjustments',
+        'openingBalances',
+        'goodsReceipts',
+        'supplierReturns',
+      ].includes(of) || ['award', 'cancel the rest'].includes(act);
     expect(vi.mocked(useClosedWhenActGone).mock.lastCall?.[6]).toBe(
       tells ? undefined : sayGoneOrDone,
     );

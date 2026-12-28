@@ -11,6 +11,12 @@ import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { MissingFieldsBanner, type RequiredFields } from '../../../shared/ui/required-fields';
 
+/**
+ * A refusal comes into view as it is said: the dialog may be scrolled down a long list, where Save
+ * was pressed from — as `MissingFieldsBanner` does. The same function each time, so only then.
+ */
+const intoView = (alert: HTMLElement | null): void => alert?.scrollIntoView?.({ block: 'nearest' });
+
 export const ComplianceDialogFrame = ({
   open,
   onClose,
@@ -21,6 +27,7 @@ export const ComplianceDialogFrame = ({
   busy,
   error,
   saveLabel,
+  cancelLabel,
   size,
   tall = false,
   children,
@@ -32,10 +39,12 @@ export const ComplianceDialogFrame = ({
   required: RequiredFields;
   onSave: () => unknown;
   busy: boolean;
-  /** The server's refusal, already in the reader's language, or null. */
+  /** The server's refusal, already in the reader's language — several, a line each — or null. */
   error: string | null;
   /** «حفظ» unless the act has its own word — «رفع» for an upload. */
   saveLabel?: string;
+  /** «إلغاء» unless it does something else for now — «إيقاف» while files go up. */
+  cancelLabel?: string;
   size?: 'md' | 'lg';
   tall?: boolean;
   children: ReactNode;
@@ -53,7 +62,7 @@ export const ComplianceDialogFrame = ({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
+            {cancelLabel ?? t('common.cancel')}
           </Button>
           <Button loading={busy} onClick={required.guard(onSave)} data-compliance-save="">
             {saveLabel ?? t('common.save')}
@@ -65,9 +74,10 @@ export const ComplianceDialogFrame = ({
         <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
         {error !== null && (
           <p
+            ref={intoView}
             role="alert"
             data-compliance-refusal=""
-            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+            className="whitespace-pre-line break-words rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
             {error}
           </p>

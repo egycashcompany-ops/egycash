@@ -16,6 +16,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   PROFESSIONAL_LICENCE_KINDS,
   PROFESSIONAL_LICENCE_STATUSES,
+  type Locale,
   type ProfessionalLicenceKind,
   type ProfessionalLicenceStatus,
   type SecurityProfessionalLicenceDto,
@@ -36,6 +37,8 @@ import { useProfessionalLicences } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
+import { formatDate } from '../../../shared/lib/format';
+import { useAppSelector } from '../../../store';
 
 const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -57,6 +60,7 @@ const STATUS_TONE: Record<
 export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const t = useT();
   const numeral = useReaderNumeral();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const can = useCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -165,8 +169,12 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
           <span className="text-slate-300 dark:text-slate-600">{DASH}</span>
         ) : (
           <span className="flex items-center gap-1.5">
+            {/* Written in the reader's language and digits, as every other register's dates are.
+                It printed the stored `2027-01-31` for a while, which reads backwards in Arabic and
+                is the one thing a clerk checking an expiry must not have to decode (owner,
+                2026-12-28: «لما حد يجي يشوفها ع سيستم بتكون ملغبطه بس تاريخ نفسو صح»). */}
             <span className="tabular-nums" dir="ltr">
-              {row.expiresAt}
+              {formatDate(row.expiresAt, locale)}
             </span>
             {/* Computed from the date, never stored — so it cannot be stale (§9 Q3). */}
             {row.expired && (

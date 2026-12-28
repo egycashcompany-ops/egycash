@@ -600,6 +600,7 @@ describe('what the record says of where the request stands', () => {
       {
         ...approved,
         status: 'closed',
+        closedAt: '2026-12-21T10:00:00.000Z',
         remainderCancelledAt: '2026-12-20T10:00:00.000Z',
         remainderCancelledByUserId: 'u-buyer',
         remainderCancelReason: 'لم تعد الإدارة تحتاجه',
@@ -616,6 +617,16 @@ describe('what the record says of where the request stands', () => {
     );
     expect(text(fact(cut, ar(`${P}.fields.remainderCancelReason`)))).toBe('لم تعد الإدارة تحتاجه');
     expect(factBox(cut, ar(`${P}.fields.remainderCancelReason`))).toContain('sm:col-span-2');
+    // Nobody closes a request, so its day is the last thing said, with no name and no reason (P5.W5a).
+    const closed = `>${ar(`${P}.fields.closedAt`)}</dt>`;
+    expect(text(fact(cut, ar(`${P}.fields.closedAt`)))).toBe(
+      formatDate('2026-12-21T10:00:00.000Z', 'ar'),
+    );
+    expect(cut.indexOf(closed)).toBeGreaterThan(
+      cut.indexOf(`>${ar(`${P}.fields.remainderCancelReason`)}</dt>`),
+    );
+    expect(cut.slice(cut.indexOf(closed)).split('</dl>')[0]).not.toContain('<dt');
+    expect(render(approved)).not.toContain(closed);
   });
 
   it('lists the orders that buy for it once it is approved, for whoever may open one (P4.W1)', () => {
@@ -623,7 +634,7 @@ describe('what the record says of where the request stands', () => {
     const orders = [
       { id: 'po-2', number: 'PO-2026-000009', status: 'issued' as const },
       { id: 'po-1', number: null, status: 'draft' as const },
-    ].map((order) => ({ ...order, receiptStatus: 'notReceived' as const }));
+    ].map((order) => ({ ...order, receiptStatus: 'partiallyReceived' as const }));
     const title = `>${ar('administration.purchaseOrders.citations.title')}</h3>`;
     const approved = purchaseRequestDetail({
       status: 'approved',
@@ -633,6 +644,9 @@ describe('what the record says of where the request stands', () => {
     const html = render(approved, [VIEW, ORDERS]);
     expect(html).toContain(title);
     expect(html).toContain('href="/administration/purchase-orders/po-2"');
+    // With what has arrived of the one that was sent (P5.W5a).
+    const arrived = ar('administration.purchaseOrders.receiptStatus.partiallyReceived');
+    expect(html.split(arrived)).toHaveLength(2);
     // Under the lines, whose «ordered» column says how much of each they hold.
     expect(html.indexOf(title)).toBeGreaterThan(html.indexOf(`>${ar(`${P}.sections.lines`)}</h3>`));
     expect(render(approved, [VIEW])).not.toContain(title);
@@ -1098,8 +1112,8 @@ describe('the act dialogs', () => {
     );
     expect(effect).toContain('useOpenerFocus(open);');
     expect(effect).toContain('if (!open) return undefined;');
-    expect(effect).toContain(
-      'const frame = requestAnimationFrame(() => openingFocus(bodyRef.current)?.focus());',
+    expect(effect).toMatch(
+      /requestAnimationFrame\(\(\) =>\s*openingFocus\(bodyRef\.current, opensOnHeading\)\?\.focus\(\)/u,
     );
     expect(FRAME).toContain('<div ref={bodyRef} className="space-y-4">');
     // The opener is read as the opening render runs, before a footer's `autoFocus` takes the focus
@@ -1160,6 +1174,10 @@ describe('the act dialogs', () => {
     // A body with no control — a submission, a draft's withdrawal — focuses the heading, made
     // focusable for it, never the footer's confirm.
     expect(openingFocus(body([]))).toBe(heading);
+    expect(attributes.tabindex).toBe('-1');
+    // So does one that asks for it, whose only box stands under words to be read first (P5.W5b).
+    delete attributes.tabindex;
+    expect(openingFocus(body([reason]), true)).toBe(heading);
     expect(attributes.tabindex).toBe('-1');
     expect(openingFocus(null)).toBeNull();
   });

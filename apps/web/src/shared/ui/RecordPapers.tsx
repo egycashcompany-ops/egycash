@@ -86,6 +86,7 @@ const AddPaperDialog = ({
   kinds,
   busy,
   onAdd,
+  fileProblem,
 }: {
   open: boolean;
   onClose: () => void;
@@ -96,6 +97,7 @@ const AddPaperDialog = ({
   kinds: PaperKinds | undefined;
   busy: boolean;
   onAdd: (paper: NewPaper) => Promise<unknown>;
+  fileProblem: ((failure: unknown) => string | undefined) | undefined;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -117,7 +119,10 @@ const AddPaperDialog = ({
     setOpening((n) => n + 1);
     kinds?.onOpen?.();
   }, [open]);
+  const refusedFile = failure === null ? undefined : fileProblem?.(failure);
   const pick = (files: File[]): void => {
+    // What was refused of the file goes with it.
+    if (refusedFile !== undefined) setFailure(null);
     const picked = files[0] ?? null;
     if (picked !== null && !paperTypeAllowed(rules.mimes, picked)) {
       setFile(null);
@@ -191,7 +196,7 @@ const AddPaperDialog = ({
         hint={t(`${words}.fileHint`)}
         required
         missing={required.isMissing('file')}
-        error={wrongType ? t(`${words}.wrongType`) : undefined}
+        error={wrongType ? t(`${words}.wrongType`) : refusedFile}
       >
         <FileUpload
           key={opening}
@@ -282,6 +287,7 @@ export const RecordPapers = ({
   adding: addBusy,
   removing: removeBusy,
   onAdd,
+  fileProblem,
   onRemove,
   load,
   onScanPending,
@@ -306,6 +312,8 @@ export const RecordPapers = ({
   adding: boolean;
   removing: boolean;
   onAdd: (paper: NewPaper) => Promise<unknown>;
+  /** What a refused add says of the file itself, said at its box too; without it, the alert says all. */
+  fileProblem?: (failure: unknown) => string | undefined;
   onRemove: (paperId: string) => Promise<unknown>;
   /** The record's own route for a paper's bytes. */
   load: (paperId: string) => Promise<Blob>;
@@ -431,6 +439,7 @@ export const RecordPapers = ({
           kinds={kinds}
           busy={addBusy}
           onAdd={onAdd}
+          fileProblem={fileProblem}
         />
       )}
       {mayEdit && (

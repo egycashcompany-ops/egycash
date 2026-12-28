@@ -85,6 +85,41 @@ describe('people still in recruitment are hired under a number of their own', ()
   });
 });
 
+/**
+ * «ولو كانوا رجعوا طبعاً مش هينهي خدمتهم .. هيتضاف بس فى الـ History بتاعهم». Nobody's service ends in this group,
+ * so it is never shown among the exits.
+ */
+describe('people who came back gain an earlier employment, under a number of their own', () => {
+  it('has its own switch, on by default, and shows only when there is somebody', () => {
+    expect(ROSTER_IMPORT_ACTIONS).toContain('history');
+    expect(DEFAULTS).toContain("'history'");
+    expect(ROSTER).toContain("onToggle: () => toggle('history')");
+    expect(ROSTER).toContain('counts.history > 0 && (');
+  });
+
+  it('lists each with the employment to be added, and says their service goes on', () => {
+    expect(ROSTER).toContain('report.history.map(');
+    expect(ROSTER).toContain('from: formatDate(p.from, locale),');
+    expect(ROSTER).toContain('to: formatDate(p.to, locale),');
+    expect(translate('ar', 'employees.roster.historyHint')).toContain('تستمر خدمته');
+    expect(translate('en', 'employees.roster.historyHint')).toContain('stays on the job');
+  });
+
+  it('never says it was added by an upload that left it out', () => {
+    // Left out of the apply, they still have an employment the record lacks: no promise to add it.
+    expect(ROSTER).toContain("'employees.roster.historyLeftOut'");
+    expect(ROSTER).toContain("report?.applied.includes('history') === true");
+    expect(ROSTER).not.toContain("tense('employees.roster.counts.history')");
+  });
+
+  it('is counted in the line that adds the leavers up', () => {
+    expect(ROSTER).toContain('counts.history;');
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'employees.roster.leaversHistory', { n: 27 })).toContain('27');
+    }
+  });
+});
+
 describe('the leavers add up to the Resignation sheet', () => {
   it('prints the total with where each of them went, on the preview only', () => {
     expect(ROSTER).toContain('!applied && counts.leavers > 0');
@@ -130,9 +165,9 @@ describe('the words on the cards', () => {
    * told the reader two opposite things at once.
    */
   it('has a preview label and a done label for every write that changes tense', () => {
-    for (const card of ['fromRecruitment', 'addedExited', 'exits', 'updated']) {
-      // The recruitment card reads `applied` instead: left out of an apply, it hired nobody.
-      if (card !== 'fromRecruitment') {
+    for (const card of ['fromRecruitment', 'addedExited', 'exits', 'history', 'updated']) {
+      // These two read `applied` instead: left out of an apply, nothing was done for them.
+      if (card !== 'fromRecruitment' && card !== 'history') {
         expect(ROSTER).toContain(`tense('employees.roster.counts.${card}')`);
       }
       for (const locale of LOCALES) {

@@ -55,7 +55,14 @@ const row = (over: Partial<EmployeeAccountRowDto>): EmployeeAccountRowDto => ({
 const ANSWER: EmployeeAccountsDto = {
   day: '2026-12-24',
   today: true,
-  totals: { accounts: 40, notActivated: 11, activated: 29, punched: 23, notPunched: 17 },
+  totals: {
+    accounts: 40,
+    notActivated: 11,
+    activated: 29,
+    noAccount: 14,
+    punched: 24,
+    notPunched: 30,
+  },
   rows: [
     row({}),
     row({
@@ -69,8 +76,19 @@ const ANSWER: EmployeeAccountsDto = {
       punches: null,
     }),
     row({ employeeId: 'e3', code: '9900003', accountStatus: 'locked', branch: null }),
+    row({
+      employeeId: 'e4',
+      code: '9900004',
+      username: null,
+      phone: null,
+      state: 'noAccount',
+      accountStatus: null,
+      createdAt: null,
+      activatedAt: null,
+      lastLoginAt: null,
+    }),
   ],
-  meta: { page: 1, pageSize: 25, totalItems: 3, totalPages: 1 },
+  meta: { page: 1, pageSize: 25, totalItems: 4, totalPages: 1 },
 };
 const me = {
   id: 'hr',
@@ -122,15 +140,16 @@ const rowsOf = (html: string): string[] => html.slice(html.indexOf('<tbody')).sp
 
 describe('«الحسابات والبصمة»', () => {
   const html = render();
-  const [active = '', waiting = '', locked = ''] = rowsOf(html);
+  const [active = '', waiting = '', locked = '', none = ''] = rowsOf(html);
 
-  it('prints the five figures the server counted', () => {
+  it('prints the six figures the server counted', () => {
     for (const [key, figure] of [
       ['accounts', 40],
       ['notActivated', 11],
       ['activated', 29],
-      ['punchedToday', 23],
-      ['notPunchedToday', 17],
+      ['noAccount', 14],
+      ['punchedToday', 24],
+      ['notPunchedToday', 30],
     ] as const) {
       const label = translate('ar', `attendance.accounts.totals.${key}`);
       expect(html, key).toMatch(new RegExp(`>${figure}</span><span[^>]*>${label}<`));
@@ -144,11 +163,32 @@ describe('«الحسابات والبصمة»', () => {
   });
 
   it('says in words whether each account was activated, and why one cannot sign in', () => {
-    expect(active).toContain(translate('ar', 'attendance.accounts.state.activated'));
-    expect(waiting).toContain(translate('ar', 'attendance.accounts.state.notActivated'));
+    expect(active).toContain(translate('ar', 'employees.account.status.activated'));
+    expect(waiting).toContain(translate('ar', 'employees.accountState.notActivated'));
     expect(waiting).toContain(translate('ar', 'employees.account.status.expired'));
-    expect(locked).toContain(translate('ar', 'attendance.accounts.state.activated'));
+    expect(locked).toContain(translate('ar', 'employees.account.status.activated'));
     expect(locked).toContain(translate('ar', 'employees.account.status.locked'));
+  });
+
+  it('lists who has no account, with their punch and nothing about a login', () => {
+    expect(none).toContain('9900004');
+    expect(none).toContain(translate('ar', 'employees.accountState.noAccount'));
+    expect(none).not.toContain(translate('ar', 'employees.accountState.notActivated'));
+    expect(none).toContain(translate('ar', 'attendance.accounts.punch.punched'));
+    // The username and phone, and the three dates.
+    expect(none.match(/—/g)).toHaveLength(4);
+  });
+
+  it('shows the people of the pressed figure', () => {
+    const pressed = render({ search: '?account=noAccount', params: { account: 'noAccount' } });
+    expect(pressed).toMatch(
+      new RegExp(
+        `aria-pressed="true"[^>]*>(?:(?!</button>).)*${translate('ar', 'attendance.accounts.totals.noAccount')}`,
+      ),
+    );
+    // Drawn only when the page asked the server for them.
+    expect(rowsOf(pressed)).toHaveLength(ANSWER.rows.length);
+    expect(pressed).toContain('9900004');
   });
 
   it('prints the times in Cairo and where the punches came from', () => {
@@ -167,7 +207,8 @@ describe('«الحسابات والبصمة»', () => {
   });
 
   it('offers nothing to do about an account', () => {
-    for (const cells of [active, waiting, locked]) expect(cells).not.toMatch(/<button|<a |href=/);
+    for (const cells of [active, waiting, locked, none])
+      expect(cells).not.toMatch(/<button|<a |href=/);
     const here = dirname(fileURLToPath(import.meta.url));
     for (const file of ['pages/EmployeeAccountsPage.tsx', 'employee-accounts-api.ts']) {
       expect(readFileSync(resolve(here, 'accounts', file), 'utf8'), file).not.toMatch(

@@ -1,8 +1,7 @@
-// The module's viewer of a stored file, one for its six users (P3.W2, P4.W4, P5.W1b): a purchase request's
-// attachments and a stock adjustment's evidence, a supplier's documents, a quotation's file, the signed
-// award sheet and the copy of a purchase order its supplier signed — the shared `StoredFileViewer`, which
-// was written here and moved when Marketing needed it. What stays is the module's: where a chip's words are
-// kept, and what a refused opening says of an RFQ's files and of an order's signed copy.
+// The module's viewer of a stored file, one for whatever opens one: a document's attachments, a quotation's
+// file and the signed copy of a paper — the shared `StoredFileViewer`, which was written here and moved when
+// Marketing needed it. What stays is the module's: where a chip's words are kept, and what a refused opening
+// says of a quotation's file and of a signed copy.
 import { ErrorCodes, type Locale, type ScanStatus } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -17,9 +16,9 @@ export {
 } from '../../../shared/ui/StoredFileViewer';
 
 /**
- * What a refused opening says of an RFQ's files (P3.W2) and of an order's signed copy (P4.W4): the
- * scanner's two answers each in its own sentence — a blocked file is not said to be under scan — and
- * anything else, that it did not open.
+ * What a refused opening says of a quotation's file (P3.W2) and of any signed copy: the scanner's two
+ * answers each in its own sentence — a blocked file is not said to be under scan — and anything else, that
+ * it did not open.
  */
 export const fileRefusalWords = (
   error: unknown,

@@ -9,10 +9,12 @@ import {
   ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
+  ADJ_IS_POSTED,
   ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_MOVEMENT_LEGS,
   ADMINISTRATION_OPENING_BALANCE_ACTIONS,
   ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS,
@@ -32,17 +34,25 @@ import {
   ADMINISTRATION_STOCK_DIRECTIONS,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
+  ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
+  ADMINISTRATION_STOCK_INTEGRITY_FIGURES,
+  ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
   ADMINISTRATION_SUPPLIER_RETURN_ACTIONS,
   ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS,
+  ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
   AddAdministrationStockDocumentFileSchema,
+  AdministrationItemCardQuerySchema,
   AdministrationReturnableLinesQuerySchema,
   AdministrationStockDocumentFileVersionSchema,
+  AdministrationStockIntegrityQuerySchema,
+  AdministrationWarehouseCardQuerySchema,
   CancelAdministrationStockAdjustmentSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
@@ -51,6 +61,11 @@ import {
   CreateAdministrationSupplierReturnSchema,
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
+  ExportAdministrationGoodsReceiptsQuerySchema,
+  ExportAdministrationItemCardQuerySchema,
+  ExportAdministrationStockBalancesQuerySchema,
+  ExportAdministrationStockMovementsQuerySchema,
+  ExportAdministrationWarehouseCardQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationReceivableQuerySchema,
@@ -66,6 +81,7 @@ import {
   POSTING_IS_POSTED,
   POSTING_STANDS,
   PostAdministrationStockDocumentSchema,
+  PrintAdministrationStockDocumentSchema,
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationGoodsReceiptSchema,
@@ -393,6 +409,190 @@ describe('reading the stock (P5 plan §4.1, §7.14)', () => {
       expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
     }
   });
+
+  it('each file takes its list’s filters and no page: it holds every row they find (§8.3)', () => {
+    const balances = ExportAdministrationStockBalancesQuerySchema;
+    expect(balances.parse({})).toEqual({});
+    const filters = { itemId: oid(3), categoryId: oid(4), level: 'low', search: 'قلم' };
+    expect(balances.parse({ ...filters, warehouseId: `${oid(1)},${oid(2)}` })).toEqual({
+      ...filters,
+      warehouseId: [oid(1), oid(2)],
+    });
+    const movements = ExportAdministrationStockMovementsQuerySchema;
+    const days = { from: '2026-03-01', to: '2026-03-01' };
+    expect(movements.parse(days)).toEqual(days);
+    const more = { warehouseId: oid(1), itemId: oid(2), search: 'GRN-2026' };
+    expect(movements.parse({ ...days, ...more, kinds: 'writeOff,goodsReceipt' })).toEqual({
+      ...days,
+      ...more,
+      kinds: ['writeOff', 'goodsReceipt'],
+    });
+    // A filter that a list gains is its file's too.
+    for (const [file, list] of [
+      [balances, ListAdministrationStockBalancesQuerySchema],
+      [movements, ListAdministrationStockMovementsQuerySchema],
+    ] as const) {
+      expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+        Object.keys(list.shape).sort(),
+      );
+    }
+    for (const refused of [{ page: '1' }, { pageSize: '25' }, { branchId: oid(1) }]) {
+      const said = JSON.stringify(refused);
+      expect(balances.safeParse(refused).success, said).toBe(false);
+      expect(movements.safeParse({ ...days, ...refused }).success, said).toBe(false);
+    }
+  });
+
+  it('the movements’ file needs its days as the list does, a year of them at most (§8.3)', () => {
+    const problems = (range: Record<string, string>) =>
+      ExportAdministrationStockMovementsQuerySchema.safeParse(range).error?.issues.map(
+        ({ path, message }) => [path.join('.'), message],
+      );
+    expect(problems({ from: '2028-01-01', to: '2028-12-31' })).toBeUndefined();
+    expect(problems({ from: '2028-01-01', to: '2029-01-01' })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+    expect(problems({ from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+    expect(problems({})?.map(([field]) => field)).toEqual(['from', 'to']);
+    expect(problems({ from: '2026-03-01' })?.map(([field]) => field)).toEqual(['to']);
+  });
+});
+
+describe('the stock’s two cards (P5 plan §4.1, §7.13)', () => {
+  const YEAR = { from: '2028-01-01', to: '2028-12-31' };
+  const LONGER = { from: '2028-01-01', to: '2029-01-01' };
+  const problems = (
+    schema:
+      typeof AdministrationItemCardQuerySchema | typeof AdministrationWarehouseCardQuerySchema,
+    query: Record<string, string>,
+  ) => schema.safeParse(query).error?.issues.map(({ path, message }) => [path.join('.'), message]);
+
+  it('an item’s card in one store takes any days, one end of them, or none: its whole history', () => {
+    const card = AdministrationItemCardQuerySchema;
+    const store = { itemId: oid(1), warehouseId: oid(2) };
+    expect(card.parse(store)).toEqual({ ...store, page: 1, pageSize: 25 });
+    for (const days of [{ from: '2020-01-01' }, { to: '2026-03-01' }, YEAR, LONGER]) {
+      expect(card.parse({ ...store, ...days }), JSON.stringify(days)).toMatchObject(days);
+    }
+    expect(card.parse({ ...store, from: '1990-01-01', to: '2030-01-01' })).toBeTruthy();
+    expect(problems(card, { ...store, from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+    expect(problems(card, { ...store, from: '2026-02-30' })).toEqual([
+      ['from', 'must be a real YYYY-MM-DD date'],
+    ]);
+    // Its item is what it is a card of.
+    expect(problems(card, { warehouseId: oid(2) })?.map(([field]) => field)).toContain('itemId');
+  });
+
+  it('…and over every store it needs both, a year of them at most, each asked for by its name', () => {
+    const card = AdministrationItemCardQuerySchema;
+    const item = { itemId: oid(1) };
+    const needed = 'is required when no warehouse is named';
+    expect(problems(card, item)).toEqual([
+      ['from', needed],
+      ['to', needed],
+    ]);
+    expect(problems(card, { ...item, from: '2026-03-01' })).toEqual([['to', needed]]);
+    expect(problems(card, { ...item, to: '2026-03-01' })).toEqual([['from', needed]]);
+    expect(problems(card, { ...item, ...YEAR })).toBeUndefined();
+    expect(problems(card, { ...item, ...LONGER })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+  });
+
+  it('a store’s card names one store and its days, a year of them at most', () => {
+    const card = AdministrationWarehouseCardQuerySchema;
+    const store = { warehouseId: oid(1) };
+    expect(card.parse({ ...store, ...YEAR, categoryId: oid(2) })).toEqual({
+      ...store,
+      ...YEAR,
+      categoryId: oid(2),
+      page: 1,
+      pageSize: 25,
+    });
+    expect(problems(card, store)?.map(([field]) => field)).toEqual(['from', 'to']);
+    expect(problems(card, YEAR)?.map(([field]) => field)).toEqual(['warehouseId']);
+    expect(problems(card, { ...store, ...LONGER })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+    expect(problems(card, { ...store, from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+  });
+
+  it('each file takes its card’s filters and no page, and is refused what its card is (§8.3)', () => {
+    const [store, every] = [{ itemId: oid(1), warehouseId: oid(2) }, { itemId: oid(1) }];
+    for (const [file, card, asked, refused] of [
+      [
+        ExportAdministrationItemCardQuerySchema,
+        AdministrationItemCardQuerySchema,
+        [store, { ...store, to: '2026-03-01' }, { ...every, ...YEAR }],
+        [every, { ...every, ...LONGER }, { ...store, from: '2026-03-02', to: '2026-03-01' }],
+      ],
+      [
+        ExportAdministrationWarehouseCardQuerySchema,
+        AdministrationWarehouseCardQuerySchema,
+        [{ warehouseId: oid(1), ...YEAR }],
+        [{ warehouseId: oid(1) }, { warehouseId: oid(1), ...LONGER }],
+      ],
+    ] as const) {
+      expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+        Object.keys(card.shape).sort(),
+      );
+      for (const query of asked) {
+        expect(file.parse(query)).toEqual(query);
+        for (const more of [{ page: '1' }, { pageSize: '25' }]) {
+          expect(file.safeParse({ ...query, ...more }).success, JSON.stringify(more)).toBe(false);
+        }
+        // Neither is ordered by its reader, and each is of one store or of all.
+        for (const more of [{ sortDir: 'asc' }, { branchId: oid(9) }]) {
+          expect(card.safeParse({ ...query, ...more }).success, JSON.stringify(more)).toBe(false);
+        }
+      }
+      for (const query of refused) {
+        expect(file.safeParse(query).success, JSON.stringify(query)).toBe(false);
+      }
+    }
+  });
+});
+
+describe('the integrity report, «مطابقة الأرصدة» (P5 plan §7.15)', () => {
+  it('is of every store or of one, and of nothing else that a list is narrowed by', () => {
+    const query = AdministrationStockIntegrityQuerySchema;
+    expect(query.parse({})).toEqual({});
+    expect(query.parse({ warehouseId: oid(1) })).toEqual({ warehouseId: oid(1) });
+    for (const refused of [
+      { warehouseId: 'x' },
+      { warehouseId: '' },
+      { itemId: oid(1) },
+      { page: '1' },
+      { branchId: oid(1) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('answers four checks in the design’s order, and lists a hundred differences of each', () => {
+    expect(ADMINISTRATION_STOCK_INTEGRITY_CHECKS).toEqual([
+      'balances',
+      'documents',
+      'counters',
+      'requests',
+    ]);
+    expect(ADMINISTRATION_STOCK_INTEGRITY_FIGURES).toEqual([
+      'onHandQty',
+      'moveSeq',
+      'movedQty',
+      'receivedQty',
+      'orderedQty',
+      'returnedQty',
+      'status',
+    ]);
+    expect(ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX).toBe(100);
+  });
 });
 
 describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
@@ -434,10 +634,30 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
         { version: '3' },
         { version: 3, reason: 'أُدخلت مرتين' },
         { version: 3, postedAt: '2026-12-24' },
+        // Nor whose it is, what it holds, or what that cost.
+        { version: 3, branchId: oid(2) },
+        { version: 3, lines: [] },
+        { version: 3, unitPrice: 185.5 },
       ]) {
         expect(schema.safeParse(refused).success, `${act} ${JSON.stringify(refused)}`).toBe(false);
       }
     }
+  });
+});
+
+describe('printing one of the three documents (P5 plan §8.1; P5.9)', () => {
+  it('sends nothing: each has one paper, and which print it is, is the server’s to say', () => {
+    expect(PrintAdministrationStockDocumentSchema.parse({})).toEqual({});
+    for (const refused of [{ version: 0 }, { printNumber: 1 }, { paper: 'goodsReceipt' }]) {
+      expect(
+        PrintAdministrationStockDocumentSchema.safeParse(refused).success,
+        JSON.stringify(refused),
+      ).toBe(false);
+    }
+  });
+
+  it('is refused for the one reason that there is no paper', () => {
+    expect(ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS).toEqual(['notAvailable']);
   });
 });
 
@@ -461,6 +681,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       ADJ_APPROVAL_PENDING,
       ADJ_CANCELLABLE,
       ADJ_TAKES_SIGNED_COPY,
+      ADJ_IS_POSTED,
     ];
     for (const set of sets) {
       expect(Object.keys(set)).toEqual([...ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES]);
@@ -470,6 +691,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       ['pendingApproval'],
       ['draft', 'pendingApproval'],
       ['pendingApproval', 'posted'],
+      ['posted'],
     ]);
   });
 
@@ -516,6 +738,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'submit',
       'decide',
       'return',
+      'print',
       'signedCopy',
       'cancel',
     ]);
@@ -523,6 +746,8 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'outOfReach',
       'separationOfDuties',
       'notYourStep',
+      // Of a draft goods receipt alone, whose order takes no more goods (P5.8).
+      'notReceivable',
     ]);
     expect(ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS).toEqual([
       'notStocked',
@@ -936,7 +1161,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
     return made;
   };
 
-  it('names why goods are refused, its acts, and why it is not begun', () => {
+  it('names why goods are refused, its acts, and why it is not begun or not posted', () => {
     expect(ADMINISTRATION_REJECTION_REASONS).toEqual([
       'damaged',
       'offSpec',
@@ -944,9 +1169,17 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       'surplus',
       'other',
     ]);
-    // Its posting joins with its route (P5.8).
-    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'cancel', 'return']);
+    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+      'return',
+    ]);
     expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
+    // What a posting asks of the draft itself, beside what its order says of it (P5.8).
+    expect(ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS).toEqual(['noLines', 'missing', 'required']);
   });
 
   it('takes an order, a store, the note’s number, notes and lines, trimmed; a draft may hold no line yet', () => {
@@ -1014,7 +1247,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
     expect(refusedAt({ ...line, reasonCode: 'lost' })).toEqual(['lines.0.reasonCode']);
   });
 
-  it('refuses what the server sets: the branch, the supplier, the item, its unit, its price and what was refused', () => {
+  it('refuses what the server sets: the branch, the supplier, the item, its unit, its price, what was refused and whether a store keeps it', () => {
     for (const extra of [
       { branchId: oid(2) },
       { supplierId: oid(3) },
@@ -1032,6 +1265,7 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       { unitPrice: 100 },
       { unitPriceMinor: 100 },
       { rejectedQty: 3 },
+      { stockTracked: true },
     ]) {
       expect(refusedAt({ ...line, ...extra }), JSON.stringify(extra)).toEqual(['lines.0']);
     }
@@ -1108,6 +1342,29 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
     }
   });
 
+  it('the register’s file takes the register’s filters, its days optional, and no page (§8.3)', () => {
+    const file = ExportAdministrationGoodsReceiptsQuerySchema;
+    expect(file.parse({})).toEqual({});
+    const filters = { warehouseId: oid(2), supplierId: oid(3), itemId: oid(5), from: '2026-01-01' };
+    expect(file.parse({ ...filters, status: 'draft,posted', search: ' po-2026 ' })).toEqual({
+      ...filters,
+      status: ['draft', 'posted'],
+      search: 'po-2026',
+    });
+    expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+      Object.keys(ListAdministrationGoodsReceiptsQuerySchema.shape).sort(),
+    );
+    for (const refused of [
+      { page: '1' },
+      { pageSize: '25' },
+      { status: 'approved' },
+      { to: '9999-12-31' },
+      { branchId: oid(2) },
+    ]) {
+      expect(file.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
   it('what is due at a store is asked by the store, the supplier, the order, and a word, and by no status, day or branch', () => {
     const query = ListAdministrationReceivableQuerySchema;
     expect(query.parse({})).toEqual({ page: 1, pageSize: 25 });
@@ -1155,7 +1412,7 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
     return made;
   };
 
-  it('names why goods go back, its acts, why it is not saved, and what becomes of them on the order', () => {
+  it('names why goods go back, its acts, why it is not saved or not posted, and what becomes of them on the order', () => {
     expect(ADMINISTRATION_SUPPLIER_RETURN_REASONS).toEqual([
       'damaged',
       'offSpec',
@@ -1163,14 +1420,27 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
       'entryError',
       'other',
     ]);
-    // Its posting joins with its route (P5.7b).
-    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'cancel']);
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+    ]);
     expect(ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS).toEqual([
       'notPosted',
       'unknownLine',
       'duplicateLine',
       'qtyTooLarge',
       'mixed',
+    ]);
+    // 'mixed' is a save's alone, so no stored draft is; and a posted receipt stays posted.
+    expect(ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS).toEqual([
+      'noLines',
+      'required',
+      'qtyTooLarge',
+      'unknownLine',
+      'duplicateLine',
     ]);
     expect(ADMINISTRATION_RETURN_OUTCOMES).toEqual([
       'comesAgain',

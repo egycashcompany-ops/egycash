@@ -165,9 +165,12 @@ describe('the seed', () => {
       // P5.2: what the stores hold, to the keeper and three of the others; P5.3a: the adjustments that
       // the keeper writes, and the manager and the auditor read (P5 plan §9.1); P5.6a: the goods
       // receipts, to be read by five; P5.7a: the supplier returns, which the keeper writes and the same two
-      // read. P5.4's key, which posts an opening balance, and P5.6a's, which
-      // writes a goods receipt, are in no role until the owner says whose they are (P5.12; P5Q-8).
+      // read; P5.9a: the print of a goods receipt, the keeper's alone. P5.12, the two that start a store:
+      // the key that writes a goods receipt, the keeper's, and the openings', the manager's and the
+      // master-data desk's (P5Q-8).
       'administration-storekeeper': [
+        'administrationGoodsReceipt.create',
+        'administrationGoodsReceipt.print',
         'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationStock.view',
@@ -223,7 +226,7 @@ describe('the seed', () => {
         'administrationWarehouse.view',
       ],
       // P4.2: the purchase order's approve too, as every approve key (design §6.5); P5.3b: the
-      // stock adjustment's.
+      // stock adjustment's; P5.10a: the one export, the stock's.
       'administration-affairs-manager': [
         'administrationGoodsReceipt.view',
         'administrationItem.view',
@@ -232,6 +235,8 @@ describe('the seed', () => {
         'administrationPurchaseRequest.approve',
         'administrationPurchaseRequest.view',
         'administrationRfq.view',
+        'administrationStock.export',
+        'administrationStock.openBalance',
         'administrationStock.view',
         'administrationStockAdjustment.approve',
         'administrationStockAdjustment.view',
@@ -246,6 +251,7 @@ describe('the seed', () => {
         'administrationItem.edit',
         'administrationItem.view',
         'administrationProcurementPolicy.manage',
+        'administrationStock.openBalance',
         'administrationStock.view',
         'administrationSupplier.create',
         'administrationSupplier.edit',
@@ -254,7 +260,9 @@ describe('the seed', () => {
         'administrationWarehouse.edit',
         'administrationWarehouse.view',
       ],
+      // Every export as it ships: P5.10a, the stock's and the goods receipts'.
       'administration-auditor': [
+        'administrationGoodsReceipt.export',
         'administrationGoodsReceipt.view',
         'administrationItem.view',
         'administrationPurchaseOrder.export',
@@ -262,6 +270,7 @@ describe('the seed', () => {
         'administrationPurchaseRequest.view',
         'administrationRfq.export',
         'administrationRfq.view',
+        'administrationStock.export',
         'administrationStock.view',
         'administrationStockAdjustment.view',
         'administrationSupplier.view',

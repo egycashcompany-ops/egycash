@@ -73,7 +73,7 @@ const wordsOf = (member: string): Record<'ar' | 'en', string[]> => {
 
 /**
  * The notices files, code only: the purchase request's (P2), the RFQ's (P3.8), the order's (P4.8), the
- * stock adjustment's (P5.11a).
+ * stock adjustment's (P5.11a), the goods receipt's and the supplier return's (P5.11b).
  */
 const NOTICES = code(
   readFileSync(resolve(HERE, 'procurement/purchase-requests/purchase-request-notices.ts'), 'utf8'),
@@ -84,6 +84,12 @@ const ORDER_NOTICES = code(
 );
 const ADJUSTMENT_NOTICES = code(
   readFileSync(resolve(HERE, 'warehouses/stock-adjustments/stock-adjustment-notices.ts'), 'utf8'),
+);
+const RECEIPT_NOTICES = code(
+  readFileSync(resolve(HERE, 'warehouses/goods-receipts/goods-receipt-notices.ts'), 'utf8'),
+);
+const RETURN_NOTICES = code(
+  readFileSync(resolve(HERE, 'warehouses/supplier-returns/supplier-return-notices.ts'), 'utf8'),
 );
 
 /** One send function of a notices file, from its name to the next export. */
@@ -132,6 +138,13 @@ describe('the notification templates this module sends', () => {
         'AdministrationTemplates.StockAdjustmentRejected',
         'AdministrationTemplates.StockAdjustmentReturned',
         'AdministrationTemplates.StockAdjustmentCancelled',
+        // P5.11b: what the deliveries of an order tell.
+        'AdministrationTemplates.PurchaseOrderGoodsReceived',
+        'AdministrationTemplates.PurchaseOrderGoodsReturned',
+        'AdministrationTemplates.PurchaseOrderDeliveryLate',
+        'AdministrationTemplates.DeliveryDueLate',
+        'AdministrationTemplates.PurchaseRequestGoodsReceived',
+        'AdministrationTemplates.PurchaseRequestDeliveryEnded',
       ]),
     );
   });
@@ -146,6 +159,21 @@ describe('the notification templates this module sends', () => {
       // A subject and a body.
       expect(ar.map(inLetters), member).toEqual([1, 2].map(() => ({ ar: true, en: false })));
       expect(en.map(inLetters), member).toEqual([1, 2].map(() => ({ ar: false, en: true })));
+    }
+  });
+
+  it('call a store a warehouse in English, as every screen does (P5 plan, Terms)', () => {
+    for (const member of Object.keys(AdministrationTemplates)) {
+      expect(wordsOf(member).en.join(' '), member).not.toMatch(/\bstores?\b/i);
+    }
+  });
+
+  it('are of a normal priority and never expire, so that whoever is away finds them all the same', () => {
+    for (const member of Object.keys(AdministrationTemplates)) {
+      const block = SEED.slice(SEED.indexOf(`key: AdministrationTemplates.${member},`));
+      const ensure = block.slice(0, block.indexOf('});'));
+      expect(ensure, member).toContain("priority: 'normal'");
+      expect(ensure, member).toContain('defaultExpiryHours: null');
     }
   });
 
@@ -347,8 +375,8 @@ describe('the notices of an order, and of a request whose items were ordered (P4
   );
 
   // Each send's audience and what it says are the specs' beside it; here, that no act is undone by one.
-  it('the sweep’s two throw, for its run to fail and be retried; every act’s own is swallowed', () => {
-    for (const name of ['sendReminder', 'sendStuck']) {
+  it('the sweeps’ throw, for their run to fail and be retried; every act’s own is swallowed', () => {
+    for (const name of ['sendReminder', 'sendStuck', 'sendDeliveryLate', 'sendDeliveryDueLate']) {
       expect(notice(name, ORDER_NOTICES), name).not.toContain('.catch(');
     }
     for (const name of [
@@ -470,6 +498,92 @@ describe('the notices of a stock adjustment (P5 plan §11.1; P5.11a)', () => {
       'notifyCancelled',
     ]) {
       expect(notice(name, ADJUSTMENT_NOTICES), name).toContain('.catch(() => undefined)');
+    }
+  });
+});
+
+describe('the notices of an order’s deliveries (P5 plan §11.1; P5.11b)', () => {
+  // Word for word, as the adjustment's are.
+  it.each([
+    [
+      'PurchaseOrderGoodsReceived',
+      [
+        'إذن استلام على أمر شراء',
+        'رُحِّل إذن استلام على أمر الشراء {{number}}، وتعرض صفحته ما وصل وما بقي توريده.',
+      ],
+      [
+        'Goods receipt on a purchase order',
+        'A goods receipt was posted on purchase order {{number}}. Its record shows what arrived and what is still to come.',
+      ],
+    ],
+    [
+      'PurchaseOrderGoodsReturned',
+      ['مرتجع مشتريات على أمر شراء', 'رُحِّل مرتجع مشتريات على أمر الشراء {{number}}.'],
+      [
+        'Supplier return on a purchase order',
+        'A supplier return was posted on purchase order {{number}}.',
+      ],
+    ],
+    [
+      'PurchaseOrderDeliveryLate',
+      [
+        'أمر شراء تأخر توريده',
+        'انقضى موعد تسليم أمر الشراء {{number}} ولم يُسجَّل استلام كل ما فيه بعد.',
+      ],
+      [
+        'Purchase order past its delivery date',
+        'The delivery date of purchase order {{number}} has passed, and not all of it is recorded as received.',
+      ],
+    ],
+    [
+      'DeliveryDueLate',
+      [
+        'توريد تأخر وصوله إلى مخزنك',
+        'انقضى موعد تسليم أمر الشراء {{number}}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.',
+      ],
+      [
+        'A delivery to your warehouse is late',
+        'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the warehouse.',
+      ],
+    ],
+    [
+      'PurchaseRequestGoodsReceived',
+      ['وصلت بنود من طلبك', 'استلم المخزن بنودًا من طلب الشراء {{number}}.'],
+      [
+        'Items of your request have arrived',
+        'The warehouse received items of your request {{number}}.',
+      ],
+    ],
+    [
+      'PurchaseRequestDeliveryEnded',
+      [
+        'بنود من طلبك لن تصل',
+        'لن تصل بنود من طلب الشراء {{number}}. إن كان الطلب مغلقًا لزمها طلب جديد، وإلا أمكن شراؤها من جديد.',
+      ],
+      [
+        'Items of your request will not arrive',
+        'Items of your request {{number}} will not arrive. If the request is closed they need a new one; otherwise they can be ordered again.',
+      ],
+    ],
+  ])(
+    '%s is seeded in-app and by email, as its document’s own course, in the plan’s words, interpolating the number alone',
+    (member, ar, en) => {
+      expect(ensured(member)).toEqual({
+        variables: ['number', 'number'],
+        declared: true,
+        category: 'workflow',
+        channels: true,
+      });
+      expect(wordsOf(member)).toEqual({ ar, en });
+    },
+  );
+
+  it('a posting’s own is swallowed, for a receipt or a return that was rightly posted stands', () => {
+    for (const [name, file] of [
+      ['notifyBuyerReceived', RECEIPT_NOTICES],
+      ['notifyBuyerReturned', RETURN_NOTICES],
+    ] as const) {
+      expect(notice(name, file), name).toContain('.catch(() => undefined)');
     }
   });
 });

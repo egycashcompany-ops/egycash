@@ -1,11 +1,17 @@
 // The purchase orders another document names (P4 plan §9.4), proven against what they render: one row
 // per order in the API's order, its number or the words of an order without one as the link to its
-// record, its status beside it and never twice; the card that holds them, which says how many, says none
-// in words, and is not drawn for a reader who may open no order; and, on an RFQ, the suppliers its award
-// still has something to order from, each with the way to write its order (P4.W2).
+// record, its status beside it and never twice, and what has arrived of one that was sent, where the row
+// carries it (P5.W5a); the card that holds them, which says how many, says none in words, and is not drawn
+// for a reader who may open no order; and, on an RFQ, the suppliers its award still has something to order
+// from, each with the way to write its order (P4.W2).
 import { describe, expect, it, vi } from 'vitest';
 import type * as ButtonModule from '../../../shared/ui/Button';
-import { type AdministrationPurchaseOrderRefDto } from '@ecms/contracts';
+import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  type AdministrationPurchaseOrderRefDto,
+  type AdministrationPurchaseRequestOrderDto,
+} from '@ecms/contracts';
 import { awardLine, orderRef, orderableAward } from '../purchase-order-fixtures';
 import { ar, renderScreen, text } from '../screen-fixtures';
 import { OrdersCard, SuppliersToOrder } from './OrderCitations';
@@ -34,7 +40,10 @@ const P = 'administration.purchaseOrders';
 const VIEW = 'administrationPurchaseOrder.view';
 const APPROVE = 'administrationPurchaseOrder.approve';
 
-const drawn = (orders: AdministrationPurchaseOrderRefDto[], keys: string[] = [VIEW]): string =>
+const drawn = (
+  orders: (AdministrationPurchaseOrderRefDto | AdministrationPurchaseRequestOrderDto)[],
+  keys: string[] = [VIEW],
+): string =>
   renderScreen({
     element: <OrdersCard orders={orders} className="lg:col-span-3" />,
     route: '/',
@@ -78,6 +87,27 @@ describe('the orders another document names', () => {
     expect(cancelled).toContain(ar(`${P}.status.cancelled`));
     expect(returned).toContain('PO-2026-000004');
     expect(returned).toContain(ar(`${P}.status.draft`));
+  });
+
+  it('say beside its status what has arrived of an order that was sent, and of no other (P5.W5a)', () => {
+    const NUMBER = 'PO-2026-000007';
+    const saysOf = (order: Parameters<typeof drawn>[0][number]): string =>
+      text(rows(drawn([order]))[0]?.[1] ?? '');
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      const pill = ar(`${P}.status.${status}`);
+      for (const receiptStatus of ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES) {
+        const supply =
+          status === 'issued' || status === 'closed'
+            ? ar(`${P}.receiptStatus.${receiptStatus}`)
+            : '';
+        expect(
+          saysOf({ ...orderRef({ status }), receiptStatus }),
+          `${status} ${receiptStatus}`,
+        ).toBe(`${NUMBER}${pill}${supply}`);
+      }
+      // An RFQ's orders carry none, and none is made up for them.
+      expect(saysOf(orderRef({ status })), status).toBe(`${NUMBER}${pill}`);
+    }
   });
 });
 

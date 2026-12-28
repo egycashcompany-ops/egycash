@@ -30,6 +30,8 @@ import { type AdministrationFileLinkSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { escapeRegExp, masterSearchClause } from '../../shared/master-data';
+import { readForReport, type ReportRead } from '../../shared/report-read';
+import { type WHOLE_READ } from '../../shared/whole-read';
 import { invalidTransition } from './purchase-order-rules';
 import {
   AdministrationPurchaseOrderModel,
@@ -37,11 +39,19 @@ import {
   type AdministrationPurchaseOrderLineSub,
 } from './purchase-order.model';
 
+/** One page of the orders the late deliveries' sweep reads; a full page means there may be another. */
+export const LATE_ORDER_PAGE = 100;
+
 /** What a citation is read from: the order's number, how far it is, its branch, award and sources. */
 export type PurchaseOrderCitationRow = Pick<
   AdministrationPurchaseOrderDoc,
   '_id' | 'number' | 'status' | 'receiptStatus' | 'branchId' | 'rfqId' | 'lines'
 >;
+
+/** An order as the integrity report reads it: how much of each line it says arrived. */
+export type ReportedPurchaseOrder = Pick<AdministrationPurchaseOrderDoc, '_id' | 'number'> & {
+  lines: Pick<AdministrationPurchaseOrderLineSub, '_id' | 'itemId' | 'receivedQty'>[];
+};
 
 /** What a cancel of what is left sets: its own stamps, or the order's end when it takes all of it. */
 export type PurchaseOrderRemainderSet =
@@ -405,11 +415,12 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
   /**
    * Every order citing one of these purchase requests, in any status, newest first and unscoped: the
    * queue and the request's cancel ask for the company, not for a reader, and so does whatever would
-   * close the request, in its own transaction. Served by `ix_pr`.
+   * close the request, in its own transaction. Served by `ix_pr`. `limits` are the integrity report's.
    */
   async citing(
     purchaseRequestIds: readonly string[],
     session?: ClientSession,
+    limits: Partial<typeof WHOLE_READ> = {},
   ): Promise<PurchaseOrderCitationRow[]> {
     return this.model
       .find(
@@ -420,6 +431,7 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
         }),
       )
       .select({ number: 1, status: 1, receiptStatus: 1, branchId: 1, rfqId: 1, lines: 1 })
+      .setOptions(limits)
       .session(session ?? null)
       .sort({ _id: -1 })
       .lean<PurchaseOrderCitationRow[]>()
@@ -628,6 +640,26 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
   }
 
   /**
+   * One page of the orders that still receive and have a delivery date, after `lastId` in `_id` order and
+   * unscoped: the late deliveries' sweep acts for nobody (P5 plan §11.2). By an `_id` cursor, as the RFQs'
+   * sweep reads its own. No index serves it, so each morning's run walks the whole collection.
+   */
+  async datedAfter(lastId: Types.ObjectId | null): Promise<AdministrationPurchaseOrderDoc[]> {
+    return this.model
+      .find(
+        this.baseFilter(undefined, {
+          status: { $in: statusesWhere(PO_RECEIVABLE) },
+          expectedDeliveryAt: { $ne: null },
+          ...(lastId === null ? {} : { _id: { $gt: lastId } }),
+        }),
+      )
+      .sort({ _id: 1 })
+      .limit(LATE_ORDER_PAGE)
+      .lean<AdministrationPurchaseOrderDoc[]>()
+      .exec();
+  }
+
+  /**
    * An order as a goods receipt meets it, whatever its status and whoever bought it: the receipt is
    * scoped by the stores the lines go to, which its own service asks, and not by the buyer's branch.
    */
@@ -637,6 +669,16 @@ class AdministrationPurchaseOrderRepository extends ApprovalHostRepository<Admin
       .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
       .lean<AdministrationPurchaseOrderDoc>()
       .exec();
+  }
+
+  /** Every order, whoever bought it, for the integrity report. */
+  async forReport(read: ReportRead): Promise<ReportedPurchaseOrder[]> {
+    return readForReport(this.model, this.baseFilter(), read, [
+      'number',
+      'lines._id',
+      'lines.itemId',
+      'lines.receivedQty',
+    ]);
   }
 }
 

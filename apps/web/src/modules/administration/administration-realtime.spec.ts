@@ -17,12 +17,14 @@ import {
   goodsReceiptListKey,
   openingBalanceKey,
   openingBalanceListKey,
+  orderGoodsReceiptsKey,
   procurementPolicyKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
   receivableKey,
+  returnableLinesKey,
   rfqComparisonKey,
   rfqKey,
   rfqListKey,
@@ -32,8 +34,15 @@ import {
   stockAdjustmentsAwaitingDecisionKey,
   supplierKey,
   supplierListKey,
+  supplierReturnKey,
+  supplierReturnListKey,
 } from './api/administration-keys';
 import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
+import {
+  GOODS_RECEIPT_ACT_REREADS,
+  GOODS_RECEIPT_PRINT_REREADS,
+  GOODS_RECEIPT_SIGNED_COPY_REREADS,
+} from './api/goods-receipts-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
@@ -42,6 +51,14 @@ import {
   PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
+import {
+  STOCK_ADJUSTMENT_ACT_REREADS,
+  STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+} from './api/stock-adjustments-queries';
+import {
+  SUPPLIER_RETURN_ACT_REREADS,
+  SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+} from './api/supplier-returns-queries';
 import { WAREHOUSE_SUBTREES } from './api/warehouses-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +69,7 @@ const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.t
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
 const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
+const RETURN_QUERIES = readFileSync(join(HERE, 'api/supplier-returns-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -300,8 +318,10 @@ describe('the purchase order’s realtime row', () => {
     ).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
     expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
-    // The decision, the return and the cancel (P4.W3) and the issue (P4.W4), then the cancel of a part.
-    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(4);
+    // The decision and the return (P4.W3) and the issue (P4.W4); the cancel and the short-close, which a
+    // receipt can refuse (P5.W5b); then the cancel of a part.
+    expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    expect(ORDER_QUERIES.match(/\.\.\.endPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
   });
 
@@ -365,7 +385,9 @@ describe('the purchase order’s realtime row', () => {
 });
 
 // P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
-// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a).
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a). So do the
+// item's card and the store's (P5.W6b). The integrity report does not: it reads the whole ledger, and only
+// a press runs it.
 describe('the stock’s realtime row', () => {
   const stock = [...administrationKeys.stock];
 
@@ -467,29 +489,49 @@ describe('the goods receipt’s realtime row', () => {
     ]);
   });
 
-  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, and by no other topic', () => {
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, by an item’s, since a draft says whether a store keeps it, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
     );
     expect(reaching.sort()).toEqual([
       'administration.goodsReceipt',
+      'administration.item',
       'administration.purchaseOrder',
       'administration.supplierReturn',
     ]);
   });
 
-  it('reaches the register, what is due at the stores and every record', () => {
+  it('reaches the register, what is due at the stores, an order’s receipts, what is left to return of one and every record', () => {
     for (const key of [
       goodsReceiptListKey({ page: 1 }),
       receivableKey({ page: 1 }),
+      orderGoodsReceiptsKey('po-1'),
+      returnableLinesKey('gr-1'),
       goodsReceiptKey('gr-1'),
     ]) {
       expect(key.slice(0, 2)).toEqual(receipts);
     }
   });
 
-  it('is joined by no holder of `.create` alone, so what is due is read again on the return to the tab', () => {
-    for (const read of ['useReceivable', 'useGoodsReceipt']) {
+  it('is reached again by a print of record, whose count no signal brings back (P5.W6a)', () => {
+    // A print goes by no version: what refuses it says that the record is behind.
+    expect(GOODS_RECEIPT_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(RECEIPT_QUERIES).toMatch(
+      /api\.printGoodsReceipt\(id\),\s*GOODS_RECEIPT_SUBTREES,\s*GOODS_RECEIPT_PRINT_REREADS,/u,
+    );
+  });
+
+  it('is joined by no holder of `.create` alone, nor an order’s by one of its `.approve` alone, so what they read is read again on the return to the tab', () => {
+    for (const read of [
+      'useReceivable',
+      'useGoodsReceipt',
+      'useOrderGoodsReceipts',
+      'useReturnableLines',
+    ]) {
       const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
       expect(at, read).toBeGreaterThan(-1);
       expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(
@@ -499,7 +541,7 @@ describe('the goods receipt’s realtime row', () => {
   });
 });
 
-// P5.7: the returns' topic; their screens come in P5.W4.
+// P5.7: the returns' topic, read by their screens (P5.W4a).
 describe('the supplier return’s realtime row', () => {
   const returns = [...administrationKeys.supplierReturns];
 
@@ -519,6 +561,50 @@ describe('the supplier return’s realtime row', () => {
       'administration.goodsReceipt',
       'administration.supplierReturn',
     ]);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [supplierReturnListKey({ page: 1 }), supplierReturnKey('sr-1')]) {
+      expect(key.slice(0, 2)).toEqual(returns);
+    }
+  });
+
+  it('is joined by no holder of `.create` alone, so a return is read again on the return to the tab', () => {
+    const at = RETURN_QUERIES.indexOf('export const useSupplierReturn = (');
+    expect(at).toBeGreaterThan(-1);
+    expect(RETURN_QUERIES.slice(at, RETURN_QUERIES.indexOf('\n  });', at))).toContain(
+      'refetchOnWindowFocus: true',
+    );
+  });
+});
+
+// P5.W6a: its document's topic says a copy filed or taken off, so its write re-reads what the document's
+// other acts do, and a copy that is not there says that the record has moved on.
+describe('the signed copy of a warehouse’s paper', () => {
+  it.each([
+    {
+      of: 'GOODS_RECEIPT',
+      act: GOODS_RECEIPT_ACT_REREADS,
+      copy: GOODS_RECEIPT_SIGNED_COPY_REREADS,
+      queries: RECEIPT_QUERIES,
+    },
+    {
+      of: 'SUPPLIER_RETURN',
+      act: SUPPLIER_RETURN_ACT_REREADS,
+      copy: SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+      queries: RETURN_QUERIES,
+    },
+    {
+      of: 'STOCK_ADJUSTMENT',
+      act: STOCK_ADJUSTMENT_ACT_REREADS,
+      copy: STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+      queries: ADJUSTMENT_QUERIES,
+    },
+  ])('$of: both writes re-read its document’s subtrees', ({ of, act, copy, queries }) => {
+    expect(copy).toEqual([...act, ErrorCodes.NOT_FOUND]);
+    expect(
+      queries.match(new RegExp(`${of}_SUBTREES,\\s*${of}_SIGNED_COPY_REREADS,`, 'gu')),
+    ).toHaveLength(2);
   });
 });
 

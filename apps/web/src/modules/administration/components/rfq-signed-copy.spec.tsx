@@ -226,6 +226,9 @@ const alertOf = (html: string): string | null => {
   return said === undefined ? null : text(said);
 };
 const stale = new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409);
+/** Why the act is held, in words: each time the card says it. */
+const reasons = (html: string): string[] =>
+  [...html.matchAll(/data-act-reason=""[^>]*>([^<]*)</gu)].map(([, said]) => said ?? '');
 
 describe('the card', () => {
   it('stands once the RFQ is awarded, for every reader, and not before', () => {
@@ -246,8 +249,10 @@ describe('the card', () => {
     expect(drawn()).toContain(ar(`${P}.caption`, { size: '10' }));
   });
 
-  it('offers a first filing by the act the server lists, disabled with its reason', () => {
-    expect(drawn().match(/data-signed-copy-file=""/gu)).toHaveLength(1);
+  it('offers a first filing by the act the server lists, disabled with its reason, in words too', () => {
+    const may = drawn();
+    expect(may.match(/data-signed-copy-file=""/gu)).toHaveLength(1);
+    expect(reasons(may)).toEqual([]);
     expect(button(`${P}.add`)?.disabled).toBe(false);
     expect(button(`${P}.add`)?.title).toBeUndefined();
     record({ availableActions: MAY_NOT });
@@ -256,6 +261,7 @@ describe('the card', () => {
       disabled: true,
       title: ar(`${R}.reasons.outOfReach`),
     });
+    expect(reasons(html)).toEqual([ar(`${R}.reasons.outOfReach`)]);
     expect(html).not.toContain(ar(`${P}.caption`, { size: '10' }));
   });
 
@@ -277,12 +283,16 @@ describe('the card', () => {
       expect(button(`${P}.${key}`)?.title, key).toBe(ar(`${P}.${key}`));
     }
     expect(html.match(/data-signed-copy-file=""/gu)).toHaveLength(1);
+    // An award's copy may always be taken off, so nothing says that it stays, as a closed order's does.
+    expect(html).not.toContain('data-signed-copy-kept');
+    expect(reasons(html)).toEqual([]);
     record({ awardSignedCopy: signedCopy(), availableActions: MAY_NOT });
-    drawn();
+    // One act holds both, so its reason is in words once.
+    expect(reasons(drawn())).toEqual([ar(`${R}.reasons.outOfReach`)]);
     expect(listed()).toEqual([undefined, true, true]);
     expect(button(`${P}.remove`)?.title).toBe(ar(`${R}.reasons.outOfReach`));
     record({ awardSignedCopy: signedCopy(), availableActions: [] });
-    drawn();
+    expect(reasons(drawn())).toEqual([]);
     expect(page.buttons).toHaveLength(1);
     expect(button(`${P}.open`)).toBeDefined();
   });

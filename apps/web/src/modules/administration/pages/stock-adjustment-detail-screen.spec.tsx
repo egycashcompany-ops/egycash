@@ -1,10 +1,10 @@
-// One stock adjustment's record, proven against what it renders (P5 plan §9.4; P5.W1b): its number, or
-// the words of one without, as the title under the module and the register; the acts drawn, as the server
-// listed them, each held one with its reason in words under it, and nothing yet of the signed copy the
-// server lists too; the facts and each step it went through; each line, with what the store holds of what
-// it takes out, or a mark where that is too little; its files, with what a write-off still lacks while
-// they can change; the chain and the earlier rounds; a returned draft's notice; and a record that outlives
-// a re-read which failed, says so with a retry, and goes once one is refused.
+// One stock adjustment's record, proven against what it renders (P5 plan §9.4; P5.W1b): its number, or the
+// words of one without, as the title under the module and the register; the acts drawn, as the server listed
+// them, each held one with its reason in words under it, its paper among them, and the copy of it that was
+// signed on a card of its own (P5.W6a); the facts and each step it went through; each line, with what the
+// store holds of what it takes out, or a mark where that is too little; its files, with what a write-off
+// still lacks while they can change; the chain and the earlier rounds; a returned draft's notice; and a
+// record that outlives a re-read which failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons, the dialogs and the way out of
@@ -18,8 +18,10 @@ import type * as ReactModule from 'react';
 import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as QueriesModule from '../api/stock-adjustments-queries';
 import type * as FilesModule from '../components/DocumentAttachments';
+import type * as PrintModule from '../components/paper-print';
 import type * as ErrorModule from '../components/RecordErrorState';
 import type * as DialogsModule from '../components/StockAdjustmentActionDialogs';
+import type * as SignedCopiesModule from '../components/StockDocumentSignedCopies';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
   ADMINISTRATION_EVIDENCE_MIMES,
@@ -33,12 +35,14 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { stockAdjustmentKey } from '../api/administration-keys';
 import * as adjustmentsApi from '../api/stock-adjustments-api';
 import { useStockAdjustment } from '../api/stock-adjustments-queries';
 import { DocumentAttachments } from '../components/DocumentAttachments';
+import { usePaperPrint } from '../components/paper-print';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
   CancelStockAdjustmentDialog,
@@ -46,6 +50,7 @@ import {
   ReturnStockAdjustmentDialog,
   SubmitStockAdjustmentDialog,
 } from '../components/StockAdjustmentActionDialogs';
+import { StockAdjustmentSignedCopy } from '../components/StockDocumentSignedCopies';
 import { formatYmd } from '../lib/purchase-request-view';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { returnedRound } from '../purchase-order-fixtures';
@@ -55,6 +60,7 @@ import { ar, headings, renderScreen, rowOf, text, withBranchChosen } from '../sc
 import {
   adjustmentDetail,
   adjustmentDraft,
+  adjustmentPaper,
   adjustmentPending,
   adjustmentReturned,
   adjustmentTrail,
@@ -124,6 +130,14 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
   return { ...actual, DocumentAttachments: vi.fn(actual.DocumentAttachments) };
 });
+vi.mock('../components/paper-print', async (importOriginal) => {
+  const actual = await importOriginal<typeof PrintModule>();
+  return { ...actual, usePaperPrint: vi.fn(actual.usePaperPrint) };
+});
+vi.mock('../components/StockDocumentSignedCopies', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignedCopiesModule>();
+  return { ...actual, StockAdjustmentSignedCopy: vi.fn(actual.StockAdjustmentSignedCopy) };
+});
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
   return { ...actual, RecordErrorState: vi.fn(actual.RecordErrorState) };
@@ -134,11 +148,16 @@ vi.mock('../api/stock-adjustments-api', async (importOriginal) => ({
   fetchStockAdjustmentAttachment: vi.fn(),
   addStockAdjustmentAttachment: vi.fn(),
   removeStockAdjustmentAttachment: vi.fn(),
+  printStockAdjustment: vi.fn(),
 }));
 vi.mock('../api/stock-adjustments-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
   return { ...actual, useStockAdjustment: vi.fn(actual.useStockAdjustment) };
 });
+vi.mock('../../../shared/lib/print-window', () => ({
+  openPrintWindow: vi.fn(),
+  writePrintWindow: vi.fn(),
+}));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'StockAdjustmentDetailPage.tsx'), 'utf8');
@@ -333,7 +352,7 @@ describe('the adjustment’s record', () => {
 });
 
 describe('its acts', () => {
-  const ALL = ['edit', 'submit', 'decide', 'return', 'cancel', 'signedCopy'].map((key) =>
+  const ALL = ['edit', 'submit', 'decide', 'return', 'print', 'signedCopy', 'cancel'].map((key) =>
     act(key, CREATE),
   );
   const DIALOGS = {
@@ -351,6 +370,7 @@ describe('its acts', () => {
         'submit:on',
         'decide:on',
         'return:on',
+        'print:on',
         'cancel:on',
       ]);
       expect(actsIn(render(adjustmentDetail({ status, availableActions: [] }))), status).toEqual(
@@ -360,10 +380,11 @@ describe('its acts', () => {
     render(adjustmentDraft({ availableActions: ALL }));
     const look = (key: string): unknown =>
       page.buttons.find((props) => props['data-adjustment-act'] === key)?.variant;
-    expect(['edit', 'submit', 'decide', 'return', 'cancel'].map(look)).toEqual([
+    expect(['edit', 'submit', 'decide', 'return', 'print', 'cancel'].map(look)).toEqual([
       'secondary',
       'primary',
       'primary',
+      'secondary',
       'secondary',
       'secondary',
     ]);
@@ -382,16 +403,19 @@ describe('its acts', () => {
     expect(reasonsIn(held)).toEqual([ar(`${P}.reasons.outOfReach`)]);
   });
 
-  it('draw nothing of the signed copy that the server lists and answers (P5.W6)', () => {
+  it('leave the signed copy to a card of its own, the last beside the adjustment (P5.W6a)', () => {
     const copied = { signedCopy: signedCopy(), signedCopyStale: true };
-    const LAST = [FILES, ar(`${P}.sections.lines`)];
+    const LAST = [ar(`${P}.signedCopy.title`), FILES, ar(`${P}.sections.lines`)];
     for (const [adjustment, cards] of [
       [adjustmentDetail(copied), LAST],
       [adjustmentPending(copied), [ar('approvals.title'), ...LAST]],
     ] as const) {
       const html = render(adjustment, [VIEW, CREATE, APPROVE]);
+      // The act is its card's, and no button of the header's or of the panel's.
       expect(html).not.toContain('data-adjustment-act="signedCopy"');
-      expect(html).not.toContain(signedCopy().fileName);
+      expect(html).toContain('data-signed-copy-file');
+      expect(html).toContain(signedCopy().fileName);
+      expect(html).toContain(ar(`${P}.signedCopy.stale`));
       expect([...html.matchAll(/<h3[^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual([
         ar(`${P}.sections.adjustment`),
         ...cards,
@@ -401,16 +425,16 @@ describe('its acts', () => {
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
     const offered = render(adjustmentPending(), [VIEW, APPROVE]);
-    expect(actsIn(headerOf(offered))).toEqual(['cancel:on']);
+    expect(actsIn(headerOf(offered))).toEqual(['print:on', 'cancel:on']);
     expect(actsIn(card(offered, ar('approvals.title')))).toEqual(['decide:on', 'return:on']);
-    expect(actsIn(offered)).toHaveLength(3);
+    expect(actsIn(offered)).toHaveLength(4);
     // The panel takes no decision from this reader: the header draws both.
     const barred = render(
       adjustmentPending({ approvalTrail: adjustmentTrail({ viewerMayDecide: false }) }),
       [VIEW, APPROVE],
     );
-    expect(actsIn(headerOf(barred))).toEqual(['decide:on', 'return:on', 'cancel:on']);
-    expect(actsIn(barred)).toHaveLength(3);
+    expect(actsIn(headerOf(barred))).toEqual(['decide:on', 'return:on', 'print:on', 'cancel:on']);
+    expect(actsIn(barred)).toHaveLength(4);
   });
 
   it('say why they are held in words under their buttons, each reason once', () => {
@@ -480,12 +504,12 @@ describe('its acts', () => {
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
     const told = (): unknown[] =>
-      [...Object.values(DIALOGS), DocumentAttachments].map((watched) => {
+      [...Object.values(DIALOGS), DocumentAttachments, StockAdjustmentSignedCopy].map((watched) => {
         const { unread, rereading } = vi.mocked(watched as typeof SubmitStockAdjustmentDialog).mock
           .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
         return { unread, rereading };
       });
-    const all = (read: unknown): unknown[] => Array.from({ length: 5 }, () => read);
+    const all = (read: unknown): unknown[] => Array.from({ length: 6 }, () => read);
     render(adjustmentPending());
     expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(adjustmentPending(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
@@ -503,6 +527,120 @@ describe('its acts', () => {
     } as unknown as ReturnType<typeof useStockAdjustment>);
     render(adjustmentPending());
     expect(told()).toEqual(all({ unread: false, rereading: true }));
+  });
+});
+
+describe('its signed copy (P5.W6a)', () => {
+  const watched = vi.mocked(StockAdjustmentSignedCopy);
+
+  it('outlives, with a dialog open in it, the return of an adjustment that has none', () => {
+    render(adjustmentPending());
+    const returned = adjustmentDraft({ number: 'ADJ-2026-000001', version: 3 });
+    const html = render(returned);
+    expect(html).not.toContain('data-adjustment-signed-copy');
+    expect(html).toContain('<div class="hidden"></div>');
+    // Drawn still, by the one element that drew it while the adjustment waited.
+    expect(watched.mock.lastCall?.[0].adjustment).toBe(returned);
+    expect(SOURCE.match(/<StockAdjustmentSignedCopy\b/gu)).toHaveLength(1);
+  });
+
+  it('reads the record again when the copy would not open', async () => {
+    const reread = vi
+      .mocked(adjustmentsApi.getStockAdjustment)
+      .mockResolvedValue(adjustmentDetail());
+    render(adjustmentDetail({ signedCopy: signedCopy() }));
+    expect(reread).not.toHaveBeenCalled();
+    watched.mock.lastCall?.[0].onRefused();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('adj-1'));
+  });
+});
+
+describe('its paper (P5.W6a)', () => {
+  const mayPrint = [act('print', VIEW)];
+  const open = vi.mocked(openPrintWindow);
+  const written = vi.mocked(writePrintWindow);
+  const asked = vi.mocked(adjustmentsApi.printStockAdjustment);
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const FAILED = ar('administration.rfqs.paper.failed');
+  beforeEach(() => {
+    open.mockReset().mockReturnValue({ close: vi.fn() } as unknown as Window);
+    written.mockReset();
+    asked.mockReset().mockResolvedValue(adjustmentPaper());
+  });
+
+  it('is offered in the header before the cancel, and never in the approval panel, held in words', () => {
+    const offered = render(adjustmentPending(), [VIEW, APPROVE]);
+    expect(actsIn(headerOf(offered))).toEqual(['print:on', 'cancel:on']);
+    expect(page.buttons.find((props) => props['data-adjustment-act'] === 'print')).toMatchObject({
+      size: 'sm',
+      variant: 'secondary',
+      children: 'طباعة التسوية',
+    });
+    const held = render(adjustmentDetail({ availableActions: [act('print', VIEW, 'outOfReach')] }));
+    expect(actsIn(held)).toEqual(['print:off']);
+    expect(reasonsIn(headerOf(held))).toEqual([ar(`${P}.reasons.outOfReach`)]);
+  });
+
+  it('is printed at the press, and asks nothing however often: the tab first, then the paper', async () => {
+    render(adjustmentDetail({ availableActions: mayPrint }));
+    for (const time of [1, 2]) {
+      press('data-adjustment-act', 'print');
+      // Opened within the click, before anything is awaited.
+      expect(open).toHaveBeenCalledTimes(time);
+      await vi.waitFor(() => expect(written).toHaveBeenCalledTimes(time));
+    }
+    expect(open).toHaveBeenLastCalledWith(ar('common.loading'));
+    expect(open.mock.invocationCallOrder[0]).toBeLessThan(asked.mock.invocationCallOrder[0] ?? 0);
+    expect(asked).toHaveBeenLastCalledWith('adj-1');
+    expect(written.mock.lastCall?.[1]).toContain('ADJ-2026-000001');
+    expect(state.open).toBeNull();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('waits for the one that is out, by a button that is held', () => {
+    vi.mocked(usePaperPrint).mockReturnValueOnce({ printing: true, print: vi.fn() });
+    const html = render(adjustmentDetail({ availableActions: mayPrint }));
+    expect(actsIn(html)).toEqual(['print:off']);
+    // No reason is said of it: nothing holds it but the one before.
+    expect(reasonsIn(html)).toEqual([]);
+  });
+
+  it('says why none came in its own words, and the record is read again once it is refused', async () => {
+    const reread = vi
+      .mocked(adjustmentsApi.getStockAdjustment)
+      .mockResolvedValue(adjustmentDetail());
+    const none = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'status', code: 'notAvailable', message: 'x' },
+    ]);
+    const broken = new ApiError(ErrorCodes.INTERNAL, 'x', 503);
+    for (const [error, why] of [
+      [none, ar(`${P}.refusals.paperNotAvailable`)],
+      // Counted by nobody, so the failure is all there is to say of one no answer came to.
+      [broken, errorMessage(broken, 'ar')],
+    ] as const) {
+      said.mockClear();
+      reread.mockClear();
+      asked.mockRejectedValue(error);
+      render(adjustmentDetail({ availableActions: mayPrint }));
+      press('data-adjustment-act', 'print');
+      await vi.waitFor(() => expect(reread).toHaveBeenCalledExactlyOnceWith('adj-1'));
+      expect(said).toHaveBeenCalledExactlyOnceWith(FAILED, why);
+    }
+    // A tab the browser blocked asked the server nothing, and says nothing of the record.
+    said.mockClear();
+    reread.mockClear();
+    asked.mockClear();
+    open.mockReturnValue(null);
+    render(adjustmentDetail({ availableActions: mayPrint }));
+    press('data-adjustment-act', 'print');
+    await vi.waitFor(() =>
+      expect(said).toHaveBeenCalledExactlyOnceWith(
+        FAILED,
+        ar('administration.rfqs.paper.popupBlocked'),
+      ),
+    );
+    expect(asked).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
   });
 });
 
@@ -601,11 +739,13 @@ describe('what it says of the adjustment', () => {
     ).toBeUndefined();
   });
 
-  it('puts the chain and the earlier rounds beside it, and takes the row where there is neither', () => {
+  it('puts the chain, the earlier rounds and the signed copy beside it, and takes the row where there is none', () => {
     const wide = (html: string): number => (html.match(/class="[^"]*lg:col-span-3/gu) ?? []).length;
     const alone = render(adjustmentDraft());
     expect(alone).not.toContain(ar('approvals.title'));
     expect(alone).not.toContain('lg:row-span-2');
+    // The column that holds them is out of sight, and there all the same.
+    expect(alone).toContain('<div class="hidden"></div>');
     expect(wide(alone)).toBe(3);
     const waiting = render(adjustmentPending());
     expect(waiting).toContain(ar('approvals.title'));
@@ -618,6 +758,13 @@ describe('what it says of the adjustment', () => {
     expect(rounds).toContain('data-approval-round="1"');
     expect(rounds).not.toContain(ar('approvals.title'));
     expect(wide(rounds)).toBe(1);
+    // The copy alone: of one posted with neither, which has none yet, and of one returned to a draft with it.
+    const kept = adjustmentDraft({ number: 'ADJ-2026-000001', signedCopy: signedCopy() });
+    for (const copied of [render(), render(kept)]) {
+      expect(copied).toContain('data-adjustment-signed-copy=""');
+      expect(copied).toContain('<div class="space-y-4 lg:row-span-2">');
+      expect(wide(copied)).toBe(1);
+    }
   });
 });
 

@@ -518,7 +518,7 @@ describe('its filters', () => {
 });
 
 describe('an empty list, an emptied page and a failed read', () => {
-  it('says that nothing is still to come: at all, of the order a link asked about, or of what is asked', () => {
+  it('says that nothing is still to come in the branch chosen, or on the order a link asked about there, or that nothing matches', () => {
     for (const [query, asked, sentence] of [
       ['', {}, 'empty'],
       ['?purchaseOrderId=po-1', { purchaseOrderId: 'po-1' }, 'emptyOrder'],

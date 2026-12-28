@@ -8,9 +8,13 @@ import {
   cairoYmd,
   joinNameList,
   splitNameList,
+  EMPLOYEE_ACCOUNT_FILTERS,
+  EMPLOYEE_ACTIVATION_FILTERS,
   EMPLOYEE_ID_CARD_FILTERS,
   EMPLOYEE_ORIGINS,
   EMPLOYEE_STATUSES,
+  type EmployeeAccountFilter,
+  type EmployeeActivationFilter,
   type EmployeeIdCardFilter,
   type EmployeeOrigin,
   type EmployeeStatus,
@@ -80,6 +84,16 @@ const ID_CARD_LABEL: Record<EmployeeIdCardFilter, string> = {
   never: 'employees.filters.idCardNever',
 };
 
+/** The account's two filters, in the words their columns print (`AccountState`). */
+const ACCOUNT_LABEL: Record<EmployeeAccountFilter, string> = {
+  hasAccount: 'employees.accountState.hasAccount',
+  noAccount: 'employees.accountState.noAccount',
+};
+const ACTIVATION_LABEL: Record<EmployeeActivationFilter, string> = {
+  activated: 'employees.account.status.activated',
+  notActivated: 'employees.accountState.notActivated',
+};
+
 /** The picks of a list param that the vocabulary carries — an old link's stray value is dropped. */
 const known = <T extends string>(picked: readonly string[], vocabulary: readonly T[]): T[] =>
   picked.filter((v): v is T => (vocabulary as readonly string[]).includes(v));
@@ -97,6 +111,8 @@ const REMEMBERED_FILTERS = [
   'size',
   'sort',
   'view',
+  'account',
+  'activation',
   'idcard',
 ] as const;
 
@@ -135,6 +151,8 @@ export const EmployeesListPage = (): JSX.Element => {
   // in the URL, its picks ORed. A value the vocabulary does not carry (an old link) is dropped
   // rather than emptying the table.
   const idCards = known(readList(sp, 'idcard'), EMPLOYEE_ID_CARD_FILTERS);
+  const accounts = known(readList(sp, 'account'), EMPLOYEE_ACCOUNT_FILTERS);
+  const activations = known(readList(sp, 'activation'), EMPLOYEE_ACTIVATION_FILTERS);
   // «زود فلتر للموظفين الخارجيين» — how the person entered the registry, external among them.
   const origins = known(readList(sp, 'origin'), EMPLOYEE_ORIGINS);
   const search = sp.get('q') ?? '';
@@ -232,6 +250,8 @@ export const EmployeesListPage = (): JSX.Element => {
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(placement.jobTitleIds.length === 0 ? {} : { jobTitleId: placement.jobTitleIds }),
       ...(origins.length === 0 ? {} : { origin: origins }),
+      ...(accounts.length === 0 ? {} : { account: accounts }),
+      ...(activations.length === 0 ? {} : { activation: activations }),
       ...(idCards.length === 0 ? {} : { idCard: idCards }),
     }),
     [paramsKey, departmentIds, sectionIds],
@@ -279,6 +299,8 @@ export const EmployeesListPage = (): JSX.Element => {
     hasPlacementFilter(placement) ||
     operatingBranchIds.length > 0 ||
     origins.length > 0 ||
+    accounts.length > 0 ||
+    activations.length > 0 ||
     idCards.length > 0;
   const clearFilters = (): void =>
     patch({
@@ -291,6 +313,8 @@ export const EmployeesListPage = (): JSX.Element => {
       section: null,
       job: null,
       origin: null,
+      account: null,
+      activation: null,
       idcard: null,
     });
 
@@ -494,6 +518,25 @@ export const EmployeesListPage = (): JSX.Element => {
                   label: t(`employees.origin.${o}`),
                 }))}
               />
+              {/* «حساب» and «التفعيل», before «الكارنيه» as their columns are (owner, 2026-12-28). */}
+              <MultiSelect
+                label={t('employees.columns.account')}
+                value={accounts}
+                onChange={(next) => patch({ account: writeList(next) })}
+                options={EMPLOYEE_ACCOUNT_FILTERS.map((a) => ({
+                  value: a,
+                  label: t(ACCOUNT_LABEL[a]),
+                }))}
+              />
+              <MultiSelect
+                label={t('employees.columns.activation')}
+                value={activations}
+                onChange={(next) => patch({ activation: writeList(next) })}
+                options={EMPLOYEE_ACTIVATION_FILTERS.map((a) => ({
+                  value: a,
+                  label: t(ACTIVATION_LABEL[a]),
+                }))}
+              />
               {/* The company ID card: received, waiting for its handover, never received. Ordering
                   by the cards received is the column's own sort, not a filter. */}
               <MultiSelect
@@ -527,6 +570,9 @@ export const EmployeesListPage = (): JSX.Element => {
               onRetry={() => void refetch()}
               sort={sort}
               onSortChange={changeSort}
+              // Twelve columns at the default floor scroll the status off a laptop's screen. This is
+              // the width ten of them asked for, before the account's two (2026-12-28).
+              minColumnWidth={6.25}
               onRowClick={(e) => navigate(e.id)}
             />
             {data !== undefined && data.meta.totalItems > 0 && (

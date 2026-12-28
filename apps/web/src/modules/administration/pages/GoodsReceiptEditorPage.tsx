@@ -378,13 +378,7 @@ const EditorForm = ({
         {/* Under the red box, which a note that goes with a newer reading would take out of view. */}
         <GoodsReceiptNotes
           apart
-          what={
-            base === null
-              ? { of: 'draftOnly', words: t(`${E}.draftOnly`) }
-              : ended === null
-                ? null
-                : { of: 'orderEnded', words: ended }
-          }
+          what={ended === null ? null : { of: 'orderEnded', words: ended }}
           mayPost={(current ?? heading).mayPost}
           otherDrafts={current === null ? (group?.drafts ?? []) : current.otherDrafts}
           sameNoteReceipts={sameNote ? current.sameNoteReceipts : []}

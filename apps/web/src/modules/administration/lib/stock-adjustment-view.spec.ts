@@ -1,11 +1,13 @@
 // How the stock adjustments' screens read one (P5 plan §6.7, §9.4), proven by its rules: the pill each
 // status wears, the words of one without a number and whose cancel asks a reason; the acts drawn here, as
 // the server listed them, and which of them stand in the approval panel; which lines the store cannot
-// meet, by the posting's own rule; what a write-off lacks to show for it; and which submission or decision
-// on the record is this reader's.
+// meet, by the posting's own rule; what a write-off lacks to show for it; which submission or decision on the
+// record is this reader's; and when it has a card for its signed copy.
 import { describe, expect, it } from 'vitest';
 import {
+  ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_STOCK_ADJUSTMENT_ACTIONS,
+  ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   type AdministrationStockAdjustmentKind,
   type AdministrationStockAdjustmentLineDto,
   type AdministrationStockAdjustmentStatus,
@@ -13,6 +15,7 @@ import {
   type ApprovalTrailDto,
 } from '@ecms/contracts';
 import { act } from '../purchase-request-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import {
   adjustmentDetail,
   adjustmentDraft,
@@ -31,6 +34,7 @@ import {
   evidenceNeed,
   shortNow,
   shortOnHand,
+  showsAdjustmentSignedCopy,
   stockAdjustmentActs,
   stockAdjustmentCancelNeedsReason,
   stockAdjustmentUnnumberedKey,
@@ -40,6 +44,7 @@ import {
 
 const CREATE = 'administrationStockAdjustment.create';
 const APPROVE = 'administrationStockAdjustment.approve';
+const VIEW = 'administrationStockAdjustment.view';
 
 describe('words and tones', () => {
   it('give each status its pill: one posted is the green of what is settled, one refused is red', () => {
@@ -70,6 +75,7 @@ describe('the acts the record draws', () => {
     act('submit', CREATE),
     act('decide', APPROVE, 'separationOfDuties'),
     act('return', APPROVE),
+    act('print', VIEW),
     act('cancel', CREATE, 'outOfReach'),
   ];
   const acts = (
@@ -89,25 +95,25 @@ describe('the acts the record draws', () => {
     );
   });
 
-  it('leave out the signed copy, which the server lists before its card is there', () => {
-    const waiting = [act('signedCopy', CREATE), act('print', CREATE)];
-    expect(acts(null, waiting)).toEqual({ header: [], panel: [] });
+  it('leave out the signed copy, which is its card’s, and no other', () => {
+    const print = act('print', VIEW);
+    expect(acts(null, [act('signedCopy', CREATE), print])).toEqual({ header: [print], panel: [] });
     expect(stockAdjustmentActs(adjustmentDraft()).header.map(({ key }) => key)).toEqual([
       'edit',
       'submit',
       'cancel',
     ]);
-    // Posted, it takes its signed copy alone, so the record has no act on it.
-    expect(stockAdjustmentActs(adjustmentDetail())).toEqual({ header: [], panel: [] });
+    // Posted, it has its paper and the signed copy of it.
+    expect(stockAdjustmentActs(adjustmentDetail())).toEqual({ header: [print], panel: [] });
   });
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
-    const [edit, submit, decide, back, cancel] = listed;
+    const [edit, submit, decide, back, print, cancel] = listed;
     for (const trail of [
       adjustmentTrail(),
       adjustmentTrail({ viewerMayDecide: false, viewerMayOverride: true }),
     ]) {
-      expect(acts(trail)).toEqual({ header: [edit, submit, cancel], panel: [decide, back] });
+      expect(acts(trail)).toEqual({ header: [edit, submit, print, cancel], panel: [decide, back] });
     }
     // Offering none, the panel draws no button, and neither act is lost.
     expect(acts(adjustmentTrail({ viewerMayDecide: false }))).toEqual({
@@ -253,5 +259,19 @@ describe('an act no answer came to', () => {
     const rejected = adjustmentDetail({ postedByUserId: null, rejectedByUserId: 'u-1' });
     expect(decidedByReader(rejected, 'u-1')).toBe(true);
     expect(decidedByReader(rejected, undefined)).toBe(false);
+  });
+});
+
+describe('the card of its signed copy (P5.W6a)', () => {
+  it('stands while the adjustment takes one, filed or not, and after that for the one it kept', () => {
+    for (const status of ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES) {
+      expect(showsAdjustmentSignedCopy({ status, signedCopy: null }), status).toBe(
+        ADJ_TAKES_SIGNED_COPY[status],
+      );
+      expect(showsAdjustmentSignedCopy({ status, signedCopy: signedCopy() }), status).toBe(true);
+    }
+    // One returned for correction keeps what was signed of it, though a draft takes none.
+    expect(showsAdjustmentSignedCopy({ status: 'draft', signedCopy: signedCopy() })).toBe(true);
+    expect(showsAdjustmentSignedCopy({ status: 'draft', signedCopy: null })).toBe(false);
   });
 });

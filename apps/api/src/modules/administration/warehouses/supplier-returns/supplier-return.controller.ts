@@ -9,6 +9,7 @@ import {
   type CancelAdministrationStockDocument,
   type CreateAdministrationSupplierReturn,
   type ListAdministrationSupplierReturnsQuery,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationSupplierReturn,
 } from '@ecms/contracts';
 import { authContext } from '../../../../platform/auth';
@@ -19,7 +20,10 @@ import {
   toAdministrationSupplierReturnDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
-import { administrationSupplierReturnAttachments as attachments } from './supplier-return-files';
+import {
+  administrationSupplierReturnAttachments as attachments,
+  administrationSupplierReturnSignedCopy as signedCopy,
+} from './supplier-return-files';
 import { type AdministrationSupplierReturnDoc } from './supplier-return.model';
 import { administrationSupplierReturnService as service } from './supplier-return.service';
 
@@ -30,13 +34,14 @@ const detail = async (
   doc: AdministrationSupplierReturnDoc,
   ctx: AuthContext,
 ): Promise<AdministrationSupplierReturnDetailDto> => {
-  const [record, scanStates] = await Promise.all([
+  const [record, scanStates, signedCopyScan] = await Promise.all([
     service.recordOf(doc, ctx),
     attachments.scanStates(ctx, doc),
+    signedCopy.scan(doc),
   ]);
   return toAdministrationSupplierReturnDetailDto(
     doc,
-    { ...record, scanStates },
+    { ...record, scanStates, signedCopyScan },
     service.actionsFor(doc, ctx),
   );
 };
@@ -90,6 +95,15 @@ export const updateAdministrationSupplierReturn = async (
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
 };
 
+export const postAdministrationSupplierReturn = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<PostAdministrationStockDocument, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.post(params.id, body, ctx));
+};
+
 export const cancelAdministrationSupplierReturn = async (
   req: Request,
   res: Response,
@@ -97,6 +111,15 @@ export const cancelAdministrationSupplierReturn = async (
   const { body, params } = validated<CancelAdministrationStockDocument, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+/** Its form, which writes nothing. */
+export const printAdministrationSupplierReturn = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
 };
 
 // ── Its evidence ────────────────────────────────────────────────────────────
@@ -131,4 +154,33 @@ export const removeAdministrationSupplierReturnAttachment = async (
   const ctx = authContext(req);
   const doc = await attachments.remove(ctx, params.id, params.attachmentId, query.version);
   await answerWrite(res, ctx, doc);
+};
+
+// ── Its signed copy ─────────────────────────────────────────────────────────
+
+export const fileAdministrationSupplierReturnSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationStockDocumentFileVersion, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationSupplierReturnSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));
+};
+
+export const withdrawAdministrationSupplierReturnSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationStockDocumentFileVersion, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));
 };

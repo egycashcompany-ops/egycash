@@ -518,7 +518,7 @@ naming it, and its doc comment (`errors/index.ts:991-1017`) gains these lists.
 | record | the file is another record's, another category's, or not the latest; it is archived or deleted; it is blocked | 422 the same | `fileId` · `wrongFile`, `fileUnavailable`, `fileBlocked` |
 | replace | the RFQ is `evaluating` and the current file is not blocked | 422 the same | `quotationFile` · `frozen` |
 | replace | the current file, or the latest of its group, is archived or deleted (added in P3.4, 2026-12-22) | 422 the same | `quotationFile` · `fileUnavailable` |
-| upload, replace | the body is not one file under `file`: another part name, two files, or no readable multipart (added in P3.4, 2026-12-22) | 400 `VALIDATION_FAILED` | `file` · `REQUIRED`, `INVALID` |
+| upload, replace | the body is not one file under `file`: another part name, two files, or no readable multipart (added in P3.4, 2026-12-22); or the file is empty (added 2026-12-28, P5.9) | 400 `VALIDATION_FAILED` | `file` · `REQUIRED`, `INVALID` |
 | record | the supplier already has a live quotation; the file already backs one | 409 `ADMINISTRATION_DUPLICATE` | `supplierId`, `fileId` |
 | award | no selection; an unknown or repeated line | 422 `…_TRANSITION_BLOCKED` | `selections` · `empty`; `selections.<i>.lineId` · `unknownLine`, `duplicateLine` |
 | award | the quotation is not this RFQ's or not `received`; has no offer for the line; is not valid (Terms) | 422 the same | `selections.<i>.quotationId` · `notReceived`, `noOffer`; `expired`, `fileUnavailable`, `fileBlocked`, `supplierInactive` |

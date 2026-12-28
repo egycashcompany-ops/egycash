@@ -16,6 +16,7 @@ import { administrationStockMovementRepository as movements } from './stock-move
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODULE = resolve(HERE, '../..');
+const API = resolve(MODULE, '../..');
 
 /** Every source file of the module that is no spec, relative to its folder. */
 const sources = (dir = MODULE, out: string[] = []): string[] => {
@@ -97,7 +98,11 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
 
   it('it writes through one method, called in one place', () => {
     const repository = codeOf(`${STOCK}/stock-movement.repository.ts`);
+    // The first two read for its file, and the third for an item's card.
     expect([...repository.matchAll(/this\.model\s*\.(\w+)\(/g)].map(([, call]) => call)).toEqual([
+      'distinct',
+      'find',
+      'find',
       'insertMany',
     ]);
     expect(naming(/\.insertLegs\(/)).toEqual([`${STOCK}/stock-posting.ts`]);
@@ -146,6 +151,18 @@ describe('a movement is never changed or deleted (ADR-050 decision 1)', () => {
   });
 });
 
+describe('the stock’s files (P5 plan §8.3)', () => {
+  it('are each sent of their own list, by what was asked, in the reader’s language', () => {
+    const controller = codeOf(`${STOCK}/stock.controller.ts`);
+    expect(controller).toMatch(
+      /await streamStockBalanceExport\(\s*res,\s*await service\.balancesToExport\(query, ctx\),\s*query,\s*ctx\.locale,\s*\)/,
+    );
+    expect(controller).toMatch(
+      /await streamStockMovementExport\(\s*res,\s*service\.movementsToExport\(query, ctx\),\s*query,\s*ctx\.locale,?\s*\)/,
+    );
+  });
+});
+
 describe('one function moves a balance (decision 2)', () => {
   const data = codeOf(`${STOCK}/stock-balance.data.ts`);
 
@@ -170,6 +187,7 @@ describe('one function moves a balance (decision 2)', () => {
       'administration-indexes.ts',
       `${STOCK}/stock-balance.data.ts`,
       `${STOCK}/stock-balance.model.ts`,
+      `${STOCK}/stock-ledger-sums.ts`,
       `${STOCK}/stock-movement.model.ts`,
       `${STOCK}/stock-movement.repository.ts`,
       `${STOCK}/stock-reads.ts`,
@@ -180,6 +198,41 @@ describe('one function moves a balance (decision 2)', () => {
       `${STOCK}/stock-balance.model.ts`,
       `${STOCK}/stock-movement.model.ts`,
     ]);
+  });
+
+  it('three calls write in this folder, whatever they hang on, and no aggregation does', () => {
+    // The cases above read the two files that write, each by the name it writes through. This one reads
+    // them all, so that a write put beside a read, through another name, or by a method that the
+    // repository inherits (`createManyUnordered`), is seen too.
+    const WRITES =
+      /\.(create\w*|save|insert(?:Many|One)|update\w*|replace\w*|delete(?:Many|One)|bulk\w+|findOneAnd\w*|findByIdAnd\w*)\(/g;
+    const files = sources().filter((one) => one.startsWith(`${STOCK}/`));
+    expect(
+      files.flatMap((file) => [...codeOf(file).matchAll(WRITES)].map(([, call]) => [file, call])),
+    ).toEqual([
+      [`${STOCK}/stock-balance.data.ts`, 'create'],
+      [`${STOCK}/stock-balance.data.ts`, 'findOneAndUpdate'],
+      [`${STOCK}/stock-movement.repository.ts`, 'insertMany'],
+    ]);
+    for (const file of files) expect(codeOf(file), file).not.toMatch(/\$(merge|out)\b/);
+  });
+
+  it('nothing outside the module reaches the ledger: not its folder, its models or its collections', () => {
+    // Lint keeps the module's own files out of the folder (`stock-door.spec.ts`) and says nothing of another
+    // module's, which may import this one.
+    const outside = sources(API).filter((file) => file.startsWith('../'));
+    // The scan sees the other modules at all.
+    expect(outside).toContain('../../app.ts');
+    expect(outside.length).toBeGreaterThan(500);
+    // Each file is read whole, comments too: `codeOf` takes a `/*` inside a string for a comment, and
+    // would drop the code after it.
+    expect(
+      outside.filter((file) =>
+        /administration\/warehouses\/stock['/]|AdministrationStock(Movement|Balance)(Model)?\b|administrationStockMovementRepository\b|administration_stock_(movements|balances)\b/.test(
+          readFileSync(join(MODULE, file), 'utf8'),
+        ),
+      ),
+    ).toEqual([]);
   });
 
   it('a posting runs in its caller’s transaction and opens none', () => {
@@ -193,14 +246,15 @@ describe('one function moves a balance (decision 2)', () => {
     }
   });
 
-  it('the documents that post are listed here, and the list grows with its slice', () => {
-    // The four of `ADMINISTRATION_STOCK_DOCUMENT_KINDS` join from P5.3b to P5.7, one line each: the
-    // adjustment, then the opening.
+  it('the documents that post are listed here, and no other posts', () => {
+    // One for each of `ADMINISTRATION_STOCK_DOCUMENT_KINDS`, and the ledger's own two.
     expect(naming(/\bpostStockLegs\b/)).toEqual([
+      'warehouses/goods-receipts/goods-receipt.service.ts',
       'warehouses/opening-balances/opening-balance.service.ts',
       'warehouses/stock-adjustments/stock-adjustment.service.ts',
       `${STOCK}/index.ts`,
       `${STOCK}/stock-posting.ts`,
+      'warehouses/supplier-returns/supplier-return.service.ts',
     ]);
   });
 });

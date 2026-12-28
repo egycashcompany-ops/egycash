@@ -73,6 +73,7 @@ const input = (over: Partial<PunchCardInput> = {}): PunchCardInput => ({
   loadError: null,
   isPhone: true,
   canAskFingerprint: true,
+  isTooOld: false,
   localKeyId: KEY,
   permission: 'granted',
   locationRequested: false,
@@ -258,6 +259,20 @@ describe('a phone whose browser cannot ask for a fingerprint', () => {
     expect(
       derivePunchCard(input({ canAskFingerprint: false, data: { ...none, ...punched } })).state,
     ).toBe('otherBrowser');
+  });
+
+  it('on a phone too old for any browser to do it, does not send the person to another one', () => {
+    const old = { canAskFingerprint: false, isTooOld: true };
+    expect(derivePunchCard(input({ ...old, data: none }))).toMatchObject({
+      state: 'oldPhone',
+      registeredLabel: null,
+    });
+    expect(derivePunchCard(input(old))).toMatchObject({
+      state: 'oldPhone',
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+    });
+    // The browser's word comes first: one that can ask is offered the punch, whatever the phone.
+    expect(derivePunchCard(input({ isTooOld: true }))).toEqual(derivePunchCard(input()));
   });
 
   it('a computer is still told to use a phone, not another browser', () => {

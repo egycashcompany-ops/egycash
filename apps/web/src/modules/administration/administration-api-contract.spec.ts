@@ -37,6 +37,8 @@ const STOCK_CLIENT = client('stock-api.ts');
 const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 const OPENING_CLIENT = client('opening-balances-api.ts');
 const RECEIPT_CLIENT = client('goods-receipts-api.ts');
+const RETURN_CLIENT = client('supplier-returns-api.ts');
+const REPORTS_CLIENT = client('reports-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -54,7 +56,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the fifteen routers the client targets', () => {
+  it('mounts the seventeen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -67,7 +69,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
     // Prettier wraps the purchase requests' mount onto lines of its own (P2.W1), the policy's (P3.W3),
     // the purchase orders' (P4.W1), the stock's two (P5.W1a), the adjustments' (P5.W1b), the opening
-    // balances' (P5.W2) and the goods receipts' (P5.W3a), and may the RFQs' (P3.W1).
+    // balances' (P5.W2), the goods receipts' (P5.W3a) and the supplier returns' (P5.W4a), and may the
+    // RFQs' (P3.W1).
     expect(MANIFEST).toMatch(/prefix: '\/administration\/purchase-requests',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/rfqs',\s*router:/u);
     expect(MANIFEST).toMatch(/prefix: '\/administration\/procurement-policy',\s*router:/u);
@@ -86,6 +89,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/goods-receipts',\s*router: buildAdministrationGoodsReceiptsRouter\(\)/u,
+    );
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/supplier-returns',\s*router: buildAdministrationSupplierReturnsRouter\(\)/u,
+    );
+    // The two cards and the integrity report (P5.W6b).
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/reports',\s*router: buildAdministrationReportsRouter\(\)/u,
     );
   });
 
@@ -431,7 +441,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
-  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw (P4.W1 to P4.W4)', () => {
+  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw, the short-close with them (P4.W1 to P4.W4, P5.W5b)', () => {
     const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -451,6 +461,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/signed-copy',
       'delete /:id/signed-copy',
       'post /:id/cancel',
+      'post /:id/close',
       'post /:id/cancel-remainder',
     ]) {
       expect(served.has(route), route).toBe(true);
@@ -469,9 +480,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       '`/administration/purchase-orders/award${buildQuery(query)}`',
       '`/administration/purchase-orders/export${buildQuery(filters)}`',
       "post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body)",
-      ...['submit', 'decide', 'return', 'print', 'issue', 'cancel', 'cancel-remainder'].map(
-        (act) => `\`/administration/purchase-orders/\${id}/${act}\``,
-      ),
+      ...[
+        'submit',
+        'decide',
+        'return',
+        'print',
+        'issue',
+        'cancel',
+        'close',
+        'cancel-remainder',
+      ].map((act) => `\`/administration/purchase-orders/\${id}/${act}\``),
       'fetchBlob(`/administration/purchase-orders/${id}/signed-copy`)',
     ]) {
       expect(ORDER_CLIENT, call).toContain(call);
@@ -482,7 +500,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A write answers 204 to who may write and not read.
     expect(
       ORDER_CLIENT.match(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/gu),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     // The print sends nothing, its body being strict and empty, and always answers its paper.
     expect(ORDER_CLIENT).toContain(
       'post<AdministrationPurchaseOrderPaperDto>(`/administration/purchase-orders/${id}/print`, {})',
@@ -512,14 +530,17 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the stock: what each store holds and what moved, both read and nothing else (P5.W1a)', () => {
-    // One list a router, each under the key its pages are guarded by.
+  it('the stock: what each store holds and what moved, and the file of each — read, and nothing else (P5.W1a, P5.W6a)', () => {
+    // One list a router, each under the key its pages are guarded by; and its file under another, which
+    // each page asks for by its own button.
     const routes = read('warehouses/stock/stock.routes.ts');
-    expect([...declared(routes)]).toEqual(['get /']);
-    expect(routes.match(/router\.get\(/gu)).toHaveLength(2);
+    expect([...declared(routes)]).toEqual(['get /', 'get /export']);
+    expect(routes.match(/router\.get\(/gu)).toHaveLength(4);
     expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
       'administrationStock.view',
+      'administrationStock.export',
       'administrationStock.view',
+      'administrationStock.export',
     ]);
     expect(STOCK_CLIENT).toContain(
       'getPage<AdministrationStockBalanceDto>(`/administration/stock-balances${buildQuery(params)}`)',
@@ -528,11 +549,68 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(STOCK_CLIENT).toMatch(
       /getWithMeta<\s*AdministrationStockMovementDto\[\],\s*AdministrationStockMovementsMeta\s*>\(`\/administration\/stock-movements\$\{buildQuery\(params\)\}`\)/u,
     );
-    expect(STOCK_CLIENT.match(/`\/administration\//gu)).toHaveLength(2);
+    // The server takes the filters alone, the movements' two days among them, and names both files alike.
+    const files = read('warehouses/stock/stock-export.ts');
+    expect(files).toContain('${report}-${cairoYmd(new Date())}.csv');
+    for (const report of ['stock-balances', 'stock-movements']) {
+      expect(files, report).toContain(`'${report}'`);
+      expect(STOCK_CLIENT.replace(/\s+/gu, ''), report).toContain(
+        `downloadExport(\`/administration/${report}/export\${buildQuery(filters)}\`,\`${report}-\${cairoYmd(newDate())}.csv\`,)`,
+      );
+    }
+    expect(STOCK_CLIENT.match(/`\/administration\//gu)).toHaveLength(4);
     expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
   });
 
-  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, and each act its screens draw (P5.W1b, P5.W1c)', () => {
+  it('the reports: an item’s card and a store’s, the file of each, and the integrity report — read, and nothing else (P5.W6b)', () => {
+    const routes = read('reports/report.routes.ts');
+    expect([...declared(routes)]).toEqual([
+      'get /item-card',
+      'get /item-card/export',
+      'get /warehouse-card',
+      'get /warehouse-card/export',
+      'get /stock-integrity',
+    ]);
+    // The stock's own keys: a card is the stock read another way, and its file is under the export's.
+    expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
+      'administrationStock.view',
+      'administrationStock.export',
+      'administrationStock.view',
+      'administrationStock.export',
+      'administrationStock.view',
+    ]);
+    const flat = REPORTS_CLIENT.replace(/\s+/gu, '');
+    // A card is read with its own `meta`, for it is no list and `getPage` would lose the count.
+    expect(flat).toContain('awaitgetWithMeta<Card,PageMeta>(path)');
+    const files = read('reports/card-export.ts');
+    expect(files).toContain('${report}-${code}-${cairoYmd(new Date())}.csv');
+    for (const report of ['item-card', 'warehouse-card']) {
+      expect(flat, report).toContain(
+        `readCard(\`/administration/reports/${report}\${buildQuery(params)}\`)`,
+      );
+      // The server names the file so, and takes the card's question without its page.
+      expect(files, report).toContain(`report: '${report}'`);
+      expect(flat, report).toContain(
+        `downloadExport(\`/administration/reports/${report}/export\${buildQuery(question)}\`,cardFile('${report}',`,
+      );
+    }
+    // By whose card it is, once one has come, and by the day.
+    expect(flat).toContain(
+      '`${code===undefined?card:`${card}-${code}`}-${cairoYmd(newDate())}.csv`',
+    );
+    expect(flat).toContain(
+      'get<AdministrationStockIntegrityDto>(`/administration/reports/stock-integrity${buildQuery({warehouseId})}`,)',
+    );
+    // The branches' names are the platform's own reference read, as the departments' are.
+    expect(REPORTS_CLIENT).toContain(
+      "get<OrgUnitOptionDto[]>('/platform/branches/options?includeInactive=true')",
+    );
+    expect(REPORTS_CLIENT.match(/`\/administration\//gu)).toHaveLength(5);
+    expect(REPORTS_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
+    expect(REPORTS_CLIENT).not.toMatch(/modules\/(?!administration)/u);
+  });
+
+  it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, each act its screens draw, its paper and the paper’s signed copy (P5.W1b, P5.W1c, P5.W6a)', () => {
     const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
     const served = declared(routes);
     const acts = ['submit', 'decide', 'return', 'cancel'];
@@ -543,9 +621,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /',
       'patch /:id',
       ...acts.map((act) => `post /:id/${act}`),
+      'post /:id/print',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
+      'get /:id/signed-copy',
+      'post /:id/signed-copy',
+      'delete /:id/signed-copy',
     ]) {
       expect(served.has(route), route).toBe(true);
     }
@@ -562,7 +644,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     ]) {
       expect(ADJUSTMENT_CLIENT, call).toContain(call);
     }
-    // Every write answers 204 to who may write and not read, a file's two among them.
+    // Every write answers 204 to who may write and not read, those of the files and of the signed copy
+    // among them.
     const controller = read('warehouses/stock-adjustments/stock-adjustment.controller.ts');
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
     expect(
@@ -574,11 +657,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(ADJUSTMENT_CLIENT).toMatch(
       /patch<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}`,\s*body,?\s*\)/u,
     );
-    // The signed copy has no screen yet, and a client calls nothing that no screen asks for.
-    expect(ADJUSTMENT_CLIENT).not.toContain('signed-copy');
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(ADJUSTMENT_CLIENT).toContain(
+      'post<AdministrationStockAdjustmentPaperDto>(`/administration/stock-adjustments/${id}/print`, {})',
+    );
   });
 
-  it('an adjustment’s evidence: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W1b)', () => {
+  it('an adjustment’s evidence: a file beside what it is and its draft’s version, its bytes, and its DELETE (P5.W1b)', () => {
     const adding = ADJUSTMENT_CLIENT.slice(
       ADJUSTMENT_CLIENT.indexOf('export const addStockAdjustmentAttachment'),
       ADJUSTMENT_CLIENT.indexOf('export const removeStockAdjustmentAttachment'),
@@ -595,7 +680,8 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(ADJUSTMENT_CLIENT).toContain(
       'fetchBlob(`/administration/stock-adjustments/${id}/attachments/${attachmentId}`)',
     );
-    expect(ADJUSTMENT_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    // This one and the signed copy's.
+    expect(ADJUSTMENT_CLIENT.match(/\bdel</gu)).toHaveLength(2);
     expect(ADJUSTMENT_CLIENT).toMatch(
       /del<AdministrationStockAdjustmentDetailDto \| undefined>\(\s*`\/administration\/stock-adjustments\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
     );
@@ -659,54 +745,80 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b)', () => {
+  it('the goods receipts: list and its file, what is due, an order’s, what is left to return of one, one, a draft written and edited, its posting, its cancel, its paper and the paper’s signed copy (P5.W3, P5.W4, P5.W5a, P5.W6a)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
+      'get /export',
       'get /receivable',
+      'get /of-order/:id',
+      'get /returnable-lines',
       'get /:id',
       'post /',
       'patch /:id',
+      'post /:id/post',
       'post /:id/cancel',
+      'post /:id/print',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
       'delete /:id/attachments/:attachmentId',
+      'get /:id/signed-copy',
+      'post /:id/signed-copy',
+      'delete /:id/signed-copy',
     ]) {
       expect(served.has(route), route).toBe(true);
     }
     // A literal registered after '/:id' would be read as a receipt's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/receivable')).toBeGreaterThan(-1);
-    expect(registered('/receivable')).toBeLessThan(registered('/:id'));
+    for (const literal of ['/export', '/receivable', '/of-order/:id', '/returnable-lines']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       '`/administration/goods-receipts${buildQuery(params)}`',
+      '`/administration/goods-receipts/export${buildQuery(filters)}`',
       '`/administration/goods-receipts/receivable${buildQuery(params)}`',
+      '`/administration/goods-receipts/of-order/${id}`',
+      '`/administration/goods-receipts/returnable-lines${buildQuery({ goodsReceiptId })}`',
       'get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`)',
     ]) {
       expect(RECEIPT_CLIENT, call).toContain(call);
     }
-    // Every write answers 204 to who may write and not read, a file's two among them.
+    // Every write answers 204 to who may write and not read, those of the files and of the signed copy
+    // among them.
     const controller = read('warehouses/goods-receipts/goods-receipt.controller.ts');
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
-    // The create and the cancel: a posting comes with its route (P5.W4).
+    // The create, the posting and the cancel.
     expect(
       RECEIPT_CLIENT.match(/\bpost<AdministrationGoodsReceiptDetailDto \| undefined>\(/gu),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(RECEIPT_CLIENT).toMatch(
       /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*'\/administration\/goods-receipts',\s*body,?\s*\)/u,
     );
     expect(RECEIPT_CLIENT).toMatch(
       /patch<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}`,\s*body,?\s*\)/u,
     );
-    expect(RECEIPT_CLIENT).toMatch(
-      /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
+    for (const act of ['post', 'cancel']) {
+      expect(RECEIPT_CLIENT, act).toMatch(
+        new RegExp(
+          `post<AdministrationGoodsReceiptDetailDto \\| undefined>\\(\\s*\`/administration/goods-receipts/\\$\\{id\\}/${act}\`,\\s*body,?\\s*\\)`,
+          'u',
+        ),
+      );
+    }
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(RECEIPT_CLIENT).toContain(
+      'post<AdministrationGoodsReceiptPaperDto>(`/administration/goods-receipts/${id}/print`, {})',
     );
-    expect(RECEIPT_CLIENT).not.toMatch(/\/post`/u);
+    // The export is saved under the name the server gives it, which a download does not read.
+    const name = 'goods-receipts-${cairoYmd(new Date())}.csv';
+    expect(RECEIPT_CLIENT).toContain(name);
+    expect(read('warehouses/goods-receipts/goods-receipt-export.ts')).toContain(name);
   });
 
-  it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W3a)', () => {
+  it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and its DELETE (P5.W3a)', () => {
     const adding = RECEIPT_CLIENT.slice(
       RECEIPT_CLIENT.indexOf('export const addGoodsReceiptAttachment'),
       RECEIPT_CLIENT.indexOf('export const removeGoodsReceiptAttachment'),
@@ -723,21 +835,125 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(RECEIPT_CLIENT).toContain(
       'fetchBlob(`/administration/goods-receipts/${id}/attachments/${attachmentId}`)',
     );
-    expect(RECEIPT_CLIENT.match(/\bdel</gu)).toHaveLength(1);
+    // This one and the signed copy's.
+    expect(RECEIPT_CLIENT.match(/\bdel</gu)).toHaveLength(2);
     expect(RECEIPT_CLIENT).toMatch(
       /del<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
     );
   });
 
+  it('the supplier returns: list, one, a draft written and edited, its posting and its cancel, its files, its paper and the paper’s signed copy (P5.W4, P5.W6a)', () => {
+    const served = declared(read('warehouses/supplier-returns/supplier-return.routes.ts'));
+    for (const route of [
+      'get /',
+      'get /:id',
+      'post /',
+      'patch /:id',
+      'post /:id/post',
+      'post /:id/cancel',
+      'post /:id/print',
+      'post /:id/attachments',
+      'get /:id/attachments/:attachmentId',
+      'delete /:id/attachments/:attachmentId',
+      'get /:id/signed-copy',
+      'post /:id/signed-copy',
+      'delete /:id/signed-copy',
+    ]) {
+      expect(served.has(route), route).toBe(true);
+    }
+    for (const call of [
+      '`/administration/supplier-returns${buildQuery(params)}`',
+      'get<AdministrationSupplierReturnDetailDto>(`/administration/supplier-returns/${id}`)',
+    ]) {
+      expect(RETURN_CLIENT, call).toContain(call);
+    }
+    // Every write answers 204 to who may write and not read, those of the files and of the signed copy
+    // among them.
+    const controller = read('warehouses/supplier-returns/supplier-return.controller.ts');
+    expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
+    // The create, the posting and the cancel.
+    expect(
+      RETURN_CLIENT.match(/\bpost<AdministrationSupplierReturnDetailDto \| undefined>\(/gu),
+    ).toHaveLength(3);
+    expect(RETURN_CLIENT).toMatch(
+      /post<AdministrationSupplierReturnDetailDto \| undefined>\(\s*'\/administration\/supplier-returns',\s*body,?\s*\)/u,
+    );
+    expect(RETURN_CLIENT).toMatch(
+      /patch<AdministrationSupplierReturnDetailDto \| undefined>\(\s*`\/administration\/supplier-returns\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
+    for (const act of ['post', 'cancel']) {
+      expect(RETURN_CLIENT, act).toMatch(
+        new RegExp(
+          `post<AdministrationSupplierReturnDetailDto \\| undefined>\\(\\s*\`/administration/supplier-returns/\\$\\{id\\}/${act}\`,\\s*body,?\\s*\\)`,
+          'u',
+        ),
+      );
+    }
+    // The print sends nothing, its body being strict and empty, and always answers its paper.
+    expect(RETURN_CLIENT).toContain(
+      'post<AdministrationSupplierReturnPaperDto>(`/administration/supplier-returns/${id}/print`, {})',
+    );
+  });
+
+  it('what shows why goods go back: a file beside what it is and its draft’s version, its bytes, and its DELETE (P5.W4a)', () => {
+    const adding = RETURN_CLIENT.slice(
+      RETURN_CLIENT.indexOf('export const addSupplierReturnAttachment'),
+      RETURN_CLIENT.indexOf('export const removeSupplierReturnAttachment'),
+    );
+    // The route's fields are strict: the file, what it is and the version, and nothing else.
+    expect([...adding.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+      'file',
+      'label',
+      'version',
+    ]);
+    expect(adding).toMatch(
+      /upload<AdministrationSupplierReturnDetailDto \| undefined>\(\s*`\/administration\/supplier-returns\/\$\{id\}\/attachments`/u,
+    );
+    expect(RETURN_CLIENT).toContain(
+      'fetchBlob(`/administration/supplier-returns/${id}/attachments/${attachmentId}`)',
+    );
+    // This one and the signed copy's.
+    expect(RETURN_CLIENT.match(/\bdel</gu)).toHaveLength(2);
+    expect(RETURN_CLIENT).toMatch(
+      /del<AdministrationSupplierReturnDetailDto \| undefined>\(\s*`\/administration\/supplier-returns\/\$\{id\}\/attachments\/\$\{attachmentId\}\$\{buildQuery\(\{ version \}\)\}`/u,
+    );
+  });
+
+  it.each([
+    ['a goods receipt', 'GoodsReceipt', 'goods-receipts', RECEIPT_CLIENT],
+    ['a supplier return', 'SupplierReturn', 'supplier-returns', RETURN_CLIENT],
+    ['a stock adjustment', 'StockAdjustment', 'stock-adjustments', ADJUSTMENT_CLIENT],
+  ])(
+    'the signed copy of %s: filed beside its version alone, its bytes, and taken off by its version (P5.W6a)',
+    (_of, name, slug, source) => {
+      const filing = source.slice(
+        source.indexOf(`export const file${name}SignedCopy`),
+        source.indexOf(`export const remove${name}SignedCopy`),
+      );
+      // The route's fields are strict: the file and the version, and nothing else.
+      expect([...filing.matchAll(/form\.append\('([^']+)'/gu)].map((m) => m[1])).toEqual([
+        'file',
+        'version',
+      ]);
+      const route = `/administration/${slug}/\${id}/signed-copy`;
+      const flat = source.replace(/\s+/gu, '');
+      const answers = `<Administration${name}DetailDto|undefined>`;
+      expect(flat).toContain(`upload${answers}(\`${route}\`,form,)`);
+      expect(flat).toContain(`fetchBlob(\`${route}\`)`);
+      expect(flat).toContain(`del${answers}(\`${route}\${buildQuery({version})}\`,)`);
+    },
+  );
+
   it('calls no endpoint the API does not declare — no record deleted anywhere', () => {
-    // The supplier's, the request's, the RFQ's, the order's, the adjustment's, the opening's and the
-    // receipt's one DELETE each remove a file's link (pinned above).
+    // Elsewhere each `del<` takes a file's link off its record: an attachment's, or the signed copy's
+    // (pinned above).
     for (const source of [
       CATALOG_CLIENT,
       WAREHOUSE_CLIENT,
       PEOPLE_CLIENT,
       POLICY_CLIENT,
       STOCK_CLIENT,
+      REPORTS_CLIENT,
     ]) {
       expect(source).not.toMatch(/\bdel</u);
     }

@@ -1,21 +1,24 @@
 // What is asked of the goods receipts by others than whoever writes one (P5 plan §4.1, §6.12, §7.5, §7.10,
-// §12.2; P5.6a; ADR-050), over real HTTP, real grants and a real MongoDB replica set: the register; what a
-// record says of whatever stands beside it, the other drafts of its order and store and the receipts
-// under the same note's number; whom it lets post; and what a draft holds open, its order from both acts
-// that end one and its store from retiring, with the two raced against its first save.
+// §12.2; P5.6a, P5.8a, P5.8b; ADR-050), over real HTTP, real grants and a real MongoDB replica set: the
+// register; what a record says of whatever stands beside it, the other drafts of its order and store, the
+// receipts under the same note's number and what a store keeps of its items; whom it lets post, and to whom
+// it says a price; and what a draft holds open, its order from both acts that end one and its store from
+// retiring, with the two raced against its first save.
 //
-// The draft itself, its edits, its cancel and its files are `administration-goods-receipts.spec.ts`'s,
-// over the same world.
+// The draft itself, its edits, its cancel and its files are `administration-goods-receipts.spec.ts`'s, and
+// its posting `administration-goods-receipt-postings.spec.ts`'s, over the same world.
 import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdministrationGoodsReceiptDto,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationItemDto,
   type AdministrationWarehouseDto,
 } from '@ecms/contracts';
 import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
 import { unitOfWork } from '../../src/platform/kernel/unit-of-work';
 import { UserModel } from '../../src/platform/users/user.model';
+import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { purchaseOrderReceiptsOf } from '../../src/modules/administration/procurement/purchase-orders/purchase-order-receipts';
 import { cairoDayStart, cairoYmd } from '../../src/modules/administration/shared/cairo-day';
 import { setAdministrationHookForTests } from '../../src/modules/administration/shared/test-hooks';
@@ -27,6 +30,7 @@ import {
   begun,
   bootReceipts,
   came,
+  change,
   edit,
   endedUnder,
   got,
@@ -35,6 +39,7 @@ import {
   nowhere,
   orderOf,
   plantReceipt,
+  posted,
   receiptsHeldAfterEach,
   shown,
   supplierOf,
@@ -49,6 +54,7 @@ import {
   RECEIPTS,
   RECEIVE,
   answered,
+  arrives,
   as,
   cancel,
   close,
@@ -57,6 +63,8 @@ import {
   endsOf,
   giveBack,
   leaves,
+  need,
+  ordered,
   progress,
   read,
   receive,
@@ -90,25 +98,26 @@ describe('the register (P5 plan §4.1)', () => {
     // Posted a minute before a Cairo day began, and as it began.
     const midnight = cairoDayStart('2024-05-02');
     const before = new Date(midnight.getTime() - 60_000);
-    const early = await receive(order, [[0, 3]], { at: before });
-    const late = await receive(order, [[1, 1]], { at: midnight, store: storeB });
+    const early = await posted(await begun(order, [came(order, 0, 3)]), before);
+    const late = await posted(await begun(order, [came(order, 1, 1)], {}, storeB), midnight);
     const waits = await begun(order, [came(order, 0, 2)], { deliveryNoteNo: 'Dn.7-a' });
     const ended = got(await letGo(mona, await begun(order)));
     const there = await begun(order, [came(order, 1, 3, 2)], {}, storeB);
     const pens = await begun(other, [came(other, 0, 6)]);
-    const all = [early.receiptId, late.receiptId, waits.id, ended.id, there.id, pens.id];
+    const all = [early, late, waits, ended, there, pens].map(({ id }) => id);
     const list = (who: { token: string }, query: Record<string, string> = {}, branch?: string) =>
       as(who, branch).get(
         `${BASE}?${new URLSearchParams({ pageSize: '100', ...query }).toString()}`,
       );
+    /** Which of these six it lists, in its order: another case's receipts may stand beside them. */
     const ours = async (
       who: { token: string },
       query: Record<string, string> = {},
       branch?: string,
     ): Promise<number[]> =>
-      answered<AdministrationGoodsReceiptDto[]>(await list(who, query, branch)).map(({ id }) =>
-        all.indexOf(id),
-      );
+      answered<AdministrationGoodsReceiptDto[]>(await list(who, query, branch))
+        .map(({ id }) => all.indexOf(id))
+        .filter((i) => i >= 0);
     expect(await ours(company)).toEqual([5, 4, 3, 2, 1, 0]);
     expect(await ours(company, {}, atB.branchId), 'the top bar narrows').toEqual([4, 1]);
     expect(await ours(reader)).toEqual([5, 3, 2, 0]);
@@ -117,6 +126,7 @@ describe('the register (P5 plan §4.1)', () => {
     expect(await ours(here.unit)).toEqual([5, 3, 2, 0]);
     expect(await ours(await signIn('own-reader', [RECEIPTS], 'own', atA))).toEqual([]);
 
+    const number = String(early.number);
     for (const [who, query, found] of [
       [company, { status: 'draft,cancelled' }, [5, 4, 3, 2]],
       [company, { status: 'posted' }, [1, 0]],
@@ -135,7 +145,7 @@ describe('the register (P5 plan §4.1)', () => {
       [company, { to: '2024-05-01' }, [0]],
       [company, { from: '2024-05-03' }, []],
       // The start of the receipt's number, of its order's or of its note's, as typed.
-      [company, { search: early.number.toLowerCase() }, [0]],
+      [company, { search: number.toLowerCase() }, [0]],
       [company, { search: 'grn-2024-' }, [1, 0]],
       [company, { search: other.number }, [5]],
       [company, { search: ' dn.7' }, [2]],
@@ -152,22 +162,22 @@ describe('the register (P5 plan §4.1)', () => {
       expect(await ours(who, query), JSON.stringify(query)).toEqual(found);
     }
 
-    const page = await list(company, { pageSize: '4', page: '2' });
+    const page = await list(company, { purchaseOrderId: order.id, pageSize: '2', page: '3' });
     // The whole row of one posted: it says no price.
-    const number = early.number;
-    const [, row] = answered<AdministrationGoodsReceiptDto[]>(page);
-    expect(row).toEqual({
-      ...{ id: early.receiptId, number, status: 'posted', warehouse: waits.warehouse },
-      ...{ branchId: atA.branchId, branchName: waits.branchName },
-      ...{ purchaseOrderId: order.id, purchaseOrderNumber: order.number },
-      ...{ supplier: supplierOf(order), deliveryNoteNo: null, lineCount: 1, hasRejected: false },
-      postedAt: before.toISOString(),
-      createdByUserId: here.keeper.id,
-      createdAt: expect.any(String) as string,
-      version: 0,
-    });
+    expect(answered<AdministrationGoodsReceiptDto[]>(page)).toEqual([
+      {
+        ...{ id: early.id, number, status: 'posted', warehouse: waits.warehouse },
+        ...{ branchId: atA.branchId, branchName: waits.branchName },
+        ...{ purchaseOrderId: order.id, purchaseOrderNumber: order.number },
+        ...{ supplier: supplierOf(order), deliveryNoteNo: null, lineCount: 1, hasRejected: false },
+        postedAt: early.postedAt,
+        createdByUserId: mona.id,
+        createdAt: expect.any(String) as string,
+        version: 1,
+      },
+    ]);
     expect((page.body as { meta: unknown }).meta).toEqual({
-      ...{ page: 2, pageSize: 4, totalItems: 6, totalPages: 2 },
+      ...{ page: 3, pageSize: 2, totalItems: 5, totalPages: 3 },
     });
     for (const query of [
       { status: 'pendingApproval' },
@@ -177,7 +187,7 @@ describe('the register (P5 plan §4.1)', () => {
     ]) {
       expect((await list(company, query)).status, JSON.stringify(query)).toBe(400);
     }
-    expect((await shown({ id: early.receiptId }, reader)).businessDate).toBe('2024-05-01');
+    expect((await shown(early, reader)).businessDate).toBe('2024-05-01');
   });
 });
 
@@ -196,7 +206,7 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
     await begun(order, [], {}, storeB);
     await begun(another);
     got(await letGo(mona, await begun(order)));
-    await receive(order, [[0, 1]]);
+    await arrives(order, [[0, 1]]);
     // Whoever saved it last did not begin it.
     got(await edit(mona, second, { notes: 'x' }));
     const doc = await begun(order);
@@ -217,12 +227,11 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
       begun(of, [], { deliveryNoteNo }, store);
     const there = await under('DN-9', order, storeB);
     await begunAt(there, '2026-05-02');
-    const { receiptId, number } = await receive(another, [[0, 2]]);
-    // Posted today, and told by the day it was begun.
-    await plantReceipt(
-      { id: receiptId },
-      { deliveryNoteNo: 'DN-9', createdAt: cairoDayStart('2026-05-03') },
+    const { id, number } = await posted(
+      await begun(another, [came(another, 0, 2)], { deliveryNoteNo: 'DN-9' }),
     );
+    // Posted today, and told by the day it was begun.
+    await plantReceipt({ id }, { createdAt: cairoDayStart('2026-05-03') });
     // Neither another number, however near, nor a receipt that never came to be, nor another supplier's.
     await under('dn-9');
     await under('DN-90');
@@ -231,25 +240,18 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
     await plantReceipt(elsewhere, { supplierId: new Types.ObjectId() });
 
     const doc = await under(' DN-9 ');
-    const posted: AdministrationGoodsReceiptNoteDto = {
-      ...{
-        opens: true,
-        number,
-        status: 'posted',
-        id: receiptId,
-        writtenBy: { ar: 'م م', en: 'T T' },
-      },
-      day: '2026-05-03',
+    const filed: AdministrationGoodsReceiptNoteDto = {
+      ...{ opens: true, number, status: 'posted', id, writtenBy: mona.name, day: '2026-05-03' },
     };
     const kept = { number: null, status: 'draft' } as const;
     // The warning is the company's: whoever may not open it is not told whose, when, or where.
     expect(doc.sameNoteReceipts).toEqual([
       { opens: false, ...kept, id: null, writtenBy: null, day: null },
-      posted,
+      filed,
     ]);
     expect((await shown(doc, company)).sameNoteReceipts).toEqual([
       { opens: true, ...kept, id: there.id, writtenBy: hala.name, day: '2026-05-02' },
-      posted,
+      filed,
     ]);
     expect((await shown(doc, company, here.atA.branchId)).sameNoteReceipts[0]?.opens).toBe(false);
     expect((await shown(there, hala)).sameNoteReceipts.map(({ opens }) => opens)).toEqual([
@@ -268,7 +270,7 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
     const doc = await begun(order, [came(order, 0, 9), came(order, 1, 4)]);
     const toCome = async (): Promise<(number | null)[]> =>
       (await shown(doc)).lines.map(({ toComeQty }) => toComeQty);
-    await receive(order, [[0, 3]]);
+    await arrives(order, [[0, 3]]);
     answered(await cut(await read(order), [[1, 1]]));
     // A draft holds back nothing: another may name the same goods.
     await begun(order, [came(order, 0, 7)]);
@@ -281,23 +283,86 @@ describe('what a record says of what stands beside it (P5 plan §6.12)', () => {
     ]);
   });
 
-  it('no price to anybody, on any answer, not to whoever sees the order’s', async () => {
+  it('whether a store keeps each of its items now, which says what a posting adds to the balance; and once it has ended, of none', async () => {
+    const { mona, paper, reader, visit } = here;
+    // The case's own: one whose kind changes and that retires, and one that is no longer on file.
+    const item = (ar: string, en: string): Promise<AdministrationItemDto> =>
+      made('/items', { name: { ar, en }, categoryId: paper.categoryId, unitId: paper.unitId });
+    const [folder, stamp] = [await item('ملف', 'Folder'), await item('ختم', 'Stamp')];
+    const pr = await need([
+      [paper, 5],
+      [visit, 2],
+      [folder, 4],
+      [stamp, 3],
+    ]);
+    const order = await ordered([5, 2, 4, 3].map((qty, i) => ({ for: [[pr, qty, i]] })));
+    const kept = ({ lines }: Receipt) => lines.map(({ stockTracked }) => stockTracked);
+    const lines = [came(order, 0, 5), came(order, 1, 2), came(order, 2, 4), came(order, 3, 3)];
+    // As it is saved, and to whoever reads it.
+    const doc = await begun(order, lines);
+    expect(kept(doc)).toEqual([true, false, true, true]);
+    expect(kept(await shown(doc, reader))).toEqual([true, false, true, true]);
+    // As the posting would find them now: of one on file no more, nothing is known.
+    const without = await change('/items', folder, { stockTracked: false });
+    await AdministrationItemModel.deleteOne({ _id: stamp.id }).exec();
+    expect(kept(await shown(doc))).toEqual([true, false, false, null]);
+    // One that has retired is still of its kind.
+    await change('/items', without, { stockTracked: true, isActive: false });
+    expect(kept(await shown(doc))).toEqual([true, false, true, null]);
+    // As it is changed: it is of the item, whether or not any of the line was accepted.
+    const none = { reasonCode: 'damaged' };
+    const saved = got(
+      await edit(mona, doc, {
+        lines: [
+          came(order, 3, 3, 0, none),
+          came(order, 2, 4, 0, none),
+          came(order, 0, 5),
+          came(order, 1, 2),
+        ],
+      }),
+    );
+    expect(kept(saved)).toEqual([null, true, true, false]);
+    // Ended, it asks nobody: of a posted one, what the posting did is said instead.
+    const cancelled = got(await letGo(mona, await begun(order, [came(order, 0, 1)])));
+    expect(kept(cancelled)).toEqual([null]);
+    const filed = await posted(saved);
+    expect(filed.lines).toMatchObject([
+      { movedStock: false, stockTracked: null },
+      { movedStock: false, stockTracked: null },
+      { movedStock: true, stockTracked: null },
+      { movedStock: false, stockTracked: null },
+    ]);
+    expect(kept(await shown(filed))).toEqual([null, null, null, null]);
+  });
+
+  it('the prices of what was posted, to whoever sees the order’s; and on every other answer none, to anybody', async () => {
     const { affairs, atA, mona } = here;
     const buyer = await signIn('buyer', [RECEIPTS, VIEW], 'organization', atA);
     const order = await twoStores();
     expect(JSON.stringify(await read(order, buyer))).toContain('"unitPrice":50');
     const doc = await begun(order, [came(order, 0, 5, 4)]);
-    const { receiptId } = await receive(order, [[0, 2]]);
-    const says: unknown[] = [];
-    for (const who of [buyer, affairs, mona]) {
-      says.push(
-        await shown(doc, who),
-        await shown({ id: receiptId }, who),
-        answered<unknown>(await as(who).get(BASE)),
-      );
+    const filed = await arrives(order, [[0, 2]]);
+    const none = [null, null, null] as const;
+    const says: unknown[] = [filed];
+    for (const [who, prices] of [
+      [buyer, ['EGP', 50, 100]],
+      [affairs, ['EGP', 50, 100]],
+      [mona, none],
+    ] as const) {
+      const [draft, now] = [await shown(doc, who), await shown(filed, who)];
+      for (const [{ currency, lines }, seen] of [
+        [draft, none],
+        [now, prices],
+      ] as const) {
+        expect([currency, lines[0]?.unitPrice, lines[0]?.lineValue]).toEqual(seen);
+      }
+      says.push(draft, answered<unknown>(await as(who).get(BASE)));
     }
-    says.push(got(await edit(mona, doc, { notes: 'x' })), await receipts.standingOn(order.id));
-    expect(JSON.stringify(says)).not.toMatch(/"[a-z]*(price|cost|value|currency|total)[a-z]*":/i);
+    says.push(await shown(filed), got(await edit(mona, doc, { notes: 'x' })));
+    says.push(await receipts.standingOn(order.id));
+    // A field that names one may stand there, and says nothing.
+    const priced = /"[a-z]*(price|cost|value|currency|total)[a-z]*":(?!null)/i;
+    expect(JSON.stringify(says)).not.toMatch(priced);
   });
 });
 
@@ -350,13 +415,14 @@ describe('what a draft holds of its order (P5 plan §7.10)', () => {
   it('once something was posted the close alone is offered, the cancel names the last posted, and one undone since still counts', async () => {
     const { mona } = here;
     const order = await twoStores();
-    const [now, yesterday] = [new Date(), new Date(Date.now() - 86_400_000)];
+    const last = await arrives(order, [[0, 2]]);
     // Written last, and posted first: neither its number nor when it was filed says which was the last.
-    const last = await receive(order, [[0, 2]], { at: now });
-    await receive(order, [[0, 1]], { at: yesterday });
+    const yesterday = new Date(Date.now() - 86_400_000);
+    await posted(await begun(order, [came(order, 0, 1)]), yesterday);
     const named = (number: string): string[] => [`receipts:posted:${number}`];
     refused(await cancel(await read(order)), 422, BLOCKED, named(last.number));
-    const together = await receive(order, [[0, 1]], { at: now });
+    // Of two of one instant, which no route can be asked for, the one written last.
+    const together = await receive(order, [[0, 1]], { at: new Date(last.postedAt ?? 0) });
     refused(await cancel(await read(order)), 422, BLOCKED, named(together.number));
 
     const doc = await begun(order);
@@ -405,7 +471,7 @@ describe('what a draft holds of its order (P5 plan §7.10)', () => {
       ['purchaseOrder.close.beforeWrite', close, 2],
     ] as const) {
       const order = await twoStores();
-      if (before > 0) await receive(order, [[0, before]]);
+      if (before > 0) await arrives(order, [[0, before]]);
       const now = await read(order);
       const saved: Receipt[] = [];
       setAdministrationHookForTests(point, async () => {
@@ -430,7 +496,7 @@ describe('what a draft holds of its order (P5 plan §7.10)', () => {
       // to be done first and by less. Which of the three comes of a round is nowhere asked.
       for (const lead of [-60, -20, -8, 0, 8, 20, 60]) {
         const order = await twoStores();
-        if (before > 0) await receive(order, [[0, before]]);
+        if (before > 0) await arrives(order, [[0, before]]);
         const now = await read(order);
         const [act, save] = await Promise.all([
           after(-lead).then(() => ends(now)),

@@ -23,7 +23,7 @@
 // tile (P4.W1) and the count of those awaiting a decision (P4.W3, P4 plan §9.2), which their approver
 // too has alone; and so do the stock adjustments (P5.W1b, P5 plan §9.4). The goods receipts add a tile
 // under `.view`, and the count of what is still to come to the reader's stores under `.create`, which a
-// keeper may have alone (P5.W3a, P5 plan §9.4).
+// keeper may have alone (P5.W3a, P5 plan §9.4). The supplier returns add a tile and no count (P5.W4a).
 import { type ComponentType, type SVGProps } from 'react';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -43,6 +43,7 @@ import {
   EditIcon,
   InboxIcon,
   LayersIcon,
+  ReturnIcon,
   TagIcon,
   WarehouseIcon,
 } from '../../../shared/ui/icons';
@@ -132,6 +133,13 @@ export const ADMINISTRATION_SHORTCUTS: Shortcut[] = [
     descKey: 'administration.home.cards.goodsReceipts',
     icon: InboxIcon,
     permission: 'administrationGoodsReceipt.view',
+  },
+  {
+    to: '/administration/supplier-returns',
+    titleKey: 'administration.nav.supplierReturns',
+    descKey: 'administration.home.cards.supplierReturns',
+    icon: ReturnIcon,
+    permission: 'administrationSupplierReturn.view',
   },
   {
     to: '/administration/stock-adjustments',

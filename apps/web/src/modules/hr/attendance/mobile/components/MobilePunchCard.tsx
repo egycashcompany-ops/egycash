@@ -51,7 +51,13 @@ import {
   shouldAskPlace,
   type PlaceAnswer,
 } from '../lib/punch-place';
-import { canAskFingerprint, inMainBrowser, isPhone, phoneSystem } from '../lib/this-device';
+import {
+  canAskFingerprint,
+  inMainBrowser,
+  isPhone,
+  isTooOld,
+  phoneSystem,
+} from '../lib/this-device';
 import {
   confirmThisPhone,
   optionsExpired,
@@ -156,6 +162,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     serverOffsetMs,
     isPhone: phone,
     canAskFingerprint: fingerprint,
+    isTooOld: isTooOld(),
     localKeyId,
     permission,
     locationRequested,

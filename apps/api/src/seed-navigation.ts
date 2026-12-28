@@ -1594,9 +1594,17 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'inbox',
         permission: 'administrationGoodsReceipt.view',
       },
+      // The register of what went back to a supplier off a receipt, or was entered wrongly on one and put
+      // right (P5.W4a). A return's record is opened from here.
+      {
+        en: 'Supplier returns',
+        ar: 'مرتجعات المشتريات',
+        route: '/administration/supplier-returns',
+        icon: 'undo',
+        permission: 'administrationSupplierReturn.view',
+      },
       // The register of what puts a store's figures right (P5.W1b). A new adjustment, an adjustment's
-      // record and what awaits a decision are opened from here. The supplier returns join between the
-      // receipts and these, with their screens.
+      // record and what awaits a decision are opened from here.
       {
         en: 'Stock adjustments',
         ar: 'التسويات المخزنية',

@@ -2,10 +2,13 @@
 // each an in-process emit after the act's commit, its payload written as an object literal, one key
 // per line — the form the platform's publisher scan reads its keys in (design §8.1). Ids, the number
 // and a count: no name, no word and no amount. Nothing that happens to a draft is an event, nor is a
-// return, a decision that does not settle the chain, or a cancel of a remainder that ends nothing.
+// return, a decision that does not settle the chain, or a cancel of a remainder that ends nothing. What a
+// goods receipt did to its order is told by the last helper, in the events above and the requests' own.
 import { AdministrationEvents } from '@ecms/contracts';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { announcePurchaseRequestClosed } from '../purchase-requests/index';
 import { deliveredTo } from './purchase-order-progress';
+import type { ReceivedOrder } from './purchase-order-receiving';
 import { endedShort } from './purchase-order-rules';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
@@ -101,4 +104,19 @@ export const announcePurchaseOrderClosed = async (
     receiptStatus: after.receiptStatus,
     shortClosed: endedShort(after),
   });
+};
+
+/**
+ * What a posted goods receipt did to its order, after the receipt's own event (P5 plan §10.3): nothing
+ * while more is to come; else the order's close, then one of each request that closed with it. A receipt
+ * cancels nothing, so the order as it is now names the branches that it named before.
+ */
+export const announcePurchaseOrderReceived = async ({
+  order,
+  closed,
+  closedRequests,
+}: ReceivedOrder): Promise<void> => {
+  if (!closed) return;
+  await announcePurchaseOrderClosed(order, order);
+  for (const request of closedRequests) await announcePurchaseRequestClosed(request);
 };

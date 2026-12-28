@@ -22,11 +22,19 @@ import {
 import { type AdministrationAttachmentSub } from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, type LineMove } from '../../shared/line-moves';
+import { readForReport, type ReportRead } from '../../shared/report-read';
 import {
   AdministrationPurchaseRequestModel,
   type AdministrationPurchaseRequestDoc,
+  type AdministrationPurchaseRequestLineSub,
 } from './purchase-request.model';
+import { type LineCounters } from './purchase-request-lifecycle';
 import { invalidTransition } from './purchase-request-rules';
+
+/** A request as the integrity report reads it: how far each line of it was bought. */
+export type ReportedPurchaseRequest = Pick<AdministrationPurchaseRequestDoc, '_id' | 'number'> & {
+  lines: (Pick<AdministrationPurchaseRequestLineSub, '_id' | 'itemId'> & LineCounters)[];
+};
 
 /** The register's set counted (P2 plan §6.5), as the database groups it. */
 export interface PurchaseRequestCounts {
@@ -129,6 +137,21 @@ class AdministrationPurchaseRequestRepository extends ApprovalHostRepository<Adm
       .find(this.baseFilter(scope, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
       .lean<AdministrationPurchaseRequestDoc[]>()
       .exec();
+  }
+
+  /** The requests that `filter` finds, whoever asked for them, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationPurchaseRequestDoc> = {},
+  ): Promise<ReportedPurchaseRequest[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'lines._id',
+      'lines.itemId',
+      'lines.qty',
+      'lines.orderedQty',
+      'lines.cancelledQty',
+    ]);
   }
 
   /**

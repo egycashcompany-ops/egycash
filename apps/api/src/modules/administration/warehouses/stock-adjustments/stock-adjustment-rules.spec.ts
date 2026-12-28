@@ -1,13 +1,14 @@
 // The adjustment's pure rules (P5 plan §4.2–§4.4): each refusal with its code, the field it stands at
 // and its word, every failed line at once; what a draft lacks to be submitted, its evidence among it;
-// when a cancel needs its reason; which lines take stock out, and what the ledger is handed; when a
-// signed copy is older than what is decided on; and what a record offers a reader, by the keys they
-// hold, where those reach and their place on the chain.
+// when a cancel needs its reason; why one has no paper; which lines take stock out, and what the ledger is
+// handed; when a signed copy is older than what is decided on; and what a record offers a reader, by the
+// keys they hold, where those reach and their place on the chain.
 import {
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_KINDS,
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   type ScanStatus,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
@@ -18,6 +19,7 @@ import {
   cancelReasonRefusal,
   draftRefusal,
   invalidTransition,
+  printRefusal,
   retiredStoreRefusal,
   signedCopyIsStale,
   stockAdjustmentActions,
@@ -39,6 +41,7 @@ const told = (refusal: AppError | null): string[] | null =>
 
 const CREATE = 'administrationStockAdjustment.create';
 const APPROVE = 'administrationStockAdjustment.approve';
+const VIEW = 'administrationStockAdjustment.view';
 const OVERRIDE = 'approval.override';
 const STORED = '64a000000000000000000011';
 const OTHER = '64a000000000000000000012';
@@ -48,6 +51,14 @@ describe('the refusals', () => {
     expect(told(invalidTransition('posted'))).toEqual([
       '422 ADMINISTRATION_INVALID_TRANSITION',
       'status · posted',
+    ]);
+  });
+
+  it('prints none that neither waits nor is posted, by its status, in the contract’s word', () => {
+    const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+    expect(told(printRefusal())).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `status · ${word}`,
     ]);
   });
 
@@ -337,6 +348,11 @@ describe('what a record offers (P5 plan §4.4)', () => {
       { key: 'submit', ...held },
       { key: 'cancel', ...held },
     ]);
+    // Finding the record is enough to print it, and to change nothing of it.
+    expect(offered('pendingApproval', [CREATE], { reaches: () => false })).toEqual([
+      { key: 'signedCopy', ...held },
+      { key: 'cancel', ...held },
+    ]);
   });
 
   it('offers whoever stands on the rung its decision and its return, while it waits and never after', () => {
@@ -389,7 +405,27 @@ describe('what a record offers (P5 plan §4.4)', () => {
     );
   });
 
+  it('offers its form to whoever reads it, while it waits and once it is posted, though their key does not reach the branch', () => {
+    const enabled = { permission: VIEW, enabled: true, reason: null };
+    // A key held over a department opens the record and reaches no branch.
+    const answers = ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES.map((status) => [
+      status,
+      offered(status, [VIEW], { reaches: () => false }),
+    ]);
+    expect(Object.fromEntries(answers)).toEqual({
+      draft: [],
+      pendingApproval: [{ key: 'print', ...enabled }],
+      posted: [{ key: 'print', ...enabled }],
+      rejected: [],
+      cancelled: [],
+    });
+    // Whoever opens the record by another key, and whose own `.view` does not find it, prints nothing.
+    expect(offered('posted', [VIEW], { loads: () => false })).toEqual([
+      { key: 'print', permission: VIEW, enabled: false, reason: 'outOfReach' },
+    ]);
+  });
+
   it('shows a reader without the key no act at all', () => {
-    expect(offered('draft', ['administrationStockAdjustment.view'])).toEqual([]);
+    expect(offered('draft', [VIEW])).toEqual([]);
   });
 });

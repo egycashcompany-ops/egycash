@@ -637,9 +637,16 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(read('people/people.service.ts')).not.toMatch(
       /administration\w*Repository|\brepository\.|ensureCollection|\.create\(|updateById|findOneAndUpdate/,
     );
-    // The stock's lists are read through `stock-reads.ts`: what a store holds changes only as a
-    // document is posted (P5 plan §7.6).
-    for (const file of ['stock.service.ts', 'stock-reads.ts']) {
+    // The stock's lists and files are read through `stock-reads.ts`, its cards through `stock-cards.ts`
+    // and the integrity report's side of it through `stock-ledger-sums.ts`: what a store holds changes
+    // only as a document is posted (P5 plan §7.6).
+    for (const file of [
+      'stock.service.ts',
+      'stock-reads.ts',
+      'stock-cards.ts',
+      'stock-ledger-sums.ts',
+      'stock-export.ts',
+    ]) {
       expect(read(join('warehouses', 'stock', file)), file).not.toMatch(
         /postStockLegs|ensureStockRows|moveBalance|insertLegs|\.create\(|\.update\w*\(|\.insert\w*\(|findOneAndUpdate|\$(merge|out)\b/,
       );
@@ -717,6 +724,21 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     expect(receiving).not.toMatch(/ensureCollection|\.ready\(|unitOfWork\(|startSession/);
   });
 
+  it('…and says what to wait for: the orders and the requests through `purchaseOrdersReady`, and a receipt that goods go back of through `goodsReceiptsReady` (P5 plan §7.7, §7.9)', () => {
+    const readers = read(join('procurement', 'purchase-orders', 'purchase-order-readers.ts'));
+    const orders = /export const purchaseOrdersReady = async[\s\S]*?\n};/.exec(readers)?.[0] ?? '';
+    expect(orders).toContain('await repository.ensureCollection();');
+    expect(orders).toContain('await administrationPurchaseRequestService.ready();');
+    const returning = read(join('warehouses', 'goods-receipts', 'goods-receipt-returning.ts'));
+    expect(returning).toContain(
+      '\nexport const goodsReceiptsReady = repository.ensureCollection;\n',
+    );
+    // What a return takes back is written in its own transaction, where no index can be built.
+    const take = returning.slice(returning.indexOf('export const takeBackReturned'));
+    expect(take).toContain('repository.moveReturned(');
+    expect(take).not.toMatch(/ensureCollection|Ready\(|unitOfWork\(|startSession/);
+  });
+
   it('the ledger’s two collections are waited for before a posting’s transaction, through `stockReady` (P5 plan §7.6)', () => {
     const stock = join('warehouses', 'stock');
     const posting = read(join(stock, 'stock-posting.ts'));
@@ -753,8 +775,13 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const hosts = files('.ts').filter(
       (file) => !file.endsWith('.spec.ts') && read(file).includes('new SignedPapers<'),
     );
-    const adjustmentFiles = 'warehouses/stock-adjustments/stock-adjustment-files.ts';
-    expect(hosts).toEqual([orderFiles, 'procurement/rfqs/rfq-files.ts', adjustmentFiles]);
+    expect(hosts).toEqual([
+      orderFiles,
+      'procurement/rfqs/rfq-files.ts',
+      'warehouses/goods-receipts/goods-receipt-files.ts',
+      'warehouses/stock-adjustments/stock-adjustment-files.ts',
+      'warehouses/supplier-returns/supplier-return-files.ts',
+    ]);
     for (const host of hosts) {
       expect(read(host)).toContain('ready: () => repository.ensureCollection(),');
     }
@@ -779,18 +806,15 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
       }
     }
     // Each document's own collection. Its two links are the host's own, and it writes nothing else but
-    // an adjustment's signed copy, whose own host waits too (P5.3b).
+    // the signed copy of a document that has a paper, whose own host waits too (P5.3b, P5.9).
     const list = ['ensureCollection', 'pushAttachment', 'pullAttachment'];
+    const listAndCopy = [...list, 'ensureCollection', 'linkSignedCopy'];
     const calls = {
       'procurement/purchase-requests/purchase-request-files.ts': list,
-      'warehouses/goods-receipts/goods-receipt-files.ts': list,
+      'warehouses/goods-receipts/goods-receipt-files.ts': listAndCopy,
       'warehouses/opening-balances/opening-balance-files.ts': list,
-      'warehouses/stock-adjustments/stock-adjustment-files.ts': [
-        ...list,
-        'ensureCollection',
-        'linkSignedCopy',
-      ],
-      'warehouses/supplier-returns/supplier-return-files.ts': list,
+      'warehouses/stock-adjustments/stock-adjustment-files.ts': listAndCopy,
+      'warehouses/supplier-returns/supplier-return-files.ts': listAndCopy,
     };
     expect(draftLists).toEqual(Object.keys(calls));
     for (const [host, expected] of Object.entries(calls)) {

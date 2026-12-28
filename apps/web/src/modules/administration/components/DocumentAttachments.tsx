@@ -1,12 +1,12 @@
-// The files of a document, one card for four: what a purchase request's requester attaches to explain the
-// need (P2 plan §4.3; design §11.4–§11.5), the evidence of a stock adjustment (P5 plan §9.4; P5.W1b) and of
-// an opening balance (P5.W2), and the papers a delivery came with, on its goods receipt (P5.W3a) — each file
-// with what it is, its name and its scan state. Each document hands in its record, its words, its calls and
-// what a file of it may be, as in the card of a signed copy (`SignedCopyCard.tsx`); what names no document is
-// said in the request's words. Written after the supplier record's documents card (`SupplierDocuments.tsx`),
-// its scan rules read from the same `lib/supplier-view.ts`: the bytes are guarded, so they are fetched with
-// the session and shown as an object URL — a photo inline, a PDF in a frame. Never a `/platform/files`
-// listing (design §11.4).
+// The files of a document, one card for five: what a purchase request's requester attaches to explain the
+// need (P2 plan §4.3; design §11.4–§11.5), the evidence of a stock adjustment (P5 plan §9.4; P5.W1b), of an
+// opening balance (P5.W2) and of a supplier return (P5.W4), and the papers a delivery came with, on its goods
+// receipt (P5.W3a) — each file with what it is, its name and its scan state. Each document hands in its
+// record, its words, its calls and what a file of it may be, as in the card of a signed copy
+// (`SignedCopyCard.tsx`); what names no document is said in the request's words. Written after the supplier
+// record's documents card (`SupplierDocuments.tsx`), its scan rules read from the same
+// `lib/supplier-view.ts`: the bytes are guarded, so they are fetched with the session and shown as an object
+// URL — a photo inline, a PDF in a frame. Never a `/platform/files` listing (design §11.4).
 //
 // WHO ADDS AND REMOVES is the record's to say: the card offers both exactly when the record lists `edit`
 // or `submit` ENABLED for this reader, which each document does on a draft alone. Each write is an edit
@@ -26,7 +26,8 @@
 // A file still being scanned waits («قيد الفحص»), the record reading itself again with backoff; a
 // blocked file never opens («محظور»); a file gone or archived says «الملف غير متاح». The shared
 // picker checks a file's size and nothing else on a drop, so the add refuses a file of another type
-// itself, before it is sent.
+// itself, before it is sent. One that the server could not read, or that is empty, is said at the file's
+// box too, as a signed copy's is, until another is picked.
 import { useEffect, useRef, useState } from 'react';
 import {
   ErrorCodes,
@@ -46,7 +47,7 @@ import { Field, Input } from '../../../shared/ui/form';
 import { EyeIcon, FileIcon, TrashIcon, UploadIcon } from '../../../shared/ui/icons';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal } from '../lib/refusals';
+import { fileMissingKey, isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
@@ -89,7 +90,7 @@ interface RecordRead {
 
 export interface DocumentAttachmentsProps extends RecordRead {
   /** Whose files they are, which names the card's marks: `data-request-file`, `data-opening-file`. */
-  of: 'adjustment' | 'opening' | 'receipt' | 'request';
+  of: 'adjustment' | 'opening' | 'receipt' | 'request' | 'return';
   /** The record as it now is: its version is what a write sends. */
   record: DocumentRecord;
   /** What names the document where a refused file is told over another page: its number, unless given. */
@@ -343,6 +344,11 @@ const AddFileDialog = ({
   useClosedWhenLanded(open, landed, t(`${P}.added`), words.unconfirmed, onClose);
   const waits =
     landed || awaitsReread(failure?.error, failure?.record, record, rereading, documentMoved);
+  // A refusal of the file itself stands while that file is the one still chosen.
+  const stands =
+    failure !== null && (fileMissingKey(failure.error) === undefined || failure.file === file);
+  const refused = stands ? failure : null;
+  const missingFile = fileMissingKey(refused?.error);
   const pick = (files: File[]): void => {
     const picked = files[0] ?? null;
     if (picked !== null && !fileAllowed(picked, takes.mimes)) {
@@ -385,9 +391,9 @@ const AddFileDialog = ({
       onSave={save}
       busy={add.isPending || waits}
       error={
-        failure === null || waits
+        refused === null || waits
           ? null
-          : fileRefusal(failure.error, rereadFailed(unread, failure.record, record), words, locale)
+          : fileRefusal(refused.error, rereadFailed(unread, refused.record, record), words, locale)
       }
     >
       <Field
@@ -403,7 +409,9 @@ const AddFileDialog = ({
         hint={t(`${P}.fileHint`)}
         required
         missing={required.isMissing('file')}
-        error={wrongType ? t(`${P}.wrongType`) : undefined}
+        error={
+          wrongType ? t(`${P}.wrongType`) : missingFile === undefined ? undefined : t(missingFile)
+        }
       >
         <FileUpload
           key={opening}

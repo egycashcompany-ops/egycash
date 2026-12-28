@@ -1,6 +1,6 @@
-// The goods receipt's service (P5 plan §4.2, §7.2): the register, the record, and a draft written on one
-// order and one store, changed or cancelled. Nothing here moves stock or an order: a draft is what its
-// writer has counted so far, and the posting (P5.8) judges it whole again.
+// The goods receipt's service (P5 plan §4.2, §7.2, §7.7, §7.8): the register, the record and its paper, and
+// a draft written on one order and one store, changed, posted or cancelled. Until it is posted it moves no
+// stock and no order: a draft is what its writer has counted so far, and the posting judges it whole again.
 //
 // THE STORE'S KEEPER, WHOEVER BOUGHT. An order may deliver to stores of several branches, so whether a
 // caller may receive on it is asked of the branches its lines go to, never of the buyer's; and an order
@@ -11,27 +11,33 @@
 // note's number; of a posted receipt, what went back of it since and what is left to return.
 //
 // WHOEVER WRITES IN A STORE'S BRANCH WRITES ITS DRAFTS. Any holder of `.create` that reaches the branch
-// edits, cancels and files on a draft that another person began (OD-10 A).
+// edits, posts, cancels and files on a draft that another person began (OD-10 A). One person may write a
+// receipt and post it, unless they approved its order: whoever did posts none of its receipts (`A2`).
 import {
   PO_RECEIVABLE,
   POSTING_CONTENT_EDITABLE,
   POSTING_IS_POSTED,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
   type AdministrationGoodsReceiptDraftRefDto,
   type AdministrationGoodsReceiptLine,
   type AdministrationGoodsReceiptNoteDto,
+  type AdministrationGoodsReceiptPaperDto,
   type AdministrationGoodsReceiptReturnDto,
   type AdministrationLineUnitDto,
   type AdministrationPostingGuardSet,
   type AdministrationPurchaseOrderStatus,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
+  type ExportAdministrationGoodsReceiptsQuery,
   type ListAdministrationGoodsReceiptsQuery,
   type Paginated,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { directoryProfileService } from '../../../../platform/directory';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   ForbiddenError,
@@ -40,31 +46,51 @@ import {
   type AppError,
 } from '../../../../shared/errors';
 import {
+  hasPermission,
   keyReachesBranch,
   scopeSelector,
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
 import { itemSnapsOf, unitsNowOf } from '../../catalog/items/index';
+import { administrationPeopleService } from '../../people/index';
 import {
+  announcePurchaseOrderReceived,
   approversOf,
+  auditPurchaseOrderReceived,
+  notifyRequestersReceived,
   purchaseOrderForReceipt,
+  purchaseOrdersReady,
+  receivePurchaseOrderLines,
+  receivingProblems,
   receivingRefusal,
+  seesOrderPrices,
   toCome,
   type AdministrationPurchaseOrderDoc,
 } from '../../procurement/purchase-orders/index';
+import { deciderNameOf } from '../../shared/approval-trail';
 import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart } from '../../shared/cairo-day';
+import { nextNumber } from '../../shared/counter.model';
 import { documentNumberAt, seriesCounterOf } from '../../shared/document-number';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
 import { refuseIf } from '../../shared/refusals';
+import { postingPairRefusal } from '../../shared/separation-of-duties';
+import { runAdministrationHook } from '../../shared/test-hooks';
+import { ensureStockRows, postStockLegs, signalStock, stockReady } from '../stock/index';
 import { warehouseToFileOn } from '../warehouses/index';
 import {
   auditGoodsReceiptCancelled,
   auditGoodsReceiptCreated,
   auditGoodsReceiptEdited,
+  auditGoodsReceiptPosted,
+  auditGoodsReceiptPrinted,
 } from './goods-receipt-audit';
-import { CREATE, VIEW } from './goods-receipt-lifecycle';
+import { announceGoodsReceiptPosted } from './goods-receipt-events';
+import { type GoodsReceiptsFound } from './goods-receipt-export';
+import { CREATE, EXPORT, PRINT, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
+import { notifyBuyerReceived } from './goods-receipt-notices';
+import { goodsReceiptPaper } from './goods-receipt-paper';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
   draftRefOf,
@@ -74,6 +100,12 @@ import {
   noteOf,
   orderFactsOf,
   otherWarehouseRefusal,
+  postingRefusal,
+  printRefusal,
+  printsAs,
+  receiptLegsOf,
+  receiptSourceOf,
+  receivedOf,
   retiredItemsRefusal,
   returnOf,
   returnableOf,
@@ -84,8 +116,8 @@ import {
 } from './goods-receipt.model';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
 
-/** What opens a return that the record of its receipt names. */
-const RETURN_VIEW = 'administrationSupplierReturn.view';
+/** Without it, the register's file has no column of a price. */
+const SEES_PRICES = 'administrationPurchaseOrder.view';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -110,18 +142,22 @@ export interface GoodsReceiptOrder {
 
 /**
  * What the record says beside the receipt itself: of a draft, its order and what else is on file; of a
- * posted one, what went back of it; of a cancelled one, nothing.
+ * posted one, what went back of it and what it cost; of a cancelled one, nothing.
  */
 export interface GoodsReceiptRecord {
   order: GoodsReceiptOrder | null;
   /** The unit each item is counted in now. */
   units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
+  /** Whether a store keeps each item now (OD-14 C); one no longer on file is absent. */
+  stockTracked: ReadonlyMap<string, boolean> | null;
   otherDrafts: AdministrationGoodsReceiptDraftRefDto[];
   sameNoteReceipts: AdministrationGoodsReceiptNoteDto[];
   /** What is left to return of each line, by its id; null until the receipt is posted. */
   returnable: ReadonlyMap<string, number> | null;
   /** Its posted returns, oldest first. */
   returns: AdministrationGoodsReceiptReturnDto[];
+  /** Of a posted one: whether this reader sees what the order bought at. */
+  showsPrices: boolean;
 }
 
 const orderNow = (order: AdministrationPurchaseOrderDoc, ctx: AuthContext): GoodsReceiptOrder => ({
@@ -130,7 +166,7 @@ const orderNow = (order: AdministrationPurchaseOrderDoc, ctx: AuthContext): Good
   toCome: new Map(
     order.lines.map((line) => [String(line._id), PO_RECEIVABLE[order.status] ? toCome(line) : 0]),
   ),
-  mayPost: !approversOf(order).includes(ctx.userId),
+  mayPost: postingPairRefusal('A2', approversOf(order), ctx.userId) === null,
 });
 
 /** Whether `.create` writes in a branch that any line of the order goes to. */
@@ -146,6 +182,32 @@ class AdministrationGoodsReceiptService {
     query: ListAdministrationGoodsReceiptsQuery,
     ctx: AuthContext,
   ): Promise<Paginated<AdministrationGoodsReceiptDoc>> {
+    return repository.list({
+      filter: this.registerFilter(query),
+      page: query.page,
+      pageSize: query.pageSize,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+      sortableFields: ['createdAt'],
+      scope: scopeSelector(ctx, VIEW),
+    });
+  }
+
+  /**
+   * What the register's file holds (P5 plan §8.3): every receipt the filters find within `.export`'s own
+   * reach, whatever the caller's `.view` reaches. Its prices stand for a holder of the orders' `.view`
+   * alone, and of each receipt where that key reaches its order's branch (§9.3).
+   */
+  toExport(query: ExportAdministrationGoodsReceiptsQuery, ctx: AuthContext): GoodsReceiptsFound {
+    const filter = this.registerFilter(query);
+    return {
+      cursor: () => repository.toExport(filter, scopeSelector(ctx, EXPORT)),
+      seesPricesOf: hasPermission(ctx, SEES_PRICES) ? seesOrderPrices(ctx) : null,
+    };
+  }
+
+  /** The register's filters, which its file takes too. */
+  private registerFilter(query: ExportAdministrationGoodsReceiptsQuery): Record<string, unknown> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
     for (const [field, id] of [
@@ -167,15 +229,7 @@ class AdministrationGoodsReceiptService {
       const start = new RegExp(`^${escapeRegExp(query.search)}`, 'i');
       filter.$or = [{ number: start }, { purchaseOrderNumber: start }, { deliveryNoteNo: start }];
     }
-    return repository.list({
-      filter,
-      page: query.page,
-      pageSize: query.pageSize,
-      sortBy: 'createdAt',
-      sortDir: 'desc',
-      sortableFields: ['createdAt'],
-      scope: scopeSelector(ctx, VIEW),
-    });
+    return filter;
   }
 
   async get(id: string, ctx: AuthContext): Promise<AdministrationGoodsReceiptDoc> {
@@ -193,28 +247,39 @@ class AdministrationGoodsReceiptService {
     return repository.findById(id, scopeSelector(ctx, VIEW));
   }
 
-  /** What this reader may do with the receipt now (P5 plan §4.4). */
+  /** What this reader may do with the receipt now (P5 plan §4.4), its order as the record just read it. */
   actionsFor(
     doc: AdministrationGoodsReceiptDoc,
+    { order }: Pick<GoodsReceiptRecord, 'order'>,
     ctx: AuthContext,
   ): AdministrationAvailableActionDto[] {
-    return goodsReceiptActions(doc, grantsOver(ctx, String(doc.branchId)));
+    return goodsReceiptActions(doc, order, grantsOver(ctx, String(doc.branchId)));
   }
 
   /**
    * What the record says beside the receipt (P5 plan §6.12). Of a draft: its order as it stands now, the
-   * unit each item is counted in now, the other drafts of the order at this store, and whatever else came
-   * of this supplier under the same note's number, in any branch. Once the receipt has ended nothing of
-   * that is said: what it holds is what was. Of a posted one: what is left to return of each line, and its
-   * posted returns, each opened by the key of returns and not by this one.
+   * unit each item is counted in now, and whether a store keeps it, the other drafts of the order at
+   * this store, and whatever else came of this supplier under the same note's number, in any branch.
+   * Once the receipt has ended nothing of that is said: what it holds is what was. Of a posted one: what
+   * is left to return of each line, its posted returns, each opened by the key of returns and not by this
+   * one, and its prices, to whoever sees its order's (§9.3), which its buyer's branch says and never its
+   * store's.
    */
   async recordOf(
     doc: AdministrationGoodsReceiptDoc,
     ctx: AuthContext,
   ): Promise<GoodsReceiptRecord> {
     if (!POSTING_CONTENT_EDITABLE[doc.status]) {
-      const ended = { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
-      if (!POSTING_IS_POSTED[doc.status]) return { ...ended, returnable: null, returns: [] };
+      const ended = {
+        order: null,
+        units: null,
+        stockTracked: null,
+        otherDrafts: [],
+        sameNoteReceipts: [],
+      };
+      if (!POSTING_IS_POSTED[doc.status]) {
+        return { ...ended, returnable: null, returns: [], showsPrices: false };
+      }
       const id = String(doc._id);
       const returns = (await goodsReceiptReturnsOf([id])).get(id) ?? [];
       const opensReturn = findsBranchOf(ctx, RETURN_VIEW);
@@ -222,6 +287,7 @@ class AdministrationGoodsReceiptService {
         ...ended,
         returnable: returnableOf(doc),
         returns: returns.map((ref) => returnOf(ref, opensReturn(ref.branchId))),
+        showsPrices: seesOrderPrices(ctx)(doc.purchaseOrderBranchId),
       };
     }
     const [order, items, drafts, sameNote] = await Promise.all([
@@ -242,10 +308,12 @@ class AdministrationGoodsReceiptService {
     return {
       order: order === null ? null : orderNow(order, ctx),
       units: unitsNowOf(items),
+      stockTracked: new Map([...items].map(([itemId, { snap }]) => [itemId, snap.stockTracked])),
       otherDrafts: others.map((draft) => draftRefOf(draft, writers)),
       sameNoteReceipts: sameNote.map((other) => noteOf(other, writers, opens(other.branchId))),
       returnable: null,
       returns: [],
+      showsPrices: false,
     };
   }
 
@@ -295,19 +363,25 @@ class AdministrationGoodsReceiptService {
   /**
    * A draft's edit, on an order that still receives. The lines it sends are judged whole, as a create's;
    * lines it leaves out are kept as they are, and judged again by the posting alone. The order and the
-   * store are the receipt's for good, and the store's copy is refreshed.
+   * store are the receipt's for good, and the store's copy is refreshed. A refusal of the lines is thrown
+   * only of a draft that still stands: one posted meanwhile says that, and never that its order is full.
    */
   async update(
     id: string,
     input: UpdateAdministrationGoodsReceipt,
     ctx: AuthContext,
   ): Promise<AdministrationGoodsReceiptDoc> {
-    const { before, scope } = await this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const standing = () => this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const { before, scope } = await standing();
     const store = await warehouseToFileOn(String(before.warehouseId));
     if (store === null) throw new NotFoundError('warehouse not found');
     const order = await purchaseOrderForReceipt(String(before.purchaseOrderId));
     if (order === null) throw new NotFoundError('purchase order not found');
-    const sent = await this.linesJudged(order, before.warehouseId, input.lines ?? [], before.lines);
+    const judged = this.linesJudged(order, before.warehouseId, input.lines ?? [], before.lines);
+    const sent = await judged.catch(async (refused: unknown) => {
+      await standing();
+      throw refused;
+    });
     const set: Partial<AdministrationGoodsReceiptDoc> = {
       warehouse: store.snap,
       branch: store.branch,
@@ -324,6 +398,106 @@ class AdministrationGoodsReceiptService {
     });
     await auditGoodsReceiptEdited(before, updated);
     return updated;
+  }
+
+  /**
+   * The posting (§7.7, §7.8; ADR-050): its number, its status, what its order received and its requests with
+   * it, and the goods into the stock, in one transaction. What its items and its store allow is the
+   * ledger's to ask, there, and whatever is refused leaves the draft as it was, without a number.
+   *
+   * ITS OWN STATUS IS TOLD FIRST. Of one draft posted twice the later meets a posted receipt, and never an
+   * order that its own twin filled: inside, the status is written before the order, and a refusal of the
+   * lines outside is thrown only of a receipt that is still the draft it was.
+   *
+   * EVERY LINE GOES TO THE ORDER, those that accepted nothing too: its version rises, so an end of it that
+   * was judged before this receipt is refused. To the stock go those alone that accepted something.
+   *
+   * The attempt's one instant, read inside it, is `postedAt`, its movements' `at` and, once nothing more is
+   * to come, the order's `closedAt` (OD-74 A).
+   */
+  async post(
+    id: string,
+    input: PostAdministrationStockDocument,
+    ctx: AuthContext,
+  ): Promise<AdministrationGoodsReceiptDoc> {
+    const standing = () => this.loadFor(CREATE, POSTING_CONTENT_EDITABLE, id, input, ctx);
+    const { before, scope } = await standing();
+    // An order that cannot be read is nobody's to have approved, and takes no goods.
+    const order = await purchaseOrderForReceipt(String(before.purchaseOrderId));
+    refuseIf(postingPairRefusal('A2', order === null ? [] : approversOf(order), ctx.userId));
+    const refused = postingRefusal(before, receivingProblems(order, receivedOf(before)));
+    if (refused !== null) {
+      await standing();
+      throw refused;
+    }
+
+    await repository.ensureCollection();
+    await purchaseOrdersReady();
+    const store = await warehouseToFileOn(String(before.warehouseId));
+    if (store === null) throw new NotFoundError('warehouse not found');
+    const { responsibleEmployeeId: keeperEmployeeId } = store;
+    const keeperName = await administrationPeopleService.nameOfKeeper(keeperEmployeeId);
+    const { businessDate, series } = documentNumberAt('goodsReceipt', new Date());
+    await ensureSeriesCounter(series);
+    await stockReady();
+    await ensureStockRows(
+      receiptLegsOf(before).map(({ warehouseId, itemId }) => ({
+        warehouseId: String(warehouseId),
+        itemId: String(itemId),
+      })),
+    );
+    const by = new Types.ObjectId(ctx.userId);
+    await runAdministrationHook('goodsReceipt.post.beforeWrite');
+    const { after, received, moved } = await unitOfWork(async (session) => {
+      const at = new Date();
+      const seq = await nextNumber(series.key, session);
+      const posted = await repository.moveStatus(
+        id,
+        { version: input.version, from: POSTING_CONTENT_EDITABLE },
+        {
+          status: 'posted',
+          number: formatAdministrationNumber(series.kind, series.year, seq),
+          businessDate,
+          postedAt: at,
+          postedByUserId: by,
+          postedByName: deciderNameOf(ctx),
+          keeperEmployeeId,
+          keeperName,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (posted === null) throw await this.moveMiss(id, POSTING_CONTENT_EDITABLE, scope);
+      const received = await receivePurchaseOrderLines(
+        { purchaseOrderId: String(posted.purchaseOrderId), ...receivedOf(posted) },
+        { userId: ctx.userId, at },
+        session,
+      );
+      const moved = await postStockLegs(
+        receiptLegsOf(posted),
+        receiptSourceOf(posted),
+        { at, byUserId: by },
+        session,
+      );
+      await repository.storeMovedStock(id, moved.posted, session);
+      const lines = posted.lines.map((line) => ({
+        ...line,
+        movedStock: moved.posted.has(String(line._id)),
+      }));
+      return { after: { ...posted, lines }, received, moved };
+    });
+
+    const { receiptStatus } = received.order;
+    const { docId, docNumber } = receiptSourceOf(after);
+    await auditGoodsReceiptPosted(before, after, receiptStatus);
+    await auditPurchaseOrderReceived(received, { id: String(docId), number: docNumber });
+    for (const branchId of moved.branches) signalStock(branchId);
+    await notifyBuyerReceived(received.order);
+    await notifyRequestersReceived(received.order, receivedOf(after).lines);
+    await announceGoodsReceiptPosted(after, receiptStatus);
+    await announcePurchaseOrderReceived(received);
+    return after;
   }
 
   /**
@@ -355,15 +529,28 @@ class AdministrationGoodsReceiptService {
   }
 
   /**
-   * The receipt an act of `key` writes, from one of the statuses in `from`, held to the plan's order
-   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`goods-receipt-files.ts`), but for the
-   * version, which the list's own flow holds.
+   * The receipt's paper (P5 plan §8.1). A draft's is a preview, which writes nothing and tells nobody. Once
+   * it is posted each print is counted, and THE WHOLE PAPER IS READ FROM THE RECEIPT THAT WRITE ANSWERED
+   * WITH, so its number is that print's own.
    */
-  async loadFor(
+  async print(id: string, ctx: AuthContext): Promise<AdministrationGoodsReceiptPaperDto> {
+    const { before, scope } = await this.reached(PRINT, id, ctx);
+    const kind = printsAs(before.status);
+    if (kind === null) throw printRefusal();
+    if (kind === 'preview') return goodsReceiptPaper(before, null);
+    await repository.ensureCollection();
+    await runAdministrationHook('goodsReceipt.print.beforeWrite');
+    const printed = await repository.recordPrint(id, new Date(), scope);
+    // Nothing leaves `posted`, so a miss is a receipt no longer there.
+    if (printed === null) throw new NotFoundError('goods receipt not found');
+    await auditGoodsReceiptPrinted(printed);
+    return goodsReceiptPaper(printed, printed.printCount);
+  }
+
+  /** The receipt `key` is asked over, and the scope that found it: 404, then 403 (P5 plan §4.2). */
+  private async reached(
     key: string,
-    from: AdministrationPostingGuardSet,
     id: string,
-    input: { version?: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationGoodsReceiptDoc; scope: ScopeSelector }> {
     const scope = scopeSelector(ctx, key);
@@ -372,6 +559,22 @@ class AdministrationGoodsReceiptService {
     if (!keyReachesBranch(ctx, key, String(before.branchId))) {
       throw new ForbiddenError(`${key} does not reach this goods receipt's branch`);
     }
+    return { before, scope };
+  }
+
+  /**
+   * The receipt an act of `key` writes, from one of the statuses in `from`, held to the plan's order
+   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`goods-receipt-files.ts`), its list but for
+   * the version, which the list's own flow holds.
+   */
+  async loadFor(
+    key: string,
+    from: AdministrationPostingGuardSet,
+    id: string,
+    input: { version?: number },
+    ctx: AuthContext,
+  ): Promise<{ before: AdministrationGoodsReceiptDoc; scope: ScopeSelector }> {
+    const { before, scope } = await this.reached(key, id, ctx);
     if (!from[before.status]) throw invalidTransition(before.status);
     if (input.version !== undefined) assertCurrentVersion(before, input.version);
     return { before, scope };

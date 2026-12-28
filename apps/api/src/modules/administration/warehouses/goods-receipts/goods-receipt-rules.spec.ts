@@ -1,19 +1,25 @@
-// The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.10): each refusal of its own with its code, the
-// field it stands at and its word; what it keeps of its order, and what its lines copy of the order's; how
-// it names another receipt to a reader who may open it and to one who may not; what it answers an order
-// that asks what stands on it, a posted receipt among it though nothing posts one yet (P5.8); what is left
-// to return of it, what it refuses of a return, and how it names one; and what a record offers a reader,
-// by the key they hold and where it writes. What the order refuses is the orders' own `receivingRefusal`,
-// tested with them.
+// The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.8, §7.10): each refusal of its own with its code,
+// the field it stands at and its word; what it keeps of its order, and what its lines copy of the order's;
+// why a draft is not posted, and what its posting hands to its order and to the ledger; what prints of it,
+// and why nothing does; how it names another receipt to a reader who may open it and to one who may not, and
+// one to whoever reads its order; what it answers an order that asks what stands on it; what is left to
+// return of it, what it refuses of a return, and how it names one; and what a record offers a reader, by the
+// key they hold, where it writes, and what the order says. What the order refuses is the orders' own
+// `receivingProblems`, tested with them.
 import {
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
+  ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
   ADMINISTRATION_POSTING_STATUSES,
+  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
+  PO_RECEIVABLE,
   type AdministrationGoodsReceiptLine,
   type LocalizedString,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { InternalError, type AppError } from '../../../../shared/errors';
+import { GOODS_RECEIPT_ACTS } from './goods-receipt-lifecycle';
 import {
   draftRefOf,
   goodsReceiptActions,
@@ -22,6 +28,13 @@ import {
   noteOf,
   orderFactsOf,
   otherWarehouseRefusal,
+  postingRefusal,
+  printRefusal,
+  printsAs,
+  receiptLegsOf,
+  receiptOnOrderOf,
+  receiptSourceOf,
+  receivedOf,
   retiredItemsRefusal,
   returnOf,
   returnableOf,
@@ -40,6 +53,7 @@ const told = (refusal: AppError | null): string[] | null =>
 const id = (hex: string) => new Types.ObjectId(hex);
 
 const CREATE = 'administrationGoodsReceipt.create';
+const PRINT = 'administrationGoodsReceipt.print';
 const [CAIRO, GIZA] = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
 const [PENS, PAPER, TONER] = [
   '64a0000000000000000000a1',
@@ -77,6 +91,185 @@ describe('the refusals', () => {
       '422 ADMINISTRATION_REFERENCE_INACTIVE',
       'lines.2.itemId · inactive',
       'lines.4.itemId · inactive',
+    ]);
+  });
+});
+
+describe('why a draft is not posted (P5 plan §4.4)', () => {
+  const BLOCKED = '422 ADMINISTRATION_TRANSITION_BLOCKED';
+  type Line = Parameters<typeof postingRefusal>[0]['lines'][number];
+  const line = (over: Partial<Line> = {}): Line => ({
+    rejectedQty: 0,
+    reasonCode: null,
+    reason: null,
+    ...over,
+  });
+  const refused = (lines: Line[], ofOrder: Parameters<typeof postingRefusal>[1] = []) =>
+    told(postingRefusal({ lines }, ofOrder));
+
+  it('is posted once its order takes it and it says why it refused what it did, in words where the reason is another', () => {
+    expect(
+      refused([
+        line(),
+        line({ rejectedQty: 2, reasonCode: 'damaged' }),
+        line({ rejectedQty: 1, reasonCode: 'other', reason: 'علب مفتوحة' }),
+      ]),
+    ).toBeNull();
+  });
+
+  it('refuses each fault alone, in the contract’s words', () => {
+    const [noLines, missing, required] = ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS;
+    expect(refused([])).toEqual([BLOCKED, `lines · ${noLines}`]);
+    expect(refused([line({ rejectedQty: 1 })])).toEqual([
+      BLOCKED,
+      `lines.0.reasonCode · ${missing}`,
+    ]);
+    // Spaces are no words.
+    for (const reason of [null, '', '  ']) {
+      expect(refused([line({ rejectedQty: 1, reasonCode: 'other', reason })])).toEqual([
+        BLOCKED,
+        `lines.0.reason · ${required}`,
+      ]);
+    }
+    // Words alone are not which reason it was.
+    expect(refused([line({ rejectedQty: 1, reason: 'علب مفتوحة' })])).toEqual([
+      BLOCKED,
+      `lines.0.reasonCode · ${missing}`,
+    ]);
+  });
+
+  it('says them all in one answer, what the order refuses first, each line at its own place', () => {
+    const ofOrder = [
+      { field: 'lines.0.acceptedQty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.4.poLineId', code: 'duplicateLine', message: 'as it stands' },
+    ];
+    const refusal = postingRefusal(
+      {
+        lines: [
+          line(),
+          line({ rejectedQty: 3 }),
+          line({ rejectedQty: 1, reasonCode: 'expired' }),
+          line({ rejectedQty: 1, reasonCode: 'other' }),
+          line({ rejectedQty: 5 }),
+        ],
+      },
+      ofOrder,
+    );
+    expect(told(refusal)).toEqual([
+      BLOCKED,
+      'lines.0.acceptedQty · qtyTooLarge',
+      'lines.4.poLineId · duplicateLine',
+      'lines.1.reasonCode · missing',
+      'lines.3.reason · required',
+      'lines.4.reasonCode · missing',
+    ]);
+    // How much is still to come leaves as the order said it.
+    expect(refusal?.details?.slice(0, 2)).toEqual(ofOrder);
+  });
+
+  it('says what the draft lacks beside an order that receives no more, and that of an order alone where it lacks nothing', () => {
+    const ended = [{ field: 'purchaseOrderId', code: 'notReceivable', message: 'issued alone' }];
+    expect(refused([], ended)).toEqual([
+      BLOCKED,
+      'purchaseOrderId · notReceivable',
+      'lines · noLines',
+    ]);
+    expect(refused([line()], ended)).toEqual([BLOCKED, 'purchaseOrderId · notReceivable']);
+  });
+});
+
+describe('what a posting hands over (P5 plan §7.8)', () => {
+  const [FIRST, WHOLE, LAST] = [
+    '64a0000000000000000000e1',
+    '64a0000000000000000000e2',
+    '64a0000000000000000000e3',
+  ];
+  type Receipt = Parameters<typeof receiptLegsOf>[0];
+  const line = (_id: string, acceptedQty: number, over: object = {}) => ({
+    _id: id(_id),
+    poLineId: id(PENS),
+    itemId: id(TONER),
+    itemCode: 'ITM-00003',
+    unitId: id(PAPER),
+    acceptedQty,
+    rejectedQty: 0,
+    reasonCode: null,
+    reason: null,
+    unitPriceMinor: 18_550,
+    ...over,
+  });
+  const receipt = {
+    warehouseId: id(CAIRO),
+    currency: 'EGP',
+    lines: [
+      line(FIRST, 7, { rejectedQty: 1, reasonCode: 'other', reason: 'علب مفتوحة' }),
+      line(WHOLE, 0, { poLineId: id(PAPER), rejectedQty: 4, reasonCode: 'damaged' }),
+      line(LAST, 2, { poLineId: id(TONER), unitPriceMinor: 0 }),
+    ],
+  } as unknown as Receipt;
+
+  it('to its order, every line it accepted of, one refused whole among them, each at its place', () => {
+    expect(receivedOf(receipt)).toEqual({
+      warehouseId: CAIRO,
+      lines: [
+        { index: 0, poLineId: PENS, acceptedQty: 7 },
+        { index: 1, poLineId: PAPER, acceptedQty: 0 },
+        { index: 2, poLineId: TONER, acceptedQty: 2 },
+      ],
+    });
+  });
+
+  it('to the ledger, what was accepted alone, each at its place in the receipt, at the order’s price, and with no reason', () => {
+    const leg = {
+      warehouseId: id(CAIRO),
+      itemId: id(TONER),
+      itemCode: 'ITM-00003',
+      unitId: id(PAPER),
+      kind: 'goodsReceipt',
+      reasonCode: null,
+      reason: null,
+      currency: 'EGP',
+    };
+    expect(receiptLegsOf(receipt)).toEqual([
+      { ...leg, index: 0, lineId: id(FIRST), qty: 7, unitCostMinor: 18_550 },
+      // The one between them was refused whole: a ledger that names a line names it where it stands.
+      { ...leg, index: 2, lineId: id(LAST), qty: 2, unitCostMinor: 0 },
+    ]);
+    const none = {
+      ...receipt,
+      lines: receipt.lines.filter(({ acceptedQty }) => acceptedQty === 0),
+    };
+    expect(receiptLegsOf(none)).toEqual([]);
+  });
+
+  it('is named by its number, which its transaction takes first: without one it moves nothing', () => {
+    expect(receiptSourceOf({ _id: ORDER, number: 'GRN-2026-000001' })).toEqual({
+      docType: 'goodsReceipt',
+      docId: ORDER,
+      docNumber: 'GRN-2026-000001',
+    });
+    expect(() => receiptSourceOf({ _id: ORDER, number: null })).toThrow(InternalError);
+  });
+});
+
+describe('what prints of a receipt (P5 plan §8.1)', () => {
+  it('is a preview of a draft, the paper of record of a posted one, and nothing of one that was cancelled', () => {
+    expect(
+      Object.fromEntries(
+        ADMINISTRATION_POSTING_STATUSES.map((status) => [status, printsAs(status)]),
+      ),
+    ).toEqual({ draft: 'preview', posted: 'record', cancelled: null });
+    // The record offers the act where there is something to print, and nowhere else.
+    expect(GOODS_RECEIPT_ACTS.find(({ key }) => key === 'print')?.from).toEqual(
+      ADMINISTRATION_POSTING_STATUSES.filter((status) => printsAs(status) !== null),
+    );
+  });
+
+  it('refuses the rest as blocked, by the status, in the contract’s word', () => {
+    const [word] = ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS;
+    expect(told(printRefusal())).toEqual([
+      '422 ADMINISTRATION_TRANSITION_BLOCKED',
+      `status · ${word}`,
     ]);
   });
 });
@@ -230,6 +423,7 @@ const writers = new Map<string, { displayName: LocalizedString }>([
   [HALA, { displayName: { ar: '', en: 'Hala Adel' } }],
   [NAMELESS, { displayName: { ar: '', en: '' } }],
 ]);
+const store = (code: string) => ({ code, name: { ar: 'المخزن', en: 'Store' }, branchName: null });
 /** A draft of MONA's as a read answers it, with one thing beside it that the read does not ask for. */
 const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
   const row = {
@@ -245,7 +439,7 @@ const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
     createdBy: id(MONA),
     // Whoever saved it last is not whoever wrote it.
     updatedBy: id(HALA),
-    warehouse: { code: 'CAI-01' },
+    warehouse: store('CAI-01'),
     ...over,
   };
   return row;
@@ -294,6 +488,74 @@ describe('how a record names another receipt (P5 plan §6.12)', () => {
   });
 });
 
+describe('how a receipt is told to whoever reads its order (P5 plan §4.1)', () => {
+  const MONAS = { ar: 'منى سمير', en: 'Mona Samir' };
+  const back = {
+    opens: false,
+    id: null,
+    number: 'SRN-2026-000003',
+    day: '2026-12-26',
+    gaveBack: true,
+    entryError: false,
+    reasons: ['damaged' as const],
+  };
+
+  it('whole, but for its id where they may not open it: which store, who, when and what went back are told', () => {
+    const posted = ref({
+      status: 'posted',
+      number: 'GRN-2026-000007',
+      postedAt: new Date('2026-12-27T09:00:00.000Z'),
+      warehouse: { ...store('CAI-01'), branchName: { ar: 'القاهرة', en: 'Cairo' } },
+    });
+    const TOLD = {
+      number: 'GRN-2026-000007',
+      status: 'posted',
+      warehouse: {
+        warehouseId: CAIRO,
+        code: 'CAI-01',
+        name: { ar: 'المخزن', en: 'Store' },
+        branchName: { ar: 'القاهرة', en: 'Cairo' },
+      },
+      writtenBy: MONAS,
+      day: '2026-12-27',
+      returns: [back],
+    };
+    expect(receiptOnOrderOf(posted, writers, true, [back])).toEqual({
+      ...TOLD,
+      opens: true,
+      id: String(posted._id),
+    });
+    expect(receiptOnOrderOf(posted, writers, false, [back])).toEqual({
+      ...TOLD,
+      opens: false,
+      id: null,
+    });
+  });
+
+  it('by the Cairo day it was posted, and by the one it was begun while it is a draft', () => {
+    const day = (over: Parameters<typeof ref>[0]) =>
+      receiptOnOrderOf(ref(over), writers, false, []).day;
+    const posted = (at: string) => day({ status: 'posted', postedAt: new Date(at) });
+    expect(posted('2026-12-28T21:30:00.000Z')).toBe('2026-12-28');
+    expect(posted('2026-12-28T22:30:00.000Z')).toBe('2026-12-29');
+    expect(day({ createdAt: new Date('2026-12-25T21:30:00.000Z') })).toBe('2026-12-25');
+    expect(day({ createdAt: new Date('2026-12-25T22:30:00.000Z') })).toBe('2026-12-26');
+  });
+
+  it('by nobody once whoever began it has no account, and in no branch where its copy of the store names none', () => {
+    const older = { code: 'GIZ-02', name: store('GIZ-02').name } as ReturnType<typeof store>;
+    const told = receiptOnOrderOf(
+      ref({ createdBy: id(GONE), warehouse: older }),
+      writers,
+      true,
+      [],
+    );
+    expect(told.writtenBy).toBeNull();
+    // Said as null, for the answer is JSON and an absent name would leave it out.
+    expect(told.warehouse.branchName).toBeNull();
+  });
+});
+
 describe('what stands on an order, as the acts that end it are told (P5 plan §7.10)', () => {
   const posted = (number: string, day: string, over: Parameters<typeof ref>[0] = {}) =>
     ref({ status: 'posted', number, postedAt: new Date(`${day}T09:00:00.000Z`), ...over });
@@ -311,7 +573,7 @@ describe('what stands on an order, as the acts that end it are told (P5 plan §7
     const later = ref({
       createdAt: new Date('2026-12-26T09:00:00.000Z'),
       createdBy: id(HALA),
-      warehouse: { code: 'GIZ-02' },
+      warehouse: store('GIZ-02'),
     });
     expect(standingOnOrder([ref(), later], writers)).toEqual({
       posted: null,
@@ -477,24 +739,33 @@ describe('how a record names a return of it (P5 plan §6.12)', () => {
 });
 
 describe('what a record offers (P5 plan §4.4)', () => {
+  type Order = Parameters<typeof goodsReceiptActions>[1];
+  const [TAKES, APPROVED] = [
+    { status: 'issued', mayPost: true },
+    { status: 'issued', mayPost: false },
+  ] as const;
   const offered = (
     status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
     [holds, reaches]: [boolean, boolean] = [true, true],
+    // Of one that has ended the record reads no order.
+    order: Order = status === 'draft' ? TAKES : null,
   ) =>
     goodsReceiptActions(
       { status, lines: [{ _id: id(PENS), acceptedQty: 7, returnedQty: 0 }] },
+      order,
       { holds: (key) => holds && key === CREATE, reaches: (key) => reaches && key === CREATE },
     );
 
-  it('offers a draft’s edit and its cancel to whoever writes in its branch, and nothing under that key once it has ended', () => {
+  it('offers a draft’s edit, its posting and its cancel to whoever writes in its branch, and the signed copy alone under that key once it is posted', () => {
     const enabled = { permission: CREATE, enabled: true, reason: null };
     const answers = ADMINISTRATION_POSTING_STATUSES.map((status) => [status, offered(status)]);
     expect(Object.fromEntries(answers)).toEqual({
       draft: [
         { key: 'edit', ...enabled },
+        { key: 'post', ...enabled },
         { key: 'cancel', ...enabled },
       ],
-      posted: [],
+      posted: [{ key: 'signedCopy', ...enabled }],
       cancelled: [],
     });
   });
@@ -504,9 +775,100 @@ describe('what a record offers (P5 plan §4.4)', () => {
       offered('draft', [true, false]).map(({ key, enabled, reason }) => [key, enabled, reason]),
     ).toEqual([
       ['edit', false, 'outOfReach'],
+      ['post', false, 'outOfReach'],
       ['cancel', false, 'outOfReach'],
     ]);
-    expect(offered('draft', [false, false])).toEqual([]);
+    expect(offered('posted', [true, false])).toEqual([
+      { key: 'signedCopy', permission: CREATE, enabled: false, reason: 'outOfReach' },
+    ]);
+    for (const status of ['draft', 'posted'] as const) {
+      expect(offered(status, [false, false]), status).toEqual([]);
+    }
+  });
+
+  const closed = { status: 'closed' } as const;
+  it('files the signed copy whatever became of the order, and whoever approved that', () => {
+    for (const order of [TAKES, APPROVED, { ...closed, mayPost: false }]) {
+      expect(offered('posted', [true, true], order)).toEqual(offered('posted'));
+    }
+  });
+  it.each<[string, boolean, Order, (string | null)[]]>([
+    ['an order that takes goods holds nothing', true, TAKES, [null, null, null]],
+    [
+      'whoever approved it does not post, and may still correct the draft',
+      true,
+      APPROVED,
+      [null, 'separationOfDuties', null],
+    ],
+    [
+      'one that takes no more goods holds the edit and the posting, and the draft is let go',
+      true,
+      { ...closed, mayPost: true },
+      ['notReceivable', 'notReceivable', null],
+    ],
+    [
+      'whoever approved it is told that first of its posting, for another person would be told the rest',
+      true,
+      { ...closed, mayPost: false },
+      ['notReceivable', 'separationOfDuties', null],
+    ],
+    ['one that cannot be read takes nothing', true, null, ['notReceivable', 'notReceivable', null]],
+    [
+      'and a key that does not write there is told that before any of it',
+      false,
+      { ...closed, mayPost: false },
+      ['outOfReach', 'outOfReach', 'outOfReach'],
+    ],
+  ])(
+    'one reason an act, the first that the act itself would answer: %s',
+    (_, reaches, order, reasons) => {
+      const acts = offered('draft', [true, reaches], order);
+      expect(acts.map(({ key }) => key)).toEqual(['edit', 'post', 'cancel']);
+      expect(acts.map(({ reason }) => reason)).toEqual(reasons);
+      expect(acts.map(({ enabled }) => enabled)).toEqual(reasons.map((reason) => reason === null));
+    },
+  );
+
+  it('asks whether the order takes goods of the statuses’ own table', () => {
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      const [edit, post] = offered('draft', [true, true], { status, mayPost: true });
+      const enabled = PO_RECEIVABLE[status];
+      expect([edit?.enabled, post?.enabled], status).toEqual([enabled, enabled]);
+    }
+  });
+
+  it('offers its paper to the key that prints, a draft’s and a posted one’s, whatever became of its order and whoever approved that', () => {
+    const prints = (
+      status: (typeof ADMINISTRATION_POSTING_STATUSES)[number],
+      reaches: boolean,
+      order: Order,
+    ) =>
+      goodsReceiptActions({ status, lines: [] }, order, {
+        holds: (key) => key === PRINT,
+        reaches: (key) => reaches && key === PRINT,
+      });
+    const open = [{ key: 'print', permission: PRINT, enabled: true, reason: null }];
+    expect(prints('draft', true, TAKES)).toEqual(open);
+    // Beside the acts that write, each of which an order that has ended, or its approval, holds.
+    for (const [order, held] of [
+      [APPROVED, [null, 'separationOfDuties', null]],
+      [{ ...closed, mayPost: false }, ['notReceivable', 'separationOfDuties', null]],
+      [null, ['notReceivable', 'notReceivable', null]],
+    ] as const) {
+      const both = goodsReceiptActions({ status: 'draft', lines: [] }, order, {
+        holds: (key) => key === PRINT || key === CREATE,
+        reaches: () => true,
+      });
+      expect(both.slice(0, 3).map(({ reason }) => reason)).toEqual(held);
+      expect(both.slice(3)).toEqual(open);
+    }
+    expect(prints('posted', true, null)).toEqual(open);
+    expect(prints('cancelled', true, null)).toEqual([]);
+    for (const status of ['draft', 'posted'] as const) {
+      expect(prints(status, false, null), status).toEqual([
+        { key: 'print', permission: PRINT, enabled: false, reason: 'outOfReach' },
+      ]);
+    }
   });
 
   describe('a return of it', () => {
@@ -524,6 +886,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
             { _id: id(PENS), acceptedQty, returnedQty },
           ],
         },
+        null,
         { holds: (key) => holds.includes(key), reaches: (key) => reaches.includes(key) },
       );
 
@@ -532,7 +895,8 @@ describe('what a record offers (P5 plan §4.4)', () => {
       expect(act([7, 6])).toEqual(offer);
       expect(act([7, 7]), 'all of it went back').toEqual([]);
       expect(act([0, 0]), 'nothing was accepted').toEqual([]);
-      expect(act([7, 0], [[CREATE], [CREATE]]), 'the key of receipts').toEqual([]);
+      const ofReceipts = act([7, 0], [[CREATE], [CREATE]]);
+      expect(ofReceipts.map(({ key }) => key)).toEqual(['signedCopy']);
       for (const status of ['draft', 'cancelled'] as const) {
         expect(act([7, 0], [[RETURN], [RETURN]], status), status).toEqual([]);
       }
@@ -540,6 +904,7 @@ describe('what a record offers (P5 plan §4.4)', () => {
 
     it('is out of reach where that key does not write, wherever the key of receipts does', () => {
       expect(act([7, 0], [[RETURN, CREATE], [CREATE]])).toEqual([
+        { key: 'signedCopy', permission: CREATE, enabled: true, reason: null },
         { key: 'return', permission: RETURN, enabled: false, reason: 'outOfReach' },
       ]);
     });

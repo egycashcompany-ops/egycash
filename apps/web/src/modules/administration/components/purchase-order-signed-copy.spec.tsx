@@ -1,8 +1,9 @@
 // The copy of a purchase order that its supplier signed (P4 plan §8.2, §9.4; P4.W4), proven against what
 // its card draws. The card is the RFQ's, whose own spec holds what the two share
 // (`rfq-signed-copy.spec.tsx`); here is what is the order's: from when it stands and until when each act
-// on it is drawn, a closed order's withdrawal never; its words, its calls and its refusals; and a write
-// that no answer came to, told by the copy the re-read shows.
+// on it is drawn, a closed order's withdrawal never, which is said to whoever would look for it; its
+// words, its calls and its refusals; and a write that no answer came to, told by the copy the re-read
+// shows.
 //
 // The suite runs in node with no DOM. The states and the refs of the card's own components are kept from
 // one drawing to the next, and their effects run when what they watch has changed; the buttons, the
@@ -314,14 +315,44 @@ describe('the card', () => {
     expect(on({ availableActions: [] })).toEqual(['open']);
   });
 
-  it('holds the acts back where the order is out of the reader’s reach, saying why', () => {
+  it('tells whoever may replace a closed order’s copy that it stays, and nobody else (P5.W5a)', () => {
+    const kept = (over: Partial<AdministrationPurchaseOrderDetailDto>): string | null => {
+      record({ signedCopy: COPY, ...over });
+      const said = /data-signed-copy-kept=""[^>]*>([^<]*)</u.exec(drawn());
+      return said?.[1] ?? null;
+    };
+    const closed = { status: 'closed' } as const;
+    expect(kept(closed)).toBe(ar(`${O}.signedCopy.kept`));
+    // Under the file it speaks of.
+    const html = drawn();
+    expect(html.indexOf('data-signed-copy-kept')).toBeGreaterThan(html.indexOf(COPY.fileName));
+    // Where the bin stands, where no copy was kept, and where another may not be filed: it would promise
+    // what the server refuses.
+    expect(kept({})).toBeNull();
+    expect(kept({ ...closed, signedCopy: null })).toBeNull();
+    expect(kept({ status: 'cancelled', availableActions: [] })).toBeNull();
+    expect(kept({ ...closed, availableActions: [] })).toBeNull();
+    const held = [act('signedCopy', ISSUE, 'outOfReach')];
+    expect(kept({ ...closed, availableActions: held })).toBeNull();
+  });
+
+  it('holds the acts back where the order is out of the reader’s reach, saying why, once in words', () => {
     const over = { availableActions: [act('signedCopy', ISSUE, 'outOfReach')] };
     const held = { disabled: true, title: ar(`${O}.reasons.outOfReach`) };
+    const reasons = (html: string): (string | undefined)[] =>
+      [...html.matchAll(/data-act-reason=""[^>]*>([^<]*)</gu)].map(([, said]) => said);
+    record({ signedCopy: COPY });
+    expect(reasons(drawn())).toEqual([]);
     record(over);
-    expect(drawn()).not.toContain(ar(`${P}.caption`, { size: '10' }));
+    const none = drawn();
+    expect(none).not.toContain(ar(`${P}.caption`, { size: '10' }));
+    expect(reasons(none)).toEqual([held.title]);
     expect(button(`${P}.add`)).toMatchObject(held);
     record({ ...over, signedCopy: COPY });
-    drawn();
+    const html = drawn();
+    expect(reasons(html)).toEqual([held.title]);
+    // Under the file and its buttons, which it speaks of.
+    expect(html.indexOf('data-act-reason')).toBeGreaterThan(html.indexOf(COPY.fileName));
     expect(button(`${P}.replace`)).toMatchObject(held);
     expect(button(`${P}.remove`)).toMatchObject(held);
     expect(button(`${P}.open`)?.disabled).toBeUndefined();

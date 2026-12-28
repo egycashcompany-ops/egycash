@@ -1,14 +1,18 @@
-// The signed copy of a document's paper, one card and one file: an awarded RFQ's award sheet, «محضر
-// الترسية الموقّع» (P3 plan §8.2, §9.4; P3.W2), and the copy of a purchase order that its supplier signed
-// (P4 plan §8.2, §9.4; P4.W4). It is filed once the paper is signed, filed again in the place of the
-// first, or taken off. Each document hands in its copy, its words and its calls, as in the cancel of a
-// part (`CancelRemainderDialog.tsx`); what names no document is said in the RFQ's words. Written after the
-// card of a request's files (`DocumentAttachments.tsx`), for a card of one file.
+// The signed copy of a document's paper, one card and one file, for five documents. Two are here: an
+// awarded RFQ's award sheet, «محضر الترسية الموقّع» (P3 plan §8.2, §9.4; P3.W2), and the copy of a purchase
+// order that its supplier signed (P4 plan §8.2, §9.4; P4.W4). A goods receipt's, a supplier return's and a
+// stock adjustment's are in `StockDocumentSignedCopies.tsx` (P5 plan §8.1, §9.4; P5.W6a). It is filed once
+// the paper is signed, filed again in the place of the first, or taken off. Each document hands in its copy,
+// its words and its calls, as in the cancel of a part (`CancelRemainderDialog.tsx`); what names no document
+// is said in the RFQ's words. Written after the card of a request's files (`DocumentAttachments.tsx`), for a
+// card of one file.
 //
 // THE SERVER'S `signedCopy` ACT GATES EVERY WRITE, disabled with its reason where the reader's reach
-// does not cover the document; whoever may read the document may open the copy. Each write sends the
-// version of the record as it now is, so a retry after a moved version carries the new one. The act does
-// not say that a closed order keeps its copy (OD-59 (iii)), so `withdrawable` does.
+// does not cover the document; whoever may read the document may open the copy. THE REASON STANDS IN WORDS
+// under the file, once for the three buttons that one act holds: a title is read with a mouse alone. Each
+// write sends the version of the record as it now is, so a retry after a moved version carries the new one.
+// The act does not say that a closed order keeps its copy (OD-59 (iii)), so `withdrawable` does, and
+// `words.kept` tells whoever may still file one why it cannot be taken off.
 //
 // A COPY MAY BE FILED AGAIN WHATEVER ITS SCAN SAYS, a blocked or an archived one above all: the new file is
 // one of its own. Taking it off asks no reason; its file goes with it, and another may be filed after it.
@@ -85,7 +89,7 @@ const NOT_SAVED: readonly string[] = [
   ErrorCodes.BUSINESS_RULE_VIOLATION,
   ErrorCodes.FILE_CATEGORY_INACTIVE,
 ];
-const notSaved = (error: unknown): boolean =>
+export const notSaved = (error: unknown): boolean =>
   error instanceof ApiError && NOT_SAVED.includes(error.code);
 
 /** What a signed paper may be: a phone photo of it, or a scanned PDF. */
@@ -94,7 +98,7 @@ export const SIGNED_COPY_ACCEPT = ADMINISTRATION_SIGNED_PAPER_MIMES.join(',');
 const allowed = (file: Pick<File, 'type'>): boolean =>
   (ADMINISTRATION_SIGNED_PAPER_MIMES as readonly string[]).includes(file.type);
 
-/** What the card reads of either record. */
+/** What the card reads of each record. */
 interface SignedCopyRecord extends ListedActs {
   id: string;
   number: string | null;
@@ -107,9 +111,9 @@ interface SignedCopyWrite<Sent> {
   isPending: boolean;
 }
 
-interface SignedCopyCardProps {
+export interface SignedCopyCardProps {
   /** Whose copy it is, which names its box: `data-order-signed-copy`, `data-rfq-signed-copy`. */
-  of: 'order' | 'rfq';
+  of: 'adjustment' | 'order' | 'receipt' | 'return' | 'rfq';
   /** The record as it now is: its version is what a write sends. */
   record: SignedCopyRecord;
   copy: AdministrationQuotationFileDto | null;
@@ -124,6 +128,10 @@ interface SignedCopyCardProps {
     moved: string;
     /** Why the act is held back. */
     reason: (key: string) => string;
+    /** Why a copy that may still be replaced is not taken off, where a record's status keeps it. */
+    kept?: string;
+    /** That the copy filed may not be of what the record now says. It holds nothing back. */
+    stale?: string;
   };
   /** The alert for a refused press, or null before one: `failed` when its re-read came to nothing. */
   alert: (error: unknown, failed: boolean) => string | null;
@@ -138,6 +146,8 @@ interface SignedCopyCardProps {
   rereading: boolean;
   /** The copy would not open: the record is behind. */
   onRefused: () => void;
+  /** The card's place on its page's grid, where no column of its own gives it one. */
+  className?: string;
 }
 
 interface SignedCopyDialogProps extends Pick<
@@ -392,7 +402,7 @@ export const signedCopyFocus = (
     ? null
     : (card?.querySelector<HTMLElement>('[data-signed-copy-file]:not([disabled])') ?? null);
 
-const SignedCopyCard = ({
+export const SignedCopyCard = ({
   of,
   record,
   copy,
@@ -407,6 +417,7 @@ const SignedCopyCard = ({
   unread,
   rereading,
   onRefused,
+  className,
 }: SignedCopyCardProps): JSX.Element | null => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -448,7 +459,7 @@ const SignedCopyCard = ({
     setActing((now) => (now === answered ? null : now));
 
   return (
-    <Card>
+    <Card {...(className === undefined ? {} : { className })}>
       {/* The card's own box, which the shared `Card` takes no ref for: where a write looks for the
           button that files. */}
       <div ref={cardRef} className={WRAPS_HEADER} {...{ [`data-${of}-signed-copy`]: '' }}>
@@ -541,6 +552,25 @@ const SignedCopyCard = ({
                 )}
               </div>
             </div>
+          )}
+          {copy !== null && words.stale !== undefined && (
+            <p
+              role="note"
+              data-signed-copy-stale=""
+              className="mt-2 text-xs text-amber-700 dark:text-amber-400"
+            >
+              {words.stale}
+            </p>
+          )}
+          {copy !== null && act?.enabled === true && !withdrawable && words.kept !== undefined && (
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-signed-copy-kept="">
+              {words.kept}
+            </p>
+          )}
+          {why !== undefined && (
+            <p data-act-reason="" className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {why}
+            </p>
           )}
         </CardBody>
       </div>
@@ -648,6 +678,7 @@ export const PurchaseOrderSignedCopy = ({
         removeBody: t(`${ORDER}.signedCopy.removeBody`),
         moved: t(`${ORDER}.refusals.moved`),
         reason: (key) => t(`${ORDER}.reasons.${key}`),
+        kept: t(`${ORDER}.signedCopy.kept`),
       }}
       alert={(error, failed) =>
         alertOf(error, t(`${ORDER}.refusals.${failed ? 'staleUnread' : 'stale'}`), (refused) =>

@@ -189,6 +189,34 @@ export const orderDetail = (
   ...over,
 });
 
+/** Four of the ten came, and the rest were cancelled when the order was ended short (P5.W5a). */
+export const orderEnded = (
+  over: Partial<AdministrationPurchaseOrderDetailDto> = {},
+): AdministrationPurchaseOrderDetailDto =>
+  orderDetail({
+    status: 'closed',
+    receiptStatus: 'fullyReceived',
+    lines: [orderLine({ receivedQty: 4, cancelledQty: 6 })],
+    cancelledTotal: 750,
+    closedAt: '2026-12-26T10:00:00.000Z',
+    closedByUserId: 'u-manager',
+    closedByName: { ar: 'ليلى سامي', en: 'Laila Samy' },
+    closeReason: 'توقف المورد عن التوريد',
+    ...over,
+  });
+
+/** All ten came, and the last receipt closed the order: nobody ended it (P5.W5a). */
+export const orderCompleted = (
+  over: Partial<AdministrationPurchaseOrderDetailDto> = {},
+): AdministrationPurchaseOrderDetailDto =>
+  orderDetail({
+    status: 'closed',
+    receiptStatus: 'fullyReceived',
+    lines: [orderLine({ receivedQty: 10 })],
+    closedAt: '2026-12-26T10:00:00.000Z',
+    ...over,
+  });
+
 /** The same order before its first submission: no number, no day, and nobody's decision on it. */
 export const orderDraft = (
   over: Partial<AdministrationPurchaseOrderDetailDto> = {},

@@ -48,6 +48,8 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
   // A purchase order is what one link asked about, here and among what is still to come.
   ['modules/administration/pages/GoodsReceiptsPage.tsx', ['purchaseOrderId']],
+  // The item is what a link asked about, and the days open on the last thirty every time.
+  ['modules/administration/pages/ItemCardPage.tsx', ['item', 'from', 'to']],
   ['modules/administration/pages/ItemsPage.tsx', []],
   ['modules/administration/pages/OpeningBalancesPage.tsx', []],
   // An RFQ or a purchase request is what one link asked about: kept, it would narrow every later visit.
@@ -60,7 +62,11 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/StockMovementsPage.tsx', ['item', 'from', 'to']],
   // An item is what one link asked about.
   ['modules/administration/pages/StockPage.tsx', ['item']],
+  // A receipt is what one link asked about.
+  ['modules/administration/pages/SupplierReturnsPage.tsx', ['goodsReceiptId']],
   ['modules/administration/pages/SuppliersPage.tsx', []],
+  // The days open on the last thirty every time.
+  ['modules/administration/pages/WarehouseCardPage.tsx', ['from', 'to']],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
   // Marketing and Contracts: the register's tab and the reference lists' are the address's.
@@ -316,6 +322,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/administration/pages/StockIntegrityPage.tsx',
+    '`warehouse` narrows one press of the check — kept, the next visit would check one warehouse and look like the whole company',
+  ],
+  [
     'modules/executive/pages/ExecutiveDecisionsPage.tsx',
     '`tab` is the half of the page being read \u2014 a remembered \u00abالتنبيهات\u00bb would open the page on the half that hides the requests awaiting a decision',
   ],
@@ -382,8 +392,8 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The fourteen that carry one are selects that edit a record, report windows
- * with no control on the page, and `page`-only lists.
+ * rather than assumed. Those that carry one are selects that edit a record, editors whose address or
+ * boxes only look like a filter, report windows with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/executive/pages/ExecutiveBriefPage.tsx'],
@@ -421,6 +431,11 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
   ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
+  ['modules/administration/pages/SupplierReturnDetailPage.tsx'],
+  [
+    'modules/administration/pages/SupplierReturnEditorPage.tsx',
+    'an editor: its address names the receipt a new return is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/marketing/pages/AnnexDetailPage.tsx'],
   ['modules/marketing/pages/ContractDetailPage.tsx'],

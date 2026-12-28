@@ -1,17 +1,19 @@
 // How the stock adjustments' hooks read and write (P5 plan §4.1, §9.4; P5.W1b, P5.W1c): each list asked
-// for as the page hands it; the record asking again while a file of it is being scanned, for no signal
-// says that a scan has answered; and each write handing the API what the screen handed it. What each
-// re-reads after its answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have
-// no DOM, so each hook is called for the options it hands the query or the mutation, over an api client
-// that is watched.
+// for as the page hands it; the record asking again while a file of it or its signed copy is being
+// scanned, for no signal says that a scan has answered; and each write handing the API what the screen
+// handed it. What each re-reads after its answer is in `administration-keys.spec.ts` and
+// `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for the options it hands the query
+// or the mutation, over an api client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
 import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
+import { signedCopy } from '../rfq-fixtures';
 import { pageOf } from '../screen-fixtures';
 import {
   adjustmentAwaiting,
   adjustmentDetail,
   adjustmentDraft,
+  adjustmentPaper,
   adjustmentRow,
   evidenceFile,
 } from '../stock-fixtures';
@@ -20,13 +22,19 @@ import {
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
 } from './administration-keys';
-import { fetchStockAdjustmentAttachment } from './stock-adjustments-api';
+import {
+  fetchStockAdjustmentAttachment,
+  fetchStockAdjustmentSignedCopy,
+  printStockAdjustment,
+} from './stock-adjustments-api';
 import {
   useAddStockAdjustmentAttachment,
   useCancelStockAdjustment,
   useCreateStockAdjustment,
   useDecideStockAdjustment,
+  useFileStockAdjustmentSignedCopy,
   useRemoveStockAdjustmentAttachment,
+  useRemoveStockAdjustmentSignedCopy,
   useReturnStockAdjustment,
   useStockAdjustment,
   useStockAdjustments,
@@ -142,6 +150,28 @@ describe('the record', () => {
     // A hidden tab waits for the reader's return, which reads it.
     expect(refetchIntervalInBackground).toBe(false);
   });
+
+  it('asks again while the signed copy is being scanned too, on one wait with its files (P5.W6a)', () => {
+    const { refetchInterval } = optionsOf(useStockAdjustment('adj-1'));
+    const query = { state: { data: undefined as unknown } };
+    const shows = (
+      scanStatus: 'blocked' | 'clean' | 'pending',
+      file: 'clean' | 'pending' = 'clean',
+    ): number | false => {
+      query.state.data = adjustmentDetail({
+        attachments: [evidenceFile({ scanStatus: file })],
+        signedCopy: signedCopy({ scanStatus }),
+      });
+      return refetchInterval(query);
+    };
+    expect(shows('clean')).toBe(false);
+    expect(shows('pending')).toBe(5_000);
+    vi.setSystemTime(START + 20_000);
+    expect(shows('pending')).toBe(20_000);
+    expect(shows('clean')).toBe(false);
+    expect(shows('blocked')).toBe(false);
+    expect(shows('clean', 'pending')).toBe(5_000);
+  });
 });
 
 describe('a write hands the API what the screen handed it', () => {
@@ -187,6 +217,15 @@ describe('a write hands the API what the screen handed it', () => {
     await expect(press(hook, { id: 'adj-1', body })).resolves.toBeUndefined();
   });
 
+  it('the print, which its page asks for with no hook: nothing but the adjustment it is of', async () => {
+    vi.mocked(post).mockResolvedValueOnce(adjustmentPaper());
+    await expect(printStockAdjustment('adj-1')).resolves.toEqual(adjustmentPaper());
+    expect(post).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1/print',
+      {},
+    );
+  });
+
   it('a file attached, beside what it is and the version of its draft', async () => {
     const file = new File(['%PDF'], 'damage.pdf', { type: 'application/pdf' });
     vi.mocked(upload).mockResolvedValueOnce(undefined);
@@ -212,6 +251,33 @@ describe('a write hands the API what the screen handed it', () => {
     void fetchStockAdjustmentAttachment('adj-1', 'f-1');
     expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
       '/administration/stock-adjustments/adj-1/attachments/f-1',
+    );
+  });
+
+  it('the signed copy filed, by the file and the record’s version alone (P5.W6a)', async () => {
+    const file = new File(['%PDF'], 'signed.pdf', { type: 'application/pdf' });
+    vi.mocked(upload).mockResolvedValueOnce(undefined);
+    const sent = { id: 'adj-1', file, version: 4 };
+    await expect(press(useFileStockAdjustmentSignedCopy, sent)).resolves.toBeUndefined();
+    const [path, form] = vi.mocked(upload).mock.lastCall ?? [];
+    expect(path).toBe('/administration/stock-adjustments/adj-1/signed-copy');
+    expect([...(form as FormData).entries()]).toEqual([
+      ['file', file],
+      ['version', '4'],
+    ]);
+  });
+
+  it('the signed copy taken off by that version, and its bytes read under the record', async () => {
+    vi.mocked(del).mockResolvedValueOnce(undefined);
+    await expect(
+      press(useRemoveStockAdjustmentSignedCopy, { id: 'adj-1', version: 4 }),
+    ).resolves.toBeUndefined();
+    expect(del).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1/signed-copy?version=4',
+    );
+    void fetchStockAdjustmentSignedCopy('adj-1');
+    expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
+      '/administration/stock-adjustments/adj-1/signed-copy',
     );
   });
 });

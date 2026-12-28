@@ -66,6 +66,7 @@ import {
   type AdministrationWorld,
   type Placement,
 } from './helpers/administration-fixtures';
+import { sheetOf } from './helpers/csv-sheet';
 
 const VIEW = 'administrationRfq.view';
 const CREATE = 'administrationRfq.create';
@@ -2791,19 +2792,7 @@ describe('the award sheet (P3 plan §8.2)', () => {
 });
 
 describe('the comparison taken away as a file (P3 plan §8.4)', () => {
-  /** What Excel would hold: the headers, then a row per offer, each cell the text it was sent as. */
-  const sheetOf = async (res: Answer): Promise<Record<string, string>[]> => {
-    expect(res.status, res.text).toBe(200);
-    const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]), {
-      map: (cell: string) => cell,
-    });
-    const [headers = [], ...rows] = sheet
-      .getSheetValues()
-      .slice(1)
-      .map((row) => (row as string[]).slice(1));
-    return rows.map((row) => Object.fromEntries(headers.map((name, at) => [name, row[at] ?? ''])));
-  };
-  /** The same file, each cell read as a spreadsheet does: a number is a number, a date a date. */
+  /** A column of the file, each cell read as a spreadsheet does: a number is a number, a date a date. */
   const valuesOf = async (res: Answer, column: string): Promise<unknown[]> => {
     const sheet = await new ExcelJS.Workbook().csv.read(Readable.from([res.text]));
     const [headers = [], ...rows] = sheet

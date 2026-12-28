@@ -103,11 +103,14 @@ export const halvesOf = (
       }
     : {
         kind: null,
-        issuedAt: null,
         renewedAt: null,
         // KEPT, not nulled: the expiry belongs to both halves (the contract header says why), so
         // correcting a licence from company to personal must not throw its expiry away.
         expiresAt: dateOrNull(input.expiresAt),
+        // KEPT for the same reason, and the owner's sheets are why: 33 of his weapon rows carry
+        // «إعفاء ق . م» AND «تاريخ الاصدار», so a personal licence that could not hold an issue
+        // date could not hold his paper. See the contract header.
+        issuedAt: dateOrNull(input.issuedAt),
         militaryExemption: flagOrNull(input.militaryExemption),
         renewed: flagOrNull(input.renewed),
       };

@@ -10,7 +10,10 @@
 // procurement's and the stuck notice with the decision and the return (P2.4); the cancel's with
 // its act (P2.5); the daily reminder with the sweep (P2.7). Procurement is whoever may draft a request
 // for quotation since P3.8. What becomes of a request once it is approved, its requester hears here too
-// (P4.8): the orders tell it of theirs, and it of a remainder's cancel.
+// (P4.8): the orders tell it of theirs, and it of a remainder's cancel; and of the goods, that they arrived
+// or will not (P5.11b; P5 plan §11.1). NOT TOLD, on purpose: goods sent back to their supplier, which come
+// again only while their order goes on, or a receipt put right on such an order (P5Q-4); and that a request
+// closed.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { type StuckAudience } from '../../shared/approval-trail';
@@ -171,7 +174,7 @@ export const sendStuck = async (
 export const notifyStuck = (...args: Parameters<typeof sendStuck>): Promise<void> =>
   sendStuck(...args).catch(() => undefined);
 
-// ── What became of an approved request (P4 plan §11.1; P4.8) ────────────────
+// ── What became of an approved request (P4 plan §11.1; P4.8; P5 plan §11.1; P5.11b) ──
 //
 // To its requester, by login, whatever has become of them since. An order's notice never names the
 // order, which they may not open, only their own request.
@@ -211,6 +214,36 @@ export const notifyOrderCancelled = (requestIds: readonly string[]): Promise<voi
       ...about(doc),
     }),
   );
+
+/** A goods receipt was posted that accepted goods for these requests. */
+export const notifyGoodsReceived = (requestIds: readonly string[]): Promise<void> =>
+  tellRequesters(requestIds, (doc) =>
+    notificationsService.notify({
+      template: AdministrationTemplates.PurchaseRequestGoodsReceived,
+      to: { userId: String(doc.requesterUserId) },
+      ...about(doc),
+    }),
+  );
+
+const sendDeliveryEnded = (doc: AdministrationPurchaseRequestDoc & { number: string }) =>
+  notificationsService.notify({
+    template: AdministrationTemplates.PurchaseRequestDeliveryEnded,
+    to: { userId: String(doc.requesterUserId) },
+    ...about(doc),
+  });
+
+/** Goods an order was to bring for these requests will not come: the closed among them are told too. */
+export const notifyDeliveryEnded = (requestIds: readonly string[]): Promise<void> =>
+  tellRequesters(requestIds, sendDeliveryEnded);
+
+/**
+ * The same, to those of these requests that have closed alone: what was cancelled can be ordered again on
+ * any other, and on them it cannot.
+ */
+export const notifyDeliveryEndedOfClosed = (requestIds: readonly string[]): Promise<void> =>
+  tellRequesters(requestIds, async (doc) => {
+    if (doc.status === 'closed') await sendDeliveryEnded(doc);
+  });
 
 /** What was left of the request, or part of it, was cancelled, whoever cancelled it. */
 export const notifyRemainderCancelled = async (

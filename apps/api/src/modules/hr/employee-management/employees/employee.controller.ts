@@ -37,6 +37,7 @@ import { type EmployeeDoc } from './employee.model';
 import { employeeService } from './employee.service';
 import { toEmployeeDto, toMyEmployeeSummaryDto, toRehireCheckResultDto } from './employee.mapper';
 import { resolvePlacements } from './employee-placement';
+import { resolveAccounts } from './employee-account';
 import { exportEmployeeRows } from './employee-export';
 import { employeeIdCardService } from './employee-id-card.service';
 import { executeEmployeePurge, planEmployeePurge } from './employee-purge';
@@ -119,9 +120,15 @@ export const listEmployees = async (req: Request, res: Response): Promise<void> 
   const { query } = validated<never, ListEmployeesQuery>(req);
   const visible = visibility(req);
   const page = await employeeService.list(query, scopeSelector(ctx, 'employee.view'));
-  // Names for the whole page in one read per catalogue — never one lookup per row.
-  const placement = await resolvePlacements(page.items);
-  okPage(res, page, (d) => toEmployeeDto(d, visible, placement.for(d)));
+  // Names and logins for the whole page in one read per collection — never one lookup per row.
+  const [placement, accounts] = await Promise.all([
+    resolvePlacements(page.items),
+    resolveAccounts(page.items),
+  ]);
+  okPage(res, page, (d) => ({
+    ...toEmployeeDto(d, visible, placement.for(d)),
+    account: accounts.for(d),
+  }));
 };
 
 /** The list's matches for the Excel file, the national IDs whole (`employee-export.ts`). */

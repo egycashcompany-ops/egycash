@@ -17,6 +17,7 @@ import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
@@ -24,6 +25,7 @@ import {
   ADMINISTRATION_QUOTATION_ACTIONS,
   ADMINISTRATION_QUOTATION_STATUSES,
   ADMINISTRATION_REJECTION_REASONS,
+  ADMINISTRATION_RETURN_OUTCOMES,
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_SIGNATORY_ROLES,
@@ -31,7 +33,9 @@ import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
+  ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
@@ -47,6 +51,7 @@ import {
   REFUSAL_FIELD_KEYS,
   REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
+  RETURN_REFUSAL_KEYS,
   RFQ_REFUSAL_KEYS,
 } from './lib/refusals';
 import { GOODS_RECEIPT_RECORD_ACTS } from './lib/goods-receipt-view';
@@ -55,6 +60,7 @@ import { REQUEST_RECORD_ACTS } from './lib/purchase-request-view';
 import { OFFER_MARKS, RFQ_RECORD_ACTS } from './lib/rfq-view';
 import { STOCK_ADJUSTMENT_RECORD_ACTS } from './lib/stock-adjustment-view';
 import { type StockEmpty } from './lib/stock-view';
+import { SUPPLIER_RETURN_RECORD_ACTS } from './lib/supplier-return-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
 
@@ -130,6 +136,18 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (reason) => `administration.purchaseOrders.reasons.${reason}`,
     ),
   },
+  // Picked from `purchaseOrderReasonKey`, where the order is one to end short (P5.W5b).
+  {
+    name: 'a held cancel of the last unit to come',
+    keys: ['administration.purchaseOrders.reasons.nothingLeftClose'],
+  },
+  // What has arrived of it (P5.W5a).
+  {
+    name: 'an order’s supply',
+    keys: ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES.map(
+      (status) => `administration.purchaseOrders.receiptStatus.${status}`,
+    ),
+  },
   {
     name: 'what was taken of a draft order’s line',
     keys: ['Offer', 'Source'].flatMap((of) => [
@@ -157,6 +175,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'cancelledAt',
       'cancelledBy',
       'cancelReason',
+      // How it closed (P5.W5a).
+      'closedAt',
+      'closedBy',
+      'closeReason',
       // How often its paper was printed, and when it last was (P4.W4).
       'printCount',
       'lastPrintedAt',
@@ -168,8 +190,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
   {
-    name: 'what became of an order’s submission, issue or cancel that no answer came to',
-    keys: ['submit', 'issue', 'cancel'].flatMap((act) =>
+    name: 'what became of an order’s submission, issue, cancel or short-close that no answer came to',
+    keys: ['submit', 'issue', 'cancel', 'close'].flatMap((act) =>
       ['landed', 'overtaken'].map((word) => `administration.purchaseOrders.dialogs.${act}.${word}`),
     ),
   },
@@ -246,6 +268,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     name: 'stock movement kind',
     keys: ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => `administration.stock.kind.${kind}`),
   },
+  // P5.W6b: a check's name, what it holds equal, and what it counts.
+  ...['check', 'checkIs', 'compared'].map((what) => ({
+    name: `stock integrity ${what}`,
+    keys: ADMINISTRATION_STOCK_INTEGRITY_CHECKS.map(
+      (check) => `administration.stock.integrity.${what}.${check}`,
+    ),
+  })),
   {
     name: 'stock adjustment reason',
     keys: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.map(
@@ -265,10 +294,11 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     keys: STOCK_ADJUSTMENT_RECORD_ACTS.map((act) => `administration.stockAdjustments.acts.${act}`),
   },
   {
+    // An adjustment is written on no order.
     name: 'stock adjustment act reason',
-    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.map(
-      (reason) => `administration.stockAdjustments.reasons.${reason}`,
-    ),
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
+      (reason) => reason !== 'notReceivable',
+    ).map((reason) => `administration.stockAdjustments.reasons.${reason}`),
   },
   {
     name: 'a stock adjustment’s step',
@@ -297,8 +327,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'what became of an adjustment’s act that no answer came to',
     keys: [
-      // The edit is a page, which says its own of a save that no answer came to.
-      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit').map((act) => `${act}.landed`),
+      // The edit is a page, which says its own of a save that no answer came to; the print changes nothing.
+      ...STOCK_ADJUSTMENT_RECORD_ACTS.filter((act) => act !== 'edit' && act !== 'print').map(
+        (act) => `${act}.landed`,
+      ),
       // Another reader's submission or cancel is told from this one's; a decision and a return are not.
       'submit.overtaken',
       'cancel.overtaken',
@@ -350,10 +382,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   {
-    // Nobody decides an opening, so it waits on no rung.
+    // Nobody decides an opening, so it waits on no rung; and it is written on no order.
     name: 'opening balance act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason !== 'notYourStep',
+      (reason) => reason !== 'notYourStep' && reason !== 'notReceivable',
     ).map((reason) => `administration.openingBalances.reasons.${reason}`),
   },
   {
@@ -398,16 +430,16 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   // A goods receipt's acts and why the API holds one of them, why goods are refused, what its cancel
   // says of an act no answer came to, and what is said above a draft and under its lines (P5.W3a); what
-  // its form says, and what a refused save is told (P5.W3b).
+  // its form says, and what a refused save is told (P5.W3b); what its posting says of itself (P5.W4b).
   {
     name: 'goods receipt act',
     keys: GOODS_RECEIPT_RECORD_ACTS.map((act) => `administration.goodsReceipts.acts.${act}`),
   },
   {
-    // Nobody decides a receipt, and whoever approved the order is held from its posting alone (P5.W4).
+    // Nobody decides a receipt; whoever approved the order is held from its posting.
     name: 'goods receipt act reason',
     keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
-      (reason) => reason === 'outOfReach',
+      (reason) => reason !== 'notYourStep',
     ).map((reason) => `administration.goodsReceipts.reasons.${reason}`),
   },
   {
@@ -418,12 +450,25 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   {
     name: 'a refused receipt’s re-read',
-    keys: ['stale', 'staleUnread'].map((word) => `administration.goodsReceipts.refusals.${word}`),
+    keys: ['stale', 'staleUnread', 'moved'].map(
+      (word) => `administration.goodsReceipts.refusals.${word}`,
+    ),
   },
   {
-    name: 'what became of a receipt’s cancel that no answer came to',
-    keys: ['landed', 'overtaken'].map(
-      (word) => `administration.goodsReceipts.dialogs.cancel.${word}`,
+    name: 'what the posting of a receipt says of itself first',
+    keys: [
+      'noLines',
+      'dialogs.post.body',
+      'dialogs.post.nothingAccepted',
+      'dialogs.post.nothingKept',
+      'dialogs.post.notKept',
+      'dialogs.post.unread',
+    ].map((word) => `administration.goodsReceipts.${word}`),
+  },
+  {
+    name: 'what became of a receipt’s act that no answer came to',
+    keys: ['post', 'cancel'].flatMap((act) =>
+      ['landed', 'overtaken'].map((word) => `administration.goodsReceipts.dialogs.${act}.${word}`),
     ),
   },
   { name: 'a goods receipt refusal’s detail', keys: RECEIPT_REFUSAL_KEYS },
@@ -439,7 +484,6 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'receivable.record',
       'receivable.recordOf',
       'editor.newTitle',
-      'editor.draftOnly',
       'editor.startsFromOrder',
       'editor.linesHint',
       'editor.neededToPost',
@@ -465,27 +509,108 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   {
     name: 'what is said above a draft receipt',
     keys: [
-      'draftNote',
-      ...[
-        'approver',
-        'orderEnded',
-        'otherDraft',
-        'otherDraftOf',
-        'sameNote',
-        'sameNoteOf',
-        'sameNoteClosed',
-        'sameNoteDraft',
-        'sameNoteDraftOf',
-        'sameNoteDraftClosed',
-        'open',
-      ].map((note) => `notes.${note}`),
-    ].map((word) => `administration.goodsReceipts.${word}`),
+      'approver',
+      'orderEnded',
+      'otherDraft',
+      'otherDraftOf',
+      'sameNote',
+      'sameNoteOf',
+      'sameNoteClosed',
+      'sameNoteDraft',
+      'sameNoteDraftOf',
+      'sameNoteDraftClosed',
+      'open',
+    ].map((note) => `administration.goodsReceipts.notes.${note}`),
   },
   {
     name: 'a mark under a draft receipt’s line',
     keys: ['overToCome', 'reasonMissing', 'reasonWordsMissing', 'unitNow'].map(
       (word) => `administration.goodsReceipts.lines.${word}`,
     ),
+  },
+  // What a supplier return is, why, and what it did to its order, under the receipt it takes back from
+  // (P5.W5a).
+  {
+    name: 'why goods went back',
+    keys: ADMINISTRATION_SUPPLIER_RETURN_REASONS.map(
+      (reason) => `administration.supplierReturns.reasonCodes.${reason}`,
+    ),
+  },
+  {
+    name: 'which of the two a return is, and what it did to the order',
+    keys: ['kinds.goods', 'kinds.correction', 'order.tookBack', 'order.unchanged'].map(
+      (word) => `administration.supplierReturns.${word}`,
+    ),
+  },
+  // A return's own record (P5.W4a): its acts and why the API holds one, what becomes of the order before
+  // it is posted, what its posting is refused for, and what is said of an act no answer came to.
+  {
+    name: 'supplier return act',
+    keys: SUPPLIER_RETURN_RECORD_ACTS.map((act) => `administration.supplierReturns.acts.${act}`),
+  },
+  {
+    // Nobody decides a return, and nobody is held from posting their own.
+    name: 'supplier return act reason',
+    keys: ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS.filter(
+      (reason) => reason === 'outOfReach',
+    ).map((reason) => `administration.supplierReturns.reasons.${reason}`),
+  },
+  {
+    name: 'what posting a return does to its order',
+    keys: ADMINISTRATION_RETURN_OUTCOMES.map(
+      (outcome) => `administration.supplierReturns.effects.${outcome}`,
+    ),
+  },
+  {
+    name: 'a refused return’s re-read',
+    keys: ['stale', 'staleUnread', 'moved'].map(
+      (word) => `administration.supplierReturns.refusals.${word}`,
+    ),
+  },
+  {
+    name: 'what became of a return’s act that no answer came to',
+    keys: ['post', 'cancel'].flatMap((act) =>
+      ['landed', 'overtaken'].map(
+        (word) => `administration.supplierReturns.dialogs.${act}.${word}`,
+      ),
+    ),
+  },
+  { name: 'a supplier return refusal’s detail', keys: RETURN_REFUSAL_KEYS },
+  {
+    name: 'a mark under a draft return’s line',
+    keys: ['overReturnable', 'reasonWordsMissing'].map(
+      (word) => `administration.supplierReturns.lines.${word}`,
+    ),
+  },
+  {
+    name: 'an empty register of returns',
+    keys: ['filtered', 'none', 'noneCreate'].map(
+      (word) => `administration.supplierReturns.empty.${word}`,
+    ),
+  },
+  // What the form of a return says, and what is asked of one of its boxes (P5.W4b).
+  {
+    name: 'a return’s editor',
+    keys: [
+      'editor.newTitle',
+      'editor.startsFromReceipt',
+      'editor.nothingLeft',
+      'editor.correctionIs',
+      'editor.linesHint',
+      'editor.neededToPost',
+      'editor.recordUnknown',
+      'editor.drafts',
+      'editor.notEditable',
+      'editor.movedOn',
+      'editor.record',
+      'editor.unread',
+      'editor.returnableUnread',
+      'editor.returnableNeverRead',
+      'editor.stale',
+      'editor.staleUnread',
+      'errors.qty',
+      'lines.returnableIs',
+    ].map((word) => `administration.supplierReturns.${word}`),
   },
   // The status words every register and the item's record show, picked by a ternary.
   {
@@ -526,6 +651,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'purchaseOrders',
       'stock',
       'goodsReceipts',
+      'supplierReturns',
       'stockAdjustments',
       'procurementPolicy',
     ].map((page) => `administration.nav.${page}`),
@@ -617,6 +743,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.updated',
       'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
+      // P5.W5b.
+      'purchaseOrders.outcomes.closed',
       'purchaseOrders.outcomes.remainderCancelled',
       // P4.W4: the print's own title is the RFQ's, and so are the signed copy's two.
       'purchaseOrders.exportFailed',
@@ -638,6 +766,19 @@ describe('a toast’s title is read whole on a phone', () => {
       'goodsReceipts.outcomes.cancelled',
       // P5.W3b.
       'goodsReceipts.updated',
+      // P5.W4a.
+      'supplierReturns.outcomes.posted',
+      'supplierReturns.outcomes.cancelled',
+      // P5.W4b.
+      'goodsReceipts.outcomes.posted',
+      'supplierReturns.updated',
+      // P5.W6a.
+      'stock.exportFailed',
+      'stock.movements.exportFailed',
+      'goodsReceipts.exportFailed',
+      // P5.W6b: a card's print is titled as the RFQ's.
+      'stock.itemCard.exportFailed',
+      'stock.warehouseCard.exportFailed',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -698,6 +839,139 @@ describe('the stock’s words that would mislead by another', () => {
       'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
       'What was issued on paper is not taken off the balance until a stock adjustment records it.',
     ],
+    // An item's card, as the plan gives its words (P5.W6b): the balance it opens with is no opening
+    // balance, and each sentence of nothing moved is true of its own question alone.
+    ['stock.itemCard.title', 'كارت صنف', 'Item card'],
+    ['stock.itemCard.party', 'الطرف الآخر', 'Other party'],
+    ['stock.itemCard.balance', 'الرصيد', 'Balance'],
+    ['stock.itemCard.opening', 'رصيد أول المدة', 'Balance at start of period'],
+    ['stock.itemCard.closing', 'رصيد آخر المدة', 'Balance at end of period'],
+    ['stock.kind.openingBalance', 'رصيد افتتاحي', 'Opening balance'],
+    ['stock.itemCard.allWarehouses', 'كل المخازن ضمن نطاقك', 'All warehouses within your reach'],
+    ['stock.allWarehouses', 'كل المخازن', 'All warehouses'],
+    [
+      'stock.itemCard.paperReach',
+      'كل المخازن ضمن نطاق الحساب الذي طبع الكارت',
+      'All warehouses within the reach of the account that printed the card',
+    ],
+    [
+      'stock.itemCard.notMoved',
+      'لم يتحرك هذا الصنف في المخزن خلال هذه الفترة.',
+      'This item did not move in the warehouse in this period.',
+    ],
+    [
+      'stock.itemCard.neverMoved',
+      'لم يتحرك هذا الصنف في المخزن.',
+      'This item has not moved in the warehouse.',
+    ],
+    [
+      'stock.itemCard.notMovedAnywhere',
+      'لم يتحرك هذا الصنف خلال هذه الفترة في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+      'This item did not move in this period in a warehouse within your reach and the branch chosen in the top bar.',
+    ],
+    [
+      'stock.itemCard.paperNotMoved',
+      'لم يتحرك هذا الصنف في هذه المخازن خلال هذه الفترة.',
+      'This item did not move in these warehouses in this period.',
+    ],
+    [
+      'stock.itemCard.before',
+      'حركات في الصفحات السابقة: {{count}}',
+      'Movements on earlier pages: {{count}}',
+    ],
+    [
+      'stock.itemCard.after',
+      'حركات في الصفحات التالية: {{count}}',
+      'Movements on later pages: {{count}}',
+    ],
+    ['stock.itemCard.sinceFirst', 'منذ أول حركة', 'From the first movement'],
+    [
+      'stock.itemCard.notFound',
+      'تعذّر العثور على الصنف أو المخزن.',
+      'The item or the warehouse could not be found.',
+    ],
+    ['stock.itemCard.itemNotFound', 'تعذّر العثور على الصنف.', 'The item could not be found.'],
+    // A store's card (P5.W6b): the two ends of the days, and what an empty one says of the category.
+    ['stock.warehouseCard.title', 'كارت مخزن', 'Warehouse card'],
+    ['stock.warehouseCard.opening', 'أول المدة', 'Start of period'],
+    ['stock.warehouseCard.closing', 'آخر المدة', 'End of period'],
+    [
+      'stock.warehouseCard.empty',
+      'لم يتحرك أي صنف في هذا المخزن حتى نهاية هذه الفترة.',
+      'No item has moved in this warehouse by the end of this period.',
+    ],
+    [
+      'stock.warehouseCard.emptyCategory',
+      'لم يتحرك أي صنف من هذا التصنيف في هذا المخزن حتى نهاية هذه الفترة.',
+      'No item of this category has moved in this warehouse by the end of this period.',
+    ],
+    [
+      'stock.warehouseCard.notFound',
+      'تعذّر العثور على المخزن.',
+      'The warehouse could not be found.',
+    ],
+    // The integrity report's (P5.W6b): who may run it, what a clean one says, and the two figures of a
+    // difference, which a swap would turn round.
+    ['stock.integrity.title', 'مطابقة الأرصدة', 'Stock integrity'],
+    [
+      'stock.integrity.readsOnly',
+      'يعرض هذا التقرير الفروق ولا يصحّح شيئًا.',
+      'This report shows differences and corrects nothing.',
+    ],
+    [
+      'stock.integrity.wholeCompany',
+      'لا يضيّق الفرع المختار في الشريط العلوي هذا التقرير.',
+      'The branch chosen in the top bar does not narrow this report.',
+    ],
+    [
+      'stock.integrity.orgOnly',
+      'يتطلب هذا التقرير صلاحية عرض المخزون على مستوى الشركة كلها.',
+      'This report needs the stock view permission for the whole company.',
+    ],
+    [
+      'stock.integrity.clean',
+      'كل الأرصدة مطابقة لحركاتها.',
+      'Every balance matches its movements.',
+    ],
+    ['stock.integrity.none', 'لا توجد فروق.', 'No differences.'],
+    [
+      'stock.integrity.notOfOne',
+      'لم يُجرَ هذا الفحص، لأنه لا يخص مخزنًا بعينه، ويُجرى عند مطابقة كل المخازن.',
+      'This check did not run, because it is not of one warehouse. It runs when all warehouses are checked.',
+    ],
+    [
+      'stock.integrity.tooLong',
+      'استغرقت القراءة وقتًا أطول من المسموح.',
+      'Reading took longer than allowed.',
+    ],
+    [
+      'stock.integrity.oneWarehouse',
+      'يمكن إجراء المطابقة لمخزن واحد.',
+      'The check can be run for one warehouse.',
+    ],
+    ['stock.integrity.found', 'فروق', 'Differences'],
+    ['stock.integrity.figureColumn', 'موضع الفرق', 'What differs'],
+    ['stock.integrity.expected', 'المتوقع', 'Expected'],
+    ['stock.integrity.actual', 'المسجّل', 'Recorded'],
+    ['stock.integrity.itemGone', 'صنف غير موجود', 'An item that is not there'],
+    ['stock.integrity.warehouseGone', 'مخزن غير موجود', 'A warehouse that is not there'],
+    ['stock.integrity.check.balances', 'الأرصدة وحركاتها', 'Balances and their movements'],
+    [
+      'stock.integrity.check.documents',
+      'المستندات المُرحَّلة وحركاتها',
+      'Posted documents and their movements',
+    ],
+    [
+      'stock.integrity.check.counters',
+      'كميات البنود ومستنداتها',
+      'Line quantities and their documents',
+    ],
+    ['stock.integrity.check.requests', 'طلبات شراء لم تُغلق', 'Purchase requests left open'],
+    [
+      'stock.integrity.checkIs.documents',
+      'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، ويُبحث عن كل حركة بلا مستند.',
+      'The lines of posted documents are compared with the movements they recorded, and every movement without a document is looked for.',
+    ],
     // An opening balance's, as the plan gives them (P5.W2).
     ['postingStatus.draft', 'مسودة', 'Draft'],
     ['postingStatus.posted', 'مُرحَّل', 'Posted'],
@@ -730,13 +1004,13 @@ describe('the stock’s words that would mislead by another', () => {
     ['goodsReceipts.receivable.received', 'المستلم', 'Received'],
     [
       'goodsReceipts.receivable.empty',
-      'لا يوجد ما ينتظر توريده إلى مخازنك.',
-      'Nothing is still to come to your warehouses.',
+      'لا يوجد ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+      'Nothing is still to come to your warehouses within the branch chosen in the top bar.',
     ],
     [
       'goodsReceipts.receivable.emptyOrder',
-      'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.',
-      'Nothing on this purchase order is still to come to your warehouses.',
+      'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+      'Nothing on this purchase order is still to come to your warehouses within the branch chosen in the top bar.',
     ],
     ['goodsReceipts.rejected', 'به مرفوض', 'Has refused goods'],
     [
@@ -758,13 +1032,300 @@ describe('the stock’s words that would mislead by another', () => {
       'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
       'You approved this purchase order, so you may not post its goods receipt.',
     ],
+    [
+      'goodsReceipts.reasons.notReceivable',
+      'لم يعد يُستلم شيء على أمر الشراء هذا.',
+      'Nothing is received on this purchase order any more.',
+    ],
     ['goodsReceipts.attachments.title', 'مستندات التوريد', 'Delivery documents'],
+    // What the three papers of the warehouses are titled, and who signs each (P5.W6a).
+    ['paper.department.stores', 'المخازن', 'Warehouses'],
+    ['goodsReceipts.paper.title', 'إذن استلام', 'Goods receipt'],
+    ['goodsReceipts.paper.signature.postedBy', 'القائم بالترحيل', 'Posted by'],
+    ['goodsReceipts.paper.signature.deliveredBy', 'القائم بالتسليم', 'Delivered by'],
+    ['supplierReturns.paper.title', 'مرتجع مشتريات', 'Supplier return'],
+    [
+      'supplierReturns.paper.signature.supplier',
+      'مندوب المورد المستلم',
+      'Supplier’s representative who takes the goods',
+    ],
+    ['stockAdjustments.paper.title', 'تسوية مخزنية', 'Stock adjustment'],
+    ['stockAdjustments.paper.signature.submittedBy', 'مقدِّم التسوية', 'Submitted by'],
+    // And the copy of each once it is signed.
+    ['goodsReceipts.signedCopy.title', 'إذن الاستلام الموقّع', 'Signed goods receipt'],
+    ['supplierReturns.signedCopy.title', 'مرتجع المشتريات الموقّع', 'Signed supplier return'],
+    ['stockAdjustments.signedCopy.title', 'التسوية المخزنية الموقّعة', 'Signed stock adjustment'],
+    [
+      'stockAdjustments.signedCopy.stale',
+      'رُفعت هذه النسخة قبل آخر تقديم للتسوية، فقد لا تطابق ما قُدِّم بعدها.',
+      'This copy was filed before the stock adjustment was last submitted, so it may not match what was submitted since.',
+    ],
     // P5.W3b.
     ['goodsReceipts.receivable.record', 'تسجيل الاستلام', 'Record the receipt'],
     [
       'goodsReceipts.editor.startsFromOrder',
       'يبدأ إذن الاستلام من أمر شراء ومخزن',
       'A goods receipt starts from a purchase order and a warehouse',
+    ],
+    // What has arrived of an order and how it closed, as the plan gives them (P5.W5a).
+    ['purchaseOrders.fields.supply', 'التوريد', 'Supply'],
+    ['purchaseOrders.columns.supply', 'التوريد', 'Supply'],
+    ['purchaseOrders.receiptStatus.notReceived', 'لم يصل منه شيء', 'Nothing has arrived'],
+    ['purchaseOrders.receiptStatus.partiallyReceived', 'وصل جزء منه', 'Partly arrived'],
+    // True of one received whole and of one ended short, so it never says "received in full".
+    [
+      'purchaseOrders.receiptStatus.fullyReceived',
+      'لم يبقَ منه ما يُورَّد',
+      'Nothing left to come',
+    ],
+    ['purchaseOrders.lines.received', 'المستلم: {{qty}}', 'Received: {{qty}}'],
+    ['goodsReceipts.lines.toComeIs', 'المتبقي توريده: {{qty}}', 'Still to come: {{qty}}'],
+    ['purchaseOrders.fields.closedAt', 'تاريخ الإغلاق', 'Closed on'],
+    ['purchaseOrders.fields.closedBy', 'أنهاه', 'Ended by'],
+    ['purchaseOrders.fields.closeReason', 'سبب الإنهاء', 'Reason for ending it'],
+    [
+      'purchaseOrders.closedByReceipt',
+      'أُغلق باكتمال توريده',
+      'Closed when its delivery was complete',
+    ],
+    // The figures under them do not change: once goods came, neither is what is still on order.
+    [
+      'purchaseOrders.lines.held',
+      'نصيبه من الأمر الآن: {{qty}}',
+      'Its part of the order now: {{qty}}',
+    ],
+    [
+      'purchaseOrders.totals.remaining',
+      'قيمة الأمر بعد الإلغاء قبل الضريبة',
+      'Order value after the cancellation, before tax',
+    ],
+    [
+      'purchaseOrders.receipts.none',
+      'لا يوجد إذن استلام على أمر الشراء هذا بعد.',
+      'No goods receipt on this purchase order yet.',
+    ],
+    // Of the receipts alone: the order's own failed read has other words.
+    [
+      'purchaseOrders.receipts.behind',
+      'تعذّرت قراءة أذون الاستلام من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
+      'The goods receipts could not be read again — what shows here is from the last read, and may have changed since.',
+    ],
+    [
+      'purchaseOrders.signedCopy.kept',
+      'أُغلق أمر الشراء، فلا يمكن إزالة النسخة الموقّعة، ويمكن استبدالها.',
+      'This order has closed, so its signed copy can no longer be removed; it can still be replaced.',
+    ],
+    ['purchaseRequests.fields.closedAt', 'تاريخ الإغلاق', 'Closed on'],
+    // A condition and never a forecast: its reader may not see every order.
+    [
+      'purchaseRequests.dialogs.cancelRemainder.body',
+      'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُشترى، ولم يبقَ مفتوحًا أي أمر شراء يشمل شيئًا منه.',
+      'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to buy and no order that holds any of it is still open.',
+    ],
+    // A return's two kinds, and what became of the quantity on the order.
+    ['supplierReturns.kinds.goods', 'إرجاع بضاعة إلى المورد', 'Goods sent back to the supplier'],
+    [
+      'supplierReturns.kinds.correction',
+      'تصحيح خطأ في إدخال الاستلام',
+      'Correction of a receipt typed wrong',
+    ],
+    [
+      'supplierReturns.order.tookBack',
+      'خُصمت الكمية مما استُلم على أمر الشراء.',
+      'The quantity was taken off what the order received.',
+    ],
+    [
+      'supplierReturns.order.unchanged',
+      'لم يتغيّر ما استُلم على أمر الشراء.',
+      'What the order received did not change.',
+    ],
+    ['supplierReturns.reasonCodes.damaged', 'تالف', 'Damaged'],
+    ['supplierReturns.reasonCodes.offSpec', 'مخالف للمواصفات', 'Off specification'],
+    ['supplierReturns.reasonCodes.expired', 'منتهي الصلاحية', 'Expired'],
+    ['supplierReturns.reasonCodes.entryError', 'خطأ في إدخال الاستلام', 'Receipt typed wrong'],
+    ['supplierReturns.reasonCodes.other', 'أخرى', 'Other'],
+    // How an order ends once goods came of it, and what its paper says of a cut (P5.W5b).
+    ['purchaseOrders.acts.close', 'إنهاء أمر الشراء', 'End purchase order'],
+    ['purchaseOrders.dialogs.close.title', 'إنهاء أمر الشراء', 'End the purchase order'],
+    [
+      'purchaseOrders.dialogs.close.body',
+      'لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.',
+      'What is still to come will not arrive. It is cancelled and goes back to the purchase requests, and the order closes for good.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.issued',
+      'صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
+      'This order was issued to the supplier — once it is ended, print it and send them that copy, which says what was cancelled.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.landed',
+      'هذا الإنهاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+      'This ending is recorded in your name — check the order on this page.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.overtaken',
+      'لم يؤكد الخادم إنهاءك أمر الشراء هذا، وقد أنهاه مستخدم آخر.',
+      'The server did not confirm your ending. Another user ended this order.',
+    ],
+    ['purchaseOrders.outcomes.closed', 'أُنهي أمر الشراء', 'Purchase order ended'],
+    [
+      'purchaseOrders.closedRequests',
+      // Worded to hold for one request and for several.
+      'ما يُلغى من نصيب طلب شراء سبق إغلاقه ({{numbers}}) لا يمكن شراؤه من جديد.',
+      'What is cancelled for a purchase request that has closed already ({{numbers}}) cannot be ordered again.',
+    ],
+    [
+      'purchaseOrders.dialogs.cancelRemainder.bodyClose',
+      'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغاء كل المتبقي توريده استخدم «إنهاء أمر الشراء».',
+      'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel all that is still to come, end the order.',
+    ],
+    [
+      'purchaseOrders.reasons.nothingLeftClose',
+      'لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة واحدة — استخدم «إنهاء أمر الشراء».',
+      'One unit is all that is still to come on this order — end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.nothingLeftClose',
+      'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
+      'This leaves nothing still to come on the order — end the order instead.',
+    ],
+    // Each says which act ends the order (P5 plan §16, criterion 8).
+    [
+      'purchaseOrders.reasons.nothingLeft',
+      'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+      'One unit is left on this order — cancel the order itself.',
+    ],
+    [
+      'purchaseOrders.refusals.nothingLeft',
+      'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+      'This leaves nothing on the order — cancel the order itself.',
+    ],
+    [
+      'purchaseOrders.refusals.receiptPosted',
+      'رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء».',
+      'A goods receipt was posted on this order: end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.receiptNone',
+      'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',
+      'No goods receipt was posted on this order: cancel the order instead.',
+    ],
+    ['purchaseOrders.lines.left', 'بعد الإلغاء: {{qty}}', 'After the cancellation: {{qty}}'],
+    // The supplier returns', and what a receipt says of its own (P5.W4a).
+    ['nav.supplierReturns', 'مرتجعات المشتريات', 'Supplier returns'],
+    ['goodsReceipts.lines.returned', 'المرتجع', 'Returned'],
+    ['goodsReceipts.lines.value', 'قيمة المقبول قبل الضريبة', 'Value accepted before tax'],
+    ['supplierReturns.columns.reasons', 'الأسباب', 'Reasons'],
+    ['supplierReturns.fields.receipt', 'إذن الاستلام', 'Goods receipt'],
+    ['supplierReturns.lines.qty', 'الكمية المرتجعة', 'Quantity returned'],
+    ['supplierReturns.lines.returnable', 'المتاح للإرجاع', 'Left to return'],
+    ['supplierReturns.lines.value', 'قيمة المرتجع قبل الضريبة', 'Value returned before tax'],
+    [
+      'supplierReturns.effects.comesAgain',
+      'عند الترحيل تعود الكمية إلى المتبقي توريده على أمر الشراء.',
+      'Once posted, the quantity is still to come on the purchase order again.',
+    ],
+    [
+      'supplierReturns.effects.reopensOrder',
+      'أُغلق أمر الشراء باكتمال توريده، فيُعاد فتحه عند الترحيل وتعود الكمية إلى المتبقي توريده عليه.',
+      'The purchase order closed when its delivery was complete: posting this reopens it, and the quantity is still to come on it again.',
+    ],
+    [
+      'supplierReturns.effects.backToRequests',
+      'أُنهي أمر الشراء قبل اكتمال توريده، فيبقى مغلقًا وتعود الكمية عند الترحيل إلى طلبات الشراء.',
+      'The purchase order was ended before all of it came: it stays closed, and once posted the quantity goes back to the purchase requests.',
+    ],
+    [
+      'supplierReturns.effects.orderUnchanged',
+      'أمر الشراء مغلق، فلا يتغير بهذا المرتجع ولا يُنتظر عليه توريد بديل.',
+      'The purchase order is closed: this return does not change it, and nothing comes on it in its place.',
+    ],
+    [
+      'supplierReturns.dialogs.post.body',
+      'تُخصم كميات هذه البنود من رصيد المخزن لأنها تُعاد إلى المورد، ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+      'These quantities are taken off the warehouse’s balance, as they go back to the supplier. A posted supplier return is never edited.',
+    ],
+    [
+      'supplierReturns.dialogs.post.bodyCorrection',
+      'تُخصم كميات هذه البنود من رصيد المخزن لأنها سُجِّلت خطأً في إذن الاستلام، ولا يعود شيء إلى المورد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+      'These quantities are taken off the warehouse’s balance, as they were typed wrong on the goods receipt. Nothing goes back to the supplier. A posted supplier return is never edited.',
+    ],
+    [
+      'supplierReturns.dialogs.post.nothingMoves',
+      'لم يدخل أي من هذه البنود رصيد المخزن عند استلامه، فلا يتغير الرصيد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+      'None of these lines entered the warehouse’s balance when received, so the balance does not change. A posted supplier return is never edited.',
+    ],
+    [
+      'supplierReturns.dialogs.post.landed',
+      'هذا الترحيل مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+      'This posting is recorded in your name — check the supplier return on this page.',
+    ],
+    [
+      'supplierReturns.dialogs.post.overtaken',
+      'لم يؤكد الخادم ترحيلك هذا المرتجع، وقد رحَّله مستخدم آخر.',
+      'The server did not confirm your posting. Another user posted this supplier return.',
+    ],
+    [
+      'supplierReturns.dialogs.cancel.landed',
+      'هذا الإلغاء مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+      'This cancellation is recorded in your name — check the supplier return on this page.',
+    ],
+    [
+      'supplierReturns.dialogs.cancel.overtaken',
+      'لم يؤكد الخادم إلغاءك هذا المرتجع، وقد ألغاه مستخدم آخر.',
+      'The server did not confirm your cancellation. Another user cancelled this supplier return.',
+    ],
+    ['supplierReturns.outcomes.posted', 'رُحِّل مرتجع المشتريات', 'Supplier return posted'],
+    ['supplierReturns.outcomes.cancelled', 'أُلغي مرتجع المشتريات', 'Supplier return cancelled'],
+    // A receipt's posting and the return written of it (P5.W4b).
+    ['goodsReceipts.acts.post', 'ترحيل', 'Post'],
+    ['goodsReceipts.acts.return', 'مرتجع إلى المورد', 'Return to supplier'],
+    [
+      'goodsReceipts.reasons.separationOfDuties',
+      'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
+      'You approved this purchase order, so you may not post its goods receipt.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.body',
+      'تُضاف الكميات المقبولة إلى رصيد المخزن وتُخصم من المتبقي توريده، ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا — وما قُبل فيه خطأً يُصحَّح بمرتجع نوعه «تصحيح خطأ في إدخال الاستلام».',
+      'The accepted quantities are added to the warehouse’s balance and taken off what is still to come. A posted goods receipt is never edited; a quantity accepted by mistake is corrected by a return of the kind “Correction of a receipt typed wrong”.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.nothingAccepted',
+      'لم يُقبل شيء من هذا التوريد، فلا يتغير رصيد المخزن ولا المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+      'Nothing of this delivery was accepted, so neither the warehouse’s balance nor what is still to come changes. A posted goods receipt is never edited.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.nothingKept',
+      'لا يُحفظ رصيد للأصناف المقبولة في هذا التوريد، فلا يتغير رصيد المخزن، وتُخصم الكميات من المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+      'No warehouse keeps the items accepted here, so the balance does not change. The quantities are taken off what is still to come. A posted goods receipt is never edited.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.landed',
+      'هذا الترحيل مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
+      'This posting is recorded in your name — check the goods receipt on this page.',
+    ],
+    [
+      'goodsReceipts.dialogs.post.overtaken',
+      'لم يؤكد الخادم ترحيلك هذا الإذن، وقد رحَّله مستخدم آخر.',
+      'The server did not confirm your posting. Another user posted this goods receipt.',
+    ],
+    ['goodsReceipts.outcomes.posted', 'رُحِّل إذن الاستلام', 'Goods receipt posted'],
+    ['supplierReturns.updated', 'حُفظ مرتجع المشتريات', 'Supplier return saved'],
+    [
+      'supplierReturns.editor.nothingLeft',
+      'لم يبقَ في إذن الاستلام هذا ما يمكن إرجاعه.',
+      'Nothing on this goods receipt is left to return.',
+    ],
+    [
+      'supplierReturns.editor.correctionIs',
+      'لا تعود بهذا المرتجع بضاعة إلى المورد: يصحح ما كُتب في إذن الاستلام، وينقص رصيد المخزن بما أضافه الإذن من هذه الكمية.',
+      'Nothing goes back to the supplier: this corrects what the goods receipt says, and the warehouse’s balance goes down by what the receipt added of this quantity.',
+    ],
+    [
+      'supplierReturns.refusals.mixed',
+      'لا يجتمع تصحيح إذن الاستلام وإرجاع البضاعة في مرتجع واحد.',
+      'A correction of the receipt and goods sent back do not stand on one supplier return.',
     ],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
@@ -787,6 +1348,36 @@ describe('the stock’s words that would mislead by another', () => {
     }
   });
 
+  it('name, for goods that go back in words of the writer’s own, the reason as its list does (P5.W4a)', () => {
+    for (const locale of LOCALES) {
+      expect(
+        translate(locale, 'administration.supplierReturns.lines.reasonWordsMissing'),
+      ).toContain(translate(locale, 'administration.supplierReturns.reasonCodes.other'));
+    }
+  });
+
+  it('name, for what was accepted by mistake, the kind of return that corrects it as its form does (P5.W4b)', () => {
+    for (const locale of LOCALES) {
+      expect(translate(locale, 'administration.goodsReceipts.dialogs.post.body')).toContain(
+        translate(locale, 'administration.supplierReturns.kinds.correction'),
+      );
+    }
+  });
+
+  it('name, where they send the reader to the act that ends an order, that act by its own title (P5.W5b)', () => {
+    const say = (key: string): string => translate('ar', `administration.purchaseOrders.${key}`);
+    for (const key of [
+      'dialogs.cancelRemainder.bodyClose',
+      'reasons.nothingLeftClose',
+      'refusals.nothingLeftClose',
+      'refusals.receiptPosted',
+    ]) {
+      expect(say(key), key).toContain(`«${say('acts.close')}»`);
+    }
+    expect(say('refusals.receiptNone')).toContain(`«${say('acts.cancel')}»`);
+    expect(say('dialogs.close.title')).toBe(say('acts.close'));
+  });
+
   it('name, for more than was to come, the reason as its list does, and the lines due by their title (P5.W3b)', () => {
     for (const locale of LOCALES) {
       const say = (key: string): string => translate(locale, `administration.goodsReceipts.${key}`);
@@ -797,18 +1388,28 @@ describe('the stock’s words that would mislead by another', () => {
     }
   });
 
-  it('say, of a receipt out of reach, that the top bar’s branch may be why (P5.W3a)', () => {
+  it('name, of an item’s card, the box that is left empty for its whole history (P5.W6b)', () => {
+    expect(translate('ar', 'administration.stock.itemCard.fromStart')).toContain(
+      `«${translate('ar', 'administration.stock.movements.filters.from')}»`,
+    );
+    expect(translate('en', 'administration.stock.itemCard.fromStart')).toContain(
+      `Leave ${translate('en', 'administration.stock.movements.filters.from')} empty`,
+    );
+  });
+
+  it('say, of a receipt or a supplier return out of reach, that the top bar’s branch may be why (P5.W3a, P5.W4a)', () => {
     for (const [locale, permission, topBar] of [
       ['ar', /صلاحيتك/u, 'الفرع المختار في الشريط العلوي'],
       ['en', /your permission/iu, 'the branch chosen in the top bar'],
     ] as const) {
       // The server narrows the reader's reach to that branch, and does not say which of the two it was.
       for (const key of [
-        'reasons.outOfReach',
-        'notes.sameNoteClosed',
-        'notes.sameNoteDraftClosed',
+        'goodsReceipts.reasons.outOfReach',
+        'goodsReceipts.notes.sameNoteClosed',
+        'goodsReceipts.notes.sameNoteDraftClosed',
+        'supplierReturns.reasons.outOfReach',
       ]) {
-        const words = translate(locale, `administration.goodsReceipts.${key}`);
+        const words = translate(locale, `administration.${key}`);
         expect(words, key).toMatch(permission);
         expect(words, key).toContain(topBar);
       }

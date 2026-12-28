@@ -18,6 +18,7 @@ import {
   type ApprovalLevel,
   type ApprovalWorkflowDto,
   type DataScope,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
@@ -38,8 +39,10 @@ import {
   bootAdministration,
   bootWarehouseWorld,
   data,
+  plantedStock,
   refusal,
   stockBooks,
+  stockIntegrityHeld,
   type AdministrationWorld,
   type Placement,
   type Reach,
@@ -281,10 +284,11 @@ export interface ChainPlace {
   branchId: string | null;
 }
 
-/** The chain of a place written as the chain screen writes it, over the one it had. */
+/** The chain of a place written as the chain screen writes it, over the one it had; its rungs named or not. */
 export const writeChain = async (
   place: ChainPlace,
   levels: readonly ApprovalLevel[],
+  labels: readonly LocalizedString[] = [],
 ): Promise<void> => {
   const { app, adminToken } = here.world;
   const chains = await request(app)
@@ -303,7 +307,9 @@ export const writeChain = async (
       .send({
         requestType: STOCK_ADJUSTMENT_APPROVAL_TYPE,
         ...place,
-        steps: levels.map((level) => ({ permissionKey: APPROVE, level, label: null })),
+        steps: levels.map((level, i) => ({
+          ...{ permissionKey: APPROVE, level, label: labels[i] ?? null },
+        })),
         isActive: true,
         basedOn: now === undefined ? null : { id: now.id, version: now.version },
       }),
@@ -389,14 +395,20 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'stockAdjustment.signedCopy.beforeWrite',
   'stockAdjustment.cancel.beforeWrite',
   'openingBalance.post.beforeWrite',
+  'goodsReceipt.post.beforeWrite',
 ];
-/** Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. */
+/**
+ * Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. The
+ * integrity report says the same, but for what the worlds planted.
+ */
 export const heldAfterEach = async (): Promise<void> => {
   for (const point of HOOKS) setAdministrationHookForTests(point, null);
   const { moved, stands } = await stockBooks();
   expect(stands).toEqual(moved);
+  expect(Object.values(stands).filter(({ onHandQty }) => onHandQty < 0)).toEqual([]);
   const books = await adjustmentBooks();
   expect(books.moved).toEqual(books.asked);
+  await stockIntegrityHeld(await plantedStock());
 };
 
 export const bootAdjustments = async (label: string): Promise<AdjustmentWorld> => {

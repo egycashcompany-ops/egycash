@@ -51,7 +51,6 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { EditIcon, PlusIcon, PrinterIcon } from '../../../shared/ui/icons';
-import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   formatBusinessDateTime,
   formatDate,
@@ -65,6 +64,7 @@ import { useRfq, useRfqComparison, useRfqQuotations } from '../api/rfqs-queries'
 import { AwardDialog } from '../components/AwardDialog';
 import { Fact } from '../components/DocumentFacts';
 import { OrdersCard, SuppliersToOrder } from '../components/OrderCitations';
+import { printFormAndSay, usePaperPrint } from '../components/paper-print';
 import { QuotationsCard } from '../components/QuotationsCard';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
@@ -84,29 +84,17 @@ const P = 'administration.rfqs';
 
 type Translate = ReturnType<typeof useT>;
 
-/**
- * Prints one paper, and says why when nothing was printed: the browser blocked the tab, or the server
- * refused the paper. Answers whether it was refused, so the record is read again. The toast's title is
- * cut to one line, so the reason is its description.
- */
-export const printAndSay = async (
+/** Prints one paper, or says why none came (`printFormAndSay`): an RFQ counts neither of its two. */
+export const printAndSay = (
   load: () => Promise<AdministrationRfqPaperDto>,
   locale: Locale,
   t: Translate,
-): Promise<{ refused: boolean }> => {
-  try {
-    const paper = await printRfqPaper(load, {
-      waiting: t('common.loading'),
-      print: t('common.print'),
-      close: t('common.close'),
-    });
-    if (paper === null) toast.error(t(`${P}.paper.failed`), t(`${P}.paper.popupBlocked`));
-    return { refused: false };
-  } catch (error) {
-    toast.error(t(`${P}.paper.failed`), rfqRefusalAlert(error, locale, t));
-    return { refused: true };
-  }
-};
+): Promise<{ refused: boolean }> =>
+  printFormAndSay(
+    (labels) => printRfqPaper(load, labels),
+    (error) => rfqRefusalAlert(error, locale, t),
+    t,
+  );
 
 /** Which act's dialog is open; `edit` and `recordQuotation` are pages, never a dialog. */
 type OpenAct = Exclude<RfqAct['key'], 'edit' | 'recordQuotation'> | null;
@@ -159,29 +147,23 @@ interface PrintsOfRfq {
 }
 
 /** Prints an RFQ's papers from one card, one at a time: its buttons wait while `printing`. */
-const usePaperPrint = ({
+const useRfqPrint = ({
   rfq,
   onRefused,
 }: PrintsOfRfq): { printing: boolean; print: (paper: PrintAdministrationRfq) => Promise<void> } => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const [printing, setPrinting] = useState(false);
-  const print = async (paper: PrintAdministrationRfq): Promise<void> => {
-    setPrinting(true);
-    try {
-      const { refused } = await printAndSay(() => printRfq(rfq.id, paper), locale, t);
-      if (refused) onRefused();
-    } finally {
-      setPrinting(false);
-    }
+  const { printing, print } = usePaperPrint(onRefused);
+  return {
+    printing,
+    print: (paper) => print(() => printAndSay(() => printRfq(rfq.id, paper), locale, t)),
   };
-  return { printing, print };
 };
 
 /** The sheet the award is signed on, for the comparison's header. */
 const AwardSheetPrint = (props: PrintsOfRfq): JSX.Element => {
   const t = useT();
-  const { printing, print } = usePaperPrint(props);
+  const { printing, print } = useRfqPrint(props);
   return (
     <Button
       size="sm"
@@ -200,7 +182,7 @@ const AwardSheetPrint = (props: PrintsOfRfq): JSX.Element => {
 const InvitedSuppliers = ({ rfq, onRefused }: PrintsOfRfq): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { printing, print } = usePaperPrint({ rfq, onRefused });
+  const { printing, print } = useRfqPrint({ rfq, onRefused });
   const prints = rfq.papers.includes('request');
 
   return (

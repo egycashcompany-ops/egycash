@@ -2,26 +2,52 @@ import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'm
 import {
   POSTING_CONTENT_EDITABLE,
   POSTING_HOLDS_WAREHOUSE,
+  POSTING_IS_POSTED,
   POSTING_STANDS,
   type AdministrationPostingGuardSet,
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
+import { type ClosableCursor } from '../../../../shared/utils/stream-rows';
 import { collectionReady } from '../../shared/collection-ready';
 import {
   highestNumberPipeline,
   numberFloorFrom,
   type DocumentNumberSeries,
 } from '../../shared/document-number';
-import { type AdministrationAttachmentSub } from '../../shared/file-link';
+import {
+  type AdministrationAttachmentSub,
+  type AdministrationFileLinkSub,
+} from '../../shared/file-link';
 import { statusesWhere } from '../../shared/lifecycle';
+import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
+import { WHOLE_READ } from '../../shared/whole-read';
 import { invalidTransition } from './goods-receipt-rules';
 import {
   AdministrationGoodsReceiptModel,
   type AdministrationGoodsReceiptDoc,
+  type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
+
+/** A receipt, and whom its goods came from. */
+export type SuppliedGoodsReceipt = Pick<
+  AdministrationGoodsReceiptDoc,
+  '_id' | 'supplierId' | 'supplier'
+>;
+
+/** A receipt as the integrity report reads it: what it moved, and what went back of it. No price. */
+export type ReportedGoodsReceipt = Pick<
+  AdministrationGoodsReceiptDoc,
+  '_id' | 'number' | 'warehouseId'
+> & {
+  lines: Pick<
+    AdministrationGoodsReceiptLineSub,
+    '_id' | 'itemId' | 'acceptedQty' | 'returnedQty' | 'movedStock'
+  >[];
+};
 
 /** A receipt as another one's record names it, and as its order asks after it: which, where, and by whom. */
 export type GoodsReceiptRef = Pick<
@@ -31,11 +57,12 @@ export type GoodsReceiptRef = Pick<
   | 'status'
   | 'branchId'
   | 'warehouseId'
+  | 'warehouse'
   | 'purchaseOrderId'
   | 'postedAt'
   | 'createdAt'
   | 'createdBy'
-> & { warehouse: { code: string } };
+>;
 
 class AdministrationGoodsReceiptRepository extends BaseRepository<AdministrationGoodsReceiptDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -95,12 +122,107 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
       .exec();
   }
 
+  /**
+   * Whether each line wrote a movement, `posted` naming those that did by their ids, which only the
+   * posting's own transaction learns, after it has written the status. The version was raised with that.
+   */
+  async storeMovedStock(
+    id: string,
+    posted: ReadonlySet<string>,
+    session: ClientSession,
+  ): Promise<void> {
+    const ids = [...posted].map((lineId) => new Types.ObjectId(lineId));
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id) },
+        { $set: { 'lines.$[moved].movedStock': true, 'lines.$[still].movedStock': false } },
+        { arrayFilters: [{ 'moved._id': { $in: ids } }, { 'still._id': { $nin: ids } }], session },
+      )
+      .exec();
+  }
+
+  /**
+   * One more print of record (P5 plan §8.1): one `$inc`, on a posted receipt, which answers with the number
+   * it is, so two prints at once are never both the original. The version stays, since a print changes
+   * nothing another act is judged on. Null when it matched nothing.
+   */
+  async recordPrint(
+    id: string,
+    at: Date,
+    scope: ScopeSelector,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(scope, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+        }),
+        { $inc: { printCount: 1 }, $set: { lastPrintedAt: at } },
+        { returnDocument: 'after' },
+      )
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
+  // ── What supplier returns take back (P5 plan §7.9), for `goods-receipt-returning.ts` alone ──
+
+  /** The receipt as a return's own transaction reads it, unscoped: the return was reached by its own. */
+  async inTransaction(
+    id: string,
+    session: ClientSession,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    return this.model
+      .findOne(this.baseFilter(undefined, { _id: new Types.ObjectId(id) }))
+      .session(session)
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
+  /**
+   * The lines' `returnedQty` raised, and the version once, while the receipt is posted and each line has
+   * that much left of what it accepted. The one write of `returnedQty` after its draft's zero. Null when
+   * it matched nothing.
+   */
+  async moveReturned(
+    id: string,
+    moves: readonly LineMove[],
+    by: string,
+    session: ClientSession,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    const { inc, arrayFilters } = counterMoves('returnedQty', moves);
+    return this.model
+      .findOneAndUpdate(
+        this.baseFilter(undefined, {
+          _id: new Types.ObjectId(id),
+          status: { $in: statusesWhere(POSTING_IS_POSTED) },
+          ...everyLineHasRoom(moves, 'returnedQty', null, 'acceptedQty'),
+        }),
+        { $set: { updatedBy: new Types.ObjectId(by) }, $inc: { ...inc, __v: 1 } },
+        { returnDocument: 'after', arrayFilters, session },
+      )
+      .lean<AdministrationGoodsReceiptDoc>()
+      .exec();
+  }
+
   /** The highest number the series already gave, deleted rows included, or 0: its counter's floor. */
   async highestNumber(series: DocumentNumberSeries): Promise<number> {
     const rows = await this.model
       .aggregate<{ top?: unknown }>(highestNumberPipeline(series))
       .exec();
     return numberFloorFrom(series, rows);
+  }
+
+  /** Every receipt `filter` finds within `scope`, for the register's file, in the register's order. */
+  toExport(
+    filter: Record<string, unknown>,
+    scope: ScopeSelector,
+  ): ClosableCursor<AdministrationGoodsReceiptDoc> {
+    return this.model
+      .find(this.baseFilter(scope, filter))
+      .sort({ createdAt: -1, _id: -1 })
+      .setOptions(WHOLE_READ)
+      .lean<AdministrationGoodsReceiptDoc[]>()
+      .cursor() as ClosableCursor<AdministrationGoodsReceiptDoc>;
   }
 
   /** Whether a draft is written on a store (OD-70 B): a retirement waits for it. */
@@ -116,7 +238,7 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
 
   /**
    * What stands on an order, a draft or posted, the oldest first: asked by the acts that end it, on their
-   * own session (P5 plan §7.10). Served by `ix_po`.
+   * own session (P5 plan §7.10), and by whoever reads the order (§4.1). Served by `ix_po`.
    */
   async standingOn(purchaseOrderId: string, session?: ClientSession): Promise<GoodsReceiptRef[]> {
     return this.refsWhere(
@@ -154,6 +276,47 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
     });
   }
 
+  /** Whom the goods of these receipts came from. */
+  async suppliersOf(ids: readonly string[]): Promise<SuppliedGoodsReceipt[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .select({ supplierId: 1, supplier: 1 })
+      .lean<SuppliedGoodsReceipt[]>()
+      .exec();
+  }
+
+  /** The receipts that `filter` finds, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationGoodsReceiptDoc> = {},
+  ): Promise<ReportedGoodsReceipt[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.acceptedQty',
+      'lines.returnedQty',
+      'lines.movedStock',
+    ]);
+  }
+
+  /** What was accepted of each line of these orders, by its id, on every receipt posted of them (`ix_po`). */
+  async acceptedOn(
+    purchaseOrderIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return sumOfLines(
+      this.model,
+      this.baseFilter(undefined, {
+        purchaseOrderId: { $in: purchaseOrderIds.map((id) => new Types.ObjectId(id)) },
+        status: { $in: statusesWhere(POSTING_IS_POSTED) },
+      }),
+      { by: 'poLineId', qty: 'acceptedQty' },
+      session,
+    );
+  }
+
   private async refsWhere(
     filter: QueryFilter<AdministrationGoodsReceiptDoc>,
     session?: ClientSession,
@@ -166,11 +329,11 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
         status: 1,
         branchId: 1,
         warehouseId: 1,
+        warehouse: 1,
         purchaseOrderId: 1,
         postedAt: 1,
         createdAt: 1,
         createdBy: 1,
-        'warehouse.code': 1,
       })
       .sort({ createdAt: 1, _id: 1 })
       .lean<GoodsReceiptRef[]>()
@@ -178,6 +341,17 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
   }
 
   // ── Its files (P5 plan §4.3) ─────────────────────────────────────────────────
+
+  /** The signed copy filed, replaced, or with null withdrawn. Null when it matched nothing. */
+  async linkSignedCopy(
+    id: string,
+    read: { version: number; from: AdministrationPostingGuardSet },
+    signedCopy: AdministrationFileLinkSub | null,
+    by: string,
+    scope: ScopeSelector,
+  ): Promise<AdministrationGoodsReceiptDoc | null> {
+    return this.moveStatus(id, read, { signedCopy }, by, scope);
+  }
 
   /** Link one file that came with the goods, while the list has room for it. Null when it matched nothing. */
   async pushAttachment(

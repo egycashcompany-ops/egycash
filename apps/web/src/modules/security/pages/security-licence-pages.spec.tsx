@@ -29,6 +29,7 @@ import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
+import { formatDate } from '../../../shared/lib/format';
 import { SecurityWeaponLicensesPage } from './SecurityWeaponLicensesPage';
 import { SecurityProfessionalLicencesPage } from './SecurityProfessionalLicencesPage';
 
@@ -275,5 +276,15 @@ describe('«رخص مزاولة المهنة»', () => {
 
   it('still names the holder on the row', () => {
     expect(renderProfessionalLicences()).toContain('حامل تجريبي');
+  });
+
+  it('writes the expiry as a date a reader reads, not as the stored string', () => {
+    // It printed `2027-01-31` — the stored form — while every other register ran its dates through
+    // `formatDate`. On an Arabic screen that reads backwards, and the expiry is the one field on
+    // this register a clerk checks at a glance (owner, 2026-12-28: «لما حد يجي يشوفها ع سيستم
+    // بتكون ملغبطه بس تاريخ نفسو صح» — the date was right, the writing of it was not).
+    const html = renderProfessionalLicences();
+    expect(html).not.toContain('2027-01-31');
+    expect(html).toContain(formatDate('2027-01-31', 'ar'));
   });
 });

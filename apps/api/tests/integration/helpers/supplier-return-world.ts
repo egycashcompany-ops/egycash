@@ -11,6 +11,7 @@ import {
   type AdministrationSupplierReturnDetailDto,
   type AdministrationWarehouseDto,
 } from '@ecms/contracts';
+import { AuditLogModel } from '../../../src/platform/audit/audit.model';
 import { FileModel } from '../../../src/platform/files/file.model';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
 import { rbacService } from '../../../src/platform/rbac';
@@ -296,6 +297,31 @@ export const paperOf = (doc: Return): string =>
   `${at(doc)}/attachments/${doc.attachments[0]?.attachmentId ?? nowhere().id}`;
 export const takeOff = (who: { token: string }, doc: Return): Promise<Answer> =>
   as(who).delete(`${paperOf(doc)}?version=${String(doc.version)}`);
+/** Its form, which a posted one has and nothing counts. The body is empty, unless a case sends one. */
+export const print = (
+  who: { token: string },
+  doc: { id: string },
+  body: Record<string, unknown> = {},
+  activeBranchId?: string,
+): Promise<Answer> => as(who, activeBranchId).post(`${at(doc)}/print`, body);
+export const SIGNED = 'مرتجع موقع';
+export const copyAt = (doc: { id: string }): string => `${at(doc)}/signed-copy`;
+/** The copy of its form that was signed, filed over the one it has, if any. */
+export const fileCopy = (
+  who: { token: string },
+  doc: Read,
+  {
+    file = photo(SIGNED),
+    activeBranchId,
+  }: { file?: ReturnType<typeof photo>; activeBranchId?: string } = {},
+): Promise<Answer> =>
+  as(who, activeBranchId).upload(copyAt(doc), { version: String(doc.version) }, file);
+export const withdrawCopy = (
+  who: { token: string },
+  doc: Read,
+  activeBranchId?: string,
+): Promise<Answer> =>
+  as(who, activeBranchId).delete(`${copyAt(doc)}?version=${String(doc.version)}`);
 export const filesOf = ({ id }: { id: string }) =>
   FileModel.find({ 'entityRef.entityType': 'supplierReturn', 'entityRef.entityId': id })
     .sort({ _id: 1 })
@@ -330,8 +356,9 @@ export const untouched = async (
  * says of both among it; and each year's series gave as many numbers as there are posted returns, from the
  * first and with no gap. And every return is its receipt's: its store, its branch, its order and its
  * supplier; each line once, with the item, the unit, the price and the stock that the receipt says; wholly
- * a correction, or none. Only one that was posted has a number, a day and the names of that day, and only
- * one cancelled the stamp of it.
+ * a correction, or none. Only one that was posted has a number, a day and the names of that day, and may
+ * hold a signed copy; only one cancelled the stamp of it; and none was ever told of as printed, for its
+ * form is not counted (OD-59 A).
  */
 export const returnsHeldAfterEach = async (): Promise<void> => {
   await receiptsHeldAfterEach();
@@ -340,6 +367,11 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
     AdministrationSupplierReturnModel.find().lean().exec(),
   ]);
   await numbersHeld('supplierReturn', returns);
+  const printed = await AuditLogModel.countDocuments({
+    'entityRef.entityType': 'supplierReturn',
+    action: 'administrationPrint',
+  }).exec();
+  expect(printed, 'no print of a return is counted').toBe(0);
   for (const doc of returns) {
     const name = `${String(doc._id)} ${doc.status}`;
     const receipt = receipts.find(({ _id }) => _id.equals(doc.goodsReceiptId));
@@ -371,8 +403,9 @@ export const returnsHeldAfterEach = async (): Promise<void> => {
       name,
     ).toEqual(stamps.map(() => doc.status === 'posted'));
     if (doc.status !== 'posted') {
-      expect([doc.postedByName, doc.keeperEmployeeId, doc.keeperName], name).toEqual([
-        ...[null, null, null],
+      const { postedByName, keeperEmployeeId, keeperName, signedCopy } = doc;
+      expect([postedByName, keeperEmployeeId, keeperName, signedCopy], name).toEqual([
+        ...[null, null, null, null],
       ]);
     }
     expect(doc.cancelledAt !== null, name).toBe(doc.status === 'cancelled');

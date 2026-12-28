@@ -141,10 +141,14 @@ describe('what a posted return does (P5 plan §7.2, §7.9)', () => {
     ];
     const { doc, rooms } = await postedIn(filed);
 
-    // The record: what it was, now posted, with nothing more to do on it and no price for its keeper.
+    // The record: what it was, now posted, with its form to print and file signed, and no price for its keeper.
     expect(doc).toEqual({
       ...filed,
-      ...{ status: 'posted', version: filed.version + 1, gaveBack: true, availableActions: [] },
+      ...{ status: 'posted', version: filed.version + 1, gaveBack: true },
+      availableActions: [
+        { key: 'print', permission: RETURNS, enabled: true, reason: null },
+        { key: 'signedCopy', permission: RETURN, enabled: true, reason: null },
+      ],
       number: expect.stringMatching(/^SRN-\d{4}-\d{6}$/) as string,
       businessDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string,
       ...{ postedAt: expect.any(String) as string, postedByUserId: amira.id },

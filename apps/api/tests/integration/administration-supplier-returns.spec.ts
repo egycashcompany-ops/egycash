@@ -60,7 +60,9 @@ import {
   begun,
   bootReturns,
   changeItem,
+  copyAt,
   edit,
+  fileCopy,
   filesOf,
   got,
   left,
@@ -70,6 +72,7 @@ import {
   plantReturn,
   post,
   posted,
+  print,
   received,
   returnsHeldAfterEach,
   returnsOf,
@@ -77,6 +80,7 @@ import {
   shown,
   takeOff,
   untouched,
+  withdrawCopy,
   write,
   type Return,
   type ReturnWorld,
@@ -151,6 +155,8 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       (who: { token: string }) => as(who).get(at(doc)),
       (who: { token: string }) => as(who).get(paperOf(doc)),
     ],
+    readsCopy: (who: { token: string }) => as(who).get(copyAt(doc)),
+    prints: (who: { token: string }) => print(who, doc),
     creates: (who: { token: string }) => write(who, receipt),
     writes: [
       (who: { token: string }) => edit(who, doc, { notes: 'x' }),
@@ -158,6 +164,8 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       (who: { token: string }) => letGo(who, doc),
       (who: { token: string }) => attach(who, doc),
       (who: { token: string }) => takeOff(who, doc),
+      (who: { token: string }) => fileCopy(who, doc),
+      (who: { token: string }) => withdrawCopy(who, doc),
     ],
   });
 
@@ -165,7 +173,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
     const { affairs, amira, auditor, blind, mona, officer, paper, reader, unit } = here;
     const receipt = await arrived([[paper, 10]]);
     const doc = got(await attach(amira, await begun(receipt)), 201);
-    const { reads, creates, writes } = routes(receipt, doc);
+    const { reads, readsCopy, prints, creates, writes } = routes(receipt, doc);
     const unknown = routes(nowhere(), { ...doc, ...nowhere() });
     const outsider = { token: here.world.outsiderToken };
     await untouched(doc, async () => {
@@ -175,7 +183,8 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
           refused(await one(who), 403, 'FORBIDDEN');
         }
       }
-      for (const one of [...reads, ...unknown.reads]) {
+      const asked = [...reads, ...unknown.reads, readsCopy, unknown.readsCopy];
+      for (const one of [...asked, prints, unknown.prints]) {
         for (const who of [blind, mona, officer, outsider]) {
           refused(await one(who), 403, 'FORBIDDEN');
         }
@@ -183,6 +192,7 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       for (const one of reads) {
         for (const who of [reader, affairs, auditor]) expect((await one(who)).status).toBe(200);
       }
+      refused(await readsCopy(reader), 404, 'NOT_FOUND');
       expect((await as({ token: 'none' }).get(BASE)).status).toBe(401);
       expect(actsOf(await shown(doc, amira))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await shown(doc, reader))).toEqual([]);
@@ -346,7 +356,7 @@ describe('a draft of what goes back (P5 plan §4.2, §6.5, §6.12)', () => {
         },
       ],
       attachments: [],
-      ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
+      ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null, signedCopy: null },
       availableActions: ['edit', 'post', 'cancel'].map((key) => ({
         key,
         permission: 'administrationSupplierReturn.create',
@@ -707,13 +717,14 @@ describe('a cancel, and what has ended', () => {
     ]);
   });
 
-  it('nothing is written on one that is posted or cancelled, by any of its routes, at any version', async () => {
+  it('nothing is written on one that is posted or cancelled, by any of its routes, at any version, but the signed copy of a posted one', async () => {
     const { amira, company, paper } = here;
     const receipt = await arrived([[paper, 10]]);
     const filed = async () =>
       got(await attach(amira, await begun(receipt, [back(receipt, 0, 2)])), 201);
-    for (const ended of [await posted(await filed()), got(await letGo(amira, await filed()))]) {
-      expect(ended.availableActions).toEqual([]);
+    const [done, gone] = [await posted(await filed()), got(await letGo(amira, await filed()))];
+    expect([actsOf(done), actsOf(gone)]).toEqual([['print:on', 'signedCopy:on'], []]);
+    for (const ended of [done, gone]) {
       await untouched(ended, async () => {
         for (const doc of [ended, { ...ended, version: 9 }]) {
           for (const res of [
@@ -722,6 +733,9 @@ describe('a cancel, and what has ended', () => {
             await letGo(company, doc),
             await attach(company, doc),
             await takeOff(company, doc),
+            ...(ended === done
+              ? []
+              : [await fileCopy(company, doc), await withdrawCopy(company, doc)]),
           ]) {
             refused(res, 422, NOT_IN_STATUS, [`status:${ended.status}`]);
           }

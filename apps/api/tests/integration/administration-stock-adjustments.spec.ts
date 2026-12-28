@@ -1,6 +1,6 @@
 // Administrative Affairs' stock adjustments over real HTTP, real grants and a real database (P5 plan
-// §4.1, §7.3, §12.2; P5.3a): a draft written on one store, changed, given its evidence and cancelled,
-// its register and its record. What is submitted, decided and posted is
+// §4.1, §7.3, §8.1, §12.2; P5.3a, P5.9a): a draft written on one store, changed, given its evidence and
+// cancelled, its register, its record and its form. What is submitted, decided and posted is
 // `administration-stock-adjustment-decisions.spec.ts`'s; a status that a case is not about is planted
 // here, in a past year's series.
 //
@@ -15,11 +15,15 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationStockAdjustmentDto,
+  type AdministrationStockAdjustmentPaperDto,
   type AdministrationWritableWarehouseDto,
 } from '@ecms/contracts';
+import { getCache } from '../../src/infrastructure/redis/cache';
+import { userSnapshotKey } from '../../src/platform/auth';
 import { hasFileEntityAuthorizer } from '../../src/platform/files/file-authorizers';
 import { FileCategoryModel } from '../../src/platform/files/file-category.model';
 import { FileModel } from '../../src/platform/files/file.model';
+import { UserModel } from '../../src/platform/users/user.model';
 import { AdministrationItemModel } from '../../src/modules/administration/catalog/items/item.model';
 import { cairoDayStart } from '../../src/modules/administration/shared/cairo-day';
 import { AdministrationCounterModel } from '../../src/modules/administration/shared/counter.model';
@@ -35,14 +39,17 @@ import {
   type WarehouseWorld,
 } from './helpers/administration-fixtures';
 import {
+  APPROVE,
   CREATE,
   EVIDENCE,
   VIEW,
   actsOf,
   answered,
   as,
+  atLastRung,
   attach,
   bootAdjustments,
+  branchChain,
   cancel,
   change,
   decide,
@@ -64,8 +71,10 @@ import {
   stored,
   submitted,
   trail,
+  writeChain,
   type Answer,
   type Person,
+  type Read,
 } from './helpers/stock-adjustment-world';
 
 let world: AdministrationWorld;
@@ -586,15 +595,15 @@ describe('the register and the record', () => {
     expect(await onHand(), 'and of no store once it has ended').toEqual([null, null, null, null]);
   });
 
-  it('offers each reader what they may do: a writer the draft’s acts, a reader none', async () => {
+  it('offers each reader what they may do: a writer the draft’s acts, a reader none, and to both its form once it waits', async () => {
     const created = await draft(await store(), [line(await item())]);
     const acts = async (who: Person) => actsOf(await record(created, who));
     expect(await acts(keeper)).toEqual(['edit:on', 'submit:on', 'cancel:on']);
     expect(await acts(company)).toEqual(['edit:on', 'submit:on', 'cancel:on']);
     expect(await acts(reader)).toEqual([]);
     await submitted(created);
-    expect(await acts(keeper)).toEqual(['signedCopy:on', 'cancel:on']);
-    expect(await acts(reader)).toEqual([]);
+    expect(await acts(keeper)).toEqual(['print:on', 'signedCopy:on', 'cancel:on']);
+    expect(await acts(reader)).toEqual(['print:on']);
   });
 
   it('a writer who may not read is answered with no body, and reads nothing', async () => {
@@ -623,6 +632,166 @@ describe('the register and the record', () => {
     );
     written(await cancel({ id, version: 2 }, undefined, writer));
     expect(await stored({ id })).toMatchObject({ status: 'cancelled', notes: 'x' });
+  });
+});
+
+describe('its form (P5 plan §8.1; OD-59 A)', () => {
+  type Form = AdministrationStockAdjustmentPaperDto;
+  const noPaper = (res: Answer): void => {
+    refused(res, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', ['status:notAvailable']);
+  };
+  const print = (who: Person, { id }: { id: string }, body = {}, activeBranchId?: string) =>
+    as(who, activeBranchId).post(`/stock-adjustments/${id}/print`, body);
+  const formOf = async (who: Person, doc: { id: string }): Promise<Form> =>
+    answered(await print(who, doc));
+  /** Nobody counts a form (P5 plan §8.1): neither the adjustment nor its trail knows that it was printed. */
+  const untouched = async (doc: { id: string }, act: () => Promise<unknown>): Promise<void> => {
+    const read = async () => [await stored(doc), await trail(doc)];
+    const before = await read();
+    await act();
+    expect(await read()).toEqual(before);
+  };
+  /** Someone given a name of their own, which whatever they do from here on is recorded by. */
+  const called = async (who: Person, ar: string): Promise<string> => {
+    const profile = { 'profile.firstName': { ar, en: ar }, 'profile.lastName.ar': 'سالم' };
+    await UserModel.updateOne({ _id: who.id }, { $set: profile }).exec();
+    // A request reads whose it is from here, for a minute.
+    await getCache().del(userSnapshotKey(who.id));
+    return `${ar} سالم`;
+  };
+
+  it('says what is asked of the store and who asks it, as they were called when it was sent, waiting or posted', async () => {
+    const [sender, branchName] = [await called(keeper, 'سعاد'), { ar: 'فرع أ', en: 'Branch A' }];
+    const [cairo, pen, paper] = [
+      await store({ responsibleEmployeeId: wh.keeperAId }),
+      await item(),
+      await item(),
+    ];
+    await holding(cairo, pen, 9);
+    const wet = line(pen, { qty: 2, reasonCode: 'other', reason: 'بلل', notes: 'رف 3' });
+    const waiting = await submitted(
+      await draft(cairo, [wet, into(paper, 5)], keeper, { notes: 'جرد الشهر' }),
+    );
+    const named = ({ code: itemCode, name: itemName }: AdministrationItemDto) =>
+      ({ itemCode, itemName, unitName: piece.name }) as const;
+    const found = { kind: 'adjustmentIn', reasonCode: 'entryCorrection', reason: null } as const;
+    const form: Form = {
+      ...{ number: waiting.number, businessDate: waiting.businessDate, status: 'pendingApproval' },
+      warehouse: { code: cairo.code, name: cairo.name, branchName: waiting.branchName },
+      lines: [
+        { ...named(pen), kind: 'writeOff', qty: 2, reasonCode: 'other', reason: 'بلل' },
+        { ...named(paper), qty: 5, ...found },
+      ],
+      ...{ notes: 'جرد الشهر', approvals: [] },
+      ...{ keeperName: 'أمين مخزن الفرع', submittedByName: sender },
+    };
+    expect(form).toMatchObject({ number: expect.any(String) as string, warehouse: { branchName } });
+    await untouched(waiting, async () => {
+      for (const who of [keeper, keeper, colleague, reader, companyHead]) {
+        expect(await formOf(who, waiting)).toEqual(form);
+      }
+    });
+
+    const done = answered(await decide(companyHead, waiting, 'approved'));
+    const cairoNow = answered<typeof cairo>(
+      await administrationApi(world.app, world.adminToken).get(`/warehouses/${cairo.id}`),
+    );
+    const other = { ar: 'اسم جديد', en: 'Renamed' };
+    await change('/warehouses', cairoNow, { name: other, responsibleEmployeeId: null });
+    await AdministrationItemModel.updateOne({ _id: pen.id }, { $set: { name: other } }).exec();
+    await called(keeper, 'هدى');
+    const { approvals, ...last } = await formOf(reader, done);
+    expect({ ...last, approvals: [] }).toEqual({ ...form, status: 'posted' });
+    expect(approvals).toHaveLength(1);
+    // And one that is sent today says who sends it today, and nobody who keeps the store.
+    const today = await submitted(await draft(cairo, [into(paper, 1)]));
+    expect(await formOf(keeper, today)).toMatchObject({
+      ...{ warehouse: { name: other }, keeperName: null, submittedByName: 'هدى سالم' },
+    });
+  });
+
+  it('names each rung that approved it and the day it did: none that a higher one answered for, nor any of a round sent back', async () => {
+    const [cairo, pen] = [await store(), await item()];
+    const [first, last] = [await called(branchHead, 'ماجد'), await called(companyHead, 'عماد')];
+    const labels = [
+      { ar: 'مدير الفرع', en: 'Branch manager' },
+      { ar: 'المدير العام', en: 'General manager' },
+    ];
+    const approvals = async (doc: { id: string }) => (await formOf(reader, doc)).approvals;
+    await writeChain(branchChain(), ['branch', 'organization'], labels);
+    try {
+      const once = await atLastRung(await draft(cairo, [into(pen, 5)]));
+      const [below] = (await stored(once)).approvalSteps;
+      const one = [
+        { stepLabel: labels[0], deciderName: first, decidedAt: below?.decidedAt.toISOString() },
+      ];
+      expect(await approvals(once)).toEqual(one);
+      // Back to its writer: what was approved of it was of another version of it.
+      const again = await submitted(answered(await returned(companyHead, once)));
+      expect((await stored(again)).approvalRounds).toMatchObject([{ steps: [{}] }]);
+      expect(await approvals(again)).toEqual([]);
+
+      const twice = answered(await decide(branchHead, again, 'approved'));
+      const both = await approvals(answered(await decide(companyHead, twice, 'approved')));
+      expect(both.map(({ stepLabel, deciderName }) => [stepLabel, deciderName])).toEqual([
+        [labels[0], first],
+        [labels[1], last],
+      ]);
+      expect((both[0]?.decidedAt ?? '') > (one[0]?.decidedAt ?? '')).toBe(true);
+
+      const other = await submitted(await draft(cairo, [into(pen, 5)]));
+      const over = answered(await decide(companyHead, other, 'approved'));
+      const said = (await stored(over)).approvalSteps.map(({ outcome }) => outcome);
+      expect(said).toEqual(['covered', 'approved']);
+      expect(await approvals(over)).toMatchObject([{ stepLabel: labels[1], deciderName: last }]);
+    } finally {
+      await writeChain(branchChain(), ['branch', 'organization']);
+    }
+  });
+
+  it('there is none of a draft, though it has a number, nor of one that ended; and it is its readers’ alone', async () => {
+    const cairo = await store({ departmentId: null });
+    const pen = await item();
+    const bringing = () => draft(cairo, [into(pen, 5)]);
+    const none = async (doc: Read): Promise<void> => {
+      await untouched(doc, async () => {
+        for (const who of [keeper, reader]) noPaper(await print(who, doc));
+      });
+      const offered = [...actsOf(await record(doc)), ...actsOf(await record(doc, reader))];
+      expect(offered.filter((act) => act.startsWith('print'))).toEqual([]);
+    };
+    await none(await bringing());
+    const back = answered(await returned(companyHead, await atLastRung(await bringing())));
+    expect([back.status, typeof back.number]).toEqual(['draft', 'string']);
+    await none(back);
+    await none(answered(await decide(branchHead, await submitted(back), 'rejected', 'لا يلزم')));
+    await none(answered(await cancel(await submitted(await bringing()), 'أُدخلت خطأ')));
+
+    const inA = { branchId: world.branchAId, departmentId: wh.departmentAId };
+    const unit = await person('form-unit', [VIEW], 'department', inA);
+    const [approver, writer] = [
+      await person('form-approver', [APPROVE], 'organization'),
+      await person('form-writer', [CREATE], 'organization'),
+    ];
+    const [waiting, done] = [await submitted(await bringing()), await posted(await bringing())];
+    expect(actsOf(await record(waiting, branchHead))).toEqual(['decide:on', 'return:on']);
+    for (const doc of [waiting, done]) {
+      await untouched(doc, async () => {
+        // Whoever decides on it and does not read the adjustments, or writes them alone.
+        for (const who of [branchHead, approver, writer]) {
+          refused(await print(who, doc), 403, 'FORBIDDEN');
+        }
+        refused(await print(elsewhere, doc), 404, 'NOT_FOUND');
+        refused(await print(reader, doc, {}, world.branchBId), 404, 'NOT_FOUND');
+        refused(await print(keeper, doc, { version: doc.version }), 400, 'VALIDATION_FAILED', [
+          'body:UNRECOGNIZED_KEYS',
+        ]);
+        // A department's reader reads their branch, and what is read is printed.
+        expect((await formOf(unit, doc)).number).toBe(doc.number);
+        expect(actsOf(await record(doc, unit))).toEqual(['print:on']);
+      });
+    }
+    refused(await print(keeper, { id: String(new Types.ObjectId()) }), 404, 'NOT_FOUND');
   });
 });
 

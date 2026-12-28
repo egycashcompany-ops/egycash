@@ -36,8 +36,10 @@ import {
   bootReceipts,
   came,
   change,
+  copyAt,
   edit,
   endedUnder,
+  fileCopy,
   filesOf,
   got,
   letGo,
@@ -47,6 +49,7 @@ import {
   paperOf,
   plantReceipt,
   post,
+  print,
   receiptsHeldAfterEach,
   receiptsOf,
   rowOf,
@@ -56,6 +59,7 @@ import {
   takeOff,
   twoStores,
   untouched,
+  withdrawCopy,
   write,
   type Lines,
   type Receipt,
@@ -159,6 +163,8 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       (who: { token: string }) => as(who).get(at(doc)),
       (who: { token: string }) => as(who).get(paperOf(doc)),
     ],
+    readsCopy: (who: { token: string }) => as(who).get(copyAt(doc)),
+    prints: (who: { token: string }) => print(who, doc),
     creates: (who: { token: string }) => write(who, order, here.storeA),
     writes: [
       (who: { token: string }) => edit(who, doc, { notes: 'x' }),
@@ -166,13 +172,15 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
       (who: { token: string }) => letGo(who, doc),
       (who: { token: string }) => attach(who, doc),
       (who: { token: string }) => takeOff(who, doc),
+      (who: { token: string }) => fileCopy(who, doc),
+      (who: { token: string }) => withdrawCopy(who, doc),
     ],
   });
 
   it('every route asks its own key before it says whether there is such a receipt; the ready-made roles read and write none', async () => {
     const order = await twoStores();
     const doc = got(await attach(here.mona, await begun(order)), 201);
-    const { reads, creates, writes } = routes(order, doc);
+    const { reads, readsCopy, prints, creates, writes } = routes(order, doc);
     const unknown = routes(nowhere(), { ...doc, ...nowhere() });
     const outsider = { token: here.world.outsiderToken };
     await untouched(doc, async () => {
@@ -181,14 +189,21 @@ describe('who writes one, and who reads it (P5 plan §4.1, §4.2; OD-10 A)', () 
           refused(await one(who), 403, 'FORBIDDEN');
         }
       }
-      for (const one of [...reads, ...unknown.reads]) {
+      for (const one of [...reads, ...unknown.reads, readsCopy, unknown.readsCopy]) {
         for (const who of [here.blind, outsider]) refused(await one(who), 403, 'FORBIDDEN');
+      }
+      // Its paper has a key of its own, which nobody here holds.
+      for (const one of [prints, unknown.prints]) {
+        for (const who of [here.mona, here.reader, here.officer, here.affairs, outsider]) {
+          refused(await one(who), 403, 'FORBIDDEN');
+        }
       }
       for (const one of reads) {
         for (const who of [here.reader, here.officer, here.auditor]) {
           expect((await one(who)).status).toBe(200);
         }
       }
+      refused(await readsCopy(here.reader), 404, 'NOT_FOUND');
       expect((await as({ token: 'none' }).get(BASE)).status).toBe(401);
       expect(actsOf(await shown(doc, here.mona))).toEqual(['edit:on', 'post:on', 'cancel:on']);
       expect(actsOf(await shown(doc, here.reader))).toEqual([]);
@@ -357,6 +372,7 @@ describe('a draft of what came (P5 plan §4.2, §6.4, §6.12)', () => {
       mayPost: true,
       ...{ otherDrafts: [], sameNoteReceipts: [], returns: [], attachments: [] },
       ...{ postedByUserId: null, cancelledAt: null, cancelledByUserId: null },
+      ...{ printCount: 0, lastPrintedAt: null, signedCopy: null },
       availableActions: ['edit', 'post', 'cancel'].map((key) => ({
         key,
         permission: 'administrationGoodsReceipt.create',
@@ -781,15 +797,16 @@ describe('a cancel, and what has ended', () => {
     expect(await shown(beside, mona)).toMatchObject({ otherDrafts: [], sameNoteReceipts: [] });
   });
 
-  it('nothing is written on one that is posted or cancelled, by any of its routes, at any version', async () => {
+  it('nothing is written on one that is posted or cancelled, by any of its routes, at any version, but the signed copy of a posted one', async () => {
     const { karim, mona } = here;
     const order = await twoStores();
     const posted = await arrives(order, [[0, 6]]);
     expect(posted).toMatchObject({
       ...{ status: 'posted', lineCount: 1, hasRejected: false, mayPost: null, otherDrafts: [] },
       ...{ purchaseOrderStatus: null, expectedDeliveryAt: null, sameNoteReceipts: [] },
-      ...{ version: 1, postedByUserId: mona.id, currency: null, availableActions: [] },
+      ...{ version: 1, postedByUserId: mona.id, currency: null, signedCopy: null },
     });
+    expect(actsOf(posted)).toEqual(['signedCopy:on']);
     // Its keeper reads no order, so neither do they read its prices.
     expect(posted.lines).toMatchObject([
       {
@@ -808,6 +825,9 @@ describe('a cancel, and what has ended', () => {
             await letGo(karim, doc),
             await attach(karim, doc),
             await takeOff(karim, doc),
+            ...(ended === posted
+              ? []
+              : [await fileCopy(karim, doc), await withdrawCopy(karim, doc)]),
           ]) {
             refused(res, 422, NOT_IN_STATUS, [`status:${ended.status}`]);
           }

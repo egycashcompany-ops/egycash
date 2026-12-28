@@ -44,7 +44,7 @@ const [STORE, PEN, PIECE, OFFICE, RECEIPT, RETURN] = [
 const id = (hex: string) => new Types.ObjectId(hex);
 
 const stores = new Map([
-  [STORE, { snap: { name: { ar: 'المخزن الرئيسي', en: 'Main store' } } }],
+  [STORE, { snap: { code: 'CAI-01', name: { ar: 'المخزن الرئيسي', en: 'Main store' } } }],
 ]) as unknown as StockItemCard['stores'];
 /** Whom the receipt came from, and whom the return went back to. */
 const suppliers = new Map([
@@ -80,6 +80,7 @@ const writtenOff = (over: object = {}): ItemCardRow =>
   });
 const itemCard = (over: Partial<StockItemCard> = {}): StockItemCard =>
   ({
+    item: { snap: { itemCode: 'ITM-00001' } },
     openingQty: 5,
     closingQty: 13,
     rows: [moved(), writtenOff()],
@@ -108,7 +109,7 @@ const names = {
   units: new Map([[PIECE, { ar: 'قطعة', en: 'Piece' }]]),
 };
 const warehouseCard = (rows: WarehouseCardRow[]): StockWarehouseCard =>
-  ({ rows, ...names }) as unknown as StockWarehouseCard;
+  ({ warehouse: { snap: { code: 'CAI-01' } }, rows, ...names }) as unknown as StockWarehouseCard;
 
 /** A line, each cell under its heading. */
 const cellsOf = <Row>(
@@ -184,25 +185,28 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
       ['Document number', 'رقم المستند'],
       ['Movement', 'الحركة'],
       ['Other party', 'الطرف الآخر'],
+      ['Warehouse code', 'كود المخزن'],
       ['Warehouse', 'المخزن'],
       ['In', 'وارد'],
       ['Out', 'صادر'],
       ['Balance', 'الرصيد'],
     ]);
     // Whoever typed a name or a reason typed no formula.
-    expect(typed(columns)).toEqual(['Other party', 'Warehouse']);
+    expect(typed(columns)).toEqual(['Other party', 'Warehouse code', 'Warehouse']);
   });
 
   it('say one movement whole, in Arabic and in English, by Cairo’s day', () => {
     expect(Object.values(movement(moved(), 'ar'))).toEqual(
       [
-        ['2026-12-21', 'GRN-2026-000007', 'توريد', 'مكتبة النخيل', 'المخزن الرئيسي'],
+        ['2026-12-21', 'GRN-2026-000007', 'توريد', 'مكتبة النخيل'],
+        ['CAI-01', 'المخزن الرئيسي'],
         ['12', '', '17'],
       ].flat(),
     );
     expect(Object.values(movement(moved()))).toEqual(
       [
-        ['2026-12-21', 'GRN-2026-000007', 'Receipt', 'Palm Stationers', 'Main store'],
+        ['2026-12-21', 'GRN-2026-000007', 'Receipt', 'Palm Stationers'],
+        ['CAI-01', 'Main store'],
         ['12', '', '17'],
       ].flat(),
     );
@@ -230,9 +234,8 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
 
   it('say of a balance what it is and how much, and nothing else', () => {
     const says = { ar: 'رصيد أول المدة', en: 'Balance at start of period' };
-    expect(Object.values(cellsOf(columns, { movement: null, says, balance: 5 }, 'en'))).toEqual(
-      ['', '', 'Balance at start of period', '', '', '', '', '5'].flat(),
-    );
+    const cells = Object.values(cellsOf(columns, { movement: null, says, balance: 5 }, 'en'));
+    expect(cells.join()).toBe(',,Balance at start of period,,,,,,5');
   });
 
   it('keep a movement whose store has no name any more', () => {
@@ -241,7 +244,7 @@ describe('the item card’s columns (P5 plan §8.3)', () => {
       lineOf(moved()),
       'en',
     );
-    expect(cells).toMatchObject({ Warehouse: '', In: '12', Balance: '17' });
+    expect(cells).toMatchObject({ 'Warehouse code': '', Warehouse: '', In: '12', Balance: '17' });
   });
 });
 
@@ -304,21 +307,21 @@ describe('the item card’s file', () => {
 
   it('opens with the balance before the range and closes with the one after it, in the card’s order', async () => {
     expect(await send(itemCard())).toEqual([
-      'Date,Document number,Movement,Other party,Warehouse,In,Out,Balance',
-      ',,Balance at start of period,,,,,5',
-      '2026-12-21,GRN-2026-000007,Receipt,Palm Stationers,Main store,12,,17',
-      '2026-12-21,ADJ-2026-000003,Write-off,Damaged: سقط من الرف,Main store,,4,13',
-      ',,Balance at end of period,,,,,13',
+      'Date,Document number,Movement,Other party,Warehouse code,Warehouse,In,Out,Balance',
+      ',,Balance at start of period,,,,,,5',
+      '2026-12-21,GRN-2026-000007,Receipt,Palm Stationers,CAI-01,Main store,12,,17',
+      '2026-12-21,ADJ-2026-000003,Write-off,Damaged: سقط من الرف,CAI-01,Main store,,4,13',
+      ',,Balance at end of period,,,,,,13',
     ]);
     const [, opening, , , closing] = await send(itemCard(), 'ar');
-    expect([opening, closing]).toEqual([',,رصيد أول المدة,,,,,5', ',,رصيد آخر المدة,,,,,13']);
+    expect([opening, closing]).toEqual([',,رصيد أول المدة,,,,,,5', ',,رصيد آخر المدة,,,,,,13']);
   });
 
   it('of a range where nothing moved is the two balances, and counts no row', async () => {
     const [, ...lines] = await send(itemCard({ openingQty: 7, closingQty: 7, rows: [] }));
     expect(lines).toEqual([
-      ',,Balance at start of period,,,,,7',
-      ',,Balance at end of period,,,,,7',
+      ',,Balance at start of period,,,,,,7',
+      ',,Balance at end of period,,,,,,7',
     ]);
     expect(mocks.record.mock.calls[0]?.[0]).toMatchObject({
       changes: [{}, { field: 'rowCount', new: 0 }, { field: 'completed', new: true }, {}],
@@ -332,7 +335,8 @@ const STORE_QUERY = { warehouseId: STORE, from: '2026-12-01', to: '2026-12-31' }
 /** Each file by its name, sent in Arabic with three rows of its own, and what stands about them. */
 const FILES = [
   {
-    ...{ report: 'item-card', query: ITEM_QUERY, before: 2, after: 1, first: 'التاريخ' },
+    ...{ report: 'item-card', of: 'ITM-00001', query: ITEM_QUERY },
+    ...{ before: 2, after: 1, first: 'التاريخ' },
     send: (res: FakeResponse) =>
       sendItemCardExport(
         res as unknown as Response,
@@ -347,7 +351,8 @@ const FILES = [
       ),
   },
   {
-    ...{ report: 'warehouse-card', query: STORE_QUERY, before: 1, after: 0, first: 'كود الصنف' },
+    ...{ report: 'warehouse-card', of: 'CAI-01', query: STORE_QUERY },
+    ...{ before: 1, after: 0, first: 'كود الصنف' },
     send: (res: FakeResponse) =>
       sendWarehouseCardExport(
         res as unknown as Response,
@@ -360,7 +365,8 @@ const FILES = [
   },
 ] as const;
 
-describe.each(FILES)('the download of $report', ({ report, query, before, after, first, send }) => {
+describe.each(FILES)('the download of $report', (file) => {
+  const { report, of, query, before, after, first, send } = file;
   const audited = (rowCount: number, completed: boolean) => ({
     entityRef: { moduleId: 'administration', entityType: 'stock', entityId: 'export' },
     action: 'export',
@@ -372,14 +378,14 @@ describe.each(FILES)('the download of $report', ({ report, query, before, after,
     ],
   });
 
-  it('is private, stored by nobody, and named by its card and its day in Cairo', async () => {
+  it('is private, stored by nobody, and named by its card, whose it is and its day in Cairo', async () => {
     // Half an hour after midnight there, and still the day before in UTC.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T22:30:00.000Z') });
     const res = new FakeResponse();
     await send(res).finally(() => vi.useRealTimers());
     expect(Object.fromEntries(res.headers)).toEqual({
       'Content-Type': 'text/csv; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${report}-2026-12-21.csv"`,
+      'Content-Disposition': `attachment; filename="${report}-${of}-2026-12-21.csv"`,
       'Cache-Control': 'private, no-store',
     });
   });

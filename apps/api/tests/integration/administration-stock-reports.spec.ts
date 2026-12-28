@@ -685,15 +685,15 @@ describe('a card as a file (P5 plan §8.3)', () => {
     const res = await exported(ITEM_CARD, auditor, query);
     expect(res.headers).toMatchObject({
       'content-type': 'text/csv; charset=utf-8',
-      'content-disposition': `attachment; filename="item-card-${cairoYmd(new Date())}.csv"`,
+      'content-disposition': `attachment; filename="item-card-${paper.code}-${cairoYmd(new Date())}.csv"`,
       'cache-control': 'private, no-store',
     });
     expect(res.text.startsWith('\uFEFF')).toBe(true);
     const numbers = inFirst.map(({ number }) => number);
-    const at = `Palm Stationers | Store ${first.code}`;
+    const at = `Palm Stationers | ${first.code} | Store ${first.code}`;
     expect(await linesOf(res)).toEqual([
-      'Date | Document number | Movement | Other party | Warehouse | In | Out | Balance',
-      ' |  | Balance at start of period |  |  |  |  | 10',
+      'Date | Document number | Movement | Other party | Warehouse code | Warehouse | In | Out | Balance',
+      ' |  | Balance at start of period |  |  |  |  |  | 10',
       `2026-01-20 | ${String(numbers[1])} | Receipt | ${at} | 5 |  | 15`,
       `2026-01-20 | ${String(numbers[2])} | Supplier return | ${at} |  | 3 | 12`,
       `2026-01-21 | ${String(numbers[3])} | Receipt | ${at} | 4 |  | 16`,
@@ -701,7 +701,7 @@ describe('a card as a file (P5 plan §8.3)', () => {
       `2026-07-01 | ${String(numbers[5])} | Supplier return | ${at} |  | 2 | 15`,
       `2026-07-01 | ${String(numbers[6])} | Receipt | ${at} | 6 |  | 21`,
       `2026-07-02 | ${String(numbers[7])} | Supplier return | ${at} |  | 5 | 16`,
-      ' |  | Balance at end of period |  |  |  |  | 16',
+      ' |  | Balance at end of period |  |  |  |  |  | 16',
     ]);
     const [taken] = await takenOf('stock', daysOf(query), 1);
     // The two balances are no movement of it.
@@ -719,16 +719,19 @@ describe('a card as a file (P5 plan §8.3)', () => {
     const palm = here.bought.supplier.name.ar;
     const every = `itemId=${paper.id}&${on(SUMMER)}`;
     expect(await linesOf(await exported(ITEM_CARD, arab, every))).toEqual([
-      'التاريخ | رقم المستند | الحركة | الطرف الآخر | المخزن | وارد | صادر | الرصيد',
-      ' |  | رصيد أول المدة |  |  |  |  | 87',
-      `${SUMMER} | ${String(numbers[5])} | مرتجع مشتريات | ${palm} | مخزن ${first.code} |  | 2 | 85`,
-      `${SUMMER} | ${String(inFar[1]?.number)} | توريد | ${palm} | مخزن OC-ST-B | 7 |  | 92`,
-      `${SUMMER} | ${String(inSecond[1]?.number)} | مرتجع مشتريات | ${palm} | '-مخزن الحي |  | 20 | 72`,
-      `${SUMMER} | ${String(numbers[6])} | توريد | ${palm} | مخزن ${first.code} | 6 |  | 78`,
-      ' |  | رصيد آخر المدة |  |  |  |  | 78',
+      'التاريخ | رقم المستند | الحركة | الطرف الآخر | كود المخزن | المخزن | وارد | صادر | الرصيد',
+      ' |  | رصيد أول المدة |  |  |  |  |  | 87',
+      `${SUMMER} | ${String(numbers[5])} | مرتجع مشتريات | ${palm} | ${first.code} | مخزن ${first.code} |  | 2 | 85`,
+      `${SUMMER} | ${String(inFar[1]?.number)} | توريد | ${palm} | OC-ST-B | مخزن OC-ST-B | 7 |  | 92`,
+      `${SUMMER} | ${String(inSecond[1]?.number)} | مرتجع مشتريات | ${palm} | ${second.code} | '-مخزن الحي |  | 20 | 72`,
+      `${SUMMER} | ${String(numbers[6])} | توريد | ${palm} | ${first.code} | مخزن ${first.code} | 6 |  | 78`,
+      ' |  | رصيد آخر المدة |  |  |  |  |  | 78',
     ]);
     const near = await linesOf(await exported(ITEM_CARD, auditor, of(paper, second)));
-    expect(near.slice(2, -1).map((line) => line.split(' | ')[4])).toEqual(["'3/4", "'3/4"]);
+    expect(near.slice(2, -1).map((line) => line.split(' | ').slice(4, 6))).toEqual([
+      [second.code, "'3/4"],
+      [second.code, "'3/4"],
+    ]);
   });
 
   it('of an item that was counted and put right: why, in words, where the other side would be', async () => {
@@ -737,18 +740,18 @@ describe('a card as a file (P5 plan §8.3)', () => {
     const lines = async (who: Person, item: { id: string }) =>
       (await linesOf(await exported(ITEM_CARD, who, of(item, storeA)))).slice(2, -1);
     expect(await lines(auditor, soap)).toEqual([
-      `${String(began)} | Opening balance |  | Store OC-ST-A | 2 |  | 2`,
-      `${String(right)} | Write-off | Damaged: -1 عبوة | Store OC-ST-A |  | 2 | 0`,
+      `${String(began)} | Opening balance |  | OC-ST-A | Store OC-ST-A | 2 |  | 2`,
+      `${String(right)} | Write-off | Damaged: -1 عبوة | OC-ST-A | Store OC-ST-A |  | 2 | 0`,
     ]);
     expect(await lines(arab, mop)).toEqual([
-      `${String(began)} | رصيد افتتاحي |  | مخزن OC-ST-A | 5 |  | 5`,
-      `${String(right)} | تسوية بالزيادة | تصحيح إدخال | مخزن OC-ST-A | 1 |  | 6`,
+      `${String(began)} | رصيد افتتاحي |  | OC-ST-A | مخزن OC-ST-A | 5 |  | 5`,
+      `${String(right)} | تسوية بالزيادة | تصحيح إدخال | OC-ST-A | مخزن OC-ST-A | 1 |  | 6`,
     ]);
     // Nothing moved: it opens and closes, and nothing is between them.
     const none = `${of(mop, storeA)}&${on(WINTER)}`;
     expect((await linesOf(await exported(ITEM_CARD, auditor, none))).slice(1)).toEqual([
-      ' |  | Balance at start of period |  |  |  |  | 0',
-      ' |  | Balance at end of period |  |  |  |  | 0',
+      ' |  | Balance at start of period |  |  |  |  |  | 0',
+      ' |  | Balance at end of period |  |  |  |  |  | 0',
     ]);
     expect((await takenOf('stock', daysOf(none), 1))[0]?.changes[1]).toMatchObject({ new: 0 });
   });
@@ -758,7 +761,7 @@ describe('a card as a file (P5 plan §8.3)', () => {
     const query = `warehouseId=${storeA.id}&${RANGE}`;
     const res = await exported(STORE_CARD, auditor, query);
     expect(res.headers['content-disposition']).toBe(
-      `attachment; filename="warehouse-card-${cairoYmd(new Date())}.csv"`,
+      `attachment; filename="warehouse-card-${storeA.code}-${cairoYmd(new Date())}.csv"`,
     );
     const rest = ' | Ream | 0';
     expect(await linesOf(res)).toEqual([

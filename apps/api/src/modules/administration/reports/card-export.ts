@@ -77,6 +77,13 @@ export const itemCardExportColumns = ({
         .join(': ');
     }),
   },
+  // Two stores of two branches may share a name, and on a card of every store they stand side by side.
+  {
+    ar: 'كود المخزن',
+    en: 'Warehouse code',
+    typed: true,
+    cell: ofMovement(({ warehouseId }) => stores.get(String(warehouseId))?.snap.code ?? ''),
+  },
   {
     ar: 'المخزن',
     en: 'Warehouse',
@@ -134,6 +141,8 @@ export const warehouseCardExportColumns = ({
 /** A card's file: its rows, which are counted, and the lines about them, which are not. */
 interface CardFile {
   report: 'item-card' | 'warehouse-card';
+  /** Whose card it is, for the file's name: two cards of one day are told apart by it. */
+  code: string;
   before: readonly string[];
   rows: readonly string[];
   after: readonly string[];
@@ -145,13 +154,13 @@ interface CardFile {
  */
 const sendCard = async (
   res: Response,
-  { report, before, rows, after }: CardFile,
+  { report, code, before, rows, after }: CardFile,
   query: ExportAdministrationItemCardQuery | ExportAdministrationWarehouseCardQuery,
 ): Promise<void> => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader(
     'Content-Disposition',
-    `attachment; filename="${report}-${cairoYmd(new Date())}.csv"`,
+    `attachment; filename="${report}-${code}-${cairoYmd(new Date())}.csv"`,
   );
   res.setHeader('Cache-Control', 'private, no-store');
 
@@ -203,6 +212,7 @@ export const sendItemCardExport = async (
     res,
     {
       report: 'item-card',
+      code: card.item.snap.itemCode,
       before: [
         csvHeader(columns, locale),
         line({ movement: null, says: OPENING, balance: card.openingQty }),
@@ -227,6 +237,7 @@ export const sendWarehouseCardExport = async (
     res,
     {
       report: 'warehouse-card',
+      code: card.warehouse.snap.code,
       before: [csvHeader(columns, locale)],
       rows: card.rows.map((row) => csvRow(columns, row, locale)),
       after: [],

@@ -70,6 +70,8 @@ export interface EmployeeListFilter {
   phone?: string | undefined;
   /** The company ID card's states asked about, ORed. */
   idCard?: readonly ('received' | 'never' | 'awaiting' | 'receipt')[] | undefined;
+  /** The people whose login is as asked — or who have none (`accountClause`). */
+  login?: QueryFilter<EmployeeDoc> | undefined;
 }
 
 /** What the reporting lines read of an employed person (`findForReportingSystem`). */
@@ -1146,6 +1148,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         },
       });
     if (f.managed !== undefined) clauses.push(f.managed);
+    if (f.login !== undefined) clauses.push(f.login);
     if (f.employmentType !== undefined)
       clauses.push({ 'employment.employmentType': f.employmentType } as QueryFilter<EmployeeDoc>);
     if (f.governorate !== undefined && f.governorate.trim() !== '') {

@@ -400,6 +400,53 @@ describe('who the page counts', () => {
     expect(JSON.stringify([...listed.values()])).not.toMatch(/hash|token|username|phone/i);
   });
 
+  it('lets the employees list and its Excel file be filtered by the two columns', async () => {
+    const list = async (query: Record<string, string>, path = ''): Promise<EmployeeDto[]> => {
+      const res = await request(app)
+        .get(`/api/v1/hr/employees${path}`)
+        .query(query)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const { data } = res.body as { data: EmployeeDto[] | { rows: EmployeeDto[] } };
+      return Array.isArray(data) ? data : data.rows;
+    };
+    const everybody = await list({ pageSize: '100' });
+    const says = (states: readonly string[]): string[] =>
+      everybody
+        .filter((e) => states.includes(e.account?.state ?? ''))
+        .map((e) => e.code)
+        .sort();
+    // Nobody is missing from one side or on both, whoever left and the deleted login included.
+    for (const [query, states] of [
+      [{ account: 'noAccount' }, ['noAccount']],
+      [{ account: 'hasAccount' }, ['activated', 'notActivated']],
+      [{ account: 'hasAccount,noAccount' }, ['activated', 'notActivated', 'noAccount']],
+      [{ activation: 'activated' }, ['activated']],
+      [{ activation: 'notActivated' }, ['notActivated']],
+      [{ activation: 'activated,notActivated' }, ['activated', 'notActivated']],
+      [{ account: 'hasAccount', activation: 'notActivated' }, ['notActivated']],
+      [{ account: 'noAccount', activation: 'activated' }, []],
+    ] as [Record<string, string>, string[]][]) {
+      const expected = says(states);
+      const asked = JSON.stringify(query);
+      expect((await list({ ...query, pageSize: '100' })).map((e) => e.code).sort(), asked).toEqual(
+        expected,
+      );
+      expect((await list(query, '/export')).map((e) => e.code).sort(), asked).toEqual(expected);
+    }
+    expect(says(['noAccount'])).toEqual([noLogin.code, deletedLogin.code].sort());
+    // Together with another filter, and the count and the pages follow.
+    expect((await list({ activation: 'activated', employed: 'false' })).map((e) => e.code)).toEqual(
+      [leaver.code],
+    );
+    const paged = await request(app)
+      .get('/api/v1/hr/employees')
+      .query({ account: 'noAccount', pageSize: '1' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    const page = paged.body as { data: EmployeeDto[]; meta: { totalItems: number } };
+    expect([page.data.length, page.meta.totalItems]).toEqual([1, 2]);
+  });
+
   it('leaves the password, the token and the link out of every row', async () => {
     const text = JSON.stringify(await board());
     expect(text).not.toMatch(/hash|token|argon|activationUrl|setup/i);

@@ -694,6 +694,14 @@ export type LinkEmployeeUser = z.infer<typeof LinkEmployeeUserSchema>;
 export const EMPLOYEE_ID_CARD_FILTERS = ['received', 'never', 'awaiting', 'receipt'] as const;
 export type EmployeeIdCardFilter = (typeof EMPLOYEE_ID_CARD_FILTERS)[number];
 
+/** What the list's «حساب» column says, and so what its filter asks (owner, 2026-12-28). */
+export const EMPLOYEE_ACCOUNT_FILTERS = ['hasAccount', 'noAccount'] as const;
+export type EmployeeAccountFilter = (typeof EMPLOYEE_ACCOUNT_FILTERS)[number];
+
+/** The same for «التفعيل». Somebody without an account has a dash there: neither answer finds them. */
+export const EMPLOYEE_ACTIVATION_FILTERS = ['activated', 'notActivated'] as const;
+export type EmployeeActivationFilter = (typeof EMPLOYEE_ACTIVATION_FILTERS)[number];
+
 export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   /**
    * Status, origin and the ID card are LISTS too — «هنخلي كل الفلترز multi». The picks of one are
@@ -752,6 +760,9 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   phone: z.string().trim().min(1).check(utf16Max(30)).optional(),
   /** The company ID card's states asked about, ORed (`EMPLOYEE_ID_CARD_FILTERS`). */
   idCard: listQuery(z.enum(EMPLOYEE_ID_CARD_FILTERS)),
+  /** Is there a login (`EMPLOYEE_ACCOUNT_FILTERS`), and was it activated — each ORed in itself. */
+  account: listQuery(z.enum(EMPLOYEE_ACCOUNT_FILTERS)),
+  activation: listQuery(z.enum(EMPLOYEE_ACTIVATION_FILTERS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
 

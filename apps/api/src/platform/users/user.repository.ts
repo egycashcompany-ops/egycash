@@ -168,6 +168,15 @@ class UserRepository extends BaseRepository<UserDoc> {
       .exec();
   }
 
+  /** Every live login, with what says whether it was ever activated and nothing else. Unscoped. */
+  async listForActivation(): Promise<Pick<UserDoc, '_id' | 'status' | 'passwordHash'>[]> {
+    return this.model
+      .find({ isDeleted: false })
+      .select('status passwordHash')
+      .lean<Pick<UserDoc, '_id' | 'status' | 'passwordHash'>[]>()
+      .exec();
+  }
+
   async findByEmail(email: string): Promise<UserDoc | null> {
     return this.model
       .findOne({ email: email.toLowerCase(), isDeleted: false })

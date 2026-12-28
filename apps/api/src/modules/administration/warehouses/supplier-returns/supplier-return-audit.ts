@@ -157,3 +157,15 @@ export const auditSupplierReturnAttachmentRemoved = async (
     { field: 'attachment', old: attachmentFieldValue(entry), new: null },
   ]);
 };
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditSupplierReturnSignedCopy = async (
+  before: AdministrationSupplierReturnDoc,
+  after: AdministrationSupplierReturnDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationSupplierReturnDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
+  ]);
+};

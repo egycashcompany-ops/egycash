@@ -1,10 +1,10 @@
 // A receipt's trail (P5 plan §10): the literal ref the realtime registry scans for; a `create` row of its
 // facts, its lines summarized and no price among them; an `update` row of what an edit changed, and
 // nothing at all — no row, no signal — for a save that changed none; an `update` row of a file linked or
-// taken off; a `cancel` row; a `receive` row of what a posting brought in; and after each row one `update`
-// signal carrying the store's branch, which a branch's room hears and the audit row alone never reaches,
-// and after a create's and a cancel's alone one of the order's, on its buyer's. The platform's audit and
-// realtime mocked, and the orders' signal.
+// taken off, and of the signed copy; a `cancel` row; a `receive` row of what a posting brought in; an `administrationPrint` row of a
+// print of record; and after each row one `update` signal carrying the store's branch, which a branch's room
+// hears and the audit row alone never reaches, and after a create's and a cancel's alone one of the order's,
+// on its buyer's. The platform's audit and realtime mocked, and the orders' signal.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,8 @@ const {
   auditGoodsReceiptCreated,
   auditGoodsReceiptEdited,
   auditGoodsReceiptPosted,
+  auditGoodsReceiptPrinted,
+  auditGoodsReceiptSignedCopy,
   goodsReceiptEntityRef,
   goodsReceiptSnapshot,
 } = await import('./goods-receipt-audit');
@@ -217,6 +219,14 @@ describe('the rows', () => {
     ]);
   });
 
+  it('a print of record says which paper and which print of it, and tells nobody of the order', async () => {
+    await auditGoodsReceiptPrinted(receipt({ status: 'posted', printCount: 2 }));
+    oneRow('administrationPrint', [
+      { field: 'paper', old: null, new: 'goodsReceipt' },
+      { field: 'printNumber', old: null, new: 2 },
+    ]);
+  });
+
   it('a file linked, or taken off, says its category and its label', async () => {
     const entry = { categoryKey: 'administration-delivery-documents', label: 'إذن التسليم' };
     const value = 'administration-delivery-documents:إذن التسليم';
@@ -225,5 +235,23 @@ describe('the rows', () => {
     vi.resetAllMocks();
     await auditGoodsReceiptAttachmentRemoved(receipt(), entry);
     oneRow('update', [{ field: 'attachment', old: value, new: null }]);
+  });
+
+  it('a signed copy filed, replaced or withdrawn says its file, old and new', async () => {
+    const [first, second] = ['64a0000000000000000000c1', '64a0000000000000000000c2'];
+    const holding = (fileId: string | null) =>
+      receipt({
+        status: 'posted',
+        signedCopy: fileId === null ? null : { fileId: new Types.ObjectId(fileId) },
+      });
+    for (const [old, now] of [
+      [null, first],
+      [first, second],
+      [second, null],
+    ] as const) {
+      vi.resetAllMocks();
+      await auditGoodsReceiptSignedCopy(holding(old), holding(now));
+      oneRow('update', [{ field: 'signedCopy', old, new: now }]);
+    }
   });
 });

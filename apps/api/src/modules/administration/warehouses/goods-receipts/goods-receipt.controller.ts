@@ -1,6 +1,6 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record as its reader has it, with
 // their acts, so the screen that wrote it holds its new version; a caller who may write a receipt and
-// not open it is answered 204, with no body (P5 plan §4.2).
+// not open it is answered 204, with no body (P5 plan §4.2). A print answers its paper to whoever printed it.
 import { type Request, type Response } from 'express';
 import {
   type AddAdministrationStockDocumentFile,
@@ -24,7 +24,10 @@ import {
   toAdministrationReturnableLinesDto,
 } from '../../administration.mappers';
 import { sendFile, uploadedFile } from '../../shared/file-http';
-import { administrationGoodsReceiptAttachments as attachments } from './goods-receipt-files';
+import {
+  administrationGoodsReceiptAttachments as attachments,
+  administrationGoodsReceiptSignedCopy as signedCopy,
+} from './goods-receipt-files';
 import { receiptsOfOrder } from './goods-receipt-of-order';
 import { receivableOf } from './goods-receipt-receivable';
 import { returnableLinesOf } from './goods-receipt-returnable';
@@ -38,13 +41,14 @@ const detail = async (
   doc: AdministrationGoodsReceiptDoc,
   ctx: AuthContext,
 ): Promise<AdministrationGoodsReceiptDetailDto> => {
-  const [record, scanStates] = await Promise.all([
+  const [record, scanStates, signedCopyScan] = await Promise.all([
     service.recordOf(doc, ctx),
     attachments.scanStates(ctx, doc),
+    signedCopy.scan(doc),
   ]);
   return toAdministrationGoodsReceiptDetailDto(
     doc,
-    { ...record, scanStates },
+    { ...record, scanStates, signedCopyScan },
     service.actionsFor(doc, record, ctx),
   );
 };
@@ -134,6 +138,15 @@ export const cancelAdministrationGoodsReceipt = async (
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
 };
 
+/** Its paper: a draft's preview, or a print of record, counted. */
+export const printAdministrationGoodsReceipt = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.print(params.id, authContext(req)));
+};
+
 // ── What came with the goods ────────────────────────────────────────────────
 
 export const addAdministrationGoodsReceiptAttachment = async (
@@ -166,4 +179,33 @@ export const removeAdministrationGoodsReceiptAttachment = async (
   const ctx = authContext(req);
   const doc = await attachments.remove(ctx, params.id, params.attachmentId, query.version);
   await answerWrite(res, ctx, doc);
+};
+
+// ── Its signed copy ─────────────────────────────────────────────────────────
+
+export const fileAdministrationGoodsReceiptSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationStockDocumentFileVersion, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationGoodsReceiptSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  const ctx = authContext(req);
+  sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));
+};
+
+export const withdrawAdministrationGoodsReceiptSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationStockDocumentFileVersion, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));
 };

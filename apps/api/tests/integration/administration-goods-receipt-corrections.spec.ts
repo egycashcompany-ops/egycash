@@ -10,6 +10,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdministrationGoodsReceiptDto,
+  type AdministrationGoodsReceiptPaperDto,
   type AdministrationReceivableOrderDto,
   type AdministrationStockAdjustmentDetailDto,
   type AdministrationStockBalanceDto,
@@ -27,6 +28,7 @@ import {
   came,
   edit,
   endedUnder,
+  fileCopy,
   got,
   letGo,
   movementsOf,
@@ -34,6 +36,7 @@ import {
   orderOf,
   post,
   posted,
+  print,
   shown,
   untouched,
   type Receipt,
@@ -478,9 +481,16 @@ describe('what is told of its prices (P5 plan §9.3, exit criterion 14)', () => 
       ),
     );
     const filed = told(got(await attach(keeper, draft), 201));
-    expect(actsOf(filed)).toEqual(['edit:on', 'post:on', 'cancel:on']);
+    expect(actsOf(filed)).toEqual(['edit:on', 'post:on', 'cancel:on', 'print:on']);
+    // Its paper before it is posted, and after, which they sign and file (P5 plan §8.1; P5.9).
+    const paperOf = async (): Promise<AdministrationGoodsReceiptPaperDto> =>
+      told(answered<AdministrationGoodsReceiptPaperDto>(await print(keeper, filed)));
+    expect(await paperOf()).toMatchObject({ number: null, printNumber: null });
     const done: Receipt = told(got(await post(keeper, filed)));
     expect(told(await shown(done, keeper))).toEqual(done);
+    expect(await paperOf()).toMatchObject({ number: done.number, printNumber: 1 });
+    const copied = told(got(await fileCopy(keeper, done)));
+    expect(copied).toMatchObject({ printCount: 1, signedCopy: { fileName: expect.any(String) } });
     expect(
       (await list<AdministrationGoodsReceiptDto>(`/goods-receipts?${page}`)).map(
         ({ number, status }) => [number, status],
@@ -507,6 +517,6 @@ describe('what is told of its prices (P5 plan §9.3, exit criterion 14)', () => 
     // A field that names one may stand there, and says nothing.
     const priced = /"[a-z]*(price|cost|value|currency|total)[a-z]*":(?!null)/i;
     expect(JSON.stringify(answers)).not.toMatch(priced);
-    expect(answers).toHaveLength(9);
+    expect(answers).toHaveLength(12);
   });
 });

@@ -7,13 +7,16 @@ import { ValidationError } from '../../../shared/errors';
 import { type LinkedFileContent } from './file-store';
 import { uploadedFileName } from './file-upload';
 
-/** The one file of a multipart body, or 400: `file` is the part's name. */
+/** The one file of a multipart body, or 400: `file` is the part's name, and an empty one is no file. */
 export const uploadedFile = (req: Request): UploadedBinary => {
   const uploaded = req.file;
   if (uploaded === undefined) {
     throw new ValidationError([
       { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
     ]);
+  }
+  if (uploaded.size === 0) {
+    throw new ValidationError([{ field: 'file', code: 'INVALID', message: 'the file is empty' }]);
   }
   return {
     originalName: uploadedFileName(uploaded.originalname),

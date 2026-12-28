@@ -1,7 +1,7 @@
 // A stock adjustment's pure rules (P5 plan §4.2, §4.4): what its lines may name, which store it may be
-// written on, what a draft still lacks when it is submitted, when its cancel needs a reason, which of its
-// lines take stock out, what it hands the ledger, and what its record says and offers each reader. No
-// database and no clock: the service reads the facts, and these decide.
+// written on, what a draft still lacks when it is submitted, when its cancel needs a reason, that it has no
+// paper, which of its lines take stock out, what it hands the ledger, and what its record says and offers
+// each reader. No database and no clock: the service reads the facts, and these decide.
 import {
   ErrorCodes,
   directionOf,
@@ -12,6 +12,7 @@ import {
   type AdministrationStockAdjustmentStatus,
   type AdministrationStockAdjustmentSubmitProblem,
   type AdministrationStockDocumentActionReason,
+  type AdministrationStockDocumentPrintProblem,
   type ScanStatus,
 } from '@ecms/contracts';
 import { AppError, InternalError } from '../../../../shared/errors';
@@ -157,6 +158,18 @@ export const cancelReasonRefusal = (
   });
 };
 
+/**
+ * 422 `ADMINISTRATION_TRANSITION_BLOCKED`: an adjustment that neither awaits its decision nor is posted has
+ * no paper.
+ */
+export const printRefusal = (): AppError => {
+  const message = 'this stock adjustment has no paper';
+  const code: AdministrationStockDocumentPrintProblem = 'notAvailable';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'status', code, message }],
+  });
+};
+
 /** Whether a line of `kind` takes stock out of the store, by the ledger's own table. */
 export const takesStockOut = (kind: AdministrationStockAdjustmentKind): boolean =>
   directionOf(kind, 'onHand') === 'out';
@@ -210,7 +223,8 @@ export const signedCopyIsStale = ({
 /**
  * What the record offers this reader now (P5 plan §4.4): each act its status allows and whose key they
  * hold, disabled with `outOfReach` when that key does not write to the store's branch. A decision and a
- * return ask instead that the key read the adjustment, since a rung may be held below the branch.
+ * return ask instead that the key read the adjustment, since a rung may be held below the branch; and so
+ * does its form, which writes nothing.
  */
 export const stockAdjustmentActions = (
   document: PairFacts & { status: AdministrationStockAdjustmentStatus },
@@ -229,8 +243,7 @@ export const stockAdjustmentActions = (
       return judgeChainAct(act, { document, approve: key, ...facts });
     }
     if (!facts.holds(key)) return null;
-    const reason: AdministrationStockDocumentActionReason | null = facts.reaches(key)
-      ? null
-      : 'outOfReach';
+    const allowed = act === 'print' ? facts.loads(key) : facts.reaches(key);
+    const reason: AdministrationStockDocumentActionReason | null = allowed ? null : 'outOfReach';
     return { permission: key, enabled: reason === null, reason };
   });

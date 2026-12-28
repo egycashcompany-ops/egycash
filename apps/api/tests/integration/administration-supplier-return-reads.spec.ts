@@ -397,10 +397,10 @@ describe('what the receipt’s record says of what went back (P5 plan §6.12, §
       [doc.id],
       'return:outOfReach',
     ]);
-    // Whoever writes receipts there writes no return by that.
+    // Whoever writes receipts there files its signed copy, and writes no return by that.
     expect(
       await seen(await everywhere('r-6', ['administrationGoodsReceipt.create'], 'branch')),
-    ).toEqual([[null]]);
+    ).toEqual([[null], 'signedCopy:on']);
   });
 
   it('says nothing of a return, and offers none, while it is a draft or once it was let go of', async () => {

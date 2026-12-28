@@ -18,6 +18,7 @@ import {
   type ApprovalLevel,
   type ApprovalWorkflowDto,
   type DataScope,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
@@ -281,10 +282,11 @@ export interface ChainPlace {
   branchId: string | null;
 }
 
-/** The chain of a place written as the chain screen writes it, over the one it had. */
+/** The chain of a place written as the chain screen writes it, over the one it had; its rungs named or not. */
 export const writeChain = async (
   place: ChainPlace,
   levels: readonly ApprovalLevel[],
+  labels: readonly LocalizedString[] = [],
 ): Promise<void> => {
   const { app, adminToken } = here.world;
   const chains = await request(app)
@@ -303,7 +305,9 @@ export const writeChain = async (
       .send({
         requestType: STOCK_ADJUSTMENT_APPROVAL_TYPE,
         ...place,
-        steps: levels.map((level) => ({ permissionKey: APPROVE, level, label: null })),
+        steps: levels.map((level, i) => ({
+          ...{ permissionKey: APPROVE, level, label: labels[i] ?? null },
+        })),
         isActive: true,
         basedOn: now === undefined ? null : { id: now.id, version: now.version },
       }),

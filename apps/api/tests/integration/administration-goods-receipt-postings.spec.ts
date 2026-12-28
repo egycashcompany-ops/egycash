@@ -187,10 +187,11 @@ describe('what a posted receipt does (P5 plan §7.2, §7.8, §10)', () => {
     const asFiled = await rowOf(filed);
     const first = await postedIn(filed);
     const { doc } = first;
-    // The record: what it was, now posted, with nothing more to do on it and no price for its keeper.
+    // The record: what it was, now posted, with its signed copy to file and no price for its keeper.
     expect(doc).toEqual({
       ...filed,
-      ...{ status: 'posted', version: filed.version + 1, availableActions: [] },
+      ...{ status: 'posted', version: filed.version + 1 },
+      availableActions: [{ key: 'signedCopy', permission: RECEIVE, enabled: true, reason: null }],
       number: expect.stringMatching(/^GRN-\d{4}-\d{6}$/) as string,
       businessDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) as string,
       ...{ postedAt: expect.any(String) as string, postedByUserId: mona.id },

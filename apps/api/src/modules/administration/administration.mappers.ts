@@ -137,7 +137,8 @@ import type { AdministrationWarehouseSnap } from './warehouses/warehouses/wareho
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
 /** A date-only value, stored at UTC midnight, as its 'YYYY-MM-DD'. */
-const dayOrNull = (d: Date | null): string | null => (d === null ? null : iso(d).slice(0, 10));
+export const dayOrNull = (d: Date | null): string | null =>
+  d === null ? null : iso(d).slice(0, 10);
 const idOrNull = (id: unknown): string | null =>
   id === null || id === undefined ? null : String(id);
 
@@ -1158,9 +1159,9 @@ export const toAdministrationGoodsReceiptDto = (
  * unit its item is counted in now, where the order's is another, and whether a store keeps it now, and
  * each of a posted receipt with what went back of it and what is left to return, what its order says,
  * what else is in draft and what else came under the same note's number, its posted returns, its files
- * with their scan states, every act's stamp, and `actions`, the server's answer for this reader of what
- * they may do now. The prices and their currency are null together to whoever may not see them, and to
- * everybody until it is posted (§9.3).
+ * and its signed copy with their scan states, every act's stamp, and `actions`, the server's answer for
+ * this reader of what they may do now. The prices and their currency are null together to whoever may
+ * not see them, and to everybody until it is posted (§9.3).
  */
 export const toAdministrationGoodsReceiptDetailDto = (
   doc: AdministrationGoodsReceiptDoc,
@@ -1174,7 +1175,11 @@ export const toAdministrationGoodsReceiptDetailDto = (
     returns,
     showsPrices,
     scanStates,
-  }: GoodsReceiptRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+    signedCopyScan,
+  }: GoodsReceiptRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
   actions: AdministrationAvailableActionDto[],
 ): AdministrationGoodsReceiptDetailDto => ({
   ...toAdministrationGoodsReceiptDto(doc),
@@ -1213,6 +1218,9 @@ export const toAdministrationGoodsReceiptDetailDto = (
   sameNoteReceipts,
   returns,
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
@@ -1302,9 +1310,10 @@ export const toAdministrationSupplierReturnDto = (
 
 /**
  * The record: the row, its order, its lines, each of a draft with what is left to return of the receipt's
- * line now, whether the order got the quantity back, its files with their scan states, every act's stamp,
- * and `actions`, the server's answer for this reader of what they may do now. The prices and their currency
- * are null together to whoever may not see them, and to everybody until it is posted (§9.3).
+ * line now, whether the order got the quantity back, its files and its signed copy with their scan states,
+ * every act's stamp, and `actions`, the server's answer for this reader of what they may do now. The prices
+ * and their currency are null together to whoever may not see them, and to everybody until it is posted
+ * (§9.3).
  */
 export const toAdministrationSupplierReturnDetailDto = (
   doc: AdministrationSupplierReturnDoc,
@@ -1312,7 +1321,11 @@ export const toAdministrationSupplierReturnDetailDto = (
     returnable,
     showsPrices,
     scanStates,
-  }: SupplierReturnRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+    signedCopyScan,
+  }: SupplierReturnRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
   actions: AdministrationAvailableActionDto[],
 ): AdministrationSupplierReturnDetailDto => ({
   ...toAdministrationSupplierReturnDto(doc),
@@ -1341,6 +1354,7 @@ export const toAdministrationSupplierReturnDetailDto = (
     lineValue: showsPrices ? fromMinorUnits(scaleMinorUnits(line.unitPriceMinor, line.qty)) : null,
   })),
   attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
   postedByUserId: idOrNull(doc.postedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),

@@ -32,7 +32,9 @@ import {
   type LocalizedString,
 } from '@ecms/contracts';
 import { emitToRoom } from '../../../src/infrastructure/realtime/socket-server';
+import { getCache } from '../../../src/infrastructure/redis/cache';
 import { AuditLogModel } from '../../../src/platform/audit/audit.model';
+import { userSnapshotKey } from '../../../src/platform/auth';
 import { subscribe } from '../../../src/platform/kernel/event-bus';
 import { unitOfWork } from '../../../src/platform/kernel/unit-of-work';
 import { rbacService } from '../../../src/platform/rbac';
@@ -681,7 +683,10 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'purchaseOrder.cancelRemainder.beforeWrite',
   'purchaseRequest.cancelRemainder.beforeWrite',
   'goodsReceipt.post.beforeWrite',
+  'goodsReceipt.print.beforeWrite',
+  'goodsReceipt.signedCopy.beforeWrite',
   'supplierReturn.post.beforeWrite',
+  'supplierReturn.signedCopy.beforeWrite',
 ];
 
 /**
@@ -876,7 +881,7 @@ export const signIn = async (
   );
   return signed;
 };
-/** The same person under a name of their own. */
+/** The same person under a name of their own, which whatever they do from here on is recorded by. */
 export const called = async <T extends Person>(
   who: T,
   [ar, en]: readonly [ar: string, en: string],
@@ -886,5 +891,7 @@ export const called = async <T extends Person>(
     { _id: who.id },
     { $set: { 'profile.firstName': { ar, en }, 'profile.lastName': family } },
   ).exec();
+  // A request reads whose it is from here, for a minute.
+  await getCache().del(userSnapshotKey(who.id));
   return { ...who, name: { ar: `${ar} ${family.ar}`, en: `${en} ${family.en}` } };
 };

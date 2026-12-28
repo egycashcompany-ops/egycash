@@ -1,14 +1,15 @@
 // A supplier return's pure rules (P5 plan §4.2, §4.4, §7.9): what it copies of the receipt it cites, why a
 // draft of it is refused or not posted, what its posting hands to its receipt, its order and the stock
-// ledger, what its receipt is told of it, and what its record offers each reader. No database and no clock:
-// the service reads the facts, and these decide. What the receipt refuses of its lines is the receipts'
-// `returningProblems`, said there once.
+// ledger, that it has no paper, what its receipt is told of it, and what its record offers each reader. No
+// database and no clock: the service reads the facts, and these decide. What the receipt refuses of its
+// lines is the receipts' `returningProblems`, said there once.
 import {
   ErrorCodes,
   POSTING_IS_POSTED,
   type AdministrationAvailableActionDto,
   type AdministrationPostingStatus,
   type AdministrationStockDocumentActionReason,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationSupplierReturnDraftProblem,
   type AdministrationSupplierReturnLine,
   type AdministrationSupplierReturnPostProblem,
@@ -20,7 +21,7 @@ import { availableActions } from '../../shared/lifecycle';
 // `import type`: the two indexes and the model load the database, and nothing here asks it.
 import type { AdministrationGoodsReceiptDoc, GoodsReceiptReturnRef } from '../goods-receipts/index';
 import type { StockLeg, StockSource } from '../stock/index';
-import { CREATE, SUPPLIER_RETURN_ACTS } from './supplier-return-lifecycle';
+import { SUPPLIER_RETURN_ACTS, SUPPLIER_RETURN_ACT_KEYS } from './supplier-return-lifecycle';
 import type {
   AdministrationSupplierReturnDoc,
   AdministrationSupplierReturnLineSub,
@@ -256,6 +257,15 @@ export const returnSourceOf = ({
   return { docType: 'supplierReturn', docId: _id, docNumber: number };
 };
 
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`: a return that is not posted has no paper. */
+export const printRefusal = (): AppError => {
+  const message = 'this supplier return has no paper';
+  const code: AdministrationStockDocumentPrintProblem = 'notAvailable';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'status', code, message }],
+  });
+};
+
 /** Posted returns as each receipt's record names them, by the receipt's id, in the order they were read. */
 export const returnsByReceipt = (
   refs: readonly SupplierReturnRef[],
@@ -284,17 +294,18 @@ export const returnsByReceipt = (
 };
 
 /**
- * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of the
- * returns' key, disabled with `outOfReach` when that key does not write in its store's branch.
+ * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
+ * disabled with `outOfReach` when that key does not write in its store's branch. The form writes nothing:
+ * whoever opened the record prints it.
  */
 export const supplierReturnActions = (
   status: AdministrationPostingStatus,
   { holds, reaches }: { holds: (key: string) => boolean; reaches: (key: string) => boolean },
 ): AdministrationAvailableActionDto[] =>
-  availableActions(SUPPLIER_RETURN_ACTS, status, () => {
-    if (!holds(CREATE)) return null;
-    const reason: AdministrationStockDocumentActionReason | null = reaches(CREATE)
-      ? null
-      : 'outOfReach';
-    return { permission: CREATE, enabled: reason === null, reason };
+  availableActions(SUPPLIER_RETURN_ACTS, status, (act) => {
+    const key = SUPPLIER_RETURN_ACT_KEYS[act];
+    if (!holds(key)) return null;
+    const reason: AdministrationStockDocumentActionReason | null =
+      act === 'print' || reaches(key) ? null : 'outOfReach';
+    return { permission: key, enabled: reason === null, reason };
   });

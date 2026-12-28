@@ -1,9 +1,9 @@
 // A goods receipt's pure rules (P5 plan §4.2, §4.4, §7.8 to §7.10): the store it may be written on, the
 // items it may take in, what its lines copy of the order, why a draft of it is not posted, what its posting
-// hands to its order and to the stock ledger, what stands on an order, what is left to return of it and why
-// it would refuse a return, and what its record offers each reader. No database and no clock: the service
-// reads the facts, and these decide. What the order says of itself and of the lines is the orders'
-// `receivingProblems`, said there once.
+// hands to its order and to the stock ledger, what prints of it, what stands on an order, what is left to
+// return of it and why it would refuse a return, and what its record offers each reader. No database and no
+// clock: the service reads the facts, and these decide. What the order says of itself and of the lines is
+// the orders' `receivingProblems`, said there once.
 import {
   ErrorCodes,
   PO_RECEIVABLE,
@@ -21,6 +21,7 @@ import {
   type AdministrationPostingStatus,
   type AdministrationPurchaseOrderStatus,
   type AdministrationStockDocumentActionReason,
+  type AdministrationStockDocumentPrintProblem,
   type AdministrationSupplierReturnDraftProblem,
   type ApiErrorDetail,
   type DirectoryProfileDto,
@@ -263,6 +264,24 @@ export const receiptSourceOf = ({
   return { docType: 'goodsReceipt', docId: _id, docNumber: number };
 };
 
+/**
+ * What prints of a receipt now (P5 plan §8.1): a preview of a draft, which nothing counts; the paper of
+ * record once it is posted; and nothing of a cancelled one, which never came to be.
+ */
+export const printsAs = (status: AdministrationPostingStatus): 'preview' | 'record' | null => {
+  if (POSTING_CONTENT_EDITABLE[status]) return 'preview';
+  return POSTING_IS_POSTED[status] ? 'record' : null;
+};
+
+/** 422 `ADMINISTRATION_TRANSITION_BLOCKED`: the receipt has no paper. */
+export const printRefusal = (): AppError => {
+  const message = 'this goods receipt has no paper';
+  const code: AdministrationStockDocumentPrintProblem = 'notAvailable';
+  return new AppError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 422, message, {
+    details: [{ field: 'status', code, message }],
+  });
+};
+
 /** Whoever wrote receipts, as the directory names them now. Nobody whose account is gone is among them. */
 type Writers = ReadonlyMap<string, Pick<DirectoryProfileDto, 'displayName'>>;
 
@@ -446,8 +465,8 @@ const heldByOrder = (
  * What the record offers this reader now (P5 plan §4.4): each act its status allows to a holder of its key,
  * disabled with `outOfReach` when that key does not write in its store's branch, and else by what its
  * order says, in the order in which the act itself would refuse. A posting is offered of a draft whose
- * lines would be refused, for the refusal says what they lack. A return is offered while something is left
- * to give back.
+ * lines would be refused, for the refusal says what they lack. A print and a signed copy ask nothing of the
+ * order. A return is offered while something is left to give back.
  */
 export const goodsReceiptActions = (
   receipt: ReturningReceipt,

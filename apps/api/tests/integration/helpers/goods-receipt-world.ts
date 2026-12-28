@@ -11,6 +11,7 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationWarehouseDto,
 } from '@ecms/contracts';
+import { AuditLogModel } from '../../../src/platform/audit/audit.model';
 import { FileModel } from '../../../src/platform/files/file.model';
 import { AdministrationPurchaseOrderModel } from '../../../src/modules/administration/procurement/purchase-orders/purchase-order.model';
 import { AdministrationCounterModel } from '../../../src/modules/administration/shared/counter.model';
@@ -249,6 +250,31 @@ export const takeOff = (
   activeBranchId?: string,
 ): Promise<Answer> =>
   as(who, activeBranchId).delete(`${paperOf(doc)}?version=${String(doc.version)}`);
+/** Its paper: a draft's preview, or a print of record. The body is empty, unless a case sends one. */
+export const print = (
+  who: { token: string },
+  doc: { id: string },
+  body: Record<string, unknown> = {},
+  activeBranchId?: string,
+): Promise<Answer> => as(who, activeBranchId).post(`${at(doc)}/print`, body);
+export const SIGNED = 'إذن استلام موقع';
+export const copyAt = (doc: { id: string }): string => `${at(doc)}/signed-copy`;
+/** The copy of its paper that was signed, filed over the one it has, if any. */
+export const fileCopy = (
+  who: { token: string },
+  doc: Read,
+  {
+    file = pdf(SIGNED),
+    activeBranchId,
+  }: { file?: ReturnType<typeof pdf>; activeBranchId?: string } = {},
+): Promise<Answer> =>
+  as(who, activeBranchId).upload(copyAt(doc), { version: String(doc.version) }, file);
+export const withdrawCopy = (
+  who: { token: string },
+  doc: Read,
+  activeBranchId?: string,
+): Promise<Answer> =>
+  as(who, activeBranchId).delete(`${copyAt(doc)}?version=${String(doc.version)}`);
 export const filesOf = ({ id }: { id: string }) =>
   FileModel.find({ 'entityRef.entityType': 'goodsReceipt', 'entityRef.entityId': id })
     .sort({ _id: 1 })
@@ -402,24 +428,47 @@ const movedBooks = async (): Promise<{ asked: string[]; moved: string[] }> => {
   };
 };
 
+/** The prints of record that the trail tells of each receipt, by its id: their numbers, the lowest first. */
+const printsTold = async (): Promise<ReadonlyMap<string, number[]>> => {
+  const rows = await AuditLogModel.find({
+    'entityRef.moduleId': 'administration',
+    'entityRef.entityType': 'goodsReceipt',
+    action: 'administrationPrint',
+  })
+    .lean()
+    .exec();
+  const told = new Map<string, number[]>();
+  for (const { entityRef, changes } of rows) {
+    const number = Number(changes.find(({ field }) => field === 'printNumber')?.new);
+    const others = told.get(entityRef.entityId) ?? [];
+    told.set(
+      entityRef.entityId,
+      [...others, number].sort((a, b) => a - b),
+    );
+  }
+  return told;
+};
+
 /**
  * Whatever a case was about: the orders, the requests and the stores agree with the posted documents, the
  * stores moved what those say line by line, and each year's series gave as many numbers as there are
  * posted receipts, from the first and with no gap. And every receipt is of its store's branch, names lines
  * that its order sends to that store, each once and at the order's price, and says of each that what was
  * refused is the difference, whether it moved stock once it is posted, and that so much went back of it as
- * the posted returns took. Only one that was posted has a number, a day and the names of that day, and only
- * one cancelled the stamp of it.
+ * the posted returns took. Only one that was posted has a number, a day and the names of that day, is ever
+ * counted as printed, by a row of the trail for each number, and may hold a signed copy; and only one
+ * cancelled the stamp of it.
  */
 export const receiptsHeldAfterEach = async (): Promise<void> => {
   await closingHeldAfterEach();
   const books = await movedBooks();
   expect(books.moved, 'and what was posted is what moved').toEqual(books.asked);
-  const [receipts, returns, orders, stores] = await Promise.all([
+  const [receipts, returns, orders, stores, printed] = await Promise.all([
     AdministrationGoodsReceiptModel.find().lean().exec(),
     AdministrationSupplierReturnModel.find({ status: 'posted' }).lean().exec(),
     AdministrationPurchaseOrderModel.find().lean().exec(),
     AdministrationWarehouseModel.find().lean().exec(),
+    printsTold(),
   ]);
   await numbersHeld('goodsReceipt', receipts);
   const took = summed(
@@ -455,8 +504,14 @@ export const receiptsHeldAfterEach = async (): Promise<void> => {
       [...stamps, receipt.postedByName].map((one) => one !== null),
       name,
     ).toEqual([...stamps, null].map(() => isPosted));
-    if (!isPosted)
+    if (!isPosted) {
       expect([receipt.keeperEmployeeId, receipt.keeperName], name).toEqual([null, null]);
+      expect([receipt.printCount, receipt.signedCopy], name).toEqual([0, null]);
+    }
+    expect(printed.get(String(_id)) ?? [], `${name}: a row for each print`).toEqual(
+      Array.from({ length: receipt.printCount }, (_, i) => i + 1),
+    );
+    expect(receipt.lastPrintedAt !== null, `${name}: when it was`).toBe(receipt.printCount > 0);
     expect(receipt.cancelledAt !== null, name).toBe(status === 'cancelled');
   }
 };

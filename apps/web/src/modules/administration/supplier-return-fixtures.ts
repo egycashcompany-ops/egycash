@@ -97,6 +97,7 @@ export const returnDraft = (
   currency: null,
   lines: [returnLine(), returnBoxes],
   attachments: [evidenceFile({ label: 'صورة التلف', fileName: 'damage.pdf' })],
+  signedCopy: null,
   postedByUserId: null,
   cancelledAt: null,
   cancelledByUserId: null,

@@ -2,8 +2,9 @@
 // each refusal of a create before the next thing is read, what a draft stores of its order and of what was
 // sent, what an edit leaves alone, what a posting is refused with and what it hands to the order and to the
 // ledger, why an act that missed is refused, what the record says beside the receipt and to whom, its prices
-// among it, and what the register is asked. The orders' own rules are the real ones. The same acts run
-// through their routes, on a real database, in `administration-goods-receipts.spec.ts`.
+// among it, and what the register is asked. A print of it is `goods-receipt-print.spec.ts`'s. The orders' own
+// rules are the real ones. The same acts run through their routes, on a real database, in
+// `administration-goods-receipts.spec.ts`.
 import {
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_RECEIVABLE,
@@ -288,6 +289,8 @@ const receipt = (over: object = {}): AdministrationGoodsReceiptDoc =>
     ],
     attachments: [],
     signedCopy: null,
+    printCount: 0,
+    lastPrintedAt: null,
     postedAt: null,
     postedByUserId: null,
     cancelledAt: null,
@@ -1014,7 +1017,7 @@ describe('the record (P5 plan §6.12)', () => {
     const items = itemsNow([PEN], [REAM]);
     items.delete(CARTRIDGE);
     mocks.items.mockResolvedValue(items);
-    const record = { ...(await opened(doc)), scanStates: new Map() };
+    const record = { ...(await opened(doc)), scanStates: new Map(), signedCopyScan: null };
     const { lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
     // Retired is not unkept: its posting is refused for that, and says so itself.
     expect(lines.map(({ stockTracked }) => stockTracked)).toEqual([false, true, null]);
@@ -1150,7 +1153,7 @@ describe('the record (P5 plan §6.12)', () => {
       const record = await opened(doc, caller({ [VIEW]: 'organization', ...permissions }));
       const dto = toAdministrationGoodsReceiptDetailDto(
         doc,
-        { ...record, scanStates: new Map() },
+        { ...record, scanStates: new Map(), signedCopyScan: null },
         [],
       );
       // What is left is the receipt's own, whoever opens its returns.
@@ -1184,7 +1187,11 @@ describe('the record (P5 plan §6.12)', () => {
     ) => {
       const doc = receipt({ status });
       const ctx = caller({ [VIEW]: 'organization', ...permissions }, over);
-      const record = { ...(await opened(doc, ctx)), scanStates: new Map() };
+      const record = {
+        ...(await opened(doc, ctx)),
+        scanStates: new Map(),
+        signedCopyScan: null,
+      };
       const { currency, lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
       return [currency, lines[0]?.unitPrice, lines[0]?.lineValue];
     };
@@ -1220,7 +1227,7 @@ describe('the record (P5 plan §6.12)', () => {
       [VIEW]: 'organization',
       'administrationPurchaseOrder.view': 'organization',
     });
-    const record = { ...(await opened(doc, ctx)), scanStates: new Map() };
+    const record = { ...(await opened(doc, ctx)), scanStates: new Map(), signedCopyScan: null };
     const { currency, lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
     expect(currency).toBe('EGP');
     expect(lines.map(({ unitPrice, lineValue }) => [unitPrice, lineValue])).toEqual([
@@ -1251,7 +1258,7 @@ describe('the record (P5 plan §6.12)', () => {
       ['cancel', false],
     ]);
     expect(await offered(receipt(), caller({ [VIEW]: 'organization' }))).toEqual([]);
-    expect(await offered(receipt({ status: 'posted' }), keeper())).toEqual([]);
+    expect(await offered(receipt({ status: 'posted' }), keeper())).toEqual([['signedCopy', true]]);
     // A return of it is under another key, and reaches where that one does.
     const returns = caller({ 'administrationSupplierReturn.create': 'branch' });
     expect(await offered(receipt({ status: 'posted' }), returns)).toEqual([['return', true]]);
@@ -1264,7 +1271,11 @@ describe('the record (P5 plan §6.12)', () => {
     const leaves = async (doc: AdministrationGoodsReceiptDoc) =>
       toAdministrationGoodsReceiptDetailDto(
         doc,
-        { ...(await opened(doc)), scanStates: new Map([[String(paper), 'clean' as const]]) },
+        {
+          ...(await opened(doc)),
+          scanStates: new Map([[String(paper), 'clean' as const]]),
+          signedCopyScan: 'pending',
+        },
         [],
       );
     const at = '2026-12-26T08:00:00.000Z';
@@ -1349,6 +1360,9 @@ describe('the record (P5 plan §6.12)', () => {
           scanStatus: 'clean',
         },
       ],
+      signedCopy: null,
+      printCount: 0,
+      lastPrintedAt: null,
       postedByUserId: null,
       cancelledAt: null,
       cancelledByUserId: null,
@@ -1365,6 +1379,12 @@ describe('the record (P5 plan §6.12)', () => {
       expectedDeliveryAt: null,
       mayPost: null,
     };
+    const copy = {
+      fileId: '64a0000000000000000000ef',
+      fileName: 'إذن موقّع.pdf',
+      mime: 'application/pdf',
+      size: 5,
+    };
     const cancelled = { cancelledAt: new Date(at), cancelledByUserId: id(APPROVER) };
     expect(await leaves(receipt({ attachments, status: 'cancelled', ...cancelled }))).toEqual({
       ...ended,
@@ -1377,6 +1397,9 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: new Date('2026-12-26T00:00:00.000Z'),
       postedAt: new Date(at),
       postedByUserId: id(KEEPER),
+      signedCopy: { ...copy, fileId: id(copy.fileId), uploadedAt: new Date(at) },
+      printCount: 2,
+      lastPrintedAt: new Date('2026-12-27T09:30:00.000Z'),
     };
     expect(await leaves(receipt({ attachments, status: 'posted', ...posted }))).toEqual({
       ...ended,
@@ -1387,6 +1410,9 @@ describe('the record (P5 plan §6.12)', () => {
       businessDate: '2026-12-26',
       postedAt: at,
       postedByUserId: KEEPER,
+      signedCopy: { ...copy, uploadedAt: at, scanStatus: 'pending' },
+      printCount: 2,
+      lastPrintedAt: '2026-12-27T09:30:00.000Z',
     });
   });
 });

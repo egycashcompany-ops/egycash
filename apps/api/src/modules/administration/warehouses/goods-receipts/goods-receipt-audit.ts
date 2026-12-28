@@ -60,7 +60,7 @@ export const signalGoodsReceipt = (id: string, branchId: string): void => {
 /** One row of an act, then its signal. */
 const recordAct = async (
   after: AdministrationGoodsReceiptDoc,
-  action: 'create' | 'update' | 'receive' | 'cancel',
+  action: 'create' | 'update' | 'receive' | 'cancel' | 'administrationPrint',
   changes: AuditChange[],
 ): Promise<void> => {
   const id = String(after._id);
@@ -146,6 +146,19 @@ export const auditGoodsReceiptCancelled = async (
   signalItsOrder(after);
 };
 
+/**
+ * A paper of record printed (design §10.3): one `administrationPrint` row — which paper, and which print of
+ * it. A preview writes none. Its order is not told: a print changes nothing of whether it may end.
+ */
+export const auditGoodsReceiptPrinted = async (
+  doc: AdministrationGoodsReceiptDoc,
+): Promise<void> => {
+  await recordAct(doc, 'administrationPrint', [
+    { field: 'paper', old: null, new: 'goodsReceipt' },
+    { field: 'printNumber', old: null, new: doc.printCount },
+  ]);
+};
+
 /** The `attachment` pseudo-field's value: the category the file was filed under, and its label. */
 const attachmentFieldValue = (entry: { categoryKey: string; label: string }): string =>
   `${entry.categoryKey}:${entry.label}`;
@@ -166,5 +179,17 @@ export const auditGoodsReceiptAttachmentRemoved = async (
 ): Promise<void> => {
   await recordAct(doc, 'update', [
     { field: 'attachment', old: attachmentFieldValue(entry), new: null },
+  ]);
+};
+
+/** The signed copy filed, replaced or withdrawn: one `update` row, its file's id old and new. */
+export const auditGoodsReceiptSignedCopy = async (
+  before: AdministrationGoodsReceiptDoc,
+  after: AdministrationGoodsReceiptDoc,
+): Promise<void> => {
+  const fileId = ({ signedCopy }: AdministrationGoodsReceiptDoc): string | null =>
+    signedCopy === null ? null : String(signedCopy.fileId);
+  await recordAct(after, 'update', [
+    { field: 'signedCopy', old: fileId(before), new: fileId(after) },
   ]);
 };

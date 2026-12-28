@@ -7,12 +7,12 @@
 //
 // Each point sits outside any transaction, so the act the callback lands never waits on a lock the
 // paused one holds: a request's decision and its return, a close of bidding, an order's issue and its
-// print, a stock adjustment's return and its cancel, and a signed copy's link are one conditional write
-// each, as is an adjustment's decision that posts nothing; and the cancel of what is left of a request,
-// an order's submission, decision, return, cancel and short-close and the cancel of what is left of it,
-// an RFQ's award and cancel, a quotation's recording and withdrawal and its file's replacement, an
-// adjustment's submission and the decision that posts it, and the posting of an opening balance, of a
-// goods receipt and of a supplier return stop before they open theirs (P3 plan §1.4 item 13).
+// print, a stock adjustment's return and its cancel, a goods receipt's print, and a signed copy's link are
+// one conditional write each, as is an adjustment's decision that posts nothing; and the cancel of what is
+// left of a request, an order's submission, decision, return, cancel and short-close and the cancel of what
+// is left of it, an RFQ's award and cancel, a quotation's recording and withdrawal and its file's
+// replacement, an adjustment's submission and the decision that posts it, and the posting of an opening
+// balance, of a goods receipt and of a supplier return stop before they open theirs (P3 plan §1.4 item 13).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -40,7 +40,10 @@ export type AdministrationHookPoint =
   | 'stockAdjustment.cancel.beforeWrite'
   | 'openingBalance.post.beforeWrite'
   | 'goodsReceipt.post.beforeWrite'
-  | 'supplierReturn.post.beforeWrite';
+  | 'goodsReceipt.print.beforeWrite'
+  | 'goodsReceipt.signedCopy.beforeWrite'
+  | 'supplierReturn.post.beforeWrite'
+  | 'supplierReturn.signedCopy.beforeWrite';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

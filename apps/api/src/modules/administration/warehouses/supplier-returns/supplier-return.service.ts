@@ -1,6 +1,6 @@
-// The supplier return's service (P5 plan §4.2, §7.2, §7.7, §7.9): the register, the record, and a draft
-// written on one posted receipt, changed, posted or cancelled. Until it is posted it moves no stock, no
-// receipt and no order: a draft is what its writer means to give back so far, and the posting judges it
+// The supplier return's service (P5 plan §4.2, §7.2, §7.7, §7.9): the register, the record and its form, and
+// a draft written on one posted receipt, changed, posted or cancelled. Until it is posted it moves no stock,
+// no receipt and no order: a draft is what its writer means to give back so far, and the posting judges it
 // whole again.
 //
 // THE RECEIPT'S STORE, WHOEVER BOUGHT. The receipt is found under the returns' own key, which need open no
@@ -19,6 +19,7 @@ import {
   type AdministrationAvailableActionDto,
   type AdministrationPostingGuardSet,
   type AdministrationSupplierReturnLine,
+  type AdministrationSupplierReturnPaperDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationSupplierReturn,
   type ListAdministrationSupplierReturnsQuery,
@@ -83,6 +84,7 @@ import {
 } from './supplier-return-audit';
 import { announceSupplierReturnPosted } from './supplier-return-events';
 import { CREATE, VIEW } from './supplier-return-lifecycle';
+import { supplierReturnPaper } from './supplier-return-paper';
 import {
   correctsReceipt,
   draftRefusal,
@@ -90,6 +92,7 @@ import {
   invalidTransition,
   linesFrom,
   postingRefusal,
+  printRefusal,
   receiptFactsOf,
   returnLegsOf,
   returnSourceOf,
@@ -207,6 +210,16 @@ class AdministrationSupplierReturnService {
       returnable: receipt === null ? null : returnableOf(receipt),
       showsPrices: POSTING_IS_POSTED[doc.status] && seesOrderPrices(ctx)(doc.purchaseOrderBranchId),
     };
+  }
+
+  /**
+   * Its form (P5 plan §8.1), of a posted return, to whoever may open it. It writes nothing, and is neither
+   * counted nor audited (OD-59 A).
+   */
+  async print(id: string, ctx: AuthContext): Promise<AdministrationSupplierReturnPaperDto> {
+    const doc = await this.get(id, ctx);
+    if (!POSTING_IS_POSTED[doc.status]) throw printRefusal();
+    return supplierReturnPaper(doc);
   }
 
   /**
@@ -419,8 +432,8 @@ class AdministrationSupplierReturnService {
 
   /**
    * The return an act of `key` writes, from one of the statuses in `from`, held to the plan's order
-   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`supplier-return-files.ts`), but for the
-   * version, which the list's own flow holds.
+   * (§4.2): 404, 403, 422, 409. Its files are judged by it too (`supplier-return-files.ts`), its evidence
+   * but for the version, which the list's own flow holds.
    */
   async loadFor(
     key: string,

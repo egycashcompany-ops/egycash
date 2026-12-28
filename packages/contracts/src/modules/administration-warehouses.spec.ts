@@ -33,6 +33,7 @@ import {
   ADMINISTRATION_STOCK_DIRECTIONS,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
+  ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
@@ -68,6 +69,7 @@ import {
   POSTING_IS_POSTED,
   POSTING_STANDS,
   PostAdministrationStockDocumentSchema,
+  PrintAdministrationStockDocumentSchema,
   ReturnAdministrationStockAdjustmentSchema,
   SubmitAdministrationStockAdjustmentSchema,
   UpdateAdministrationGoodsReceiptSchema,
@@ -447,6 +449,22 @@ describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
   });
 });
 
+describe('printing one of the three documents (P5 plan §8.1; P5.9)', () => {
+  it('sends nothing: each has one paper, and which print it is, is the server’s to say', () => {
+    expect(PrintAdministrationStockDocumentSchema.parse({})).toEqual({});
+    for (const refused of [{ version: 0 }, { printNumber: 1 }, { paper: 'goodsReceipt' }]) {
+      expect(
+        PrintAdministrationStockDocumentSchema.safeParse(refused).success,
+        JSON.stringify(refused),
+      ).toBe(false);
+    }
+  });
+
+  it('is refused for the one reason that there is no paper', () => {
+    expect(ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS).toEqual(['notAvailable']);
+  });
+});
+
 describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
   const answers = (set: Readonly<Record<string, boolean>>) =>
     ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES.filter((status) => set[status]);
@@ -522,6 +540,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       'submit',
       'decide',
       'return',
+      'print',
       'signedCopy',
       'cancel',
     ]);
@@ -952,7 +971,14 @@ describe('a goods receipt (P5 plan §4.1, §6.4; P5.6)', () => {
       'surplus',
       'other',
     ]);
-    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual(['edit', 'post', 'cancel', 'return']);
+    expect(ADMINISTRATION_GOODS_RECEIPT_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+      'return',
+    ]);
     expect(ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS).toEqual(['otherWarehouse']);
     // What a posting asks of the draft itself, beside what its order says of it (P5.8).
     expect(ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS).toEqual(['noLines', 'missing', 'required']);
@@ -1173,7 +1199,13 @@ describe('a supplier return (P5 plan §4.1, §6.5; P5.7)', () => {
       'entryError',
       'other',
     ]);
-    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual(['edit', 'post', 'cancel']);
+    expect(ADMINISTRATION_SUPPLIER_RETURN_ACTIONS).toEqual([
+      'edit',
+      'post',
+      'cancel',
+      'print',
+      'signedCopy',
+    ]);
     expect(ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS).toEqual([
       'notPosted',
       'unknownLine',

@@ -306,6 +306,32 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the printed papers of the warehouses, and their signed copies.** P5.9 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.3, §8.1): the system's API gives everything that the paper of
+  a goods receipt, «إذن استلام», of a supplier return, «مرتجع مشتريات», and of a stock adjustment, «تسوية مخزنية», says,
+  and keeps the signed copy of a receipt and of a return. **No page prints them or takes such a copy yet:** the pages
+  come with P5.W6.
+  - A new permission, «طباعة أذون الاستلام», prints goods receipts. The ready-made role «أمين المخزن» gets it with this
+    update, and so does whoever holds that role. A supplier return and a stock adjustment are printed by whoever holds
+    the permission to view them; whoever only approves adjustments prints none.
+  - Each print of a posted goods receipt is counted, and has a row in the audit trail: the first is the original, and
+    every one after it a numbered copy. The receipt says how many times it was printed, and when last. A draft gives a
+    preview, without the receipt's number or the names of its signers, which is not counted. The papers of a return and
+    of an adjustment are not counted either.
+  - A cancelled goods receipt has no paper. A supplier return has one once it is posted, and a stock adjustment while it
+    waits for its approval and once it is posted.
+  - No paper says a price. A goods receipt's says how much of each item was delivered, accepted and refused, and why it
+    was refused.
+  - A paper names the store's keeper, and whoever posted the receipt or the return or submitted the adjustment, as they
+    were recorded that day. Where the store had no keeper the line is left blank. If the person's file is deleted for
+    good later, a new print says «موظف محذوف» in place of the name.
+  - Once a goods receipt or a supplier return is posted, whoever may write it can file a scan of its signed paper,
+    replace it with a newer one or withdraw it, and whoever may read the document can open it. The audit trail has a row
+    for each. The files that were attached to the draft can still not be changed.
+  - An empty file, one that a scanner had not finished writing for instance, is no longer taken. This holds wherever
+    Administrative Affairs takes a file: a supplier's papers, a quotation, an attachment, a signed copy.
+  - No ready-made role but the system administrator's can file the signed copy of a goods receipt yet, as none can post
+    one.
 - **Administrative Affairs: goods receipts posted, and supplier returns written, on screen.** P5.W4b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): a goods receipt, «إذن استلام», is posted from its page,
   which puts its goods into the stock; and a supplier return, «مرتجع مشتريات», is written and edited on screen. **No
@@ -431,8 +457,8 @@ its entry here in the same PR.
     above.
   - On the pages of today, «تعديل إذن الاستلام» is disabled on a draft whose purchase order takes no more goods, and
     says why. Such a draft can be cancelled.
-  - The receipt keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which is
-    still to come.
+  - The receipt keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which
+    came with P5.9, above.
   - The audit trail says what came, to which store, on which order, and why anything was refused. It never says a price.
     A purchase order that the receipt closed has a row of its own, and so has each request that closed with it.
 - **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
@@ -452,8 +478,8 @@ its entry here in the same PR.
     first, where it can be ordered again; on a request that has closed since, it counts as cancelled.
   - A line whose goods never entered the stock, because no store keeps that item, takes nothing out of it and counts for
     the order all the same.
-  - The return keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which is
-    still to come.
+  - The return keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which
+    came with P5.9, above.
   - The audit trail says what left, from which store, against which receipt and why, and which requests got a quantity
     back. It never says a price. An order that a correction opened again has a row of its own.
 - **Administrative Affairs: people are told of a stock adjustment, and the general manager sees those that wait.**

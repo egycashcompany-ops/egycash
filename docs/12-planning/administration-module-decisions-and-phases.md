@@ -7349,6 +7349,69 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change, by itself, whatever is posted. A receipt is then posted, and a return written
     or edited, through the API alone, and so is a posted receipt put right. P5.W4a therefore stays once a receipt is
     posted: it reads, posts and cancels what stands.
+- **P5.9 built** (2026-12-28). The papers of the stores, and the signed copies of a goods receipt and of a supplier
+  return, through the API alone, as the P5 re-detail's §4.1, §4.3, §6.12 and §8.1 say. `POST /:id/print` of a receipt, a
+  return and an adjustment answers with all that its paper says, as data. The receipt's is a paper of record, counted
+  and audited, under a key of its own, `administrationGoodsReceipt.print`, which the storekeeper's role gains; the other
+  two are forms under each document's `.view`. A posted receipt and a posted return take a signed copy, by the three
+  routes that an adjustment has. No page prints or files any of it before P5.W6: the server lists the acts, and the
+  three records draw nothing for them. It was built in two parts, the papers and then the copies, and goes as one pull
+  request (§3, added there). Where the code had to choose, or does other than the re-detail says:
+  - *A paper is made of its document and of nothing else,* as that stored its item, its store, its supplier and its
+    people; no price, movement or note of a line is on any of the three. A refused quantity has its reason's words
+    beside the reason (§8.1, added there), since «أخرى» alone says nothing.
+  - *The count comes first, and the receipt's paper is made of what the count answered.* So two prints at once have a
+    number each, and a paper says the receipt as it stood when it was counted. The version stays as it was, so a print
+    refuses nobody who has the record open.
+  - *A print whose audit row cannot be written gives its paper all the same,* under its number, as an order's does: a
+    lost row is alarmed and refuses no act, so the trail says nothing of that number. One whose answer is lost has used
+    its number up too (§8.1, added there). The next print is one further on.
+  - *The receipt's key must reach the store's branch for a draft's preview too,* though a preview writes nothing: the
+    order's asks the same. Whoever holds it over a department is refused, 403, and the record says `outOfReach`. Neither
+    the end of the order nor pair A2 holds a print back.
+  - *A form asks for no more than to be read* (§4.4, corrected there): a department's reader prints it. Whoever opens an
+    adjustment by `.approve` alone prints nothing of it. One that still waits is printed with the steps approved so far.
+  - *A document with no paper answers as §4.4 there says,* `ADMINISTRATION_TRANSITION_BLOCKED` with `status` ·
+    `notAvailable`; one that takes no signed copy as every write does, `ADMINISTRATION_INVALID_TRANSITION` with the
+    status that it is in.
+  - *A keeper's line is blank where the store had none,* and where the staff directory could name nobody for the
+    keeper's id. A later print may say «موظف محذوف» where an earlier one named a person: HR's permanent delete rewrites
+    the names that a document stores (§6.9, added there).
+  - *A signed copy is judged under `.create`, from posted alone,* and raises the version, which a print does not.
+    Neither the end of the order nor pair A2 holds it back. A filing is refused in this order: the key, before the body
+    is read; the body, 422 `FILE_TOO_LARGE` above 15 MB and 400 for its form; the document as §4.2 there says; and last
+    the file's type and its own limit of 10 MB.
+  - *An empty file is refused with the body's form,* 400 `file` · `INVALID` (P3 re-detail §4.4, added there): until the
+    review one was filed, and took the place of a good copy. The intake is the module's (`shared/file-http.ts`), so
+    every file that it takes is held to this. Files itself still takes one from any other module.
+  - *A return posted while its receipt's copy is being filed makes that copy stale,* since it writes on the receipt:
+    409, and it is filed again; the file of a first copy is deleted, and that of a later one stays in Files as history.
+    The other way round both stand. A return posted later leaves no mark on the copy, for it has a paper of its own.
+  - *Of two later copies at once the one refused stays in Files as history,* and Files may call it the latest; the
+    record names the other, and the next copy follows on.
+  - *What Files' own routes may do to a posted receipt or return* (§4.3, added there) is what they may do to an
+    adjustment. Nothing that came with it is replaced, archived or deleted. An upload is let in and linked to nothing.
+    The linked copy is never deleted, but whoever holds Files' own key for it beside the document's `.create` may
+    archive or purge it; the record then names a file that does not open, until another copy is filed.
+  - *Until P5.12 a storekeeper prints a receipt and cannot file its signed copy,* since no ready-made role holds the
+    receipts' `.create`. Nothing is held back by it, for the same key posts one. A return's copy they file.
+  - *Working defaults, for the owner:* the receipt's word and who signs the three papers (P5Q-6); that whoever approves
+    adjustments and may not read them prints none, though the ready-made manager holds both keys; that a posted
+    document's copy may be withdrawn at any time; and that a return which corrects a typing error prints as goods sent
+    back do, with its reason on every line. P5.W6 may leave out its line for the supplier's representative.
+  - *Moved, and doing what they did:* `approvalsOnPaper`, from the order's paper to `shared/approval-trail.ts`, for the
+    adjustment's prints the same; and, in the receipts' service, the question whether a key finds a receipt and reaches
+    it, which a print asks without the status and the version that a write asks after it.
+  - *The tests are two files more* (§12.2, corrected there): `administration-stock-papers.spec.ts`, 14 cases of the
+    receipt's paper and the return's, and `administration-stock-signed-copies.spec.ts`, 25 of the copies, eleven for
+    each of the two by one table and three of what a return and an order's end do to them. The adjustment's form is in
+    `administration-stock-adjustments.spec.ts`. After every case over the receipts' and the returns' worlds, a signed
+    copy stands on a posted one alone, and a receipt's count is that of its rows on the trail.
+  - *Files §13 there did not name* (added there): the three `-rules.ts`, `shared/approval-trail.ts`,
+    `shared/file-http.ts`, and the orders' `purchase-order-paper.ts`. Of the web only two fixtures and one spec changed.
+  - *Rollback* (RK-30; §15 there): revert the change while P5.W6, which prints and files by it, is not merged. The
+    counts of prints and the links to the copies stay stored and are read by nothing, the filed copies stay in Files,
+    and the key leaves the storekeeper's role at the next start.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

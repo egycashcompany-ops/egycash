@@ -31,6 +31,7 @@ import { StageBuckets } from '../../shared/StageBuckets';
 import { useRecruitmentStageCounts } from '../../counters/stage-counts-queries';
 import { InterviewStatusBadge } from '../components/InterviewStatusBadge';
 import { QuickDecideDialog } from '../components/QuickDecide';
+import { LiftRejectionDialog } from '../../shared/LiftRejectionDialog';
 import { CheckIcon, CloseIcon } from '../../../../../shared/ui/icons';
 import {
   useBulkInterviews,
@@ -122,6 +123,35 @@ const OutcomePill = ({
   </span>
 );
 
+/** The outcome, and the way to change a rejection: the second interview has no page to do it on. */
+const DecidedCell = ({
+  outcome,
+  onEdit,
+  t,
+}: {
+  outcome: 'passed' | 'failed';
+  onEdit: () => void;
+  t: (key: string) => string;
+}): JSX.Element => (
+  <span className="inline-flex items-center gap-2">
+    <OutcomePill outcome={outcome} t={t} />
+    {outcome === 'failed' && (
+      <Can permission="interview.decide">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEdit();
+          }}
+        >
+          {t('interviews.actions.editDecision')}
+        </Button>
+      </Can>
+    )}
+  </span>
+);
+
 export const InterviewStageQueuePage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -162,6 +192,7 @@ export const InterviewStageQueuePage = (): JSX.Element => {
   const stage = (stages ?? []).find((s) => s.id === stageId);
   const decisionOnly = stage?.mode === 'decisionOnly';
   const [quick, setQuick] = useState<{ outcome: InterviewDecision; rows: InterviewDto[] } | null>(null);
+  const [lift, setLift] = useState<InterviewDto | null>(null);
 
   const { data: counts } = useRecruitmentStageCounts();
   const buckets =
@@ -306,7 +337,7 @@ export const InterviewStageQueuePage = (): JSX.Element => {
               <DecideButtons t={t} onPick={(outcome) => setQuick({ outcome, rows: [i] })} />
             </Can>
           ) : i.outcome === 'passed' || i.outcome === 'failed' ? (
-            <OutcomePill outcome={i.outcome} t={t} />
+            <DecidedCell outcome={i.outcome} onEdit={() => setLift(i)} t={t} />
           ) : null
         ) : i.status === 'waiting' || i.status === 'scheduled' ? (
           // Begin the round in the row. `interview.create` is what starting has always asked for.
@@ -330,7 +361,7 @@ export const InterviewStageQueuePage = (): JSX.Element => {
             <DecideButtons t={t} onPick={(outcome) => setQuick({ outcome, rows: [i] })} />
           </Can>
         ) : i.outcome === 'passed' || i.outcome === 'failed' ? (
-          <OutcomePill outcome={i.outcome} t={t} />
+          <DecidedCell outcome={i.outcome} onEdit={() => setLift(i)} t={t} />
         ) : null,
     },
   ];
@@ -457,7 +488,19 @@ export const InterviewStageQueuePage = (): JSX.Element => {
           onDone={() => selection.clear()}
         />
       )}
-
+      {lift !== null && (
+        <LiftRejectionDialog
+          applicantId={lift.applicantId}
+          applicantName={lift.applicantName}
+          rejection={{
+            kind: 'interview',
+            recordId: lift.id,
+            version: lift.version,
+            name: lift.stageName,
+          }}
+          onClose={() => setLift(null)}
+        />
+      )}
 
       <Dialog
         open={cancelOpen}

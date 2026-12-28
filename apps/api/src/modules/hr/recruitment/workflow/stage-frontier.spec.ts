@@ -11,6 +11,7 @@ import {
   frontierRank,
   isPassed,
   passedRecordIds,
+  rejectionsIn,
   stageIdentityOf,
   stageRank,
   standingAt,
@@ -25,7 +26,9 @@ const row = (
   name: null,
   status: 'waiting',
   attempt: 1,
+  version: 0,
   open: true,
+  rejects: false,
   ...over,
   // Last, so a case that states a rank keeps it and one that does not gets the object's own.
   rank: over.rank ?? stageRank(over.object, null),
@@ -154,6 +157,31 @@ describe('isPassed — has the candidate moved on from this record?', () => {
   it('passes nothing when the candidate holds no live record', () => {
     expect(frontierRank([])).toBeNull();
     expect(isPassed([], stageRank('screening', null))).toBe(false);
+  });
+});
+
+describe('rejectionsIn — the decisions keeping somebody out', () => {
+  it('lists them furthest stage first, so the last one taken is offered first', () => {
+    const rows = [
+      row({ object: 'screening', recordId: 'scr', status: 'accepted', open: false }),
+      row({
+        object: 'interview',
+        recordId: 'iv1',
+        rank: stageRank('interview', 1),
+        status: 'completed',
+        open: false,
+        rejects: true,
+      }),
+      row({
+        object: 'evaluation',
+        recordId: 'sec',
+        status: 'rejected',
+        open: false,
+        rejects: true,
+      }),
+    ];
+    expect(rejectionsIn(rows).map((r) => r.recordId)).toEqual(['sec', 'iv1']);
+    expect(rejectionsIn([rows[0]!])).toEqual([]);
   });
 });
 

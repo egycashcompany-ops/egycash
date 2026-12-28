@@ -576,8 +576,8 @@ class InterviewService {
   /**
    * Edit the outcome of an already-COMPLETED interview round (D7: "a decision is not final"); fully
    * audited. Flipping to `failed` rejects the applicant (removes them from the pipeline); flipping a
-   * `failed` round back to `passed` reactivates the applicant (rejected → new) so they re-enter the
-   * pipeline at this stage and can advance.
+   * `failed` round back to `passed` returns the applicant (rejected → new) and opens what passing
+   * the round opens.
    */
   async redecide(
     ctx: AuthContext,
@@ -595,13 +595,16 @@ class InterviewService {
     // Correctable while nothing has been built on the outcome: passing the round opens the next one
     // (or the checks), and while those are untouched the outcome may be flipped — flipping it to
     // `failed` closes them through the lifecycle (I14). Once anybody has acted on them, reversing
-    // the round would strand what they decided.
-    await assertStageCorrectable(
-      String(before.applicantId),
-      'interview',
-      before.stageOrder,
-      'interview',
-    );
+    // the round would strand what they decided. Lifting the failure that put the candidate out is
+    // always open: whatever came after it was closed by the rejection itself.
+    const applicantId = String(before.applicantId);
+    const lifts =
+      before.outcome === 'failed' &&
+      input.outcome === 'passed' &&
+      (await applicantService.isOutByRejection(applicantId));
+    if (!lifts) {
+      await assertStageCorrectable(applicantId, 'interview', before.stageOrder, 'interview');
+    }
     const { record: updated } = await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
@@ -619,7 +622,6 @@ class InterviewService {
       payload: { outcome: input.outcome, stageOrder: before.stageOrder },
     } as never) as unknown as { record: InterviewDoc };
 
-    const applicantId = String(before.applicantId);
     if (input.outcome === 'failed') {
       await applicantService.markRejectedByInterview(
         ctx,
@@ -627,6 +629,11 @@ class InterviewService {
         { interviewId: id, reason: input.notes ?? 'interview decision edited to failed' },
         scope,
       );
+    }
+    if (lifts) {
+      await applicantService.reactivateFromRejection(ctx, applicantId, {
+        reason: input.notes ?? 'interview decision edited to passed',
+      });
     }
 
     const nextStage = await interviewStageRepository.findNextActiveAfter(before.stageOrder);

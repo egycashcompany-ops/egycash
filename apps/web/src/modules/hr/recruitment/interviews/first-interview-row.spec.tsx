@@ -242,6 +242,18 @@ describe('a started round', () => {
   });
 });
 
+describe('a rejected round', () => {
+  const rejected = (stageId: string) => row({ stageId, status: 'completed', outcome: 'failed' });
+
+  it('can have its decision changed from the row, at both stages', () => {
+    const edit = translate('en', 'interviews.actions.editDecision');
+    expect(queue(FIRST, 'evaluation', [rejected(FIRST)], 'completed')).toContain(edit);
+    expect(queue(SECOND, 'decisionOnly', [rejected(SECOND)], 'completed')).toContain(edit);
+    const passed = row({ status: 'completed', outcome: 'passed' });
+    expect(queue(FIRST, 'evaluation', [passed], 'completed')).not.toContain(edit);
+  });
+});
+
 // ── 4. One way to finish, whichever screen it was pressed on ────────────────
 
 describe('the table and the file cannot drift apart', () => {

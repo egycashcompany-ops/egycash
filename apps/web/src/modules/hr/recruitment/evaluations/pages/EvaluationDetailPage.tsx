@@ -6,6 +6,7 @@
 // I5 — the decision history is NOT kept on the evaluation. Every decision and re-decision is on
 // the canonical recruitment timeline, which this page renders below.
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { type EvaluationDecision, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
@@ -27,7 +28,9 @@ import { MoveToOfferButton } from '../../applicants/components/MoveToOfferButton
 import { CandidateTimeline } from '../../timeline/components/CandidateTimeline';
 import { ApplicantStepBar } from '../../shared/ApplicantStepBar';
 import { PurgeApplicantAction } from '../../shared/PurgeApplicantAction';
+import { useLiftNote } from '../../shared/LiftRejectionDialog';
 import { useStageAuthority } from '../../shared/useStageAuthority';
+import { refreshAfterLift } from '../../shared/workflow-cache';
 import {
   useDecideEvaluation,
   useEvaluation,
@@ -47,6 +50,8 @@ export const EvaluationDetailPage = (): JSX.Element => {
   // and the medical check are open together — so this asks the server about THIS record rather
   // than about «the current stage», which would have to pick one of them arbitrarily.
   const authority = useStageAuthority(ev?.applicantId ?? '');
+  const qc = useQueryClient();
+  const liftNote = useLiftNote();
   const decide = useDecideEvaluation(id);
   const uploadFile = useUploadEvaluationFile(id);
   const removeFile = useRemoveEvaluationFile(id);
@@ -65,6 +70,11 @@ export const EvaluationDetailPage = (): JSX.Element => {
   // The card serves the first decision AND every correction of it, so it is drawn while either is
   // still allowed: the candidate is at the phase, or nothing has been built on its decision (D7).
   const canDecide = ev.status === 'waiting' ? !readOnly : authority.isCorrectable(ev.id);
+  // The server asks why for a rejection and for every change of a decision already taken.
+  const needsReason = decision === 'rejected' || ev.status !== 'waiting';
+  const standing = authority.state?.rejections ?? [];
+  const lifts = decision === 'approved' && standing.some((r) => r.recordId === ev.id);
+  const alsoRejectedAt = standing.find((r) => r.recordId !== ev.id);
 
   const onPickFile = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;
@@ -88,8 +98,14 @@ export const EvaluationDetailPage = (): JSX.Element => {
   };
 
   const submitDecision = async (): Promise<void> => {
-    if (decision === 'rejected' && reason.trim() === '') {
-      toast.error(t('evaluations.decide.reasonRequired'));
+    if (needsReason && reason.trim() === '') {
+      toast.error(
+        t(
+          decision === 'rejected'
+            ? 'evaluations.decide.reasonRequired'
+            : 'evaluations.decide.editReasonRequired',
+        ),
+      );
       return;
     }
     try {
@@ -98,7 +114,8 @@ export const EvaluationDetailPage = (): JSX.Element => {
         version: ev.version,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
       });
-      toast.success(t('evaluations.decide.done'));
+      const back = lifts && refreshAfterLift(qc, ev.applicantId);
+      toast.success(t(back ? 'recruitment.rejection.done' : 'evaluations.decide.done'));
       setReason('');
     } catch {
       // surfaced globally
@@ -199,6 +216,11 @@ export const EvaluationDetailPage = (): JSX.Element => {
               <CardHeader title={ev.status === 'waiting' ? t('evaluations.decide.title') : t('evaluations.decide.editTitle')} />
               <CardBody>
                 <div className="space-y-4">
+                  {lifts && (
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      {liftNote({ kind: 'evaluation', name: ev.phaseName }, alsoRejectedAt)}
+                    </p>
+                  )}
                   <Field label={t('evaluations.decide.decision')} required>
                     <Select value={decision} onChange={(e) => setDecision(e.target.value as EvaluationDecision)}>
                       <option value="approved">{t('evaluations.status.approved')}</option>
@@ -207,8 +229,8 @@ export const EvaluationDetailPage = (): JSX.Element => {
                   </Field>
                   <Field
                     label={t('evaluations.decide.reason')}
-                    required={decision === 'rejected'}
-                    hint={decision === 'rejected' ? undefined : t('offers.form.optional')}
+                    required={needsReason}
+                    hint={needsReason ? undefined : t('offers.form.optional')}
                   >
                     <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} />
                   </Field>

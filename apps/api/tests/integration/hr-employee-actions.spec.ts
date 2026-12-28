@@ -229,6 +229,9 @@ const hire = async (termsOver: Record<string, unknown> = {}): Promise<EmployeeDt
   return res.body.data as EmployeeDto;
 };
 
+const dayFromNow = (days: number): string =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 const reread = async (id: string): Promise<EmployeeDto> =>
   (await request(app).get(`/api/v1/hr/employees/${id}`).set('Authorization', `Bearer ${adminToken}`)).body
     .data as EmployeeDto;
@@ -868,17 +871,22 @@ describe('personnel actions — rehire (same number, D2 override)', () => {
     });
     expect(rehired.status).toBe(201);
     const before = await reread(emp.id);
-    const corrected = await action(emp.id, 'employment', {
-      type: 'dataCorrection',
-      hiringDate: '2026-12-01',
-      reason: 'the day they came back',
-      version: before.version,
-    });
+    const correctTo = (hiringDate: string) =>
+      action(emp.id, 'employment', {
+        type: 'dataCorrection',
+        hiringDate,
+        reason: 'the day they came back',
+        version: before.version,
+      });
+    // They were still employed the week before they left: two employments cannot overlap.
+    expect((await correctTo(dayFromNow(-7))).status).toBe(422);
+    const cameBack = dayFromNow(7);
+    const corrected = await correctTo(cameBack);
     expect(corrected.status).toBe(201);
     const after = await reread(emp.id);
-    expect(after.hiredAt.slice(0, 10)).toBe('2026-12-01');
+    expect(after.hiredAt.slice(0, 10)).toBe(cameBack);
     expect(after.employmentPeriods[0]).toEqual(before.employmentPeriods[0]);
-    expect(after.employmentPeriods[1]?.hiredAt.slice(0, 10)).toBe('2026-12-01');
+    expect(after.employmentPeriods[1]?.hiredAt.slice(0, 10)).toBe(cameBack);
   });
 
   it('the rehire-check endpoint surfaces the exited match by national id', async () => {
@@ -918,6 +926,98 @@ describe('personnel actions — rehire (same number, D2 override)', () => {
     const match = check.body.data as RehireCheckResultDto | null;
     expect(match?.employeeId).toBe(emp.id);
     expect(match?.status).toBe('exited');
+  });
+});
+
+describe('correcting the hire date', () => {
+  const HIRED = '2026-03-10T00:00:00.000Z';
+  const register = async (over: Record<string, unknown> = {}): Promise<EmployeeDto> => {
+    const res = await request(app)
+      .post('/api/v1/hr/employees/direct')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        personal: {
+          identity: {
+            fullNameAr: 'موظف تاريخ تعيينه خطأ',
+            nationalId: nextNid(),
+            nationality: 'Egyptian',
+          },
+          contact: { primaryPhone: nextPhone() },
+          experience: [],
+          drivingLicenses: [],
+          certifications: [],
+          references: [],
+        },
+        employment: {
+          jobTitleId: JOB_TITLE_ID,
+          departmentId: DEPARTMENT_ID,
+          branchId: BRANCH_ID,
+          employmentType: 'fullTime',
+          probationMonths: 3,
+          startDate: HIRED,
+          ...over,
+        },
+        hiringDate: HIRED,
+        entryStatus: 'probation',
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.data as EmployeeDto;
+  };
+  const correct = async (emp: EmployeeDto, hiringDate: string) =>
+    action(emp.id, 'employment', {
+      type: 'dataCorrection',
+      hiringDate,
+      reason: 'كُتب التاريخ خطأ',
+      version: (await reread(emp.id)).version,
+    });
+  const changesOf = (res: { body: { data?: unknown } }): [string, string, string][] =>
+    (res.body.data as EmployeeActionDto).changes.map((c) => [
+      c.field,
+      String(c.from).slice(0, 10),
+      String(c.to).slice(0, 10),
+    ]);
+
+  it('moves the start date and the end of the probation that were taken from it', async () => {
+    const emp = await register();
+    const res = await correct(emp, '2026-02-01');
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect(changesOf(res)).toEqual([
+      ['hiredAt', '2026-03-10', '2026-02-01'],
+      ['employment.startDate', '2026-03-10', '2026-02-01'],
+      ['probation.endDate', '2026-06-10', '2026-05-01'],
+    ]);
+    const after = await reread(emp.id);
+    expect(after.hiredAt.slice(0, 10)).toBe('2026-02-01');
+    expect(after.employment.startDate.slice(0, 10)).toBe('2026-02-01');
+    expect(after.probation?.endDate?.slice(0, 10)).toBe('2026-05-01');
+    expect(after.employmentPeriods.map((p) => p.hiredAt.slice(0, 10))).toEqual(['2026-02-01']);
+    expect(after.status).toBe('probation');
+  });
+
+  it('leaves a start date and a probation end that HR set on their own', async () => {
+    const emp = await register({ startDate: '2026-03-20T00:00:00.000Z' });
+    const extended = await action(emp.id, 'employment', {
+      type: 'probationExtend',
+      newEndDate: '2026-08-01',
+      version: emp.version,
+    });
+    expect(extended.status, JSON.stringify(extended.body)).toBe(201);
+    const res = await correct(emp, '2026-02-01');
+    expect(changesOf(res)).toEqual([['hiredAt', '2026-03-10', '2026-02-01']]);
+    const after = await reread(emp.id);
+    expect(after.employment.startDate.slice(0, 10)).toBe('2026-03-20');
+    expect(after.probation?.extendedTo?.slice(0, 10)).toBe('2026-08-01');
+  });
+
+  it('refuses the date it already has, and records nothing', async () => {
+    const emp = await register();
+    expect((await correct(emp, '2026-03-10')).status).toBe(422);
+    const history = await request(app)
+      .get(`/api/v1/hr/employees/${emp.id}/actions`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect((history.body as { data: EmployeeActionDto[] }).data.map((a) => a.type)).toEqual([
+      'hire',
+    ]);
   });
 });
 

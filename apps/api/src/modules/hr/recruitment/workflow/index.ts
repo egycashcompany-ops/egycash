@@ -44,6 +44,7 @@ export {
   liveStageRowsOf,
   OPEN_STATUSES,
   passedRecordIds,
+  rejectionsIn,
   stageRank,
   standingAt,
   STAGE_KIND,

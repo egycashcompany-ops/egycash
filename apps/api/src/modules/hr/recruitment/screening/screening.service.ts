@@ -224,8 +224,8 @@ class ScreeningService {
   /**
    * Edit a screening that was ALREADY decided (the approved "a decision is not final" rule, D7):
    * HR may flip Accepted ↔ Rejected. The change is fully audited. Flipping to `rejected` removes
-   * the applicant from the pipeline; flipping a `rejected` screening back to `accepted` reactivates
-   * the applicant (rejected → new) so they re-enter at the appropriate stage.
+   * the applicant from the pipeline; flipping a `rejected` screening back to `accepted` returns
+   * the applicant (rejected → new) and opens the first interview.
    */
   async redecide(
     ctx: AuthContext,
@@ -242,7 +242,15 @@ class ScreeningService {
     // flipped, and flipping it to a rejection closes the round through the lifecycle (I14), which
     // is this system's undo. Once anybody has scheduled, started or decided that round, the
     // correction would contradict them and a return to an earlier stage is the only way back.
-    await assertStageCorrectable(String(before.applicantId), 'screening', null, 'screening');
+    //
+    // Lifting the rejection that put the candidate out is always open: whatever came after it was
+    // closed by the rejection itself, so nobody's work is contradicted.
+    const applicantId = String(before.applicantId);
+    const lifts =
+      before.status === 'rejected' &&
+      input.outcome === 'accepted' &&
+      (await applicantService.isOutByRejection(applicantId));
+    if (!lifts) await assertStageCorrectable(applicantId, 'screening', null, 'screening');
     if (before.status === input.outcome) {
       throw new BusinessRuleError('the screening already has this decision');
     }
@@ -261,7 +269,6 @@ class ScreeningService {
       },
     } as never) as unknown as { record: ScreeningDoc };
 
-    const applicantId = String(before.applicantId);
     if (input.outcome === 'rejected') {
       await applicantService.markRejectedByScreening(
         ctx,
@@ -269,6 +276,11 @@ class ScreeningService {
         { screeningId: id, reason: reason ?? 'screening decision edited to rejected' },
         scope,
       );
+    }
+    if (lifts) {
+      await applicantService.reactivateFromRejection(ctx, applicantId, {
+        reason: reason ?? 'screening decision edited to accepted',
+      });
     }
 
     await emit(HrScreeningEvents.ScreeningDecided, {

@@ -96,8 +96,9 @@ trial of offline use runs there (`docs/12-planning/offline-mode-design.md`, "Dec
 has no place yet, and each passage of this plan that named staging now says where the thing can be tried, or that it
 cannot be measured until the owner names a place. Every merge reaches production, where the owner can open the pages of
 all four phases; but what is submitted or posted there is real, and a part of it is for good. Whether to accept them
-there, with records they agree to, or in a place made for it, is theirs to say, and nothing here says it for them. The
-contention runs are never made there, and nor is the rehearsal: nothing is posted there before a store starts (§12.4).
+there, with records they agree to, or in a place made for it, is theirs to say; §16's criterion 25 proposes the first
+store's first real receipts. The contention runs are never made there, and nor is the rehearsal: nothing is posted there
+before a store starts (§12.4).
 On 2026-12-28 the owner chose to start the stores with neither (design §16.12): the first real receipts are the first
 trial, and the measurement is not made (§15).
 
@@ -172,7 +173,7 @@ The first table holds those that leave P5 nothing to choose.
 | OD-78 A, the opening balance's key | **Departs** from design §6.5, which gives it to the master-data administrator alone. The affairs manager's role gets it too (P5Q-8) | One role: the second person OD-63 A asks for would have to hold the same one | One line in the role's list |
 | OD-73 A, an opening's cost | **Departs.** Whoever may write an opening sees its costs, for they type them; the master-data administrator holds no key of the orders | Null for a writer without the orders' key: they could neither check nor correct what was typed | One condition |
 | OD-84 B | A return with the reason `entryError` always gives the quantity back to the order, and reopens an order that the wrong receipt had closed. One return is either an entry error or a real one, never both | Both on one document: its paper would tell the supplier that goods came back which never came | Nothing stored; one rule |
-| OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting is to be measured, five receipts of a hundred lines at once (§12.4), once the owner names a place for it (corrected 2026-12-28, P5.11b: this said on staging, and there is none, §1); the other figures stay assumptions | Waiting for figures | If the measurement fails, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
+| OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting was to be measured, five receipts of a hundred lines at once (§12.4), and it is not: there is no staging (§1), and the owner starts the stores without it (2026-12-28, design §16.12; corrected that day: this said on staging); the other figures stay assumptions | Waiting for figures | If real postings turn out slow, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
 | Design §18.1 A11, adjustments in P5 | Recommended by the design. Built as a working default (P5Q-1), and adopted by the owner's answer of 2026-12-27 (design §16.12; corrected that day) | Counting it as adopted before that answer: the design asks for the owner's word | — |
 
 ### 1.3 Decisions taken here
@@ -1450,9 +1451,9 @@ on it; an item, between two first movements of it in two stores, at the go-live.
 
 **The risk is RK-33:** the length of a posting of 100 lines, about 110 round trips, is not measured. The driver stops
 retrying after 120 seconds, and the server ends a transaction after 60 by its default; production's setting was not
-read. The measure is §12.4's, and has no place yet (§1; added 2026-12-28, P5.11b). If it is not met, the legs first go
-in one `bulkWrite`, their rows read once after it (§1.5 C27); then comes the design's answer, a series per branch before
-the first store starts (OD-58 B), which changes the numbers people see.
+read. The measure is §12.4's, and is not made: the owner starts the stores without it (2026-12-28, design §16.12). If
+real postings turn out slow, the legs first go in one `bulkWrite`, their rows read once after it (§1.5 C27); then comes
+the design's answer, a series per branch (OD-58 B), which changes the numbers people see.
 
 ## 8. Papers and exports
 
@@ -2660,7 +2661,10 @@ or an operator's, and P5.12 is merged at the end of step 5:
    opening that leaves out goods which came on an order not received yet, if there is one, that order's receipt, a
    receipt in two parts, a wrong receipt corrected, a real return, an adjustment approved, and the integrity report
    clean (step 9). None of these is made up on production: a posting there is for good.
-3. Each item's kind and unit are read once more. Both lock with the item's first movement.
+3. Each item's kind and unit are read once more. Both lock with the item's first movement. Nobody has worked on the
+   system in this department yet (design §16.12), so what P4's plan lists before the first real order (its §15, steps 3
+   to 7) comes first where it is not done: the units, categories, items, warehouses and suppliers, the policy, the
+   chains and the roles.
 4. The storekeeper's role is first taken off whoever holds it, on the users' page: with a chain set, an approved
    adjustment could be an item's first movement. Then, on `/system/approvals`: a chain for stock adjustments, its last
    rung at the company's level (P5Q-7). Without a chain a submission is refused (OD-19 A), and an adjustment is the only
@@ -2688,9 +2692,10 @@ or an operator's, and P5.12 is merged at the end of step 5:
 9. The integrity report is read after the first store's first receipts, and again after its first return and its first
    adjustment, since no rehearsal went before (2026-12-28).
 
-Every branch may start at once (OD-80 A). With no rehearsal the lead advises one small store first, and the rest once
-its report is clean; that is the owner's to take or leave. Everybody who reads a balance is told what it does not show
-until P6 (P5Q-9).
+Every branch may start at once (OD-80 A). With no rehearsal the lead advises one small branch first, best one with a
+single store, since step 7 gives the keeper's role over a branch whose stores are all opened; and the rest once its
+report is clean. That is the owner's to take or leave. Everybody who reads a balance is told what it does not show until
+P6 (P5Q-9).
 
 **Rollback** (RK-30). Each pull request rolls back as a whole, by a revert, and not while one that depends on it stands
 (§3's table). The boot sync removes the rows of keys no longer declared, and the seed resets the bundles; a role made by
@@ -2771,7 +2776,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R15 | **Pull requests above 500 lines,** twenty-seven of thirty by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.W1 is split in three (2026-12-25, §3), P5.6, the next one that would pass what a review can hold, in two (2026-12-26, §3), P5.W3, P5.W4, P5.7, P5.8 and P5.11 in two each (2026-12-27, §3), and P5.10 in two and P5.W6 in three (2026-12-28, §3) |
 | P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | the files by act of §12.2; the slowest shard named in each pull request (RK-01) |
 | P5-R17 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §2 says what each costs to change; none needs a migration |
-| P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; the first store's first receipts are the place to look at all five; the holders were to be read before P5.2 (§3), and are read at §15 steps 4 and 5 |
+| P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; the first store's first receipts are the place to look at all five; the holders were to be read before P5.2 (§3) and were not: the storekeeper's and the opening's are read at §15 steps 4 and 5, and the list of the rest is still owed by the owner (design §22, "P5 built") |
 | P5-R19 | **A store retires as goods enter it.** The retirement asks what holds the store and then writes, and a posting reads the store and writes no field of it: an opening both written and posted between the two leaves stock in a retired store | L | M | documents are asked before stock (§7.5), so a draft that stood when it asked is always seen, and an open order holds the store of its receipts; the store can be opened again, and its stock is on the list |
 | P5-R20 | **A requester was told that goods came which did not,** and the wrong receipt had closed their request: what never came can no longer be ordered on it | L | M | the notice `deliveryEnded` goes to closed requests too and says that a new one is needed; the short-close and the remainder's cancel name those requests before the press (§9.4) |
 | P5-R21 | **Goods missing from a store are booked as a return or as a typing error,** by one keeper alone, since a return has no pair | L | H | the buyer is told of every return of their orders, and the order's page says which of the two it is and why; the auditor and the affairs manager see every return; the owner is told (§2) |

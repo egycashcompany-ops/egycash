@@ -1966,8 +1966,8 @@ words in «». An answer that changes this design is applied as a revision (§22
 | P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it, and answered on 2026-12-28, below | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | P5Q-2's fact (P5 re-detail §2) | nobody has worked on the system in Administrative Affairs yet: no real order was issued from ECMS, so no goods came on one. How goods that came before their receipt are received has no case today; its recommendation (a) stays the working default for an order issued before its store starts. P5.12 still waits for the rest of the re-detail's §15 | 2026-12-28 | «لامحدش اشتعل السيستم فى الإدارة دى», to the question «هل طلع أي أمر شراء حقيقي من السيستم؟ ولو آه، بضاعته وصلت ولا لسه؟» |
-| Delivery (Status, §18), the start of the stores | they start with no rehearsal and with the postings not timed, so the first real receipt is the first trial: step 2 of the P5 re-detail's §15 is left out, and its criterion 13 is not met and not waited for. P5.12 is built now, and merged when the owner says that steps 3 to 5 there are done: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each store's keeper settled | 2026-12-28 | «نبدا من غير تجربه», to the question «نجرّب على نسخة منفصلة، ولا نبدأ من غير تجربة؟», told that the first real receipt would then be the first trial |
-| There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement, acceptance and rehearsal that this design and the re-details of P2 to P5 put on staging has no place until the owner names one; the start of the stores waits for none (above) | 2026-12-02, recorded here 2026-12-28 | none quoted there: both tell the decision in their own words |
+| Delivery (Status, §18), the start of the stores | they start with no rehearsal and with the postings not timed, so the first real receipt is the first trial: step 2 of the P5 re-detail's §15 is left out, and its criterion 13 is not met and not waited for, nor is this design's §18.3.2, criterion 8, with RK-33's gate for P5 (§17), which 13 carries: the remedies come if real postings turn out slow. P5.12 is built now, and merged when the owner says that steps 3 to 5 there are done: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each store's keeper settled | 2026-12-28 | «نبدا من غير تجربه», to the question «نجرّب على نسخة منفصلة، ولا نبدأ من غير تجربة؟», told that the first real receipt would then be the first trial |
+| There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement and rehearsal that this design and the re-details of P2 to P5 put on staging has no place until the owner names one, and the start of the stores waits for none (above). The acceptances are proposed at the first store's first real receipts (P5 re-detail §16, criterion 25), unless the owner names another place | 2026-12-02, recorded here 2026-12-28 | none quoted there: both tell the decision in their own words |
 
 ---
 
@@ -7744,7 +7744,8 @@ Repository-wide findings outside this module are listed for the owner in
     when they decided where the trial of offline use runs (ADR-043, decision 11), and the re-detail, like this design
     (§18.3.2), the plans of P2 to P4 and the entries above, asked for the measurement, the rehearsal and the owner's
     acceptance there. Each place of the re-detail that did now says where the thing can be tried, or that it cannot be
-    measured until the owner names a place. *Still owed by the owner:* that place.
+    measured until the owner names a place. *Still owed by the owner:* that place (no longer waited for: on 2026-12-28
+    they chose to start the stores without the measurement and the rehearsal, §16.12).
   - *Working defaults, for the owner:* that a requester is not told that their request has closed; that one whose goods
     went back and came again hears twice that goods arrived; that a keeper who gets the key later is told of each order
     that is late at their store by then; that a keeper who approved an order, and so may not post its receipt, is told
@@ -7815,9 +7816,9 @@ Repository-wide findings outside this module are listed for the owner in
     third in three and the fourth in one. The three are the API's unit specs in #1049, the web's in #1063, and the
     static gates and the build in #1078.
   - *The owner's answers* (§16.12). P5Q-1 and P5Q-9, on 2026-12-27, each its recommendation; and on 2026-12-28 the fact
-    that P5Q-2 asks for: nobody has worked on the system in this department yet, so no real order was issued and no
-    goods came before their receipt. The same day they chose to start the stores with no rehearsal and with nothing
-    timed. None yet to P5Q-3 to P5Q-8, nor to P4Q-1 to P4Q-9: what was built on the recommendation stands.
+    that P5Q-2 asks for: nobody has worked on the system in this department yet, so no real order was issued from ECMS
+    and no goods came on one. The same day they chose to start the stores with no rehearsal and with nothing timed. None
+    yet to P5Q-3 to P5Q-8, nor to P4Q-1 to P4Q-9: what was built on the recommendation stands.
   - *To put to the owner with the close's report:* the working defaults of the re-detail's §2 and those that the entries
     above name; the readings of its §1.2, with the four that depart; that one keeper alone can lower a store's stock by
     a return; that whoever reads the audit trail reads an opening's cost there; what a balance does not show until P6;

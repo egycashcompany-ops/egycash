@@ -18,13 +18,7 @@ import {
   zod3Number,
   zod3Record,
 } from '../common/zod-compat.js';
-import {
-  listQuery,
-  objectId,
-  PaginationQuerySchema,
-  ymdOf,
-  type LocalizedString,
-} from '../common/index.js';
+import { listQuery, objectId, PaginationQuerySchema, ymdOf, type LocalizedString } from '../common/index.js';
 // Provenance is one vocabulary across HR, declared where employment lives (P-HR-22, D-JOB-4).
 // One direction only: employment knows nothing about attendance.
 import { type JobValueSource } from './hr-employee.js';
@@ -1674,12 +1668,16 @@ export const DecideAttendanceRegularizationSchema = z
     version: zod3Number().check(integer()).min(0),
   })
   .strict();
-export type DecideAttendanceRegularization = z.infer<typeof DecideAttendanceRegularizationSchema>;
+export type DecideAttendanceRegularization = z.infer<
+  typeof DecideAttendanceRegularizationSchema
+>;
 
 export const CancelAttendanceRegularizationSchema = z
   .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
-export type CancelAttendanceRegularization = z.infer<typeof CancelAttendanceRegularizationSchema>;
+export type CancelAttendanceRegularization = z.infer<
+  typeof CancelAttendanceRegularizationSchema
+>;
 
 export const ListAttendanceRegularizationsQuerySchema = PaginationQuerySchema.extend({
   /** The statuses asked about, ORed — «هنخلي كل الفلترز multi». One value still parses. */

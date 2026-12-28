@@ -10,11 +10,7 @@ import {
   type Paginated,
 } from '@ecms/contracts';
 import { NotFoundError } from '../../../../shared/errors';
-import {
-  EmployeeActionModel,
-  type EmployeeActionDoc,
-  type EmployeeActionEntity,
-} from './employee-action.model';
+import { EmployeeActionModel, type EmployeeActionDoc, type EmployeeActionEntity } from './employee-action.model';
 
 /** Longer than any request takes: until then, an action for today belongs to the one that recorded it. */
 const APPLIED_BY_ITS_REQUEST_MS = 5 * 60_000;
@@ -202,12 +198,7 @@ class EmployeeActionRepository {
     ]);
     return {
       items,
-      meta: {
-        page,
-        pageSize,
-        totalItems,
-        totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
-      },
+      meta: { page, pageSize, totalItems, totalPages: Math.max(1, Math.ceil(totalItems / pageSize)) },
     };
   }
 }

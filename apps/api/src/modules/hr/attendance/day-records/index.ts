@@ -21,7 +21,10 @@ export {
   type EnginePunch,
   type EngineShift,
 } from './derive-day';
-export { resolveDayStatus, type DayResolutionInput } from './resolve-display-status';
+export {
+  resolveDayStatus,
+  type DayResolutionInput,
+} from './resolve-display-status';
 export {
   defaultPatternFor,
   departmentHoursMap,

@@ -45,17 +45,8 @@ class AttendanceEnrollmentRepository extends BaseRepository<AttendanceEnrollment
   }
 
   async listFiltered(
-    f: {
-      deviceId?: string | undefined;
-      employeeId?: string | undefined;
-      search?: string | undefined;
-    },
-    query: {
-      page: number;
-      pageSize: number;
-      sortBy?: string | undefined;
-      sortDir?: 'asc' | 'desc' | undefined;
-    },
+    f: { deviceId?: string | undefined; employeeId?: string | undefined; search?: string | undefined },
+    query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<AttendanceEnrollmentDoc>> {
     const clauses: QueryFilter<AttendanceEnrollmentDoc>[] = [];

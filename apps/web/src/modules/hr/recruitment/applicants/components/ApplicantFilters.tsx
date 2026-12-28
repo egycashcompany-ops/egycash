@@ -96,20 +96,13 @@ export const ApplicantFilters = ({
       <MultiSelect
         label={t('applicants.filters.channel')}
         value={value.intakeChannel}
-        onChange={(intakeChannel) =>
-          set({ intakeChannel: intakeChannel as ApplicantIntakeChannel[] })
-        }
-        options={APPLICANT_INTAKE_CHANNELS.map((c) => ({
-          value: c,
-          label: t(`applicants.channel.${c}`),
-        }))}
+        onChange={(intakeChannel) => set({ intakeChannel: intakeChannel as ApplicantIntakeChannel[] })}
+        options={APPLICANT_INTAKE_CHANNELS.map((c) => ({ value: c, label: t(`applicants.channel.${c}`) }))}
       />
       <Select
         aria-label={t('pastApplications.filter.label')}
         value={value.appliedBefore ?? ''}
-        onChange={(e) =>
-          set({ appliedBefore: (e.target.value || null) as AppliedBeforeFilter | null })
-        }
+        onChange={(e) => set({ appliedBefore: (e.target.value || null) as AppliedBeforeFilter | null })}
         className="w-auto"
       >
         <option value="">{t('pastApplications.filter.all')}</option>

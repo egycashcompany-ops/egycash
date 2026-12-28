@@ -207,11 +207,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       render: (a) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800 dark:text-slate-100">{a.fullNameAr}</p>
-          {a.fullNameEn !== null && (
-            <p className="truncate text-xs text-slate-400" dir="ltr">
-              {a.fullNameEn}
-            </p>
-          )}
+          {a.fullNameEn !== null && <p className="truncate text-xs text-slate-400" dir="ltr">{a.fullNameEn}</p>}
           <div className="flex flex-wrap gap-x-1.5">
             <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
             <AppliedBeforeBadge summary={before.get(a.id)} />
@@ -219,11 +215,7 @@ export const ApplicantsListPage = (): JSX.Element => {
         </div>
       ),
     },
-    {
-      key: 'status',
-      header: t('applicants.columns.status'),
-      render: (a) => <ApplicantStatusBadge status={a.status} />,
-    },
+    { key: 'status', header: t('applicants.columns.status'), render: (a) => <ApplicantStatusBadge status={a.status} /> },
     {
       key: 'source',
       header: t('applicants.columns.source'),
@@ -235,55 +227,31 @@ export const ApplicantsListPage = (): JSX.Element => {
           <div className="min-w-0">
             <p className="truncate">{typed !== '' ? typed : sourceName(a.sourceId)}</p>
             {a.intakeChannel === 'web' && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {t('applicants.source.viaLink')}
-              </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('applicants.source.viaLink')}</p>
             )}
           </div>
         );
       },
     },
-    {
-      key: 'attachments',
-      header: t('applicants.columns.attachments'),
-      align: 'center',
-      render: (a) => formatNumber(a.attachmentCount, locale),
-    },
-    {
-      key: 'createdAt',
-      header: t('applicants.columns.created'),
-      sortable: true,
-      render: (a) => formatDate(a.createdAt, locale),
-    },
+    { key: 'attachments', header: t('applicants.columns.attachments'), align: 'center', render: (a) => formatNumber(a.attachmentCount, locale) },
+    { key: 'createdAt', header: t('applicants.columns.created'), sortable: true, render: (a) => formatDate(a.createdAt, locale) },
   ];
 
   return (
     <PageContainer>
       <PageHeader
         title={t('recruitment.nav.applicants')}
-        breadcrumbs={[
-          { label: t('recruitment.title'), to: '/' },
-          { label: t('recruitment.nav.applicants') },
-        ]}
+        breadcrumbs={[{ label: t('recruitment.title'), to: '/' }, { label: t('recruitment.nav.applicants') }]}
         actions={
           <>
             <PastApplicationsUploadButton />
             <Can permission="applicant.export">
-              <Button
-                variant="secondary"
-                size="sm"
-                leftIcon={<DownloadIcon className="h-4 w-4" />}
-                onClick={runExport}
-              >
+              <Button variant="secondary" size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={runExport}>
                 {t('applicants.actions.export')}
               </Button>
             </Can>
             <Can permission="applicant.create">
-              <Button
-                size="sm"
-                leftIcon={<PlusIcon className="h-4 w-4" />}
-                onClick={() => navigate('new')}
-              >
+              <Button size="sm" leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => navigate('new')}>
                 {t('applicants.actions.create')}
               </Button>
             </Can>
@@ -355,31 +323,18 @@ export const ApplicantsListPage = (): JSX.Element => {
         open={withdrawOpen}
         onClose={() => setWithdrawOpen(false)}
         title={t('applicants.withdraw.title')}
-        description={t('applicants.withdraw.bulkBody', {
-          count: formatNumber(selection.count, locale),
-        })}
+        description={t('applicants.withdraw.bulkBody', { count: formatNumber(selection.count, locale) })}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setWithdrawOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="danger"
-              loading={bulk.isPending}
-              disabled={withdrawReason.trim() === ''}
-              onClick={() => void submitWithdraw()}
-            >
+            <Button variant="secondary" onClick={() => setWithdrawOpen(false)}>{t('common.cancel')}</Button>
+            <Button variant="danger" loading={bulk.isPending} disabled={withdrawReason.trim() === ''} onClick={() => void submitWithdraw()}>
               {t('applicants.actions.withdraw')}
             </Button>
           </>
         }
       >
         <Field label={t('applicants.withdraw.reason')} required>
-          <Textarea
-            value={withdrawReason}
-            onChange={(e) => setWithdrawReason(e.target.value)}
-            rows={3}
-          />
+          <Textarea value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} rows={3} />
         </Field>
       </Dialog>
       <BulkReassignDialog
@@ -389,6 +344,7 @@ export const ApplicantsListPage = (): JSX.Element => {
         onClose={() => setBulkReassignOpen(false)}
         onSubmit={submitBulkReassign}
       />
+
     </PageContainer>
   );
 };

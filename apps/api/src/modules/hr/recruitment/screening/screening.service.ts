@@ -53,11 +53,7 @@ class ScreeningService {
    * returns the waiting record (adding the note, if given) rather than refusing. An already
    * DECIDED screening still conflicts — re-opening one is a return-to-stage, not a create.
    */
-  async create(
-    ctx: AuthContext,
-    input: CreateScreening,
-    scope: ScopeSelector,
-  ): Promise<ScreeningDoc> {
+  async create(ctx: AuthContext, input: CreateScreening, scope: ScopeSelector): Promise<ScreeningDoc> {
     const applicant = await applicantService.getById(input.applicantId, scope);
     if (applicant.status !== 'new') {
       throw new BusinessRuleError('only an applicant in the active pipeline can be screened');
@@ -69,19 +65,12 @@ class ScreeningService {
     if (existing !== null) {
       return input.note === undefined
         ? existing
-        : this.addNote(
-            ctx,
-            String(existing._id),
-            { note: input.note, version: existing.__v },
-            scope,
-          );
+        : this.addNote(ctx, String(existing._id), { note: input.note, version: existing.__v }, scope);
     }
 
     const now = new Date();
     const notes: ScreeningNote[] =
-      input.note === undefined
-        ? []
-        : [{ text: input.note, by: new Types.ObjectId(ctx.userId), at: now }];
+      input.note === undefined ? [] : [{ text: input.note, by: new Types.ObjectId(ctx.userId), at: now }];
 
     const doc = await screeningRepository.create(
       {
@@ -170,11 +159,7 @@ class ScreeningService {
     if (before.status !== 'waiting') {
       throw new BusinessRuleError('cannot add a note to a screening that is already decided');
     }
-    const note: ScreeningNote = {
-      text: input.note,
-      by: new Types.ObjectId(ctx.userId),
-      at: new Date(),
-    };
+    const note: ScreeningNote = { text: input.note, by: new Types.ObjectId(ctx.userId), at: new Date() };
     const updated = await screeningRepository.updateById(
       id,
       { notes: [...before.notes, note] },
@@ -204,7 +189,7 @@ class ScreeningService {
     }
     const reason = input.reason ?? null;
     // The engine owns the status change and publishes the event (I13/I15).
-    const { record: updated } = (await recruitmentWorkflowEngine.transition({
+    const { record: updated } = await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: input.outcome,
@@ -216,7 +201,7 @@ class ScreeningService {
         decidedBy: new Types.ObjectId(ctx.userId),
         decidedAt: new Date(),
       },
-    } as never)) as unknown as { record: ScreeningDoc };
+    } as never) as unknown as { record: ScreeningDoc };
 
     if (input.outcome === 'rejected') {
       await applicantService.markRejectedByScreening(
@@ -262,7 +247,7 @@ class ScreeningService {
       throw new BusinessRuleError('the screening already has this decision');
     }
     const reason = input.reason ?? null;
-    const { record: updated } = (await recruitmentWorkflowEngine.transition({
+    const { record: updated } = await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: input.outcome,
@@ -274,7 +259,7 @@ class ScreeningService {
         decidedBy: new Types.ObjectId(ctx.userId),
         decidedAt: new Date(),
       },
-    } as never)) as unknown as { record: ScreeningDoc };
+    } as never) as unknown as { record: ScreeningDoc };
 
     const applicantId = String(before.applicantId);
     if (input.outcome === 'rejected') {
@@ -330,10 +315,7 @@ class ScreeningService {
   }
 
   /** Screening counts per status over the LIVE attempts, for the stage counters (RW15/I3). */
-  async statusCounts(
-    branchId: string | undefined,
-    scope: ScopeSelector,
-  ): Promise<Record<string, number>> {
+  async statusCounts(branchId: string | undefined, scope: ScopeSelector): Promise<Record<string, number>> {
     return screeningRepository.countByStatus(
       {
         supersededAt: null,

@@ -230,18 +230,8 @@ export const EmployeesListPage = (): JSX.Element => {
   useHealedGroupKeys(
     [sp, setSp],
     [
-      {
-        param: 'dept',
-        choices: groupChoicesOf(departmentOptions),
-        read: splitNameList,
-        write: joinNameList,
-      },
-      {
-        param: 'section',
-        choices: groupChoicesOf(sectionOptions),
-        read: splitNameList,
-        write: joinNameList,
-      },
+      { param: 'dept', choices: groupChoicesOf(departmentOptions), read: splitNameList, write: joinNameList },
+      { param: 'section', choices: groupChoicesOf(sectionOptions), read: splitNameList, write: joinNameList },
     ],
   );
   const { data: jobTitleOptions = [] } = useJobTitleReferenceOptions();
@@ -500,9 +490,9 @@ export const EmployeesListPage = (): JSX.Element => {
               label={t('employees.filters.status')}
               value={statuses}
               onChange={(next) => patch({ status: writeList(next) })}
-              options={EMPLOYEE_STATUSES.filter((s) =>
-                view === 'employed' ? s !== 'exited' : true,
-              ).map((s: EmployeeStatus) => ({ value: s, label: t(`employees.status.${s}`) }))}
+              options={EMPLOYEE_STATUSES.filter((s) => (view === 'employed' ? s !== 'exited' : true)).map(
+                (s: EmployeeStatus) => ({ value: s, label: t(`employees.status.${s}`) }),
+              )}
             />
           )}
           {/*

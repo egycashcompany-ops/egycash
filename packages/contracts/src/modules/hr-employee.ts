@@ -348,10 +348,7 @@ export const ChangeEmployeeCodeSchema = z
       .trim()
       .refine(
         (code) => EMPLOYEE_CODE_PATTERN.test(code) || EXTERNAL_EMPLOYEE_CODE_PATTERN.test(code),
-        {
-          message:
-            'an employee code is digits, or an external code of letters, digits and a hyphen',
-        },
+        { message: 'an employee code is digits, or an external code of letters, digits and a hyphen' },
       ),
     reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
     version: zod3Number().check(integer()).min(0),

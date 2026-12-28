@@ -26,10 +26,14 @@ export const listRegularizations = async (req: Request, res: Response): Promise<
     scopeSelector(ctx, 'attendance.decideRegularization'),
   );
   const labels = await employeeLabelMap(page.items.map((doc) => String(doc.employeeId)));
-  okPage(res, page, (doc): AttendanceRegularizationDto => ({
-    ...toRegularizationDto(doc),
-    ...labelFields(labels, String(doc.employeeId)),
-  }));
+  okPage(
+    res,
+    page,
+    (doc): AttendanceRegularizationDto => ({
+      ...toRegularizationDto(doc),
+      ...labelFields(labels, String(doc.employeeId)),
+    }),
+  );
 };
 
 export const listMyRegularizations = async (req: Request, res: Response): Promise<void> => {
@@ -61,10 +65,12 @@ export const pendingRegularizationDecisions = async (
   const labels = await employeeLabelMap(docs.map((doc) => String(doc.employeeId)));
   ok(
     res,
-    docs.map((doc): AttendanceRegularizationDto => ({
-      ...toRegularizationDto(doc),
-      ...labelFields(labels, String(doc.employeeId)),
-    })),
+    docs.map(
+      (doc): AttendanceRegularizationDto => ({
+        ...toRegularizationDto(doc),
+        ...labelFields(labels, String(doc.employeeId)),
+      }),
+    ),
   );
 };
 

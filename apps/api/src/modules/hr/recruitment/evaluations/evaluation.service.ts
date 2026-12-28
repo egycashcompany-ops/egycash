@@ -60,15 +60,8 @@ class EvaluationService {
    * Open (start) an evaluation for an applicant at a phase. Idempotent per (applicant, phase):
    * an existing record is returned as-is. Only a live (`new`) applicant and an active phase qualify.
    */
-  async open(
-    ctx: AuthContext,
-    input: OpenEvaluation,
-    scope: ScopeSelector,
-  ): Promise<EvaluationDoc> {
-    const existing = await evaluationRepository.findByApplicantAndPhase(
-      input.applicantId,
-      input.phaseId,
-    );
+  async open(ctx: AuthContext, input: OpenEvaluation, scope: ScopeSelector): Promise<EvaluationDoc> {
+    const existing = await evaluationRepository.findByApplicantAndPhase(input.applicantId, input.phaseId);
     if (existing !== null) return existing;
 
     const applicant = await applicantService.getById(input.applicantId, scope);
@@ -85,9 +78,7 @@ class EvaluationService {
     // Phases are INDEPENDENT (RW6): the only entry gate is that the applicant cleared every
     // interview round — evaluations are post-interview checks that may then run in any order.
     if (!(await interviewService.hasClearedAllInterviews(input.applicantId))) {
-      throw new BusinessRuleError(
-        'applicant must clear all interviews before the evaluation phases',
-      );
+      throw new BusinessRuleError('applicant must clear all interviews before the evaluation phases');
     }
 
     try {
@@ -118,10 +109,7 @@ class EvaluationService {
     } catch (error) {
       // The unique (applicant, phase) index is the race-safe backstop for concurrent opens.
       if (error instanceof Error && error.message.includes('E11000')) {
-        const again = await evaluationRepository.findByApplicantAndPhase(
-          input.applicantId,
-          input.phaseId,
-        );
+        const again = await evaluationRepository.findByApplicantAndPhase(input.applicantId, input.phaseId);
         if (again !== null) return again;
         throw new ConflictError('an evaluation for this phase already exists');
       }
@@ -149,7 +137,7 @@ class EvaluationService {
       createdTo: query.createdTo,
       branchId: query.branchId,
       search: query.search,
-      includeSuperseded: query.includeSuperseded,
+       includeSuperseded: query.includeSuperseded,
     };
   }
 
@@ -216,16 +204,10 @@ class EvaluationService {
   ): Promise<EvaluationDoc> {
     const before = await evaluationRepository.getById(id, scope);
     if (!before.files.some((f) => String(f.fileId) === fileId)) {
-      throw new ValidationError([
-        { field: 'fileId', code: 'INVALID', message: 'no such file on this evaluation' },
-      ]);
+      throw new ValidationError([{ field: 'fileId', code: 'INVALID', message: 'no such file on this evaluation' }]);
     }
     const files = before.files.filter((f) => String(f.fileId) !== fileId);
-    const updated = await evaluationRepository.updateById(
-      id,
-      { files },
-      { by: ctx.userId, version, scope },
-    );
+    const updated = await evaluationRepository.updateById(id, { files }, { by: ctx.userId, version, scope });
     await fileService.softDelete(ctx, fileId, scope).catch(() => undefined);
     await auditService.record({
       entityRef: entityRef(id),
@@ -241,12 +223,7 @@ class EvaluationService {
    * rejection back to `approved` does NOT auto-restore the applicant — restoring is an explicit
    * applicant-lifecycle action, since an applicant may be rejected for more than one reason.
    */
-  async decide(
-    ctx: AuthContext,
-    id: string,
-    input: DecideEvaluation,
-    scope: ScopeSelector,
-  ): Promise<EvaluationDoc> {
+  async decide(ctx: AuthContext, id: string, input: DecideEvaluation, scope: ScopeSelector): Promise<EvaluationDoc> {
     const before = await evaluationRepository.getById(id, scope);
     // ONE ENDPOINT, TWO ACTS. A `waiting` phase is being decided for the first time, and the rule
     // is that the candidate must still be at it. A decided phase is being CORRECTED, and the rule
@@ -262,7 +239,7 @@ class EvaluationService {
     // The engine owns the status change and publishes the event (I13/I15). The re-decision is
     // recorded ONCE, by the timeline projection over that event — this aggregate keeps the
     // current decision and no log of past ones (I5).
-    const { record: updated } = (await recruitmentWorkflowEngine.transition({
+    const { record: updated } = await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: input.decision,
@@ -275,16 +252,12 @@ class EvaluationService {
         decidedAt: now,
       },
       payload: { phaseKey: before.phaseKey },
-    } as never)) as unknown as { record: EvaluationDoc };
+    } as never) as unknown as { record: EvaluationDoc };
     if (input.decision === 'rejected') {
       await applicantService.markRejectedByEvaluation(
         ctx,
         String(before.applicantId),
-        {
-          evaluationId: id,
-          phaseKey: before.phaseKey,
-          reason: input.reason ?? `rejected at ${before.phaseKey}`,
-        },
+        { evaluationId: id, phaseKey: before.phaseKey, reason: input.reason ?? `rejected at ${before.phaseKey}` },
         scope,
       );
     }
@@ -298,10 +271,7 @@ class EvaluationService {
     // The last check cleared — the medical exam, as the owner names it: «اي حد يخلص كشف الطبي يظهر
     // … ك جاهزون لعرض العمل». The applicant moves to the Job Offer stage by that, and «عروض العمل»
     // lists them as «جاهز لعرض العمل» until somebody writes their offer.
-    if (
-      input.decision === 'approved' &&
-      (await this.hasClearedRequiredEvaluations(String(before.applicantId)))
-    ) {
+    if (input.decision === 'approved' && (await this.hasClearedRequiredEvaluations(String(before.applicantId)))) {
       await applicantService.moveToOfferOnceCleared(ctx.userId, String(before.applicantId));
     }
     return updated;
@@ -514,9 +484,7 @@ class EvaluationService {
   ): Promise<EvaluationDoc> {
     const before = await evaluationRepository.getById(id, scope);
     const resolved =
-      input.recommendedPlacement === null
-        ? null
-        : await resolvePlacement(input.recommendedPlacement);
+      input.recommendedPlacement === null ? null : await resolvePlacement(input.recommendedPlacement);
     const updated = await evaluationRepository.updateById(
       id,
       {
@@ -532,12 +500,7 @@ class EvaluationService {
         {
           field: 'recommendedPlacement',
           old: before.recommendedPlacement === null ? null : 'set',
-          new:
-            resolved === null
-              ? null
-              : [resolved.label.position, resolved.label.branch]
-                  .filter((v) => v !== null)
-                  .join(' · '),
+          new: resolved === null ? null : [resolved.label.position, resolved.label.branch].filter((v) => v !== null).join(' · '),
         },
       ],
     });

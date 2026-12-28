@@ -31,12 +31,7 @@ import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
 import { applicantService } from '../applicants';
-import {
-  recruitmentWorkflowEngine,
-  registerStageBinding,
-  runBulk,
-  type StageBinding,
-} from '../workflow';
+import { recruitmentWorkflowEngine, registerStageBinding, runBulk, type StageBinding } from '../workflow';
 import { JobOfferModel } from './job-offer.model';
 import { jobOfferRepository, type JobOfferListFilter } from './job-offer.repository';
 import { nextOfferNumber } from './offer-sequence';
@@ -61,18 +56,12 @@ const buildTerms = (t: OfferTermsInput): OfferTerms => ({
   jobTitleId: new Types.ObjectId(t.jobTitleId),
   departmentId: new Types.ObjectId(t.departmentId),
   branchId: new Types.ObjectId(t.branchId),
-  sectionId:
-    t.sectionId === null || t.sectionId === undefined ? null : new Types.ObjectId(t.sectionId),
-  managerId:
-    t.managerId === null || t.managerId === undefined ? null : new Types.ObjectId(t.managerId),
+  sectionId: t.sectionId === null || t.sectionId === undefined ? null : new Types.ObjectId(t.sectionId),
+  managerId: t.managerId === null || t.managerId === undefined ? null : new Types.ObjectId(t.managerId),
   // A manager with an account is the manager; a name is kept only when there is none.
-  managerName:
-    t.managerId === null || t.managerId === undefined ? t.managerName?.trim() || null : null,
+  managerName: t.managerId === null || t.managerId === undefined ? (t.managerName?.trim() || null) : null,
   employmentType: t.employmentType,
-  salary:
-    t.salary === null || t.salary === undefined
-      ? null
-      : { amount: t.salary.amount, currency: t.salary.currency },
+  salary: t.salary === null || t.salary === undefined ? null : { amount: t.salary.amount, currency: t.salary.currency },
   allowances: t.allowances.map((a) => ({ name: a.name, amount: a.amount, currency: a.currency })),
   benefits: [...t.benefits],
   probationMonths: t.probationMonths,
@@ -83,16 +72,10 @@ const buildTerms = (t: OfferTermsInput): OfferTerms => ({
 
 class JobOfferService {
   /** Fire-and-forget lifecycle notification to the hiring manager + the offer's author. */
-  private async notifyOffer(
-    doc: JobOfferDoc,
-    template: string,
-    includeValidity: boolean,
-  ): Promise<void> {
+  private async notifyOffer(doc: JobOfferDoc, template: string, includeValidity: boolean): Promise<void> {
     const recipients = new Set<string>();
-    if (doc.terms !== null && doc.terms.managerId !== null)
-      recipients.add(String(doc.terms.managerId));
-    if (doc.createdBy !== null && doc.createdBy !== undefined)
-      recipients.add(String(doc.createdBy));
+    if (doc.terms !== null && doc.terms.managerId !== null) recipients.add(String(doc.terms.managerId));
+    if (doc.createdBy !== null && doc.createdBy !== undefined) recipients.add(String(doc.createdBy));
     const data: Record<string, string> = { applicantCode: doc.applicantCode };
     if (includeValidity && doc.terms !== null) data.when = doc.terms.validUntil.toISOString();
     await notificationsService
@@ -110,11 +93,7 @@ class JobOfferService {
    * not qualify an applicant. Only an applicant HR has explicitly moved to the Job Offer stage
    * (from any interview or evaluation stage) can receive an offer.
    */
-  async create(
-    ctx: AuthContext,
-    input: CreateJobOffer,
-    scope: ScopeSelector,
-  ): Promise<JobOfferDoc> {
+  async create(ctx: AuthContext, input: CreateJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const applicant = await applicantService.getById(input.applicantId, scope);
     if (applicant.status !== 'new') {
       throw new BusinessRuleError('only an applicant in the active pipeline can receive an offer');
@@ -264,9 +243,7 @@ class JobOfferService {
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: [
-        { field: 'revisionNumber', old: before.revisionNumber, new: updated.revisionNumber },
-      ],
+      changes: [{ field: 'revisionNumber', old: before.revisionNumber, new: updated.revisionNumber }],
     });
     await emit(HrOfferEvents.OfferRevised, this.payload(updated));
     if (reIssued) await this.notifyOffer(updated, HrOfferTemplates.Sent, true);
@@ -326,12 +303,7 @@ class JobOfferService {
   }
 
   /** Issue a draft offer to the applicant. */
-  async send(
-    ctx: AuthContext,
-    id: string,
-    input: SendJobOffer,
-    scope: ScopeSelector,
-  ): Promise<JobOfferDoc> {
+  async send(ctx: AuthContext, id: string, input: SendJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     if (before.status !== 'draft') {
       throw new BusinessRuleError('only a draft offer can be sent');
@@ -356,12 +328,7 @@ class JobOfferService {
   }
 
   /** Record the applicant's acceptance. */
-  async accept(
-    ctx: AuthContext,
-    id: string,
-    input: AcceptJobOffer,
-    scope: ScopeSelector,
-  ): Promise<JobOfferDoc> {
+  async accept(ctx: AuthContext, id: string, input: AcceptJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     this.assertRespondable(before);
     // Freeze the exact accepted terms — immutable, and what Employee Creation (Stage 5)
@@ -389,12 +356,7 @@ class JobOfferService {
   }
 
   /** Record the applicant's rejection. */
-  async reject(
-    ctx: AuthContext,
-    id: string,
-    input: RejectJobOffer,
-    scope: ScopeSelector,
-  ): Promise<JobOfferDoc> {
+  async reject(ctx: AuthContext, id: string, input: RejectJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     this.assertRespondable(before);
     const { record: updated } = (await recruitmentWorkflowEngine.transition({
@@ -416,12 +378,7 @@ class JobOfferService {
   }
 
   /** Retract an offer (draft or sent) — no applicant response was recorded. */
-  async withdraw(
-    ctx: AuthContext,
-    id: string,
-    input: WithdrawJobOffer,
-    scope: ScopeSelector,
-  ): Promise<JobOfferDoc> {
+  async withdraw(ctx: AuthContext, id: string, input: WithdrawJobOffer, scope: ScopeSelector): Promise<JobOfferDoc> {
     const before = await jobOfferRepository.getById(id, scope);
     if (before.status !== 'draft' && before.status !== 'sent') {
       throw new BusinessRuleError('only a draft or sent offer can be withdrawn');
@@ -535,10 +492,7 @@ class JobOfferService {
   }
 
   /** Offer counts per status over the LIVE attempts, for the stage counters (RW15/I3). */
-  async statusCounts(
-    branchId: string | undefined,
-    scope: ScopeSelector,
-  ): Promise<Record<string, number>> {
+  async statusCounts(branchId: string | undefined, scope: ScopeSelector): Promise<Record<string, number>> {
     return jobOfferRepository.countByStatus(
       {
         supersededAt: null,

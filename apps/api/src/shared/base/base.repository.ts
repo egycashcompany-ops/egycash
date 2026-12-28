@@ -260,9 +260,7 @@ export class BaseRepository<T extends BaseDocFields> {
       selector,
       {
         ...(this.options.branchField === undefined ? {} : { branch: this.options.branchField }),
-        ...(this.options.departmentField === undefined
-          ? {}
-          : { department: this.options.departmentField }),
+        ...(this.options.departmentField === undefined ? {} : { department: this.options.departmentField }),
         ...(this.options.sectionField === undefined ? {} : { section: this.options.sectionField }),
       },
       { ...(this.options.includeUnplaced === true ? { includeUnplaced: true } : {}) },

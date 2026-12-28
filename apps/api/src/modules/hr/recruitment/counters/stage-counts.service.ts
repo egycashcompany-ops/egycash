@@ -55,10 +55,7 @@ class StageCountsService {
    * Every stage the caller may see, with its live queue count. The per-collection aggregations run
    * in parallel: six grouped queries in one request, each served by an existing index.
    */
-  async list(
-    ctx: AuthContext,
-    query: RecruitmentStageCountsQuery,
-  ): Promise<RecruitmentStageCountsDto> {
+  async list(ctx: AuthContext, query: RecruitmentStageCountsQuery): Promise<RecruitmentStageCountsDto> {
     const branchId = query.branchId;
     const [applicants, screening, interviews, evaluations, offers, employeesReady, stages, phases] =
       await Promise.all([
@@ -81,20 +78,10 @@ class StageCountsService {
           ? jobOfferService.countEmployeesReady(branchId, scopeSelector(ctx, 'employee.create'))
           : Promise.resolve(null),
         hasPermission(ctx, 'interview.view')
-          ? interviewStageService.list({
-              page: 1,
-              pageSize: CATALOG_PAGE_SIZE,
-              sortDir: 'asc',
-              active: true,
-            })
+          ? interviewStageService.list({ page: 1, pageSize: CATALOG_PAGE_SIZE, sortDir: 'asc', active: true })
           : Promise.resolve(null),
         this.canViewAnyPhase(ctx)
-          ? evaluationPhaseService.list({
-              page: 1,
-              pageSize: CATALOG_PAGE_SIZE,
-              sortDir: 'asc',
-              active: true,
-            })
+          ? evaluationPhaseService.list({ page: 1, pageSize: CATALOG_PAGE_SIZE, sortDir: 'asc', active: true })
           : Promise.resolve(null),
       ]);
 

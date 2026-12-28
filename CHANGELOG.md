@@ -306,10 +306,33 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: goods receipts posted, and supplier returns written, on screen.** P5.W4b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4): a goods receipt, «إذن استلام», is posted from its page,
+  which puts its goods into the stock; and a supplier return, «مرتجع مشتريات», is written and edited on screen. **No
+  ready-made role but the system administrator's can post a goods receipt yet:** none has «تسجيل أذون الاستلام وترحيلها»
+  before the stores start, and a return starts from a receipt that was posted.
+  - Before a receipt is posted, a window says how much is added to the warehouse's balance, by unit and item by item,
+    and that it is taken off what is still to come. What was refused is not listed. Where nothing was accepted, or no
+    warehouse keeps the items that were, it says that the balance does not change. It names again another draft of the
+    same order and store, and another receipt with the same delivery-note number. A posted receipt is never edited.
+  - Whoever approved the purchase order sees «ترحيل» disabled, with that reason under it. Once the order takes no more
+    goods it is disabled for everybody. If the posting is refused, the window says why, and names the item it is about.
+  - A draft receipt no longer says of itself that the system does not post it.
+  - «مرتجع إلى المورد», on the page of a posted receipt with something left to return, opens the form of a return, for
+    whoever may both read returns and write them. «تعديل مرتجع المشتريات», on a draft's page, opens the same form. While
+    there is no return yet, «مرتجعات المشتريات» tells whoever may write one to start from a posted receipt.
+  - The form asks first which of the two it is: goods that go back, «إرجاع بضاعة إلى المورد», or a receipt typed wrong,
+    «تصحيح خطأ في إدخال الاستلام». It then says what becomes of the quantity on the purchase order.
+  - Under it stand the receipt's items, each with how much of it may still be returned, «المتاح للإرجاع». Nobody fills
+    in a quantity for the writer, and an item left empty is not saved. Goods that go back are given a reason from the
+    list; the words of «أخرى» may wait until the posting. No more of an item can be saved than is left to return.
+  - When someone else saved the draft meanwhile, the form shows it as it now is with the reader's own changes kept, to
+    be checked and saved again. When no answer comes to the save of a new return, the form says that it may have been
+    saved, and links to that receipt's draft returns, in another tab, so that it is not written twice.
 - **Administrative Affairs: supplier returns, on screen.** P5.W4a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): the goods given back to suppliers and the receipts
-  put right, «مرتجعات المشتريات», each with its page. **No screen posts a goods receipt or writes a return yet:** both
-  come with the next slice, so for now the list is empty, unless a return was written through the system's API.
+  put right, «مرتجعات المشتريات», each with its page. The button that posts a goods receipt, and the form that writes a
+  return, came with P5.W4b, above.
   - «مرتجعات المشتريات» is in the menu and on the module's home page, for whoever may read supplier returns: each one
     with its status, its goods receipt, its supplier, its warehouse, why its goods go back, how many lines it has and
     the day it was posted. It is searched by the start of its number or of its receipt's, and filtered by status,
@@ -330,8 +353,7 @@ its entry here in the same PR.
     before tax, to whoever may see the prices of its purchase order. Nobody else has those columns.
 - **Administrative Affairs: what has arrived of a purchase order, on screen.** P5.W5 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): a purchase order that was sent to its supplier says what
-  has arrived of it and what is still to come. **No screen posts a goods receipt yet,** so for now an order says that
-  nothing has arrived, unless a receipt was posted through the system's API.
+  has arrived of it and what is still to come. The button that posts a goods receipt came with P5.W4b, above.
   - An order's page shows its supply, «التوريد»: «لم يصل منه شيء», «وصل جزء منه» or «لم يبقَ منه ما يُورَّد». An order
     that is still awaited is marked «متأخر» from the day after its delivery date.
   - Under the quantity of a line the page says how much of it was received, «المستلم», and how much was cancelled. Where
@@ -351,8 +373,8 @@ its entry here in the same PR.
     المتبقي في الأمر قبل الضريبة» is now «قيمة الأمر بعد الإلغاء قبل الضريبة», on the page and on the printed order.
     Under each request of a line, «المتبقي له في الأمر» is now «نصيبه من الأمر الآن».
 - **Administrative Affairs: a purchase order can be ended once part of it has arrived.** P5.W5 of Phase 5
-  (`docs/12-planning/administration-module-phase-5.md` §9.4). **No screen posts a goods receipt yet,** so for now an
-  issued order is still ended by cancelling it, as before, unless a receipt was posted on it through the system's API.
+  (`docs/12-planning/administration-module-phase-5.md` §9.4). The button that posts a goods receipt came with P5.W4b,
+  above.
   - An order that a goods receipt was posted on has «إنهاء أمر الشراء» in place of «إلغاء أمر الشراء», for whoever may
     cancel an order. The window lists what is still to come of each line and asks for a reason. What is still to come is
     cancelled and goes back to the purchase requests, and the order closes for good. The window also says to print the
@@ -381,12 +403,12 @@ its entry here in the same PR.
     price is told, not even to whoever sees the order's.
   - The purchase order is told of every return posted on its goods, also of one that changes nothing of it, so that a
     page open on the order can show each at once.
-  - A draft goods receipt says of each item whether a store keeps it. The button that posts a receipt, still to come,
-    will say by it what is about to enter the stock.
+  - A draft goods receipt says of each item whether a store keeps it. The button that posts a receipt, which came with
+    P5.W4b, above, says by it what is about to enter the stock.
 - **Administrative Affairs: goods receipts, posted.** P5.8a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.8, §9.3, §10): a draft goods receipt, «إذن استلام», can
-  be posted through the system's API, which puts its goods into the store's stock. **The button «ترحيل» comes with its
-  screen, in a later slice,** and no ready-made role but the system administrator's can write or post one yet.
+  be posted through the system's API, which puts its goods into the store's stock. The button «ترحيل» came with P5.W4b,
+  above. **No ready-made role but the system administrator's can write or post one yet.**
   - Whoever may write goods receipts for a store may post its drafts, their own among them, but never one of a purchase
     order that they approved. The receipt then takes its number, `GRN-2026-000001`, what was accepted enters the stock,
     and the purchase order counts it as received, in the same step: all of it is done, or none of it. A posted receipt
@@ -405,7 +427,8 @@ its entry here in the same PR.
     bought them. Whoever only keeps the store is told no price. The receipt's own page shows it from P5.W4a on, above;
     «حركة المخزون» shows what each movement cost, as before, to whoever sees the purchase orders of the whole company.
   - A receipt that was entered wrongly is corrected by a supplier return, and goods given back to their supplier leave
-    the stock by one. There are posted receipts to write them on from now on, through the API as well.
+    the stock by one. There are posted receipts to write them on from now on; the form that writes one came with P5.W4b,
+    above.
   - On the pages of today, «تعديل إذن الاستلام» is disabled on a draft whose purchase order takes no more goods, and
     says why. Such a draft can be cancelled.
   - The receipt keeps the names of whoever posted it and of the store's keeper that day, for its printed paper, which is
@@ -414,7 +437,8 @@ its entry here in the same PR.
     A purchase order that the receipt closed has a row of its own, and so has each request that closed with it.
 - **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.9, §10): a draft return, «مرتجع مشتريات», can be posted.
-  Its page came with P5.W4a, above. It is written on a goods receipt that was posted, and those come with P5.8a, above.
+  Its page came with P5.W4a, above, and its form with P5.W4b. A return starts from a goods receipt that was posted,
+  which **no ready-made role but the system administrator's can do yet**.
   - Whoever may write returns in a store may post its drafts, their own among them. The return then takes its number,
     `SRN-2026-000001`, and its goods leave the stock in the same step: all of it is done, or none of it. A posted return
     is never changed or cancelled.
@@ -458,8 +482,9 @@ its entry here in the same PR.
     again. The goods receipts, and what awaits a decision or a delivery, did so already.
 - **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
-  supplier of a goods receipt that was posted, «مرتجع مشتريات». Its page came with P5.W4a, above; the form that writes
-  one is still to come. Goods receipts are posted from P5.8a on, above.
+  supplier of a goods receipt that was posted, «مرتجع مشتريات». Its page came with P5.W4a, above, and its form with
+  P5.W4b. A return starts from a goods receipt that was posted, which **no ready-made role but the system
+  administrator's can do yet**.
   - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
     not as ordered, expired, or another reason in words.
   - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
@@ -474,15 +499,15 @@ its entry here in the same PR.
   - The record of a posted goods receipt says for each line how much was returned and how much still may be, and names
     the returns posted of it. A receipt of which nothing was accepted has nothing to return, and stands as it was
     posted.
-  - Posting a return, which takes the goods out of the stock, comes in the next slice.
+  - Posting a return, which takes the goods out of the stock, came with P5.7b, above.
   - Where an order holds one item twice, a draft goods receipt whose line is moved from one to the other now leaves a
     row in the audit trail, and a colleague who has it open sees the change. Before, it said nothing.
   - Two new permissions: «عرض مرتجعات المشتريات», which the storekeeper, the Administrative Affairs manager and the
     internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
-  edits it while it is a draft. **The button that posts a receipt is still to come,** and no ready-made role but the
-  system administrator's can write one yet.
+  edits it while it is a draft. The button that posts one came with P5.W4b, above. **No ready-made role but the system
+  administrator's can write one yet.**
   - «تسجيل الاستلام», beside each order and store in «بانتظار التوريد», opens the form on the two, for whoever may both
     read goods receipts and write them. «تعديل إذن الاستلام», on a draft's page, opens the same form. While there is no
     goods receipt yet, the page «أذون الاستلام» tells whoever may write one to start from «بانتظار التوريد».
@@ -493,18 +518,17 @@ its entry here in the same PR.
   - An item that did not come is left empty, and is not saved. A draft may be saved with no item yet, or with goods
     refused and no reason: the reason is needed before the posting. No more is accepted than was delivered, or than is
     still to come; more delivered than that is marked, and can be saved with the rest refused.
-  - Above a new receipt the form says that it is saved as a draft, which adds nothing to the store's balance, and that
-    its purchase order cannot be cancelled while the draft stands. It names the other drafts for the same order and
-    store, and says when the reader approved the order, and so may not post its receipt. On a draft saved before, it
-    also says when another receipt has the same delivery-note number.
+  - Above a new receipt the form names the other drafts for the same order and store, and says when the reader approved
+    the order, and so may not post its receipt. On a draft saved before, it also says when another receipt has the same
+    delivery-note number.
   - When someone else saved the draft meanwhile, the form shows it as it now is with the reader's own changes kept, to
     be checked and saved again. When its order takes no more goods, the form says so and the draft cannot be saved.
   - When no answer comes to the save of a new receipt, the form says that it may have been saved, and links to that
     order's drafts, in another tab, so that it is not written twice.
 - **Administrative Affairs: goods receipts, on screen.** P5.W3a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): what the stores still wait for, and the goods
-  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above; **the button that
-  posts one is still to come.**
+  receipts, «أذون الاستلام», each with its page. The form that writes one came with P5.W3b, above, and the button that
+  posts one with P5.W4b.
   - «أذون الاستلام» is in the menu and on the module's home page, for whoever may read goods receipts: each one with its
     status, its purchase order, its supplier, its store, the number of the supplier's delivery note, how many lines it
     has and the day it was posted, and «به مرفوض» where goods were refused. It is searched by the start of its number,
@@ -513,10 +537,9 @@ its entry here in the same PR.
   - A receipt's page shows for each line how much the supplier delivered, how much was accepted, how much was refused
     and why, with who wrote the receipt and the supplier's papers, «مستندات التوريد». While it is a draft, whoever may
     write it attaches files to it there and removes them, or cancels it. No price is shown there before P5.W4a, above.
-  - Above a draft the page says that nothing was added to the store's balance by it, and that its purchase order cannot
-    be cancelled while it stands; or, once the order takes no more goods, that the draft is to be cancelled. It also
-    says when the reader approved the order, and so may not post its receipt, and when there is another draft for the
-    same store, or another receipt with the same delivery-note number.
+  - Above a draft the page says, once its order takes no more goods, that the draft is to be cancelled. It also says
+    when the reader approved the order, and so may not post its receipt, and when there is another draft for the same
+    store, or another receipt with the same delivery-note number.
   - A draft's line shows what is still to come of it now, and is marked when more was accepted than that, when the
     reason for a refusal is missing, or when its item is now counted in another unit.
   - «بانتظار التوريد» opens from the page «أذون الاستلام», or from its count on the home page, for whoever may write

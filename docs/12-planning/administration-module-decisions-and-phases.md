@@ -7276,6 +7276,79 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change, after P5.W4b if that is merged, and while no goods receipt is posted. Once
     one is, this stays (the re-detail's §15, added there): the API alone may then write a return, and it still has to be
     read, posted or cancelled.
+- **P5.W4b built** (2026-12-27). The form that writes a supplier return and edits its draft, and the button that posts a
+  goods receipt, as the P5 re-detail's §9.2, §9.4 and §13.2 say. The form is one on two pages with no navigation row,
+  opened by «مرتجع إلى المورد» on a posted receipt's record and by «تعديل مرتجع المشتريات» on a draft's; «ترحيل» is a
+  dialog on the receipt's. With them P5.W4 is whole, and so is the way of a delivery on screen: written, posted, given
+  back or put right. No route, key or contract of the API changes. Where the code had to choose, or does other than the
+  re-detail says:
+  - *The question comes first and is never answered for the writer:* goods that go back, or a receipt typed wrong. It is
+    asked of the whole return, and no line is drawn before it is answered. The server stores no answer, so a draft's
+    lines say it, and one with no line asks again, which holds no save of its notes. Answered the other way, the form
+    keeps every quantity, note and hidden reason, and a correction sends its one reason on every line.
+  - *What becomes of the quantity stands under the answer,* in the server's word for that answer (`returnable-lines`,
+    `outcome`), and nothing is said of the order where none came.
+  - *The cards are the receipt's lines:* what is left to return, in the server's order; then what the draft holds of
+    lines with nothing left; then a line that a newer reading dropped, once somebody typed on it. No quantity is filled
+    in. A card with neither a quantity nor a note is not sent, and a return with no line is saved.
+  - *What is left is always the newest reading's,* on a draft too, for other returns of the receipt may be posted while
+    it is written. Not known is never 0. More than is left holds a save only where the save sends the lines, and not
+    where the last reading failed: the server is asked. A receipt read again with nothing left closes no form, and takes
+    away no card that somebody typed on.
+  - *A line of goods says why before it is saved,* since the contract takes none without a reason; the words of «أخرى»
+    wait for the posting, as a receipt's do.
+  - *An edit sends what changed,* its lines whole once any of them differs, and never the receipt, which a draft keeps
+    for good. A Save that changes nothing sends nothing, unless an earlier one got no answer.
+  - *Two saves of a draft meet by the receipt's line, and the answer is one value for the whole return:* line by line,
+    the two would leave a correction and goods on one. A draft that holds no line now says nothing of it, so the answer
+    given here stays. The quantity is one value, the reason with its words another, the notes a third. Goods kept here
+    over the lines of a correction keep the reasons given here, and Save asks for each that has none. The merge is told
+    what every unanswered save sent, not the last alone, for any of them may be the one that is stored.
+  - *That a return mixes the two is said once, at the question,* and not on each of its lines.
+  - *A save refused for its receipt reads the receipts again too,* with what is left of each: another return may have
+    taken it, and the figures that the form judged by are not those that the server did.
+  - *The posting lists what is added, and nothing else* (`stockTracked` of a draft's line, P5.8b): what was refused is
+    not there, nor what no store keeps, which a sentence under the list then says. Where nothing is added it says so,
+    and why: nothing was accepted, or no store keeps what was. Such a receipt is posted all the same, for it records a
+    delivery, and what no store keeps is still taken off what is to come. Of a draft with no line it says that it has
+    none, and the server refuses it. An item on file no more is listed: nothing says that no store keeps it, and the
+    server refuses the posting.
+  - *Once somebody else posted the receipt under the open dialog,* the list is of what that posting moved (`movedStock`;
+    added 2026-12-28). Until the review it showed an item that no store keeps as if it entered the balance.
+  - *An item's signal and an item's write read the goods receipts again too* (§10, added there; 2026-12-28): a draft
+    says of its lines which of them a store keeps, and the posting lists by it. The review of P5.8b found it.
+  - *What corrects a quantity accepted by mistake is named before it is posted,* as an opening's dialog does: a return
+    of the kind «تصحيح خطأ في إدخال الاستلام». Of too little accepted it says nothing (§7.2 there).
+  - *A reason that nobody gave to a refused quantity holds no press.* It is marked where its line is listed, and the
+    server says which line lacks it.
+  - *The record's two warnings stand in the dialog again,* another draft of the order and the same note entered before,
+    from the same `GoodsReceiptNotes.tsx`, with links that open in a tab of their own.
+  - *The confirm is held whenever the record now lists no posting that this reader may make,* its version moved or not,
+    as a return's is (P5.W4a). An order may close or end while the dialog stands open, and the receipt's version does
+    not move with it: the dialog then says the order's reason, and never that the receipt changed.
+  - *Whoever approved the order is told once.* Their «ترحيل» is disabled with that reason under it; where another reason
+    holds it, or they have no such button, the note above the draft says it, as it does above the form.
+  - *A posting refused for what moved under it reads the receipts again* (`GOODS_RECEIPT_POST_REREADS`): its order,
+    whoever approved it, a retired item, a changed unit, a retired store. The cancel reads them again only where the
+    receipt itself moved on.
+  - *«مرتجع إلى المورد» needs the returns' `.view` too,* as the form's route does. The server lists `return` to whoever
+    holds `.create` alone, and a button to a page that refuses them is worse than none.
+  - *An empty register says where a return starts,* to whoever may write one: from a posted receipt. It still has no
+    button, for a return is of a receipt.
+  - *`goodsReceipts.draftNote` and `goodsReceipts.editor.draftOnly` are gone,* as P5.W3a and P5.W3b left it to P5.W4. A
+    draft with nothing to warn of draws no note. The keeper reads no more that a draft holds its order's cancel back:
+    the buyer does, on the order. What the buyer reads of that refused cancel, to post the draft or to cancel it
+    (P5.W3a, P5.W5b), is true from here on; and the act `return`, which the record passed over since P5.7a, has its
+    button.
+  - *Files that §13.2 did not name* (added there): `StockLineBoxes.tsx`, whose card of a line now has its item as text
+    for a receipt's form and a return's alike; `lib/refusals.ts`; `api/catalog-queries.ts` and
+    `invalidation-registry.ts`, for what an item's change reads again; and the pages that lead to the form.
+  - *Owed:* what is typed while a save is out is lost when that save succeeds, in this editor as in the module's others;
+    one follow-up for all of them. What puts right a return posted by mistake is the re-detail's §7.2, and no screen
+    says it: it is for the owner's guide. No ready-made role posts a receipt before P5.12.
+  - *Rollback* (RK-30): revert the change, by itself, whatever is posted. A receipt is then posted, and a return written
+    or edited, through the API alone, and so is a posted receipt put right. P5.W4a therefore stays once a receipt is
+    posted: it reads, posts and cancels what stands.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

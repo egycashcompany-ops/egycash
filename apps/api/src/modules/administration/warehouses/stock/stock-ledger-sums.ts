@@ -3,6 +3,7 @@
 // stock (`stock-reads.ts`, `stock-cards.ts`): `reports/` alone asks, for whoever holds the whole company's.
 // It reads, and corrects nothing.
 import {
+  ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   type AdministrationStockDirection,
   type AdministrationStockDocumentKind,
   type AdministrationStockMovementKind,
@@ -15,10 +16,14 @@ import {
   AdministrationStockBalanceModel,
   type AdministrationStockBalanceDoc,
 } from './stock-balance.model';
-import { AdministrationStockMovementModel } from './stock-movement.model';
+import {
+  AdministrationStockMovementModel,
+  type AdministrationStockMovementDoc,
+} from './stock-movement.model';
 import { SIGNED_QTY } from './stock-movement.repository';
 
 const MOVEMENTS = { isDeleted: false, bucket: 'onHand' } as const;
+const AN_ID = { $type: 'objectId' } as const;
 
 /** What a store has of an item, and how many movements made it so. */
 export interface StockBook extends StockPair {
@@ -32,6 +37,10 @@ export type StockBooks = ReadonlyMap<string, StockBook>;
 /** Every store's, or one's; or the pairs that `keys` name, as a transaction sees them. */
 export type StockBooksOf =
   { warehouseId?: string | undefined } | { keys: readonly string[]; session: ClientSession };
+
+/** Whether `keys` may name it: a row that a hand wrote may have no id, or something else in its place. */
+export const isPairKey = (key: string): boolean =>
+  key.split(':').every((id) => Types.ObjectId.isValid(id));
 
 const pairsOf = (of: StockBooksOf): Record<string, unknown> => {
   if ('keys' in of) {
@@ -50,6 +59,12 @@ const pairsOf = (of: StockBooksOf): Record<string, unknown> => {
 
 const sessionOf = (of: StockBooksOf): ClientSession | null => ('keys' in of ? of.session : null);
 
+/**
+ * What stands for an id. One that a hand wrote as text keeps its quotes: no other read of the stock meets
+ * that row, so it is not the pair that has the same id as an id.
+ */
+const idOf = (id: unknown): string => (typeof id === 'string' ? JSON.stringify(id) : String(id));
+
 const booksFrom = (
   rows: readonly Pick<
     AdministrationStockBalanceDoc,
@@ -57,10 +72,10 @@ const booksFrom = (
   >[],
 ): StockBooks =>
   new Map(
-    rows.map(({ warehouseId, itemId, onHandQty, moveSeq }) => [
-      pairKey(warehouseId, itemId),
-      { warehouseId: String(warehouseId), itemId: String(itemId), onHandQty, moveSeq },
-    ]),
+    rows.map(({ onHandQty, moveSeq, ...row }) => {
+      const pair = { warehouseId: idOf(row.warehouseId), itemId: idOf(row.itemId) };
+      return [pairKey(pair.warehouseId, pair.itemId), { ...pair, onHandQty, moveSeq }];
+    }),
   );
 
 /** What the movements say: their sum, and their number. A pair that never moved is absent. */
@@ -158,16 +173,50 @@ export const legsOfDocuments = async (
 };
 
 /**
- * Every document of `docType` that a movement cites, in any store or in one, each once. A cursor, and no
- * `distinct`: that is one answer, which outgrows what MongoDB sends in one as the ledger grows.
+ * Every document of `docType` that a movement cites by an id, in any store or in one, each once. A cursor,
+ * and no `distinct`: that is one answer, which outgrows what MongoDB sends in one as the ledger grows.
  */
 export const documentsThatMoved = (
   docType: AdministrationStockDocumentKind,
   warehouseId?: string,
 ): ClosableCursor<{ _id: Types.ObjectId }> =>
   AdministrationStockMovementModel.aggregate<{ _id: Types.ObjectId }>([
-    { $match: { ...MOVEMENTS, 'source.docType': docType, ...pairsOf({ warehouseId }) } },
+    {
+      $match: {
+        ...MOVEMENTS,
+        ...{ 'source.docType': docType, 'source.docId': AN_ID },
+        ...pairsOf({ warehouseId }),
+      },
+    },
     { $group: { _id: '$source.docId' } },
   ])
     .option(WHOLE_READ)
     .cursor() as ClosableCursor<{ _id: Types.ObjectId }>;
+
+/** Every movement that `documentsThatMoved` meets under no kind: it cites none of them, or none by an id. */
+export const movedByNoDocument = async (
+  warehouseId?: string,
+): Promise<(StockPair & Pick<MovedLeg, 'qty'>)[]> => {
+  const rows = await AdministrationStockMovementModel.aggregate<
+    Pick<AdministrationStockMovementDoc, 'warehouseId' | 'itemId' | 'qty'>
+  >([
+    {
+      $match: {
+        ...MOVEMENTS,
+        $nor: [
+          {
+            'source.docType': { $in: ADMINISTRATION_STOCK_DOCUMENT_KINDS },
+            'source.docId': AN_ID,
+          },
+        ],
+        ...pairsOf({ warehouseId }),
+      },
+    },
+    { $project: { warehouseId: 1, itemId: 1, qty: 1 } },
+  ])
+    .option(WHOLE_READ)
+    .exec();
+  return rows.map(({ warehouseId: store, itemId, qty }) => ({
+    ...{ warehouseId: String(store), itemId: String(itemId), qty },
+  }));
+};

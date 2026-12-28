@@ -9,7 +9,9 @@ import {
   booksOfBalances,
   booksOfMovements,
   documentsThatMoved,
+  isPairKey,
   legsOfDocuments,
+  movedByNoDocument,
 } from './stock-ledger-sums';
 import { AdministrationStockMovementModel } from './stock-movement.model';
 
@@ -18,6 +20,7 @@ const [STORE, OTHER, PEN] = [id(1), id(2), id(11)];
 const session = {} as ClientSession;
 const HELD = { maxTimeMS: 60_000, allowDiskUse: true };
 const MOVEMENTS = { isDeleted: false, bucket: 'onHand' };
+const AN_ID = { $type: 'objectId' };
 const SIGNED = { $cond: [{ $eq: ['$direction', 'in'] }, '$qty', { $multiply: ['$qty', -1] }] };
 
 /** What was said of the last query, which answers `rows`. */
@@ -116,6 +119,39 @@ describe('what a store has of an item', () => {
   );
 });
 
+describe('a row whose id a hand wrote as text', () => {
+  it.each([
+    ['movements', booksOfMovements, (pair: object) => ({ _id: pair })],
+    ['balances', booksOfBalances, (pair: object) => pair],
+  ] as const)(
+    'is no other row’s pair, and none a transaction may be asked of: %s',
+    async (_, books, rowOf) => {
+      const rows = [
+        { warehouseId: STORE, itemId: PEN },
+        { warehouseId: STORE, itemId: String(PEN) },
+        { warehouseId: String(STORE), itemId: PEN },
+      ];
+      asked(rows.map((pair, i) => ({ ...rowOf(pair), onHandQty: i, moveSeq: 1 })));
+      const read = [...(await books({}))];
+      expect(read.map(([key, { onHandQty }]) => [isPairKey(key), onHandQty])).toEqual([
+        [true, 0],
+        [false, 1],
+        [false, 2],
+      ]);
+    },
+  );
+});
+
+describe('whether a transaction may be asked of a pair', () => {
+  it('is whether both its ids are ids', () => {
+    expect(isPairKey(pairKey(STORE, PEN))).toBe(true);
+    for (const none of [null, undefined, 'ITM-00001']) {
+      expect(isPairKey(pairKey(STORE, none)), String(none)).toBe(false);
+      expect(isPairKey(pairKey(none, PEN)), String(none)).toBe(false);
+    }
+  });
+});
+
 describe('what a document moved', () => {
   const RECEIPT = id(21);
 
@@ -178,7 +214,10 @@ describe('what a document moved', () => {
         'aggregate',
         [
           {
-            $match: { ...MOVEMENTS, 'source.docType': 'openingBalance', warehouseId: STORE },
+            $match: {
+              ...MOVEMENTS,
+              ...{ 'source.docType': 'openingBalance', 'source.docId': AN_ID, warehouseId: STORE },
+            },
           },
           { $group: { _id: '$source.docId' } },
         ],
@@ -186,5 +225,23 @@ describe('what a document moved', () => {
       ['option', HELD],
       ['cursor'],
     ]);
+  });
+
+  it('and each movement that none of them would be met by is told alone, as a hand left it', async () => {
+    const rows = [
+      { _id: id(41), warehouseId: STORE, itemId: PEN, qty: 12 },
+      { _id: id(42), warehouseId: STORE, itemId: null, qty: 1 },
+    ];
+    const said = asked(rows);
+    expect(await movedByNoDocument(String(STORE))).toEqual([
+      { warehouseId: String(STORE), itemId: String(PEN), qty: 12 },
+      { warehouseId: String(STORE), itemId: 'null', qty: 1 },
+    ]);
+    const kinds = ['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment'];
+    expect(matched(said)).toEqual({
+      ...{ ...MOVEMENTS, warehouseId: STORE },
+      $nor: [{ 'source.docType': { $in: kinds }, 'source.docId': AN_ID }],
+    });
+    expect(said).toContainEqual(['option', HELD]);
   });
 });

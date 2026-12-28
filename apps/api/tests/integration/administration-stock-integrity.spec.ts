@@ -155,15 +155,18 @@ const onPaper = (doc?: Doc): Place => ({
 });
 const receiptOf = (doc: { number: string | null }): Doc => ['goodsReceipt', doc];
 
-/** One more movement like that of the paper, and its store's balance made to go with it. */
-const alsoMoved = async (source: Record<string, unknown>, docType?: string): Promise<void> => {
+/** One more movement like that of the paper, of this source, and its store's balance made to go with it. */
+const movedFor = async (source: unknown): Promise<void> => {
   const row = await paperIn();
-  await movements.insertOne({
-    ...{ ...row, _id: new Types.ObjectId(), moveSeq: 90 },
-    source: { ...row.source, ...source, ...(docType === undefined ? {} : { docType }) },
-  });
+  await movements.insertOne({ ...row, _id: new Types.ObjectId(), moveSeq: 90, source });
   await putBalance(here.first, here.paper, { onHandQty: 12, moveSeq: 1 });
 };
+/** One more, whose source is the paper's own but for this. */
+const alsoMoved = async (source: Record<string, unknown>, docType?: string): Promise<void> =>
+  movedFor({
+    ...{ ...(await paperIn()).source, ...source },
+    ...(docType === undefined ? {} : { docType }),
+  });
 const changed = async (update: Record<string, unknown>): Promise<void> => {
   const { _id } = await paperIn();
   await put(movements, { id: String(_id) }, { $set: update });
@@ -322,6 +325,82 @@ describe('a balance is what its movements add up to', () => {
         expect(checkOf(await report(ofStore(second)), 'balances').compared).toBe(3);
       },
     );
+  });
+});
+
+describe('a row that a hand left without an id, or with something else in its place', () => {
+  it('is found, and hides nothing: its item’s code for its id, or no item at all', async () => {
+    const { first, one, paper, second } = here;
+    const nameless: Place = { store: first, item: { code: 'null' } };
+    await byHand(
+      async () => {
+        const row = await paperIn();
+        await movements.insertOne({ ...row, _id: new Types.ObjectId(), moveSeq: 90, itemId: null });
+        await balances.insertOne({
+          ...{ ...pairOf(first, paper), itemId: paper.code, branchId: oid(first.branchId) },
+          ...{ onHandQty: 5, moveSeq: 0, lastMovementAt: null, isDeleted: false },
+        });
+        await putBalance(second, here.glue, { onHandQty: 1 });
+      },
+      async () => {
+        const ofFirst = {
+          balances: [
+            differs('onHandQty', nameless, 12, 0),
+            differs('moveSeq', nameless, 1, 0),
+            differs('onHandQty', nameless, 0, 5),
+          ],
+          documents: [differs('movedQty', { ...nameless, doc: receiptOf(one) }, 0, 12)],
+        };
+        const ofSecond = [differs('onHandQty', { store: second, item: here.glue }, 6, 7)];
+        await finds({ ...ofFirst, balances: [...ofFirst.balances, ...ofSecond] });
+        await finds(ofFirst, ofStore(first));
+        await finds({ balances: ofSecond }, ofStore(second));
+      },
+    );
+  });
+
+  it('is found where the balance names its own item, or its own store, by the text of the id', async () => {
+    const { first, paper } = here;
+    const row = pairOf(first, paper);
+    const held = [differs('onHandQty', onPaper(), 6, 0), differs('moveSeq', onPaper(), 3, 0)];
+    for (const [set, place, ofItsStore] of [
+      [{ itemId: paper.id }, { store: first, item: { code: 'null' } }, true],
+      [{ warehouseId: first.id }, { store: { code: 'null' }, item: paper }, false],
+    ] as const) {
+      const alone = [differs('onHandQty', place, 0, 6), differs('moveSeq', place, 0, 3)];
+      await byHand(
+        async () => {
+          await balances.updateOne(row, { $set: set });
+        },
+        async () => {
+          await finds({ balances: [...held, ...alone] });
+          await finds({ balances: ofItsStore ? [...held, ...alone] : held }, ofStore(first));
+        },
+      );
+    }
+  });
+
+  it('is found where a movement has no document to cite, whose balance was made to agree', async () => {
+    const { first, one, second } = here;
+    const { docId, ...source } = (await paperIn()).source;
+    for (const by of [
+      ...[null, source, { ...source, docId: null }, { ...source, docId: one.number }],
+      // An id, but written as text; and a kind that no document of the store is of.
+      ...[
+        { ...source, docId: String(docId) },
+        { ...source, docId, docType: 'issueVoucher' },
+      ],
+    ]) {
+      await byHand(
+        () => movedFor(by),
+        async () => {
+          const found = { documents: [differs('movedQty', onPaper(), 0, 12)] };
+          await finds(found);
+          await finds(found, ofStore(first));
+          await finds({}, ofStore(second));
+        },
+      );
+    }
   });
 });
 

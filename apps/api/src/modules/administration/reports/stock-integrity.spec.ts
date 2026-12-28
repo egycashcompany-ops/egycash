@@ -19,6 +19,8 @@ interface Books {
   balances: Record<string, [onHandQty: number, moveSeq: number]>;
   posted: Record<AdministrationStockDocumentKind, PostedDocument[]>;
   legs: Record<AdministrationStockDocumentKind, MovedLeg[]>;
+  /** What moved and cites none of those. */
+  uncited: { warehouseId: string; itemId: string; qty: number }[];
   received: CountedDocument[];
   accepted: Record<string, number>;
   givenBack: Record<string, number>;
@@ -93,6 +95,7 @@ vi.mock('../../../platform/kernel/unit-of-work', () => ({
 }));
 vi.mock('../warehouses/stock/index', () => ({
   pairKey: (store: unknown, item: unknown) => `${String(store)}:${String(item)}`,
+  isPairKey: (key: string) => !key.includes('null'),
   booksOfMovements: booksOf('movements'),
   booksOfBalances: booksOf('balances'),
   legsOfDocuments: (
@@ -113,6 +116,12 @@ vi.mock('../warehouses/stock/index', () => ({
     const legs = inStore(seen('others', null).legs[kind], warehouseId);
     for (const _id of new Set(legs.map(({ docId }) => docId))) yield await Promise.resolve({ _id });
   },
+  movedByNoDocument: (warehouseId?: string) =>
+    Promise.resolve(
+      seen('uncited', null).uncited.filter(
+        (one) => warehouseId === undefined || one.warehouseId === warehouseId,
+      ),
+    ),
 }));
 vi.mock('../warehouses/goods-receipts/index', () => ({
   postedReceiptLines: posted('goodsReceipt'),
@@ -213,6 +222,7 @@ const clean = (): Books => {
       openingBalance: [legOf(opening, 'in')],
       stockAdjustment: [legOf(adjustment, 'out')],
     },
+    uncited: [],
     received: [counts('po1', 7), counts('po2', 0), counts('po3', 4)],
     accepted: { po1L: 12, po3L: 4 },
     givenBack: { po1L: 5 },
@@ -359,6 +369,26 @@ describe('what differs is found by its own check, and by no other', () => {
     });
   });
 
+  it('a movement that cites no document, told once and by the report of its own store', async () => {
+    plant((books) => (books.uncited = [{ warehouseId: 's2', itemId: 'ink', qty: 12 }]));
+    const row = {
+      ...{ figure: 'movedQty', document: null, expected: 0, actual: 12 },
+      warehouse: { id: 's2', code: 'S2', name: named('s2') },
+      item: { id: 'ink', code: 'INK', name: named('ink') },
+    };
+    const report = await administrationStockIntegrity({});
+    expect(founds(report)).toEqual({ documents: 1 });
+    expect(of(report, 'documents')).toMatchObject({ compared: 5, differences: [row] });
+    for (const [warehouseId, found] of [
+      ['s1', 0],
+      ['s2', 1],
+    ] as const) {
+      expect(of(await administrationStockIntegrity({ warehouseId }), 'documents').found).toBe(
+        found,
+      );
+    }
+  });
+
   it.each<[string, (books: Books) => void, [string, string, string, number, number]]>([
     [
       'what an order received, less what went back to it',
@@ -443,6 +473,18 @@ describe('the second read', () => {
       ...['movements again', 'balances again', 'openingBalance again', 'legs again'],
       ...['received again', 'accepted again', 'givenBack again', 'ordered again', 'held again'],
       ...['returned again', 'tookBack again', 'left open again'],
+    ]);
+  });
+
+  it('is of no pair without its two ids, which no posting writes: that one is told as it was read', async () => {
+    plant((books) => {
+      books.movements['s1:null'] = [12, 1];
+      books.balances['s1:pen'] = [41, 4];
+    }, asIs);
+    const { differences } = of(await administrationStockIntegrity({}), 'balances');
+    expect(differences).toMatchObject([
+      { figure: 'onHandQty', item: { id: 'null' }, expected: 12, actual: 0 },
+      { figure: 'moveSeq', item: { id: 'null' }, expected: 1, actual: 0 },
     ]);
   });
 

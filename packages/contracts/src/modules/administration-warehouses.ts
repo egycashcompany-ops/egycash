@@ -632,7 +632,7 @@ export interface AdministrationStockDifferenceDto {
   item: { id: string; code: string | null; name: LocalizedString | null } | null;
   /**
    * The document whose line or status it is; of `movedQty`, also one that moved stock and is not posted,
-   * or is not there.
+   * or is not there. Null of a balance, and of a movement that cites no document.
    */
   document: {
     kind: AdministrationStockDocumentKind | 'purchaseOrder' | 'purchaseRequest';

@@ -20,7 +20,9 @@ export {
   booksOfBalances,
   booksOfMovements,
   documentsThatMoved,
+  isPairKey,
   legsOfDocuments,
+  movedByNoDocument,
   type MovedLeg,
   type StockBooks,
 } from './stock-ledger-sums';

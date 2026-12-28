@@ -4,7 +4,8 @@
 // closes none. Nor does it leave an audit row.
 //
 // The first pass is many reads, and a posting between two of them looks like a difference. So whatever
-// differs is read once more, both sides in one transaction, and only what still differs is told.
+// differs is read once more, both sides in one transaction, and only what still differs is told. What no
+// posting can write, a row without the ids that every one of them has, is told as it was read.
 import {
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
@@ -41,7 +42,9 @@ import {
   booksOfBalances,
   booksOfMovements,
   documentsThatMoved,
+  isPairKey,
   legsOfDocuments,
+  movedByNoDocument,
   pairKey,
 } from '../warehouses/stock/index';
 import {
@@ -100,16 +103,15 @@ const documentsOf = (differences: readonly StockDifference[]): string[] =>
 const checkBalances = async (warehouseId?: string): Promise<Compared> => {
   const movements = await booksOfMovements({ warehouseId });
   await runAdministrationHook('stockIntegrity.balances.betweenReads');
-  const first = compareBooks(movements, await booksOfBalances({ warehouseId }));
+  const { compared, differences } = compareBooks(movements, await booksOfBalances({ warehouseId }));
+  const keyOf = ({ warehouseId: store, itemId }: StockDifference): string => pairKey(store, itemId);
+  const again = await settled(differences.map(keyOf).filter(isPairKey), async (keys, session) => {
+    const moved = await booksOfMovements({ keys, session });
+    return compareBooks(moved, await booksOfBalances({ keys, session })).differences;
+  });
   return {
-    compared: first.compared,
-    differences: await settled(
-      first.differences.map(({ warehouseId: store, itemId }) => pairKey(store, itemId)),
-      async (keys, session) => {
-        const moved = await booksOfMovements({ keys, session });
-        return compareBooks(moved, await booksOfBalances({ keys, session })).differences;
-      },
-    ),
+    compared,
+    differences: [...differences.filter((one) => !isPairKey(keyOf(one))), ...again],
   };
 };
 
@@ -122,6 +124,17 @@ const POSTED: Record<
   supplierReturn: postedReturnLines,
   openingBalance: postedOpeningLines,
   stockAdjustment: postedAdjustmentLines,
+};
+
+/** The movements that cite no document of any kind that moves stock. */
+const checkUncited = async (warehouseId?: string): Promise<Compared> => {
+  const moved = await movedByNoDocument(warehouseId);
+  return {
+    compared: moved.length,
+    differences: moved.map(({ qty, ...pair }) => ({
+      ...{ ...pair, figure: 'movedQty', document: null, expected: 0, actual: qty },
+    })),
+  };
 };
 
 /** Every posted document of one kind and its movements; then the movements of any other document. */
@@ -255,7 +268,9 @@ const CHECKS: Record<
   documents: {
     ofOneStore: true,
     run: (warehouseId) =>
-      oneByOne(ADMINISTRATION_STOCK_DOCUMENT_KINDS, (kind) => checkDocumentsOf(kind, warehouseId)),
+      oneByOne([...ADMINISTRATION_STOCK_DOCUMENT_KINDS, null], (kind) =>
+        kind === null ? checkUncited(warehouseId) : checkDocumentsOf(kind, warehouseId),
+      ),
   },
   counters: { ofOneStore: false, run: () => oneByOne(COUNTERS, checkCounter) },
   requests: { ofOneStore: false, run: checkRequests },

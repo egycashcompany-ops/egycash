@@ -22,6 +22,7 @@ import { administrationGoodsReceiptRepository as receipts } from '../../src/modu
 import { AdministrationStockBalanceModel } from '../../src/modules/administration/warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from '../../src/modules/administration/warehouses/stock/stock-movement.model';
 import { administrationStockMovementRepository as movements } from '../../src/modules/administration/warehouses/stock/stock-movement.repository';
+import { AdministrationWarehouseModel } from '../../src/modules/administration/warehouses/warehouses/warehouse.model';
 import { AdministrationSupplierReturnModel } from '../../src/modules/administration/warehouses/supplier-returns/supplier-return.model';
 import { stopAdministration } from './helpers/administration-fixtures';
 import { commandsOn, explainAggregate, explainFind } from './helpers/explain-plan';
@@ -936,6 +937,54 @@ describe('how a card is read (P5 plan §6.9)', () => {
 });
 
 describe('what a card does not ask (P5 plan §7.13, §7.15)', () => {
+  const report = async (query = '') => {
+    const res = await as(here.auditor).get(`/reports/stock-integrity${query}`);
+    return answered<AdministrationStockIntegrityDto>(res).checks;
+  };
+
+  it('whether its store and its item are still in use: what moved in one stays, and is compared', async () => {
+    const { auditor, first, paper } = here;
+    const [item, store] = [of(paper, first), `warehouseId=${first.id}&${RANGE}`];
+    const says = async () => ({
+      cards: [(await itemCard(auditor, item)).data, (await storeCard(auditor, store)).data],
+      files: [
+        await linesOf(await exported(ITEM_CARD, auditor, item)),
+        await linesOf(await exported(STORE_CARD, auditor, store)),
+      ],
+    });
+    const before = await says();
+    expect(before.files.map(({ length }) => length)).toEqual([11, 2]);
+    const [storeId, itemId] = [new Types.ObjectId(first.id), new Types.ObjectId(paper.id)];
+    const retired = async (yes: boolean): Promise<void> => {
+      const isActive = { $set: { isActive: !yes } };
+      await AdministrationWarehouseModel.collection.updateOne({ _id: storeId }, isActive);
+      await AdministrationItemModel.collection.updateOne({ _id: itemId }, isActive);
+    };
+    const holds = (onHandQty: number) =>
+      AdministrationStockBalanceModel.collection.updateOne(
+        { warehouseId: storeId, itemId },
+        { $set: { onHandQty } },
+      );
+    await retired(true);
+    try {
+      expect(await says()).toEqual(before);
+      await holds(17);
+      for (const query of ['', `?warehouseId=${first.id}`]) {
+        const [balances, ...others] = await report(query);
+        expect(balances, query).toMatchObject({
+          found: 1,
+          differences: [
+            { warehouse: { id: first.id }, item: { id: paper.id }, expected: 16, actual: 17 },
+          ],
+        });
+        expect(others.map(({ found }) => found)).toEqual([0, 0, 0]);
+      }
+    } finally {
+      await holds(16);
+      await retired(false);
+    }
+  });
+
   it('a line whose movement was put in another store by hand: the cards tell it there, and the report twice', async () => {
     const { auditor, inFar, paper, second, storeB } = here;
     const [, last] = inFar;
@@ -950,10 +999,6 @@ describe('what a card does not ask (P5 plan §7.13, §7.15)', () => {
           return [data.openingQty, data.rows.length, data.closingQty];
         }),
       );
-    const report = async () => {
-      const res = await as(auditor).get('/reports/stock-integrity');
-      return answered<AdministrationStockIntegrityDto>(res).checks;
-    };
     expect(await says()).toEqual([
       [30, 1, 37],
       [40, 1, 20],

@@ -1,0 +1,278 @@
+// The import itself: read the file, resolve every row, and — only when told to — write.
+//
+// DRY RUN IS THE DEFAULT, as it is for `import:workforce`, and for the same reason: the harmless
+// invocation should also be the shortest one to type. Everything below runs identically either way;
+// `write` decides only whether the plans are carried out, so a preview can never be reassuring
+// about something a real run would do differently.
+//
+// WHAT IT WRITES THROUGH. The repositories, with `{ by: actorId }`, which is what
+// `workforce-import/weapon-licences.ts` does — the services enforce a reader's branch scope and an
+// import has no reader. The rules the services would apply are not skipped, they are applied here:
+// `plan.ts` holds the halves rule and the fill-never-overwrite rule, and its spec pins both.
+//
+// THE STATUS OF A PRACTICE LICENCE IS NOT TOUCHED. The contract is emphatic that only the
+// transition map may move a licence along its chain, and a filled `notStarted` cycle is a true
+// statement: the packet exists and has not been filed. Moving 774 cycles to «صادرة» is a decision
+// about the owner's paperwork rather than about his data, and it is left for him to make.
+//
+// THE REPORT NAMES NOBODY. A row that needs a person's eye is identified by its POSITION in the
+// file and, where it helps, by employee code — never by name. The file this runs on holds personal
+// data and the report is a thing people pass around.
+import { readFile, writeFile } from 'node:fs/promises';
+import { Types } from 'mongoose';
+import { logger } from '../infrastructure/logging/logger';
+import { employeeRepository } from '../modules/hr/employee-management/employees';
+import { securityWeaponLicenseRepository } from '../modules/security/weapon-licenses';
+import { securityProfessionalLicenceRepository } from '../modules/security/professional-licences';
+import { normalizeArabic } from '../modules/hr/shared/arabic';
+import { readNameCell } from './names';
+import { readRow } from './reading';
+import { indexDirectory, matchName, type DirectoryPerson } from './match';
+import {
+  planPracticeRow,
+  planWeaponRow,
+  type Conflict,
+  type ExistingPracticeLicence,
+  type ExistingWeaponLicence,
+  type RowPlan,
+} from './plan';
+
+/** One row of the file the operator hands in — the eleven sheets, converted and nothing more. */
+export interface SourceRow {
+  readonly register: 'weapon' | 'practice';
+  readonly name: string;
+  /** The branch the row belongs to, as the sheet or its «ملاحظات» named it. */
+  readonly branch: string | null;
+  readonly job?: string | null;
+  readonly licenceNumber?: string | null;
+  readonly issued?: string | null;
+  readonly expiry?: string | null;
+  readonly note?: string | null;
+  readonly leaver?: boolean;
+}
+
+/** What a run says about itself, written to a JSON file whichever mode it ran in. */
+export interface ImportReport {
+  readonly mode: 'dry-run' | 'write';
+  readonly counts: {
+    readonly rows: number;
+    readonly matched: number;
+    readonly filled: number;
+    readonly created: number;
+    readonly alreadyRight: number;
+    readonly ambiguous: number;
+    readonly unmatched: number;
+    readonly noName: number;
+    readonly conflicts: number;
+    readonly unreadableCells: number;
+  };
+  readonly ambiguous: readonly { readonly at: number; readonly candidates: readonly string[] }[];
+  readonly unmatched: readonly { readonly at: number; readonly register: string }[];
+  readonly conflicts: readonly { readonly at: number; readonly conflict: Conflict }[];
+  readonly unreadable: readonly { readonly at: number; readonly cells: readonly string[] }[];
+}
+
+const ymdOf = (at: Date | null | undefined): string | null =>
+  at === null || at === undefined
+    ? null
+    : `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, '0')}-${String(
+        at.getUTCDate(),
+      ).padStart(2, '0')}`;
+
+const asDate = (ymd: string | boolean | null | undefined): Date | null =>
+  typeof ymd === 'string' && ymd !== '' ? new Date(`${ymd}T00:00:00.000Z`) : null;
+
+/** The fields a plan asked for, turned into what the collection stores. */
+const storedFields = (
+  set: Readonly<Record<string, string | boolean | null>>,
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(set)) {
+    if (field === 'issuedAt' || field === 'expiresAt' || field === 'renewedAt') {
+      out[field] = asDate(value);
+    } else out[field] = value;
+  }
+  return out;
+};
+
+/** Run the import. `write` false reads, resolves and plans, and writes nothing at all. */
+export const runLicenceImport = async (opts: {
+  readonly file: string;
+  readonly write: boolean;
+  readonly actorId: string;
+}): Promise<ImportReport> => {
+  const rows = JSON.parse(await readFile(opts.file, 'utf8')) as SourceRow[];
+
+  // ONE read of the directory, however many rows the file has — and leavers are in it.
+  const people = await employeeRepository.findNamesAnyStateSystem();
+  const directory = indexDirectory(
+    people.map(
+      (person): DirectoryPerson => ({
+        id: String(person._id),
+        code: person.code,
+        folded: normalizeArabic(person.personal.fullNameAr),
+        branchId: person.branchId === null ? null : String(person.branchId),
+        branchFolded: null,
+      }),
+    ),
+  );
+
+  // Resolve every row first, so the registers are read once for the people that matched.
+  const resolved: { at: number; row: SourceRow; person: DirectoryPerson }[] = [];
+  const ambiguous: { at: number; candidates: string[] }[] = [];
+  const unmatched: { at: number; register: string }[] = [];
+  const conflicts: { at: number; conflict: Conflict }[] = [];
+  const unreadable: { at: number; cells: string[] }[] = [];
+  let noName = 0;
+
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at] as SourceRow;
+    const cell = readNameCell(row.name);
+    const branch = row.branch === null ? null : normalizeArabic(row.branch);
+    const found = matchName(cell, branch, directory);
+    if (found.kind === 'matched') resolved.push({ at, row, person: found.person });
+    else if (found.kind === 'ambiguous') {
+      ambiguous.push({ at, candidates: found.candidates.map((person) => person.code) });
+    } else if (found.kind === 'unmatched') unmatched.push({ at, register: row.register });
+    else noName++;
+  }
+
+  const ids = [...new Set(resolved.map((entry) => entry.person.id))];
+  const weapons = await securityWeaponLicenseRepository.listByEmployeesSystem(ids);
+  const practices = await securityProfessionalLicenceRepository.listByEmployeesSystem(ids);
+
+  let filled = 0;
+  let created = 0;
+  let alreadyRight = 0;
+  let unreadableCells = 0;
+  const newWeapon: Record<string, unknown>[] = [];
+  const newPractice: Record<string, unknown>[] = [];
+
+  for (const { at, row, person } of resolved) {
+    // A «ملاحظات» cell that holds ONLY a branch name has already said its piece: 54 rows name their
+    // branch there and nowhere else, and the branch is on the row by the time it gets here. Left in,
+    // it would be stored as a note that repeats a column.
+    const noteNamesBranch =
+      row.note !== null &&
+      row.note !== undefined &&
+      row.branch !== null &&
+      normalizeArabic(row.note) === normalizeArabic(row.branch);
+    const read = readRow(noteNamesBranch ? { ...row, note: null } : row);
+    if (read.unreadable.length > 0) {
+      unreadable.push({ at, cells: [...read.unreadable] });
+      unreadableCells += read.unreadable.length;
+    }
+
+    const plan: RowPlan =
+      row.register === 'weapon'
+        ? planWeaponRow(
+            read,
+            (weapons.get(person.id) ?? []).map(
+              (doc): ExistingWeaponLicence => ({
+                id: String(doc._id),
+                ownership: doc.ownership,
+                licenseNumber: doc.licenseNumber,
+                issuedAt: ymdOf(doc.issuedAt),
+                expiresAt: ymdOf(doc.expiresAt),
+                kind: doc.kind,
+                militaryExemption: doc.militaryExemption,
+                notes: doc.notes,
+                // `__v`, which is what `updateById` checks: a row somebody edited between this
+                // read and the write is refused rather than overwritten.
+                version: (doc as { __v?: number }).__v ?? 0,
+              }),
+            ),
+          )
+        : planPracticeRow(
+            read,
+            (practices.get(person.id) ?? []).map(
+              (doc): ExistingPracticeLicence => ({
+                id: String(doc._id),
+                status: doc.status,
+                licenceNumber: doc.licenceNumber,
+                issuedAt: ymdOf(doc.issuedAt),
+                expiresAt: ymdOf(doc.expiresAt),
+                kind: doc.kind,
+                notes: doc.notes,
+                version: (doc as { __v?: number }).__v ?? 0,
+              }),
+            ),
+          );
+
+    for (const conflict of plan.conflicts) conflicts.push({ at, conflict });
+
+    if (plan.kind === 'nothing') {
+      alreadyRight++;
+      continue;
+    }
+    if (plan.kind === 'fill') {
+      filled++;
+      if (opts.write) {
+        const meta = { by: opts.actorId, version: plan.version };
+        if (row.register === 'weapon') {
+          await securityWeaponLicenseRepository.updateById(plan.id, storedFields(plan.set), meta);
+        } else {
+          await securityProfessionalLicenceRepository.updateById(
+            plan.id,
+            storedFields(plan.set),
+            meta,
+          );
+        }
+      }
+      continue;
+    }
+
+    created++;
+    const base = {
+      employeeId: new Types.ObjectId(person.id),
+      employeeCode: person.code,
+      branchId: person.branchId === null ? null : new Types.ObjectId(person.branchId),
+      ...storedFields(plan.set),
+    };
+    if (row.register === 'weapon') newWeapon.push({ weaponRef: null, renewed: null, ...base });
+    else newPractice.push({ status: 'notStarted', policeStation: null, documents: [], ...base });
+  }
+
+  if (opts.write) {
+    if (newWeapon.length > 0) {
+      await securityWeaponLicenseRepository.createManyUnordered(newWeapon as never, {
+        by: opts.actorId,
+      });
+    }
+    if (newPractice.length > 0) {
+      await securityProfessionalLicenceRepository.createManyUnordered(newPractice as never, {
+        by: opts.actorId,
+      });
+    }
+  }
+
+  const report: ImportReport = {
+    mode: opts.write ? 'write' : 'dry-run',
+    counts: {
+      rows: rows.length,
+      matched: resolved.length,
+      filled,
+      created,
+      alreadyRight,
+      ambiguous: ambiguous.length,
+      unmatched: unmatched.length,
+      noName,
+      conflicts: conflicts.length,
+      unreadableCells,
+    },
+    ambiguous,
+    unmatched,
+    conflicts,
+    unreadable,
+  };
+  logger.info(
+    report.counts,
+    report.mode === 'write' ? 'licence import complete' : 'licence import dry run — nothing written',
+  );
+  return report;
+};
+
+/** Write the report beside the run, as the workforce import does. */
+export const writeReport = async (report: ImportReport, path: string): Promise<void> => {
+  await writeFile(path, JSON.stringify(report, null, 2), 'utf8');
+};

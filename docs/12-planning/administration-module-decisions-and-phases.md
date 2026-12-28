@@ -7738,11 +7738,11 @@ Repository-wide findings outside this module are listed for the owner in
     hundred lines into one store, 1.2. All committed, and their numbers followed one another. The mark is five seconds.
     They show that the script works and that the postings do not stand in one another's way there; they settle neither
     criterion 13 of the re-detail nor criterion 8 of P2.
-  - *There is no staging* (§1 there, corrected). The company has production alone, by its owner's decision of 2026-12-02
-    (ADR-043, decision 11), and the re-detail, like this design (§18.3.2), the plans of P2 to P4 and the entries above,
-    asked for the measurement, the rehearsal and the owner's acceptance there. Each place of the re-detail that did now
-    says where the thing can be tried, or that it cannot be measured until the owner names a place. *Still owed by the
-    owner:* that place.
+  - *There is no staging* (§1 there, corrected). The company has production alone, as its owner was told on 2026-12-02
+    when they decided where the trial of offline use runs (ADR-043, decision 11), and the re-detail, like this design
+    (§18.3.2), the plans of P2 to P4 and the entries above, asked for the measurement, the rehearsal and the owner's
+    acceptance there. Each place of the re-detail that did now says where the thing can be tried, or that it cannot be
+    measured until the owner names a place. *Still owed by the owner:* that place.
   - *Working defaults, for the owner:* that a requester is not told that their request has closed; that one whose goods
     went back and came again hears twice that goods arrived; that a keeper who gets the key later is told of each order
     that is late at their store by then; that a keeper who approved an order, and so may not post its receipt, is told
@@ -7808,7 +7808,8 @@ Repository-wide findings outside this module are listed for the owner in
     (#1075) 11.8 / 65.8, P5.10b (#1076) 21.5 / 62.1, P5.W6a1 (#1077) 12.0 / 63.0, P5.W6a2 (#1078) 15.9 / 74.5, P5.W6b
     (#1079) 12.3 / 68.7 and P5.11b (#1080) 12.7 / 68.5. A run stays near eleven minutes. #1076's is long because of its
     one re-run: the gold portal's database elected no primary, and the shard passed the second time. The slowest job is
-    a shard of the API's integration specs in all but three: the API's unit specs in #1049, the web's in #1063, and the
+    a shard of the API's integration specs in all but three: the second of the four in seventeen, the first in nine, the
+    third in three and the fourth in one. The three are the API's unit specs in #1049, the web's in #1063, and the
     static gates and the build in #1078.
   - *The owner's answers.* P5Q-1 and P5Q-9, on 2026-12-27, each its recommendation (§16.12). None yet to P5Q-2, nor the
     fact that it asks for: were real orders issued from ECMS, and have their goods come? None to P5Q-3 to P5Q-8 either,
@@ -7821,9 +7822,9 @@ Repository-wide findings outside this module are listed for the owner in
   - *Owed before a store starts* (§15 there, steps 1 to 5): a place that is not production, for the measurement and the
     rehearsal, without which step 2 cannot be done, unless the owner writes that a store may start without them; each
     item's kind and unit read once more; the storekeeper's role taken off whoever holds it, and then the chain of the
-    adjustments; the opening's two holders, and who keeps the stores of each branch; and the list of who holds the
-    ready-made roles, asked for since 2026-12-22 and not recorded, though roles have widened since, six of them in this
-    phase. P5.12 widens three of the six again.
+    adjustments; and the opening's two holders, and who keeps the stores of each branch. *Owed beside those steps:* the
+    list of who holds the ready-made roles, which §3 there wanted read before P5.2, asked for since 2026-12-22 and not
+    recorded, though roles have widened since, six of them in this phase. P5.12 widens three of the six again.
   - *Still owed from before.* The owner's acceptance of Phase 1 (criterion 9), P2 (15), P3 (15) and P4 (17); P2's 8, the
     contention run, in one session with this phase's; and P3's comparison and P4's register opened in Microsoft Excel.
     The orders' file can be opened today, from production.

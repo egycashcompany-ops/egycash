@@ -90,8 +90,8 @@ of P4's 13 the order register's file; an answer to P4Q-1…P4Q-9; and the list o
 phase widens, which P5 needs before its second slice (§3).
 
 **There is no staging** (corrected 2026-12-28, P5.11b: this plan asked for one, as the design and the plans of the four
-phases before it do). The company has production alone, by its owner's decision of 2026-12-02
-(`docs/12-planning/offline-mode-design.md`, "Decided on 2026-12-02";
+phases before it do). The company has production alone: its owner was told so on 2026-12-02, and decided then that the
+trial of offline use runs there (`docs/12-planning/offline-mode-design.md`, "Decided on 2026-12-02";
 `docs/03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md`, decision 11). So what they and this plan ask for there
 has no place yet, and each passage of this plan that named staging now says where the thing can be tried, or that it
 cannot be measured until the owner names a place. Every merge reaches production, where the owner can open the pages of
@@ -2491,7 +2491,7 @@ handlers (`administration.module.spec.ts:143, :151`); the policy's three signato
 | Three papers, on a real printer: the receipt with one line, with a hundred, a draft and a reprint; the return; the adjustment | P5.W6a1 | the lead, on a developer's machine, with invented data; then the owner, in the rehearsal or on the first papers of a store that works, for production is to hold none of the three posted before a store starts (corrected 2026-12-28, P5.11b: this said on staging, §1) | nothing cut, nothing on a page of its own; the owner accepts the words |
 | The two cards, on a real printer: an item's of every store and a warehouse's, each of more than a sheet (added 2026-12-28) | P5.W6b | the lead, on a developer's machine, with invented data; then the owner, as the papers above | both on a sheet turned wide, with nothing cut; the owner accepts the words |
 | Every export opened in Excel, with the order's, which P4 owes | P5.W6a2; P5.W6b, the cards' | the owner or a buyer, in production, for a file only reads, and leaves its row on the trail (corrected 2026-12-28, P5.11b: this said on staging, §1): the order's today, the others once the stores hold something | the Arabic reads, a number is a number, a code keeps its zeros |
-| The time of a whole file, of the card of an item that moved for years, and of the integrity report (added 2026-12-28, P5.10a) | P5.10a, P5.10b | nowhere yet. The company has no staging, by its owner's decision of 2026-12-02, and no store starts before P5.12; what a developer's machine took is in design §22 | read once the stores have worked for a while: each ends within the minute that §8.3 allows |
+| The time of a whole file, of the card of an item that moved for years, and of the integrity report (added 2026-12-28, P5.10a) | P5.10a, P5.10b | nowhere yet. The company has no staging (§1), and no store starts before P5.12; what a developer's machine took is in design §22 | read once the stores have worked for a while: each ends within the minute that §8.3 allows |
 | The minutes of CI, per pull request | each | the pull request's text, as an estimate; the measured ones in design §22, in the entry that says what is built (corrected 2026-12-28) | each job within its limit; the slowest shard is named |
 | The rehearsal of §15 | after P5.11 | a place that the owner names (corrected 2026-12-28, P5.11b: this said staging, §1), with the owner and one keeper | the integrity report is clean at its end |
 

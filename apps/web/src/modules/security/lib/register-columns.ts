@@ -34,20 +34,17 @@ const TAKES_THE_SLACK = 'w-full';
  * The class goes on the header as well as the cells: a `<th>` that stayed at its own width would
  * be measured by the browser alongside the `<td>`s below it, and the widest of the two wins.
  *
- * ITS CONTENT IS PULLED BACK TO THE START, which is not a style preference but the other half of
- * the same decision. Four of these registers ended on `align: 'end'`, which was invisible while
- * the column was only as wide as its buttons. Widen that column by the 200px the table had
- * spare and the buttons travel 200px away from the row they belong to: one gap the size of three
- * columns, which is a worse answer to «اظبط المسافات» than the uneven gaps it replaced. At the
- * start they stay beside the last thing a reader read, and the empty strip collects at the edge
- * of the board where nothing has to line up with anything.
+ * IT DOES NOT TOUCH THE COLUMN'S ALIGNMENT. It did for one version, pulling the buttons back
+ * beside the data so the empty strip would sit at the board's edge — and the owner said no:
+ * «دول لا فالشمال خالص زي مكانو» (2026-12-28). The buttons belong at the far edge of the row,
+ * where they have always been and where the hand goes looking for them, so the column keeps
+ * whatever `align` its register gave it and only its WIDTH changes.
  */
 export const evenGaps = <T>(columns: Column<T>[]): Column<T>[] =>
   columns.map((column, index) =>
     index === columns.length - 1
       ? {
           ...column,
-          align: 'start' as const,
           className: cn(column.className, TAKES_THE_SLACK),
           headerClassName: cn(column.headerClassName, TAKES_THE_SLACK),
         }

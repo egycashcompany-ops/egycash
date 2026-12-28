@@ -229,8 +229,9 @@ export const SecurityEquipmentPage = (): JSX.Element => {
     {
       key: 'actions',
       header: t('common.actions'),
-      // No `align: 'end'` — see `lib/register-columns.ts`: this column takes the table's leftover
-      // width, and its content stays beside the row rather than at the far edge of the board.
+      // At the far edge of the row, as in every security register — «دول لا فالشمال خالص زي
+      // مكانو» (the owner, 2026-12-28).
+      align: 'end',
       render: (row) =>
         row.direction === 'out' && row.returnedAt === null && mayEdit ? (
           <button

@@ -146,7 +146,11 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
         ) : (
           <button
             type="button"
-            className="text-start underline decoration-dotted underline-offset-4 hover:text-brand-700 dark:hover:text-brand-300"
+            // NO DOTTED UNDERLINE — «و الاسم تحتيه نقط ليه» (the owner, 2026-12-28). A register
+            // is read by running down the name column, and a dotted rule under every row is
+            // noise in the one column a reader's eye follows. The name is plain until the
+            // pointer is on it; then it underlines and takes the brand colour.
+            className="cursor-pointer text-start hover:text-brand-700 hover:underline dark:hover:text-brand-300"
             onClick={() => setHolder({ employeeId: row.employeeId, code: row.employeeCode })}
           >
             {row.employeeNameAr}
@@ -251,8 +255,13 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
           {
             key: 'actions',
             header: '',
+            // The buttons sit at the far edge of the row, which is where they have always been
+            // and where the owner wants them: «دول لا فالشمال خالص زي مكانو» (2026-12-28).
+            align: 'end',
             render: (row: SecurityWeaponLicenseDto) => (
-              <span className="flex gap-2">
+              // `gap-3`, not `gap-2`: two buttons a hair apart read as one tangled control —
+              // «زرار التعديل و حذف قريب اوي كدا … و متشابك» (the owner, same day).
+              <span className="flex items-center justify-end gap-3">
                 {mayEdit && (
                   <Button
                     variant="secondary"

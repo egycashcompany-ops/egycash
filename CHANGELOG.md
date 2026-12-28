@@ -2077,6 +2077,12 @@ its entry here in the same PR.
   - The holder's name on «رخص مزاولة المهنة» is no longer clipped to «…» when the board narrows, and the
     two badges of «الرخصة الشخصية» on «رخص السلاح» no longer stack one under the other.
   - «المرفقات» and «خطابات الرخص» keep every cell on one line too, as the other registers already did.
+  - The action buttons stay at the far edge of the row, where they have always been (owner,
+    2026-12-28: «دول لا فالشمال خالص زي مكانو») — widening the last column had pulled them in beside the
+    data. They also sit further apart, after «زرار التعديل و حذف قريب اوي كدا … و متشابك».
+  - The holder's name no longer carries a dotted underline on either licence register («و الاسم تحتيه نقط
+    ليه»). A rule under every row is noise in the one column a reader's eye runs down; the name underlines
+    and takes the brand colour under the pointer instead.
 - **Whoever works a Friday or a Saturday is no longer told it is a rest day** (owner, 2026-12-28: «فى موظفين بيبصموا جمعة
   وسبت بيقولهم انهم اجازة !»). Their punches were recorded, but the day itself read «يوم راحة» with no times: the weekly rest
   day was decided before the punches were looked at.

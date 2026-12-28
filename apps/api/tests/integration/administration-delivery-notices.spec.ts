@@ -577,7 +577,7 @@ describe('each of these notices (P5 plan §11.1)', () => {
     ]);
     const arrived = ({ number }: Need) => [
       'Items of your request have arrived',
-      `The store received items of your request ${number ?? ''}.`,
+      `The warehouse received items of your request ${number ?? ''}.`,
       'وصلت بنود من طلبك',
       `استلم المخزن بنودًا من طلب الشراء ${number ?? ''}.`,
       ...by,

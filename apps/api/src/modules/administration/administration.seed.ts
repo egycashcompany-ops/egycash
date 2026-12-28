@@ -205,7 +205,7 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     subject: { ar: 'وصلت بنود من طلبك', en: 'Items of your request have arrived' },
     body: {
       ar: 'استلم المخزن بنودًا من طلب الشراء {{number}}.',
-      en: 'The store received items of your request {{number}}.',
+      en: 'The warehouse received items of your request {{number}}.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],
@@ -425,10 +425,10 @@ const ensurePurchaseOrderTemplates = async (): Promise<void> => {
     key: AdministrationTemplates.DeliveryDueLate,
     category: 'workflow',
     priority: 'normal',
-    subject: { ar: 'توريد تأخر وصوله إلى مخزنك', en: 'A delivery to your store is late' },
+    subject: { ar: 'توريد تأخر وصوله إلى مخزنك', en: 'A delivery to your warehouse is late' },
     body: {
       ar: 'انقضى موعد تسليم أمر الشراء {{number}}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.',
-      en: 'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the store.',
+      en: 'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the warehouse.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],

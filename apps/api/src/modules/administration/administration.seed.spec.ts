@@ -162,6 +162,12 @@ describe('the notification templates this module sends', () => {
     }
   });
 
+  it('call a store a warehouse in English, as every screen does (P5 plan, Terms)', () => {
+    for (const member of Object.keys(AdministrationTemplates)) {
+      expect(wordsOf(member).en.join(' '), member).not.toMatch(/\bstores?\b/i);
+    }
+  });
+
   it('are of a normal priority and never expire, so that whoever is away finds them all the same', () => {
     for (const member of Object.keys(AdministrationTemplates)) {
       const block = SEED.slice(SEED.indexOf(`key: AdministrationTemplates.${member},`));
@@ -536,8 +542,8 @@ describe('the notices of an order’s deliveries (P5 plan §11.1; P5.11b)', () =
         'انقضى موعد تسليم أمر الشراء {{number}}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.',
       ],
       [
-        'A delivery to your store is late',
-        'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the store.',
+        'A delivery to your warehouse is late',
+        'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the warehouse.',
       ],
     ],
     [
@@ -545,7 +551,7 @@ describe('the notices of an order’s deliveries (P5 plan §11.1; P5.11b)', () =
       ['وصلت بنود من طلبك', 'استلم المخزن بنودًا من طلب الشراء {{number}}.'],
       [
         'Items of your request have arrived',
-        'The store received items of your request {{number}}.',
+        'The warehouse received items of your request {{number}}.',
       ],
     ],
     [

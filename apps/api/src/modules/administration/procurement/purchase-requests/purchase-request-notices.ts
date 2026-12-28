@@ -11,8 +11,9 @@
 // its act (P2.5); the daily reminder with the sweep (P2.7). Procurement is whoever may draft a request
 // for quotation since P3.8. What becomes of a request once it is approved, its requester hears here too
 // (P4.8): the orders tell it of theirs, and it of a remainder's cancel; and of the goods, that they arrived
-// or will not (P5.11b; P5 plan §11.1). NOT TOLD, on purpose: goods sent back to their supplier, or a receipt
-// put right on an order that goes on, for what was asked for is still to come; and that a request closed.
+// or will not (P5.11b; P5 plan §11.1). NOT TOLD, on purpose: goods sent back to their supplier, which come
+// again only while their order goes on, or a receipt put right on such an order (P5Q-4); and that a request
+// closed.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { type StuckAudience } from '../../shared/approval-trail';

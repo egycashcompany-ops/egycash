@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Criterion 8's staging run (P2 plan §16; RK-33): ten purchase requests of 100 lines each, raised by
+// Criterion 8's measured run (P2 plan §16; RK-33): ten purchase requests of 100 lines each, raised by
 // ten focal points and submitted at the same moment into the one company-wide series of the year
 // (OD-58 A). Every submission is a transaction whose first write is the series' counter, so the ten
 // meet on one document and the driver retries the losers; the run shows whether that holds up.
@@ -9,8 +9,10 @@
 // with OD-58 B, a series per branch, before P2 closes; the figures are recorded in design §22.
 //
 // It WRITES to the environment it is pointed at: ten drafts, then ten submitted requests, each
-// numbered for good. Point it at staging, never at production. Nothing here cancels them — a cancel
-// is P2.5's act, and a submitted request is cancelled by a holder of its key, from the register.
+// numbered for good. Point it at a place that the owner names for it, never at production: there is no
+// staging (their decision of 2026-12-02; P5 plan §1), and the address's variable below keeps its older name.
+// Nothing here cancels them — a cancel is P2.5's act, and a submitted request is cancelled by a holder of
+// its key, from the register.
 //
 // DRY RUN IS THE DEFAULT, as in the CLIs that write for good: it checks what it was given, says where it
 // would write and what, and stops. `--write` does it. A shell that runs as production is refused, as the
@@ -18,7 +20,7 @@
 // the operator's to read.
 //
 // THE CLAIM (P4 plan P4-R4). An order's submission takes its number the same way, then writes its RFQ
-// and every request it buys for, twice each. Given one buyer and an RFQ awarded on staging, the run goes
+// and every request it buys for, twice each. Given one buyer and an RFQ awarded there, the run goes
 // on to draft ten orders from that award, each one unit of every line it still has ten of, and submits
 // them at once: ten transactions that meet on one counter, one RFQ and the same requests. The threshold
 // is the same. Without those two, the first half alone is run and the claim is said to be unmeasured;
@@ -42,14 +44,15 @@
 // is read before anything is written, so that one that cannot be received whole ends the run.
 //
 // THE RECEIPTS ARE FOR GOOD: a posted one is never cancelled, and an item it moved can never take an opening
-// balance in that store. So they are staging's alone, and never the stores or the items of the rehearsal.
-// One that is refused stays a draft, and its order cannot be ended until its keeper cancels it.
+// balance in that store. So never in production, and never for the stores or the items of the rehearsal.
+// One that is refused stays a draft, and its order cannot be ended until its keeper cancels it. A run that
+// breaks off while it drafts, here or in the halves before, says how many drafts it leaves.
 // Made by hand first: five issued orders, each of a hundred lines of items kept in stock, all to one store
 // (each its own store, or all five the same); and five keepers who approved none of them, holding
 // `administrationGoodsReceipt.create` and `.view` over that store's branch, and `administrationItem.view`,
 // through a role made for it, since no ready-made one holds the first.
 //
-//   ECMS_STAGING_URL=https://ecms-staging.example \
+//   ECMS_STAGING_URL=https://ecms.example \
 //   ECMS_FOCAL_TOKENS=<token1>,<token2>,…,<token10> \
 //   ECMS_BUYER_TOKEN=<token> ECMS_AWARDED_RFQ_ID=<id> \
 //   ECMS_KEEPER_TOKENS=<token1>,…,<token5> ECMS_ISSUED_ORDER_IDS=<id1>,…,<id5> \
@@ -114,18 +117,42 @@ if (
   process.exit(1);
 }
 
+// A token with a line break in it, as one copied from a narrow terminal has, is refused here by its place
+// alone: `fetch` would refuse it too, in an error that quotes it whole.
+const [broken] = [
+  ...tokens.map((token, i) => [`focal point ${String(i + 1)}`, token]),
+  ['the buyer', buyerToken],
+  ...keeperTokens.map((token, i) => [`keeper ${String(i + 1)}`, token]),
+].filter(([, token]) => !/^[\x21-\x7e]*$/.test(token));
+if (broken !== undefined) {
+  process.stderr.write(
+    `${broken[0]}: the token has a space, a line break or another character in it that no token has.\n`,
+  );
+  process.exit(1);
+}
+
 const call = async (token, method, path, body) => {
-  const response = await fetch(`${baseUrl}/api/v1/administration${path}`, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      accept: 'application/json',
-      authorization: `Bearer ${token}`,
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  const text = await response.text();
+  let response;
+  let text;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/administration${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    text = await response.text();
+  } catch (error) {
+    // Status 0: no answer came, and what was asked may have been done all the same.
+    return {
+      status: 0,
+      body: { error: { code: `no answer (${String(error?.message ?? error)})` } },
+    };
+  }
   let parsed = null;
   try {
     parsed = text === '' ? null : JSON.parse(text);
@@ -135,23 +162,30 @@ const call = async (token, method, path, body) => {
   return { status: response.status, body: parsed };
 };
 
-/** A refusal as one line: its code and its details' codes, never the server's whole answer. */
-const refusalOf = (body) => {
+/** A refusal as one line: its status, its code and its details' codes, never the server's whole answer. */
+const refusalOf = ({ status, body }) => {
   const error = body?.error;
-  if (error === undefined || error === null) return 'no error body';
+  if (error === undefined || error === null) return `${String(status)} no error body`;
   const details = (error.details ?? []).map((d) => `${d.field ?? ''}:${d.code}`).join(', ');
-  return details === '' ? String(error.code) : `${String(error.code)} (${details})`;
+  const code = details === '' ? String(error.code) : `${String(error.code)} (${details})`;
+  return status === 0 ? code : `${String(status)} ${code}`;
 };
+
+/** What a run that stops while it drafts leaves there, for each draft holds what it names until it ends. */
+const draftsLeft = (count, { status }) =>
+  `drafts left behind until they are cancelled: ${String(count)}${status === 0 ? ', and perhaps this one' : ''}`;
 
 process.stdout.write(`purchase-request contention — ${new URL(baseUrl).origin}\n`);
 
 /** What each of the ten orders will buy — one unit of every line the award still has ten of — or why none can. */
 const offerToOrder = async () => {
+  // A draft is answered with no record, so with no id to submit, to a buyer who may not read orders.
+  const readable = await call(buyerToken, 'GET', '/purchase-orders?pageSize=1');
+  if (readable.status !== 200) return `the buyer may read no orders: ${refusalOf(readable)}`;
   const award = await call(buyerToken, 'GET', `/purchase-orders/award?rfqId=${awardedRfqId}`);
-  if (award.status !== 200) {
-    return `the award: ${String(award.status)} ${refusalOf(award.body)}`;
-  }
+  if (award.status !== 200) return `the award: ${refusalOf(award)}`;
   const warehouses = await call(buyerToken, 'GET', '/warehouses?isActive=true&pageSize=1');
+  if (warehouses.status !== 200) return `the warehouses: ${refusalOf(warehouses)}`;
   const deliveryWarehouseId = warehouses.body?.data?.[0]?.id;
   if (deliveryWarehouseId === undefined) return 'no active warehouse to deliver to';
   // One source per line, with ten of it still to buy, so that the ten orders do not run it out.
@@ -185,18 +219,14 @@ const receiptsToPost = async () => {
     const who = `keeper ${String(index + 1)}`;
     // A draft is answered with no record, so with no id to post, to a keeper who may not read receipts.
     const readable = await call(token, 'GET', '/goods-receipts?pageSize=1');
-    if (readable.status !== 200) {
-      return `${who} may read no receipts: ${String(readable.status)} ${refusalOf(readable.body)}`;
-    }
+    if (readable.status !== 200) return `${who} may read no receipts: ${refusalOf(readable)}`;
     const purchaseOrderId = issuedOrderIds[index];
     const due = await call(
       token,
       'GET',
       `/goods-receipts/receivable?purchaseOrderId=${purchaseOrderId}&pageSize=100`,
     );
-    if (due.status !== 200) {
-      return `${who}, what is due of the order: ${String(due.status)} ${refusalOf(due.body)}`;
-    }
+    if (due.status !== 200) return `${who}, what is due of the order: ${refusalOf(due)}`;
     const store = due.body.data.find(
       (one) => one.lines.filter(({ toComeQty }) => toComeQty >= 1).length >= LINES,
     );
@@ -208,9 +238,7 @@ const receiptsToPost = async () => {
     for (const { itemId, itemCode } of lines) {
       if (seen.has(itemId)) continue;
       const item = await call(token, 'GET', `/items/${itemId}`);
-      if (item.status !== 200) {
-        return `${who}, item ${itemCode}: ${String(item.status)} ${refusalOf(item.body)}`;
-      }
+      if (item.status !== 200) return `${who}, item ${itemCode}: ${refusalOf(item)}`;
       const { stockTracked, isActive } = item.body.data;
       if (!stockTracked || !isActive) {
         return `${who}: item ${itemCode} is ${isActive ? 'not kept in stock' : 'retired'}`;
@@ -227,24 +255,31 @@ const receiptsToPost = async () => {
   return receipts;
 };
 
+/**
+ * What the requests will name: the active items that the first focal point's picker offers. Each of the ten
+ * is asked, so that a login that has run out ends the run here, and not with the drafts of those before it.
+ */
+const itemsToName = async () => {
+  let offered = null;
+  for (const [index, token] of tokens.entries()) {
+    const items = await call(token, 'GET', '/items?isActive=true&pageSize=100');
+    if (items.status !== 200) return `focal point ${String(index + 1)}: ${refusalOf(items)}`;
+    offered ??= (items.body?.data ?? []).map((item) => item.id);
+  }
+  return offered.length === 0 ? 'no active item to name' : offered;
+};
+
 const offer = buyerToken === '' ? null : await offerToOrder();
 const receipts = keeperTokens.length === 0 ? null : await receiptsToPost();
-for (const found of [offer, receipts]) {
+const itemIds = await itemsToName();
+for (const found of [offer, receipts, itemIds]) {
   if (typeof found !== 'string') continue;
   process.stdout.write(`  ✗ ${found}; nothing was written\n`);
   process.exit(1);
 }
 
-// The lines: the active items the first focal point's picker offers, cycled to 100. Two lines may
-// name one item (P2.2 adds no rule against it), so a catalog of fewer than 100 items still serves.
-const items = await call(tokens[0], 'GET', '/items?isActive=true&pageSize=100');
-const itemIds = (items.body?.data ?? []).map((item) => item.id);
-if (items.status !== 200 || itemIds.length === 0) {
-  process.stdout.write(
-    `  ✗ no active item to name: ${String(items.status)} ${refusalOf(items.body)}; nothing was written\n`,
-  );
-  process.exit(1);
-}
+// The lines: those items, cycled to 100. Two lines may name one item (P2.2 adds no rule against it), so a
+// catalog of fewer than 100 items still serves.
 const lines = Array.from({ length: LINES }, (_, i) => ({
   itemId: itemIds[i % itemIds.length],
   qty: 1,
@@ -283,7 +318,7 @@ for (const [index, token] of tokens.entries()) {
   });
   if (created.status !== 201) {
     process.stdout.write(
-      `  ✗ focal point ${String(index + 1)}: draft refused, ${String(created.status)} ${refusalOf(created.body)}\n`,
+      `  ✗ focal point ${String(index + 1)}: not drafted, ${refusalOf(created)}; ${draftsLeft(index, created)}\n`,
     );
     process.exit(1);
   }
@@ -303,15 +338,10 @@ const numberAtOnce = async (path, { act, noun }, submissions) => {
   const results = await Promise.all(
     submissions.map(async ({ token, id, version }) => {
       const from = performance.now();
-      const took = () => performance.now() - from;
-      try {
-        const { status, body } = await call(token, 'POST', `${path}/${id}/${act}`, { version });
-        return status === 200
-          ? { ms: took(), number: body.data.number, refusal: null }
-          : { ms: took(), number: null, refusal: `${String(status)} ${refusalOf(body)}` };
-      } catch (error) {
-        return { ms: took(), number: null, refusal: String(error?.message ?? error) };
-      }
+      const answer = await call(token, 'POST', `${path}/${id}/${act}`, { version });
+      const ms = performance.now() - from;
+      const number = answer.status === 200 ? (answer.body?.data?.number ?? null) : null;
+      return { ms, number, refusal: refusalOf(answer) };
     }),
   );
   const wall = performance.now() - started;
@@ -319,7 +349,7 @@ const numberAtOnce = async (path, { act, noun }, submissions) => {
   for (const [index, { ms, number, refusal }] of results.entries()) {
     process.stdout.write(
       `  ${noun} ${String(index + 1).padStart(2, ' ')}: ${ms.toFixed(0).padStart(6, ' ')} ms  ${
-        number ?? `refused ${refusal}`
+        number ?? `failed, ${refusal}`
       }\n`,
     );
   }
@@ -343,7 +373,7 @@ const SUBMISSION = { act: 'submit', noun: 'submission' };
 const met = await numberAtOnce('/purchase-requests', SUBMISSION, drafts);
 process.stdout.write(met ? '  ✓ criterion 8 met\n' : '  ✗ criterion 8 missed\n');
 
-/** Ten drafts of that offer, or why one was refused. */
+/** Ten drafts of that offer, or why one was not made. */
 const orderDrafts = async ({ quotationId, expired, lines: bought }) => {
   const inAMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const made = [];
@@ -356,8 +386,12 @@ const orderDrafts = async ({ quotationId, expired, lines: bought }) => {
       ...(expired ? { expiredOfferNote: 'contention measurement (P4-R4)' } : {}),
       lines: bought,
     });
+    const which = `order ${String(made.length + 1)}`;
+    if (created.status === 204) {
+      return `${which}: drafted, but its buyer may not read it; ${draftsLeft(made.length + 1, created)}`;
+    }
     if (created.status !== 201) {
-      return `a draft was refused, ${String(created.status)} ${refusalOf(created.body)}`;
+      return `${which}: not drafted, ${refusalOf(created)}; ${draftsLeft(made.length, created)}`;
     }
     const { id, version } = created.body.data;
     made.push({ token: buyerToken, id, version });
@@ -386,15 +420,17 @@ if (offer === null) {
   }
 }
 
-/** Those five as drafts, each its keeper's, or why one was refused. */
+/** Those five as drafts, each its keeper's, or why one was not made. */
 const receiptDrafts = async () => {
   const made = [];
   for (const { token, ...body } of receipts) {
     const created = await call(token, 'POST', '/goods-receipts', body);
+    const which = `receipt ${String(made.length + 1)}`;
+    if (created.status === 204) {
+      return `${which}: drafted, but its keeper may not read it; ${draftsLeft(made.length + 1, created)}`;
+    }
     if (created.status !== 201) {
-      return created.status === 204
-        ? `receipt ${String(made.length + 1)}: drafted, but its keeper may not read it, so it was not posted`
-        : `receipt ${String(made.length + 1)}: draft refused, ${String(created.status)} ${refusalOf(created.body)}`;
+      return `${which}: not drafted, ${refusalOf(created)}; ${draftsLeft(made.length, created)}`;
     }
     const { id, version } = created.body.data;
     made.push({ token, id, version });

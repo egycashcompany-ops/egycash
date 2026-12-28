@@ -474,8 +474,8 @@ describe('each of its notices (P5 plan §11.1, §11.3)', () => {
       const rows = await inbox(who);
       expect(said(rows)).toEqual([
         [
-          'A delivery to your store is late',
-          `The delivery date of purchase order ${number} has passed, and items on it are not recorded as received at the store.`,
+          'A delivery to your warehouse is late',
+          `The delivery date of purchase order ${number} has passed, and items on it are not recorded as received at the warehouse.`,
           'توريد تأخر وصوله إلى مخزنك',
           `انقضى موعد تسليم أمر الشراء ${number}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.`,
           ...['workflow', 'inApp email'],

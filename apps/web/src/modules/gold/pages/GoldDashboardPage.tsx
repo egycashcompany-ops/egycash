@@ -248,8 +248,10 @@ const AttentionMenu = ({
           {fmtNumber(total)}
         </span>
       </button>
+      {/* Inward from the side the page header puts the button on: the start below `sm`, the end from
+          there up. Capped for a phone narrower than the panel and the page's gutters. */}
       {open && (
-        <ul className="absolute end-0 top-full z-30 mt-2 w-80 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-amber-500/20 dark:bg-slate-950">
+        <ul className="absolute start-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl sm:end-0 sm:start-auto dark:border-amber-500/20 dark:bg-slate-950">
           {tiles.map((tile) => {
             const waiting = tile.count > 0;
             return (

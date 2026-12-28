@@ -1,8 +1,8 @@
 // Each state's colour: the same in the graph, on its button and beside the people in it. The shades, one set
 // for light and one for dark, are in `sheet-look.ts`.
-import type { SheetBucket } from '../sheet-buckets';
+import type { SheetPick } from '../sheet-buckets';
 
-export const STATUS_LIGHT: Record<SheetBucket, string> = {
+export const STATUS_LIGHT: Record<SheetPick, string> = {
   onTime: 'var(--st-ok)',
   late: 'var(--st-late)',
   lateDone: 'var(--st-done)',
@@ -15,10 +15,14 @@ export const STATUS_LIGHT: Record<SheetBucket, string> = {
   noRecord: 'var(--st-plain)',
   noSchedule: 'var(--st-plain)',
   offDay: 'var(--st-plain)',
+  came: 'var(--st-ok)',
+  anyLate: 'var(--st-late)',
+  notCome: 'var(--st-absent)',
+  off: 'var(--st-leave)',
 };
 
 /** The same, bright enough for the dark card. */
-export const STATUS_ON_CARD: Record<SheetBucket, string> = {
+export const STATUS_ON_CARD: Record<SheetPick, string> = {
   onTime: 'var(--sea-ok)',
   late: 'var(--sea-late)',
   lateDone: 'var(--sea-done)',
@@ -31,4 +35,8 @@ export const STATUS_ON_CARD: Record<SheetBucket, string> = {
   noRecord: '#b4b9e2',
   noSchedule: '#b4b9e2',
   offDay: '#b4b9e2',
+  came: 'var(--sea-ok)',
+  anyLate: 'var(--sea-late)',
+  notCome: '#ff7d8d',
+  off: '#4fcbd6',
 };

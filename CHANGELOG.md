@@ -11,6 +11,34 @@ its entry here in the same PR.
 
 ### Added
 
+- **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
+  then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
+  and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each
+  hiring stage, twelve months of who came and who left and why, and the latest movements.
+  - Every figure opens the list it counts. A department at the top narrows the people and the day.
+  - It has its own permission, «لوحة الموارد البشرية», which nobody is given by the update. Each panel also needs the
+    permission of the list it counts, so everybody sees their own part, in their own branches.
+  - The employees list can be narrowed by «يحتاج متابعة», and, where people who left are listed, by when somebody was
+    hired or left, why they left and how long they had served. The Excel file follows.
+  - Applicants can be narrowed by the days they applied.
+- **A rejection can be changed, and the applicant comes back** (owner, 2026-12-28: «عايز إمكانية تغيير القرار للمتقدمين إذا
+  تم رفضه»). «تعديل القرار» is now on a rejected applicant's own page and on the interview boards, as well as the pages of
+  the initial screening, the first interview and the checks. It asks for a reason.
+  - Changing it used to correct the stage and leave the applicant rejected. Now they return to the stage the decision
+    leads to, and what they had passed is not asked for again.
+  - Somebody rejected at two stages returns once both decisions are changed; the window says so.
+  - It is refused while the same person has another application in progress.
+  - Somebody who comes back while the batch they went out in is still open keeps their place in it, and their result can
+    be recorded there. Withdrawing and restoring used to leave them in a batch that could take no result for them.
+  - An applicant left out by an earlier change of the decision has «استعادة» on their page. If all their checks were
+    approved, it takes them to the Job Offer stage.
+  - It needs the permission to decide at the stage that rejected them; no new permission.
+- **«تغيير تاريخ التعيين» in the employee's actions** (owner, 2026-12-28). The old date, the new one and the reason are kept
+  in the employment history. It is there for whoever is employed, with «تنفيذ إجراءات الموظفين».
+  - This leave year's balance is worked out again from the new date; what was adjusted by hand stays.
+  - The start date and the end of the probation move with it, if they were taken from the old date.
+  - A date before the end of an earlier employment here is refused. Signed contracts and closed payroll months do not
+    change.
 - **Several files at once into a Compliance folder** (owner, 2026-12-28: «عايز إمكانية إن يكون فى رفع لأكثر من ملف مره
   واحده بدل ملف ملف»). «رفع ملفات» in a folder of «الملفات» takes as many PDF, Word and Excel files as are picked or
   dropped, up to 20 MB each.
@@ -2049,6 +2077,22 @@ its entry here in the same PR.
   - The holder's name on «رخص مزاولة المهنة» is no longer clipped to «…» when the board narrows, and the
     two badges of «الرخصة الشخصية» on «رخص السلاح» no longer stack one under the other.
   - «المرفقات» and «خطابات الرخص» keep every cell on one line too, as the other registers already did.
+- **Whoever works a Friday or a Saturday is no longer told it is a rest day** (owner, 2026-12-28: «فى موظفين بيبصموا جمعة
+  وسبت بيقولهم انهم اجازة !»). Their punches were recorded, but the day itself read «يوم راحة» with no times: the weekly rest
+  day was decided before the punches were looked at.
+  - A punch now makes it a day at work, on the daily sheet, in the employee's record, in the reports and the Excel file:
+    «حاضر», «حضر فقط» or «انصراف فقط», with its times and hours. Earlier days read the same way at once, except in a month
+    payroll has closed.
+  - Nobody is due on a rest day, so nobody is late or short on it, and whoever did not punch still reads «يوم راحة».
+  - It counts as a day attended, so an allowance payroll pays per attended day pays for it.
+  - An approved leave and a public holiday are still shown as they were.
+- **«الإجراءات» on an employee's profile opens inside the screen on a phone** (owner, 2026-12-28: «بص الإجرائات بتظهر
+  ازاى ؟ على الموبايل»). The list opened away from the screen, so most of it could not be read or pressed, in Arabic
+  and in English. «يحتاج انتباهك» on the vault dashboard had the same fault and the same fix.
+- **An employee's name is whole at the head of their profile** (owner, 2026-12-28). Beside the photo a phone leaves
+  room for a word or two, and the rest was cut («…»). A long name now goes on to the next line, on every screen.
+- **«طباعة النوتس» on the settlement plan opens inside the page** (owner, 2026-12-28). In the English page, on some of
+  the wider phones, its menu ran past the left edge and hid the first letters of its choices.
 - **An old Android phone is no longer told to open Chrome, in Chrome** (the owner, 2026-12-28, over an OPPO F3).
   On Android 6 no browser can ask for a fingerprint, and the attendance card sent the person from one to
   another. It now says the phone's Android is too old, and to use the fingerprint device or a newer phone.

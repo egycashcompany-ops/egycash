@@ -31,7 +31,10 @@ export const LIFECYCLE_RULES: Record<LifecycleEvent, LifecycleRule> = {
   },
   /** The candidate withdrew. */
   withdrawal: { event: 'withdrawal', from: ['new'], to: 'withdrawn', requiresReason: true },
-  /** An explicit, reasoned HR action returning someone to the pipeline. Never automatic (I14). */
+  /**
+   * Somebody returning a person to the pipeline: a restore, or correcting the last decision that
+   * rejected them. No stage transition raises it on its own (I14).
+   */
   reactivation: {
     event: 'reactivation',
     from: ['rejected', 'withdrawn'],

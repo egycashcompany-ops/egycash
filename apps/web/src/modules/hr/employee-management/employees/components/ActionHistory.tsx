@@ -21,6 +21,12 @@ const BRANCH_FIELDS: Record<string, string> = {
   operatingBranchId: 'employees.columns.operatingBranch',
 };
 
+const DATE_FIELDS: Record<string, string> = {
+  hiredAt: 'employees.columns.hired',
+  'employment.startDate': 'offers.form.startDate',
+  'probation.endDate': 'employees.probation.end',
+};
+
 const STATUS_TONE: Record<EmployeeActionDto['status'], Tone> = {
   scheduled: 'info',
   applied: 'success',
@@ -86,6 +92,17 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
                   label: t(BRANCH_FIELDS[c.field] ?? ''),
                   from: branchName(c.from),
                   to: branchName(c.to),
+                })}
+              </span>
+            ))}
+          {a.changes
+            .filter((c) => DATE_FIELDS[c.field] !== undefined && c.from !== null)
+            .map((c) => (
+              <span key={c.field} className="block text-xs text-slate-500">
+                {t('employees.history.change', {
+                  label: t(DATE_FIELDS[c.field] ?? ''),
+                  from: formatDate(String(c.from), locale),
+                  to: formatDate(String(c.to), locale),
                 })}
               </span>
             ))}

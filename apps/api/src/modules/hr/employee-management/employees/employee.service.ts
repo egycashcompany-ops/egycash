@@ -41,6 +41,7 @@ import {
   type EmployeeCodeCheckDto,
   type JobTitlePlacementDto,
   type LastEmployeeCodeDto,
+  cairoYmd,
 } from '@ecms/contracts';
 import {
   AppError,
@@ -1475,6 +1476,15 @@ class EmployeeService {
       phone: query.phone,
       idCard: query.idCard,
       login: await accountClause(query),
+      ...(query.attention === undefined
+        ? {}
+        : { attention: { states: query.attention, today: cairoYmd(new Date()) } }),
+      joinedFrom: query.joinedFrom,
+      joinedTo: query.joinedTo,
+      leftFrom: query.leftFrom,
+      leftTo: query.leftTo,
+      exitType: query.exitType,
+      service: query.service,
     };
   }
 

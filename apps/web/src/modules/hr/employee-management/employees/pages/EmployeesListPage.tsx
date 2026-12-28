@@ -10,6 +10,7 @@ import {
   splitNameList,
   EMPLOYEE_ACCOUNT_FILTERS,
   EMPLOYEE_ACTIVATION_FILTERS,
+  EMPLOYEE_ATTENTION_FILTERS,
   EMPLOYEE_ID_CARD_FILTERS,
   EMPLOYEE_ORIGINS,
   EMPLOYEE_STATUSES,
@@ -54,6 +55,15 @@ const BulkPhotoUploadDialog = lazy(() =>
 );
 import { employeeColumns } from '../lib/employee-columns';
 import { employeesExcelOf } from '../lib/employees-excel';
+import {
+  NO_MOVEMENT,
+  attentionOf,
+  hasMovement,
+  movementOf,
+  movementParams,
+  movementQuery,
+} from '../lib/follow-up-filters';
+import { MovementFilterFields } from '../components/MovementFilterFields';
 import {
   departmentGroupsIn,
   departmentIdsFor,
@@ -114,6 +124,7 @@ const REMEMBERED_FILTERS = [
   'account',
   'activation',
   'idcard',
+  'attention',
 ] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
@@ -155,6 +166,16 @@ export const EmployeesListPage = (): JSX.Element => {
   const activations = known(readList(sp, 'activation'), EMPLOYEE_ACTIVATION_FILTERS);
   // «زود فلتر للموظفين الخارجيين» — how the person entered the registry, external among them.
   const origins = known(readList(sp, 'origin'), EMPLOYEE_ORIGINS);
+  const attention = attentionOf(readList(sp, 'attention'));
+  // When somebody came or left is what one figure of the HR home page asks about: not remembered.
+  const movement = movementOf({
+    hiredFrom: sp.get('hiredfrom'),
+    hiredTo: sp.get('hiredto'),
+    leftFrom: sp.get('leftfrom'),
+    leftTo: sp.get('leftto'),
+    exitTypes: readList(sp, 'exittype'),
+    service: readList(sp, 'service'),
+  });
   const search = sp.get('q') ?? '';
   // «فرع التشغيل»: where the people work today, apart from the branch they are appointed to. Its own
   // filter, outside the placement cascade — departments and sections belong to the appointment.
@@ -253,6 +274,8 @@ export const EmployeesListPage = (): JSX.Element => {
       ...(accounts.length === 0 ? {} : { account: accounts }),
       ...(activations.length === 0 ? {} : { activation: activations }),
       ...(idCards.length === 0 ? {} : { idCard: idCards }),
+      ...(attention.length === 0 ? {} : { attention }),
+      ...movementQuery(movement),
     }),
     [paramsKey, departmentIds, sectionIds],
   );
@@ -301,7 +324,9 @@ export const EmployeesListPage = (): JSX.Element => {
     origins.length > 0 ||
     accounts.length > 0 ||
     activations.length > 0 ||
-    idCards.length > 0;
+    idCards.length > 0 ||
+    attention.length > 0 ||
+    hasMovement(movement);
   const clearFilters = (): void =>
     patch({
       q: null,
@@ -316,6 +341,8 @@ export const EmployeesListPage = (): JSX.Element => {
       account: null,
       activation: null,
       idcard: null,
+      attention: null,
+      ...movementParams(NO_MOVEMENT),
     });
 
   // One fetch of each catalog, narrowed in the browser. All four endpoints are authenticated but
@@ -545,6 +572,21 @@ export const EmployeesListPage = (): JSX.Element => {
                 onChange={(next) => patch({ idcard: writeList(next) })}
                 options={ID_CARD_ORDER.map((c) => ({ value: c, label: t(ID_CARD_LABEL[c]) }))}
               />
+              <MultiSelect
+                label={t('employees.filters.attention')}
+                value={attention}
+                onChange={(next) => patch({ attention: writeList(next) })}
+                options={EMPLOYEE_ATTENTION_FILTERS.map((state) => ({
+                  value: state,
+                  label: t(`employees.attention.${state}`),
+                }))}
+              />
+              {(view !== 'employed' || hasMovement(movement)) && (
+                <MovementFilterFields
+                  value={movement}
+                  onChange={(next) => patch(movementParams(next))}
+                />
+              )}
             </>
           )}
         </FilterBar>

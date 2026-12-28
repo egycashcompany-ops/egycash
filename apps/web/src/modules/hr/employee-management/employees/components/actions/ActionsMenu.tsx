@@ -16,6 +16,7 @@ import {
   OperatingBranchDialog,
 } from './CareerDialogs';
 import {
+  HireDateDialog,
   SuspendDialog,
   ReinstateDialog,
   ProbationConfirmDialog,
@@ -40,6 +41,7 @@ type DialogKind =
   | 'exit'
   | 'rehire'
   | 'purge'
+  | 'hireDate'
   | 'changeCode';
 
 interface DialogProps {
@@ -67,6 +69,7 @@ const DIALOGS: Record<DialogKind, (props: DialogProps) => JSX.Element | null> = 
   exit: ExitDialog,
   rehire: RehireDialog,
   purge: PurgeEmployeeDialog,
+  hireDate: HireDateDialog,
   changeCode: ChangeCodeDialog,
 };
 
@@ -130,6 +133,10 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
     items.push({ kind: 'rehire', label: t('employees.actions.rehire.title') });
   }
 
+  // Of the employment they are serving: a closed record accepts nothing but a rehire.
+  if (employed && manage) {
+    items.push({ kind: 'hireDate', label: t('employees.actions.hireDate.title') });
+  }
   // Any status, exited included: a code is corrected because it is wrong, and a wrong code on a
   // leaver is still wrong on their contract and on the next roster file.
   if (changeCode) items.push({ kind: 'changeCode', label: t('employees.changeCode.title') });
@@ -145,8 +152,10 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
       <Button size="sm" leftIcon={<ChevronIcon className="h-4 w-4" />} onClick={() => setOpen((v) => !v)}>
         {t('employees.actions.menu')}
       </Button>
+      {/* It opens inward, from the side the page header puts the button on: the start of its line
+          below `sm`, the end from there up. Held at the end on a phone, it grew off the screen. */}
       {open && (
-        <div className="absolute end-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+        <div className="absolute start-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg sm:end-0 sm:start-auto dark:border-slate-700 dark:bg-slate-900">
           {items.map((item) => (
             <button
               key={item.kind}

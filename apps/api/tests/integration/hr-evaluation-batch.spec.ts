@@ -767,6 +767,43 @@ describe('returning results and deciding items (RW8c)', () => {
     expect(closed.status).toBe(200);
   });
 
+  /** Rejected at another check and accepted after all: the batch that is out still takes their result. */
+  it('keeps somebody who left and came back decidable in the batch they went out in', async () => {
+    const applicant = await readyApplicant();
+    const issued = await issue(await createBatch([applicant.id]));
+    const sent = issued.items[0]!.evaluationId;
+    const checks = async (): Promise<EvaluationDto[]> => {
+      const res = await request(app)
+        .get(`/api/v1/hr/evaluations?applicantId=${applicant.id}&pageSize=50`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return res.body.data as EvaluationDto[];
+    };
+    const decide = async (id: string, decision: string): Promise<void> => {
+      const { version } = (await checks()).find((e) => e.id === id)!;
+      const res = await request(app)
+        .patch(`/api/v1/hr/evaluations/${id}/decision`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ decision, reason: 'سبب', version });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    };
+    const medical = (await checks()).find((e) => e.phaseKey === 'medicalExam')!;
+    await decide(medical.id, 'rejected');
+    expect((await checks()).find((e) => e.id === sent)?.status).toBe('cancelled');
+    await decide(medical.id, 'approved');
+
+    const again = (await checks()).find((e) => e.phaseKey === 'securityCheck' && e.attempt === 2)!;
+    expect(again).toMatchObject({ status: 'waiting', batchId: issued.id, batchCode: issued.code });
+    const batch = await getBatch(issued.id);
+    expect(batch.items.map((i) => [i.evaluationId, i.result])).toEqual([[again.id, 'pending']]);
+    const decided = await request(app)
+      .patch(`/api/v1/hr/evaluation-batches/${issued.id}/items/${applicant.id}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ result: 'approved', version: batch.version });
+    expect(decided.status, JSON.stringify(decided.body)).toBe(200);
+    expect((await checks()).find((e) => e.id === again.id)?.status).toBe('approved');
+  });
+
   it('bulk approves a selection and reports partial success per item', async () => {
     const [a, b] = [await readyApplicant(), await readyApplicant()];
     const issued = await issue(await createBatch([a.id, b.id]));

@@ -106,7 +106,8 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
     'operatingBranchId',
   ],
 
-  dataCorrection: ['hiredAt'],
+  // The start date and the end of the probation follow the hire date they were taken from.
+  dataCorrection: ['hiredAt', 'employment.startDate', 'probation.endDate'],
 };
 
 /** The fields two action types both write — empty when they cannot collide at all. */

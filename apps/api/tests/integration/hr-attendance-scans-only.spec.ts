@@ -37,7 +37,12 @@ import { settingsService } from '../../src/platform/settings';
 import { getDirectoryAttendanceDay } from '../../src/platform/directory';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { getCache } from '../../src/infrastructure/redis/cache';
-import { addDays, cairoToday, dateOnlyIso } from '../../src/modules/hr/shared/business-date';
+import {
+  addDays,
+  cairoToday,
+  dateOnlyIso,
+  isoWeekday,
+} from '../../src/modules/hr/shared/business-date';
 import { HolidayModel } from '../../src/modules/hr/work-calendar/holiday.model';
 import { AttendanceDayModel, cairoInstant } from '../../src/modules/hr/attendance';
 import { AttendanceRegularizationModel } from '../../src/modules/hr/attendance/regularizations/regularization.model';
@@ -362,6 +367,125 @@ describe('somebody absent, and what changes it', () => {
       });
     expect(decided.status, JSON.stringify(decided.body)).toBe(201);
     expect((await sheetRow(emp, DAY)).status).toBe('checkedIn');
+  });
+});
+
+describe('the weekly rest day', () => {
+  const restOn = (...days: Date[]): Promise<unknown> =>
+    settingsService.set(settingCtx, {
+      key: HrLeaveSettingKeys.WeekendDays,
+      scope: 'organization',
+      value: days.map(isoWeekday),
+    });
+  beforeAll(() => restOn(DAY, NEXT));
+  afterAll(() => restOn());
+
+  it('is a day at work for whoever scanned on it, everywhere it is read', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '11:00', direction: 'in' });
+    expect(await storedDay(emp, DAY)).toMatchObject({
+      status: 'checkedIn',
+      firstInAt: cairoInstant(DAY, '11:00').toISOString(),
+    });
+    await scan(emp, { on: DAY, time: '15:00', direction: 'out' });
+    expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 240 });
+    const row = await sheetRow(emp, DAY);
+    expect(row).toMatchObject({
+      status: 'present',
+      arrivedLateMinutes: null,
+      expectedStartAt: null,
+    });
+    expect(row.day?.lastOutAt).toBe(cairoInstant(DAY, '15:00').toISOString());
+    expect(await summaryOf(emp, DAY)).toMatchObject({ daysPresent: 1, daysExpected: 1 });
+  });
+
+  it('stays a rest day for whoever did not, and no decision changes that', async () => {
+    const emp = await employee();
+    await recompute(emp, DAY);
+    expect((await storedDay(emp, DAY))?.status).toBe('weekend');
+    expect((await sheetRow(emp, DAY)).status).toBe('weekend');
+    await post('/hr/attendance/decisions', {
+      employeeId: emp.id,
+      workDate: dateOnlyIso(DAY),
+      type: 'markAbsent',
+      reason: 'لم يكن على رأس العمل في هذا اليوم',
+    });
+    expect((await storedDay(emp, DAY))?.status).toBe('weekend');
+    expect(await summaryOf(emp, DAY)).toMatchObject({
+      daysPresent: 0,
+      daysExpected: 0,
+      absentDays: 0,
+    });
+  });
+
+  it('a night that starts on it is that day’s; the morning after is still a rest day', async () => {
+    const emp = await employee();
+    await scan(emp, { on: DAY, time: '20:00', direction: 'in' });
+    await scan(emp, { on: NEXT, time: '08:00', direction: 'out' });
+    expect(await storedDay(emp, DAY)).toMatchObject({ status: 'present', workedMinutes: 720 });
+    expect((await sheetRow(emp, NEXT)).status).toBe('weekend');
+  });
+
+  it('a day stored as a rest day before this reads as worked, without waiting for a recompute', async () => {
+    const emp = await employee();
+    await scan(
+      emp,
+      { on: DAY, time: '09:00', direction: 'in' },
+      { on: DAY, time: '17:00', direction: 'out' },
+    );
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: DAY },
+      { $set: { status: 'weekend', firstInAt: null, lastOutAt: null, workedMinutes: 0 } },
+    ).exec();
+    // Whether or not anybody is being measured against hours.
+    for (const enabled of [false, true]) {
+      await workingTimes(enabled);
+      try {
+        const row = await sheetRow(emp, DAY);
+        expect(row, `working times: ${String(enabled)}`).toMatchObject({ status: 'present' });
+        expect(row.day?.firstInAt).toBe(cairoInstant(DAY, '09:00').toISOString());
+        expect(await summaryOf(emp, DAY)).toMatchObject({
+          daysPresent: 1,
+          totalWorkedMinutes: 480,
+        });
+        const operations = await getDirectoryAttendanceDay([emp.id], DAY);
+        expect(operations.get(emp.id)?.status).toBe('present');
+      } finally {
+        await workingTimes(false);
+      }
+    }
+    // A month payroll has closed keeps what it was paid on.
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: DAY },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    expect((await sheetRow(emp, DAY)).status).toBe('weekend');
+  });
+
+  it('and with working times in force, nobody is late for it', async () => {
+    const emp = await employee();
+    await workingTimes(true);
+    try {
+      await scan(
+        emp,
+        { on: DAY, time: '11:00', direction: 'in' },
+        { on: DAY, time: '15:00', direction: 'out' },
+      );
+      expect(await sheetRow(emp, DAY)).toMatchObject({
+        status: 'present',
+        arrivedLateMinutes: null,
+        expectedStartAt: null,
+      });
+      expect(await storedDay(emp, DAY)).toMatchObject({
+        workedMinutes: 240,
+        lateMinutes: 0,
+        shortfallMinutes: 0,
+        overtimeMinutes: 0,
+      });
+      expect(await summaryOf(emp, DAY)).toMatchObject({ lateDays: 0, shortfallMinutesTotal: 0 });
+    } finally {
+      await workingTimes(false);
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 // Public surface of the Leave Requests feature (ADR-003 barrel).
 export { leaveRequestService, type LeaveCallerFlags } from './leave-request.service';
+export { leaveCallerFlags } from './leave-request.caller';
 export { leaveRequestRepository } from './leave-request.repository';
 export { toLeaveRequestDto } from './leave-request.mapper';
 export { buildLeaveCalendarRouter, buildLeaveRequestsRouter } from './leave-request.routes';

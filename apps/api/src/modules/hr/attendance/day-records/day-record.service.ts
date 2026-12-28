@@ -26,6 +26,7 @@ import {
   arrivalOf,
   type AttendanceEmployeeDayDto,
   type AttendanceDayStatus,
+  type AttendanceRegistration,
   type LocalizedString,
   ATTENDANCE_DAY_STATUSES,
   type Paginated,
@@ -59,6 +60,7 @@ import { shiftAssignmentService } from '../assignments';
 import { punchRepository } from '../punches/punch.repository';
 import { AttendanceDeviceModel } from '../devices/attendance-device.model';
 import { attendanceAreaRepository } from '../mobile/attendance-area.repository';
+import { registeredToCheckIn } from './registered-to-check-in';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import {
   cairoInstant,
@@ -198,13 +200,13 @@ export const toAttendanceDayDto = (doc: AttendanceDayDoc): AttendanceDayDto => (
 });
 
 /**
- * The stored statuses no scan decides: a leave, the calendar, a manager's verdict, an absence
- * already concluded. `statusesOn` takes these as they stand and reads every other one live.
+ * The stored statuses no scan decides: a leave, a public holiday, a manager's verdict, an absence
+ * already concluded. `statusesOn` takes these as they stand and reads every other one live — a
+ * `weekend` too, which a scan turns into a day at work.
  */
 const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
   'absent',
   'onLeave',
-  'weekend',
   'holiday',
   'dayOff',
   'substituteDay',
@@ -221,6 +223,9 @@ const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
  *   - working times are ON and the row was measured against nothing (no required minutes) although
  *     hours are due that date: it was written while they were off, and its zero shortfall would read
  *     as a completed shift. A row that WAS measured stands, whatever the hours have become since.
+ *
+ * And always over a stored `weekend`: a scan makes it a day at work, and the row may have been
+ * written before the scan reached it, or before 28 December, when it did not.
  */
 const readsLive = (
   stored: Pick<AttendanceDayDoc, 'status' | 'frozenAt' | 'requiredMinutes'> | null,
@@ -228,7 +233,7 @@ const readsLive = (
   hoursDue: boolean,
 ): boolean => {
   if (stored !== null && stored.frozenAt !== null) return false;
-  if (!workingTimes) return true;
+  if (!workingTimes || stored?.status === 'weekend') return true;
   return (
     stored !== null &&
     hoursDue &&
@@ -756,6 +761,7 @@ class DayRecordService {
       departmentId?: readonly string[] | undefined;
       sectionId?: readonly string[] | undefined;
       search?: string | undefined;
+      registered?: AttendanceRegistration | undefined;
     },
     scope?: ScopeSelector,
   ): Promise<ResolvedSheetDay> {
@@ -796,6 +802,11 @@ class DayRecordService {
         SHEET_CAP,
         scope,
       );
+    }
+    if (query.registered !== undefined) {
+      const wanted = query.registered === 'any';
+      const registered = await registeredToCheckIn();
+      employees = employees.filter((one) => registered.has(String(one._id)) === wanted);
     }
     if (employees.length === 0) {
       return { rows: [], employeeIds: [], dayStart: null, shiftStarts: [], graceMinutes: 0 };

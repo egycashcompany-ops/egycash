@@ -357,6 +357,13 @@ const useInvalidateAfterAction = (id: string) => {
     void qc.invalidateQueries({ queryKey: listKey(MODULE, FEATURE) });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'actions', id] });
     void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
+    // A corrected hire date works this year's leave balance out again, a moment after the save.
+    for (const ms of [0, 2500]) {
+      setTimeout(
+        () => void qc.invalidateQueries({ queryKey: [MODULE, 'leave', 'balances', id] }),
+        ms,
+      );
+    }
   };
 };
 

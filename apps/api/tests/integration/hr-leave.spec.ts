@@ -9,7 +9,7 @@
 // onLeave and back (R5/§1.2), holiday-aware day counting, and exit settlement (R12).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   platformPermissions,
@@ -646,6 +646,50 @@ describe('policy rules — casual/annual accounting, gender (R11)', () => {
     );
     expect(res.status).toBe(422);
     expect(refusedRules(res)).toContain('gender');
+  });
+});
+
+describe('a corrected hire date', () => {
+  it('works the running year’s grant out again, beside what HR adjusted by hand', async () => {
+    const emp = await regEmployee();
+    const year = leaveYearOf(cairoToday());
+    const before = await annualBalance(emp.id, year);
+    const byHand = await request(app)
+      .post(`/api/v1/hr/employees/${emp.id}/leave-balances/adjust`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ typeId: typeId('ANNUAL'), year, days: 2, reason: 'رصيد للاختبار' });
+    expect(byHand.status, JSON.stringify(byHand.body)).toBe(200);
+
+    const correct = async (hiringDate: string): Promise<void> => {
+      const { version } = (
+        await request(app)
+          .get(`/api/v1/hr/employees/${emp.id}`)
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).body.data as EmployeeDto;
+      const res = await request(app)
+        .post(`/api/v1/hr/employees/${emp.id}/actions/employment`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ type: 'dataCorrection', hiringDate, reason: 'كُتب التاريخ خطأ', version });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    };
+    const adjustedBecomes = async (days: number): Promise<void> => {
+      await vi.waitFor(
+        async () => expect((await annualBalance(emp.id, year)).adjusted).toBe(days),
+        {
+          timeout: 5_000,
+          interval: 100,
+        },
+      );
+    };
+
+    // Ten years of service raise the annual leave from 21 days to 30.
+    await correct('2012-01-01');
+    await adjustedBecomes(2 + 9);
+    // The grant itself is not rewritten: the difference is an entry of its own.
+    expect((await annualBalance(emp.id, year)).granted).toBe(before.granted);
+    // And back: nothing is left behind.
+    await correct('2024-01-01');
+    await adjustedBecomes(2);
   });
 });
 

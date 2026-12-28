@@ -2,12 +2,15 @@
 // branch/department/section fields, so the platform own→section→department→branch→organization
 // machinery (ADR-004, ADR-015, ADR-017) applies uniformly. System lookups (national-id guard,
 // due scheduled work) are deliberately unscoped — they serve boot/scheduler/guard flows.
-import { Types, type QueryFilter } from 'mongoose';
+import { Types, type PipelineStage, type QueryFilter } from 'mongoose';
 import {
   EMPLOYED_STATUSES,
   addDaysYmd,
   typedEmployeeCode,
   ymdToUtcDate,
+  type EmployeeAttentionFilter,
+  type EmployeeExitType,
+  type EmployeeServiceBand,
   type EmployeeStatus,
   type Paginated,
 } from '@ecms/contracts';
@@ -22,12 +25,18 @@ import {
   type ManagerLeftFrom,
 } from './employee.model';
 import {
+  attentionClauses,
+  movementClauses,
+  serviceBandOf,
+  type EmployeeMovementFilter,
+} from './employee-follow-up';
+import {
   codeNumberExpression,
   codeNumberKey,
   employeeCodeSort,
 } from '../../shared/employee-code-sort';
 
-export interface EmployeeListFilter {
+export interface EmployeeListFilter extends EmployeeMovementFilter {
   /**
    * Named employees, ORed — and the reason it exists is SCOPE, not convenience. Asking this list
    * for one id with the caller's scope attached is how a feature answers «may this reader see this
@@ -72,6 +81,17 @@ export interface EmployeeListFilter {
   idCard?: readonly ('received' | 'never' | 'awaiting' | 'receipt')[] | undefined;
   /** The people whose login is as asked — or who have none (`accountClause`). */
   login?: QueryFilter<EmployeeDoc> | undefined;
+  /** What has to be followed up in their file, ORed, as of a Cairo day. */
+  attention?: { states: readonly EmployeeAttentionFilter[]; today: string } | undefined;
+}
+
+/** A period's hires and leavers: people, by the month, the reason and the length of service. */
+export interface EmployeeMovementCounts {
+  /** 'YYYY-MM'. */
+  hiredByMonth: { id: string; people: number }[];
+  leftByMonth: { id: string; people: number }[];
+  leftByReason: { id: EmployeeExitType; people: number }[];
+  leftByService: { id: EmployeeServiceBand; people: number }[];
 }
 
 /** What the reporting lines read of an employed person (`findForReportingSystem`). */
@@ -1211,6 +1231,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       const asked = [...new Set(f.idCard)].map((state) => states[state]);
       clauses.push(asked.length === 1 ? (asked[0] as QueryFilter<EmployeeDoc>) : { $or: asked });
     }
+    if (f.attention !== undefined && f.attention.states.length > 0)
+      clauses.push(attentionClauses(f.attention.states, f.attention.today));
+    clauses.push(...movementClauses(f));
     if (f.phone !== undefined && f.phone.trim() !== '') {
       // The PRIMARY number only — the one every screen displays. Including the secondary would
       // match rows whose shown phone does not contain the search term.
@@ -1428,6 +1451,90 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     const filters = selectors.map((selector) => this.scopeFilter(selector));
     if (filters.some((filter) => Object.keys(filter).length === 0)) return {};
     return filters.length === 1 ? (filters[0] as QueryFilter<EmployeeDoc>) : { $or: filters };
+  }
+
+  /** How many people the list would hold under this filter: its own clauses, so the two agree. */
+  async countMatching(filter: EmployeeListFilter, scope?: ScopeSelector): Promise<number> {
+    return this.count(this.buildFilter(filter), scope);
+  }
+
+  /** The same, split by where they are filed. */
+  async countMatchingBy(
+    field: 'branchId' | 'departmentId',
+    filter: EmployeeListFilter,
+    scope?: ScopeSelector,
+  ): Promise<{ id: string | null; count: number }[]> {
+    return this.countBy(field, this.buildFilter(filter), scope);
+  }
+
+  /** The ids of everybody the list would hold. */
+  async idsMatching(filter: EmployeeListFilter, scope?: ScopeSelector): Promise<Types.ObjectId[]> {
+    const rows = await this.model
+      .find(this.baseFilter(scope, this.buildFilter(filter)))
+      .select({ _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return rows.map((row) => row._id);
+  }
+
+  /**
+   * Who came and who went between two Cairo days, both included. PEOPLE, once in each line: two
+   * leavings for one reason are one person who left for it, as the list shows them.
+   */
+  async movementCounts(
+    filter: EmployeeListFilter,
+    from: string,
+    to: string,
+    scope?: ScopeSelector,
+  ): Promise<EmployeeMovementCounts> {
+    const peopleBy = (value: unknown): PipelineStage[] => [
+      { $group: { _id: { value, person: '$_id' } } },
+      { $group: { _id: '$_id.value', people: { $sum: 1 } } },
+      { $project: { _id: 0, id: '$_id', people: 1 } },
+    ];
+    const month = (field: string): Record<string, unknown> => ({
+      $dateToString: { date: field, format: '%Y-%m' },
+    });
+    const periods = async <T>(
+      asked: EmployeeMovementFilter,
+      field: 'hiredAt' | 'exitedAt',
+      lines: Record<string, PipelineStage[]>,
+    ): Promise<T> => {
+      const [row] = await this.model
+        .aggregate<T>([
+          { $match: this.baseFilter(scope, this.buildFilter({ ...filter, ...asked })) },
+          { $project: { employmentPeriods: 1 } },
+          { $unwind: '$employmentPeriods' },
+          {
+            $match: {
+              [`employmentPeriods.${field}`]: {
+                $gte: ymdToUtcDate(from),
+                $lt: ymdToUtcDate(addDaysYmd(to, 1)),
+              },
+            },
+          },
+          { $facet: lines as Record<string, PipelineStage.FacetPipelineStage[]> },
+        ])
+        .exec();
+      return row as T;
+    };
+    const [hired, left] = await Promise.all([
+      periods<Pick<EmployeeMovementCounts, 'hiredByMonth'>>(
+        { joinedFrom: from, joinedTo: to },
+        'hiredAt',
+        { hiredByMonth: peopleBy(month('$employmentPeriods.hiredAt')) },
+      ),
+      periods<Omit<EmployeeMovementCounts, 'hiredByMonth'>>(
+        { leftFrom: from, leftTo: to },
+        'exitedAt',
+        {
+          leftByMonth: peopleBy(month('$employmentPeriods.exitedAt')),
+          leftByReason: peopleBy('$employmentPeriods.exitType'),
+          leftByService: peopleBy(serviceBandOf('$employmentPeriods')),
+        },
+      ),
+    ]);
+    return { ...hired, ...left };
   }
 
   async listEmployees(params: {

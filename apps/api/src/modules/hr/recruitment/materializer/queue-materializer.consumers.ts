@@ -5,6 +5,7 @@
 // Every handler is idempotent — `ensureStageRecord` is — so a redelivered event opens nothing
 // twice, and a failure never rolls back the decision that triggered it.
 import { setStageMaterializer } from '../applicants';
+import { evaluationService } from '../evaluations';
 import { onWorkflowEvent, WorkflowEvents } from '../workflow';
 import { queueMaterializerService } from './queue-materializer.service';
 
@@ -28,6 +29,18 @@ export const registerQueueMaterializer = (): void => {
     if (event.name === WorkflowEvents.ApplicantReactivated) {
       await queueMaterializerService.safely('reopenAfterReactivation', () =>
         queueMaterializerService.reopenAfterReactivation(applicantId, null),
+      );
+      // A corrected rejection also owes the stage it now leads to, which never opened: the first
+      // interview after a rejected screening, the next round or the checks after a failed one.
+      await queueMaterializerService.safely('openMissingStages', () =>
+        queueMaterializerService.openMissingStages(applicantId),
+      );
+      // And somebody whose checks were all approved meanwhile is ready for their offer.
+      await queueMaterializerService.safely('moveToOfferOnceCleared', () =>
+        evaluationService.moveToOfferIfCleared(
+          event.actorUserId === null ? null : String(event.actorUserId),
+          applicantId,
+        ),
       );
       return;
     }

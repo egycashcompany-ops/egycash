@@ -16,7 +16,7 @@ import { useAppSelector } from '../../../../../store';
 import { FilterBar } from '../../../../../shared/ui/FilterBar';
 import { SEARCH_FITS_TEXT } from '../../job-offers/components/OfferFilters';
 import { SearchInput } from '../../../../../shared/ui/SearchInput';
-import { Checkbox, Select } from '../../../../../shared/ui/form';
+import { Checkbox, Input, Select } from '../../../../../shared/ui/form';
 import { MultiSelect } from '../../../../../shared/ui/MultiSelect';
 
 export interface ApplicantFiltersState {
@@ -30,6 +30,9 @@ export interface ApplicantFiltersState {
   unassignedOnly: boolean;
   /** «قدّم من قبل»: who applied before, was rejected before, or only may have. */
   appliedBefore: AppliedBeforeFilter | null;
+  /** The day they applied, 'YYYY-MM-DD', both included; empty for no bound. */
+  createdFrom: string;
+  createdTo: string;
 }
 
 export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
@@ -41,6 +44,8 @@ export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
   hasAttachments: false,
   unassignedOnly: false,
   appliedBefore: null,
+  createdFrom: '',
+  createdTo: '',
 };
 
 const isActive = (f: ApplicantFiltersState): boolean =>
@@ -51,7 +56,9 @@ const isActive = (f: ApplicantFiltersState): boolean =>
   f.duplicateOnly ||
   f.hasAttachments ||
   f.unassignedOnly ||
-  f.appliedBefore !== null;
+  f.appliedBefore !== null ||
+  f.createdFrom !== '' ||
+  f.createdTo !== '';
 
 export const ApplicantFilters = ({
   value,
@@ -105,6 +112,26 @@ export const ApplicantFilters = ({
           </option>
         ))}
       </Select>
+      <label className="flex items-center gap-1.5 text-sm text-slate-500">
+        <span className="whitespace-nowrap">{t('applicants.filters.appliedFrom')}</span>
+        <Input
+          type="date"
+          value={value.createdFrom}
+          onChange={(e) => set({ createdFrom: e.target.value })}
+          dir="ltr"
+          className="w-auto"
+        />
+      </label>
+      <label className="flex items-center gap-1.5 text-sm text-slate-500">
+        <span>{t('evaluations.filters.to')}</span>
+        <Input
+          type="date"
+          value={value.createdTo}
+          onChange={(e) => set({ createdTo: e.target.value })}
+          dir="ltr"
+          className="w-auto"
+        />
+      </label>
       <Checkbox
         label={t('applicants.filters.duplicatesOnly')}
         checked={value.duplicateOnly}

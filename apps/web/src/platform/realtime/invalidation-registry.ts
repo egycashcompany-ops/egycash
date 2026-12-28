@@ -41,7 +41,18 @@ const shipmentSweep: readonly KeyPrefix[] = [
   ['operations', 'vaultReport'],
 ];
 
+/**
+ * «لوحة الموارد البشرية» counts across every HR screen, so — like the Fleet dashboard's below — it is
+ * re-read through the throttle and never swept. The keys are the page's own
+ * (`hr/dashboard/api/hr-dashboard-queries.ts`), one per kind of write that moves its figures.
+ */
+const HR_DASHBOARD_TODAY: KeyPrefix = ['hr', 'dashboard', 'today'];
+const HR_DASHBOARD_PEOPLE: KeyPrefix = ['hr', 'dashboard', 'people'];
+const HR_DASHBOARD_HIRING: KeyPrefix = ['hr', 'dashboard', 'hiring'];
+const HR_DASHBOARD_WAITING: KeyPrefix = ['hr', 'dashboard', 'waiting'];
+
 const attendanceDaySweep: readonly KeyPrefix[] = [
+  HR_DASHBOARD_TODAY,
   ['hr', 'attendanceDays'],
   ['hr', 'attendanceMyDays'],
   // The daily sheet is a view of the same days (stage 2) — it just starts from the employees — so
@@ -85,6 +96,10 @@ export const THROTTLED_KEY_PREFIXES: readonly KeyPrefix[] = [
   FLEET_DASHBOARD_NOW,
   FLEET_DASHBOARD_LIVE,
   FLEET_DASHBOARD_PAST,
+  HR_DASHBOARD_TODAY,
+  HR_DASHBOARD_PEOPLE,
+  HR_DASHBOARD_HIRING,
+  HR_DASHBOARD_WAITING,
 ];
 
 /**
@@ -142,6 +157,7 @@ export const isStaleOnlyKey = (queryKey: readonly unknown[]): boolean => {
 };
 
 const recruitmentPipeline: readonly KeyPrefix[] = [
+  HR_DASHBOARD_HIRING,
   ['hr', 'applicants'],
   ['hr', 'recruitmentStageCounts'],
   ['hr', 'recruitmentTimeline'],
@@ -362,14 +378,20 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // or a handover changes the employee (`idCard` sits on the document the list reads), and the
   // card's own mutations invalidate all four of these locally — so a signal that ANOTHER HR user
   // printed or handed over a card has to reach the same four.
-  'hr.employee': [['hr', 'employees'], ['employees'], ['hr', 'employeeIdCard']],
+  'hr.employee': [
+    ['hr', 'employees'],
+    ['employees'],
+    ['hr', 'employeeIdCard'],
+    HR_DASHBOARD_PEOPLE,
+    HR_DASHBOARD_TODAY,
+  ],
   'hr.employeeFile': [['hr', 'employeeFiles']],
   // Not the photos, which sit under the same key and did not change.
   'hr.inquiryNote': [
     ['hr', 'inquiry', 'list'],
     ['hr', 'inquiry', 'person'],
   ],
-  'hr.employeeLoan': [['hr', 'employeeLoans']],
+  'hr.employeeLoan': [['hr', 'employeeLoans'], HR_DASHBOARD_WAITING],
   'hr.employeeLoanAttachment': [['hr', 'employeeLoans']],
   'hr.employeeActionAttachment': [['hr', 'employees']],
   // Narrower than the employee itself on purpose: copying the card over at hire, or back-filling
@@ -378,7 +400,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.employeeNationalIdCard': [['hr', 'employees', 'national-id-card']],
   // A photo set or removed: the profile (its photoFileId) and every face drawn from it, which all
   // sit under the employees keys — the person's own summary and photo included.
-  'hr.employeePhoto': [['hr', 'employees']],
+  'hr.employeePhoto': [['hr', 'employees'], HR_DASHBOARD_PEOPLE],
   // «إعدادات الكارنيه»: the signer or the signature changed — the card panel's settings and the
   // signature picture it draws (keyed by its upload time).
   'hr.idCardSettings': [
@@ -453,7 +475,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.attendancePeriod': attendanceDaySweep,
   'hr.attendancePunch': attendanceDaySweep,
   'hr.attendancePunchBatch': attendanceDaySweep,
-  'hr.attendanceRegularization': attendanceDaySweep,
+  'hr.attendanceRegularization': [HR_DASHBOARD_WAITING, ...attendanceDaySweep],
   // A decision settles a day the «مسؤولو المواقف» group cards count as unsettled (status officers
   // design §4.8), so the counts follow it — an officer's outcome and HR's decision alike. The group
   // list alone: a decision changes nothing the editor's preview and people searches show.
@@ -467,7 +489,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.attendanceArea': [['hr', 'attendanceAreas']],
   'hr.attendanceMobileDevice': [['hr', 'attendanceMobileDevices']],
   'hr.holiday': [['hr', 'leave'], ...attendanceDaySweep],
-  'hr.leaveRequest': [['hr', 'leave']],
+  'hr.leaveRequest': [['hr', 'leave'], HR_DASHBOARD_WAITING, HR_DASHBOARD_TODAY],
   'hr.leaveType': [['hr', 'leave']],
   'hr.leaveSubstituteDepartment': [['hr', 'leave']],
   'hr.payItem': [
@@ -515,10 +537,10 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'evaluations'],
     ['hr', 'evaluationBatches'],
   ],
-  'hr.jobOffer': [['hr', 'jobOffers'], ...recruitmentPipeline],
+  'hr.jobOffer': [['hr', 'jobOffers'], HR_DASHBOARD_WAITING, ...recruitmentPipeline],
   // P-HR-REQ — the whole feature subtree: the list, one requisition, and its hires all read the
   // same status, and a decision somebody else took moves all three at once.
-  'hr.jobRequisition': [['hr', 'jobRequisitions']],
+  'hr.jobRequisition': [['hr', 'jobRequisitions'], HR_DASHBOARD_WAITING],
   // P-HR-APP — a portal account opening changes what the applicant screens show about that
   // candidate (whether they have a portal, and when their link last went out), so those are the
   // lists that go stale. The portal's own screens are the candidate's, on a different origin.

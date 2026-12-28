@@ -67,6 +67,15 @@ class MobileDeviceRepository extends BaseRepository<MobileDeviceDoc> {
       .exec();
   }
 
+  /** Everybody with a phone registered now. Unscoped: the caller narrows by its own read. */
+  async registeredEmployeeIdsSystem(): Promise<string[]> {
+    const ids = await MobileDeviceModel.distinct('employeeId', {
+      status: 'active',
+      isDeleted: false,
+    }).exec();
+    return ids.map(String);
+  }
+
   /**
    * A phone registered by its owner, `active` at once. The unique indexes decide a race and a
    * reuse — two registrations at the same moment, a key or credential some phone already holds —

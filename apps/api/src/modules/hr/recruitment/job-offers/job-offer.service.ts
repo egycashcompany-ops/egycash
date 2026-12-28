@@ -502,6 +502,22 @@ class JobOfferService {
     );
   }
 
+  /** The offers with no answer yet (`statusCounts`' waiting), and since when the first has waited. */
+  async waiting(scope: ScopeSelector): Promise<{ count: number; oldestAt: Date | null }> {
+    return jobOfferRepository.countWaiting({ status: 'waiting', supersededAt: null }, scope);
+  }
+
+  /** Since when the first of `countEmployeesReady` has been ready: the day they accepted. */
+  async oldestEmployeesReady(scope: ScopeSelector): Promise<Date | null> {
+    return (
+      await jobOfferRepository.countWaiting(
+        { status: 'accepted', hiredEmployeeId: null },
+        scope,
+        'respondedAt',
+      )
+    ).oldestAt;
+  }
+
   /**
    * The Employees Ready queue (A6): accepted offers not yet converted into an Employee. Readable
    * from a fact on the offer rather than from the absence of an Employee row (I11).

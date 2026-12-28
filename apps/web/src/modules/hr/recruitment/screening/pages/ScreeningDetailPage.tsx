@@ -34,6 +34,7 @@ import { useApplicantFolder } from '../../applicant-documents/api/applicant-docu
 import { FolderIcon } from '../../../../../shared/ui/icons';
 import { PurgeApplicantAction } from '../../shared/PurgeApplicantAction';
 import { useStageAuthority } from '../../shared/useStageAuthority';
+import { LiftRejectionDialog, type LiftedRejection } from '../../shared/LiftRejectionDialog';
 
 export const ScreeningDetailPage = (): JSX.Element => {
   const t = useT();
@@ -57,6 +58,7 @@ export const ScreeningDetailPage = (): JSX.Element => {
   const [note, setNote] = useState('');
   const [decide, setDecide] = useState<ScreeningOutcome | null>(null);
   const [editDecide, setEditDecide] = useState<ScreeningOutcome | null>(null);
+  const [lift, setLift] = useState<LiftedRejection | null>(null);
   // Interviews are not scheduled — they are started. Starting opens the first round now and lands
   // on it, with the candidate's file and the evaluation on the page.
   const navigate = useNavigate();
@@ -91,6 +93,12 @@ export const ScreeningDetailPage = (): JSX.Element => {
   // acceptance opened is still untouched. The server applies the same rule, so this button and
   // that refusal cannot drift.
   const correctable = !isPending && authority.isCorrectable(s.id);
+  // Changing the rejection that keeps the candidate out brings them back, so it says so.
+  const editDecision = (): void => {
+    const rejection = authority.state?.rejections.find((r) => r.recordId === s.id);
+    if (rejection !== undefined) setLift(rejection);
+    else setEditDecide(s.status === 'accepted' ? 'rejected' : 'accepted');
+  };
 
   const submitNote = async (): Promise<void> => {
     if (note.trim() === '') return;
@@ -151,7 +159,7 @@ export const ScreeningDetailPage = (): JSX.Element => {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => setEditDecide(s.status === 'accepted' ? 'rejected' : 'accepted')}
+                    onClick={editDecision}
                   >
                     {t('screening.actions.editDecision')}
                   </Button>
@@ -186,7 +194,7 @@ export const ScreeningDetailPage = (): JSX.Element => {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => setEditDecide(s.status === 'accepted' ? 'rejected' : 'accepted')}
+                  onClick={editDecision}
                 >
                   {t('screening.actions.editDecision')}
                 </Button>
@@ -298,6 +306,13 @@ export const ScreeningDetailPage = (): JSX.Element => {
       )}
       {editDecide !== null && (
         <DecideDialog open edit onClose={() => setEditDecide(null)} outcome={editDecide} screeningId={s.id} version={s.version} />
+      )}
+      {lift !== null && (
+        <LiftRejectionDialog
+          applicantId={s.applicantId}
+          rejection={lift}
+          onClose={() => setLift(null)}
+        />
       )}
     </PageContainer>
   );

@@ -159,9 +159,13 @@ export const PageHeader = ({
         <div
           className={cn(
             figures === undefined
-              ? 'min-w-0 sm:min-w-[auto] sm:max-w-full sm:flex-1'
-              : 'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:min-w-[auto] sm:max-w-full sm:flex-1',
-            leading !== undefined && 'flex min-w-0 items-center gap-4',
+              ? 'min-w-0 sm:max-w-full sm:flex-1'
+              : 'flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:max-w-full sm:flex-1',
+            // The title's own width, whole, before the actions move. One line of it is `auto`; a
+            // name that may wrap needs `fit-content`, since its `auto` is its longest word.
+            leading === undefined
+              ? 'sm:min-w-[auto]'
+              : 'flex min-w-0 items-center gap-4 sm:min-w-[fit-content]',
           )}
         >
           {leading}
@@ -171,7 +175,13 @@ export const PageHeader = ({
             </h1>
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 data-page-title className="truncate text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+              {/* A record's name is never cut («…»): beside its picture a phone leaves room for a
+                  word or two, and the rest goes on to the next line. `anywhere`, not `break-words`:
+                  a word longer than the line must not widen the header past the page. */}
+              <h1
+                data-page-title
+                className="min-w-0 text-2xl font-semibold tracking-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white"
+              >
                 {title}
               </h1>
               {figures}

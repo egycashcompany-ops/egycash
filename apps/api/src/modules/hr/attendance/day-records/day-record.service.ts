@@ -26,6 +26,7 @@ import {
   arrivalOf,
   type AttendanceEmployeeDayDto,
   type AttendanceDayStatus,
+  type AttendanceRegistration,
   type LocalizedString,
   ATTENDANCE_DAY_STATUSES,
   type Paginated,
@@ -59,6 +60,7 @@ import { shiftAssignmentService } from '../assignments';
 import { punchRepository } from '../punches/punch.repository';
 import { AttendanceDeviceModel } from '../devices/attendance-device.model';
 import { attendanceAreaRepository } from '../mobile/attendance-area.repository';
+import { registeredToCheckIn } from './registered-to-check-in';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import {
   cairoInstant,
@@ -756,6 +758,7 @@ class DayRecordService {
       departmentId?: readonly string[] | undefined;
       sectionId?: readonly string[] | undefined;
       search?: string | undefined;
+      registered?: AttendanceRegistration | undefined;
     },
     scope?: ScopeSelector,
   ): Promise<ResolvedSheetDay> {
@@ -796,6 +799,11 @@ class DayRecordService {
         SHEET_CAP,
         scope,
       );
+    }
+    if (query.registered !== undefined) {
+      const wanted = query.registered === 'any';
+      const registered = await registeredToCheckIn();
+      employees = employees.filter((one) => registered.has(String(one._id)) === wanted);
     }
     if (employees.length === 0) {
       return { rows: [], employeeIds: [], dayStart: null, shiftStarts: [], graceMinutes: 0 };

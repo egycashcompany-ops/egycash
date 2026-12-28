@@ -1,10 +1,11 @@
 // «الحضور اليومي»: when people came as a wave, the filters, and the people as rows or as punch cards. A person's recent days open when their name is pressed. Presentational: the page owns the data.
-import type { AttendanceSheetMethod } from '@ecms/contracts';
+import type { AttendanceRegistration, AttendanceSheetMethod } from '@ecms/contracts';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ChevronEndIcon,
   ChevronStartIcon,
+  CloseIcon,
   CogIcon,
   DownloadIcon,
   FingerprintIcon,
@@ -44,6 +45,9 @@ export interface DailySheetViewProps {
   /** The one way of checking in the page is narrowed to. */
   method: AttendanceSheetMethod | null;
   onMethod: (method: AttendanceSheetMethod) => void;
+  /** Only those with a way to check in, or only those with none: a link's question, taken off here. */
+  registered: AttendanceRegistration | null;
+  onAnyRegistration: () => void;
   /** The branch and section lists. */
   places: ReactNode;
   /** The page's search box. */
@@ -256,6 +260,17 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
                 ))}
               </div>
             </div>
+            {p.registered !== null && (
+              <div className="ds-field">
+                <span>{t('registration')}</span>
+                <div className="ds-seg" role="group" aria-label={t('registration')}>
+                  <button type="button" aria-pressed onClick={p.onAnyRegistration}>
+                    {t(p.registered === 'none' ? 'registeredNone' : 'registeredAny')}
+                    <CloseIcon />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="ds-list">
             <h2>

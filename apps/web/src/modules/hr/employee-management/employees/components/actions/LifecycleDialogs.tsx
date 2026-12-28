@@ -3,8 +3,10 @@
 // active), leave start/end (manual until the Leave module drives them), and the probation
 // decisions (confirm / extend / fail — nothing auto-confirms, D1).
 import { useState } from 'react';
-import { type EmployeeDto } from '@ecms/contracts';
+import { cairoYmd, type EmployeeDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../../../store';
+import { formatDate } from '../../../../../../shared/lib/format';
 import { Field, Checkbox, Input, Textarea } from '../../../../../../shared/ui/form';
 import { toast } from '../../../../../../shared/ui/toast/toast-store';
 import { useEmploymentAction } from '../../api/employee-queries';
@@ -35,6 +37,73 @@ const useSubmit = (
       }
     },
   };
+};
+
+/**
+ * «تغيير تاريخ التعيين»: the date was recorded wrong. It has no effective date of its own — a hire
+ * date is not true from a day on, so the change is always made now.
+ */
+export const HireDateDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const [hiringDate, setHiringDate] = useState('');
+  const [reason, setReason] = useState('');
+  const { pending, run } = useSubmit(employee, onClose);
+
+  // The server refuses both; said here in words, before anything is sent.
+  const problem = (): string | null => {
+    if (hiringDate === '') return t('employees.actions.hireDate.dateRequired');
+    if (hiringDate === cairoYmd(new Date(employee.hiredAt)))
+      return t('employees.actions.hireDate.same');
+    const earlier = employee.employmentPeriods.find(
+      (period) => period.exitedAt !== null && hiringDate < cairoYmd(new Date(period.exitedAt)),
+    );
+    if (earlier !== undefined) {
+      return t('employees.actions.hireDate.beforeExit', {
+        date: formatDate(earlier.exitedAt, locale),
+      });
+    }
+    return reason.trim() === '' ? t('employees.actions.reasonRequired') : null;
+  };
+
+  return (
+    <ActionDialog
+      open={open}
+      onClose={onClose}
+      title={t('employees.actions.hireDate.title')}
+      overlap={{ employeeId: employee.id, type: 'dataCorrection' }}
+      description={t('employees.actions.hireDate.body')}
+      submitting={pending}
+      onSubmit={() => {
+        const refused = problem();
+        if (refused !== null) {
+          toast.error(refused);
+          return;
+        }
+        void run({
+          type: 'dataCorrection',
+          hiringDate: new Date(hiringDate),
+          reason: reason.trim(),
+          version: employee.version,
+        });
+      }}
+    >
+      <Field label={t('employees.actions.hireDate.current')}>
+        <p className="text-sm text-slate-500">{formatDate(employee.hiredAt, locale)}</p>
+      </Field>
+      <Field label={t('employees.actions.hireDate.new')} required>
+        <Input type="date" value={hiringDate} onChange={(e) => setHiringDate(e.target.value)} />
+      </Field>
+      <Field label={t('employees.actions.reason')} required>
+        <Textarea
+          rows={2}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </Field>
+    </ActionDialog>
+  );
 };
 
 export const SuspendDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {

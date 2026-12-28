@@ -52,6 +52,15 @@ describe('who came late', () => {
     expect(codes(onTime)).toEqual(['open-on-time', 'open-no-hours']);
   });
 
+  it('finds everybody late, whatever they made up, when asked for any of them', () => {
+    const everyone = codes(filterSheetRows(DAY, { arrival: 'anyLate' }));
+    expect(everyone).toEqual(expect.arrayContaining(['closed-late', 'open-late', 'stayed-on']));
+    expect(everyone).toHaveLength(
+      codes(filterSheetRows(DAY, { arrival: 'late' })).length +
+        codes(filterSheetRows(DAY, { arrival: 'lateDone' })).length,
+    );
+  });
+
   it('changes nothing when it is not asked', () => {
     expect(filterSheetRows(DAY, {})).toHaveLength(DAY.length);
     expect(codes(filterSheetRows(DAY, { status: ['absent'] }))).toEqual(['absent']);

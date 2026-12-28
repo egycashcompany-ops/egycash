@@ -9,6 +9,8 @@ import {
   ENDINGS,
   isIn,
   SHEET_BUCKETS,
+  SHEET_GROUPS,
+  picksOf,
 } from './sheet-buckets';
 
 /** One person in every status, and two who came late: one still in, one who completed the shift. */
@@ -40,7 +42,7 @@ describe.each([true, false])('the tiles of the sheet (day still open: %s)', (liv
   });
 
   it('count the people the report puts in them', () => {
-    for (const key of SHEET_BUCKETS) {
+    for (const key of [...SHEET_BUCKETS, ...SHEET_GROUPS]) {
       const inIt = PEOPLE.filter((p) => isIn(key, p, live)).length;
       expect(countIn(queries[key], DAY), key).toBe(inIt);
     }
@@ -91,5 +93,20 @@ describe('the days that are not work', () => {
       'dayOff',
       'substituteDay',
     ]);
+  });
+});
+
+describe('the parts of the day the HR home page opens', () => {
+  it('put everybody in one part, whoever was late being among those who came', () => {
+    const counts = countsOf(DAY, true);
+    expect(counts.came + counts.notCome + counts.off + counts.noSchedule).toBe(PEOPLE.length);
+    // The two who came late as the fixture says it, and the `late` and `lateAndEarly` statuses.
+    expect(counts.anyLate).toBe(4);
+  });
+
+  it('are offered as a button only while one of them is what the page is narrowed to', () => {
+    expect(picksOf('all')).toEqual(SHEET_BUCKETS);
+    expect(picksOf('late')).toEqual(SHEET_BUCKETS);
+    expect(picksOf('came')).toEqual(['came', ...SHEET_BUCKETS]);
   });
 });

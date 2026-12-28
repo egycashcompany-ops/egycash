@@ -1530,7 +1530,7 @@ a side effect of a stage moving.
 | Employee created | `new → hired` | the hire (not a stage transition at all) |
 | Permanent rejection | `new → rejected` | a stage decision that ends the candidacy |
 | Withdrawal | `new → withdrawn` | the candidate withdrawing |
-| Reactivation | `rejected \| withdrawn → new` | an explicit, reasoned HR action |
+| Reactivation | `rejected \| withdrawn → new` | an explicit, reasoned HR action, or the correction of the last rejection that kept them out |
 
 **Which stage transitions raise a lifecycle event — and which deliberately do not:**
 
@@ -1551,11 +1551,21 @@ a side effect of a stage moving.
   `rejected`, the operation performs an explicit *reactivation* lifecycle event alongside the
   stage move — two separately validated, separately recorded transitions, never one dragging the
   other.
-- **Stage corrections no longer auto-reactivate.** Flipping a failed interview back to `passed`
-  used to silently set the applicant `new` again, while the identical correction on an evaluation
-  deliberately did not — an inconsistency this separation removes. A correction now changes the
-  stage record only; returning the candidate to the pipeline is an explicit reactivation, which is
-  the honest behaviour when someone may have been rejected at more than one stage.
+- **Correcting a rejection brings the candidate back** (owner, 2026-12-28: «عايز إمكانية تغيير القرار
+  للمتقدمين إذا تم رفضه»). A correction used to change the stage record only and leave the candidate
+  `rejected`, with no screen that could raise the reactivation. Now, at any of the three stages:
+  - The correction is a stage transition with its reason, and the reactivation is a lifecycle event of
+    its own beside it, with the same reason. The stages they were in reopen on a new attempt; a round
+    or a check passed since is not asked for again, and the next stage opens if it never had.
+  - Somebody rejected at more than one stage stays out until the last of those decisions is corrected.
+    `WorkflowStateDto.rejections` lists the ones that stand.
+  - It works however far they had gone. For a candidate the rejection put out, the closed stages after
+    it are the rejection's own work, not somebody acting on the earlier decision (D7).
+  - It is refused, with nothing changed, while the same person is active under another application
+    (`APPLICANT_ALREADY_ACTIVE`).
+  - Somebody a correction left `rejected` before this rule is returned with «استعادة». Like any
+    reactivation, it moves them to the Job Offer stage if every check is already approved.
+  - A check that was out in an open batch reopens in that batch: the item follows to the new attempt.
 - **Stage services stop calling `markRejectedBy*`.** Those paths become engine-raised lifecycle
   events, so the applicant aggregate has exactly one writer for its status (I1/I13).
 - **The dependency direction is one-way.** Workflow reads lifecycle to gate itself (a withdrawn

@@ -5,6 +5,7 @@
 // and applicant numbering are real (BD-002).
 import { Types, type QueryFilter } from 'mongoose';
 import {
+  ErrorCodes,
   HrEvents,
   parseNationalId,
   type BulkApplicants,
@@ -62,8 +63,10 @@ import { type Model } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { type BaseDocFields } from '../../../../shared/base/base.model';
 import {
+  liveStageRows,
   recruitmentWorkflowEngine,
   registerWorkflowApplicantReader,
+  rejectionsIn,
   runBulk,
   type LifecycleEvent,
 } from '../workflow';
@@ -1030,7 +1033,8 @@ class ApplicantService {
   }
 
   /**
-   * Restore a withdrawn applicant to the active pipeline (`withdrawn` → `new`). All prior
+   * Restore a withdrawn applicant to the active pipeline (`withdrawn` → `new`), or a rejected one
+   * whose rejection was already corrected and who was left out all the same. All prior
    * history is preserved — screening, interviews, offers, audit and timeline records are left
    * untouched; the applicant simply becomes live again from wherever they were. Version-checked
    * + audited; emits `hr.applicant.restored` so downstream consumers can react.
@@ -1043,7 +1047,12 @@ class ApplicantService {
   ): Promise<ApplicantDoc> {
     const before = await applicantRepository.getById(id, scope);
     if (before.status === 'new') return before; // idempotent — already active
-    if (before.status !== 'withdrawn') {
+    if (before.status === 'rejected') {
+      if (rejectionsIn(await liveStageRows(id)).length > 0) {
+        throw new BusinessRuleError('change the decision that rejected this applicant instead');
+      }
+      await this.assertNoLiveTwin(before);
+    } else if (before.status !== 'withdrawn') {
       throw new BusinessRuleError('only a withdrawn applicant can be restored');
     }
     // Same rule as withdrawal: the engine moves the lifecycle, which is what brings the
@@ -1232,16 +1241,41 @@ class ApplicantService {
   }
 
   /**
-   * Re-enter the pipeline after a rejection is corrected (`rejected` → `new`). Explicit, never a
-   * side effect of a stage correction (I14). Idempotent: a non-rejected applicant is untouched.
+   * Is this somebody a rejection put out, so that correcting it brings them back? Asked BEFORE the
+   * correction is saved. Refuses the one return registration would refuse too: the same person
+   * already active under another application.
+   */
+  async isOutByRejection(id: string): Promise<boolean> {
+    const applicant = await applicantRepository.findById(id);
+    if (applicant === null || applicant.status !== 'rejected') return false;
+    await this.assertNoLiveTwin(applicant);
+    return true;
+  }
+
+  private async assertNoLiveTwin(applicant: ApplicantDoc): Promise<void> {
+    if (applicant.nationalId === null) return;
+    if ((await applicantRepository.findLiveByNationalId(applicant.nationalId)) !== null) {
+      throw new ConflictError(
+        'a live applicant with this national ID already exists',
+        ErrorCodes.APPLICANT_ALREADY_ACTIVE,
+      );
+    }
+  }
+
+  /**
+   * Re-enter the pipeline once a rejection is corrected (`rejected` → `new`). Somebody rejected at
+   * more than one stage stays out until the last of those decisions is corrected. Idempotent: a
+   * non-rejected applicant is untouched.
    */
   async reactivateFromRejection(
     ctx: AuthContext,
     id: string,
     meta: { reason: string },
-    _scope: ScopeSelector,
-  ): Promise<ApplicantDoc> {
-    return this.raiseLifecycleEvent(ctx, id, 'reactivation', meta.reason);
+  ): Promise<void> {
+    const applicant = await applicantRepository.findById(id);
+    if (applicant === null || applicant.status !== 'rejected') return;
+    if (rejectionsIn(await liveStageRows(id)).length > 0) return;
+    await this.raiseLifecycleEvent(ctx, id, 'reactivation', meta.reason);
   }
 
   // ── Bulk (generic per-row-audited executor — §9) ────────────────────────────
@@ -1468,6 +1502,16 @@ class ApplicantService {
       branchId === undefined ? {} : { branchId: new Types.ObjectId(branchId) },
       scope,
     );
+  }
+
+  /** Since when the first of those still `new` has waited. */
+  async oldestWaiting(scope: ScopeSelector): Promise<Date | null> {
+    return (await applicantRepository.countWaiting({ status: 'new' }, scope)).oldestAt;
+  }
+
+  /** How many applied from an instant on: the list, opened with that `createdFrom`. */
+  async countSince(from: Date, scope: ScopeSelector): Promise<number> {
+    return applicantRepository.count({ createdAt: { $gte: from } }, scope);
   }
 }
 

@@ -3328,6 +3328,9 @@ const en: Record<string, string> = {
     'Open the system in Chrome on this same phone, then record your attendance from it.',
   'attendance.mobile.otherBrowser.ios':
     'Open the system in Safari on this same phone, then record your attendance from it.',
+  'attendance.mobile.oldPhone.title': 'Attendance cannot be recorded from this phone',
+  'attendance.mobile.oldPhone.body':
+    'Its Android is older than version 7, so no browser on it can check your fingerprint. Record your check-in and check-out at the fingerprint device, or use a newer phone.',
   'attendance.mobile.tryBrowser.android':
     'The fingerprint was not confirmed. Try again. If it happens again, open the system in Chrome on this same phone.',
   'attendance.mobile.tryBrowser.ios':
@@ -26684,6 +26687,9 @@ const ar: Record<string, string> = {
     'افتح النظام من متصفح Chrome على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
   'attendance.mobile.otherBrowser.ios':
     'افتح النظام من متصفح Safari على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.oldPhone.title': 'لا يمكن تسجيل الحضور من هذا الموبايل',
+  'attendance.mobile.oldPhone.body':
+    'إصدار Android عليه أقدم من 7، ولا يمكن لأي متصفح عليه التحقق من بصمتك. سجّل حضورك وانصرافك من جهاز البصمة، أو استخدم موبايلًا أحدث.',
   'attendance.mobile.tryBrowser.android':
     'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Chrome على هذا الموبايل نفسه.',
   'attendance.mobile.tryBrowser.ios':

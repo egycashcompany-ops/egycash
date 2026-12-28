@@ -588,6 +588,21 @@ describe('the phone binding', () => {
     }
   });
 
+  it('a phone too old for any browser: sends the person to the fingerprint device, not to Chrome', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render(
+        { state: 'oldPhone', ...DAY, checkIn: FROM_DEVICE, registeredLabel: null },
+        locale,
+      );
+      expect(html).toContain('data-punch-card="oldPhone"');
+      expect(html).toContain(translate(locale, 'attendance.mobile.oldPhone.title'));
+      expect(html).toContain(translate(locale, 'attendance.mobile.oldPhone.body'));
+      expect(html).toContain('17:05');
+      expect(html).not.toContain('Chrome');
+      expect(html).not.toContain('<button');
+    }
+  });
+
   it('there too, names the registered phone and what was punched today', () => {
     const html = render({
       state: 'otherBrowser',
@@ -720,6 +735,7 @@ describe('the keys the card builds from a value', () => {
       `attendance.mobile.otherBrowser.${phone}`,
       `attendance.mobile.tryBrowser.${phone}`,
     ]),
+    ...['otherBrowser', 'oldPhone'].map((state) => `attendance.mobile.${state}.title`),
     ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
     // `pluralKey` builds these from the organization's gap.
     ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.outOpensAt.${form}`),

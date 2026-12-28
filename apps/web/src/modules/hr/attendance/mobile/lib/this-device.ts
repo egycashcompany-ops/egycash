@@ -19,7 +19,8 @@
 //
 // `describeUserAgent` is pure (specced); `isPhone`, `canAskFingerprint`, `inMainBrowser` and
 // `describeThisDevice` read `navigator` and are called from effects and handlers only.
-// `phoneSystem` reads it too, and may be called in a render: with no browser it answers «android».
+// `phoneSystem` and `isTooOld` read it too, and may be called in a render: with no browser they
+// answer «android» and no.
 
 export type DevicePlatform = 'android' | 'ios' | 'other';
 
@@ -224,6 +225,19 @@ const browserOf = (ua: string): string | undefined => {
 export const canAskFingerprint = (): boolean =>
   typeof PublicKeyCredential === 'function' &&
   typeof currentNavigator()?.credentials?.create === 'function';
+
+/** The first Android whose Chrome can ask for a fingerprint; the last Chrome for Android 6 is 106. */
+const FIRST_ANDROID = 7;
+
+/**
+ * No browser on this phone can ask for a fingerprint, so there is no other one to send the person to.
+ * Read only where `canAskFingerprint` says no. Chrome names the real Android up to version 109 and
+ * «Android 10» after it, and an Android this old has no Chrome after 106.
+ */
+export const isTooOld = (given?: PhoneProbe): boolean => {
+  const android = /\bAndroid (\d+)/.exec((given ?? currentProbe())?.userAgent ?? '')?.[1];
+  return android !== undefined && Number(android) < FIRST_ANDROID;
+};
 
 /**
  * This is a browser the system is known to work in: Chrome, or Safari, which an iPhone's home-screen

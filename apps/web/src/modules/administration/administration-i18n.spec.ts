@@ -967,6 +967,11 @@ describe('the stock’s words that would mislead by another', () => {
       'Line quantities and their documents',
     ],
     ['stock.integrity.check.requests', 'طلبات شراء لم تُغلق', 'Purchase requests left open'],
+    [
+      'stock.integrity.checkIs.documents',
+      'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، ويُبحث عن كل حركة بلا مستند.',
+      'The lines of posted documents are compared with the movements they recorded, and every movement without a document is looked for.',
+    ],
     // An opening balance's, as the plan gives them (P5.W2).
     ['postingStatus.draft', 'مسودة', 'Draft'],
     ['postingStatus.posted', 'مُرحَّل', 'Posted'],

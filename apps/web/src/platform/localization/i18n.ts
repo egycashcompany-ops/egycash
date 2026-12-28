@@ -21991,7 +21991,7 @@ const en: Record<string, string> = {
   'administration.stock.integrity.checkIs.balances':
     'The balance of each item in each warehouse is compared with the sum and the number of its movements.',
   'administration.stock.integrity.checkIs.documents':
-    'The lines of posted documents are compared with the movements they recorded, and every movement without a document is shown.',
+    'The lines of posted documents are compared with the movements they recorded, and every movement without a document is looked for.',
   'administration.stock.integrity.checkIs.counters':
     'The quantities kept on the lines are compared with what the documents that change them add up to.',
   'administration.stock.integrity.checkIs.requests':
@@ -44769,7 +44769,7 @@ const ar: Record<string, string> = {
   'administration.stock.integrity.checkIs.balances':
     'يُقارَن رصيد كل صنف في كل مخزن بمجموع حركاته وبعددها.',
   'administration.stock.integrity.checkIs.documents':
-    'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، وتظهر كل حركة بلا مستند.',
+    'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، ويُبحث عن كل حركة بلا مستند.',
   'administration.stock.integrity.checkIs.counters':
     'تُقارَن الكميات المسجّلة على البنود بما تجمعه المستندات التي غيّرتها.',
   'administration.stock.integrity.checkIs.requests':

@@ -39,7 +39,8 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { securityDate } from '../lib/security-date';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useDeleteWeapon,
@@ -207,7 +208,7 @@ export const SecurityWeaponsPage = (): JSX.Element => {
         row.holder === null ? (
           DASH
         ) : (
-          <span className="tabular-nums">{formatDate(row.holder.since, locale)}</span>
+          <span className="tabular-nums">{securityDate(row.holder.since)}</span>
         ),
     },
     {
@@ -229,9 +230,7 @@ export const SecurityWeaponsPage = (): JSX.Element => {
         <div className="flex items-center gap-1">
           {can('weapon.handover') && (
             <Button size="sm" variant="secondary" onClick={() => setMoving(row)}>
-              {row.holder === null
-                ? t('security.weapons.handover')
-                : t('security.weapons.return')}
+              {row.holder === null ? t('security.weapons.handover') : t('security.weapons.return')}
             </Button>
           )}
           {can('weapon.edit') && (

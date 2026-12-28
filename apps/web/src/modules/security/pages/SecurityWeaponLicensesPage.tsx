@@ -38,14 +38,17 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import { Input, Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { evenGaps } from '../lib/register-columns';
+import { securityDate } from '../lib/security-date';
 import {
   useDeleteWeaponLicence,
   useSecurityBranchOptions,
   useWeaponLicences,
 } from '../api/security-queries';
 import { WeaponLicenseDialog } from '../components/WeaponLicenseDialog';
+import { HolderDetailsDialog } from '../components/HolderDetailsDialog';
 
 const REMEMBERED_FILTERS = ['branch', 'q', 'own', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -70,6 +73,8 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
   const [editing, setEditing] = useState<SecurityWeaponLicenseDto | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [removing, setRemoving] = useState<SecurityWeaponLicenseDto | null>(null);
+  /** The holder whose details are open, as the licence row knows them. */
+  const [holder, setHolder] = useState<{ employeeId: string; code: string } | null>(null);
 
   const search = sp.get('q') ?? '';
   const ownership = sp.get('own') ?? '';
@@ -133,7 +138,20 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
       key: 'holder',
       header: t('security.weaponLicenses.columns.holder'),
       // A holder the directory cannot name keeps their row: a licence is a fact about a weapon.
-      render: (row) => row.employeeNameAr ?? DASH,
+      // The name OPENS the person: «عاوز اعرض ليهم كل حاجتهم مش اسم بس او كود بس» (owner,
+      // 2026-12-28). A row whose holder cannot be named is not a button — there is nobody to open.
+      render: (row) =>
+        row.employeeNameAr === null ? (
+          DASH
+        ) : (
+          <button
+            type="button"
+            className="text-start underline decoration-dotted underline-offset-4 hover:text-brand-700 dark:hover:text-brand-300"
+            onClick={() => setHolder({ employeeId: row.employeeId, code: row.employeeCode })}
+          >
+            {row.employeeNameAr}
+          </button>
+        ),
     },
     {
       // IMMEDIATELY after the name, as in every security register («خليه عمود لوحده بعد الاسم في
@@ -184,8 +202,10 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
           DASH
         ) : (
           <span className="flex items-center gap-2">
+            {/* `31/01/2027` — see `lib/security-date.ts` for why this is not the shared
+                `formatDate`, which renders «312027/01/» in this very cell. */}
             <span className="tabular-nums" dir="ltr">
-              {formatDate(row.expiresAt, locale)}
+              {securityDate(row.expiresAt)}
             </span>
             {/* Computed from the date, never stored: a stored "expired" is wrong the moment the
                 clock passes midnight and nobody updates it. */}
@@ -202,7 +222,10 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
         row.ownership === 'company' ? (
           DASH
         ) : (
-          <span className="flex flex-wrap gap-1">
+          /* NOT `flex-wrap`: two badges that wrap are «حاجه مكتوبه سطر و تكملتو سطر تحت», which
+             is what the owner ruled out (2026-12-28). They stay side by side and the column
+             takes the width they need. */
+          <span className="flex items-center gap-1">
             {row.militaryExemption === true && (
               <Badge tone="neutral">{t('security.weaponLicenses.militaryExemption')}</Badge>
             )}
@@ -331,7 +354,9 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
 
         <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
-            columns={columns}
+            /* The last column takes the width the others did not need, so the gap between every
+               pair of columns is the same one — «اظبط المسافات», 2026-12-28. */
+            columns={evenGaps(columns)}
             rows={data?.items ?? []}
             rowKey={(row) => row.id}
             loading={isLoading}
@@ -354,6 +379,13 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
           />
         )}
       </div>
+
+      <HolderDetailsDialog
+        open={holder !== null}
+        onClose={() => setHolder(null)}
+        employeeId={holder?.employeeId ?? null}
+        fallbackCode={holder?.code}
+      />
 
       <WeaponLicenseDialog
         open={dialogOpen}

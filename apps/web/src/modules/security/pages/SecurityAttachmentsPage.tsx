@@ -28,7 +28,9 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { get } from '../../../shared/lib/api-client';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { evenGaps } from '../lib/register-columns';
+import { securityDate } from '../lib/security-date';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   useEmployeeDocuments,
@@ -172,16 +174,17 @@ export const SecurityAttachmentsPage = (): JSX.Element => {
       header: t('security.attachments.uploadedAt'),
       render: (row) => (
         <span className="tabular-nums">
-          {row.file === null ? DASH : formatDate(row.file.uploadedAt, locale)}
+          {row.file === null ? DASH : securityDate(row.file.uploadedAt)}
         </span>
       ),
     },
     {
       key: 'actions',
       header: t('common.actions'),
-      align: 'end',
+      // No `align: 'end'` — see `lib/register-columns.ts`: this column takes the table's leftover
+      // width, and its content stays beside the row rather than at the far edge of the board.
       render: (row) => (
-        <span className="flex items-center justify-end gap-2">
+        <span className="flex items-center gap-2">
           {row.file !== null && (
             <button
               type="button"
@@ -313,10 +316,15 @@ export const SecurityAttachmentsPage = (): JSX.Element => {
               )}
               <DataTable
                 rows={rows}
-                columns={columns}
+                /* The last column takes the width the others did not need, so the gap between
+                   every pair of columns is the same one — «اظبط المسافات», 2026-12-28. */
+                columns={evenGaps(columns)}
                 rowKey={(row) => row.typeKey}
                 loading={set.isLoading}
                 empty={t('security.attachments.noTypes')}
+                /* Every cell on one line, as in every other security register — «كل حاجه تاخد
+                   مساحتها», 2026-12-13. Every column here holds a word or a date. */
+                nowrap
               />
             </>
           )}

@@ -488,11 +488,15 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * fields per employee, not everybody's whole history.
    */
   async listNamesForMatchSystem(): Promise<EmployeeDoc[]> {
-    return this.model
-      .find({ isDeleted: false })
-      .select('code status personal.fullNameAr personal.fullNameEn')
-      .lean<EmployeeDoc[]>()
-      .exec();
+    return (
+      this.model
+        .find({ isDeleted: false })
+        // `branchId` rides along for the licence import, which has two men of one name to tell apart
+        // and the branch the sheet wrote beside them as the only thing that can do it.
+        .select('code status branchId personal.fullNameAr personal.fullNameEn')
+        .lean<EmployeeDoc[]>()
+        .exec()
+    );
   }
 
   /**

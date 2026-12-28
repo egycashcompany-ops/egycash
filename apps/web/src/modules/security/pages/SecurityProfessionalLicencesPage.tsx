@@ -16,7 +16,6 @@ import { useSearchParams } from 'react-router-dom';
 import {
   PROFESSIONAL_LICENCE_KINDS,
   PROFESSIONAL_LICENCE_STATUSES,
-  type Locale,
   type ProfessionalLicenceKind,
   type ProfessionalLicenceStatus,
   type SecurityProfessionalLicenceDto,
@@ -35,10 +34,11 @@ import { Input, Select } from '../../../shared/ui/form';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useProfessionalLicences } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
+import { HolderDetailsDialog } from '../components/HolderDetailsDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
-import { formatDate } from '../../../shared/lib/format';
-import { useAppSelector } from '../../../store';
+import { evenGaps } from '../lib/register-columns';
+import { securityDate } from '../lib/security-date';
 
 const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -60,12 +60,13 @@ const STATUS_TONE: Record<
 export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const t = useT();
   const numeral = useReaderNumeral();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
   const can = useCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const [stepping, setStepping] = useState<SecurityProfessionalLicenceDto | null>(null);
   const [editing, setEditing] = useState<SecurityProfessionalLicenceDto | null>(null);
+  /** The holder whose details are open, as the licence row knows them. */
+  const [holder, setHolder] = useState<{ employeeId: string; code: string } | null>(null);
 
   const page = Number(sp.get('page') ?? '1');
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE));
@@ -114,7 +115,25 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     {
       key: 'holder',
       header: t('security.professionalLicences.columns.holder'),
-      render: (row) => <span className="block min-w-0 truncate">{row.employeeNameAr ?? DASH}</span>,
+      // The name OPENS the person: «عاوز اعرض ليهم كل حاجتهم مش اسم بس او كود بس» (owner,
+      // 2026-12-28). A row whose holder HR cannot name is not a button — there is nobody to open.
+      //
+      // THE NAME IS NEVER CLIPPED. It used to carry `min-w-0 truncate`, which lets the browser
+      // shrink this column and end a three-word name in «…» — the one thing the owner ruled out
+      // when he asked for these columns: «لا خلي الكلمه مفروده عادي متتضغطش العمود لا خليها تاخد
+      // مساحتها» (2026-12-13). The column takes the width the name needs and the board scrolls.
+      render: (row) =>
+        row.employeeNameAr === null ? (
+          DASH
+        ) : (
+          <button
+            type="button"
+            className="text-start underline decoration-dotted underline-offset-4 hover:text-brand-700 dark:hover:text-brand-300"
+            onClick={() => setHolder({ employeeId: row.employeeId, code: row.employeeCode })}
+          >
+            {row.employeeNameAr}
+          </button>
+        ),
     },
     {
       // Its own column IMMEDIATELY after the name, as in every security register («خليه عمود
@@ -169,12 +188,10 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
           <span className="text-slate-300 dark:text-slate-600">{DASH}</span>
         ) : (
           <span className="flex items-center gap-1.5">
-            {/* Written in the reader's language and digits, as every other register's dates are.
-                It printed the stored `2027-01-31` for a while, which reads backwards in Arabic and
-                is the one thing a clerk checking an expiry must not have to decode (owner,
-                2026-12-28: «لما حد يجي يشوفها ع سيستم بتكون ملغبطه بس تاريخ نفسو صح»). */}
+            {/* `31/01/2027` — see `lib/security-date.ts` for why this is not the shared
+                `formatDate`, which renders «312027/01/» in this very cell. */}
             <span className="tabular-nums" dir="ltr">
-              {formatDate(row.expiresAt, locale)}
+              {securityDate(row.expiresAt)}
             </span>
             {/* Computed from the date, never stored — so it cannot be stale (§9 Q3). */}
             {row.expired && (
@@ -199,10 +216,12 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     {
       key: 'actions',
       header: '',
-      align: 'end',
+      // No `align: 'end'`: `evenGaps` widens this column to take the table's leftover width and
+      // keeps its content at the start, so the buttons stay beside the row rather than travelling
+      // to the far edge of the board — see `lib/register-columns.ts`.
       render: (row) =>
         can('professionalLicence.edit') ? (
-          <span className="flex items-center justify-end gap-1.5">
+          <span className="flex items-center gap-1.5">
             <Button variant="secondary" size="sm" onClick={() => setStepping(row)}>
               {t('security.professionalLicences.move')}
             </Button>
@@ -276,7 +295,9 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
 
         <div className={BOARD_TABLE_FILL_LOW}>
           <DataTable
-            columns={columns}
+            /* The last column takes the width the others did not need, so the gap between every
+               pair of columns is the same one — «اظبط المسافات», 2026-12-28. */
+            columns={evenGaps(columns)}
             rows={rows}
             rowKey={(row) => row.id}
             loading={licences.isLoading}
@@ -296,6 +317,13 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
           />
         )}
       </div>
+
+      <HolderDetailsDialog
+        open={holder !== null}
+        onClose={() => setHolder(null)}
+        employeeId={holder?.employeeId ?? null}
+        fallbackCode={holder?.code}
+      />
 
       <LicenceStepDialog
         open={stepping !== null}

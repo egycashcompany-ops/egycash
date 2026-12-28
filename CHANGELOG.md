@@ -306,6 +306,20 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the item card, the warehouse card and the integrity report.** P5.10b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §7.13, §7.15): the system's API gives «كارت صنف», «كارت مخزن» and
+  «مطابقة الأرصدة». **No page draws them yet:** the pages come with P5.W6.
+  - «كارت صنف» lists every movement of an item, in one warehouse or in all those within the reader's reach, with the
+    balance after each: what was there at the start, who it came from or went back to, or why it was adjusted, and what
+    is left. In one warehouse it may go back to the first movement; over several, a year at most.
+  - «كارت مخزن» lists every item that moved in a warehouse: what was there at the start of the days asked for, what came
+    in and went out in them by kind of movement, and what is left.
+  - «عرض أرصدة المخزون وحركته» opens both, for the warehouses that it reaches, and «تصدير أرصدة المخزون وحركته وكروته»
+    takes each as a file for Excel, named by the code of its item or its warehouse. Neither says what anything cost.
+  - «مطابقة الأرصدة» checks that the balances are what the movements add up to, that every posted document moved what it
+    says and nothing moved without one, that what orders and requests count is what their documents say, and that no
+    request stays open with nothing left to buy. It lists what does not agree and corrects nothing. It opens to whoever
+    may see the stock of the whole company.
 - **Administrative Affairs: the stock and the goods receipts, as files.** P5.10a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §8.3): the system's API gives three files that open in Excel:
   what each warehouse holds, every movement of the stock, and the goods receipts, «أذون الاستلام». **No page has a

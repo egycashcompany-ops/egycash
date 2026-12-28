@@ -7463,6 +7463,52 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change, after P5.10b and while P5.W6 is not merged. Nothing is stored but
     rows of the trail, which stay. The two keys leave the ready-made roles at the next start, and the orders' file loses
     its column.
+- **P5.10b built** (2026-12-28). The two cards of the stock, «كارت صنف» and «كارت مخزن», each with its file, and the
+  integrity report, «مطابقة الأرصدة», through the API alone, as the P5 re-detail's §7.13, §7.15, §8.3 and §9.3 say, on
+  the router that no phase had needed yet, `/administration/reports`. The cards open to `administrationStock.view` over
+  the store's branch and their files to `.export`; the report opens to `.view` held for the whole company, and to nobody
+  else. The integrity report is also asked after every case of the suites of the stores. No page draws any of it before
+  P5.W6. Where the code had to choose, or does other than the re-detail says:
+  - *A card is the ledger's alone, and does not ask the balance whether it agrees:* that is the report's to ask, and a
+    posting between the two reads would look like a fault.
+  - *In one store the rows go by their place, and the range is cut by the clock* (§7.13, added there). Two servers'
+    clocks may disagree around a midnight, and a card of some days may then open, or pass, below 0; it closes right.
+  - *The whole range is read for every page of an item's card,* since each balance follows from all before it. In one
+    store there is no limit on the days; over every store within reach there is, 366.
+  - *Whoever reads an item's card is told the supplier* of a receipt or a return, though its document may not open for
+    them. No card says a cost or a price, to anybody.
+  - *Two things of the files came after the screens were reviewed* (§8.3, added there). The item card's file has the
+    store's code before its name, «كود المخزن», since two stores of two branches may share a name. And a card's file is
+    named by the code of its item or its store beside the day: two cards of one day had one name.
+  - *A card's file is made whole before its first header,* as the comparison's of P3 is, so a read that fails is an
+    error and no file. Its row of the trail counts the movements and not the two balances around them.
+  - *The report has four checks of design §2.4.8's six:* the balances, the documents, the counters and the requests (2
+    and 3 are P7's). It reads them all, reads again what differs, both sides in one transaction, and tells only what
+    differs still: a document that posts meanwhile is no difference. For one store the last two do not run, and it says
+    so. What a hand wrote without a document to cite, or without an id, is told too, and stops nothing (§7.15).
+  - *It corrects nothing and leaves nothing written,* no row of the trail either. What it finds is a fault of the system
+    or a hand on the database, for people to look into (§7.15's remedies).
+  - *Each feature answers for its own documents* (`-reports.ts` beside each), and what it answers the report without a
+    reader's scope nobody else may ask.
+  - *Working defaults, for the owner:* the supplier's name on the item card, for every reader of the stock; and the
+    report for whoever sees the stock of the whole company, whatever branch the top bar names.
+  - *Not measured on real data* (§12.4): the company has no staging, and no store starts before P5.12. On a developer's
+    machine, shared with other work, the card of an item that moved 60,000 times in one store took between one and four
+    seconds a page, and its file between two and five; a report over some 1,200 receipts, two differences in each, took
+    under a second. The first case to look at is many people on one very long card, for each page holds all of it in
+    memory. Nothing limits how many reports are asked for at once.
+  - *The tests are two files more* (§12.2, corrected there): `administration-stock-reports.spec.ts`, 28 cases of the
+    cards and their files, and `administration-stock-integrity.spec.ts`, 32 of the report: each fault that a hand on the
+    database can leave, told by its document or by its store and item, and nothing found beside a posting. After every
+    case of the files of the stores the report runs over the whole database, and may find only what the file's own world
+    wrote past the routes, such as a movement of no document, a document of the year 2024 that moved nothing, or an
+    order's counter set by hand.
+  - *Size:* about 2,560 lines of code and 6,300 of specs. It stays one pull request (§3, added there). A run of CI takes
+    about 11 minutes.
+  - *Files §13 there did not name* (added there): `shared/report-read.ts`, `warehouses/stock/stock-ledger-sums.ts`,
+    `reports/stock-integrity-rules.ts` and `card-export.ts`, and the six `-reports.ts`.
+  - *Rollback* (RK-30; §15 there): revert the change, while P5.W6 is not merged. Nothing is stored but the trail's rows
+    of the cards' files, which stay; no key and no index goes with it, for P5.10a and the slices before it own them.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

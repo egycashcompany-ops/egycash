@@ -13,6 +13,7 @@ import { Children, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ATTENDANCE_SHEET_SORTS,
+  AttendanceRegistrationSchema,
   AttendanceSheetMethodSchema,
   type AttendanceDayDto,
   type AttendanceSheetMethod,
@@ -58,7 +59,7 @@ import {
 import type { CameBetween } from '../views/arrival-graph';
 import { shortDuration, timeSpan } from '../views/view-format';
 import { useViewLabels } from '../views/view-labels';
-import { bucketOf, bucketQueries, countsOf, isBucket, isIn, MEASURED } from '../sheet-buckets';
+import { bucketOf, bucketQueries, countsOf, isIn, isPick, MEASURED } from '../sheet-buckets';
 import { buildSheetReportHtml } from '../sheet-report-print';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
 import { PeriodReportDialog } from '../components/PeriodReportDialog';
@@ -159,6 +160,8 @@ export const DailySheetPage = (): JSX.Element => {
   const search = sp.get('q') ?? '';
   /** Fingerprint or phone; pressing the one applied takes it off. */
   const method = AttendanceSheetMethodSchema.safeParse(sp.get('by')).data ?? null;
+  /** Who has a way to check in: what one figure of the HR home page asks about, so it is not remembered. */
+  const registered = AttendanceRegistrationSchema.safeParse(sp.get('registered')).data ?? null;
   const came = readCame(sp.get('at'));
   const onMethod = (next: AttendanceSheetMethod): void =>
     patch({ by: next === method ? null : next });
@@ -197,9 +200,17 @@ export const DailySheetPage = (): JSX.Element => {
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(search === '' ? {} : { search }),
       ...(method === null ? {} : { method }),
+      ...(registered === null ? {} : { registered }),
     }),
     // Keyed by the lists' text: a fresh array each render is not a new filter.
-    [branchIds.join(','), departmentIds.join(','), sectionIds.join(','), search, method],
+    [
+      branchIds.join(','),
+      departmentIds.join(','),
+      sectionIds.join(','),
+      search,
+      method,
+      registered,
+    ],
   );
   const scopeFilters = useMemo(() => ({ date, ...narrowed }), [date, narrowed]);
   // Everybody's, whatever status is pressed: the counts are what the filter is chosen FROM, so pressing
@@ -216,7 +227,7 @@ export const DailySheetPage = (): JSX.Element => {
   /** Remembered from when hours were in force, such a tile or order would open an empty page. */
   const unmeasured = counts !== undefined && !measured;
   const activeFilter: SheetFilter =
-    isBucket(shown) && queries[shown].status.length > 0 && !(unmeasured && MEASURED.includes(shown))
+    isPick(shown) && queries[shown].status.length > 0 && !(unmeasured && MEASURED.includes(shown))
       ? shown
       : 'all';
   const picked = activeFilter === 'all' ? null : queries[activeFilter];
@@ -321,6 +332,9 @@ export const DailySheetPage = (): JSX.Element => {
                 { branches: label('allBranches'), departments: label('allDepartments') },
               ),
               ...(method === null ? [] : [label(method === 'phone' ? 'byPhone' : 'byFingerprint')]),
+              ...(registered === null
+                ? []
+                : [label(registered === 'none' ? 'registeredNone' : 'registeredAny')]),
               ...(search === '' ? [] : [`${label('searchLabel')}: ${search}`]),
             ],
           },
@@ -402,6 +416,7 @@ export const DailySheetPage = (): JSX.Element => {
     activeFilter !== 'all' ||
     came !== null ||
     method !== null ||
+    registered !== null ||
     search !== '';
   const toRow = (row: AttendanceSheetRowDto): SheetRow => {
     const r = toSheetRow(row, { today, locale, label: t, ...rowActions(row) });
@@ -460,6 +475,8 @@ export const DailySheetPage = (): JSX.Element => {
             })}
         method={method}
         onMethod={onMethod}
+        registered={registered}
+        onAnyRegistration={() => patch({ registered: null })}
         places={
           <PlacePickers branches={branchChoices} units={units} picked={places} onPick={onPlaces} />
         }
@@ -469,7 +486,10 @@ export const DailySheetPage = (): JSX.Element => {
             // Looked for among everybody: with a tile or a time still pressed, whoever is not in it
             // would read as not found.
             onValueChange={(value) =>
-              patch({ q: value, ...(value === '' ? {} : { show: null, at: null }) })
+              patch({
+                q: value,
+                ...(value === '' ? {} : { show: null, registered: null, at: null }),
+              })
             }
             placeholder={t('attendance.daily.search')}
             aria-label={t('attendance.daily.search')}
@@ -509,6 +529,7 @@ export const DailySheetPage = (): JSX.Element => {
                   section: null,
                   show: null,
                   by: null,
+                  registered: null,
                   at: null,
                   q: null,
                 }),

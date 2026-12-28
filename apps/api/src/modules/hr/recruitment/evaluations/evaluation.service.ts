@@ -220,8 +220,7 @@ class EvaluationService {
   /**
    * Approve or reject an evaluation. Re-settable (a later correction re-decides the same record).
    * A `rejected` decision removes the applicant from the active pipeline. Correcting a prior
-   * rejection back to `approved` does NOT auto-restore the applicant — restoring is an explicit
-   * applicant-lifecycle action, since an applicant may be rejected for more than one reason.
+   * rejection back to `approved` brings them back, once no other stage still rejects them.
    */
   async decide(ctx: AuthContext, id: string, input: DecideEvaluation, scope: ScopeSelector): Promise<EvaluationDoc> {
     const before = await evaluationRepository.getById(id, scope);
@@ -229,10 +228,16 @@ class EvaluationService {
     // is that the candidate must still be at it. A decided phase is being CORRECTED, and the rule
     // is that nothing may have been built on the decision yet. Phases are parallel by design, so
     // the security check and the medical check are each judged on their own either way.
+    // Lifting the rejection that put the candidate out is always open: an offer that was running
+    // alongside the check was closed by the rejection itself.
     const applicantId = String(before.applicantId);
+    const lifts =
+      before.status === 'rejected' &&
+      input.decision === 'approved' &&
+      (await applicantService.isOutByRejection(applicantId));
     if (before.status === 'waiting') {
       await assertStageNotPassed(applicantId, 'evaluation', before.phaseOrder, 'evaluation');
-    } else {
+    } else if (!lifts) {
       await assertStageCorrectable(applicantId, 'evaluation', before.phaseOrder, 'evaluation');
     }
     const now = new Date();
@@ -261,6 +266,12 @@ class EvaluationService {
         scope,
       );
     }
+    // Before the «last check cleared» move below, which only takes an active applicant.
+    if (lifts) {
+      await applicantService.reactivateFromRejection(ctx, applicantId, {
+        reason: input.reason ?? `approved at ${before.phaseKey}`,
+      });
+    }
     await emit(HrEvaluationEvents.EvaluationDecided, {
       evaluationId: id,
       applicantId: String(before.applicantId),
@@ -271,10 +282,16 @@ class EvaluationService {
     // The last check cleared — the medical exam, as the owner names it: «اي حد يخلص كشف الطبي يظهر
     // … ك جاهزون لعرض العمل». The applicant moves to the Job Offer stage by that, and «عروض العمل»
     // lists them as «جاهز لعرض العمل» until somebody writes their offer.
-    if (input.decision === 'approved' && (await this.hasClearedRequiredEvaluations(String(before.applicantId)))) {
-      await applicantService.moveToOfferOnceCleared(ctx.userId, String(before.applicantId));
+    if (input.decision === 'approved') {
+      await this.moveToOfferIfCleared(ctx.userId, String(before.applicantId));
     }
     return updated;
+  }
+
+  /** @returns whether the applicant was moved to the Job Offer stage, having cleared every check. */
+  async moveToOfferIfCleared(actorUserId: string | null, applicantId: string): Promise<boolean> {
+    if (!(await this.hasClearedRequiredEvaluations(applicantId))) return false;
+    return applicantService.moveToOfferOnceCleared(actorUserId, applicantId);
   }
 
   /**
@@ -287,8 +304,7 @@ class EvaluationService {
   async moveClearedApplicantsToOffer(): Promise<number> {
     let moved = 0;
     for (const { applicantId } of await this.applicantsWithApprovals()) {
-      if (!(await this.hasClearedRequiredEvaluations(applicantId))) continue;
-      if (await applicantService.moveToOfferOnceCleared(null, applicantId)) moved += 1;
+      if (await this.moveToOfferIfCleared(null, applicantId)) moved += 1;
     }
     return moved;
   }
@@ -454,6 +470,16 @@ class EvaluationService {
       },
       scope,
     );
+  }
+
+  /** Since when the one waiting longest at each phase has waited (`statusCountsByPhase`' waiting). */
+  async oldestWaitingByPhase(scope: ScopeSelector): Promise<Map<string, Date | null>> {
+    const rows = await evaluationRepository.countWaitingBy(
+      'phaseId',
+      { status: 'waiting', supersededAt: null },
+      scope,
+    );
+    return new Map(rows.map((row) => [String(row.id), row.oldestAt]));
   }
 
   /**

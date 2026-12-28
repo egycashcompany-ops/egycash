@@ -67,9 +67,11 @@ const subjectOf = (applicant: ApplicantDoc) => ({
 });
 
 /** The shape `reopenAfterReactivation` reads back off a closed row. */
-type ClosedRow = Record<string, unknown> & { _id: Types.ObjectId };
+type ClosedRow = Record<string, unknown> & { _id: Types.ObjectId; status: string };
 interface ClosedRecordModel {
-  find: (filter: Record<string, unknown>) => { lean: () => { exec: () => Promise<ClosedRow[]> } };
+  find: (filter: Record<string, unknown>) => {
+    sort: (by: Record<string, 1>) => { lean: () => { exec: () => Promise<ClosedRow[]> } };
+  };
 }
 
 /**
@@ -110,6 +112,9 @@ const REOPENABLE: {
       phaseName: row.phaseName,
       phaseOrder: row.phaseOrder,
       phaseKind: row.phaseKind,
+      // Still out in that batch, if it was: the batch's item follows to this attempt.
+      batchId: row.batchId ?? null,
+      batchCode: row.batchCode ?? null,
     }),
   },
   {
@@ -236,16 +241,25 @@ class QueueMaterializerService {
     let opened = false;
     for (const stage of REOPENABLE) {
       const binding = stage.binding() as unknown as { model: ClosedRecordModel };
-      const closed = await binding.model
+      const rows = await binding.model
         .find({
           applicantId: new Types.ObjectId(applicantId),
           supersededAt: null,
           isDeleted: false,
-          status: stage.closedAs,
         })
+        .sort({ attempt: 1 })
         .lean()
         .exec();
-      for (const record of closed) {
+      // The LATEST attempt per round or phase: somebody who came back once already holds an earlier
+      // closed attempt, and re-opening from that would ask again for a round they have since passed.
+      const latest = new Map(
+        rows.map((row) => [
+          stage.stageField === undefined ? '' : String(row[stage.stageField]),
+          row,
+        ]),
+      );
+      for (const record of latest.values()) {
+        if (record.status !== stage.closedAs) continue;
         const refId = stage.stageField === undefined ? undefined : record[stage.stageField];
         const { created } = await recruitmentWorkflowEngine.ensureStageRecord({
           binding: stage.binding(),
@@ -340,7 +354,7 @@ class QueueMaterializerService {
     await applicantService.eachLiveIdSystem(batchSize, async (applicantId) => {
       report.scanned += 1;
       try {
-        if (await this.repairOne(applicantId)) report.repaired += 1;
+        if (await this.openMissingStages(applicantId)) report.repaired += 1;
       } catch (error) {
         report.failed += 1;
         logger.error({ err: error, applicantId }, 'recruitment queue backfill failed for applicant');
@@ -354,7 +368,7 @@ class QueueMaterializerService {
   }
 
   /** Walk one candidate's ladder as far as their own records reach, opening whatever is missing. */
-  private async repairOne(applicantId: string): Promise<boolean> {
+  async openMissingStages(applicantId: string): Promise<boolean> {
     let opened = await this.openScreening(applicantId, null);
 
     const screening = await screeningService.findByApplicantId(applicantId);

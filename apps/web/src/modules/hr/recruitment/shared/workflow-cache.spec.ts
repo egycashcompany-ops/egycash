@@ -93,6 +93,7 @@ const workflowState = (applicantId: string): WorkflowStateDto => ({
   stageRecords: [
     { recordId: 'scr-1', key: 'screening', status: 'waiting', attempt: 1, passed: false, correctable: true },
   ],
+  rejections: [],
   availableActions: [
     { key: 'reassign', permission: 'applicant.reassign', enabled: true, reason: null },
     {
@@ -215,6 +216,27 @@ describe('applyWorkflowEnvelope — workflow', () => {
     expect(state?.availableActions.find((a) => a.key === 'returnToStage')?.reason).toBe(
       'alreadyAtEarliestStage',
     );
+  });
+
+  it('re-reads the candidate’s own record only when the act changed their status', () => {
+    const qc = client();
+    const key = detailKey('hr', 'applicants', 'app-1');
+    const moved = { ...workflowState('app-1'), applicantStatus: 'new' as const };
+    qc.setQueryData(key, { id: 'app-1', status: 'new' });
+    applyWorkflowEnvelope(
+      qc,
+      'screenings',
+      envelope({ id: 's-1', status: 'accepted' }, { workflow: moved }),
+    );
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(false);
+
+    qc.setQueryData(key, { id: 'app-1', status: 'rejected' });
+    applyWorkflowEnvelope(
+      qc,
+      'screenings',
+      envelope({ id: 's-1', status: 'accepted' }, { workflow: moved }),
+    );
+    expect(qc.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('ignores the empty state a candidate-less act answers with', () => {

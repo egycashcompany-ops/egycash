@@ -91,7 +91,12 @@ Rules:
   touches surfaces a warning; application order remains strict effective-date order.
 - **Pending exit (edge):** while an exit is scheduled, other actions remain allowed EXCEPT those
   with an effective date on/after the exit date; the profile shows a pending-exit banner.
-- `dataCorrection` is for employment facts only (e.g. wrong hire date). Personal-profile edits are
+- `dataCorrection` is for employment facts only (e.g. wrong hire date); on screen it is «تغيير تاريخ
+  التعيين» (owner, 2026-12-28). It moves the hire date of the employment being served, and what was taken
+  from it: `employment.startDate` when it was the same day, `probation.endDate` when it was the hire date
+  plus the probation months (not extended, not confirmed), and the running leave year's grant (an
+  adjustment of its own in the ledger). It is refused before the end of an earlier employment here.
+  Signed contracts, frozen payroll months and closed leave years stay. Personal-profile edits are
   NOT actions (I4) — they are ordinary audited updates surfaced on the timeline via the platform
   audit entity-timeline.
 - The employee document holds only the current snapshot; history is read from actions.

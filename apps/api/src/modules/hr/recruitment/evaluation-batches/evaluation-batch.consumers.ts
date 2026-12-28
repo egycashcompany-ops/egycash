@@ -13,6 +13,8 @@ import {
 import { Types } from 'mongoose';
 import { emit, subscribe } from '../../../../platform/kernel/event-bus';
 import { applicantService } from '../applicants';
+import { evaluationService } from '../evaluations';
+import { onWorkflowEvent, WorkflowEvents } from '../workflow';
 import { EvaluationBatchModel } from './evaluation-batch.model';
 import { evaluationBatchService } from './evaluation-batch.service';
 
@@ -78,6 +80,35 @@ export const registerBatchPositionFollow = (): void => {
         { $set: { 'items.$[it].placementSnapshotLabel.position': position } },
         { arrayFilters: [{ 'it.applicantId': oid }] },
       ).exec();
+    },
+  );
+};
+
+/**
+ * Somebody who comes back while the batch they went out in is still open. Leaving cancelled their
+ * check, and coming back opens it again as a new attempt; the item follows to that one, or its
+ * result could be recorded on neither.
+ */
+export const registerBatchReturnFollow = (): void => {
+  onWorkflowEvent(
+    'recruitment.batch-return-follow',
+    WorkflowEvents.StageEntered,
+    async ({ object, attempt, applicantId }) => {
+      if (object !== 'evaluation' || attempt === null || attempt < 2) return;
+      for (const check of await evaluationService.listByApplicant(String(applicantId))) {
+        if (check.status !== 'waiting' || check.batchId === null) continue;
+        await EvaluationBatchModel.updateOne(
+          {
+            _id: check.batchId,
+            status: { $in: ['draft', 'issued'] },
+            items: {
+              $elemMatch: { applicantId, result: 'pending', evaluationId: { $ne: check._id } },
+            },
+          },
+          { $set: { 'items.$[it].evaluationId': check._id }, $inc: { __v: 1 } },
+          { arrayFilters: [{ 'it.applicantId': applicantId, 'it.result': 'pending' }] },
+        ).exec();
+      }
     },
   );
 };

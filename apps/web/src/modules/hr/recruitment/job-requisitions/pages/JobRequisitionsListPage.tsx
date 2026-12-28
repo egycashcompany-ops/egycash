@@ -9,7 +9,7 @@
 // reference, not the name, so a renamed department renames itself everywhere rather than leaving
 // this list stating what a row used to say.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   JOB_REQUISITION_PRIORITIES,
   JOB_REQUISITION_STATUSES,
@@ -32,6 +32,7 @@ import { SearchInput } from '../../../../../shared/ui/SearchInput';
 import { SEARCH_FITS_TEXT } from '../../job-offers/components/OfferFilters';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../../shared/lib/api-client';
+import { readList } from '../../../../../shared/lib/list-param';
 import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useCreateJobRequisition, useJobRequisitions } from '../api/job-requisition-queries';
 import { RequisitionStatusBadge } from '../components/RequisitionStatusBadge';
@@ -46,11 +47,18 @@ import {
 const orgOptions = (path: string): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>(`/platform/${path}/options`);
 
+/** What a link opened the page with (`?status=pendingManager,pendingHr`), a stray value dropped. */
+const statusesIn = (query: string): JobRequisitionStatus[] => {
+  const asked = readList(new URLSearchParams(query), 'status');
+  return JOB_REQUISITION_STATUSES.filter((status) => asked.includes(status));
+};
+
 export const JobRequisitionsListPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   // «هنخلي كل الفلترز multi»: several statuses and priorities, each ORed.
-  const [statuses, setStatuses] = useState<JobRequisitionStatus[]>([]);
+  const { search: query } = useLocation();
+  const [statuses, setStatuses] = useState(() => statusesIn(query));
   const [priorities, setPriorities] = useState<JobRequisitionPriority[]>([]);
   const [search, setSearch] = useState('');
   const [draft, setDraft] = useState<RequisitionDraft | null>(null);

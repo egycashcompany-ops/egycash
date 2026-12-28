@@ -184,6 +184,47 @@ class StageCountsService {
   }
 
   /**
+   * Since when the one waiting longest at each stage has waited, by the stage's `key`. Read under the
+   * same grants as `list`; asked for apart from it, because the badges never show it.
+   */
+  async oldestWaiting(ctx: AuthContext): Promise<Map<string, Date | null>> {
+    const one = async (
+      key: string,
+      permission: string,
+      read: (scope: ScopeSelector) => Promise<Date | null>,
+    ): Promise<[string, Date | null][]> =>
+      hasPermission(ctx, permission) ? [[key, await read(scopeSelector(ctx, permission))]] : [];
+    const each = async (
+      kind: 'interview' | 'evaluation',
+      read: Promise<Map<string, Date | null>>,
+    ): Promise<[string, Date | null][]> =>
+      [...(await read)].map(([id, oldestAt]) => [`${kind}:${id}`, oldestAt]);
+
+    const entries = await Promise.all([
+      one('applicants', 'applicant.view', (scope) => applicantService.oldestWaiting(scope)),
+      one('screening', 'screening.view', (scope) => screeningService.oldestWaiting(scope)),
+      hasPermission(ctx, 'interview.view')
+        ? each(
+            'interview',
+            interviewService.oldestWaitingByStage(scopeSelector(ctx, 'interview.view')),
+          )
+        : [],
+      this.canViewAnyPhase(ctx)
+        ? each('evaluation', evaluationService.oldestWaitingByPhase(this.evaluationScope(ctx)))
+        : [],
+      one(
+        'jobOffers',
+        'jobOffer.view',
+        async (scope) => (await jobOfferService.waiting(scope)).oldestAt,
+      ),
+      one('employeesReady', 'employee.create', (scope) =>
+        jobOfferService.oldestEmployeesReady(scope),
+      ),
+    ]);
+    return new Map(entries.flat());
+  }
+
+  /**
    * Whether the caller can see ANY evaluation phase — the generic grant or one of the concrete
    * per-phase resources (RW7). Decides whether the evaluation aggregation is worth running.
    */

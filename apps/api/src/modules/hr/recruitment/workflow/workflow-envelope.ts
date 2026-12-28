@@ -40,6 +40,7 @@ const UNKNOWN_STATE = {
   // No candidate, so no stage records to speak for — and an empty list reads as "every stage is
   // past", which is the fail-closed answer a screen with no state should act on.
   stageRecords: [],
+  rejections: [],
   availableActions: [],
 };
 

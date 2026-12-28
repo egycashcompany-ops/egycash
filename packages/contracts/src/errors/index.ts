@@ -105,6 +105,9 @@ export const ErrorCodes = {
   ORG_SECTION_NAME_TAKEN: 'ORG_SECTION_NAME_TAKEN',
   /** 422 — a ticked branch has no active row of the department linked to its company entry. */
   BRANCH_WITHOUT_DEPARTMENT: 'BRANCH_WITHOUT_DEPARTMENT',
+  // ── Recruitment ──────────────────────────────────────────────────────────────────────────────
+  /** 409 — a rejected applicant cannot come back while the same person has a live application. */
+  APPLICANT_ALREADY_ACTIVE: 'APPLICANT_ALREADY_ACTIVE',
   // ── Reporting lines (P-ORG-4, ADR-047) ───────────────────────────────────────────────────────
   /** 422 — a line names a box that is not on the chart, the box itself, or a branch twice. */
   REPORTING_TARGET_INVALID: 'REPORTING_TARGET_INVALID',

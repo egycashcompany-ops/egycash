@@ -35,6 +35,7 @@ import { buildQuery, getPage } from '../../../../shared/lib/api-client';
 import { localized, toReaderNumeral } from '../../../../shared/lib/format';
 import { CheckIcon, CloseIcon } from '../../../../shared/ui/icons';
 import { useWorkflowState } from './useWorkflowMutation';
+import { STAGE_RECORDS } from './workflow-cache';
 import { useInterviewStages } from '../interviews/api/interview-queries';
 import { useEvaluationPhases } from '../evaluations/api/evaluation-queries';
 
@@ -48,7 +49,7 @@ interface Step {
 }
 
 const recordsOf = <T,>(path: string, applicantId: string) => ({
-  queryKey: ['applicant-stage-records', path, applicantId],
+  queryKey: [STAGE_RECORDS, path, applicantId],
   queryFn: (): Promise<Paginated<T>> =>
     getPage<T>(`${path}${buildQuery({ applicantId, includeSuperseded: true, pageSize: 50 })}`),
   enabled: applicantId !== '',

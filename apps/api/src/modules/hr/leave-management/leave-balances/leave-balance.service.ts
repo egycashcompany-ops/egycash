@@ -105,6 +105,15 @@ const employmentStartOf = (employee: EmployeeDoc): Date => {
   return toDateOnly(currentPeriod?.hiredAt ?? employee.hiredAt);
 };
 
+/** The employee as they would read had their current employment begun on this date. */
+const hiredOn = (employee: EmployeeDoc, hiredAt: Date): EmployeeDoc => ({
+  ...employee,
+  hiredAt,
+  employmentPeriods: employee.employmentPeriods.map((period) =>
+    period.exitedAt === null ? { ...period, hiredAt } : period,
+  ),
+});
+
 export const ageOf = (employee: EmployeeDoc, asOf: Date): number | null => {
   const birth = employee.personal.birthDate;
   if (birth === null) return null;
@@ -523,6 +532,44 @@ class LeaveBalanceService {
       await LeaveBalanceModel.updateOne(
         { employeeId: employee._id, typeId: type._id, year },
         { $inc: { adjusted: granted } },
+      ).exec();
+    }
+  }
+
+  /**
+   * The hire date was corrected: the running leave year's grant is worked out from both dates, and the
+   * difference recorded as an adjustment of its own. What HR adjusted by hand stays as it is, and so do
+   * the years already closed.
+   */
+  async regrantOnHireDateChange(employeeId: string, from: Date, to: Date): Promise<void> {
+    const employee = await employeeRepository.findById(employeeId);
+    if (employee === null) return;
+    const year = leaveYearOf(cairoToday());
+    for (const type of await leaveTypeRepository.listActiveBanked()) {
+      // Nothing granted for this year yet: the grant itself is made from the new date.
+      if (await this.grantForEmployee(employee, type, year)) continue;
+      const days =
+        (await this.grantDaysFor(hiredOn(employee, to), type, year)) -
+        (await this.grantDaysFor(hiredOn(employee, from), type, year));
+      if (days === 0) continue;
+      await this.appendLedger({
+        employeeId: employee._id,
+        typeId: type._id,
+        balanceTypeId: type._id,
+        year,
+        kind: 'adjust',
+        days,
+        requestId: null,
+        effectiveFrom: null,
+        effectiveTo: null,
+        paidBreakdown: [],
+        note: `hire date corrected (${dateOnlyIso(from)} → ${dateOnlyIso(to)})`,
+        by: null,
+      });
+      await this.ensureRow(String(employee._id), String(type._id), year);
+      await LeaveBalanceModel.updateOne(
+        { employeeId: employee._id, typeId: type._id, year },
+        { $inc: { adjusted: days } },
       ).exec();
     }
   }

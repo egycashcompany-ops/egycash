@@ -59,6 +59,9 @@ export const workflowStateKey = (applicantId: string): readonly unknown[] => [
   applicantId,
 ];
 
+/** The step bar's reads of one candidate's stage records: `[STAGE_RECORDS, path, applicantId]`. */
+export const STAGE_RECORDS = 'applicant-stage-records';
+
 // ── The four halves ─────────────────────────────────────────────────────────
 
 /** `data` → the aggregate's own detail cache. A detail screen re-renders with no request. */
@@ -138,6 +141,18 @@ const writeWorkflowState = (qc: QueryClient, workflow: WorkflowStateDto): void =
 };
 
 /**
+ * A stage decision can also change the PERSON's status — a rejection puts them out, correcting it
+ * brings them back — and `data` is the stage's record, not theirs. So their own cached record is
+ * re-read when the two disagree; otherwise their page would go on calling them rejected.
+ */
+const refreshMovedApplicant = (qc: QueryClient, workflow: WorkflowStateDto): void => {
+  const key = detailKey(MODULE, 'applicants', workflow.applicantId);
+  const cached = qc.getQueryData<{ status: string }>(key);
+  if (cached === undefined || cached.status === workflow.applicantStatus) return;
+  void qc.invalidateQueries({ queryKey: key });
+};
+
+/**
  * `timeline` → the candidate's history. The entries this act produced are merged into every cached
  * view of that candidate's timeline, whatever filter it was fetched with; a filtered view keeps
  * only what belongs to it, because the filter is applied where it always was — in the component.
@@ -176,6 +191,23 @@ export const markAllRecruitmentListsStale = (qc: QueryClient): void => {
   for (const feature of ALL_FEATURES) markListsStale(qc, feature);
 };
 
+/**
+ * After a rejection is lifted. The candidate re-enters at another stage, whose queue the response
+ * cannot carry, and the step bar draws every stage from its own read of the records.
+ *
+ * @returns whether they are back, as that response said: another stage may still reject them.
+ */
+export const refreshAfterLift = (qc: QueryClient, applicantId: string): boolean => {
+  markAllRecruitmentListsStale(qc);
+  void qc.invalidateQueries({
+    queryKey: [STAGE_RECORDS],
+    predicate: (query) => query.queryKey[2] === applicantId,
+  });
+  return (
+    qc.getQueryData<WorkflowStateDto>(workflowStateKey(applicantId))?.applicantStatus === 'new'
+  );
+};
+
 // ── The whole envelope ──────────────────────────────────────────────────────
 
 /**
@@ -192,6 +224,7 @@ export const applyWorkflowEnvelope = <T extends Identified>(
   writeDetail(qc, feature, envelope.data);
   writeListRow(qc, feature, envelope.data);
   writeWorkflowState(qc, envelope.workflow);
+  refreshMovedApplicant(qc, envelope.workflow);
   writeTimeline(qc, envelope.workflow.applicantId, envelope.timeline);
   writeCounters(qc, envelope.counters);
   markListsStale(qc, feature);

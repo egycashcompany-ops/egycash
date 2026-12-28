@@ -121,7 +121,8 @@ describe('the seeded navigation catalog', () => {
     // 188 → 189: its stock adjustments, «التسويات المخزنية» (P5.W1b).
     // 189 → 190: its goods receipts, «أذون الاستلام» (P5.W3a).
     // 190 → 191: its supplier returns, «مرتجعات المشتريات» (P5.W4a).
-    expect(rows).toHaveLength(191);
+    // 191 → 192: «الرئيسية», first in HR (/hr-dashboard).
+    expect(rows).toHaveLength(192);
   });
 
   /**
@@ -160,7 +161,9 @@ describe('the seeded navigation catalog', () => {
       '/notification-rules',
     ];
     expect(hr?.retired?.find((e) => e.revision === 2)?.routes).toEqual(tabRoutes);
-    const hub = hr?.apps[0];
+    // «الرئيسية» opens the module, and «الإعدادات» comes right under it.
+    expect(hr?.apps[0]?.route).toBe('/hr-dashboard');
+    const hub = hr?.apps[1];
     expect(hub?.route).toBe(HR_SETTINGS_HUB.route);
     expect(hub?.ar).toBe('الإعدادات');
     // The row's own key is one of the tabs', so it never opens for somebody who holds no tab.

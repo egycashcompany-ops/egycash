@@ -5,6 +5,7 @@ export {
   type RegularizationCallerFlags,
   type RegularizationFiling,
 } from './regularization.service';
+export { regularizationCallerFlags } from './regularization.caller';
 export { buildAttendanceRegularizationsRouter } from './regularization.routes';
 export { regularizationRepository } from './regularization.repository';
 export {

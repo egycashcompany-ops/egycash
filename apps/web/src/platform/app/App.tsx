@@ -41,6 +41,7 @@ const TrainingRoutes = lazy(() => import('../../modules/hr/training/routes'));
 const PerformanceRoutes = lazy(() => import('../../modules/hr/performance/routes'));
 const MedicalRoutes = lazy(() => import('../../modules/hr/medical/routes'));
 const ContractsRoutes = lazy(() => import('../../modules/hr/contracts/routes'));
+const HrDashboardRoutes = lazy(() => import('../../modules/hr/dashboard/routes'));
 const HrSettingsRoutes = lazy(() => import('../../modules/hr/settings/routes'));
 const FleetRoutes = lazy(() => import('../../modules/fleet/routes'));
 const OperationsRoutes = lazy(() => import('../../modules/operations/routes'));
@@ -295,6 +296,23 @@ export const App = (): JSX.Element => {
                 }
               >
                 <LeaveManagementRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        {/* «الرئيسية» — HR's own home page. */}
+        <Route
+          path="/hr-dashboard/*"
+          element={
+            <RequireAuth>
+              <Suspense
+                fallback={
+                  <div className="grid min-h-screen place-items-center">
+                    <LoadingState />
+                  </div>
+                }
+              >
+                <HrDashboardRoutes />
               </Suspense>
             </RequireAuth>
           }

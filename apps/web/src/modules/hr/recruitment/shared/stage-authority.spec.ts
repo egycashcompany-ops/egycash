@@ -22,6 +22,7 @@ const state = (
   placement: { jobTitleId: null, departmentId: null, branchId: null, sectionId: null },
   placementLabel: { position: null, branch: null, department: null },
   stageRecords: records,
+  rejections: [],
   availableActions: actions,
 });
 

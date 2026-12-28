@@ -6,6 +6,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   APPLIED_BEFORE_FILTERS,
+  addDaysYmd,
+  cairoDayStart,
+  isYmd,
   type ApplicantDto,
   type ApplicantSourceDto,
   type AppliedBeforeFilter,
@@ -57,6 +60,8 @@ const DEFAULT_PAGE_SIZE = 25;
 const readAppliedBefore = (raw: string | null): AppliedBeforeFilter | null =>
   APPLIED_BEFORE_FILTERS.find((f) => f === raw) ?? null;
 
+const day = (value: string | null): string => (value !== null && isYmd(value) ? value : '');
+
 export const ApplicantsListPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
@@ -74,6 +79,8 @@ export const ApplicantsListPage = (): JSX.Element => {
     hasAttachments: sp.get('files') === '1',
     unassignedOnly: sp.get('unassigned') === '1',
     appliedBefore: readAppliedBefore(sp.get('before')),
+    createdFrom: day(sp.get('cf')),
+    createdTo: day(sp.get('ct')),
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
@@ -104,6 +111,8 @@ export const ApplicantsListPage = (): JSX.Element => {
       files: nf.hasAttachments ? '1' : null,
       unassigned: nf.unassignedOnly ? '1' : null,
       before: nf.appliedBefore,
+      cf: nf.createdFrom || null,
+      ct: nf.createdTo || null,
     });
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -135,6 +144,17 @@ export const ApplicantsListPage = (): JSX.Element => {
       ...(filters.hasAttachments ? { hasAttachments: true } : {}),
       ...(filters.unassignedOnly ? { unassigned: true } : {}),
       ...(filters.appliedBefore === null ? {} : { appliedBefore: filters.appliedBefore }),
+      // Cairo's days: a bare date is read as UTC, two or three hours off.
+      ...(filters.createdFrom === ''
+        ? {}
+        : { createdFrom: cairoDayStart(filters.createdFrom).toISOString() }),
+      ...(filters.createdTo === ''
+        ? {}
+        : {
+            createdTo: new Date(
+              cairoDayStart(addDaysYmd(filters.createdTo, 1)).getTime() - 1,
+            ).toISOString(),
+          }),
     }),
     // params are derived entirely from the URL; paramsKey captures every input
     [paramsKey],

@@ -88,7 +88,7 @@ export const MovementChart = ({
                   ['left', LEFT, leftIn(days)],
                 ] as const
               ).map(([key, fill, movement]) => {
-                const label = `${monthName(line.month, 'long')}، ${t(`hrDashboard.${key}`)}: ${n(line[key])}`;
+                const label = `${monthName(line.month, 'long')} · ${t(`hrDashboard.${key}`)}: ${n(line[key])}`;
                 return (
                   <Link
                     key={key}
@@ -281,7 +281,7 @@ export const LeftDepartments = ({
               listed === null ? (
                 n(value)
               ) : (
-                <FigureLink to={to({ department: listed })} label={`${name(own)}، ${what}`}>
+                <FigureLink to={to({ department: listed })} label={`${name(own)} · ${what}`}>
                   {n(value)}
                 </FigureLink>
               );

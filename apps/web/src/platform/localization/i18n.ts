@@ -4809,7 +4809,7 @@ const en: Record<string, string> = {
   'hrDashboard.netNote': 'The number under each month is the net change in headcount.',
   'hrDashboard.kpi.came': 'In today',
   'hrDashboard.kpi.ofDue': '{{share}} of those due',
-  'hrDashboard.kpi.unregistered': '+{{count}} not registered to check in',
+  'hrDashboard.kpi.unregistered': '+{{count}} not registered',
   'hrDashboard.kpi.off': 'On leave or off',
   'hrDashboard.kpi.onLeave': '{{count}} of them on leave',
   'hrDashboard.kpi.more': 'Up {{count}} this month',

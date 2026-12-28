@@ -91,7 +91,7 @@ export const BranchTable = ({
     const title = everybody ? t('hrDashboard.wholeCompany') : name(row.name);
     const figure = (value: number, to: string, what: string): JSX.Element => (
       <td className={CELL}>
-        <FigureLink to={to} label={`${title}، ${what}`}>
+        <FigureLink to={to} label={`${title} · ${what}`}>
           {n(value)}
         </FigureLink>
       </td>

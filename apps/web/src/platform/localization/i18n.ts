@@ -3323,6 +3323,7 @@ const en: Record<string, string> = {
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
   // A browser that cannot ask for a fingerprint, and one whose fingerprint failed: by `PhoneSystem`.
+  // `oldPhone`: an Android on which no browser can.
   'attendance.mobile.otherBrowser.title': 'Attendance cannot be recorded from this browser',
   'attendance.mobile.otherBrowser.android':
     'Open the system in Chrome on this same phone, then record your attendance from it.',

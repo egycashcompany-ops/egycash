@@ -219,24 +219,34 @@ const browserOf = (ua: string): string | undefined => {
 /**
  * This browser can ask the phone for a fingerprint at all. Some makers' browsers and most pages
  * opened inside another app cannot, so nothing on the card can work there: another browser on the
- * same phone can. A «yes» is the browser's word only (OPPO's says so and then fails at once), which
- * is what `inMainBrowser` is for.
+ * same phone can, unless the phone `isTooOld`. A «yes» is the browser's word only (OPPO's says so and
+ * then fails at once), which is what `inMainBrowser` is for.
  */
 export const canAskFingerprint = (): boolean =>
   typeof PublicKeyCredential === 'function' &&
   typeof currentNavigator()?.credentials?.create === 'function';
 
-/** The first Android whose Chrome can ask for a fingerprint; the last Chrome for Android 6 is 106. */
+/** The first Android whose Chrome can ask for a fingerprint, and the last Chrome made for the one before. */
 const FIRST_ANDROID = 7;
+const LAST_CHROME_BEFORE = 106;
 
 /**
  * No browser on this phone can ask for a fingerprint, so there is no other one to send the person to.
- * Read only where `canAskFingerprint` says no. Chrome names the real Android up to version 109 and
- * «Android 10» after it, and an Android this old has no Chrome after 106.
+ * Read only where `canAskFingerprint` says no. Chrome names the real Android up to version 109, so
+ * always on a phone this old. Asking for the desktop site it names no Android at all: there a Chrome
+ * no later than the last one made for such a phone is the sign, as the same Chrome on Android 7 can ask.
  */
 export const isTooOld = (given?: PhoneProbe): boolean => {
-  const android = /\bAndroid (\d+)/.exec((given ?? currentProbe())?.userAgent ?? '')?.[1];
-  return android !== undefined && Number(android) < FIRST_ANDROID;
+  const probe = given ?? currentProbe();
+  const ua = probe?.userAgent ?? '';
+  const android = /\bAndroid (\d+)/.exec(ua)?.[1];
+  if (android !== undefined) return Number(android) < FIRST_ANDROID;
+  const chrome = /^Chrome (\d+)$/.exec(browserOf(ua) ?? '')?.[1];
+  return (
+    chrome !== undefined &&
+    Number(chrome) <= LAST_CHROME_BEFORE &&
+    desktopSitePhone(probe) === 'android'
+  );
 };
 
 /**

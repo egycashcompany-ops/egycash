@@ -867,7 +867,8 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
 
   it('is the only button the card draws offline: its action is the dialog, never a punch', () => {
     const otherBrowser: PunchCardView = { state: 'otherBrowser', ...DAY, registeredLabel: null };
-    for (const view of [readyView(), otherPhone(), otherBrowser]) {
+    const oldPhone: PunchCardView = { ...otherBrowser, state: 'oldPhone' };
+    for (const view of [readyView(), otherPhone(), otherBrowser, oldPhone]) {
       const html = offering(view);
       expect(action(html)).toBeDefined();
       expect(html.match(/<button/g)).toHaveLength(1);

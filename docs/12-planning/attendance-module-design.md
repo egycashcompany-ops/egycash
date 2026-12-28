@@ -1190,5 +1190,6 @@ v1.12 (2026-12-28) — **A phone no browser can help is told so (§18, D13.3).**
 (Android 6) whose card said to open Chrome: it was in Chrome. The last Chrome for Android 6 is 106, and it
 has no WebAuthn there, so v1.10's words sent the person round in a circle. They had tried Opera too. Where
 the browser cannot ask for a fingerprint and the phone's Android is before 7 (`isTooOld`), the card now
-says the phone cannot do it, and to use the fingerprint device or a newer phone. From 24 to 28 December
-this was the only model on such an Android in the request log.
+says the phone cannot do it, and to use the fingerprint device or a newer phone. Asking for the desktop
+site, such a phone names no Android, and is known by a Chrome no later than 106. From 24 to 28 December
+one model on such an Android asked for the card, and one request had the desktop form.

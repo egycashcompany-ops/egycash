@@ -226,6 +226,18 @@ describe('isTooOld: no browser on the phone can ask for a fingerprint', () => {
     );
   });
 
+  it('says so of one asking for the desktop site, which names no Android, by its last Chrome', () => {
+    const desktop = (chrome: number) =>
+      `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${chrome}.0.0.0 Safari/537.36`;
+    const phone = { maxTouchPoints: 5, screen: { width: 360, height: 640 } };
+    expect(isTooOld({ ...phone, userAgent: desktop(106) })).toBe(true);
+    // A later Chrome is on a later Android, another browser may have Chrome beside it, and a
+    // computer is not a phone.
+    expect(isTooOld({ ...phone, userAgent: desktop(107) })).toBe(false);
+    expect(isTooOld({ ...phone, userAgent: `${desktop(106)} OPR/72.0.0.0` })).toBe(false);
+    expect(isTooOld({ userAgent: desktop(106), maxTouchPoints: 0 })).toBe(false);
+  });
+
   it('not of Android 7 or later, an iPhone, or a browser that does not say', () => {
     for (const userAgent of [
       UA.android6Chrome.replace('Android 6.0', 'Android 7.0'),

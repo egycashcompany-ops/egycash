@@ -8,7 +8,7 @@
 // procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
 // P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
 // P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
-// P5.W3b their editor — each route behind the key its endpoint takes:
+// P5.W3b their editor, P5.W4a the supplier returns — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -65,6 +65,9 @@
 //                                                (from the register, a draft due, a movement)
 //   /administration/goods-receipts/:id/edit      administrationGoodsReceipt.view,      P5.W3b
 //                                                nesting .create (from the record)
+//   /administration/supplier-returns             administrationSupplierReturn.view     P5.W4a
+//   /administration/supplier-returns/:id         administrationSupplierReturn.view     P5.W4a
+//                                                (from the register, a receipt, a movement)
 //   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
 //   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
 //                                                (from the register, the home's count) P5.W1b
@@ -120,6 +123,8 @@ import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
 import { StockMovementsPage } from './pages/StockMovementsPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
+import { SupplierReturnDetailPage } from './pages/SupplierReturnDetailPage';
+import { SupplierReturnsPage } from './pages/SupplierReturnsPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { WarehousesPage } from './pages/WarehousesPage';
 
@@ -427,6 +432,22 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationGoodsReceipt.create">
                 <GoodsReceiptEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <SupplierReturnsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns/:id"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <SupplierReturnDetailPage />
             </RequirePermission>
           }
         />

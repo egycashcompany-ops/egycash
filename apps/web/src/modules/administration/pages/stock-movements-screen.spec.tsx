@@ -315,7 +315,24 @@ describe('the movements of the stock', () => {
       reasonCode: 'wrongItem',
       reason: 'صنف غير المطلوب',
     });
-    const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT, returned])]]);
+    // Both an adjustment's word and a return's, and each says it as its own document does.
+    const spoilt = [
+      movementRow({
+        id: 'mv-5',
+        kind: 'supplierReturn',
+        direction: 'out',
+        document: { kind: 'supplierReturn', id: 'sr-2', number: 'SRN-2026-000002', opens: true },
+        reasonCode: 'damaged',
+      }),
+      movementRow({
+        id: 'mv-6',
+        kind: 'writeOff',
+        direction: 'out',
+        document: { kind: 'stockAdjustment', id: 'a-6', number: 'ADJ-2026-000006', opens: true },
+        reasonCode: 'damaged',
+      }),
+    ];
+    const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT, returned, ...spoilt])]]);
     const reason = (number: string): string => rowOf(html, number)[9] ?? '';
     const L = 'administration.stockAdjustments.lineReasons';
     expect(text(reason('ADJ-2026-000001'))).toBe(ar(`${L}.samples`));
@@ -323,6 +340,10 @@ describe('the movements of the stock', () => {
     expect(reason('ADJ-2026-000002')).toContain('<span dir="auto">كُسر عند النقل</span>');
     expect(reason('GRN-2026-000003')).toBe('—');
     expect(text(reason('SRN-2026-000001'))).toBe('صنف غير المطلوب');
+    const returns = ar('administration.supplierReturns.reasonCodes.damaged');
+    expect(returns).not.toBe(ar(`${L}.damaged`));
+    expect(text(reason('SRN-2026-000002'))).toBe(returns);
+    expect(text(reason('ADJ-2026-000006'))).toBe(ar(`${L}.damaged`));
     expect(html).not.toContain('wrongItem');
   });
 
@@ -359,14 +380,36 @@ describe('a document’s number', () => {
       document: { kind: 'openingBalance', id: 'ob-1', number: 'OB-2026-000001', opens: true },
       reasonCode: null,
     });
-    const html = render('', [[listKey(), movementsPage([IN, OUT, RECEIPT, opening])]]);
+    const sentBack = (id: string, number: string, opens: boolean) =>
+      movementRow({
+        id: `mv-${id}`,
+        kind: 'supplierReturn',
+        direction: 'out',
+        document: { kind: 'supplierReturn', id, number, opens },
+        reasonCode: 'expired',
+      });
+    const html = render('', [
+      [
+        listKey(),
+        movementsPage([
+          IN,
+          OUT,
+          RECEIPT,
+          opening,
+          sentBack('sr-1', 'SRN-2026-000001', true),
+          sentBack('sr-2', 'SRN-2026-000002', false),
+        ]),
+      ],
+    ]);
     const cell = (number: string): string => rowOf(html, number)[1] ?? '';
     expect(cell('OB-2026-000001')).toContain('href="/administration/stock/opening-balances/ob-1"');
     expect(cell('ADJ-2026-000001')).toContain('href="/administration/stock-adjustments/adj-1"');
     expect(cell('ADJ-2026-000001')).toContain('dir="ltr"');
     expect(cell('GRN-2026-000003')).toContain('href="/administration/goods-receipts/gr-1"');
-    // The reader may not open this one.
-    expect(cell('ADJ-2026-000002')).not.toContain('href=');
+    expect(cell('SRN-2026-000001')).toContain('href="/administration/supplier-returns/sr-1"');
+    // The reader may not open these two.
+    for (const number of ['ADJ-2026-000002', 'SRN-2026-000002'])
+      expect(cell(number), number).not.toContain('href=');
   });
 });
 

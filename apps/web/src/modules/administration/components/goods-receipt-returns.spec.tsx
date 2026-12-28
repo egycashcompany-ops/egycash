@@ -1,7 +1,8 @@
-// The returns of a goods receipt (P5.W5a), proven against what they render: each by its number, as text
-// whether its reader may open it or not, and its day; what it was, goods sent back or a correction, and its
-// reasons, which a correction does not give twice; and what became of the quantity on the order, by the
-// server's word and never by the kind; in the order sent, and nothing at all where there is none.
+// The returns of a goods receipt (P5.W5a), proven against what they render: each by its number, a link where
+// its reader may open it and text elsewhere (P5.W4a), and its day; what it was, goods sent back or a
+// correction, and its reasons, which a correction does not give twice; and what became of the quantity on the
+// order, by the server's word and never by the kind; in the order sent, and nothing at all where there is
+// none.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,9 +60,8 @@ describe('the returns of a goods receipt', () => {
       [first('SRN-2026-000001', '2026-12-23', GOODS), why('damaged', 'offSpec'), TOOK_BACK],
     ]);
     // Neither its number nor its day is broken in two on a phone.
-    expect(html).toContain(
-      '<span dir="ltr" class="whitespace-nowrap font-mono text-xs">SRN-2026-000001</span>',
-    );
+    for (const [, tag] of html.matchAll(/<(a|span)[^>]*>SRN-/gu)) expect(tag).toBe('a');
+    expect(html.match(/<a class="whitespace-nowrap [^>]*dir="ltr"[^>]*>SRN-/gu)).toHaveLength(2);
     expect(html).toContain(
       `<span class="whitespace-nowrap">${formatYmd('2026-12-23', 'ar')}</span>`,
     );
@@ -97,7 +97,20 @@ describe('the returns of a goods receipt', () => {
     expect(SOURCE).toContain('<li key={number} ');
   });
 
-  it('link to no return: its record has no screen yet', () => {
-    expect(drawn(receiptReturn(), receiptReturn({ opens: false, id: null }))).not.toContain('<a ');
+  it('open the return’s record by its number, only for whoever may open it', () => {
+    const html = drawn(
+      receiptReturn({ id: 'sr-7' }),
+      receiptReturn({ opens: false, id: null, number: 'SRN-2026-000002' }),
+      // Known by its id, and still out of reach by the server's word.
+      receiptReturn({ opens: false, id: 'sr-9', number: 'SRN-2026-000009' }),
+    );
+    expect(
+      [...html.matchAll(/href="([^"]*)"[^>]*>([^<]*)</gu)].map(([, to, of]) => [to, of]),
+    ).toEqual([['/administration/supplier-returns/sr-7', 'SRN-2026-000001']]);
+    for (const number of ['SRN-2026-000002', 'SRN-2026-000009']) {
+      expect(html).toContain(
+        `<span dir="ltr" class="whitespace-nowrap font-mono text-xs">${number}</span>`,
+      );
+    }
   });
 });

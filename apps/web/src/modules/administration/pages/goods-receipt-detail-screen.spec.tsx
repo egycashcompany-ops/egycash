@@ -1,9 +1,10 @@
 // One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
 // the words of one without, as the title under the register; the acts the server lists, and no button that
 // posts; what a draft says of itself and what the server warns of beside it, each only while it is true;
-// its order, its store and the supplier's paper, who wrote it and how it ended; its files; and its lines,
-// with what is still to come on a draft alone and what its posting will ask for under it. A record outlives a
-// re-read that failed, says so with a retry, and goes once one is refused.
+// its order, its store and the supplier's paper, who wrote it and how it ended; its files; its lines, with
+// what is still to come on a draft alone and what its posting will ask for under it, what went back of them
+// once something did, and their prices where the server tells them (P5.W4a); and its returns. A record
+// outlives a re-read that failed, says so with a retry, and goes once one is refused.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps which dialog is open in `state.open`, and the buttons and the dialog are watched: a case
@@ -31,7 +32,7 @@ import {
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, formatNumber } from '../../../shared/lib/format';
+import { formatDate, formatMoney, formatNumber } from '../../../shared/lib/format';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { goodsReceiptKey } from '../api/administration-keys';
@@ -46,6 +47,7 @@ import {
   receiptDraft,
   receiptLine,
   receiptPosted,
+  receiptReturn,
 } from '../goods-receipt-fixtures';
 import { formatYmd } from '../lib/purchase-request-view';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
@@ -695,19 +697,88 @@ describe('its lines', () => {
     expect(render()).not.toContain('data-receipt-unit');
   });
 
-  it('name no price to anybody, though the server tells one of a posted receipt to whoever reads its order', () => {
-    const cost = receiptLine({ toComeQty: null, unitPrice: 187.5, lineValue: 9375 });
-    const posted = receiptPosted({ currency: 'EGP', lines: [cost] });
-    for (const receipt of [receiptDraft(), posted]) {
+  /** Posted, both items in the store: what went back of each, by the server's word. */
+  const posted = (...returned: (number | null)[]) =>
+    receiptPosted().lines.map((line, i) => ({ ...line, returnedQty: returned[i] ?? null }));
+
+  it('say what went back of each once something did, after what was refused, and nothing before', () => {
+    const html = render(receiptPosted({ lines: posted(1500, 0) }));
+    expect(headings(html)).toEqual([
+      ...FIRST,
+      ...CAME.slice(0, 3),
+      l('returned'),
+      l('reasonCode'),
+      NOTES,
+    ]);
+    expect(cells(html, 'ITM-00001')[6]).toBe(formatNumber(1500, 'ar'));
+    expect(cells(html, 'ITM-00002')[6]).toBe(formatNumber(0, 'ar'));
+    for (const lines of [posted(0, 0), posted(null, null)])
+      expect(headings(render(receiptPosted({ lines })))).not.toContain(l('returned'));
+    // What is left to return is asked where a return is written, and not said here.
+    expect(cells(render(receiptPosted({ lines: posted(20, 0) })), 'ITM-00001')).not.toContain(
+      formatNumber(50 - 20, 'ar'),
+    );
+  });
+
+  it('name each its price and its value, in the order’s currency, where the server tells one', () => {
+    const [first, second] = receiptPosted().lines.map((line, i) => ({
+      ...line,
+      unitPrice: [187.5, 40][i] ?? null,
+      lineValue: [9375, 400][i] ?? null,
+    }));
+    if (first === undefined || second === undefined) throw new Error('no lines');
+    // Told by the server alone: no key of the reader's is asked for it.
+    const html = render(receiptPosted({ currency: 'USD', lines: [first, second] }));
+    expect(headings(html)).toEqual([
+      ...FIRST,
+      ...CAME,
+      ar(`${ORDER}.lines.unitPrice`),
+      l('value'),
+      NOTES,
+    ]);
+    expect(cells(html, 'ITM-00001').slice(7, 9)).toEqual([
+      formatMoney(187.5, 'USD', 'ar'),
+      formatMoney(9375, 'USD', 'ar'),
+    ]);
+    // Neither is added up: a receipt has no total to show.
+    expect(html).not.toContain(formatNumber(9775, 'ar'));
+    // A line the server prices no more is blank: a dash would say that it cost nothing.
+    const unpriced = { ...second, unitPrice: null, lineValue: null };
+    const partly = render(receiptPosted({ currency: 'USD', lines: [first, unpriced] }));
+    expect(cells(partly, 'ITM-00002').slice(7, 9)).toEqual(['', '']);
+  });
+
+  it('are neither a price’s heading nor a dash for whoever is told none', () => {
+    for (const receipt of [receiptDraft(), receiptPosted(), receiptCancelled()]) {
       const html = render(receipt, [VIEW, CREATE, ORDERS]);
-      for (const key of [
-        'administration.stock.movements.columns.unitCost',
-        `${ORDER}.lines.unitPrice`,
-        `${ORDER}.lines.lineTotal`,
-      ])
-        expect(html, key).not.toContain(ar(key));
-      expect(html, receipt.status).not.toMatch(/187[.٫]5|9[,٬]?375|EGP/u);
+      for (const key of [`${ORDER}.lines.unitPrice`, `${P}.lines.value`])
+        expect(html, `${receipt.status} ${key}`).not.toContain(ar(key));
     }
+  });
+});
+
+describe('its returns', () => {
+  const TITLE = ar(`${P}.returns.title`);
+
+  it('stand after its lines once it has one, each opened by its number where the reader may', () => {
+    const html = render(
+      receiptPosted({
+        returns: [
+          receiptReturn({ id: 'sr-7', number: 'SRN-2026-000007' }),
+          receiptReturn({ opens: false, id: null, number: 'SRN-2026-000002' }),
+        ],
+      }),
+    );
+    const at = html.indexOf(`>${TITLE}</h3>`);
+    expect(at).toBeGreaterThan(html.lastIndexOf('</table>'));
+    const card = html.slice(at);
+    expect(card.match(/SRN-2026-\d+(?=<)/gu)).toEqual(['SRN-2026-000007', 'SRN-2026-000002']);
+    expect(card.match(/href="[^"]*"/gu)).toEqual(['href="/administration/supplier-returns/sr-7"']);
+  });
+
+  it('are no card while it has none', () => {
+    for (const receipt of [receiptPosted(), receiptDraft(), receiptCancelled()])
+      expect(render(receipt), receipt.status).not.toContain(`>${TITLE}</h3>`);
   });
 });
 

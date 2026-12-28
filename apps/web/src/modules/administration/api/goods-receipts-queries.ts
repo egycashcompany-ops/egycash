@@ -1,9 +1,10 @@
 // TanStack Query hooks for the goods receipts (ADR-013; P5 plan §9.4, §10). Every write re-reads the
 // `goodsReceipts` subtree, the register, each record and what is due alike; the `purchaseOrders` subtree,
-// whose record says which receipts stand on it; and the `stock` and `purchaseRequests` subtrees, which a
-// posting moves. A draft moves neither: they are here for the posting that comes on these same hooks
-// (P5.W4). The branch signal of `administration.goodsReceipt` re-reads the first two for every other
-// reader, and an order's signal the receipts too, for a draft says what is still to come of it.
+// whose record says which receipts stand on it; the `supplierReturns` subtree, whose drafts say what is left
+// to return of a receipt; and the `stock` and `purchaseRequests` subtrees, which a posting moves. A draft
+// moves neither: they are here for the posting that comes on these same hooks (P5.W4b). The branch signal of
+// `administration.goodsReceipt` re-reads the first three for every other reader, and an order's signal the
+// receipts too, for a draft says what is still to come of it.
 //
 // An act refused because the receipt moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
@@ -17,7 +18,8 @@
 // WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: what is due at
 // their stores is read again on the return to the tab. So is a record, whose draft says what is still to
 // come. So are an order's receipts, on the order's own page: whoever holds the order's `.approve` and not
-// its `.view` opens that page and joins no room either.
+// its `.view` opens that page and joins no room either. And so is what is left to return of a receipt, for
+// whoever holds the returns' `.create` alone.
 import {
   isCancelledError,
   useQuery,
@@ -37,6 +39,7 @@ import {
   goodsReceiptListKey,
   orderGoodsReceiptsKey,
   receivableKey,
+  returnableLinesKey,
 } from './administration-keys';
 import { useAdministrationAct } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
@@ -65,6 +68,19 @@ export const useOrderGoodsReceipts = (id: string, enabled: boolean) =>
   useQuery({
     queryKey: orderGoodsReceiptsKey(id),
     queryFn: () => api.listOrderGoodsReceipts(id),
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+
+/**
+ * What is left to return of a posted receipt, and what a return would do to its order. No page is kept:
+ * another receipt's lines must never show here.
+ */
+export const useReturnableLines = (goodsReceiptId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: returnableLinesKey(goodsReceiptId),
+    queryFn: () => api.getReturnableLines(goodsReceiptId),
     enabled,
     retry: false,
     refetchOnWindowFocus: true,
@@ -115,12 +131,13 @@ export const useRereadGoodsReceipt = (): ((
   return (id) => rereadGoodsReceipt(qc, id);
 };
 
-/** What a receipt's write moves: the receipts, the stock, its order, and the requests it buys for. */
+/** What a receipt's write moves: the receipts, the stock, its order, the requests it buys for, its returns. */
 export const GOODS_RECEIPT_SUBTREES = [
   administrationKeys.goodsReceipts,
   administrationKeys.stock,
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
+  administrationKeys.supplierReturns,
 ] as const;
 
 /** The refusals of an act that mean the receipt moved on, so it is re-read. */

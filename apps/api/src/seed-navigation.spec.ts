@@ -120,7 +120,8 @@ describe('the seeded navigation catalog', () => {
     // 187 → 188: Administrative Affairs' stock, «المخزون» (P5.W1a).
     // 188 → 189: its stock adjustments, «التسويات المخزنية» (P5.W1b).
     // 189 → 190: its goods receipts, «أذون الاستلام» (P5.W3a).
-    expect(rows).toHaveLength(190);
+    // 190 → 191: its supplier returns, «مرتجعات المشتريات» (P5.W4a).
+    expect(rows).toHaveLength(191);
   });
 
   /**

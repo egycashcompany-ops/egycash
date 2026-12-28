@@ -495,6 +495,11 @@ export const UndoIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/** Goods that go back where they came from: the undo arrow, turned with the reading direction. */
+export const ReturnIcon = ({ className = 'h-5 w-5', ...p }: IconProps): JSX.Element => (
+  <UndoIcon className={`${className} rtl:-scale-x-100`} {...p} />
+);
+
 /** The "more actions" affordance — three dots, no direction, so it does not flip under RTL. */
 export const MoreIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>

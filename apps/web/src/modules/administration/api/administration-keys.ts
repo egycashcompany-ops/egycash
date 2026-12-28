@@ -19,6 +19,8 @@
 // what stands on it. `supplierReturns` is for the return topic and the receipt topic (P5.7): a draft's
 // record says what is left to return of its receipt. The return topic reaches `goodsReceipts` in turn,
 // where a receipt's record names what went back of it, and `purchaseOrders`, whose lines may bring it again.
+// What a receipt has left to return sits under `goodsReceipts` (P5.W4): it says what a return would do to
+// the order, and the order's topic does not reach `supplierReturns`.
 import { type AdministrationWritableWarehouseDocument } from '@ecms/contracts';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
@@ -51,9 +53,9 @@ export const administrationKeys = {
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
   /** The opening balances' register and each one's record (P5.4, P5.W2). */
   openingBalances: featureKey(ADMINISTRATION_MODULE, 'openingBalances'),
-  /** The goods receipts' register, each one's record, and what is due at a store (P5.6, P5.W3). */
+  /** The goods receipts' register, each one's record, and what is due and what may go back (P5.6, P5.W3). */
   goodsReceipts: featureKey(ADMINISTRATION_MODULE, 'goodsReceipts'),
-  /** The supplier returns' register and each one's record (P5.7; P5.W4's screens). */
+  /** The supplier returns' register and each one's record (P5.7, P5.W4). */
   supplierReturns: featureKey(ADMINISTRATION_MODULE, 'supplierReturns'),
 } as const;
 
@@ -218,6 +220,20 @@ export const orderGoodsReceiptsKey = (id: string): readonly unknown[] =>
 /** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
 export const goodsReceiptKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);
+
+/**
+ * What is left to return of a receipt, by the RECEIPT's id (P5.W4) — under `goodsReceipts`: what would
+ * become of the quantity follows the order, whose topic does not reach `supplierReturns`.
+ */
+export const returnableLinesKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', { returnable: id });
+
+export const supplierReturnListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'supplierReturns', params);
+
+/** One supplier return's record (P5.W4) — under `supplierReturns`, so its topic and its acts re-read it. */
+export const supplierReturnKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'supplierReturns', id);
 
 /** The procurement policy (P3.W3): one, so no id — under its prefix, which its signal re-reads. */
 export const procurementPolicyKey = (): readonly unknown[] =>

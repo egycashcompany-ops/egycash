@@ -311,7 +311,7 @@ const LinesCard = ({
       key: 'reasonCode',
       header: t(`${P}.lines.reasonCode`),
       render: (line) => {
-        const word = stockReasonKey(line.reasonCode);
+        const word = stockReasonKey(line.reasonCode, line.kind);
         return (
           <>
             {word === null ? '—' : t(word)}

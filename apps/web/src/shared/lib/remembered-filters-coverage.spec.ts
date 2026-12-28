@@ -60,6 +60,8 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/StockMovementsPage.tsx', ['item', 'from', 'to']],
   // An item is what one link asked about.
   ['modules/administration/pages/StockPage.tsx', ['item']],
+  // A receipt is what one link asked about.
+  ['modules/administration/pages/SupplierReturnsPage.tsx', ['goodsReceiptId']],
   ['modules/administration/pages/SuppliersPage.tsx', []],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
@@ -421,6 +423,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
   ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
+  ['modules/administration/pages/SupplierReturnDetailPage.tsx'],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
   ['modules/marketing/pages/AnnexDetailPage.tsx'],
   ['modules/marketing/pages/ContractDetailPage.tsx'],

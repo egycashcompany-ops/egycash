@@ -26,6 +26,7 @@ import {
   ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS,
   ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS,
+  ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS,
   ErrorCodes,
   type Locale,
 } from '@ecms/contracts';
@@ -43,6 +44,7 @@ import {
   REFUSAL_FIELD_KEYS,
   REMAINDER_REFUSAL_KEYS,
   REQUEST_REFUSAL_KEYS,
+  RETURN_REFUSAL_KEYS,
   adjustmentNeedsAmendment,
   adjustmentRefusalAlert,
   adjustmentRefusalAt,
@@ -82,6 +84,9 @@ import {
   requestRefusalAt,
   requestRefusalSentences,
   requestRefusalWords,
+  returnRefusalAlert,
+  returnRefusalSentence,
+  returnRefusalWords,
   RFQ_REFUSAL_KEYS,
   rfqRefusalAlert,
   rfqRefusalAt,
@@ -1909,5 +1914,126 @@ describe('a goods receipt’s refusal, and where its words belong (P5.W3b)', () 
       expect(receiptRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
     }
     expect(receiptRefusalWords(new TypeError('offline'))).toEqual([]);
+  });
+});
+
+describe('a supplier return’s refusal, at its posting (P5.W4a)', () => {
+  const V = 'administration.supplierReturns.refusals';
+  const L = 'administration.stockAdjustments.lines';
+  const WORDS_MISSING = 'administration.supplierReturns.lines.reasonWordsMissing';
+  const {
+    ADMINISTRATION_INSUFFICIENT_STOCK: SHORT,
+    ADMINISTRATION_ITEM_UNIT_CHANGED: UNIT,
+    ADMINISTRATION_TRANSITION_BLOCKED: BLOCKED,
+  } = ErrorCodes;
+  const t = (key: string, params?: Record<string, number | string>): string =>
+    translate('ar', key, params);
+  const onItem = (item: string, words: string): string =>
+    t('administration.rfqs.refusals.onItem', { item, words });
+  type Part = 'grnLineId' | 'itemId' | 'qty' | 'reason';
+  const at = (line: number, part: Part) => ({ line, part });
+
+  /** Each detail as the API sends it, and what it becomes. */
+  const ROWS = [
+    [BLOCKED, 'lines', 'noLines', `${V}.noLines`, null],
+    [BLOCKED, 'lines.0.reason', 'required', WORDS_MISSING, at(0, 'reason')],
+    [BLOCKED, 'lines.1.grnLineId', 'unknownLine', `${V}.unknownLine`, at(1, 'grnLineId')],
+    [BLOCKED, 'lines.2.grnLineId', 'duplicateLine', `${V}.duplicateLine`, at(2, 'grnLineId')],
+    [UNIT, 'lines.1.itemId', 'unitChanged', `${V}.unitChanged`, at(1, 'itemId')],
+  ] as const;
+
+  /** More than is left to return, or than the store holds: its message is the figure, and no more. */
+  const tooLarge = (message: string, line = 0): ApiError =>
+    refused(BLOCKED, [{ field: `lines.${line}.qty`, code: 'qtyTooLarge', message }]);
+  const short = (message: string, line = 0): ApiError =>
+    refused(SHORT, [{ field: `lines.${line}.qty`, code: 'insufficientStock', message }]);
+
+  it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
+    '$code · $field · $detail',
+    ({ code, field, detail, key, place }) => {
+      expect(returnRefusalWords(refused(code, [{ field, code: detail }]))).toEqual([
+        { key, place },
+      ]);
+      expect(RETURN_REFUSAL_KEYS).toContain(key);
+    },
+  );
+
+  it('says how much is left to return, or on hand, and in other words that nothing is', () => {
+    for (const [refusal, some, none] of [
+      [tooLarge, `${V}.qtyTooLarge`, `${V}.qtyNone`],
+      [short, `${L}.short`, `${L}.shortNone`],
+    ] as const) {
+      const words = returnRefusalWords(refusal('1500', 3));
+      expect(words).toMatchObject([{ key: some, place: at(3, 'qty') }]);
+      expect(words.map((word) => returnRefusalSentence(word, 'ar', t))).toEqual([
+        t(some, { qty: formatNumber(1500, 'ar') }),
+      ]);
+      const nothing = returnRefusalWords(refusal('0'));
+      expect(nothing).toMatchObject([{ key: none, place: at(0, 'qty') }]);
+      expect(nothing.map((word) => returnRefusalSentence(word, 'ar', t))).toEqual([t(none)]);
+      expect(RETURN_REFUSAL_KEYS).toEqual(expect.arrayContaining([some, none]));
+    }
+  });
+
+  it('words every problem the contracts name for a posting', () => {
+    const worded = [...ROWS.map(([, , detail]): string => detail), 'qtyTooLarge'];
+    for (const problem of ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS) {
+      expect(worded, problem).toContain(problem);
+    }
+  });
+
+  it('says each detail once and on a line of its own, a line’s by its item, else by its number', () => {
+    const error = refused(BLOCKED, [
+      { field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' },
+      { field: 'lines.2.qty', code: 'qtyTooLarge', message: '0' },
+    ]);
+    const itemName = (line: number): string | undefined => (line === 0 ? 'ورق تصوير' : undefined);
+    const onLine = t('administration.purchaseRequests.refusals.onLine', {
+      n: formatNumber(3, 'ar'),
+      words: t(`${V}.qtyNone`),
+    });
+    expect(returnRefusalAlert(error, 'ar', t, { itemName })).toBe(
+      [onItem('ورق تصوير', t(`${V}.qtyTooLarge`, { qty: formatNumber(4, 'ar') })), onLine].join(
+        '\n',
+      ),
+    );
+    // A changed unit is not said in the code's own words, which ask for the quantity to be written again.
+    const changed = refused(UNIT, [{ field: 'lines.0.itemId', code: 'unitChanged' }], 409);
+    expect(returnRefusalAlert(changed, 'ar', t, { itemName })).toBe(
+      onItem('ورق تصوير', t(`${V}.unitChanged`)),
+    );
+  });
+
+  it('leaves the code’s own sentence to a detail it does not word', () => {
+    for (const error of [
+      // The figure is a number, or it is not said at all.
+      ...['server english', '', '-1', '4.5'].flatMap((message) => [
+        tooLarge(message),
+        short(message),
+      ]),
+      refused(ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE, [
+        { field: 'warehouseId', code: 'inactive' },
+      ]),
+      refused(ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY, [], 409),
+      // Another code's words, or another place's.
+      refused(ErrorCodes.STALE_DOCUMENT, [{ field: 'lines', code: 'noLines' }], 409),
+      refused(SHORT, [{ field: 'lines.0.qty', code: 'qtyTooLarge', message: '4' }]),
+      refused(SHORT, [{ field: 'lines.0.itemId', code: 'insufficientStock', message: '4' }]),
+      refused(BLOCKED, [{ field: 'lines.0.qty', code: 'insufficientStock', message: '4' }]),
+      refused(BLOCKED, [{ field: 'lines.0.grnLineId', code: 'required' }]),
+      refused(BLOCKED, [{ field: 'lines.0.reason', code: 'unknownLine' }]),
+      refused(BLOCKED, [{ field: 'lines.0.itemId', code: 'unitChanged' }]),
+      refused(BLOCKED, [{ field: 'goodsReceiptId', code: 'noLines' }]),
+      refused(UNIT, [{ field: 'lines.0.itemId', code: 'inactive' }]),
+      refused(UNIT, [{ field: 'lines.0.qty', code: 'unitChanged' }]),
+      ...['lines', 'lines.0.grnLineId', 'lines.0.qty', 'lines.0.reason'].map((field) =>
+        refused(BLOCKED, [{ field, code: 'somethingNew' }]),
+      ),
+      refused(BLOCKED, []),
+    ]) {
+      expect(returnRefusalWords(error)).toEqual([]);
+      expect(returnRefusalAlert(error, 'ar', t)).toBe(errorMessage(error, 'ar'));
+    }
+    expect(returnRefusalWords(new TypeError('offline'))).toEqual([]);
   });
 });

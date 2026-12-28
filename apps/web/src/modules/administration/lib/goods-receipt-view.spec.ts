@@ -24,7 +24,7 @@ describe('the record’s buttons', () => {
   });
 
   it('leave out an act this page has no button for, and are none once the receipt ended', () => {
-    // The server lists a draft's posting, held or not, which has no screen before P5.W4.
+    // The server lists a draft's posting, held or not, which has no screen before P5.W4b.
     for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
       const listed = [act('post', CREATE, reason), act('reopen', CREATE)];
       expect(goodsReceiptActs(receiptDraft({ availableActions: listed })), reason ?? 'on').toEqual(

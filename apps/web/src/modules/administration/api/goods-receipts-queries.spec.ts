@@ -1,9 +1,10 @@
-// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3a, P5.W3b): the register and what
-// is due asked for as the page hands them; an order's receipts by the order's id, and never another order's
-// meanwhile (P5.W5a); the record asking again while a file of it is being scanned, for no signal says that a
-// scan has answered; and each write handing the API what the screen handed it. What each re-reads after its
-// answer is in `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have no DOM, so each hook
-// is called for the options it hands the query or the mutation, over an api client that is watched.
+// How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3a, P5.W3b): the register and what is
+// due asked for as the page hands them; an order's receipts by the order's id, and never another order's
+// meanwhile (P5.W5a), nor what another receipt has left to return (P5.W4a); the record asking again while a
+// file of it is being scanned, for no signal says that a scan has answered; and each write handing the API
+// what the screen handed it. What each re-reads after its answer is in `administration-keys.spec.ts` and
+// `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for the options it hands the query or
+// the mutation, over an api client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
 import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
@@ -16,12 +17,14 @@ import {
 } from '../goods-receipt-fixtures';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
+import { returnableLines } from '../supplier-return-fixtures';
 import {
   goodsReceiptKey,
   goodsReceiptListKey,
   itemListKey,
   orderGoodsReceiptsKey,
   receivableKey,
+  returnableLinesKey,
 } from './administration-keys';
 import { useItemFilterSearch } from './catalog-queries';
 import { fetchGoodsReceiptAttachment } from './goods-receipts-api';
@@ -35,6 +38,7 @@ import {
   useReceivable,
   useRemoveGoodsReceiptAttachment,
   useRereadGoodsReceipt,
+  useReturnableLines,
   useUpdateGoodsReceipt,
 } from './goods-receipts-queries';
 
@@ -125,6 +129,24 @@ describe('the reads', () => {
     await expect(read.queryFn()).resolves.toEqual([orderReceipt()]);
     expect(get).toHaveBeenCalledExactlyOnceWith('/administration/goods-receipts/of-order/po-1');
     expect(optionsOf(useOrderGoodsReceipts('po-1', false)).enabled).toBe(false);
+  });
+
+  it('ask for what is left to return by the receipt’s id, again on the return to the tab, and only when the page asks', async () => {
+    const read = optionsOf(useReturnableLines('gr-1', true));
+    expect(read).toMatchObject({
+      queryKey: returnableLinesKey('gr-1'),
+      enabled: true,
+      retry: false,
+      refetchOnWindowFocus: true,
+    });
+    // What the receipt before has left would stand here as this one's.
+    expect(read.placeholderData).toBeUndefined();
+    vi.mocked(get).mockResolvedValue(returnableLines());
+    await expect(read.queryFn()).resolves.toEqual(returnableLines());
+    expect(get).toHaveBeenCalledExactlyOnceWith(
+      '/administration/goods-receipts/returnable-lines?goodsReceiptId=gr-1',
+    );
+    expect(optionsOf(useReturnableLines('gr-1', false)).enabled).toBe(false);
   });
 
   it('ask for a record once by its id, and not at all without one', () => {

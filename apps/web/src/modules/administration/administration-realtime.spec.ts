@@ -24,6 +24,7 @@ import {
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
   receivableKey,
+  returnableLinesKey,
   rfqComparisonKey,
   rfqKey,
   rfqListKey,
@@ -33,6 +34,8 @@ import {
   stockAdjustmentsAwaitingDecisionKey,
   supplierKey,
   supplierListKey,
+  supplierReturnKey,
+  supplierReturnListKey,
 } from './api/administration-keys';
 import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
@@ -53,6 +56,7 @@ const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.t
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
 const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
 const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
+const RETURN_QUERIES = readFileSync(join(HERE, 'api/supplier-returns-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -481,11 +485,12 @@ describe('the goods receipt’s realtime row', () => {
     ]);
   });
 
-  it('reaches the register, what is due at the stores, an order’s receipts and every record', () => {
+  it('reaches the register, what is due at the stores, an order’s receipts, what is left to return of one and every record', () => {
     for (const key of [
       goodsReceiptListKey({ page: 1 }),
       receivableKey({ page: 1 }),
       orderGoodsReceiptsKey('po-1'),
+      returnableLinesKey('gr-1'),
       goodsReceiptKey('gr-1'),
     ]) {
       expect(key.slice(0, 2)).toEqual(receipts);
@@ -493,7 +498,12 @@ describe('the goods receipt’s realtime row', () => {
   });
 
   it('is joined by no holder of `.create` alone, nor an order’s by one of its `.approve` alone, so what they read is read again on the return to the tab', () => {
-    for (const read of ['useReceivable', 'useGoodsReceipt', 'useOrderGoodsReceipts']) {
+    for (const read of [
+      'useReceivable',
+      'useGoodsReceipt',
+      'useOrderGoodsReceipts',
+      'useReturnableLines',
+    ]) {
       const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
       expect(at, read).toBeGreaterThan(-1);
       expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(
@@ -503,7 +513,7 @@ describe('the goods receipt’s realtime row', () => {
   });
 });
 
-// P5.7: the returns' topic; their screens come in P5.W4.
+// P5.7: the returns' topic, read by their screens (P5.W4a).
 describe('the supplier return’s realtime row', () => {
   const returns = [...administrationKeys.supplierReturns];
 
@@ -523,6 +533,20 @@ describe('the supplier return’s realtime row', () => {
       'administration.goodsReceipt',
       'administration.supplierReturn',
     ]);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [supplierReturnListKey({ page: 1 }), supplierReturnKey('sr-1')]) {
+      expect(key.slice(0, 2)).toEqual(returns);
+    }
+  });
+
+  it('is joined by no holder of `.create` alone, so a return is read again on the return to the tab', () => {
+    const at = RETURN_QUERIES.indexOf('export const useSupplierReturn = (');
+    expect(at).toBeGreaterThan(-1);
+    expect(RETURN_QUERIES.slice(at, RETURN_QUERIES.indexOf('\n  });', at))).toContain(
+      'refetchOnWindowFocus: true',
+    );
   });
 });
 

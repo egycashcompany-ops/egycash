@@ -306,6 +306,28 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: supplier returns, on screen.** P5.W4a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4): the goods given back to suppliers and the receipts
+  put right, «مرتجعات المشتريات», each with its page. **No screen posts a goods receipt or writes a return yet:** both
+  come with the next slice, so for now the list is empty, unless a return was written through the system's API.
+  - «مرتجعات المشتريات» is in the menu and on the module's home page, for whoever may read supplier returns: each one
+    with its status, its goods receipt, its supplier, its warehouse, why its goods go back, how many lines it has and
+    the day it was posted. It is searched by the start of its number or of its receipt's, and filtered by status,
+    warehouse, supplier or the days it was posted on. Warehouses and suppliers no longer in use can be chosen there too.
+  - A return's page says whether goods go back to the supplier or a mistake in the receipt is corrected, how much of
+    each item and why, who wrote it, who posted or cancelled it and when, and shows its files. It also says what the
+    return does to the purchase order: its quantity is to come again, on an order that had closed too; or it goes back
+    to the purchase requests; or the order does not change.
+  - While a return is a draft, whoever may write returns attaches files to it there and removes them, posts it or
+    cancels it. A line is marked when it asks for more than is left to return, and when the reason «أخرى» has no words.
+  - Before a return is posted, a window lists what leaves the warehouse's balance and says why, or says that no balance
+    changes. If the posting is refused, the window says why, and names the item it is about. Where more is asked than
+    there is, it says how much is left to return or is in the warehouse.
+  - The page of a goods receipt shows for each line how much was returned, «المرتجع», once something was, and lists the
+    receipt's returns. A return opens from there, from its purchase order's page and from «حركة المخزون», for whoever
+    may read it.
+  - The page of a posted goods receipt, and of a posted return, shows the price of one unit and the value of each line,
+    before tax, to whoever may see the prices of its purchase order. Nobody else has those columns.
 - **Administrative Affairs: what has arrived of a purchase order, on screen.** P5.W5 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): a purchase order that was sent to its supplier says what
   has arrived of it and what is still to come. **No screen posts a goods receipt yet,** so for now an order says that
@@ -380,8 +402,8 @@ its entry here in the same PR.
   - When nothing more is to come, the purchase order closes by itself, and with it each of its purchase requests that
     has nothing left to order or to wait for.
   - What the goods cost is told of a posted receipt alone, to whoever may read the purchase orders of the branch that
-    bought them. Whoever only keeps the store is told no price. The receipt's own page shows none yet; «حركة المخزون»
-    shows what each movement cost, as before, to whoever sees the purchase orders of the whole company.
+    bought them. Whoever only keeps the store is told no price. The receipt's own page shows it from P5.W4a on, above;
+    «حركة المخزون» shows what each movement cost, as before, to whoever sees the purchase orders of the whole company.
   - A receipt that was entered wrongly is corrected by a supplier return, and goods given back to their supplier leave
     the stock by one. There are posted receipts to write them on from now on, through the API as well.
   - On the pages of today, «تعديل إذن الاستلام» is disabled on a draft whose purchase order takes no more goods, and
@@ -392,7 +414,7 @@ its entry here in the same PR.
     A purchase order that the receipt closed has a row of its own, and so has each request that closed with it.
 - **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.9, §10): a draft return, «مرتجع مشتريات», can be posted.
-  It still has no screen. It is written on a goods receipt that was posted, and those come with P5.8a, above.
+  Its page came with P5.W4a, above. It is written on a goods receipt that was posted, and those come with P5.8a, above.
   - Whoever may write returns in a store may post its drafts, their own among them. The return then takes its number,
     `SRN-2026-000001`, and its goods leave the stock in the same step: all of it is done, or none of it. A posted return
     is never changed or cancelled.
@@ -436,8 +458,8 @@ its entry here in the same PR.
     again. The goods receipts, and what awaits a decision or a delivery, did so already.
 - **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
-  supplier of a goods receipt that was posted, «مرتجع مشتريات». It has no screen yet. Goods receipts are posted from
-  P5.8a on, above.
+  supplier of a goods receipt that was posted, «مرتجع مشتريات». Its page came with P5.W4a, above; the form that writes
+  one is still to come. Goods receipts are posted from P5.8a on, above.
   - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
     not as ordered, expired, or another reason in words.
   - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
@@ -490,7 +512,7 @@ its entry here in the same PR.
     on. Suppliers and items no longer in use can be chosen there too.
   - A receipt's page shows for each line how much the supplier delivered, how much was accepted, how much was refused
     and why, with who wrote the receipt and the supplier's papers, «مستندات التوريد». While it is a draft, whoever may
-    write it attaches files to it there and removes them, or cancels it. No price is shown to anybody.
+    write it attaches files to it there and removes them, or cancels it. No price is shown there before P5.W4a, above.
   - Above a draft the page says that nothing was added to the store's balance by it, and that its purchase order cannot
     be cancelled while it stands; or, once the order takes no more goods, that the draft is to be cancelled. It also
     says when the reader approved the order, and so may not post its receipt, and when there is another draft for the
@@ -526,7 +548,7 @@ its entry here in the same PR.
   - It takes the supplier's own number of the delivery note, and up to 20 files, PDF or images. When the same note
     number was already used for that supplier, in any store, the receipt says so and is saved all the same.
   - Whoever receives for a store writes on any order that delivers to it, whichever branch bought the goods, and needs
-    no permission on purchase orders. The receipt shows no prices.
+    no permission on purchase orders. A draft shows no prices.
   - A draft adds nothing to the stock and changes nothing of the order. While it stands its store cannot be retired,
     and its order can be neither cancelled nor closed: the answer names the store, whoever wrote the draft and its day.
     Any colleague who may write in that store can change it or cancel it.

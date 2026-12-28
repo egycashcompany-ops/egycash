@@ -149,7 +149,7 @@ export const receiptDraft = (
   postedByUserId: null,
   cancelledAt: null,
   cancelledByUserId: null,
-  // As the server lists them: the posting has no button before P5.W4.
+  // As the server lists them: the posting has no button before P5.W4b.
   availableActions: [act('edit', CREATE), act('post', CREATE), act('cancel', CREATE)],
   ...over,
 });

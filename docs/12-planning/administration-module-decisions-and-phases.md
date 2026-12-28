@@ -7222,6 +7222,60 @@ Repository-wide findings outside this module are listed for the owner in
     "post it or cancel it first", which turns true once a screen posts a receipt.
   - *Rollback* (RK-30; §15 there): with P5.W5a, in one revert, while no goods receipt is posted and P5.W4 is not merged.
     Once a receipt is posted it is not reverted: this page alone ends such an order, and counts what is left of it.
+- **P5.W4a built** (2026-12-27). The supplier returns on screen, but for their form, as the P5 re-detail's §9.2 to §9.4
+  and §13.2 say: the register «مرتجعات المشتريات»; and the record, with its files, its posting and its cancel. With them
+  come the navigation row, the home page's tile, and the link from a movement to the return that made it, its reason in
+  words. A posted receipt's record says what went back of each line, lists its returns, and says its prices. They stand
+  on what P5.7 and P5.8 built: no route, key or contract of the API changes. Where the code had to choose, or does other
+  than the re-detail says:
+  - *P5.W4 is two pull requests* (§3, corrected there), and the way out comes first: a return can be posted on screen
+    before any receipt can. No screen begins a return, edits one or posts a receipt before P5.W4b, which merges right
+    after. Until then the register has no button and says of an empty list only that there is none; the return's record
+    draws nothing for the `edit` that the server lists, nor the receipt's for `post` and `return`; and the sentence
+    above a draft receipt stays, for it is still true.
+  - *What becomes of the quantity on the order is the server's word,* never worked out from the order or from the kind
+    of return. Of a posted one it is `gaveBack`. Of a draft it is what the receipt's own read answers now
+    (`returnable-lines`, `outcome`), asked by whoever holds either of that read's two keys and only once the draft has a
+    line. Where no answer came, or the last one failed, nothing is said. That read sits under `goodsReceipts` (§10,
+    added there): it follows the order, whose topic reaches no return.
+  - *The posting says first what leaves the balance and why,* goods that go back or a receipt typed wrong; then what
+    becomes of the order; then how much, by unit and line by line. A line that never entered the balance is not listed,
+    and it is said that it takes nothing off; where no line did, that no balance changes. Such a return is posted all
+    the same, for the order counts it. Of a draft with no line it says that it has none, and the server refuses it.
+  - *The confirm is held whenever the record now lists no posting that may be made,* its version moved or not. An
+    opening's asks it of a moved version alone. One still listed says its own reason; one listed no more, that it moved
+    on.
+  - *A press no answer came to waits for the record to be read again,* over a close of the dialog too, and its confirm
+    stays shut while that reading has failed, as an opening's (P5.W2). Where the record then shows it done, the dialog
+    says in whose name it stands.
+  - *A refusal names its item and its figure:* what is left to return, or what is on hand. A unit that changed is not
+    said in the words of its code, which ask for the quantity to be written again: a return is in its receipt's unit, so
+    it waits until the item's is put back.
+  - *Nothing is said beforehand of an item, a unit or a warehouse that changed since.* The server names none of them on
+    a return's lines. A retired item goes back all the same, and a retired warehouse refuses only what moves stock.
+  - *The prices are drawn where the record names a currency,* on both records, under «قيمة المقبول قبل الضريبة» and
+    «قيمة المرتجع قبل الضريبة». Nobody else has a column of them, and no row adds the lines up.
+  - *«المرتجع» is a column of a receipt once something of it went back.* What is still left to return of each of its
+    lines is not drawn there: the return's own record says it.
+  - *The kind of the document decides the words of a reason* (`stockReasonKey`). An adjustment and a return share the
+    codes `damaged`, `expired` and `other`, and each says them in its own words. Until now the movements said those
+    three of a return in the adjustment's, and nothing of its other two.
+  - *One arrow for the row and the tile, turned with the reading direction* (`ReturnIcon`, §9.2, corrected there).
+    `UndoIcon` itself does not turn, and its other users draw it as they did.
+  - *The files stand under «المستندات المؤيدة»,* as an opening's do.
+  - *The receipt a link asks about is a chip,* and is not remembered (`ReceiptChip.tsx`, after `OrderChip.tsx`).
+  - *What P5.W5 left to P5.W4 is here but for one sentence:* a return's number is a link, on its receipt and on its
+    order, for whoever may open it; the receipt's record draws `GoodsReceiptReturns`; and a return's reasons have their
+    words.
+  - *Files that §13.2 did not name* (added there): `SupplierReturnActionDialogs.tsx`, `ReceiptChip.tsx`,
+    `lib/supplier-return-view.ts`, `api/administration-keys.ts` and the pieces of other documents that now take a return
+    too.
+  - *Owed to P5.W4b:* the return's form, with its button on the record and «مرتجع إلى المورد» on the receipt's; the
+    receipt's «ترحيل», which takes `goodsReceipts.draftNote` and `goodsReceipts.editor.draftOnly` out, and makes "post
+    it or cancel it first", the sentence that P5.W5 left, true; and the way on from an empty register.
+  - *Rollback* (RK-30): revert the change, after P5.W4b if that is merged, and while no goods receipt is posted. Once
+    one is, this stays (the re-detail's §15, added there): the API alone may then write a return, and it still has to be
+    read, posted or cancelled.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

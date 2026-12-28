@@ -1,7 +1,7 @@
-// What an act on a purchase request, an RFQ, a stock adjustment, an opening balance or a goods receipt
-// re-reads once it is answered, or is not: its reader is told to look at where the document stands, so the
-// page has to show that (after P4.W4). Each hook is run over a real QueryClient, with its call to the server
-// alone standing in. An order's acts are `administration-keys.spec.ts`'s.
+// What an act on a purchase request, an RFQ, a stock adjustment, an opening balance, a goods receipt or a
+// supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
+// stands, so the page has to show that (after P4.W4). Each hook is run over a real QueryClient, with its call
+// to the server alone standing in. An order's acts are `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,12 +19,15 @@ import * as rfqsApi from './rfqs-api';
 import * as rfqs from './rfqs-queries';
 import * as adjustmentsApi from './stock-adjustments-api';
 import * as adjustments from './stock-adjustments-queries';
+import * as returnsApi from './supplier-returns-api';
+import * as returns from './supplier-returns-queries';
 
 vi.mock('./goods-receipts-api');
 vi.mock('./opening-balances-api');
 vi.mock('./purchase-requests-api');
 vi.mock('./rfqs-api');
 vi.mock('./stock-adjustments-api');
+vi.mock('./supplier-returns-api');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,8 +46,20 @@ const SAVED = [...ADJUSTMENTS, administrationKeys.items];
 /** An opening's posting moves the stock, and nothing of one waits on management; its saves are as those. */
 const OPENINGS = [administrationKeys.openingBalances, administrationKeys.stock];
 const OPENINGS_SAVED = [...OPENINGS, administrationKeys.items];
-/** An order's record says which drafts stand on it, and a posting moves the stock and the requests too. */
+/**
+ * An order's record says which drafts stand on it, and a posting moves the stock and the requests too. A
+ * return's draft says what is left of its receipt.
+ */
 const RECEIPTS = [
+  administrationKeys.goodsReceipts,
+  administrationKeys.stock,
+  administrationKeys.purchaseOrders,
+  administrationKeys.purchaseRequests,
+  administrationKeys.supplierReturns,
+];
+/** A return's posting moves what its receipt's does. */
+const RETURNS = [
+  administrationKeys.supplierReturns,
   administrationKeys.goodsReceipts,
   administrationKeys.stock,
   administrationKeys.purchaseOrders,
@@ -160,6 +175,20 @@ const ACTS: Case[] = [
     receiptsApi.removeGoodsReceiptAttachment,
     RECEIPTS,
   ],
+  ['post a return', returns.usePostSupplierReturn, returnsApi.postSupplierReturn, RETURNS],
+  ['cancel the return', returns.useCancelSupplierReturn, returnsApi.cancelSupplierReturn, RETURNS],
+  [
+    'add a file to the return',
+    returns.useAddSupplierReturnAttachment,
+    returnsApi.addSupplierReturnAttachment,
+    RETURNS,
+  ],
+  [
+    'remove a file of the return',
+    returns.useRemoveSupplierReturnAttachment,
+    returnsApi.removeSupplierReturnAttachment,
+    RETURNS,
+  ],
 ];
 
 /** What the act re-read after `error`, or after it was taken. */
@@ -192,7 +221,7 @@ const unanswered = async (onLine: boolean): Promise<Error> => {
   return error as Error;
 };
 
-describe('an act on a request, an RFQ, a stock adjustment, an opening balance or a goods receipt', () => {
+describe('an act on a request, an RFQ, an adjustment, an opening, a receipt or a return', () => {
   it.each(ACTS)(
     're-reads what it changes when it was taken, and when it may have been: %s',
     async (_act, useAct, send, all) => {
@@ -380,6 +409,51 @@ describe('a receipt’s act refused, by what says that its record is out of date
     // No box of a receipt searches the items, so none of what one found is forgotten.
     expect(forgotten).not.toHaveBeenCalled();
     forgotten.mockRestore();
+  });
+});
+
+describe('a return’s act refused, by what says that its record is out of date (P5.W4a)', () => {
+  const {
+    ADMINISTRATION_INSUFFICIENT_STOCK,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
+    STALE_DOCUMENT,
+  } = ErrorCodes;
+  // What its receipt, the store's stock, an item and the store itself refuse, with no version moved.
+  const POSTING = [
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    ADMINISTRATION_INSUFFICIENT_STOCK,
+    ADMINISTRATION_ITEM_UNIT_CHANGED,
+    ADMINISTRATION_WAREHOUSE_INACTIVE,
+  ];
+  it.each([
+    { name: 'the posting', of: 'post a return', judged: POSTING },
+    { name: 'the cancel', of: 'cancel the return', judged: [] },
+    // One taken off already has raised the version, so a file no longer there is never a 404 here.
+    { name: 'a file attached', of: 'add a file to the return', judged: [] },
+    { name: 'a file taken off', of: 'remove a file of the return', judged: [] },
+  ])('$name', async ({ of, judged }) => {
+    const [, useAct, send, all] = ACTS.find(([name]) => name === of) ?? [];
+    if (useAct === undefined || send === undefined) throw new Error(`no act: ${of}`);
+    const refused = (code: string): Promise<unknown[]> =>
+      after(useAct, send, new ApiError(code, 'refused', 422));
+    for (const code of [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, ...judged]) {
+      expect(await refused(code), code).toEqual(all);
+    }
+    for (const code of [
+      ...POSTING.filter((one) => !judged.some((mine) => mine === one)),
+      // The stock's row is asked for again as it stands: the record is as it was.
+      ErrorCodes.ADMINISTRATION_STOCK_ROW_NOT_READY,
+      ErrorCodes.VALIDATION_FAILED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]) {
+      expect(await refused(code), code).toEqual([]);
+    }
+    // One that never left the browser changed nothing.
+    expect(await after(useAct, send, await unanswered(false))).toEqual([]);
   });
 });
 

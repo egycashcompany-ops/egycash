@@ -1967,6 +1967,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | P5Q-2's fact (P5 re-detail §2) | nobody has worked on the system in Administrative Affairs yet: no real order was issued from ECMS, so no goods came on one. How goods that came before their receipt are received has no case today; its recommendation (a) stays the working default for an order issued before its store starts. P5.12 still waits for the rest of the re-detail's §15 | 2026-12-28 | «لامحدش اشتعل السيستم فى الإدارة دى», to the question «هل طلع أي أمر شراء حقيقي من السيستم؟ ولو آه، بضاعته وصلت ولا لسه؟» |
 | Delivery (Status, §18), the start of the stores | they start with no rehearsal and with the postings not timed, so the first real receipt is the first trial: step 2 of the P5 re-detail's §15 is left out, and its criterion 13 is not met and not waited for, nor is this design's §18.3.2, criterion 8, with RK-33's gate for P5 (§17), which 13 carries: the remedies come if real postings turn out slow. P5.12 is built now, and merged when the owner says that steps 3 to 5 there are done: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each store's keeper settled | 2026-12-28 | «نبدا من غير تجربه», to the question «نجرّب على نسخة منفصلة، ولا نبدأ من غير تجربة؟», told that the first real receipt would then be the first trial |
+| Delivery (Status, §18), the stores may start | steps 3 to 5 of the P5 re-detail's §15 are done, by the owner's word: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each branch's keepers settled. Nobody read production's data to check it. P5.12 is merged on it; each store then starts by steps 6 to 9 there, and P6 is not started | 2026-12-28 | «خلصت فعّل بدء المخازن», to the question «لما الخطوات التلاتة تخلص، تحب أدمج تفعيل بدء المخازن وأنزّله على النظام؟», put with the three steps and with what an item that moves before its opening loses |
 | There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement and rehearsal that this design and the re-details of P2 to P5 put on staging has no place until the owner names one, and the start of the stores waits for none (above). The acceptances are proposed at the first store's first real receipts (P5 re-detail §16, criterion 25), unless the owner names another place | 2026-12-02, recorded here 2026-12-28 | none quoted there: both tell the decision in their own words |
 
 ---
@@ -7769,17 +7770,18 @@ Repository-wide findings outside this module are listed for the owner in
   stock adjustments and the ledger behind them are merged, in twenty-nine of the thirty pull requests of code of the
   re-detail's §3 ([administration-module-phase-5.md](administration-module-phase-5.md)): from the count that opens a
   store to the receipt that closes an order and the requests it ends, with their papers, files and notices. The
-  thirtieth, P5.12, starts the stores: the owner gave the word on 2026-12-28, without a rehearsal, and it is merged when
-  they say that §15's steps 3 to 5 there are done. Until then no ready-made role but the system administrator's can post
-  an opening or a receipt, and no late delivery is told of. A "P5 closed" entry records the owner's acceptance here,
-  with their words, when it is given.
+  thirtieth, P5.12, starts the stores: the owner gave the word on 2026-12-28, without a rehearsal, and it was merged
+  once they said, the same day, that §15's steps 3 to 5 there are done (§16.12). Until then no ready-made role but the
+  system administrator's could post an opening or a receipt, and no late delivery was told of. A "P5 closed" entry
+  records the owner's acceptance here, with their words, when it is given.
   - *The criteria* (§16 there), as they now read. 1 to 12, 15, 17 and 22 to 24 are met, but for what P5.12 brings: the
     late deliveries' notice, which it arms (22), the pins of §12.3 that move with it (23), and its own entry here (24).
     14, 16, 18, 19 and 20 are met as far as a test can say, and each waits for a person: a keeper and the owner at the
     first store's first receipts, whoever prints the papers and the cards on a real printer, and whoever opens the files
-    in Microsoft Excel. 14 waits for P5.12 too, for its case adds to the storekeeper's role the key that receives, which
-    the role has only then. 21 is met as it reads before P5.12. 13, the hundred lines, is not met: it cannot be measured
-    without a place for it, and the owner starts the stores without it. 25 is the owner's.
+    in Microsoft Excel. 14 waited for P5.12 too, for its case added to the storekeeper's role the key that receives,
+    which the role has only since then (P5.12's entry, below). 21 was met as it read before P5.12. 13, the hundred
+    lines, is not met: it cannot be measured without a place for it, and the owner starts the stores without it. 25 is
+    the owner's.
   - *How they were checked.* Five readers read the code and the specs against each criterion's own words, 169 clauses,
     and one more tried to refute what they questioned: 128 held as they stood, and 41 were questioned. None is a fault
     of the API. Six were held by a test weaker than the clause. Three of them, the ledger's one door, are closed by a
@@ -7823,15 +7825,44 @@ Repository-wide findings outside this module are listed for the owner in
     above name; the readings of its §1.2, with the four that depart; that one keeper alone can lower a store's stock by
     a return; that whoever reads the audit trail reads an opening's cost there; what a balance does not show until P6;
     and that the first run of the late deliveries tells of every order that is late by then.
-  - *Owed before a store starts* (§15 there, steps 3 to 5; step 2 is left out by the owner's word): each item's kind and
-    unit read once more; the storekeeper's role taken off whoever holds it, and then the chain of the adjustments; and
-    the opening's two holders, and who keeps the stores of each branch. *Owed beside those steps:* the list of who holds
-    the ready-made roles, which §3 there wanted read before P5.2, asked for since 2026-12-22 and not recorded, though
-    roles have widened since, six of them in this phase. P5.12 widens three of the six again.
+  - *Owed before a store starts* (§15 there, steps 3 to 5; step 2 is left out by the owner's word), and done by their
+    word of the same day (§16.12): each item's kind and unit read once more; the storekeeper's role taken off whoever
+    holds it, and then the chain of the adjustments; and the opening's two holders, and who keeps the stores of each
+    branch. *Owed beside those steps:* the list of who holds the ready-made roles, which §3 there wanted read before
+    P5.2, asked for since 2026-12-22 and not recorded, though roles have widened since, six of them in this phase. P5.12
+    widens three of the six again.
   - *Still owed from before.* The owner's acceptance of Phase 1 (criterion 9), P2 (15), P3 (15) and P4 (17); P2's 8, the
     contention run, which has no place either; and P3's comparison and P4's register opened in Microsoft Excel. Neither
     has a file to open yet, for nothing real is written in them (§16.12): the first real ones will be opened.
   - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
+- **P5.12 built** (2026-12-28), the start of the stores, on the owner's word of that day (§16.12). It waited, green,
+  until they said that §15's steps 3 to 5 of the re-detail are done, and is merged on that word (§16.12). Two keys join
+  the ready-made roles: `administrationGoodsReceipt.create` the storekeeper's, and `administrationStock.openBalance` the
+  affairs manager's and the master-data administrator's. And the fifth daily task is armed,
+  `administration.lateDeliveries`, at the hour of the other four.
+  - *Why it waits for those steps.* The boot sync gives a role's new key at once to whoever holds the role. A keeper who
+    receives before the store is counted moves the item, and its opening is then refused for good. No code keeps the two
+    in order: the storekeeper's role does, which nobody holds in a branch before the openings of its stores are posted
+    (§15 there, steps 4 and 7).
+  - *What stands in the rehearsal's place* (`administration-store-start.spec.ts`): people who hold one ready-made role
+    each and no other key do the acts of §15 there in their order. The master-data administrator writes the count less
+    what came on an open order, and may not post it; the affairs manager posts it. The keeper receives that delivery and
+    the next, which was typed one too many and closed the order; an entry error opens it again and the last one closes
+    it; a damaged one goes back; what left on paper leaves by an adjustment that the manager approves. The balances end
+    as the shelf does and the integrity report finds nothing. The others are refused the opening and the receipt, and
+    the keeper the decision of their own adjustment. It is a test's data on a test's database: what a person makes of
+    the pages, of the papers and of a real count is still not tried.
+  - *The first run of the task* finds no order today, for none was issued (§16.12). It tells of whatever is late by
+    then.
+  - *Tests.* The spec of the manifest holds who has the two keys, that no key of the module is out of every bundle, and
+    the task; the case of the keeper alone (criterion 14 there) signs in with the role and no key beside it; and the
+    late deliveries' last case has the scheduler run the task by its name.
+  - *Files §13 there did not name* (added there): a comment of `purchase-order-sweeps.ts` and of the orders' `index.ts`,
+    and the lines of the bounded contexts and of the module hierarchy.
+  - *Rollback* (RK-30; §15 there): a revert takes the two keys off the roles at the next boot and disarms the task, and
+    leaves what was posted. The stores that have begun can then receive nothing, which is §15's lasting way to stop them
+    all; so once a store has begun, a fault is mended forward. To stop the stores of one branch, with no deploy, the
+    storekeeper's role is taken off whoever holds it there.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

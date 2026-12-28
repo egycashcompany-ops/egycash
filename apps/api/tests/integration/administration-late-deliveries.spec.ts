@@ -3,8 +3,8 @@
 // its buyer and to whoever receives at the stores it is to come to. What its receipts and its returns tell
 // is `administration-delivery-notices.spec.ts`'s.
 //
-// NOTHING RUNS IT YET: its task is armed with the key that records a receipt (P5.12). So a case calls it
-// from the orders' index, as the manifest will, and one holds that the scheduler does not know it.
+// Its task was armed with the key that records a receipt (P5.12). A case calls the run from the orders'
+// index, as the manifest does, to say at which instant; the last one has the scheduler run it, by its name.
 //
 // What a mocked spec cannot see: who holds the receipts' key in the branch of a store; that one notice stays
 // one, over runs that follow one another and two that meet; the orders that the database hands over, beyond
@@ -500,27 +500,35 @@ describe('each of its notices (P5 plan §11.1, §11.3)', () => {
 });
 
 describe('its task (P5 plan §11.2, §15; P5.12)', () => {
-  it('is not armed: the scheduler has the module’s other four, and runs none by its name', async () => {
+  it('is the module’s fifth, and the scheduler runs it by its name: an order of yesterday is told of, and one of today is not', async () => {
     const tasks = '/api/v1/platform/scheduled-tasks';
     const signed = (req: request.Test): request.Test =>
       req.set('Authorization', `Bearer ${here.world.adminToken}`);
     const res = await signed(request(here.world.app).get(tasks));
-    const keys = answered<{ key: string }[]>(res).map(({ key }) => key);
-    expect(keys.filter((key) => key.startsWith('administration.'))).toEqual([
-      'administration.purchaseOrderApprovals',
-      'administration.purchaseRequestApprovals',
-      'administration.rfqBiddingDue',
-      'administration.stockAdjustmentApprovals',
-    ]);
-    expect(keys.filter((key) => /deliver/i.test(key))).toEqual([]);
-
-    const order = await intoA();
-    await dueOn(order, addDaysYmd(cairoYmd(new Date()), -1));
-    const before = await noticeIds();
-    refused(
-      await signed(request(here.world.app).post(`${tasks}/administration.lateDeliveries/run`)),
-      ...([404, 'NOT_FOUND'] as const),
+    const known = answered<{ key: string; cron: string; status: string }[]>(res);
+    expect(
+      known
+        .filter(({ key }) => key.startsWith('administration.'))
+        .map(({ key, cron, status }) => [key, cron, status]),
+    ).toEqual(
+      [
+        'administration.lateDeliveries',
+        'administration.purchaseOrderApprovals',
+        'administration.purchaseRequestApprovals',
+        'administration.rfqBiddingDue',
+        'administration.stockAdjustmentApprovals',
+      ].map((key) => [key, '0 6 * * *', 'active']),
     );
-    expect(await sentSince(before)).toEqual([]);
+
+    const [late, due] = [await intoA(), await intoA()];
+    const today = cairoYmd(new Date());
+    await dueOn(late, addDaysYmd(today, -1));
+    await dueOn(due, today);
+    const before = await noticeIds();
+    const ran = await signed(
+      request(here.world.app).post(`${tasks}/administration.lateDeliveries/run`),
+    );
+    expect(ran.status, JSON.stringify(ran.body)).toBe(204);
+    expect(await sentSince(before)).toEqual([...toAll(late, 'A')].sort());
   });
 });

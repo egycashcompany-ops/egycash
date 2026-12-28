@@ -56,8 +56,8 @@ export {
   notifyRequestersGivenBack,
   notifyRequestersReceived,
 } from './purchase-order-notices';
-// Management's desk, which the manifest registers, and the daily sweep it schedules (P4 plan §11); and the
-// late deliveries', which it schedules once receipts are recorded (P5 plan §11.2; P5.12).
+// Management's desk, which the manifest registers, and the two daily sweeps it schedules: the approvals'
+// (P4 plan §11) and the late deliveries' (P5 plan §11.2; P5.12).
 export { registerPurchaseOrderDesk } from './purchase-order-desk';
 export { purchaseOrderFileAuthorizer } from './purchase-order-files';
 // What the orders say they received, and what they hold of the requests, which the integrity report adds up

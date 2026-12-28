@@ -128,7 +128,11 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
         ) : (
           <button
             type="button"
-            className="text-start underline decoration-dotted underline-offset-4 hover:text-brand-700 dark:hover:text-brand-300"
+            // NO DOTTED UNDERLINE — «و الاسم تحتيه نقط ليه» (the owner, 2026-12-28). A register
+            // is read by running down the name column, and a dotted rule under every row is
+            // noise in the one column a reader's eye follows. The name is plain until the
+            // pointer is on it; then it underlines and takes the brand colour.
+            className="cursor-pointer text-start hover:text-brand-700 hover:underline dark:hover:text-brand-300"
             onClick={() => setHolder({ employeeId: row.employeeId, code: row.employeeCode })}
           >
             {row.employeeNameAr}
@@ -216,12 +220,14 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     {
       key: 'actions',
       header: '',
-      // No `align: 'end'`: `evenGaps` widens this column to take the table's leftover width and
-      // keeps its content at the start, so the buttons stay beside the row rather than travelling
-      // to the far edge of the board — see `lib/register-columns.ts`.
+      // The buttons sit at the far edge of the row, which is where they have always been and
+      // where the owner wants them: «دول لا فالشمال خالص زي مكانو» (2026-12-28).
+      align: 'end',
       render: (row) =>
         can('professionalLicence.edit') ? (
-          <span className="flex items-center gap-1.5">
+          // `gap-3`, not `gap-1.5`: two buttons a hair apart read as one tangled control —
+          // «زرار التعديل و حذف قريب اوي كدا … و متشابك» (the owner, same day).
+          <span className="flex items-center justify-end gap-3">
             <Button variant="secondary" size="sm" onClick={() => setStepping(row)}>
               {t('security.professionalLicences.move')}
             </Button>

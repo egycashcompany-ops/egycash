@@ -239,18 +239,33 @@ describe('POST /security/weapon-licenses', () => {
     expect(licence.militaryExemption).toBe(true);
     // The company-only half is still absent, which is what the halves rule is actually for.
     expect(licence.kind).toBeNull();
+    // Null because none was SENT, not because this half may not carry one — see the next spec.
     expect(licence.issuedAt).toBeNull();
   });
 
-  it('refuses a personal licence carrying an ISSUE date (400, field named)', async () => {
+  it('ACCEPTS a personal licence carrying an ISSUE date — the issue date is both halves\u2019', async () => {
+    // The owner's «بيان كشف السلاح» prints the issue date under «عهدة الشركة» only, and an earlier
+    // draft refused it here with a 400. Then his own sheets refused that reading: 33 of their 251
+    // rows carry «إعفاء ق . م» — a personal-half fact — TOGETHER with «تاريخ الاصدار». Asked which
+    // of the two to drop, he refused the question: «انا عاوزها زي مهي كدا دي مش اخطاء»
+    // (2026-12-28). A licence is issued on a day whoever filed for it, and this spec is what stops
+    // the stricter reading coming back and taking 33 real dates with it.
     const res = await request(app)
       .post(URL)
       .set(...auth(clerkToken))
-      .send({ employeeId: GUARD.toString(), ownership: 'personal', issuedAt: '2024-01-01' });
+      .send({
+        employeeId: GUARD.toString(),
+        ownership: 'personal',
+        issuedAt: '2024-01-01',
+        militaryExemption: true,
+      });
 
-    // 400 and not 422: a field that does not apply to this half is a malformed request.
-    expect(res.status).toBe(400);
-    expect(JSON.stringify(res.body)).toContain('issuedAt');
+    expect(res.status).toBe(201);
+    const licence = data<SecurityWeaponLicenseDto>(res);
+    expect(licence.issuedAt).toBe('2024-01-01');
+    expect(licence.militaryExemption).toBe(true);
+    // «مؤمنة/مؤقتة» is still company-only: the data never argued with that half of the rule.
+    expect(licence.kind).toBeNull();
   });
 
   it('refuses a company licence carrying «إعفاء ق م» (400)', async () => {
@@ -319,12 +334,36 @@ describe('PATCH /security/weapon-licenses/:id', () => {
     expect(res.status).toBe(200);
     const corrected = data<SecurityWeaponLicenseDto>(res);
     expect(corrected.ownership).toBe('personal');
-    // «مؤمنة/مؤقتة» and the issue date mean nothing on a personal licence, so they go.
+    // «مؤمنة/مؤقتة» means nothing on a personal licence, so it goes.
     expect(corrected.kind).toBeNull();
+    // The issue date goes too, but for a different reason: a PATCH REPLACES the halves, and this
+    // one sent none. The next spec is the proof that sending one keeps it.
     expect(corrected.issuedAt).toBeNull();
     expect(corrected.militaryExemption).toBe(true);
     // The expiry is both halves', so a correction does not throw away the date the sweep reads.
     expect(corrected.expiresAt).toBe('2027-06-30');
+  });
+
+  it('KEEPS an issue date sent with a correction to personal', async () => {
+    // The owner's 33 rows again, arriving by correction rather than by creation: a company licence
+    // re-filed as personal with «إعفاء ق . م» must be able to carry its «تاريخ الاصدار» across.
+    const filed = await fileCompanyLicence();
+    const res = await request(app)
+      .patch(`${URL}/${filed.id}`)
+      .set(...auth(clerkToken))
+      .send({
+        ownership: 'personal',
+        issuedAt: '2024-01-01',
+        militaryExemption: true,
+        version: filed.version,
+      });
+
+    expect(res.status).toBe(200);
+    const corrected = data<SecurityWeaponLicenseDto>(res);
+    expect(corrected.ownership).toBe('personal');
+    expect(corrected.issuedAt).toBe('2024-01-01');
+    expect(corrected.militaryExemption).toBe(true);
+    expect(corrected.kind).toBeNull();
   });
 
   it('refuses a stale version (409)', async () => {

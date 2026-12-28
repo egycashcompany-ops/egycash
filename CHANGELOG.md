@@ -2062,6 +2062,10 @@ its entry here in the same PR.
 - **«الإجراءات» on an employee's profile opens inside the screen on a phone** (owner, 2026-12-28: «بص الإجرائات بتظهر
   ازاى ؟ على الموبايل»). The list opened away from the screen, so most of it could not be read or pressed, in Arabic
   and in English. «يحتاج انتباهك» on the vault dashboard had the same fault and the same fix.
+- **An employee's name is whole at the head of their profile** (owner, 2026-12-28). Beside the photo a phone leaves
+  room for a word or two, and the rest was cut («…»). A long name now goes on to the next line, on every screen.
+- **«طباعة النوتس» on the settlement plan opens inside the page** (owner, 2026-12-28). In the English page, on some of
+  the wider phones, its menu ran past the left edge and hid the first letters of its choices.
 - **An old Android phone is no longer told to open Chrome, in Chrome** (the owner, 2026-12-28, over an OPPO F3).
   On Android 6 no browser can ask for a fingerprint, and the attendance card sent the person from one to
   another. It now says the phone's Android is too old, and to use the fingerprint device or a newer phone.

@@ -224,3 +224,71 @@ export const applyImportedExit = async (
   );
   return true;
 };
+
+/**
+ * Add employments that ended to somebody's history, and touch nothing else about them.
+ *
+ * For a person who left, came back and is at work: their status, job, branch, data and login are the
+ * current employment's, and none of it is what an old row says. For somebody who has left it can also be
+ * the employment they left LAST, which the record had not heard of: `latest` then carries it, and their
+ * exit and hire date follow it, as they do for everybody (`applyImportedHistory`). A decision not to
+ * rehire them stands.
+ *
+ * PUSHED AND SORTED, never the array rewritten: a rehire or an exit recorded meanwhile keeps its own
+ * period. A record from before periods were kept gets its own employment beside them, because a list
+ * without it would say they did not work here. False when the periods are already there.
+ */
+export const applyImportedPastPeriods = async (
+  employeeId: string,
+  past: readonly ImportedPeriod[],
+  latest: ImportedPeriod | null,
+  by: string,
+): Promise<boolean> => {
+  const _id = new Types.ObjectId(employeeId);
+  const doc = await EmployeeModel.collection.findOne<{
+    hiredAt: Date;
+    exit?: { type: string; effectiveDate: Date; eligibleForRehire?: boolean } | null;
+    employmentPeriods?: unknown[];
+  }>({ _id });
+  if (doc === null || past.length === 0) return false;
+  const own =
+    (doc.employmentPeriods ?? []).length > 0
+      ? []
+      : [
+          {
+            hiredAt: doc.hiredAt,
+            exitedAt: doc.exit?.effectiveDate ?? null,
+            exitType: doc.exit?.type ?? null,
+          },
+        ];
+  const added = past.map(({ hiredAt, exitedAt, exitType }) => ({ hiredAt, exitedAt, exitType }));
+  // The driver's `PushOperator` cannot type a push onto a schemaless collection's array.
+  const update = {
+    $push: { employmentPeriods: { $each: [...own, ...added], $sort: { hiredAt: 1 } } },
+    $set: {
+      ...(latest === null
+        ? {}
+        : {
+            hiredAt: latest.hiredAt,
+            exit: {
+              type: latest.exitType,
+              reason: latest.reason,
+              effectiveDate: latest.exitedAt,
+              eligibleForRehire: doc.exit?.eligibleForRehire ?? true,
+              by: null,
+            },
+          }),
+      updatedBy: new Types.ObjectId(by),
+      updatedAt: new Date(),
+    },
+  } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
+  const { matchedCount } = await EmployeeModel.collection.updateOne(
+    {
+      _id,
+      'employmentPeriods.hiredAt': { $nin: past.map((p) => p.hiredAt) },
+      ...(latest === null ? {} : { status: 'exited' }),
+    },
+    update,
+  );
+  return matchedCount === 1;
+};

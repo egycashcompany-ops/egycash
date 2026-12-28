@@ -21,6 +21,7 @@ import {
   sectionService,
 } from '../platform/organization';
 import { MAX_PAGE_SIZE, type LocalizedString, type RosterOrgSubject } from '@ecms/contracts';
+import { inTurn } from './in-turn';
 import { orgNotes } from './reasons';
 import { orgKey } from './vocabulary';
 
@@ -67,6 +68,14 @@ export const deriveBranchCodes = (
   }
   return { codes, ambiguous };
 };
+
+/** Where a row says somebody works, in the workbook's words. */
+interface PlaceNames {
+  branchName: string | null;
+  departmentName: string | null;
+  sectionName: string | null;
+  jobTitleName: string | null;
+}
 
 export interface OrgResolution {
   branchId: string;
@@ -151,6 +160,7 @@ export class OrgResolver {
    */
   private readonly mintedCodes: string[] = [];
   readonly problems: OrgProblem[] = [];
+  private readonly inTurn = inTurn();
 
   constructor(
     private readonly branchCodes: BranchCodeByName,
@@ -158,12 +168,15 @@ export class OrgResolver {
     private readonly dryRun: boolean,
   ) {}
 
-  async resolve(row: {
-    branchName: string | null;
-    departmentName: string | null;
-    sectionName: string | null;
-    jobTitleName: string | null;
-  }): Promise<OrgResolution | null> {
+  /**
+   * ONE AT A TIME, however many people are being imported at once. What this remembers is what stops it
+   * making a unit twice: two people of one new section, placed together, would each find it missing.
+   */
+  resolve(row: PlaceNames): Promise<OrgResolution | null> {
+    return this.inTurn(() => this.place(row));
+  }
+
+  private async place(row: PlaceNames): Promise<OrgResolution | null> {
     const branch = await this.branch(row.branchName);
     if (branch === null) return null;
     const department = await this.department(branch, row.departmentName);

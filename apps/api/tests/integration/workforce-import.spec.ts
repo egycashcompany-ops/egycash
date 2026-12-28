@@ -21,6 +21,7 @@ import ExcelJS from 'exceljs';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { subscribe } from '../../src/platform/kernel/event-bus';
 import { moduleManifests } from '../../src/modules';
 import { userService } from '../../src/platform/users';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -37,6 +38,7 @@ import { ScreeningModel } from '../../src/modules/hr/recruitment/screening/scree
 import { JobOfferModel } from '../../src/modules/hr/recruitment/job-offers/job-offer.model';
 import { fileService } from '../../src/platform/files';
 import { type AuthContext, type ScopeSelector } from '../../src/shared/types';
+import { AttendancePunchModel } from '../../src/modules/hr/attendance/punches';
 import { nextNationalId } from './helpers/national-id';
 
 let replSet: MongoMemoryReplSet | null = null;
@@ -138,6 +140,11 @@ const writeWorkbook = async (path: string, master: Person[], resignation: Person
   r.addRow(RESIGNATION_HEADERS);
   for (const p of resignation) r.addRow(personRow(RESIGNATION_HEADERS, p));
   await wb.xlsx.writeFile(path);
+};
+
+/** Move the day somebody was entered in the system, which a test cannot wait for. */
+const enteredOn = async (code: string, iso: string): Promise<void> => {
+  await EmployeeModel.collection.updateOne({ code }, { $set: { createdAt: new Date(iso) } });
 };
 
 /** The house pattern: an external Mongo when one is offered, otherwise an in-memory replica set. */
@@ -606,6 +613,8 @@ describe('recording that a leaver has left, and only what was agreed to', () => 
     const person = freshPerson();
     const created = await run(`${name}-create.xlsx`, [person], [], ALL_IMPORT_ACTIONS);
     expect(created.counts.imported).toBe(1);
+    // On duty here while that employment was running: entered in the system before they left.
+    await enteredOn(person.code, '2025-01-01');
     const leaver: Person = {
       ...person,
       exit: { reason: 'استقالة', date: new Date('2025-08-31T00:00:00.000Z') },
@@ -802,6 +811,405 @@ describe('recording that a leaver has left, and only what was agreed to', () => 
 });
 
 /**
+ * «الأسماء دى لموظفين مشيوا .. فى منهم رجع وفى لأ .. ولو كانوا رجعوا طبعاً مش هينهي خدمتهم .. هيتضاف بس فى
+ * الـ History بتاعهم .. ولو مشيوا خالص مرجعوش هيتضافوا انهم مشيوا». A list of everybody who ever left, uploaded
+ * over a registry where some of them are at work: it used to end the service of every one of those.
+ */
+describe('somebody the file says left, who may have come back', () => {
+  let nextCode = 9940000;
+  const freshPerson = (hired: string): Person => ({
+    code: String((nextCode += 1)),
+    nationalId: nextNationalId(),
+    name: 'هشام لطفي',
+    hired: new Date(`${hired}T00:00:00.000Z`),
+    site: 'المهندسين',
+  });
+  /** The row of an employment that ended. */
+  const left = (person: Person, hired: string, exited: string, over?: Partial<Person>): Person => ({
+    ...person,
+    hired: new Date(`${hired}T00:00:00.000Z`),
+    exit: { reason: 'استقالة', date: new Date(`${exited}T00:00:00.000Z`) },
+    // What an old row says of somebody's phone and job is what they were then.
+    over: { 'رقم الهاتف': '01000000999', الوظيفة: 'سائق', 'رخصة السلاح': 'شخصي' },
+    ...over,
+  });
+
+  const run = async (
+    name: string,
+    master: Person[],
+    resignation: Person[],
+    apply: readonly ImportAction[],
+  ) => {
+    const file = join(dir, name);
+    await writeWorkbook(file, master, resignation);
+    return runImport({ file, apply: new Set(apply), actorId: adminId });
+  };
+  /** On duty since `hired`, and in the system since `entered`. */
+  const onDuty = async (name: string, hired: string, entered = '2026-10-01') => {
+    const person = freshPerson(hired);
+    const created = await run(`${name}-create.xlsx`, [person], [], ['added']);
+    expect(created.counts.imported).toBe(1);
+    await enteredOn(person.code, entered);
+    return person;
+  };
+  const recordOf = async (code: string) => {
+    const doc = await EmployeeModel.collection.findOne({ code });
+    if (doc === null) throw new Error(`no ${code}`);
+    return doc;
+  };
+  const periodsOf = async (code: string) =>
+    (
+      (await recordOf(code))['employmentPeriods'] as {
+        hiredAt: Date;
+        exitedAt: Date | null;
+        exitType: string | null;
+      }[]
+    ).map((p) => [
+      p.hiredAt.toISOString().slice(0, 10),
+      p.exitedAt?.toISOString().slice(0, 10) ?? null,
+      p.exitType,
+    ]);
+
+  const licencesOf = async (code: string) => {
+    const id = String((await recordOf(code))._id);
+    const held = await securityWeaponLicenseRepository.listByEmployeesSystem([id]);
+    return (held.get(id) ?? []).map((licence) => licence.ownership);
+  };
+
+  it('adds the old employment of somebody who came back, and touches nothing else about them', async () => {
+    const person = await onDuty('came-back', '2024-02-01');
+    const before = await recordOf(person.code);
+    const file = [left(person, '2019-01-01', '2021-02-28')];
+
+    const preview = await run('came-back-a.xlsx', [], file, []);
+    expect(preview.counts).toMatchObject({ history: 1, exits: 0, updated: 0, failed: 0 });
+    expect(preview.history).toEqual([
+      {
+        code: person.code,
+        name: person.name,
+        serving: true,
+        periods: [{ from: '2019-01-01', to: '2021-02-28' }],
+      },
+    ]);
+    expect(await recordOf(person.code)).toEqual(before);
+
+    // EVERY switch on, the way the window opens: their service must not end on any of them.
+    const applied = await run('came-back-b.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(applied.counts).toMatchObject({ history: 1, exits: 0, updated: 0, failed: 0 });
+
+    const after = await recordOf(person.code);
+    expect(await periodsOf(person.code)).toEqual([
+      ['2019-01-01', '2021-02-28', 'resignation'],
+      ['2024-02-01', null, null],
+    ]);
+    const rest = ({ employmentPeriods, updatedAt, updatedBy, ...doc }: Record<string, unknown>) => {
+      void [employmentPeriods, updatedAt, updatedBy];
+      return doc;
+    };
+    expect(rest(after)).toEqual(rest(before));
+
+    // The licence on the old row is not one they carry today: theirs is still the company's alone.
+    expect(await licencesOf(person.code)).toEqual(['company']);
+  }, 240_000);
+
+  it('files no licence off a row that is not about today, whoever its code belongs to now', async () => {
+    const person = await onDuty('old-licence', '2024-02-01');
+    const holder = await onDuty('old-licence-holder', '2024-02-01');
+    const gone = freshPerson('2019-01-01');
+    const report = await run(
+      'old-licence.xlsx',
+      [],
+      [
+        // Refused before it is anybody's: the reason is blank.
+        left(person, '2019-01-01', '2021-02-28', {
+          exit: { reason: '', date: new Date('2021-02-28T00:00:00.000Z') },
+        }),
+        // An employment before their last, under a code somebody else has now.
+        left(gone, '2015-01-01', '2016-12-31', { code: holder.code }),
+        left(gone, '2019-01-01', '2021-02-28'),
+      ],
+      ALL_IMPORT_ACTIONS,
+    );
+    expect(report.counts).toMatchObject({ importedExited: 1, exits: 0, history: 0 });
+    expect(report.rejected).toHaveLength(1);
+    expect(await licencesOf(person.code)).toEqual(['company']);
+    expect(await licencesOf(holder.code)).toEqual(['company']);
+    // The last row of whoever is added is still about them.
+    expect(await licencesOf(gone.code)).toEqual(['personal']);
+  }, 240_000);
+
+  it('is idempotent — the same file again finds the history already there', async () => {
+    const person = await onDuty('came-back-twice', '2024-02-01');
+    const file = [left(person, '2019-01-01', '2021-02-28')];
+    await run('came-back-twice-a.xlsx', [], file, ['history']);
+
+    const again = await run('came-back-twice-b.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(again.counts).toMatchObject({
+      history: 0,
+      exits: 0,
+      updated: 0,
+      unchanged: 1,
+      alreadyExited: 1,
+    });
+    expect(await periodsOf(person.code)).toHaveLength(2);
+  }, 240_000);
+
+  it('writes no history when that was not agreed to', async () => {
+    const person = await onDuty('history-unpicked', '2024-02-01');
+    const file = [left(person, '2019-01-01', '2021-02-28')];
+    const report = await run('history-unpicked.xlsx', [], file, [
+      'addedExited',
+      'exited',
+      'updated',
+    ]);
+    expect(report.counts.history).toBe(1);
+    expect(await periodsOf(person.code)).toEqual([['2024-02-01', null, null]]);
+  }, 240_000);
+
+  it('finds somebody who came back under a new code by their National ID, and keeps that code', async () => {
+    const person = await onDuty('new-code', '2024-02-01');
+    const old = freshPerson('2019-01-01');
+    const file = [
+      left(person, '2015-03-01', '2016-06-30', { code: old.code }),
+      left(person, '2019-01-01', '2021-02-28', { code: old.code }),
+    ];
+    const report = await run('new-code.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ people: 1, history: 1, imported: 0, failed: 0 });
+    expect(report.history[0]?.code).toBe(person.code);
+
+    expect(await employeeRepository.findByCodeSystem(old.code)).toBeNull();
+    expect((await recordOf(person.code))['status']).toBe('active');
+    expect(await periodsOf(person.code)).toEqual([
+      ['2015-03-01', '2016-06-30', 'resignation'],
+      ['2019-01-01', '2021-02-28', 'resignation'],
+      ['2024-02-01', null, null],
+    ]);
+  }, 240_000);
+
+  it('keeps the current employment of a record that has no periods yet', async () => {
+    const person = await onDuty('no-periods', '2024-02-01');
+    await EmployeeModel.collection.updateOne(
+      { code: person.code },
+      { $set: { employmentPeriods: [] } },
+    );
+    await run('no-periods.xlsx', [], [left(person, '2019-01-01', '2021-02-28')], ['history']);
+    expect(await periodsOf(person.code)).toEqual([
+      ['2019-01-01', '2021-02-28', 'resignation'],
+      ['2024-02-01', null, null],
+    ]);
+  }, 240_000);
+
+  it('records that somebody left who never came back, and the employment before that one', async () => {
+    const person = await onDuty('left-for-good', '2022-05-01');
+    const file = [
+      left(person, '2019-01-01', '2021-02-28'),
+      left(person, '2022-05-01', '2026-11-15'),
+    ];
+    const report = await run('left-for-good.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ exits: 1, history: 0, failed: 0 });
+    const after = await recordOf(person.code);
+    expect(after['status']).toBe('exited');
+    expect(await periodsOf(person.code)).toEqual([
+      ['2019-01-01', '2021-02-28', 'resignation'],
+      ['2022-05-01', '2026-11-15', 'resignation'],
+    ]);
+  }, 240_000);
+
+  it('never ends the service of somebody entered here after the day the file says they left', async () => {
+    const person = await onDuty('unsettled', '2019-01-01');
+    const before = await recordOf(person.code);
+    const report = await run(
+      'unsettled.xlsx',
+      [],
+      [left(person, '2019-01-01', '2021-02-28')],
+      ALL_IMPORT_ACTIONS,
+    );
+    expect(report.counts).toMatchObject({ exits: 0, history: 0, updated: 0, failed: 1 });
+    expect(report.rejected[0]?.reason.ar).toContain(person.name);
+    expect(report.rejected[0]?.reason.ar).toContain('28/02/2021');
+    expect(await recordOf(person.code)).toEqual(before);
+  }, 240_000);
+
+  it('never ends the service of somebody who has scanned since the day the file says they left', async () => {
+    const person = await onDuty('scanned', '2019-01-01');
+    const { _id } = await recordOf(person.code);
+    const scan = async (iso: string) =>
+      AttendancePunchModel.create({ employeeId: _id, at: new Date(iso), source: 'device' });
+    const file = [left(person, '2019-01-01', '2026-11-15')];
+
+    // The morning after is a night shift going home.
+    await scan('2026-11-16T05:00:00.000Z');
+    expect((await run('scanned-a.xlsx', [], file, [])).counts.exits).toBe(1);
+
+    await scan('2026-11-20T06:00:00.000Z');
+    const report = await run('scanned-b.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ exits: 0, failed: 1 });
+    expect(report.rejected[0]?.reason.ar).toContain('20/11/2026');
+    expect((await recordOf(person.code))['status']).toBe('active');
+  }, 240_000);
+
+  it('never ends the service of somebody on duty under another code, or of whoever holds the code now', async () => {
+    const recoded = await onDuty('recoded', '2019-01-01');
+    const holder = await onDuty('holder', '2019-01-01');
+    const stranger = freshPerson('2019-01-01');
+    const report = await run(
+      'other-codes.xlsx',
+      [],
+      [
+        left(recoded, '2019-01-01', '2026-11-15', { code: freshPerson('2019-01-01').code }),
+        left(stranger, '2019-01-01', '2026-11-15', { code: holder.code }),
+      ],
+      ALL_IMPORT_ACTIONS,
+    );
+    expect(report.counts).toMatchObject({ exits: 0, imported: 0, failed: 2 });
+    const reasons = report.rejected.map((r) => r.reason.ar).join('\n');
+    expect(reasons).toContain(recoded.code);
+    expect(reasons).toContain(`الكود ${holder.code} مسجَّل في النظام لشخص آخر`);
+    for (const { code } of [recoded, holder]) {
+      expect((await recordOf(code))['status']).toBe('active');
+      expect(await periodsOf(code)).toEqual([['2019-01-01', null, null]]);
+    }
+  }, 240_000);
+
+  it('never ends a service on an exit that has not come yet', async () => {
+    const person = await onDuty('not-yet', '2019-01-01');
+    const before = await recordOf(person.code);
+    const next = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+    const file = [
+      left(person, '2019-01-01', next),
+      left(freshPerson('2019-01-01'), '2019-01-01', next),
+    ];
+    const report = await run('not-yet.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ exits: 0, importedExited: 0, failed: 2 });
+    expect(report.rejected[0]?.reason.ar).toContain('لم يأتِ بعد');
+    expect(await recordOf(person.code)).toEqual(before);
+  }, 240_000);
+
+  it('never ends the second of two employments on a late date for the first', async () => {
+    const person = await onDuty('late-date', '2026-11-20');
+    const on = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+    await EmployeeModel.collection.updateOne(
+      { code: person.code },
+      {
+        $set: {
+          employmentPeriods: [
+            { hiredAt: on('2019-01-01'), exitedAt: on('2026-11-10'), exitType: 'resignation' },
+            { hiredAt: on('2026-11-20'), exitedAt: null, exitType: null },
+          ],
+        },
+      },
+    );
+    const before = await recordOf(person.code);
+    const file = [left(person, '2019-01-01', '2026-11-25')];
+    const report = await run('late-date.xlsx', [], file, ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ exits: 0, history: 0, failed: 1 });
+    for (const date of ['10/11/2026', '20/11/2026', '25/11/2026']) {
+      expect(report.rejected[0]?.reason.ar).toContain(date);
+    }
+    expect(await recordOf(person.code)).toEqual(before);
+  }, 240_000);
+
+  it('goes by a code alone only when the name on it is the same', async () => {
+    const holder = await onDuty('no-id', '2022-01-01');
+    const before = await recordOf(holder.code);
+    const row = left(holder, '2022-01-01', '2026-11-15', { nationalId: '' });
+
+    const other = { ...row, name: 'منير فوزي' };
+    const report = await run('no-id-other.xlsx', [], [other], ALL_IMPORT_ACTIONS);
+    expect(report.counts).toMatchObject({ exits: 0, failed: 1 });
+    expect(report.rejected[0]?.reason.ar).toContain(`باسم «${holder.name}»`);
+    expect(await recordOf(holder.code)).toEqual(before);
+
+    // Written another way, it is still their name.
+    const same = { ...row, name: 'هشام  لطفى' };
+    expect((await run('no-id-same.xlsx', [], [same], [])).counts.exits).toBe(1);
+  }, 240_000);
+
+  it('makes a new section once, for all of its people read at the same time', async () => {
+    const people = Array.from({ length: 10 }, () =>
+      left(freshPerson('2019-01-01'), '2019-01-01', '2021-02-28', {
+        over: { الإدارة: 'إدارة قديمة', القسم: 'قسم قديم', الوظيفة: 'وظيفة قديمة' },
+      }),
+    );
+    const report = await run('one-section.xlsx', [], people, ['addedExited']);
+    expect(report.rejected).toEqual([]);
+    expect(report.counts).toMatchObject({
+      importedExited: 10,
+      departmentsCreated: 1,
+      sectionsCreated: 1,
+      jobTitlesCreated: 1,
+    });
+    // In the file's order, whoever was written first.
+    expect(report.additions.map((a) => a.code)).toEqual(people.map((p) => p.code));
+  }, 240_000);
+
+  it('gives a code two people claim to the first of them, and names it to the second', async () => {
+    const first = freshPerson('2019-01-01');
+    const second = { ...freshPerson('2019-01-01'), code: first.code };
+    const file = [first, second].map((p) => left(p, '2019-01-01', '2021-02-28'));
+    // The preview says what the apply will do, with nobody on record yet.
+    for (const actions of [[], ['addedExited']] as const) {
+      const report = await run('one-code.xlsx', [], file, actions);
+      expect(report.counts).toMatchObject({ importedExited: 1, failed: 1 });
+      expect(report.rejected[0]?.reason.ar).toContain(`الكود ${first.code} وارد في الملف لشخص آخر`);
+    }
+    const kept = (await recordOf(first.code))['personal'] as { nationalId: string };
+    expect(kept.nationalId).toBe(first.nationalId);
+  }, 240_000);
+
+  it('adds an earlier employment of somebody already gone, and leaves their exit as it is', async () => {
+    const person = freshPerson('2022-05-01');
+    await run('gone-a.xlsx', [], [left(person, '2022-05-01', '2024-03-31')], ['addedExited']);
+    const before = await recordOf(person.code);
+    const report = await run(
+      'gone-b.xlsx',
+      [],
+      [left(person, '2019-01-01', '2021-02-28')],
+      ALL_IMPORT_ACTIONS,
+    );
+    expect(report.counts).toMatchObject({ history: 1, updated: 0, failed: 0 });
+    expect(report.history[0]?.serving).toBe(false);
+
+    const after = await recordOf(person.code);
+    expect(after['exit']).toEqual(before['exit']);
+    expect(after['hiredAt']).toEqual(before['hiredAt']);
+    expect(await periodsOf(person.code)).toEqual([
+      ['2019-01-01', '2021-02-28', 'resignation'],
+      ['2022-05-01', '2024-03-31', 'resignation'],
+    ]);
+  }, 240_000);
+
+  it('makes a later employment of somebody already gone the one they left last', async () => {
+    const person = freshPerson('2019-01-01');
+    await run('gone-later-a.xlsx', [], [left(person, '2019-01-01', '2021-02-28')], ['addedExited']);
+    await EmployeeModel.collection.updateOne(
+      { code: person.code },
+      { $set: { 'exit.eligibleForRehire': false } },
+    );
+    const file = [left(person, '2022-05-01', '2024-03-31')];
+    const report = await run('gone-later-b.xlsx', [], file, ['history']);
+    expect(report.counts.history).toBe(1);
+
+    const after = await recordOf(person.code);
+    expect(after['status']).toBe('exited');
+    expect((after['hiredAt'] as Date).toISOString().slice(0, 10)).toBe('2022-05-01');
+    const exit = after['exit'] as { effectiveDate: Date; eligibleForRehire: boolean };
+    expect(exit.effectiveDate.toISOString().slice(0, 10)).toBe('2024-03-31');
+    // Whoever decided they are not to be rehired decided it about the person.
+    expect(exit.eligibleForRehire).toBe(false);
+
+    // The older of the two rows says nothing about them any more.
+    const old = await run(
+      'gone-later-c.xlsx',
+      [],
+      [left(person, '2019-01-01', '2021-02-28')],
+      ALL_IMPORT_ACTIONS,
+    );
+    expect(old.counts).toMatchObject({ history: 0, updated: 0, unchanged: 1, alreadyExited: 1 });
+  }, 240_000);
+});
+
+/**
  * «باجى أضيف الناس دى بيطلعلى مشاكل ليهم .. منهم ناس أصلاً فى دورة التوظيف .. عايزك تعديهم وتعينهم
  * ببياناتهم». The company hired them, gave them codes and put them in its own workbook while their
  * recruitment files stayed open, and every upload refused them after previewing them as new.
@@ -957,6 +1365,21 @@ describe('hiring somebody whose recruitment file is still open', () => {
     const again = await run('pipeline-hire-again.xlsx', [person], ALL_IMPORT_ACTIONS);
     expect(again.counts.fromRecruitment).toBe(0);
     expect(again.counts.unchanged).toBe(1);
+  }, 240_000);
+
+  it('announces each hire once, however many are hired together', async () => {
+    const heard: string[] = [];
+    subscribe('hr.applicant.hired', 'test.hired-once', (event) => {
+      heard.push(String((event.payload as { applicantId: string }).applicantId));
+    });
+    const people = Array.from({ length: 8 }, () => freshPerson());
+    const ids: string[] = [];
+    for (const person of people) ids.push(String((await apply(person))._id));
+
+    const report = await run('pipeline-together.xlsx', people, ['fromRecruitment']);
+    expect(report.rejected).toEqual([]);
+    expect(report.counts.fromRecruitment).toBe(8);
+    expect(heard.filter((id) => ids.includes(id)).sort()).toEqual([...ids].sort());
   }, 240_000);
 
   it('takes the pay from an accepted offer, and marks the offer used', async () => {

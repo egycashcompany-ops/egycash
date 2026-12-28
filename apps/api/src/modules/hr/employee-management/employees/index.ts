@@ -14,6 +14,7 @@ export { buildEmployeeCode } from './employee-number';
 export {
   applyImportedExit,
   applyImportedHistory,
+  applyImportedPastPeriods,
   applyImportedUpdate,
   type ImportedPeriod,
 } from './employee.import';

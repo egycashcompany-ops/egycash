@@ -305,7 +305,7 @@ contracts and tests.
 | **P5.W3a** receipts on screen | The lines due, the register, the record, its attachments, a draft's cancel. No post button | P5.6, P5.W1c | ~2,150 |
 | **P5.W3b** receipts written | Their editor, opened from the lines due and from a draft's record | P5.W3a | ~1,700 |
 | **P5.W4a** returns on screen | The supplier returns' register and record, their files, their posting and their cancel; a movement's link to one; a posted receipt's prices, what went back of it and its returns | P5.8, P5.W3, P5.W5 | ~2,170 |
-| **P5.W4b** posting, and returns written | The return's form, the entry error included, and the way to it from a receipt; the button that posts a receipt | P5.W4a | ~2,300 |
+| **P5.W4b** posting, and returns written | The return's form, the entry error included, and the way to it from a receipt; the button that posts a receipt | P5.W4a | ~2,120 |
 | **P5.W5a** what has arrived | An order's supply and lateness, its received quantities, how it closed, its receipts with their returns; the request's side; why a closed order's signed copy stays. One pull request with P5.W5b | P5.8, P5.W3 | ~520 |
 | **P5.W5b** how an order ends | The short-close; the words of the two cancels once goods came; the requests that have closed already. One pull request with P5.W5a | P5.W5a | ~510 |
 | **P5.W6** papers and cards | The papers, previews and copies, the signed copies, the two cards, the integrity report, the export buttons | P5.9, P5.10, P5.W4 | ~1,750 |
@@ -349,7 +349,7 @@ soon as it is ready.
   cancelled first, and written after, with the button that posts a receipt last of all: the way out comes before the way
   in here too. Between the two nobody starts anything on screen, for no receipt is posted there. The first came to about
   2,170 lines of code and words and 3,270 of specs, against the 1,800 of code that this plan gave the two (added
-  2026-12-27, P5.W4a).
+  2026-12-27, P5.W4a). The second came to about 2,120 and 3,520 (added 2026-12-27, P5.W4b).
 - **P5.11 is two pull requests** (split 2026-12-27; "P5.11" alone means the two). What an adjustment tells needs nothing
   of a receipt, so it came ahead of its place: until then its approvers saw it on the awaiting page alone, and whoever
   wrote it was never told what became of it (§1.5 C21). What a delivery tells keeps the place P5.11 had, after the acts
@@ -368,7 +368,7 @@ soon as it is ready.
   rule in words alone, which every merge would break by giving the keys out.
 - **P5.W3's draft is the one exception** to "nobody can finish". Until P5.W4b is merged it can be edited and cancelled
   but not posted, and while it stands it refuses the buyer's cancel of that order. No ready-made role can write one
-  before P5.12.
+  before P5.12. Since P5.W4b a draft is posted on screen, and nothing is left of the exception (added 2026-12-27).
 - **Attachments travel with the draft, not with the papers.** Files are added only while a document is a draft (design
   §11.4; OD-76 (i)), so the slice that builds the draft builds them.
 - **The sizes are the code's alone,** written with P4's outcome in hand: its slices came to about two thirds more than
@@ -1705,19 +1705,26 @@ share:**
 - *Whoever approved the order* is told on the draft: «اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.» ("You
   approved this purchase order, so you may not post its goods receipt") Their «ترحيل» is disabled with that reason.
   (Corrected 2026-12-27, P5.W3a: it said too that they may write the receipt, which an approver without
-  `administrationGoodsReceipt.create` may not, nor anybody on an order that has ended.)
+  `administrationGoodsReceipt.create` may not, nor anybody on an order that has ended.) (Added 2026-12-27, P5.W4b: they
+  are told once, under the button that this reason holds, or in the note where another one holds it.)
 - *Record:* who wrote it, who posted it and when; lines with delivered, accepted, refused and its reason, and returned
   «المرتجع» once something was; the supplier's papers «مستندات التوريد». (Added 2026-12-27, P5.W4a: and, of a posted
   one, the price of one unit and the value of what was accepted, before tax, where the server names a currency, §9.3.) A
-  draft marks the lines that changed since it was saved, and can be cancelled. Until P5.W4b it says above them that
-  nothing posts it yet and that its order cannot be cancelled while it stands; once that order takes no more goods, that
-  the draft is to be cancelled (added 2026-12-27, P5.W3a). *From P5.W4b* «ترحيل», whose dialog names the store and what
-  will be added, or says that no balance moves (each line of the draft says whether a store keeps its item,
-  `stockTracked`, §6.12; added 2026-12-27, P5.8b); «مرتجع إلى المورد»; and, from P5.W4a, the receipt's returns. The
-  server lists that act, `return`, from P5.7a, and the page passes over it until it has a screen (added 2026-12-27). It
-  lists `post` too, from P5.8a: until P5.W4b the page draws no button for it, held or not, and goes on saying that the
-  system does not post it yet (added the same day). *From P5.W6* the paper, how many times it was printed, and the
-  signed copy.
+  draft marks the lines that changed since it was saved, and can be cancelled. Once its order takes no more goods it
+  says above them that the draft is to be cancelled (added 2026-12-27, P5.W3a; until P5.W4b it said too that nothing
+  posted it yet, and that its order could not be cancelled while it stood). *From P5.W4b* «ترحيل», whose dialog names
+  the store and what will be added, or says that no balance moves (each line of the draft says whether a store keeps its
+  item, `stockTracked`, §6.12; added 2026-12-27, P5.8b); and «مرتجع إلى المورد», for whoever holds both keys that the
+  return's form asks. *From P5.W4a* the receipt's returns. The server listed both acts before they had a button,
+  `return` from P5.7a and `post` from P5.8a, and until then the page drew none for either, held or not (added
+  2026-12-27). *From P5.W6* the paper, how many times it was printed, and the signed copy.
+- *«ترحيل»* (added 2026-12-27, P5.W4b). It says first what is done: the accepted quantities are added to the balance and
+  taken off what is to come, and what corrects one accepted by mistake; or that nothing was accepted; or that no store
+  keeps what was; or that the receipt has no line. Then the two warnings of the draft, the store and the order, how much
+  by unit, and the lines that are added, each with what the posting will ask of it. Beside them an item that no store
+  keeps is not listed, and that is said. A posting is refused by line. The confirm is held once the record lists no
+  posting that may be made, with the reason it now gives, or with that the receipt moved on. Once somebody else posted
+  it under the open dialog, the lines listed are the ones it moved, `movedStock` (added 2026-12-28).
 
 **Supplier returns,** from a posted receipt.
 
@@ -1726,7 +1733,11 @@ share:**
   nothing goes back to the supplier and that the balance goes down by it. Then the receipt's lines, each with what may
   still be returned «المتاح للإرجاع»; the boxes open empty. *It says what becomes of the quantity,* from the API's own
   answer (§7.9): it is to come again on the order, reopened if the wrong receipt had closed it; or, on an order ended
-  short, it goes back to the requests; or, for goods sent back after the order closed, the order does not change.
+  short, it goes back to the requests; or, for goods sent back after the order closed, the order does not change. *Added
+  2026-12-27, P5.W4b:* no answer is chosen for the writer, and no line is drawn before one is given. A draft with no
+  line asks again, for the server stores no answer. Goods that go back are given a reason before the save, and «أخرى»
+  its words before the posting. A line left empty does not go back and is not saved. More than is left to return holds
+  the save, where that is known. Two saves of one draft never leave both kinds on it.
 - *Record* (added 2026-12-27, P5.W4a). Its receipt, its order, its supplier and its store; which of the two it is; what
   becomes of the quantity on the order, once posted what the posting did, and of a draft what posting it would do now;
   who wrote it, and who ended it and when; «المستندات المؤيدة»; and its lines, each with its quantity and its reason. Of
@@ -1834,7 +1845,7 @@ share:**
 | `administration.openingBalance` | `administrationStock.view` | `openingBalances` | P5.4 |
 | `administration.goodsReceipt` | `administrationGoodsReceipt.view` | `goodsReceipts`, `purchaseOrders`, and from P5.7a, which makes the subtree, `supplierReturns` (corrected 2026-12-26, P5.6a) | P5.6a; P5.7a |
 | `administration.supplierReturn` | `administrationSupplierReturn.view` | the same three | P5.7a |
-| `administration.item`, `administration.catalogItem`, `administration.warehouse` (exist) | as built | gain `stock`, whose rows name all three (the unit's added 2026-12-25, P5.2) | P5.2 |
+| `administration.item`, `administration.catalogItem`, `administration.warehouse` (exist) | as built | gain `stock`, whose rows name all three (the unit's added 2026-12-25, P5.2); `administration.item` gains `goodsReceipts` too, for a draft says which of its lines a store keeps (added 2026-12-28, P5.W4b) | P5.2; P5.W4b |
 | `administration.purchaseOrder` (exists) | as built | gains `stock`, for what is on order (added 2026-12-25); `goodsReceipts` | P5.2; P5.6 |
 
 Ten topics become fifteen. A topic and its row in the web's registry land together
@@ -1858,7 +1869,7 @@ Ten topics become fifteen. A topic and its row in the web's registry land togeth
   `supplierReturns`, `stock`, `purchaseOrders`, `purchaseRequests`; an order's act, its four of today
   (`api/purchase-orders-queries.ts`, `PURCHASE_ORDER_SUBTREES`), from P5.2 `stock` and from P5.6 `goodsReceipts`; an
   item's, a unit's and a store's write, their own of today and, from P5.2, `stock` (the order's and the unit's added
-  2026-12-25, P5.2).
+  2026-12-25, P5.2); and an item's, from P5.W4b, `goodsReceipts` too (added 2026-12-28).
 
 ### 10.1 Signals
 
@@ -2256,6 +2267,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | Web module `pages/purchase-orders-screen.spec.tsx`; `pages/purchase-order-detail-screen.spec.tsx`; `administration-i18n.spec.ts`; `administration-api-contract.spec.ts`, `administration-realtime.spec.ts`, `api/administration-keys.spec.ts`; `lib/purchase-order-print.spec.ts` (added 2026-12-27) | the register has 8 columns, 9 with the branch, 7 filters and 11 changes of address; an order says nothing of what came of it; 19 names of its steps; 9 of the receipts' routes, 3 of their reads and 3 of their keys, and 2 hooks that read again on the return to the tab; the paper's sum after a cancel is what is left | 9 and 10, 8 and 13; its supply, its lateness, its closing and its card; 22; 10, 4 and 4, and 3; it is what the order comes to. The two pages' specs fix the day, for the fixtures' delivery day passes on 2027-01-11 | P5.W5a |
 | Web module `administration-api-contract.spec.ts`, `administration-realtime.spec.ts`, `api/administration-keys.spec.ts`; `administration-i18n.spec.ts`, `lib/refusals.spec.ts`, `lib/purchase-order-view.spec.ts`; `pages/purchase-order-detail-screen.spec.tsx`, `components/act-dialogs-late.spec.tsx`; `lib/purchase-order-print.spec.ts`; `pages/purchase-request-detail-screen.spec.tsx`, for the frame (added 2026-12-27) | 17 routes of the orders and 7 acts by address; 4 hooks on the acts' callbacks; 8 acts drawn on an order, 5 of them quiet; 7 dialogs told that it was not read, 6 opened from the page; a held act's reason in its title; the paper says what is left; a dialog opens on its first box, or on its heading where it has none | 18 and 8; 3, and 2 on the callbacks that end an order; 9 and 6; 8 and 7; in words too, once; it says what the line comes to after the cancel; or on its heading where it asks for that | P5.W5b |
 | Web module `administration-routes.spec.ts`; `administration-api-contract.spec.ts`, `administration-realtime.spec.ts`, `api/administration-keys.spec.ts`, `api/act-rereads.spec.ts`; `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`; `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx`; `pages/goods-receipt-detail-screen.spec.tsx`, `components/goods-receipt-returns.spec.tsx`, `components/order-receipts.spec.tsx` (added 2026-12-27) | 39 paths, 12 rows, 28 screens with no tile; 15 routers; 10 of the receipts' routes, 4 of their reads and 4 of their keys, and 3 hooks that read again on the return to the tab; a receipt's write reads 4 subtrees again; 27 acts re-read; 26 dialogs that answer late; the files' card serves four documents; 3 kinds of document with a page, and a movement's reason in the adjustment's words alone; a receipt names no price to anybody, and a return's number is text | 41, 13, 29; 16; 11, 5 and 5, and 4; 5; 31; 28; five; 4, and a return's five reasons in its own words; two columns once the server names a currency, «المرتجع» once something went back, and the returns' card; a link where its reader may open it | P5.W4a |
+| Web module `administration-routes.spec.ts`; `apps/api/src/seed-navigation-administration.spec.ts`; `administration-api-contract.spec.ts`; `administration-realtime.spec.ts`, `api/administration-keys.spec.ts` (these two added 2026-12-28); `api/act-rereads.spec.ts`; `components/act-dialogs-late.spec.tsx`; `administration-i18n.spec.ts`, `lib/goods-receipt-view.spec.ts`, `lib/supplier-return-view.spec.ts`, `lib/refusals.spec.ts`; `pages/goods-receipt-detail-screen.spec.tsx`, `pages/goods-receipt-editor-screen.spec.tsx`, `pages/supplier-return-detail-screen.spec.tsx`, `pages/supplier-returns-screen.spec.tsx` (added 2026-12-27) | 41 paths, `new` six times and `edit` seven, 5 editors that ask two keys, 29 screens with no tile; 11 of the receipts' routes, and no posting among them; 3 topics that reach the receipts, and an item's write reads 2 subtrees again; 31 acts re-read; 28 dialogs that answer late; the receipt's record draws two acts, the return's two; a draft receipt and its form say that nothing posts it yet; an empty register of returns says only that there is none | 43, seven and eight, 6, 31; 12, with the posting; 4, and 3; 33; 29; four, and three; neither says it, and each draws no note while there is nothing to warn of; whoever may write one is sent to a posted receipt | P5.W4b |
 | Web module `pages/home-screen.spec.tsx:199-337` | 8 tiles, 6 links from a count | 12; 8; the policy's tile stays last | P5.W1a, P5.W1b, P5.W3a, P5.W4a |
 | Web module `pages/item-detail-screen.spec.tsx:121-123`; `pages/items-screen.spec.tsx:276-300`, `lib/refusals.spec.ts`; `pages/purchase-orders-screen.spec.tsx:431-484` (added 2026-12-25) | an item's page asks for the item alone; the unit is the one box a movement locks; a chip is marked as the orders' | it asks for the item's stock too, under the stock's key; the kind's box is refused beside it; the chip is marked as a link's | P5.W1a |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:46-55, :375-401` | 7 pages covered, 13 with nothing to remember | each new page in one of the two; and no page remembers what it names as left out (added 2026-12-27, P5.W3a) | each web slice |
@@ -2360,9 +2372,10 @@ elsewhere.
 | `components/GoodsReceiptNotes.tsx`, `OrderChip.tsx`; `components/SupplierFilter.tsx`, from `pages/PurchaseOrdersPage.tsx`; `components/DocumentAttachments.tsx`, `StockMoves.tsx`; `lib/stock-view.ts`; `api/catalog-queries.ts` (added 2026-12-27) | new; changed | P5.W3a | what is said above a draft; the chip of the order a link asked about; one filter by supplier for three lists; a receipt's files, the mark of a changed unit, and its link among the movements; the search of a list's filter by item |
 | `components/GoodsReceiptNotes.tsx`, `StockLineBoxes.tsx`; `lib/refusals.ts`, `goods-receipt-view.ts`, `quotation-form.ts`; the three pages of P5.W3a (added 2026-12-27) | changed | P5.W3b | the notes' links in a new tab, over a form; a line's card with no bin; what the server refuses of a receipt, by its line; the edit among the record's acts; the reading of a whole number, shared; the ways to the editor |
 | `api/supplier-returns-api.ts`, `-queries.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `SupplierReturnEditorPage.tsx`; `components/SupplierReturnLineFields.tsx`; `lib/supplier-return-form.ts` | new | P5.W4a; the editor, its line fields and its form P5.W4b | the return with its evidence |
-| `lib/goods-receipt-view.ts` (added 2026-12-27) | changed | P5.7a, P5.W4b; its comment P5.8a | the acts that a receipt's record draws, `GOODS_RECEIPT_RECORD_ACTS`: the server lists `return`, and then `post`, before they have a screen |
+| `lib/goods-receipt-view.ts` (added 2026-12-27) | changed | P5.7a, P5.W4b; its comment P5.8a | the acts that a receipt's record draws, `GOODS_RECEIPT_RECORD_ACTS`: the server lists `return`, and then `post`, before they have a screen; the four from P5.W4b |
 | `pages/GoodsReceiptDetailPage.tsx`; `components/GoodsReceiptActionDialogs.tsx`; `api/goods-receipts-api.ts`, `-queries.ts` | changed | P5.W4a, what went back, the prices and the read of what is left to return; P5.W4b | the button that posts, the act «مرتجع إلى المورد», the receipt's returns |
 | `components/SupplierReturnActionDialogs.tsx`, `ReceiptChip.tsx`; `lib/supplier-return-view.ts`; `components/GoodsReceiptReturns.tsx`, `StockMoves.tsx`, `DocumentAttachments.tsx`; `lib/stock-view.ts`, `refusals.ts`; `api/administration-keys.ts`; `pages/StockMovementsPage.tsx`, `StockAdjustmentDetailPage.tsx`; `apps/web/src/shared/ui/icons.tsx` (added 2026-12-27) | new; changed | P5.W4a | the posting and the cancel; the chip of the receipt a link asked about; how a return is read; its number a link; its lines in a posting's list, and its files; where a movement's return opens, its reasons in its own words, and what the server refuses of its posting; the keys of the returns and of what is left to return; `ReturnIcon` |
+| `components/StockLineBoxes.tsx`, `GoodsReceiptLineFields.tsx`; `lib/refusals.ts`, `supplier-return-view.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `GoodsReceiptEditorPage.tsx` (added 2026-12-27); `api/catalog-queries.ts`; `apps/web/src/platform/realtime/invalidation-registry.ts` (these two added 2026-12-28) | changed | P5.W4b | the item of a line that is another document's, as text, for a receipt's form and a return's; what the server refuses of a receipt's posting and of a return's save; where a return starts, and the edit of one; no word above a receipt's form that nothing posts it; what an item's write and its signal read again |
 | `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5a; `PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `remainder-form.ts` and the two files of the orders' calls P5.W5b, which changes `PurchaseOrderDetailPage.tsx` and `purchase-order-view.ts` too | the order's receipts and quantities, the short-close, the request's close |
 | `components/OrderReceipts.tsx`, `GoodsReceiptReturns.tsx`; `components/SignedCopyCard.tsx`; `api/administration-keys.ts` (added 2026-12-27) | new; changed | P5.W5a | the card of an order's receipts; the returns of one, which its own record draws from P5.W4a; why a closed order's copy stays; the key of an order's receipts |
 | `components/ClosePurchaseOrderDialog.tsx`, `OrderLineFacts.tsx`; `lib/refusals.ts`; `apps/web/src/shared/ui/FormDialog.tsx` (added 2026-12-27) | new; changed | P5.W5b | the short-close; one line's figures and its warehouse, for it and for the remainder; the refusals that name the act which ends an order; the option to open on the heading, which the short-close alone takes |
@@ -2469,7 +2482,8 @@ opens nothing until the change is back.
   retiring; **P5.5**, since P4's cancel comes back with its revert and gives back to the requests what has arrived;
   P5.6, since the orders would hear from the registry that nothing was received; P5.W5, whose page alone has the
   short-close and counts what is left; P5.W4a, for a return may then be written through the API and has to be read,
-  posted or cancelled (added 2026-12-27). P5.7 is not reverted before P5.8, nor while a return is posted.
+  posted or cancelled (added 2026-12-27). P5.W4b may be reverted by itself: a mistake in a posted receipt is then
+  corrected through the API alone (added 2026-12-27). P5.7 is not reverted before P5.8, nor while a return is posted.
 - **To stop receiving** without any of these. At once, with no deploy: the storekeeper's role is taken from its holders,
   on the users' page. To last: `administrationGoodsReceipt.create` is taken off the role in code, or P5.12 is reverted,
   which takes the opening's key off its roles too and stops the notice of late deliveries. *Rejected:* the revert of

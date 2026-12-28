@@ -1,14 +1,15 @@
 // What the card of one line looks like on a stock document's form, whichever document it is on (P5 plan
 // §9.4): the card with its number and its bin, its item, its quantity and its notes. Lifted out of the
-// adjustment's line (P5.W1c) for the opening balance's (P5.W2) and the goods receipt's (P5.W3b), whose lines
-// are its order's, so its card has no bin; each lays them out with its own boxes.
+// adjustment's line (P5.W1c) for the opening balance's (P5.W2), the goods receipt's (P5.W3b) and the supplier
+// return's (P5.W4b); each lays them out with its own boxes. The lines of the last two are another document's:
+// their cards have no bin, and their item is text.
 //
 // They hold nothing and read nothing: the editor owns the form and its refusals, and hands each its own.
 //
 // A FIGURE WRITTEN IN A UNIT THAT IS NOT THE ITEM'S IS WRITTEN AGAIN: its box is empty, and what it was is
 // said under it.
 import { type ReactNode } from 'react';
-import { type AdministrationItemDto, type Locale } from '@ecms/contracts';
+import { type AdministrationItemDto, type Locale, type LocalizedString } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { formatNumber, localized } from '../../../shared/lib/format';
@@ -93,6 +94,43 @@ export const StockLineCard = ({
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
     </li>
+  );
+};
+
+/** The item of a line that is another document's, as text: its name and code, its unit, and what is left. */
+export const LineItemText = ({
+  line,
+  left,
+  children,
+}: {
+  line: { itemCode: string; itemName: LocalizedString; unitName: LocalizedString | null };
+  /** What the other document leaves to this one, in words; null while it is not known. */
+  left: string | null;
+  /** What is odd about the item, under it. */
+  children?: ReactNode;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  return (
+    <div className="space-y-1 sm:col-span-2">
+      <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-800 dark:text-slate-100">
+        <span>{localized(line.itemName, locale)}</span>
+        <span
+          dir="ltr"
+          className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
+        >
+          {line.itemCode}
+        </span>
+      </p>
+      <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+        <span>
+          {t(`${STOCK}.lines.unit`)}:{' '}
+          {line.unitName === null ? '—' : localized(line.unitName, locale)}
+        </span>
+        {left !== null && <span className="whitespace-nowrap tabular-nums">{left}</span>}
+      </p>
+      {children}
+    </div>
   );
 };
 

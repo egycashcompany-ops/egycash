@@ -169,10 +169,20 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/GoodsReceiptDetailPage.tsx',
     link: /navigate\(`\/administration\/goods-receipts\/\$\{receipt\.id\}\/edit`\)/u,
   },
+  // A new return's editor, opened from the posted receipt whose goods go back (P5.W4b).
+  '/administration/supplier-returns/new': {
+    page: 'pages/GoodsReceiptDetailPage.tsx',
+    link: /navigate\(`\/administration\/supplier-returns\/new\?goodsReceiptId=\$\{receipt\.id\}`\)/u,
+  },
   // A return's record, opened from its register's row — and from its receipt and a movement (P5.W4a).
   '/administration/supplier-returns/:id': {
     page: 'pages/SupplierReturnsPage.tsx',
     link: /navigate\(`\/administration\/supplier-returns\/\$\{row\.id\}`\)/u,
+  },
+  // Its editor, opened from the record's own action (P5.W4b).
+  '/administration/supplier-returns/:id/edit': {
+    page: 'pages/SupplierReturnDetailPage.tsx',
+    link: /navigate\(`\/administration\/supplier-returns\/\$\{supplierReturn\.id\}\/edit`\)/u,
   },
   // The adjustments awaiting a decision within the reader's reach, opened from the register's action
   // and the home's count, as the orders' are (P5.W1b).

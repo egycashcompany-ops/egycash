@@ -1,6 +1,7 @@
 // One goods receipt's record, proven against what it renders (P5 plan §6.12, §9.4; P5.W3a): its number, or
-// the words of one without, as the title under the register; the acts the server lists, and no button that
-// posts; what a draft says of itself and what the server warns of beside it, each only while it is true;
+// the words of one without, as the title under the register; the acts the server lists, the posting and the
+// return among them (P5.W4b); what a draft is warned of, each only while it is true, and its reader's own
+// approval of the order once;
 // its order, its store and the supplier's paper, who wrote it and how it ended; its files; its lines, with
 // what is still to come on a draft alone and what its posting will ask for under it, what went back of them
 // once something did, and their prices where the server tells them (P5.W4a); and its returns. A record
@@ -39,7 +40,10 @@ import { goodsReceiptKey } from '../api/administration-keys';
 import * as receiptsApi from '../api/goods-receipts-api';
 import { useGoodsReceipt } from '../api/goods-receipts-queries';
 import { DocumentAttachments, isolatedLabel } from '../components/DocumentAttachments';
-import { CancelGoodsReceiptDialog } from '../components/GoodsReceiptActionDialogs';
+import {
+  CancelGoodsReceiptDialog,
+  PostGoodsReceiptDialog,
+} from '../components/GoodsReceiptActionDialogs';
 import { RecordErrorState } from '../components/RecordErrorState';
 import {
   ENDED_ORDER_ACTS,
@@ -103,7 +107,11 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 }));
 vi.mock('../components/GoodsReceiptActionDialogs', async (importOriginal) => {
   const actual = await importOriginal<typeof DialogsModule>();
-  return { ...actual, CancelGoodsReceiptDialog: vi.fn(actual.CancelGoodsReceiptDialog) };
+  return {
+    ...actual,
+    CancelGoodsReceiptDialog: vi.fn(actual.CancelGoodsReceiptDialog),
+    PostGoodsReceiptDialog: vi.fn(actual.PostGoodsReceiptDialog),
+  };
 });
 vi.mock('../components/DocumentAttachments', async (importOriginal) => {
   const actual = await importOriginal<typeof FilesModule>();
@@ -133,6 +141,8 @@ type Detail = AdministrationGoodsReceiptDetailDto;
 const VIEW = 'administrationGoodsReceipt.view';
 const CREATE = 'administrationGoodsReceipt.create';
 const ORDERS = 'administrationPurchaseOrder.view';
+const RETURNS = 'administrationSupplierReturn.view';
+const RETURN = 'administrationSupplierReturn.create';
 const P = 'administration.goodsReceipts';
 const STOCK = 'administration.stockAdjustments';
 const ORDER = 'administration.purchaseOrders';
@@ -223,7 +233,6 @@ const notesIn = (html: string): { of: string; words: string; opens: string | nul
 const headerOf = (html: string): string => html.slice(0, html.indexOf('<h3'));
 const s = (key: string): string => ar(`${STOCK}.fields.${key}`);
 const title = (html: string): string => text(/<h1[^>]*>([\s\S]*?)<\/h1>/u.exec(html)?.[1] ?? '');
-const POSTING = { of: 'posting', words: ar(`${P}.draftNote`), opens: null };
 
 beforeEach(() => {
   state.open = null;
@@ -297,12 +306,22 @@ describe('the receipt’s record', () => {
 });
 
 describe('its acts', () => {
-  it('are the edit and the cancel the server listed, and none on one that was posted or cancelled', () => {
-    expect(actsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual(['edit:on', 'cancel:on']);
-    for (const key of ['edit', 'cancel']) {
-      const button = page.buttons.find((props) => props['data-receipt-act'] === key);
+  it('are what the server listed, the posting the first of them to the eye, and none on one that ended', () => {
+    const offered = act('return', RETURN);
+    expect(actsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual([
+      'edit:on',
+      'post:on',
+      'cancel:on',
+    ]);
+    const drawn = [...page.buttons];
+    expect(
+      actsIn(render(receiptPosted({ availableActions: [offered] }), [VIEW, RETURNS, RETURN])),
+    ).toEqual(['return:on']);
+    drawn.push(...page.buttons);
+    for (const key of ['edit', 'post', 'cancel', 'return']) {
+      const button = drawn.find((props) => props['data-receipt-act'] === key);
       expect(button, key).toMatchObject({
-        variant: 'secondary',
+        variant: key === 'post' ? 'primary' : 'secondary',
         children: ar(`${P}.acts.${key}`),
       });
     }
@@ -324,22 +343,36 @@ describe('its acts', () => {
     expect(state.open).toBeNull();
   });
 
-  it('post nothing yet, though the server lists it: no button stands for it, on or held, nor why', () => {
-    const post = ar('administration.openingBalances.acts.post');
-    for (const reason of [null, 'separationOfDuties', 'notReceivable', 'outOfReach']) {
+  it('hold the posting for each reason the server gives, said in words once and not in the title alone', () => {
+    for (const reason of ['separationOfDuties', 'notReceivable', 'outOfReach']) {
       const listed = [act('edit', CREATE), act('post', CREATE, reason), act('cancel', CREATE)];
-      const html = render(receiptDraft({ attachments: [], availableActions: listed }), [
-        VIEW,
-        CREATE,
-      ]);
-      expect(page.buttons.map((props) => props.children)).not.toContain(post);
-      // The two acts in the header; every other button is a card's own.
-      expect(headerOf(html).match(/<button\b/gu)).toHaveLength(2);
-      expect(page.buttons.filter((props) => props.variant === 'primary')).toEqual([]);
-      // Nor does the key of a word that no screen has yet stand under them.
-      expect(reasonsIn(html), reason ?? 'on').toEqual([]);
-      expect(html).not.toContain(`${P}.acts.`);
+      const html = render(receiptDraft({ availableActions: listed }), [VIEW, CREATE]);
+      const why = ar(`${P}.reasons.${reason}`);
+      expect(actsIn(html), reason).toEqual(['edit:on', 'post:off', 'cancel:on']);
+      expect(reasonsIn(headerOf(html)), reason).toEqual([why]);
+      expect(why).not.toContain(P);
     }
+    // One whose lines lack a reason is posted all the same: the server says which.
+    const reasonless = receiptLine({ acceptedQty: 40, rejectedQty: 10, reasonCode: null });
+    expect(actsIn(render(receiptDraft({ lines: [reasonless] }), [VIEW, CREATE]))).toContain(
+      'post:on',
+    );
+  });
+
+  it('open a new return of this very receipt, for whoever may open the page it is written on', () => {
+    const posted = receiptPosted({ availableActions: [act('return', RETURN)] });
+    render(posted, [VIEW, RETURNS, RETURN]);
+    press('data-receipt-act', 'return');
+    expect(page.navigate).toHaveBeenCalledExactlyOnceWith(
+      '/administration/supplier-returns/new?goodsReceiptId=gr-1',
+    );
+    expect(state.open).toBeNull();
+    // The server lists it by the key that writes one alone; that page asks the key of the returns too.
+    const html = render(posted, [VIEW, RETURN]);
+    expect(actsIn(html)).toEqual([]);
+    expect(reasonsIn(html)).toEqual([]);
+    const held = receiptPosted({ availableActions: [act('return', RETURN, 'outOfReach')] });
+    expect(actsIn(render(held, [VIEW, RETURNS, RETURN]))).toEqual(['return:off']);
   });
 
   it('say in words, once, why the server holds one', () => {
@@ -354,18 +387,21 @@ describe('its acts', () => {
     expect(reasonsIn(headerOf(held))).toEqual([why]);
     expect(held).toContain(`title="${why}"`);
     expect(reasonsIn(render(receiptDraft(), [VIEW, CREATE]))).toEqual([]);
-    // Once its order takes no more goods, the edit alone is: the cancel is how the draft is let go.
+    // Once its order takes no more goods, two of them are: the cancel is how the draft is let go.
     const ended = render(receiptDraft({ availableActions: ENDED_ORDER_ACTS }), [VIEW, CREATE]);
-    expect(actsIn(ended)).toEqual(['edit:off', 'cancel:on']);
+    expect(actsIn(ended)).toEqual(['edit:off', 'post:off', 'cancel:on']);
     expect(reasonsIn(headerOf(ended))).toEqual([ar(`${P}.reasons.notReceivable`)]);
   });
 
-  it('open the cancel on the live record, and close it alone', () => {
+  it.each([
+    ['post', PostGoodsReceiptDialog],
+    ['cancel', CancelGoodsReceiptDialog],
+  ])('open the dialog of the %s on the live record, and close it alone', (key, watched) => {
     const receipt = receiptDraft();
-    const dialog = vi.mocked(CancelGoodsReceiptDialog);
+    const dialog = vi.mocked(watched);
     render(receipt);
     expect(dialog.mock.lastCall?.[0].open).toBe(false);
-    press('data-receipt-act', 'cancel');
+    press('data-receipt-act', key);
     expect(render(receipt)).toContain('role="dialog"');
     expect(dialog.mock.lastCall?.[0]).toMatchObject({ open: true, receipt });
     const close = dialog.mock.lastCall?.[0].onClose;
@@ -379,18 +415,18 @@ describe('its acts', () => {
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
     const told = (): unknown[] =>
-      [CancelGoodsReceiptDialog, DocumentAttachments].map((watched) => {
+      [PostGoodsReceiptDialog, CancelGoodsReceiptDialog, DocumentAttachments].map((watched) => {
         const { unread, rereading } = vi.mocked(watched as typeof CancelGoodsReceiptDialog).mock
           .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
         return { unread, rereading };
       });
-    const both = (read: unknown): unknown[] => [read, read];
+    const all = (read: unknown): unknown[] => [read, read, read];
     render(receiptDraft());
-    expect(told()).toEqual(both({ unread: false, rereading: false }));
+    expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(receiptDraft(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
-    expect(told()).toEqual(both({ unread: true, rereading: false }));
+    expect(told()).toEqual(all({ unread: true, rereading: false }));
     render(receiptDraft(), [VIEW], { rereading: true });
-    expect(told()).toEqual(both({ unread: false, rereading: true }));
+    expect(told()).toEqual(all({ unread: false, rereading: true }));
     // The connection dropped with the answer: the re-read is held until it is back, and read nothing.
     vi.mocked(useGoodsReceipt).mockReturnValueOnce({
       data: receiptDraft(),
@@ -401,7 +437,7 @@ describe('its acts', () => {
       refetch: vi.fn(),
     } as unknown as ReturnType<typeof useGoodsReceipt>);
     render(receiptDraft());
-    expect(told()).toEqual(both({ unread: false, rereading: true }));
+    expect(told()).toEqual(all({ unread: false, rereading: true }));
   });
 });
 
@@ -418,17 +454,16 @@ describe('what a draft says above its cards', () => {
   };
   const number = isolatedLabel('GRN-2026-000009');
 
-  it('is that nothing entered the store by it, to every reader and whatever they may do', () => {
+  it('is nothing at all while nothing is wrong, to every reader and whatever they may do', () => {
     for (const keys of [[VIEW], [VIEW, CREATE], [VIEW, ORDERS]]) {
-      expect(notesIn(render(receiptDraft({ availableActions: [] }), keys))).toEqual([POSTING]);
+      expect(notesIn(render(receiptDraft(), keys))).toEqual([]);
+      expect(notesIn(render(receiptDraft({ availableActions: [] }), keys))).toEqual([]);
     }
-    const html = render(receiptDraft());
-    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
     // An order that was not found is not one that ended.
-    expect(notesIn(render(receiptDraft({ purchaseOrderStatus: null })))).toEqual([POSTING]);
+    expect(notesIn(render(receiptDraft({ purchaseOrderStatus: null })))).toEqual([]);
   });
 
-  it('is in its place, once its order takes no more goods, that it can only be cancelled', () => {
+  it('is first of all, once its order takes no more goods, that it can only be cancelled', () => {
     for (const status of ['closed', 'cancelled'] as const) {
       const draft = receiptDraft({
         purchaseOrderStatus: status,
@@ -444,16 +479,28 @@ describe('what a draft says above its cards', () => {
     }
   });
 
-  it('tells whoever approved the order that they do not post its receipt, and nobody else', () => {
-    expect(notesIn(render(receiptDraft({ mayPost: false })))).toEqual([
-      POSTING,
-      { of: 'approver', words: ar(`${P}.notes.approver`), opens: null },
-    ]);
+  it('tells whoever approved the order that they do not post its receipt, once, and nobody else', () => {
+    const told = { of: 'approver', words: ar(`${P}.notes.approver`), opens: null };
+    const listing = (reason: string | null): Detail =>
+      receiptDraft({ mayPost: false, availableActions: [act('post', CREATE, reason)] });
+    // Under the button it holds, and not a second time in amber.
+    const held = render(listing('separationOfDuties'), [VIEW, CREATE]);
+    expect(reasonsIn(held)).toEqual([ar(`${P}.reasons.separationOfDuties`)]);
+    expect(notesIn(held)).toEqual([]);
+    // Where another reason stands there, or no button does, in amber.
+    for (const other of ['outOfReach', 'notReceivable']) {
+      const html = render(listing(other), [VIEW, CREATE]);
+      expect(reasonsIn(html), other).toEqual([ar(`${P}.reasons.${other}`)]);
+      expect(notesIn(html), other).toEqual([told]);
+    }
+    const html = render(receiptDraft({ mayPost: false, availableActions: [] }));
+    expect(notesIn(html)).toEqual([told]);
+    expect(html.indexOf('data-receipt-note')).toBeLessThan(html.indexOf('<h3'));
     // The plan's own sentence (§9.4). Who may write the receipt is no part of it: the reader may hold no
     // key that writes one, and an order that has ended takes none.
     expect(ar(`${P}.notes.approver`)).toBe('اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.');
     for (const mayPost of [true, null])
-      expect(notesIn(render(receiptDraft({ mayPost }))), String(mayPost)).toEqual([POSTING]);
+      expect(notesIn(render(receiptDraft({ mayPost }))), String(mayPost)).toEqual([]);
   });
 
   it('names another draft of the same order and store, by whoever wrote it, and opens it', () => {
@@ -468,7 +515,6 @@ describe('what a draft says above its cards', () => {
     );
     const open = ar(`${P}.notes.open`);
     expect(notesIn(html)).toEqual([
-      POSTING,
       {
         of: 'otherDraft',
         words: `${ar(`${P}.notes.otherDraft`, { name, day: on })} ${open}`,
@@ -498,7 +544,6 @@ describe('what a draft says above its cards', () => {
       ],
     ] as const) {
       expect(notesIn(render(receiptDraft({ sameNoteReceipts: [{ ...NOTE, ...over }] })))).toEqual([
-        POSTING,
         {
           of: 'sameNote',
           words: `${words} ${open}`,
@@ -517,7 +562,6 @@ describe('what a draft says above its cards', () => {
       [{ ...NOTE, opens: false }, ar(`${P}.notes.sameNoteClosed`, { number })],
     ] as const) {
       expect(notesIn(render(receiptDraft({ sameNoteReceipts: [other] })))).toEqual([
-        POSTING,
         { of: 'sameNote', words, opens: null },
       ]);
     }

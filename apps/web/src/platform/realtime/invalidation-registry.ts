@@ -732,12 +732,14 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // ── Administrative Affairs ─────────────────────────────────────────────────
   // An item moves the item screens; a unit or a category moves the catalogs screen and every item
   // screen that names one (administration-module-design-integration.md §9.4). An item and a unit move the
-  // stock's lists too, which show the item's name, its minimum and its unit (P5.2).
+  // stock's lists too, which show the item's name, its minimum and its unit (P5.2). An item moves the goods
+  // receipts as well: a draft says of its lines which of them a store keeps, and in what unit now (P5.W4b).
   // A category also moves the supplier screens, whose rows and records name the categories each
   // supplier supplies (P1b.W); no supplier names a unit.
   'administration.item': [
     ['administration', 'items'],
     ['administration', 'stock'],
+    ['administration', 'goodsReceipts'],
   ],
   'administration.catalogItem': [
     ['administration', 'catalogs'],

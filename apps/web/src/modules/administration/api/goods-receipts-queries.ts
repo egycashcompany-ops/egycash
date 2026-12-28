@@ -1,16 +1,17 @@
 // TanStack Query hooks for the goods receipts (ADR-013; P5 plan §9.4, §10). Every write re-reads the
 // `goodsReceipts` subtree, the register, each record and what is due alike; the `purchaseOrders` subtree,
 // whose record says which receipts stand on it; the `supplierReturns` subtree, whose drafts say what is left
-// to return of a receipt; and the `stock` and `purchaseRequests` subtrees, which a posting moves. A draft
-// moves neither: they are here for the posting that comes on these same hooks (P5.W4b). The branch signal of
-// `administration.goodsReceipt` re-reads the first three for every other reader, and an order's signal the
-// receipts too, for a draft says what is still to come of it.
+// to return of a receipt; and the `stock` and `purchaseRequests` subtrees, which a posting moves. The branch
+// signal of `administration.goodsReceipt` re-reads the first three for every other reader, and an order's
+// signal the receipts too, for a draft says what is still to come of it.
 //
 // An act refused because the receipt moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
 // dialog shows the receipt as it now is. A save refused for its order, its store or an item retired since
 // re-reads them for another cause: what is still to come, which its form judged by, is not what the server
-// just judged by. And so does an act no answer came to, which may have landed.
+// just judged by. So does a posting refused for its order, for whoever approved it, for one of its items or
+// for its store: none of them raises the version. And so does an act no answer came to, which may have
+// landed. A row of the stock not ready is asked for again as it stands, and re-reads nothing.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
 // while one of its files is pending, as a request's does.
@@ -31,6 +32,7 @@ import {
   type AdministrationGoodsReceiptDetailDto,
   type CancelAdministrationStockDocument,
   type CreateAdministrationGoodsReceipt,
+  type PostAdministrationStockDocument,
   type UpdateAdministrationGoodsReceipt,
 } from '@ecms/contracts';
 import {
@@ -153,6 +155,16 @@ export const GOODS_RECEIPT_SAVE_REREADS = [
   ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
 ] as const;
 
+/** What can refuse a posting: its order, whoever approved it, its items as the stock takes them, its store. */
+export const GOODS_RECEIPT_POST_REREADS = [
+  ...GOODS_RECEIPT_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.ADMINISTRATION_ITEM_INACTIVE,
+  ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
+  ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
+] as const;
+
 // Not `useStockDocumentSave`, which forgets what the item box found: a receipt's lines are its order's.
 export const useCreateGoodsReceipt = () =>
   useAdministrationAct(
@@ -167,6 +179,14 @@ export const useUpdateGoodsReceipt = () =>
       api.updateGoodsReceipt(id, body),
     GOODS_RECEIPT_SUBTREES,
     GOODS_RECEIPT_SAVE_REREADS,
+  );
+
+export const usePostGoodsReceipt = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: PostAdministrationStockDocument }) =>
+      api.postGoodsReceipt(id, body),
+    GOODS_RECEIPT_SUBTREES,
+    GOODS_RECEIPT_POST_REREADS,
   );
 
 export const useCancelGoodsReceipt = () =>

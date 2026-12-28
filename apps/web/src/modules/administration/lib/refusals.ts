@@ -15,6 +15,7 @@ import {
   ErrorCodes,
   parseAdministrationNumber,
   type AdministrationGoodsReceiptDraftProblem,
+  type AdministrationGoodsReceiptPostProblem,
   type AdministrationOpeningBalanceDraftProblem,
   type AdministrationOpeningBalancePostProblem,
   type AdministrationPurchaseOrderAction,
@@ -42,6 +43,7 @@ import {
   type AdministrationStockAdjustmentDraftProblem,
   type AdministrationStockAdjustmentSubmitProblem,
   type AdministrationStockLegProblem,
+  type AdministrationSupplierReturnDraftProblem,
   type AdministrationSupplierReturnPostProblem,
   type ApiErrorDetail,
   type Locale,
@@ -1881,18 +1883,23 @@ export const OPENING_REFUSAL_KEYS: readonly string[] = [
   `${RFQ}.onItem`,
 ];
 
-// ── A goods receipt's refusals (P5 plan §4.2, §7.4; P5.W3b) ─────────────────
+// ── A goods receipt's refusals (P5 plan §4.2, §4.4, §7.4; P5.W3b, P5.W4b) ───
 //
 // Saving a draft asks its order whether it still takes goods, whether each line is due at the receipt's
 // store, and whether no more is accepted than is left to come. An item retired since may be delivered,
 // but none of it accepted, so its words belong beside what was accepted, as those of too much do.
+//
+// The posting asks the order the same again, and what a save lets pass: that something came, and why the
+// rest was refused. Its items are the ledger's to judge, in codes of its own, and nobody who approved the
+// order posts what came on it. A CHANGED UNIT IS SAID IN THE RECEIPT'S WORDS: the code's own ask for the
+// quantity to be written again, and a receipt is in its order's unit.
 
 const RECEIPT = 'administration.goodsReceipts.refusals';
 
-/** Where one detail of a receipt's refusal is said: on a line the save sent, by its place among them. */
+/** Where one detail of a receipt's refusal is said: on a line, by its place among those the server judged. */
 export interface ReceiptRefusalPlace {
   line: number;
-  part: 'acceptedQty' | 'itemId' | 'poLineId';
+  part: 'acceptedQty' | 'itemId' | 'poLineId' | 'reason' | 'reasonCode';
 }
 
 export interface ReceiptRefusalWord {
@@ -1912,8 +1919,22 @@ const RECEIPT_LINE_IDS = [
   'unknownLine',
   'duplicateLine',
 ] as const satisfies readonly AdministrationPurchaseOrderReceiveProblem[];
+const NOTHING_CAME = 'noLines' satisfies AdministrationGoodsReceiptPostProblem;
+/** What a posting asks of a reason and a save does not, by the box that lacks it, as the record marks it. */
+const RECEIPT_REASONS = {
+  reasonCode: {
+    problem: 'missing' satisfies AdministrationGoodsReceiptPostProblem,
+    key: 'administration.goodsReceipts.lines.reasonMissing',
+  },
+  reason: {
+    problem: 'required' satisfies AdministrationGoodsReceiptPostProblem,
+    key: 'administration.goodsReceipts.lines.reasonWordsMissing',
+  },
+} as const;
+/** Whoever approved an order does not post what came on it. */
+const APPROVED_IT = 'A2' satisfies AdministrationSeparationOfDutiesPair;
 
-const RECEIPT_LINE_DETAIL = /^lines\.(\d+)\.(acceptedQty|itemId|poLineId)$/u;
+const RECEIPT_LINE_DETAIL = /^lines\.(\d+)\.(acceptedQty|itemId|poLineId|reason|reasonCode)$/u;
 
 /** What is left of a line that accepts more: the server's words and the form's own, before it is asked. */
 export const overToComeWord = (
@@ -1930,16 +1951,25 @@ const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWor
   const at = RECEIPT_LINE_DETAIL.exec(field);
   const place =
     at === null ? null : { line: Number(at[1]), part: at[2] as ReceiptRefusalPlace['part'] };
+  const ofItem = (problem: string, key: string): ReceiptRefusalWord | null =>
+    place?.part === 'itemId' && detail.code === problem ? { key, place } : null;
   switch (code) {
     case ErrorCodes.VALIDATION_FAILED:
       return is('branchId', 'OUT_OF_REACH')
         ? { key: `${ADJUSTMENT}.branchOutOfReach`, place: null }
         : null;
+    // The save's code for a retired item, and the posting's.
     case ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE:
-      return place?.part === 'itemId' && detail.code === RETIRED
-        ? { key: `${RECEIPT}.itemInactive`, place }
+    case ErrorCodes.ADMINISTRATION_ITEM_INACTIVE:
+      return ofItem(RETIRED, `${RECEIPT}.itemInactive`);
+    case ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED:
+      return ofItem(UNIT_CHANGED, `${RECEIPT}.unitChanged`);
+    case ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES:
+      return is('actor', APPROVED_IT)
+        ? { key: 'administration.goodsReceipts.reasons.separationOfDuties', place: null }
         : null;
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
+      if (is('lines', NOTHING_CAME)) return { key: `${RECEIPT}.noLines`, place: null };
       if (is('purchaseOrderId', NOT_RECEIVABLE)) {
         return { key: `${RECEIPT}.notReceivable`, place: null };
       }
@@ -1949,6 +1979,10 @@ const receiptWording = (code: string, detail: ApiErrorDetail): ReceiptRefusalWor
         return isOneOf(RECEIPT_LINE_IDS, detail.code)
           ? { key: `${RECEIPT}.${detail.code}`, place }
           : null;
+      }
+      if (place?.part === 'reasonCode' || place?.part === 'reason') {
+        const { problem, key } = RECEIPT_REASONS[place.part];
+        return detail.code === problem ? { key, place } : null;
       }
       if (place?.part !== 'acceptedQty' || detail.code !== OVER_TO_COME) return null;
       const left = carriedNumber(detail);
@@ -2005,11 +2039,19 @@ export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
   `${RECEIPT}.qtyTooLarge`,
   `${RECEIPT}.qtyNone`,
   `${RECEIPT}.itemInactive`,
+  `${RECEIPT}.unitChanged`,
+  `${RECEIPT}.noLines`,
+  ...Object.values(RECEIPT_REASONS).map(({ key }) => key),
+  'administration.goodsReceipts.reasons.separationOfDuties',
   `${REQUEST}.onLine`,
   `${RFQ}.onItem`,
 ];
 
-// ── A supplier return's refusals (P5 plan §4.4, §7.9; P5.W4) ────────────────
+// ── A supplier return's refusals (P5 plan §4.2, §4.4, §7.9; P5.W4) ──────────
+//
+// A save asks its receipt whether it is posted, whether each line is the receipt's and named once, and
+// whether no more goes back than is left of it; and that no line corrects the receipt beside one that sends
+// goods back. That last is the answer to the form's one question, not a line's: it is said once, there.
 //
 // The posting asks the receipt again what is left of each line, and the store what it holds of it; each of
 // the two says its figure as the detail's message. What the store lacks is said in the adjustment's words,
@@ -2019,11 +2061,13 @@ export const RECEIPT_REFUSAL_KEYS: readonly string[] = [
 
 const RETURN = 'administration.supplierReturns.refusals';
 
-/** Where one detail of a return's refusal is said: on a line, by its place in the return. */
-export interface ReturnRefusalPlace {
-  line: number;
-  part: 'grnLineId' | 'itemId' | 'qty' | 'reason';
-}
+type ReturnLinePart = 'grnLineId' | 'itemId' | 'qty' | 'reason';
+
+/**
+ * Where one detail of a return's refusal is said: on a line, by its place among those the server judged, or
+ * on which of the two kinds the whole return is.
+ */
+export type ReturnRefusalPlace = { line: number; part: ReturnLinePart } | { kind: true };
 
 export interface ReturnRefusalWord {
   /** The catalog key that words it. */
@@ -2036,28 +2080,39 @@ export interface ReturnRefusalWord {
 
 const NOTHING_RETURNED = 'noLines' satisfies AdministrationSupplierReturnPostProblem;
 const RETURN_REASON_WORDS = 'required' satisfies AdministrationSupplierReturnPostProblem;
-const OVER_RETURNABLE = 'qtyTooLarge' satisfies AdministrationSupplierReturnPostProblem;
+const RECEIPT_NOT_POSTED = 'notPosted' satisfies AdministrationSupplierReturnDraftProblem;
+const TWO_KINDS = 'mixed' satisfies AdministrationSupplierReturnDraftProblem;
+/** What a save and the posting both ask of a line. */
+const OVER_RETURNABLE = 'qtyTooLarge' satisfies AdministrationSupplierReturnDraftProblem &
+  AdministrationSupplierReturnPostProblem;
 const RETURN_LINE_IDS = [
   'unknownLine',
   'duplicateLine',
-] as const satisfies readonly AdministrationSupplierReturnPostProblem[];
+] as const satisfies readonly (AdministrationSupplierReturnDraftProblem &
+  AdministrationSupplierReturnPostProblem)[];
 
 const RETURN_LINE_DETAIL = /^lines\.(\d+)\.(grnLineId|itemId|qty|reason)$/u;
+const RETURN_REASON_CODE = /^lines\.\d+\.reasonCode$/u;
 
-/** What is left of a line that sends back more. */
-const overReturnableWord = (left: number, place: ReturnRefusalPlace): ReturnRefusalWord =>
+/** What is left of a line that sends back more: the server's words and the form's own, before it is asked. */
+export const overReturnableWord = (
+  left: number,
+  place: ReturnRefusalPlace | null = null,
+): ReturnRefusalWord =>
   left === 0 ? { key: `${RETURN}.qtyNone`, place } : { key: `${RETURN}.qtyTooLarge`, place, left };
 
 const returnWording = (code: string, detail: ApiErrorDetail): ReturnRefusalWord | null => {
   const field = detail.field ?? '';
+  const is = (at: string, problem: string): boolean => field === at && detail.code === problem;
   const at = RETURN_LINE_DETAIL.exec(field);
-  const place =
-    at === null ? null : { line: Number(at[1]), part: at[2] as ReturnRefusalPlace['part'] };
+  const place = at === null ? null : { line: Number(at[1]), part: at[2] as ReturnLinePart };
   switch (code) {
     case ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED: {
       if (place === null) {
-        return field === 'lines' && detail.code === NOTHING_RETURNED
-          ? { key: `${RETURN}.noLines`, place }
+        if (is('lines', NOTHING_RETURNED)) return { key: `${RETURN}.noLines`, place };
+        if (is('goodsReceiptId', RECEIPT_NOT_POSTED)) return { key: `${RETURN}.notPosted`, place };
+        return RETURN_REASON_CODE.test(field) && detail.code === TWO_KINDS
+          ? { key: `${RETURN}.mixed`, place: { kind: true } }
           : null;
       }
       if (place.part === 'grnLineId') {
@@ -2102,6 +2157,16 @@ export const returnRefusalSentence = (
   t: Translate,
 ): string => t(key, left === undefined ? {} : { qty: formatNumber(left, locale) });
 
+const sameReturnPlace = (a: ReturnRefusalPlace, b: ReturnRefusalPlace): boolean =>
+  'kind' in a || 'kind' in b ? 'kind' in a && 'kind' in b : a.line === b.line && a.part === b.part;
+
+/** The first detail placed there, for the box that draws it. */
+export const returnRefusalAt = (
+  words: readonly ReturnRefusalWord[],
+  place: ReturnRefusalPlace,
+): ReturnRefusalWord | undefined =>
+  words.find((word) => word.place !== null && sameReturnPlace(word.place, place));
+
 /** The alert's sentence for a return's refusal. */
 export const returnRefusalAlert = (
   error: unknown,
@@ -2121,6 +2186,8 @@ export const returnRefusalAlert = (
 /** Every catalog key `returnRefusalAlert` can say — what the module's i18n spec checks. */
 export const RETURN_REFUSAL_KEYS: readonly string[] = [
   `${RETURN}.noLines`,
+  `${RETURN}.notPosted`,
+  `${RETURN}.mixed`,
   ...RETURN_LINE_IDS.map((code) => `${RETURN}.${code}`),
   `${RETURN}.qtyTooLarge`,
   `${RETURN}.qtyNone`,

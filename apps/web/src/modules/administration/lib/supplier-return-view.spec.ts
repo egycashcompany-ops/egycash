@@ -27,18 +27,23 @@ const correction = returnLine({ reasonCode: 'entryError' });
 
 describe('the record’s buttons', () => {
   it('are the listed acts in the contracts’ order, a held one with its reason', () => {
-    const [post, held] = [act('post', CREATE), act('cancel', CREATE, 'outOfReach')];
-    expect(supplierReturnActs(returnDraft({ availableActions: [held, post] }))).toEqual([
+    const [edit, post, held] = [
+      act('edit', CREATE),
+      act('post', CREATE),
+      act('cancel', CREATE, 'outOfReach'),
+    ];
+    expect(supplierReturnActs(returnDraft({ availableActions: [held, post, edit] }))).toEqual([
+      edit,
       post,
       held,
     ]);
   });
 
   it('leave out an act this page has no button for, and are none once the return ended', () => {
-    // The server lists a draft's edit, whose form comes with P5.W4b.
-    const listed = [act('edit', CREATE), act('reopen', CREATE)];
-    expect(supplierReturnActs(returnDraft({ availableActions: listed }))).toEqual([]);
-    expect(supplierReturnActs(returnDraft()).map(({ key }) => key)).toEqual(['post', 'cancel']);
+    const listed = [act('reopen', CREATE), act('cancel', CREATE)];
+    expect(supplierReturnActs(returnDraft({ availableActions: listed }))).toEqual([
+      act('cancel', CREATE),
+    ]);
     expect(supplierReturnActs(returnPosted())).toEqual([]);
     expect(supplierReturnActs(returnCancelled())).toEqual([]);
   });

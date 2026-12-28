@@ -672,7 +672,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, an order’s, what is left to return of one, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b, P5.W5a, P5.W4a)', () => {
+  it('the goods receipts: list, what is due, an order’s, what is left to return of one, one, a draft written and edited, its posting and its cancel (P5.W3, P5.W4, P5.W5a)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -683,6 +683,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'get /:id',
       'post /',
       'patch /:id',
+      'post /:id/post',
       'post /:id/cancel',
       'post /:id/attachments',
       'get /:id/attachments/:attachmentId',
@@ -709,20 +710,24 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // Every write answers 204 to who may write and not read, a file's two among them.
     const controller = read('warehouses/goods-receipts/goods-receipt.controller.ts');
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
-    // The create and the cancel: a posting comes with its route (P5.W4b).
+    // The create, the posting and the cancel.
     expect(
       RECEIPT_CLIENT.match(/\bpost<AdministrationGoodsReceiptDetailDto \| undefined>\(/gu),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(RECEIPT_CLIENT).toMatch(
       /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*'\/administration\/goods-receipts',\s*body,?\s*\)/u,
     );
     expect(RECEIPT_CLIENT).toMatch(
       /patch<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}`,\s*body,?\s*\)/u,
     );
-    expect(RECEIPT_CLIENT).toMatch(
-      /post<AdministrationGoodsReceiptDetailDto \| undefined>\(\s*`\/administration\/goods-receipts\/\$\{id\}\/cancel`,\s*body,?\s*\)/u,
-    );
-    expect(RECEIPT_CLIENT).not.toMatch(/\/post`/u);
+    for (const act of ['post', 'cancel']) {
+      expect(RECEIPT_CLIENT, act).toMatch(
+        new RegExp(
+          `post<AdministrationGoodsReceiptDetailDto \\| undefined>\\(\\s*\`/administration/goods-receipts/\\$\\{id\\}/${act}\`,\\s*body,?\\s*\\)`,
+          'u',
+        ),
+      );
+    }
   });
 
   it('a receipt’s papers: a file beside what it is and its draft’s version, its bytes, and the one DELETE (P5.W3a)', () => {
@@ -748,11 +753,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the supplier returns: list, one, its posting and its cancel, and its files (P5.W4a)', () => {
+  it('the supplier returns: list, one, a draft written and edited, its posting and its cancel, and its files (P5.W4)', () => {
     const served = declared(read('warehouses/supplier-returns/supplier-return.routes.ts'));
     for (const route of [
       'get /',
       'get /:id',
+      'post /',
+      'patch /:id',
       'post /:id/post',
       'post /:id/cancel',
       'post /:id/attachments',
@@ -770,11 +777,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // Every write answers 204 to who may write and not read, a file's two among them.
     const controller = read('warehouses/supplier-returns/supplier-return.controller.ts');
     expect(controller).toMatch(/service\.readable\([^;]+\) === null\) \{\s*noContent\(res\);/u);
-    // Writing a draft and editing one come with the return's form (P5.W4b).
-    expect(RETURN_CLIENT).not.toMatch(/\bpatch\b/u);
+    // The create, the posting and the cancel.
     expect(
       RETURN_CLIENT.match(/\bpost<AdministrationSupplierReturnDetailDto \| undefined>\(/gu),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
+    expect(RETURN_CLIENT).toMatch(
+      /post<AdministrationSupplierReturnDetailDto \| undefined>\(\s*'\/administration\/supplier-returns',\s*body,?\s*\)/u,
+    );
+    expect(RETURN_CLIENT).toMatch(
+      /patch<AdministrationSupplierReturnDetailDto \| undefined>\(\s*`\/administration\/supplier-returns\/\$\{id\}`,\s*body,?\s*\)/u,
+    );
     for (const act of ['post', 'cancel']) {
       expect(RETURN_CLIENT, act).toMatch(
         new RegExp(

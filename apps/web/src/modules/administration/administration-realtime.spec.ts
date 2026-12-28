@@ -474,12 +474,13 @@ describe('the goods receipt’s realtime row', () => {
     ]);
   });
 
-  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, and by no other topic', () => {
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, by an item’s, since a draft says whether a store keeps it, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
     );
     expect(reaching.sort()).toEqual([
       'administration.goodsReceipt',
+      'administration.item',
       'administration.purchaseOrder',
       'administration.supplierReturn',
     ]);

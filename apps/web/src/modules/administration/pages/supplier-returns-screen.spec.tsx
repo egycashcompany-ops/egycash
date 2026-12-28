@@ -581,12 +581,17 @@ describe('a row, an empty register, an emptied page and a failed read', () => {
     expect(SOURCE).not.toMatch(/RowActions|Dialog/u);
   });
 
-  it('says there is none yet, or that nothing matches what is asked', () => {
-    const said = (query = '', asked = {}): unknown => {
-      render(`${PATH}${query}`, [listed(asked, [])]);
+  it('says there is none yet, and where one starts to whoever may write it, or that nothing matches', () => {
+    const said = (query = '', asked = {}, keys = [VIEW]): unknown => {
+      render(`${PATH}${query}`, [listed(asked, [])], keys);
       return table().empty;
     };
     expect(said()).toBe(ar(`${P}.empty.none`));
+    const writer = [VIEW, 'administrationSupplierReturn.create'];
+    expect(said('', {}, writer)).toBe(ar(`${P}.empty.noneCreate`));
+    expect(said('?status=draft', { status: 'draft' }, writer)).toBe(ar(`${P}.empty.filtered`));
+    vi.mocked(Pagination).mockClear();
+    said();
     expect(Pagination).not.toHaveBeenCalled();
     for (const [query, asked] of [
       ['q=SRN', { search: 'SRN' }],

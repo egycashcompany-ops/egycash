@@ -20,7 +20,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { formatNumber, localized } from '../../../shared/lib/format';
+import { formatNumber } from '../../../shared/lib/format';
 import { Field, Input, Select } from '../../../shared/ui/form';
 import {
   acceptedOverToCome,
@@ -34,7 +34,7 @@ import {
 import { REASON_MAX } from '../lib/purchase-request-form';
 import { receiptRefusalSentence } from '../lib/refusals';
 import { Figure } from './DocumentFacts';
-import { LineNotesBox, StockLineCard } from './StockLineBoxes';
+import { LineItemText, LineNotesBox, StockLineCard } from './StockLineBoxes';
 import { StockUnitMark } from './StockMoves';
 
 const P = 'administration.goodsReceipts';
@@ -86,29 +86,12 @@ export const GoodsReceiptLineFields = ({
   };
   return (
     <StockLineCard mark={{ 'data-receipt-line': line.poLineId }} n={n} word={words.line}>
-      <div className="space-y-1 sm:col-span-2">
-        <p className="flex flex-wrap items-center gap-1.5 text-sm text-slate-800 dark:text-slate-100">
-          <span>{localized(line.itemName, locale)}</span>
-          <span
-            dir="ltr"
-            className="whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-          >
-            {line.itemCode}
-          </span>
-        </p>
-        <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-          <span>
-            {t(`${STOCK}.lines.unit`)}:{' '}
-            {line.unitName === null ? '—' : localized(line.unitName, locale)}
-          </span>
-          {toCome !== null && (
-            <span className="whitespace-nowrap tabular-nums">
-              {t(`${P}.lines.toComeIs`, { qty: quantity(toCome) })}
-            </span>
-          )}
-        </p>
+      <LineItemText
+        line={line}
+        left={toCome === null ? null : t(`${P}.lines.toComeIs`, { qty: quantity(toCome) })}
+      >
         <StockUnitMark of="receipt" line={{ unitNow }} />
-      </div>
+      </LineItemText>
       <Field
         label={t(`${P}.lines.delivered`)}
         missing={isMissing('delivered')}

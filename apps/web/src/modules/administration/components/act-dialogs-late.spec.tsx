@@ -23,7 +23,7 @@ import {
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
 import { ClosePurchaseOrderDialog } from './ClosePurchaseOrderDialog';
-import { CancelGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
+import { CancelGoodsReceiptDialog, PostGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
 import {
   CancelOpeningBalanceDialog,
   PostOpeningBalanceDialog,
@@ -93,7 +93,7 @@ vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
 const adjustment = adjustmentDetail();
 /** Both its acts are pressed on a draft, which has no number. */
 const opening = openingDraft();
-/** Nor has this one: it goes by its order's. */
+/** Nor has this one, of both its acts: it goes by its order's. */
 const receipt = receiptDraft();
 /** Nor this one: it goes by its receipt's. */
 const supplierReturn = returnDraft();
@@ -163,6 +163,7 @@ const DIALOGS = [
     'cancel an opening',
     <CancelOpeningBalanceDialog {...read} opening={opening} />,
   ],
+  ['goodsReceipts', 'post a receipt', <PostGoodsReceiptDialog {...read} receipt={receipt} />],
   ['goodsReceipts', 'cancel a receipt', <CancelGoodsReceiptDialog {...read} receipt={receipt} />],
   [
     'supplierReturns',
@@ -195,6 +196,7 @@ const NOTHING_TYPED: readonly string[] = [
   'replace the file',
   'post an opening',
   'cancel an opening',
+  'post a receipt',
   'cancel a receipt',
   'post a return',
   'cancel a return',

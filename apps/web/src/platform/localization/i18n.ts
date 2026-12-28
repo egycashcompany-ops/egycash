@@ -22224,9 +22224,9 @@ const en: Record<string, string> = {
     'This opening balance was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   'administration.openingBalances.editor.unread':
     'This opening balance could not be read again — the form stays as it is, with your changes, and the opening balance may have changed since.',
-  // The goods receipts (P5.W3): what is due at the reader’s stores, the register, the record with its
-  // papers and its cancel, what is said above a draft, and its form (administration-module-phase-5.md
-  // §9.4).
+  // The goods receipts (P5.W3, P5.W4): what is due at the reader’s stores, the register, the record with
+  // its papers, its posting and its cancel, what is said above a draft, and its form
+  // (administration-module-phase-5.md §9.4).
   'administration.nav.goodsReceipts': 'Goods receipts',
   'administration.home.cards.goodsReceipts':
     'What came to the warehouses on purchase orders, what was accepted and what was refused.',
@@ -22287,13 +22287,15 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.rejectionReasons.surplus': 'Surplus',
   'administration.goodsReceipts.rejectionReasons.other': 'Other',
   'administration.goodsReceipts.acts.edit': 'Edit goods receipt',
+  'administration.goodsReceipts.acts.post': 'Post',
   'administration.goodsReceipts.acts.cancel': 'Cancel goods receipt',
+  'administration.goodsReceipts.acts.return': 'Return to supplier',
   'administration.goodsReceipts.reasons.outOfReach':
     'Your permission for this act does not reach this goods receipt — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.goodsReceipts.reasons.separationOfDuties':
+    'You approved this purchase order, so you may not post its goods receipt.',
   'administration.goodsReceipts.reasons.notReceivable':
     'Nothing is received on this purchase order any more.',
-  'administration.goodsReceipts.draftNote':
-    'This goods receipt is a draft: nothing was added to the warehouse’s balance, and the system does not post it yet. It can be edited or cancelled, and the purchase order cannot be cancelled while it stands.',
   'administration.goodsReceipts.notes.approver':
     'You approved this purchase order, so you may not post its goods receipt.',
   'administration.goodsReceipts.notes.orderEnded':
@@ -22315,12 +22317,28 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.notes.sameNoteDraftClosed':
     'This supplier’s delivery-note number is also on another draft goods receipt, which is outside your permission’s reach or the branch chosen in the top bar.',
   'administration.goodsReceipts.notes.open': 'Open the goods receipt',
+  'administration.goodsReceipts.dialogs.post.title': 'Post goods receipt',
+  'administration.goodsReceipts.dialogs.post.body':
+    'The accepted quantities are added to the warehouse’s balance and taken off what is still to come. A posted goods receipt is never edited; a quantity accepted by mistake is corrected by a return of the kind “Correction of a receipt typed wrong”.',
+  'administration.goodsReceipts.dialogs.post.nothingAccepted':
+    'Nothing of this delivery was accepted, so neither the warehouse’s balance nor what is still to come changes. A posted goods receipt is never edited.',
+  'administration.goodsReceipts.dialogs.post.notKept':
+    'An item no warehouse keeps is recorded as received and adds to no balance.',
+  'administration.goodsReceipts.dialogs.post.nothingKept':
+    'No warehouse keeps the items accepted here, so the balance does not change. The quantities are taken off what is still to come. A posted goods receipt is never edited.',
+  'administration.goodsReceipts.dialogs.post.unread':
+    'The goods receipt could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.goodsReceipts.dialogs.post.landed':
+    'This posting is recorded in your name — check the goods receipt on this page.',
+  'administration.goodsReceipts.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this goods receipt.',
   'administration.goodsReceipts.dialogs.cancel.body':
     'A cancelled goods receipt stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is still to come changes.',
   'administration.goodsReceipts.dialogs.cancel.landed':
     'This cancellation is recorded in your name — check the goods receipt on this page.',
   'administration.goodsReceipts.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this goods receipt.',
+  'administration.goodsReceipts.outcomes.posted': 'Goods receipt posted',
   'administration.goodsReceipts.outcomes.cancelled': 'Goods receipt cancelled',
   'administration.goodsReceipts.outcomes.gone': 'You can no longer open this goods receipt.',
   'administration.goodsReceipts.refusals.stale':
@@ -22329,6 +22347,8 @@ const en: Record<string, string> = {
     'This goods receipt changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
   'administration.goodsReceipts.refusals.moved':
     'This goods receipt changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.goodsReceipts.refusals.noLines':
+    'Record what came of at least one line before posting the goods receipt.',
   'administration.goodsReceipts.refusals.unitChanged':
     'This item’s unit has changed since the purchase order was written, so the goods receipt is not posted until it is put back.',
   'administration.goodsReceipts.refusals.notReceivable':
@@ -22365,8 +22385,6 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.errors.acceptedOverDelivered':
     'More is accepted than was delivered.',
   'administration.goodsReceipts.editor.newTitle': 'New goods receipt',
-  'administration.goodsReceipts.editor.draftOnly':
-    'The goods receipt is saved as a draft: nothing is added to the warehouse’s balance, and the system does not post it yet. The purchase order cannot be cancelled while the draft stands.',
   'administration.goodsReceipts.editor.startsFromOrder':
     'A goods receipt starts from a purchase order and a warehouse',
   'administration.goodsReceipts.editor.linesHint':
@@ -22393,9 +22411,9 @@ const en: Record<string, string> = {
     'The purchase order’s lines due could not be read, so only this draft’s own lines are shown.',
   'administration.goodsReceipts.editor.emptyOrder':
     'There is nothing on this purchase order that you can receive for this warehouse now.',
-  // The supplier returns (P5.W4): the register, the record with its files, its posting and its cancel. The
-  // kinds, the reasons and what became of the quantity on the order are what a goods receipt and its order
-  // say of a return too (P5.W5a; administration-module-phase-5.md §9.4).
+  // The supplier returns (P5.W4): the register, the record with its files, its posting and its cancel, and
+  // the form. The kinds, the reasons and what became of the quantity on the order are what a goods receipt
+  // and its order say of a return too (P5.W5a; administration-module-phase-5.md §9.4).
   'administration.nav.supplierReturns': 'Supplier returns',
   'administration.home.cards.supplierReturns':
     'Goods sent back to suppliers, and receipts typed wrong and put right.',
@@ -22406,6 +22424,8 @@ const en: Record<string, string> = {
   'administration.supplierReturns.filters.clearReceipt': 'Clear the goods receipt filter',
   'administration.supplierReturns.empty.filtered': 'No supplier returns match these filters.',
   'administration.supplierReturns.empty.none': 'No supplier returns yet.',
+  'administration.supplierReturns.empty.noneCreate':
+    'No supplier returns yet — start from a posted goods receipt.',
   'administration.supplierReturns.sections.return': 'Supplier return',
   'administration.supplierReturns.fields.receipt': 'Goods receipt',
   'administration.supplierReturns.fields.kind': 'Kind of return',
@@ -22425,6 +22445,7 @@ const en: Record<string, string> = {
   'administration.supplierReturns.reasonCodes.other': 'Other',
   'administration.supplierReturns.lines.qty': 'Quantity returned',
   'administration.supplierReturns.lines.returnable': 'Left to return',
+  'administration.supplierReturns.lines.returnableIs': 'Left to return: {{qty}}',
   'administration.supplierReturns.lines.reasonCode': 'Reason for the return',
   'administration.supplierReturns.lines.value': 'Value returned before tax',
   'administration.supplierReturns.lines.reasonWordsMissing':
@@ -22439,6 +22460,7 @@ const en: Record<string, string> = {
     'The purchase order was ended before all of it came: it stays closed, and once posted the quantity goes back to the purchase requests.',
   'administration.supplierReturns.effects.orderUnchanged':
     'The purchase order is closed: this return does not change it, and nothing comes on it in its place.',
+  'administration.supplierReturns.acts.edit': 'Edit supplier return',
   'administration.supplierReturns.acts.post': 'Post',
   'administration.supplierReturns.acts.cancel': 'Cancel supplier return',
   'administration.supplierReturns.reasons.outOfReach':
@@ -22481,6 +22503,10 @@ const en: Record<string, string> = {
   'administration.supplierReturns.refusals.unknownLine': 'This line is not on the goods receipt.',
   'administration.supplierReturns.refusals.duplicateLine':
     'This line is on the supplier return twice. Keep it once.',
+  'administration.supplierReturns.refusals.mixed':
+    'A correction of the receipt and goods sent back do not stand on one supplier return.',
+  'administration.supplierReturns.refusals.notPosted':
+    'This goods receipt is not posted, so no supplier return is written on it.',
   'administration.supplierReturns.refusals.unitChanged':
     'This item’s unit has changed since the goods receipt was written, so the supplier return is not posted until it is put back.',
   'administration.supplierReturns.attachments.none':
@@ -22491,6 +22517,36 @@ const en: Record<string, string> = {
     'What the file is — such as a photo of the damage or the supplier’s receipt for the goods.',
   'administration.supplierReturns.attachments.removeBody':
     'The file leaves this supplier return’s documents. It stays in the system’s records.',
+  'administration.supplierReturns.updated': 'Supplier return saved',
+  'administration.supplierReturns.errors.qty':
+    'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it goes back.',
+  'administration.supplierReturns.editor.newTitle': 'New supplier return',
+  'administration.supplierReturns.editor.startsFromReceipt':
+    'A supplier return starts from a posted goods receipt',
+  'administration.supplierReturns.editor.nothingLeft':
+    'Nothing on this goods receipt is left to return.',
+  'administration.supplierReturns.editor.correctionIs':
+    'Nothing goes back to the supplier: this corrects what the goods receipt says, and the warehouse’s balance goes down by what the receipt added of this quantity.',
+  'administration.supplierReturns.editor.linesHint':
+    'Leave a line empty when none of it goes back: it is not saved.',
+  'administration.supplierReturns.editor.neededToPost': 'Needed before posting.',
+  'administration.supplierReturns.editor.recordUnknown':
+    'The server did not confirm the save, so this supplier return may have been saved. Look at the supplier returns before saving again.',
+  'administration.supplierReturns.editor.drafts': 'This goods receipt’s draft returns',
+  'administration.supplierReturns.editor.notEditable': 'This supplier return cannot be edited now',
+  'administration.supplierReturns.editor.movedOn':
+    'This supplier return can no longer be edited: it is now “{{status}}”.',
+  'administration.supplierReturns.editor.record': 'The supplier return’s page',
+  'administration.supplierReturns.editor.unread':
+    'This supplier return could not be read again — the form stays as it is, with your changes, and the return may have changed since.',
+  'administration.supplierReturns.editor.returnableUnread':
+    'What is left to return could not be read again — the figures on the lines are from the last reading and may have changed since.',
+  'administration.supplierReturns.editor.returnableNeverRead':
+    'The goods receipt’s lines left to return could not be read, so only this draft’s own lines are shown.',
+  'administration.supplierReturns.editor.stale':
+    'This supplier return was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.supplierReturns.editor.staleUnread':
+    'This supplier return was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -44818,8 +44874,8 @@ const ar: Record<string, string> = {
     'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   'administration.openingBalances.editor.unread':
     'تعذّرت قراءة الرصيد الافتتاحي من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الرصيد منذ آخر قراءة.',
-  // أذون الاستلام (P5.W3): بانتظار التوريد، والسجل، وصفحة الإذن ومستنداته وإلغاؤه، وما يقال فوق المسودة،
-  // ونموذج كتابتها.
+  // أذون الاستلام (P5.W3، P5.W4): بانتظار التوريد، والسجل، وصفحة الإذن ومستنداته وترحيله وإلغاؤه، وما يقال
+  // فوق المسودة، ونموذج كتابتها.
   'administration.nav.goodsReceipts': 'أذون الاستلام',
   'administration.home.cards.goodsReceipts':
     'ما وصل إلى المخازن من أوامر الشراء، وما قُبل منه وما رُفض.',
@@ -44879,12 +44935,14 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.rejectionReasons.surplus': 'زائد عن المطلوب',
   'administration.goodsReceipts.rejectionReasons.other': 'أخرى',
   'administration.goodsReceipts.acts.edit': 'تعديل إذن الاستلام',
+  'administration.goodsReceipts.acts.post': 'ترحيل',
   'administration.goodsReceipts.acts.cancel': 'إلغاء إذن الاستلام',
+  'administration.goodsReceipts.acts.return': 'مرتجع إلى المورد',
   'administration.goodsReceipts.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الاستلام هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.reasons.separationOfDuties':
+    'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
   'administration.goodsReceipts.reasons.notReceivable': 'لم يعد يُستلم شيء على أمر الشراء هذا.',
-  'administration.goodsReceipts.draftNote':
-    'هذا الإذن مسودة لم يُضَف بها شيء إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. يمكن تعديلها أو إلغاؤها، ولا يُلغى أمر الشراء ما دامت قائمة.',
   'administration.goodsReceipts.notes.approver':
     'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
   'administration.goodsReceipts.notes.orderEnded':
@@ -44906,12 +44964,28 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.notes.sameNoteDraftClosed':
     'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، وهي خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي.',
   'administration.goodsReceipts.notes.open': 'فتح إذن الاستلام',
+  'administration.goodsReceipts.dialogs.post.title': 'ترحيل إذن الاستلام',
+  'administration.goodsReceipts.dialogs.post.body':
+    'تُضاف الكميات المقبولة إلى رصيد المخزن وتُخصم من المتبقي توريده، ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا — وما قُبل فيه خطأً يُصحَّح بمرتجع نوعه «تصحيح خطأ في إدخال الاستلام».',
+  'administration.goodsReceipts.dialogs.post.nothingAccepted':
+    'لم يُقبل شيء من هذا التوريد، فلا يتغير رصيد المخزن ولا المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+  'administration.goodsReceipts.dialogs.post.notKept':
+    'ما لا يُحفظ له رصيد من هذه الأصناف يُسجَّل استلامه ولا يضيف إلى رصيد المخزن.',
+  'administration.goodsReceipts.dialogs.post.nothingKept':
+    'لا يُحفظ رصيد للأصناف المقبولة في هذا التوريد، فلا يتغير رصيد المخزن، وتُخصم الكميات من المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+  'administration.goodsReceipts.dialogs.post.unread':
+    'تعذّرت قراءة إذن الاستلام من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.goodsReceipts.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
+  'administration.goodsReceipts.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا الإذن، وقد رحَّله مستخدم آخر.',
   'administration.goodsReceipts.dialogs.cancel.body':
     'يبقى إذن الاستلام الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتبقي توريده.',
   'administration.goodsReceipts.dialogs.cancel.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
   'administration.goodsReceipts.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك هذا الإذن، وقد ألغاه مستخدم آخر.',
+  'administration.goodsReceipts.outcomes.posted': 'رُحِّل إذن الاستلام',
   'administration.goodsReceipts.outcomes.cancelled': 'أُلغي إذن الاستلام',
   'administration.goodsReceipts.outcomes.gone': 'لم يعد بإمكانك فتح إذن الاستلام هذا.',
   'administration.goodsReceipts.refusals.stale':
@@ -44920,6 +44994,8 @@ const ar: Record<string, string> = {
     'تغيّر إذن الاستلام بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
   'administration.goodsReceipts.refusals.moved':
     'تغيّر إذن الاستلام بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.goodsReceipts.refusals.noLines':
+    'أدخل ما وصل من بند واحد على الأقل قبل ترحيل إذن الاستلام.',
   'administration.goodsReceipts.refusals.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة أمر الشراء، فلا يُرحَّل الإذن حتى تُعاد كما كانت.',
   'administration.goodsReceipts.refusals.notReceivable': 'لا يقبل أمر الشراء هذا استلامًا الآن.',
@@ -44953,8 +45029,6 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.errors.acceptedOverDelivered':
     'المقبول أكثر من المُسلَّم من المورد.',
   'administration.goodsReceipts.editor.newTitle': 'إذن استلام جديد',
-  'administration.goodsReceipts.editor.draftOnly':
-    'يُحفظ إذن الاستلام مسودة لا تضيف شيئًا إلى رصيد المخزن، ولا يتيح النظام ترحيلها بعد. ولا يُلغى أمر الشراء ما دامت المسودة قائمة.',
   'administration.goodsReceipts.editor.startsFromOrder': 'يبدأ إذن الاستلام من أمر شراء ومخزن',
   'administration.goodsReceipts.editor.linesHint':
     'اترك البند الذي لم يصل منه شيء فارغًا، فلا يُحفظ في الإذن.',
@@ -44980,8 +45054,8 @@ const ar: Record<string, string> = {
     'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.',
   'administration.goodsReceipts.editor.emptyOrder':
     'لا يوجد في أمر الشراء هذا ما يمكنك استلامه الآن لهذا المخزن.',
-  // مرتجعات المشتريات (P5.W4): السجل، وصفحة المرتجع ومستنداته وترحيله وإلغاؤه. ونوعه وأسبابه وأثره في أمر
-  // الشراء يقولها إذن الاستلام وأمر الشراء أيضًا (P5.W5a).
+  // مرتجعات المشتريات (P5.W4): السجل، وصفحة المرتجع ومستنداته وترحيله وإلغاؤه، ونموذج كتابته. ونوعه وأسبابه
+  // وأثره في أمر الشراء يقولها إذن الاستلام وأمر الشراء أيضًا (P5.W5a).
   'administration.nav.supplierReturns': 'مرتجعات المشتريات',
   'administration.home.cards.supplierReturns':
     'ما أُعيد إلى الموردين من البضائع المستلمة، وما صُحِّح من أخطاء إدخال الاستلام.',
@@ -44992,6 +45066,8 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.filters.clearReceipt': 'إلغاء التصفية بإذن الاستلام',
   'administration.supplierReturns.empty.filtered': 'لا توجد مرتجعات مشتريات مطابقة لعوامل التصفية.',
   'administration.supplierReturns.empty.none': 'لا توجد مرتجعات مشتريات بعد.',
+  'administration.supplierReturns.empty.noneCreate':
+    'لا توجد مرتجعات مشتريات بعد — ابدأ من إذن استلام مُرحَّل.',
   'administration.supplierReturns.sections.return': 'بيانات المرتجع',
   'administration.supplierReturns.fields.receipt': 'إذن الاستلام',
   'administration.supplierReturns.fields.kind': 'نوع المرتجع',
@@ -45010,6 +45086,7 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.reasonCodes.other': 'أخرى',
   'administration.supplierReturns.lines.qty': 'الكمية المرتجعة',
   'administration.supplierReturns.lines.returnable': 'المتاح للإرجاع',
+  'administration.supplierReturns.lines.returnableIs': 'المتاح للإرجاع: {{qty}}',
   'administration.supplierReturns.lines.reasonCode': 'سبب الإرجاع',
   'administration.supplierReturns.lines.value': 'قيمة المرتجع قبل الضريبة',
   'administration.supplierReturns.lines.reasonWordsMissing':
@@ -45024,6 +45101,7 @@ const ar: Record<string, string> = {
     'أُنهي أمر الشراء قبل اكتمال توريده، فيبقى مغلقًا وتعود الكمية عند الترحيل إلى طلبات الشراء.',
   'administration.supplierReturns.effects.orderUnchanged':
     'أمر الشراء مغلق، فلا يتغير بهذا المرتجع ولا يُنتظر عليه توريد بديل.',
+  'administration.supplierReturns.acts.edit': 'تعديل مرتجع المشتريات',
   'administration.supplierReturns.acts.post': 'ترحيل',
   'administration.supplierReturns.acts.cancel': 'إلغاء مرتجع المشتريات',
   'administration.supplierReturns.reasons.outOfReach':
@@ -45065,6 +45143,10 @@ const ar: Record<string, string> = {
   'administration.supplierReturns.refusals.unknownLine': 'هذا البند ليس في إذن الاستلام.',
   'administration.supplierReturns.refusals.duplicateLine':
     'هذا البند مكرر في المرتجع. أبقِه مرة واحدة.',
+  'administration.supplierReturns.refusals.mixed':
+    'لا يجتمع تصحيح إذن الاستلام وإرجاع البضاعة في مرتجع واحد.',
+  'administration.supplierReturns.refusals.notPosted':
+    'إذن الاستلام هذا غير مُرحَّل، فلا يُكتب عليه مرتجع.',
   'administration.supplierReturns.refusals.unitChanged':
     'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الاستلام، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
   'administration.supplierReturns.attachments.none': 'لم تُرفق بهذا المرتجع أي ملفات.',
@@ -45074,6 +45156,35 @@ const ar: Record<string, string> = {
     'ما هذا الملف — مثل صورة التلف أو إيصال المورد باستلام المرتجع.',
   'administration.supplierReturns.attachments.removeBody':
     'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
+  'administration.supplierReturns.updated': 'حُفظ مرتجع المشتريات',
+  'administration.supplierReturns.errors.qty':
+    'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يُرجَع منه شيء.',
+  'administration.supplierReturns.editor.newTitle': 'مرتجع مشتريات جديد',
+  'administration.supplierReturns.editor.startsFromReceipt':
+    'يبدأ مرتجع المشتريات من إذن استلام مُرحَّل',
+  'administration.supplierReturns.editor.nothingLeft': 'لم يبقَ في إذن الاستلام هذا ما يمكن إرجاعه.',
+  'administration.supplierReturns.editor.correctionIs':
+    'لا تعود بهذا المرتجع بضاعة إلى المورد: يصحح ما كُتب في إذن الاستلام، وينقص رصيد المخزن بما أضافه الإذن من هذه الكمية.',
+  'administration.supplierReturns.editor.linesHint':
+    'اترك البند الذي لا يُرجَع منه شيء فارغًا، فلا يُحفظ في المرتجع.',
+  'administration.supplierReturns.editor.neededToPost': 'يلزم قبل ترحيل المرتجع.',
+  'administration.supplierReturns.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا المرتجع. راجع مرتجعات المشتريات قبل الحفظ مجددًا.',
+  'administration.supplierReturns.editor.drafts': 'مسودات مرتجعات هذا الإذن',
+  'administration.supplierReturns.editor.notEditable': 'لا يمكن تعديل هذا المرتجع الآن',
+  'administration.supplierReturns.editor.movedOn':
+    'لم يعد تعديل هذا المرتجع ممكنًا: حالته الآن «{{status}}».',
+  'administration.supplierReturns.editor.record': 'صفحة المرتجع',
+  'administration.supplierReturns.editor.unread':
+    'تعذّرت قراءة هذا المرتجع من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر المرتجع منذ آخر قراءة.',
+  'administration.supplierReturns.editor.returnableUnread':
+    'تعذّرت قراءة المتاح للإرجاع من جديد — الأرقام الظاهرة في البنود من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.supplierReturns.editor.returnableNeverRead':
+    'تعذّرت قراءة بنود إذن الاستلام المتاح إرجاعها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.supplierReturns.editor.stale':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.supplierReturns.editor.staleUnread':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':

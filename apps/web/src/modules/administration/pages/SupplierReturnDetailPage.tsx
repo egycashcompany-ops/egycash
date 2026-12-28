@@ -1,9 +1,9 @@
 // One supplier return's record (P5 plan §6.12, §9.4; P5.W4a): the receipt and the store it was written on,
 // what shows why, and what goes back of each line. Written after the goods receipt's record.
 //
-// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's posting and its cancel, each a dialog here.
-// Its edit comes with the return's form (P5.W4b), and no button stands in for it. An act that is held says
-// why in words under the buttons: a title is read with a mouse alone.
+// THE ACTS COME FROM THE RECORD (design §13.4 rule 1): a draft's edit, on a page of its own, and its posting
+// and its cancel, each a dialog here. An act that is held says why in words under the buttons: a title is
+// read with a mouse alone.
 //
 // WHICH OF THE TWO IT IS, goods that go back or a receipt put right, is said once a line gives its reason.
 //
@@ -20,7 +20,7 @@
 // A RE-READ THAT FAILS LEAVES THE RECORD, and a line above it says so with a retry. The record holds account
 // ids, whose names are the platform directory's. An account gone, or not yet read, is a dash.
 import { Fragment, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
   ADMINISTRATION_EVIDENCE_MIMES,
@@ -36,6 +36,7 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
+import { EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { formatDate, formatMoney, formatNumber, localized } from '../../../shared/lib/format';
 import { useReturnableLines } from '../api/goods-receipts-queries';
@@ -79,8 +80,8 @@ const ORDER = 'administration.purchaseOrders';
 const NEXT_FACTS =
   'mt-3 grid gap-x-6 border-t border-slate-100 pt-2 sm:grid-cols-2 dark:border-slate-800';
 
-/** Which act's dialog is open. */
-type OpenAct = SupplierReturnAct['key'] | null;
+/** Which act's dialog is open; the edit has a page of its own. */
+type OpenAct = Exclude<SupplierReturnAct['key'], 'edit'> | null;
 
 /** An account's name from the directory, or null: none given, not yet read, or gone. */
 const usePersonName = (id: string | null): string | null => nameOf(useDirectoryProfile(id).data);
@@ -344,6 +345,7 @@ const LinesCard = ({
 const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const {
     data: supplierReturn,
     isPending,
@@ -398,16 +400,28 @@ const SupplierReturnRecord = ({ id }: { id: string }): JSX.Element => {
   const reasons = [...new Set(acts.flatMap((act) => reasonOf(act) ?? []))];
   const actButton = (act: SupplierReturnAct): JSX.Element => {
     const why = reasonOf(act);
+    const common = {
+      size: 'sm' as const,
+      variant: act.key === 'post' ? ('primary' as const) : ('secondary' as const),
+      disabled: !act.enabled,
+      'data-return-act': act.key,
+      ...(why === undefined ? {} : { title: why }),
+    };
+    if (act.key === 'edit') {
+      return (
+        <Button
+          key={act.key}
+          {...common}
+          leftIcon={<EditIcon className="h-4 w-4" />}
+          onClick={() => navigate(`/administration/supplier-returns/${supplierReturn.id}/edit`)}
+        >
+          {t(`${P}.acts.edit`)}
+        </Button>
+      );
+    }
+    const dialogKey = act.key;
     return (
-      <Button
-        key={act.key}
-        size="sm"
-        variant={act.key === 'post' ? 'primary' : 'secondary'}
-        disabled={!act.enabled}
-        data-return-act={act.key}
-        {...(why === undefined ? {} : { title: why })}
-        onClick={() => setOpen(act.key)}
-      >
+      <Button key={act.key} {...common} onClick={() => setOpen(dialogKey)}>
         {t(`${P}.acts.${act.key}`)}
       </Button>
     );

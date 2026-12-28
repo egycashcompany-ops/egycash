@@ -7,21 +7,29 @@
 //
 // An act refused because the return moved on — a stale version (409 `STALE_DOCUMENT`), or a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads them too, so the record behind its
-// dialog shows the return as it now is. So does a posting refused for what is left of its receipt, for what
-// the store holds, for an item's unit or for its store: none of them raises the version. And so does an act
-// no answer came to, which may have landed. A row of the stock not ready is asked for again as it stands,
-// and re-reads nothing.
+// dialog shows the return as it now is. So does a save or a posting refused for what is left of its receipt,
+// and a posting refused for what the store holds, for an item's unit or for its store: none of them raises
+// the version. And so does an act no answer came to, which may have landed. A row of the stock not ready is
+// asked for again as it stands, and re-reads nothing.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
 // while one of its files is pending, as a request's does.
 //
 // WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: a record is read
 // again on the return to the tab.
-import { useQuery } from '@tanstack/react-query';
+import {
+  isCancelledError,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   ErrorCodes,
+  type AdministrationSupplierReturnDetailDto,
   type CancelAdministrationStockDocument,
+  type CreateAdministrationSupplierReturn,
   type PostAdministrationStockDocument,
+  type UpdateAdministrationSupplierReturn,
 } from '@ecms/contracts';
 import {
   administrationKeys,
@@ -60,6 +68,31 @@ export const useSupplierReturn = (id: string) =>
     refetchOnWindowFocus: true,
   });
 
+/**
+ * The return as it now is — what the editor rebases on after a stale save. A read dropped with none in its
+ * place is asked again, as a receipt's (`rereadGoodsReceipt`); only a read that failed rejects.
+ */
+export const rereadSupplierReturn = (
+  qc: QueryClient,
+  id: string,
+): Promise<AdministrationSupplierReturnDetailDto> =>
+  qc
+    .fetchQuery({
+      queryKey: supplierReturnKey(id),
+      queryFn: () => api.getSupplierReturn(id),
+      staleTime: 0,
+    })
+    .catch((error: unknown) =>
+      isCancelledError(error) ? rereadSupplierReturn(qc, id) : Promise.reject(error),
+    );
+
+export const useRereadSupplierReturn = (): ((
+  id: string,
+) => Promise<AdministrationSupplierReturnDetailDto>) => {
+  const qc = useQueryClient();
+  return (id) => rereadSupplierReturn(qc, id);
+};
+
 /** What a return's write moves: the returns, their receipts, the stock, their order, and its requests. */
 export const SUPPLIER_RETURN_SUBTREES = [
   administrationKeys.supplierReturns,
@@ -75,6 +108,12 @@ export const SUPPLIER_RETURN_ACT_REREADS = [
   ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
 ] as const;
 
+/** What can refuse a save: a draft that moved on, or its receipt, of which others may have returned since. */
+export const SUPPLIER_RETURN_SAVE_REREADS = [
+  ...SUPPLIER_RETURN_ACT_REREADS,
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+] as const;
+
 /** The same, and what can refuse a posting: its receipt, what the store holds, an item's unit, its store. */
 export const SUPPLIER_RETURN_POST_REREADS = [
   ...SUPPLIER_RETURN_ACT_REREADS,
@@ -83,6 +122,22 @@ export const SUPPLIER_RETURN_POST_REREADS = [
   ErrorCodes.ADMINISTRATION_ITEM_UNIT_CHANGED,
   ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
 ] as const;
+
+// Not `useStockDocumentSave`, which forgets what the item box found: a return's lines are its receipt's.
+export const useCreateSupplierReturn = () =>
+  useAdministrationAct(
+    (body: CreateAdministrationSupplierReturn) => api.createSupplierReturn(body),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_SAVE_REREADS,
+  );
+
+export const useUpdateSupplierReturn = () =>
+  useAdministrationAct(
+    ({ id, body }: { id: string; body: UpdateAdministrationSupplierReturn }) =>
+      api.updateSupplierReturn(id, body),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_SAVE_REREADS,
+  );
 
 export const usePostSupplierReturn = () =>
   useAdministrationAct(

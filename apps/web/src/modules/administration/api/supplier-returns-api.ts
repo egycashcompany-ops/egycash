@@ -1,9 +1,8 @@
 // The supplier returns' calls (ADR-013; P5 plan §4.1), one typed function per endpoint
 // `apps/api/src/modules/administration/warehouses/supplier-returns/supplier-return.routes.ts` serves and a
-// screen asks for: the register, the record, a draft's posting and its cancel, and its files. Writing a
-// draft comes with its form (P5.W4b), and what a receipt has left to return is the receipts' own read
-// (`goods-receipts-api.ts`). No return is deleted: each ends in a terminal status, and the one DELETE here
-// takes a file off a draft.
+// screen asks for: the register, the record, a draft written and edited, its posting and its cancel, and its
+// files. What a receipt has left to return is the receipts' own read (`goods-receipts-api.ts`). No return is
+// deleted: each ends in a terminal status, and the one DELETE here takes a file off a draft.
 //
 // A write answers the return it wrote, with this reader's acts, so a screen that wrote it holds its new
 // version — except to a caller who may write and not read: the API answers 204 with no body, which these
@@ -12,8 +11,10 @@ import {
   type AdministrationSupplierReturnDetailDto,
   type AdministrationSupplierReturnDto,
   type CancelAdministrationStockDocument,
+  type CreateAdministrationSupplierReturn,
   type Paginated,
   type PostAdministrationStockDocument,
+  type UpdateAdministrationSupplierReturn,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -21,6 +22,7 @@ import {
   fetchBlob,
   get,
   getPage,
+  patch,
   post,
   upload,
 } from '../../../shared/lib/api-client';
@@ -35,6 +37,22 @@ export const listSupplierReturns = (
 /** One return's record, with the acts this reader sees on it. */
 export const getSupplierReturn = (id: string): Promise<AdministrationSupplierReturnDetailDto> =>
   get<AdministrationSupplierReturnDetailDto>(`/administration/supplier-returns/${id}`);
+
+/** A new draft, on one posted receipt. No body when its writer may not read it: a 204. */
+export const createSupplierReturn = (
+  body: CreateAdministrationSupplierReturn,
+): Promise<AdministrationSupplierReturnDetailDto | undefined> =>
+  post<AdministrationSupplierReturnDetailDto | undefined>('/administration/supplier-returns', body);
+
+/** A draft's edit, with the version it was read at: a field left out is kept. No body for a 204. */
+export const updateSupplierReturn = (
+  id: string,
+  body: UpdateAdministrationSupplierReturn,
+): Promise<AdministrationSupplierReturnDetailDto | undefined> =>
+  patch<AdministrationSupplierReturnDetailDto | undefined>(
+    `/administration/supplier-returns/${id}`,
+    body,
+  );
 
 /** The posting of a draft, which takes its lines off the stock and is never taken back. No body for a 204. */
 export const postSupplierReturn = (

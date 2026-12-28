@@ -46,6 +46,8 @@ export { auditPurchaseRequestClosed, signalPurchaseRequest } from './purchase-re
 export { announcePurchaseRequestClosed } from './purchase-request-events';
 // And what its requesters hear of an order once it is issued, or cancelled after that (P4 plan §11.1).
 export { notifyOrderCancelled, notifyOrdered } from './purchase-request-notices';
+// And what the integrity report asks: what was ordered of each line, and which should have closed (P5.10b).
+export { approvedRequests, orderedCounters, requestsLeftOpen } from './purchase-request-reports';
 export { branchSnap } from './purchase-request-snapshots';
 export {
   type AdministrationPurchaseRequestBranchSnap,

@@ -253,11 +253,12 @@ describe('the feature graph inside the module (§3.6)', () => {
       .filter((entry) => entry.to === RECEIPTS && entry.from !== RECEIPTS)
       .map((entry) => entry.from);
     // The module's root, for its router, its counter, its category and its files; and the returns, which
-    // are written on one (P5.7) and which it asks through a registry in its turn.
-    expect([...new Set(importers)].sort()).toEqual(['', 'warehouses/supplier-returns']);
+    // are written on one (P5.7) and which it asks through a registry in its turn; and the reports, which
+    // name whom its goods came from (P5.10).
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports', 'warehouses/supplier-returns']);
   });
 
-  it('`supplier-returns` imports the receipt it is written on, its order, its store, its keeper and the ledger, and nothing imports it but the root (P5 plan §7.9, §12.3)', () => {
+  it('`supplier-returns` imports the receipt it is written on, its order, its store, its keeper and the ledger, and nothing imports it but the root and the reports (P5 plan §7.9, §12.3)', () => {
     const RETURNS = 'warehouses/supplier-returns';
     const imported = new Set(
       internal
@@ -277,6 +278,35 @@ describe('the feature graph inside the module (§3.6)', () => {
     const importers = internal
       .filter((entry) => entry.to === RETURNS && entry.from !== RETURNS)
       .map((entry) => entry.from);
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
+  });
+
+  it('`reports` imports the ledger, the documents that move it, and those that a receipt moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
+    const REPORTS = 'reports';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === REPORTS && entry.to !== REPORTS)
+        .map((entry) => entry.to),
+    );
+    // They meet here, where all of them may be asked: the ledger imports none of them. The item and the
+    // store are asked for their names.
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'procurement/purchase-orders',
+      'procurement/purchase-requests',
+      'shared',
+      'warehouses/goods-receipts',
+      'warehouses/opening-balances',
+      'warehouses/stock',
+      'warehouses/stock-adjustments',
+      'warehouses/supplier-returns',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === REPORTS && entry.from !== REPORTS)
+      .map((entry) => entry.from);
+    // The manifest, for its router, and the mappers, for a type.
     expect([...new Set(importers)]).toEqual(['']);
   });
 

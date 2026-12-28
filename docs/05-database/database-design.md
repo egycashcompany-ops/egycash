@@ -913,10 +913,11 @@ prefixed `administration_` and their indexes are built at boot
   and never changed or deleted. `qty` is a whole number from 1, in the item's unit; `direction` follows
   from the kind and the bucket.
 - `at` is the instant of the posting. `moveSeq` is the movement's place among those of its store and item,
-  from 1: the order of a store's card, since the clocks of two servers may disagree.
-- `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` a store's card; `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }`
-  what it opens with; `{ itemId: 1, at: 1 }` an item's over several stores; `{ branchId: 1, at: -1 }` the
-  list, and `{ at: -1, _id: -1 }` the same for a reader of every branch;
+  from 1: the order of an item's card in one store, since the clocks of two servers may disagree.
+- `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` an item's card in one store;
+  `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }` what it opens with; the store's own card goes by either;
+  `{ itemId: 1, at: 1 }` an item's card over several stores; `{ branchId: 1, at: -1 }` the list, and
+  `{ at: -1, _id: -1 }` the same for a reader of every branch;
   `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a second
   posting is refused by its document's own status.
 

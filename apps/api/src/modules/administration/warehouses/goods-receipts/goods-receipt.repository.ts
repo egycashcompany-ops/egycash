@@ -23,12 +23,31 @@ import {
 import { statusesWhere } from '../../shared/lifecycle';
 import { counterMoves, everyLineHasRoom, type LineMove } from '../../shared/line-moves';
 import { LAST_ATTACHMENT_SLOT, writeLink } from '../../shared/link-write';
+import { readForReport, sumOfLines, type ReportRead } from '../../shared/report-read';
 import { WHOLE_READ } from '../../shared/whole-read';
 import { invalidTransition } from './goods-receipt-rules';
 import {
   AdministrationGoodsReceiptModel,
   type AdministrationGoodsReceiptDoc,
+  type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
+
+/** A receipt, and whom its goods came from. */
+export type SuppliedGoodsReceipt = Pick<
+  AdministrationGoodsReceiptDoc,
+  '_id' | 'supplierId' | 'supplier'
+>;
+
+/** A receipt as the integrity report reads it: what it moved, and what went back of it. No price. */
+export type ReportedGoodsReceipt = Pick<
+  AdministrationGoodsReceiptDoc,
+  '_id' | 'number' | 'warehouseId'
+> & {
+  lines: Pick<
+    AdministrationGoodsReceiptLineSub,
+    '_id' | 'itemId' | 'acceptedQty' | 'returnedQty' | 'movedStock'
+  >[];
+};
 
 /** A receipt as another one's record names it, and as its order asks after it: which, where, and by whom. */
 export type GoodsReceiptRef = Pick<
@@ -255,6 +274,47 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
       _id: { $ne: exceptId },
       status: { $in: statusesWhere(POSTING_STANDS) },
     });
+  }
+
+  /** Whom the goods of these receipts came from. */
+  async suppliersOf(ids: readonly string[]): Promise<SuppliedGoodsReceipt[]> {
+    return this.model
+      .find(this.baseFilter(undefined, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .select({ supplierId: 1, supplier: 1 })
+      .lean<SuppliedGoodsReceipt[]>()
+      .exec();
+  }
+
+  /** The receipts that `filter` finds, for the integrity report. */
+  async forReport(
+    read: ReportRead,
+    filter: QueryFilter<AdministrationGoodsReceiptDoc> = {},
+  ): Promise<ReportedGoodsReceipt[]> {
+    return readForReport(this.model, this.baseFilter(undefined, filter), read, [
+      'number',
+      'warehouseId',
+      'lines._id',
+      'lines.itemId',
+      'lines.acceptedQty',
+      'lines.returnedQty',
+      'lines.movedStock',
+    ]);
+  }
+
+  /** What was accepted of each line of these orders, by its id, on every receipt posted of them (`ix_po`). */
+  async acceptedOn(
+    purchaseOrderIds: readonly string[],
+    session: ClientSession | null,
+  ): Promise<ReadonlyMap<string, number>> {
+    return sumOfLines(
+      this.model,
+      this.baseFilter(undefined, {
+        purchaseOrderId: { $in: purchaseOrderIds.map((id) => new Types.ObjectId(id)) },
+        status: { $in: statusesWhere(POSTING_IS_POSTED) },
+      }),
+      { by: 'poLineId', qty: 'acceptedQty' },
+      session,
+    );
   }
 
   private async refsWhere(

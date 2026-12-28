@@ -39,8 +39,10 @@ import {
   bootAdministration,
   bootWarehouseWorld,
   data,
+  plantedStock,
   refusal,
   stockBooks,
+  stockIntegrityHeld,
   type AdministrationWorld,
   type Placement,
   type Reach,
@@ -395,13 +397,17 @@ const HOOKS: readonly AdministrationHookPoint[] = [
   'openingBalance.post.beforeWrite',
   'goodsReceipt.post.beforeWrite',
 ];
-/** Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. */
+/**
+ * Every suite's `afterEach`: what a store holds is what moved in it, and what moved was approved. The
+ * integrity report says the same, but for what the worlds planted.
+ */
 export const heldAfterEach = async (): Promise<void> => {
   for (const point of HOOKS) setAdministrationHookForTests(point, null);
   const { moved, stands } = await stockBooks();
   expect(stands).toEqual(moved);
   const books = await adjustmentBooks();
   expect(books.moved).toEqual(books.asked);
+  await stockIntegrityHeld(await plantedStock());
 };
 
 export const bootAdjustments = async (label: string): Promise<AdjustmentWorld> => {

@@ -323,7 +323,7 @@ describe('branch records are read fail-closed (§7.2)', () => {
 describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
   const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
 
-  it('is one, and no key writes it: its service only reads, each list and each file under the key its route asks', () => {
+  it('is one, and no key writes it: its service only reads, each list, each file and each card under the key its route asks', () => {
     expect(others).toEqual([]);
     // The posting alone writes it (`stock-guards.spec.ts`), called by the documents.
     const service = read('warehouses/stock/stock.service.ts');
@@ -334,10 +334,16 @@ describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
       'ctx, EXPORT',
       'ctx, VIEW',
       'ctx, EXPORT',
+      // A card is one read for the screen and for its file, so the route hands it the key it asked.
+      'ctx, key',
+      'ctx, key',
     ]);
+    // The store that a card is asked of is judged by that key too, before anything of it is read.
+    expect(service).toContain('!findsBranchOf(ctx, key)(store.branchId)');
+    expect(service.match(/key: typeof VIEW \| typeof EXPORT,/g)).toHaveLength(3);
   });
 
-  it('is read for a person in one file, each read of it under the scope it is handed (P5.2)', () => {
+  it('is read for a person in two files, each read of the lists under the scope it is handed (P5.2)', () => {
     // The balances have no repository to answer a scope for them, so each read says it itself.
     const reads = read('warehouses/stock/stock-reads.ts');
     const exported = [
@@ -370,6 +376,38 @@ describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
     expect(reads).toContain('movements.totalsByKind(movementFilter(filters), scope)');
   });
 
+  it('…and each read of the cards too, through the ledger’s own rule (P5.10)', () => {
+    const cards = read('warehouses/stock/stock-cards.ts');
+    // Whatever it exports that answers later is a read; the fold and the page are not.
+    const reading = cards
+      .split('\nexport const ')
+      .slice(1)
+      .filter((one) => one.slice(0, one.indexOf('=>')).includes('): Promise<'));
+    expect(reading.map((one) => one.slice(0, one.indexOf(' =')))).toEqual([
+      'itemCardOpening',
+      'itemCardRows',
+      'listWarehouseCard',
+    ]);
+    for (const one of reading) {
+      expect(one.slice(0, one.indexOf('): Promise<')), one).toContain('scope: ScopeSelector');
+    }
+    expect(cards.match(/movements\.(\w+)\(/g)).toEqual([
+      'movements.netQty(',
+      'movements.forCard(',
+      'movements.sumsByItem(',
+    ]);
+    const repository = read(ledger?.file ?? '');
+    const methods = repository.slice(
+      repository.indexOf('  async netQty('),
+      repository.indexOf('  async insertLegs('),
+    );
+    // Two sums and one list, and nothing of the ledger is met before the reader's reach is.
+    expect(methods.match(/this\.model\s*\./g)).toHaveLength(4);
+    expect(methods.match(/\{ \$match: this\.baseFilter\(scope, filter\) \}/g)).toHaveLength(2);
+    expect(methods.match(/\.find\(this\.baseFilter\(scope, filter\)\)/g)).toHaveLength(1);
+    expect(methods.match(/\[\s*\.\.\.found,/g)).toHaveLength(2);
+  });
+
   it('answers every scoped read with the shared fail-closed rule, and narrows by nothing else', () => {
     const source = read(ledger?.file ?? '');
     expect(source).toContain('protected override scopeFilter(');
@@ -379,6 +417,71 @@ describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
     );
     for (const option of ['departmentField', 'sectionField', 'ownerUserField', 'hasAssignees']) {
       expect(source, option).not.toContain(option);
+    }
+  });
+});
+
+describe('the integrity report is of the whole company (P5 plan §7.15)', () => {
+  const REPORT = 'reports/stock-integrity.ts';
+  /** What the ledger and the documents answer it, each with no reader's scope: its door, then its names. */
+  const ANSWERS = [
+    ['warehouses/stock', ['booksOfBalances', 'booksOfMovements', 'documentsThatMoved', 'legsOf']],
+    ['warehouses/goods-receipts', ['acceptedOfOrders', 'postedReceiptLines', 'returnedCounters']],
+    [
+      'warehouses/supplier-returns',
+      ['givenBackOfOrders', 'postedReturnLines', 'returnedOfReceipts'],
+    ],
+    ['warehouses/opening-balances', ['postedOpeningLines']],
+    ['warehouses/stock-adjustments', ['postedAdjustmentLines']],
+    ['procurement/purchase-orders', ['heldOfRequests', 'receivedCounters']],
+    ['procurement/purchase-requests', ['approvedRequests', 'orderedCounters', 'requestsLeftOpen']],
+  ] as const;
+
+  it('what each feature answers it with no scope is asked by the report alone', () => {
+    const files = sources().map((file) => ({ file, source: read(file) }));
+    for (const [feature, names] of ANSWERS) {
+      for (const name of names) {
+        const named = new RegExp(`\\b${name}`);
+        const naming = files.flatMap(({ file, source }) => (named.test(source) ? [file] : []));
+        expect(
+          naming.filter((file) => !file.startsWith(`${feature}/`)),
+          name,
+        ).toEqual([REPORT]);
+        expect(naming, name).toContain(`${feature}/index.ts`);
+      }
+    }
+    // Nor does a repository's own read for it serve anything else of its feature.
+    const reading = files.flatMap(({ file, source }) =>
+      source.includes('.forReport(') ? [file] : [],
+    );
+    expect(reading.sort()).toEqual([
+      'procurement/purchase-orders/purchase-order-reports.ts',
+      'procurement/purchase-requests/purchase-request-reports.ts',
+      'warehouses/goods-receipts/goods-receipt-reports.ts',
+      'warehouses/opening-balances/opening-balance-reports.ts',
+      'warehouses/stock-adjustments/stock-adjustment-reports.ts',
+      'warehouses/supplier-returns/supplier-return-reports.ts',
+    ]);
+  });
+
+  it('a person reaches it by one door, which asks for the key at the company’s level before it reads', () => {
+    const report = read(REPORT);
+    const door = report.slice(report.indexOf('export const stockIntegrityFor = '));
+    expect(door).toMatch(
+      /=> \{\s*assertOrganizationScope\(ctx, 'administrationStock\.view', '[^']+'\);\s*return administrationStockIntegrity\(query\);\s*\};\s*$/,
+    );
+    const callers = (name: string) =>
+      sources().filter((file) => file !== REPORT && read(file).includes(name));
+    expect(callers('stockIntegrityFor')).toEqual(['reports/report.controller.ts']);
+    // The one with no caller is for the integration files, by the index, and no route takes it.
+    expect(callers('administrationStockIntegrity')).toEqual(['reports/index.ts']);
+  });
+
+  it('it writes nothing, not even that it was read', () => {
+    for (const file of [REPORT, 'reports/stock-integrity-rules.ts', 'shared/report-read.ts']) {
+      expect(read(file), file).not.toMatch(
+        /auditService|publish|\.create\(|\.save\(|\.(update|insert|delete|replace)\w*\(|findOneAnd|bulkWrite|\$(merge|out)\b/,
+      );
     }
   });
 });

@@ -158,6 +158,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       '/administration/procurement-policy',
       '/administration/purchase-orders',
       '/administration/purchase-requests',
+      '/administration/reports',
       '/administration/rfqs',
       '/administration/stock-adjustments',
       '/administration/stock-balances',
@@ -1475,6 +1476,72 @@ describe('the stock routes (P5 plan §4.1)', () => {
     expect(read('warehouses/stock/stock-item-lock.ts')).toMatch(
       /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'stockMovement' : null,/,
     );
+  });
+});
+
+describe('the reports’ routes (P5 plan §4.1, §8.3)', () => {
+  it('are the two cards, their files and the integrity report, each under the stock’s own key and its own schema, and write nothing', () => {
+    const source = read('reports/report.routes.ts');
+    const routes = [...source.matchAll(/router\.(\w+)\(\s*'([^']*)'([\s\S]*?)\n {2}\);/g)];
+    expect(
+      routes.map(([, method, path, body]) => [
+        `${method ?? ''} ${path ?? ''}`,
+        /authorize\('([^']+)'\)/.exec(body ?? '')?.[1],
+        /query: (\w+)/.exec(body ?? '')?.[1],
+        // A card's handler and its file's are of one type, so the compiler would let them swap.
+        /asyncHandler\((\w+)\)/.exec(body ?? '')?.[1],
+      ]),
+    ).toEqual([
+      [
+        'get /item-card',
+        'administrationStock.view',
+        'AdministrationItemCardQuerySchema',
+        'getAdministrationItemCard',
+      ],
+      [
+        'get /item-card/export',
+        'administrationStock.export',
+        'ExportAdministrationItemCardQuerySchema',
+        'exportAdministrationItemCard',
+      ],
+      [
+        'get /warehouse-card',
+        'administrationStock.view',
+        'AdministrationWarehouseCardQuerySchema',
+        'getAdministrationWarehouseCard',
+      ],
+      [
+        'get /warehouse-card/export',
+        'administrationStock.export',
+        'ExportAdministrationWarehouseCardQuerySchema',
+        'exportAdministrationWarehouseCard',
+      ],
+      [
+        'get /stock-integrity',
+        'administrationStock.view',
+        'AdministrationStockIntegrityQuerySchema',
+        'getAdministrationStockIntegrity',
+      ],
+    ]);
+    for (const [, , path, body] of routes) expect(body, path).toContain('authenticate,');
+  });
+
+  it('read each card by the key that its route asks: a card and its file are one read', () => {
+    const controller = read('reports/report.controller.ts');
+    expect(controller).toContain("const VIEW = 'administrationStock.view';");
+    expect(controller).toContain("const EXPORT = 'administrationStock.export';");
+    expect(
+      [
+        ...controller.matchAll(
+          /export const (\w+) = [\s\S]*?stock\.(\w+)\((?:[^()]|\(\w*\))*, (\w+)\)/g,
+        ),
+      ].map(([, handler, card, key]) => [handler, card, key]),
+    ).toEqual([
+      ['getAdministrationItemCard', 'itemCard', 'VIEW'],
+      ['exportAdministrationItemCard', 'itemCard', 'EXPORT'],
+      ['getAdministrationWarehouseCard', 'warehouseCard', 'VIEW'],
+      ['exportAdministrationWarehouseCard', 'warehouseCard', 'EXPORT'],
+    ]);
   });
 });
 

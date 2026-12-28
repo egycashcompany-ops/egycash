@@ -288,17 +288,18 @@ const cairoDay = AdministrationDaySchema;
 const checkStockRange = (
   { from, to }: { from: string; to: string },
   issues: z.RefinementCtx,
+  maxDays: number = ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
 ): void => {
   // Zod runs this beside a day's own refusal, which says enough.
   if (!isYmd(from) || !isYmd(to)) return;
   const days = daysBetweenYmd(from, to) + 1;
   if (days < 1) {
     issues.addIssue({ code: 'custom', path: ['to'], message: 'must not be before `from`' });
-  } else if (days > ADMINISTRATION_STOCK_RANGE_MAX_DAYS) {
+  } else if (days > maxDays) {
     issues.addIssue({
       code: 'custom',
       path: ['to'],
-      message: `at most ${String(ADMINISTRATION_STOCK_RANGE_MAX_DAYS)} days are read at once`,
+      message: `at most ${String(maxDays)} days are read at once`,
     });
   }
 };
@@ -427,6 +428,242 @@ export interface AdministrationStockMovementDto {
 export interface AdministrationStockMovementsMeta extends PageMeta {
   /** Null unless `itemId` names one item: the quantities of two units do not add up. */
   totals: Partial<Record<AdministrationStockMovementKind, number>> | null;
+}
+
+// ── The two cards of the stock (phase-5 §4.1, §6.12, §7.13) ──
+
+/** The days of an item's card: optional in one store, whose whole history may be read; else both. */
+const checkItemCardRange = (
+  {
+    warehouseId,
+    from,
+    to,
+  }: { warehouseId?: string | undefined; from?: string | undefined; to?: string | undefined },
+  issues: z.RefinementCtx,
+): void => {
+  if (warehouseId === undefined) {
+    for (const [end, day] of Object.entries({ from, to })) {
+      if (day !== undefined) continue;
+      issues.addIssue({
+        code: 'custom',
+        path: [end],
+        message: 'is required when no warehouse is named',
+      });
+    }
+  }
+  if (from === undefined || to === undefined) return;
+  checkStockRange({ from, to }, issues, warehouseId === undefined ? undefined : Infinity);
+};
+
+const ItemCardQuery = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    itemId: objectId(),
+    warehouseId: objectId().optional(),
+    from: cairoDay.optional(),
+    to: cairoDay.optional(),
+  })
+  .strict();
+
+/**
+ * «كارت صنف»: one item, in one store or over all those within the reader's reach; `from` and `to` Cairo
+ * days, both included. A store outside that reach is not found.
+ */
+export const AdministrationItemCardQuerySchema = ItemCardQuery.superRefine(checkItemCardRange);
+export type AdministrationItemCardQuery = z.infer<typeof AdministrationItemCardQuerySchema>;
+
+/** The item card's file (phase-5 §8.3): the card's own query, and no page. */
+export const ExportAdministrationItemCardQuerySchema = ItemCardQuery.omit({
+  page: true,
+  pageSize: true,
+})
+  .strict()
+  .superRefine(checkItemCardRange);
+export type ExportAdministrationItemCardQuery = z.infer<
+  typeof ExportAdministrationItemCardQuerySchema
+>;
+
+const WarehouseCardQuery = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    warehouseId: objectId(),
+    from: cairoDay,
+    to: cairoDay,
+    categoryId: objectId().optional(),
+  })
+  .strict();
+
+/** «كارت مخزن»: every item that moved in one store by `to`; `categoryId` takes its subcategories in. */
+export const AdministrationWarehouseCardQuerySchema =
+  WarehouseCardQuery.superRefine(checkStockRange);
+export type AdministrationWarehouseCardQuery = z.infer<
+  typeof AdministrationWarehouseCardQuerySchema
+>;
+
+/** The warehouse card's file (phase-5 §8.3): the card's own query, and no page. */
+export const ExportAdministrationWarehouseCardQuerySchema = WarehouseCardQuery.omit({
+  page: true,
+  pageSize: true,
+})
+  .strict()
+  .superRefine(checkStockRange);
+export type ExportAdministrationWarehouseCardQuery = z.infer<
+  typeof ExportAdministrationWarehouseCardQuerySchema
+>;
+
+/** The store that a card is of, as it is called now. */
+export interface AdministrationCardWarehouseDto {
+  id: string;
+  code: string;
+  name: LocalizedString;
+  branchName: LocalizedString | null;
+}
+
+/** One movement on an item's card. It says no cost, to nobody (phase-5 §9.3). */
+export interface AdministrationItemCardRowDto {
+  id: string;
+  at: string;
+  warehouseId: string;
+  warehouseCode: string | null;
+  warehouseName: LocalizedString | null;
+  kind: AdministrationStockMovementKind;
+  direction: AdministrationStockDirection;
+  qty: number;
+  document: AdministrationStockMovementDto['document'];
+  /** Of a receipt, whom the goods came from; of a return, whom they went back to. Null of any other. */
+  supplier: AdministrationRfqSupplierDto | null;
+  /** Of a return, an adjustment or a write-off: the reason's code, and what was written beside it. */
+  reasonCode: string | null;
+  reason: string | null;
+  /** What was on hand just after it: in the store asked for, or in all those within reach together. */
+  balanceAfter: number;
+}
+
+/**
+ * One item's movements over a range, the oldest first. The opening is the balance before the range,
+ * «رصيد أول المدة», and never the document of that name; it and the closing, «رصيد آخر المدة», are the
+ * whole range's on every page.
+ */
+export interface AdministrationItemCardDto {
+  item: { id: string; code: string; name: LocalizedString; unitName: LocalizedString | null };
+  /** Null on the card of every store within the reader's reach. */
+  warehouse: AdministrationCardWarehouseDto | null;
+  from: string | null;
+  to: string | null;
+  openingQty: number;
+  closingQty: number;
+  rows: AdministrationItemCardRowDto[];
+}
+
+/** What one item did in the store over the range. */
+export interface AdministrationWarehouseCardRowDto {
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  categoryName: LocalizedString | null;
+  unitName: LocalizedString | null;
+  openingQty: number;
+  inQty: number;
+  outQty: number;
+  /** How much moved by each kind over the range; a kind with none is left out. */
+  byKind: Partial<Record<AdministrationStockMovementKind, number>>;
+  closingQty: number;
+}
+
+/** One store over a range, a row an item, by the item's code. */
+export interface AdministrationWarehouseCardDto {
+  warehouse: AdministrationCardWarehouseDto;
+  from: string;
+  to: string;
+  rows: AdministrationWarehouseCardRowDto[];
+}
+
+// ── The integrity report, «مطابقة الأرصدة» (phase-5 §4.1, §7.15; design §2.4.8) ──
+//
+// What the ledger, the documents and the counters say of one another, set side by side. It changes
+// nothing: a difference is a fault of the system or a hand on its database, and people look into it.
+
+/**
+ * The checks 1, 4, 5 and 6 of design §2.4.8, in its order: each balance and its movements, each posted
+ * document and its movements, the lines' counters and the documents that moved them, and the approved
+ * requests that should have closed. Its 2 and 3, of goods in transit and of counts, join in P7.
+ */
+export const ADMINISTRATION_STOCK_INTEGRITY_CHECKS = [
+  'balances',
+  'documents',
+  'counters',
+  'requests',
+] as const;
+export type AdministrationStockIntegrityCheck =
+  (typeof ADMINISTRATION_STOCK_INTEGRITY_CHECKS)[number];
+
+/** How many of a check's differences are listed. All of them are counted. */
+export const ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX = 100;
+
+/** What differs: of a balance, of a document's movements, of a line's counter, or of a request. */
+export const ADMINISTRATION_STOCK_INTEGRITY_FIGURES = [
+  'onHandQty',
+  'moveSeq',
+  'movedQty',
+  'receivedQty',
+  'orderedQty',
+  'returnedQty',
+  'status',
+] as const;
+export type AdministrationStockIntegrityFigure =
+  (typeof ADMINISTRATION_STOCK_INTEGRITY_FIGURES)[number];
+
+/** Which store the report is of; without one, every store. */
+export const AdministrationStockIntegrityQuerySchema = z
+  .object({ warehouseId: objectId().optional() })
+  .strict();
+export type AdministrationStockIntegrityQuery = z.infer<
+  typeof AdministrationStockIntegrityQuerySchema
+>;
+
+export interface AdministrationStockDifferenceDto {
+  figure: AdministrationStockIntegrityFigure;
+  /** Of a balance and of a movement. A code or a name is null where the store or the item is gone. */
+  warehouse: { id: string; code: string | null; name: LocalizedString | null } | null;
+  item: { id: string; code: string | null; name: LocalizedString | null } | null;
+  /**
+   * The document whose line or status it is; of `movedQty`, also one that moved stock and is not posted,
+   * or is not there. Null of a balance, and of a movement that cites no document.
+   */
+  document: {
+    kind: AdministrationStockDocumentKind | 'purchaseOrder' | 'purchaseRequest';
+    id: string;
+    number: string | null;
+  } | null;
+  /** What the movements or the documents add up to, then what the row says. */
+  expected: number | 'closed';
+  actual: number | 'approved';
+}
+
+export interface AdministrationStockIntegrityCheckDto {
+  check: AdministrationStockIntegrityCheck;
+  /** False of `counters` and `requests` in the report of one store, which are not of one. */
+  ran: boolean;
+  /**
+   * How many it compared: pairs of a store and an item; lines and movements without one; lines;
+   * approved requests.
+   */
+  compared: number;
+  found: number;
+  /** The first `ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX`, by store and item or by document. */
+  differences: AdministrationStockDifferenceDto[];
+}
+
+export interface AdministrationStockIntegrityDto {
+  checkedAt: string;
+  /** Null: every store. */
+  warehouse: { id: string; code: string; name: LocalizedString } | null;
+  /** All four, in their order, whether they ran or not. */
+  checks: AdministrationStockIntegrityCheckDto[];
 }
 
 /**
@@ -631,6 +868,15 @@ export const ADJ_CANCELLABLE: AdministrationStockAdjustmentGuardSet = {
   draft: true,
   pendingApproval: true,
   posted: false,
+  rejected: false,
+  cancelled: false,
+};
+
+/** What moved its stock. */
+export const ADJ_IS_POSTED: AdministrationStockAdjustmentGuardSet = {
+  draft: false,
+  pendingApproval: false,
+  posted: true,
   rejected: false,
   cancelled: false,
 };

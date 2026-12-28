@@ -199,7 +199,7 @@ Engineering decisions that the frozen text leaves open. Those that change its te
 | The lock on an item's kind, and the unit's lock from the ledger | `catalog/items/item.service.ts:257-259`; `item-unit-lock.ts:1-13` | P5.2, on P5.1's version rule |
 | The answer to "does this store hold stock?" when a store retires | `modules/administration-warehouses.ts:30-35` | P5.2 |
 | The scope of a document read by its lines' branches | `shared/branch-scope.ts:8-10` | P5.6 |
-| The reports router | P4's plan §1.4 item 14 | P5.10, with three reports (C6, C7) |
+| The reports router | P4's plan §1.4 item 14 | P5.10b, with three reports (C6, C7) |
 | The realtime key `stock`, and an item page that shows the item's stock | `apps/web/src/platform/realtime/invalidation-registry.ts:733-734`; design §9.4 | P5.2, P5.W1a |
 | The ledger's ADR, accepted before the first code | design §18.3.2 criterion 9, §20 | Docs 2 |
 | A spec that fails on the day a receipt is written, and fixtures that plant what no act could write | `purchase-order-lifecycle.spec.ts:189-211` | P5.5 |
@@ -359,7 +359,8 @@ merges as soon as it is ready.
 - **P5.10 is two pull requests** (split 2026-12-28; "P5.10" alone means the two). Built, it came to about three times
   the 1,200 lines of code that this plan gave the one. The files of the three lists go first, for they read what the
   lists read, and the orders' file gains its column with them. The first came to about 1,050 lines of code and 2,990 of
-  specs (added 2026-12-28, P5.10a).
+  specs (added 2026-12-28, P5.10a), the second to about 2,560 and 6,300. The second is not split again: the cards and
+  the report share a router, the module's pins and the files of the same features (added 2026-12-28, P5.10b).
 - **P5.11 is two pull requests** (split 2026-12-27; "P5.11" alone means the two). What an adjustment tells needs nothing
   of a receipt, so it came ahead of its place: until then its approvers saw it on the awaiting page alone, and whoever
   wrote it was never told what became of it (§1.5 C21). What a delivery tells keeps the place P5.11 had, after the acts
@@ -410,9 +411,9 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
 |---|---|---|---|---|
 | `GET /stock-balances` | `.view` | `warehouseId` (comma list, 50 at most), `itemId`, `categoryId` (with its subcategories), `level` (`low` or `out`), `search` (the item's code or name), `page`, `pageSize` | one row an item and store that ever moved, by the item's code and then the store's: on hand, the item's minimum, whether it is at or under it, the last movement; with `level`, also what is on order (§7.14) | P5.2 |
 | `GET /stock-movements` | `.view` | `warehouseId`, `itemId`, `kinds` (comma list), `search` (the start of a document's number), `from` and `to` (Cairo days, both included, required, 366 at most), `page`, `pageSize` | newest first; `totals` by kind when `itemId` names one item, else null: quantities of two units do not add up | P5.2 |
-| `GET /reports/item-card` | `.view` | `itemId`, `warehouseId?`, `from?`, `to?`, `page`, `pageSize`; without a store the range is required, 366 days at most | the opening, the movements each with its other side (§6.12) and the balance after it, the closing (design §14.6); §7.13 | P5.10 |
-| `GET /reports/warehouse-card` | `.view` | `warehouseId`, `from`, `to` (366 days at most), `categoryId?`, `page`, `pageSize` | one row an item, by its code: opening, in and out by kind, closing | P5.10 |
-| `GET /reports/stock-integrity` | `.view` held at organization scope, else 403 | `warehouseId?`; without it, every store | what was compared, when, and one row a difference (§7.15) | P5.10 |
+| `GET /reports/item-card` | `.view` | `itemId`, `warehouseId?`, `from?`, `to?`, `page`, `pageSize`; without a store the range is required, 366 days at most; with one, either end may be left out, and no length is refused (made exact 2026-12-28) | the opening, the movements each with its other side (§6.12) and the balance after it, the closing (design §14.6); §7.13 | P5.10b |
+| `GET /reports/warehouse-card` | `.view` | `warehouseId`, `from`, `to` (366 days at most), `categoryId?`, `page`, `pageSize` | one row an item, by its code: opening, in and out by kind, closing | P5.10b |
+| `GET /reports/stock-integrity` | `.view` held at organization scope, else 403 | `warehouseId?`; without it, every store | what was compared, when, and one row a difference (§7.15) | P5.10b |
 | the files of the balances and of the movements; of the two cards (§8.3) | `.export` | the screen's filters | `text/csv` | P5.10a; P5.10b |
 
 **Opening balances**
@@ -496,7 +497,8 @@ key must reach that branch (403). A row says where it differs. §9.3 has the who
   do. What a document starts from never changes (§1.3 item 3).
 - A document may be saved with no line, and is judged complete when it is posted or submitted.
 - No route deletes a document or a movement. A `DELETE` takes off a file's link.
-- A store out of the reader's reach finds nothing in a list's filter; on a card it is a 404.
+- A store out of the reader's reach finds nothing in a list's filter; on a card it is a 404, as an item is that is not
+  there, and in the integrity report a store that does not exist (added 2026-12-28, P5.10b).
 
 ### 4.2 What each write checks, in order
 
@@ -687,12 +689,12 @@ act `nothingLeft` then names. Every other act of an order and every act of a req
 |---|---|---|
 | `modules/administration-warehouses.ts`, the ledger | `ADMINISTRATION_STOCK_MOVEMENT_KINDS`, `ADMINISTRATION_STOCK_BUCKETS`, `ADMINISTRATION_STOCK_DIRECTIONS`, `ADMINISTRATION_MOVEMENT_LEGS`, `directionOf`, `ADMINISTRATION_STOCK_DOCUMENT_KINDS` with its type `AdministrationStockDocumentKind` (the four entity types of §6.3, all at once, as the movement kinds are), `ADMINISTRATION_STOCK_LEG_PROBLEMS` (`insufficientStock`, `alreadyMoved`, `inactive`, `unitChanged`, `notStocked`) | P5.1 |
 | the same, its reads | `ADMINISTRATION_STOCK_BALANCE_LEVELS` (`low`, on hand at or under the item's minimum; `out`, nothing on hand), the queries and rows of `/stock-balances` and `/stock-movements`; and, added 2026-12-28, the queries of their files, each its list's less the page | P5.2; P5.10a |
-| the same, adjustments | `ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES`, its guard sets, `ADMINISTRATION_STOCK_ADJUSTMENT_KINDS`, `ADMINISTRATION_STOCK_ADJUSTMENT_REASONS` and which kinds each fits, the acts, the problem list, the schemas, the DTOs; `ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS` and its query; the paper, and the act `print` (added 2026-12-28) | P5.3a, P5.3b; P5.9 |
+| the same, adjustments | `ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES`, its guard sets, `ADMINISTRATION_STOCK_ADJUSTMENT_KINDS`, `ADMINISTRATION_STOCK_ADJUSTMENT_REASONS` and which kinds each fits, the acts, the problem list, the schemas, the DTOs; `ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS` and its query; the paper, and the act `print` (added 2026-12-28); `ADJ_IS_POSTED` (added the same day) | P5.3a, P5.3b; P5.9; P5.10b |
 | the same, what the documents share | `ADMINISTRATION_POSTING_STATUSES` (`draft`, `posted`, `cancelled`) and its guard sets; one list of disabled reasons for the four, `ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS`; the version beside a file and on its removal, one schema for the four; one schema for `post` and one for `cancel` of a receipt, a return and an opening, `{ version }`; and, added 2026-12-28, one for the three prints, `PrintAdministrationStockDocumentSchema`, an empty body, with `ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS` (`notAvailable`), and what their papers share: the store, the supplier, an approval | P5.1; P5.3a; P5.4; P5.9 |
 | the same, openings | acts, problems, schemas, DTOs | P5.4 |
 | the same, receipts | `ADMINISTRATION_REJECTION_REASONS`, acts, problems, schemas, DTOs, and, added 2026-12-26, `POSTING_STANDS` (`draft`, `posted`), what stands on an order; the lines due; then, added 2026-12-27, the act `post` with `ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS` (`noLines`, `missing`, `required`), the prices on a posted one's record, and `notReceivable` in the reasons that the four documents share; the receipts of an order, and `stockTracked` on a draft's line; then, added 2026-12-28, the paper, the acts `print` and `signedCopy`, and `signedCopy`, `printCount` and `lastPrintedAt` on the record; then the export's query | P5.6a; P5.6b; P5.8a; P5.8b; P5.9; P5.10a |
 | the same, returns | `ADMINISTRATION_SUPPLIER_RETURN_REASONS`, acts, problems, schemas, DTOs, the returnable lines; the paper, the acts `print` and `signedCopy`, and `signedCopy` on the record (added 2026-12-28) | P5.7; P5.9 |
-| the same, reports | the two cards' queries and DTOs, the integrity report's | P5.10 |
+| the same, reports | the two cards' queries, their files' and their DTOs; of the integrity report the query, the DTOs, its four checks, the figures that a difference is of, and how many of a check it lists, 100 (made exact 2026-12-28) | P5.10b |
 | `modules/administration-procurement.ts` | `PO_RECEIVABLE` (`issued`), beside the order's sets | P5.2 |
 | the same | `PO_CLAIM_OPEN` (`pendingApproval`, `approved`, `issued`); `close` in the acts (`:2232-2242`), `draftReceipt` in the reasons (`:2252-2257`); `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS` and `…_CLOSE_PROBLEMS`, and, added 2026-12-26, `…_RECEIVE_PROBLEMS`, why an order does not take a receipt, which P5.6 joins its own to; `CloseAdministrationPurchaseOrderSchema`; `receiptStatus` in the register's query (`:2559-2572`); `AdministrationPurchaseRequestOrderDto`, which is `AdministrationPurchaseOrderRefDto` (`:2600-2605`) with `receiptStatus`, for a request's `orders` (`:951`), so an RFQ's orders and an order's siblings stay as they are; `closedAt`, `closedByUserId`, `closedByName`, `closeReason` and `closedRequests` (§6.12) on the order's record, `closedAt` on the request's, each null on a document older than P5; the comments that name P5 (`:298`, `:303`, `:2076`, `:2089`), and those that send whoever cuts everything to the cancel alone (`:2246-2251`, `:2313-2318`, `:2535-2539`) | P5.5 |
 | `modules/administration-catalog.ts` | `stockTracked` in `ListAdministrationItemsQuerySchema` (`:291-296`), and its comment (`:288-289`) | P5.3a |
@@ -967,7 +969,8 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
 - *A movement:* its document's kind, id and number, and `opens`, whether the reader's key of that document reaches it.
   *On the item card* also its other side: of a receipt or a return the supplier, whom the card's route asks of those
   features by `docId`, since the ledger holds no name and imports no document; of an adjustment its reason, which the
-  row holds.
+  row holds. Every reader of the card is told the supplier, whether or not the document `opens` for them; an opening has
+  no other side, nor has a return whose document is gone (added 2026-12-28, P5.10b).
 - *A balance:* `onHandQty`, the item's `minQty`, `belowMin` (the test of `low`, §7.14: on hand at or under the minimum,
   and false for an item with none; a retired item or store may carry it, though `low` lists neither), `lastMovementAt`,
   `onOrderQty` (§7.14).
@@ -983,9 +986,10 @@ So that no screen works a rule out again. What is null, and for whom, is §9.3's
 - **Scope:** the four documents are `branchDocument` rows of `administration-scope-guards.spec.ts:47-119`. The
   movements' repository is a kind of its own there, for no service writes through it and it has no act
   (`stock.service.ts`, P5.2, only reads); the balances have no repository, so the spec asks of the two files that read
-  the ledger for a person, `stock-reads.ts` (P5.2) and `stock-cards.ts` (P5.10), that each read starts with the reader's
-  scope; `stock-balance.data.ts` and the holds of a store and of an item read without one. An adjustment's
-  `departmentId` joins `REFERENCE_ONLY_DEPARTMENTS` (`:126-135`).
+  the ledger for a person, `stock-reads.ts` (P5.2) and `stock-cards.ts` (P5.10b), that each read starts with the
+  reader's scope; `stock-balance.data.ts` and the holds of a store and of an item read without one, and so do the sums
+  of the integrity report, `stock-ledger-sums.ts`, which that report alone may ask for (added 2026-12-28, P5.10b). An
+  adjustment's `departmentId` joins `REFERENCE_ONLY_DEPARTMENTS` (`:126-135`).
 - **Workforce reset:** receipts, returns and adjustments have a path with `employeeId`, so each is classified `keep`, as
   design §2.1's note 8 has it for a numbered document, or the reset refuses to start
   (`apps/api/src/workforce-reset/targets.ts:23`, `:357-368`).
@@ -1093,6 +1097,7 @@ the first file may import the second, and never the other way round.
 | `ADJ_APPROVAL_PENDING` | pendingApproval | decide, return, the awaiting list, the daily task, the desk |
 | `ADJ_CANCELLABLE` | draft, pendingApproval | the cancel; the store's hold |
 | `ADJ_TAKES_SIGNED_COPY` | pendingApproval, posted | the signed copy, filed or withdrawn; the paper |
+| `ADJ_IS_POSTED` | posted | the integrity report, for what an adjustment should have moved (added 2026-12-28, P5.10b) |
 | `PO_RECEIVABLE` | issued | a receipt's create, edit and posting; what is due; what is on order; the short-close |
 | `PO_CLAIM_OPEN` | pendingApproval, approved, issued | whether an order may still claim of a request (§7.11) |
 
@@ -1339,12 +1344,17 @@ whose movements count in `in` like any other:
 | in, out; closing | `Σ qty` of the range's movements by direction, and per kind; `opening + in − out` |
 
 - **Order.** In one store an item's rows go by `moveSeq`, the order in which they happened to the balance. Over several
-  stores they go by `at`, `createdAt`, `_id`.
-- **The range** is required, at most 366 days, except on an item in one store, whose whole history may be read.
+  stores they go by `at`, `createdAt`, `_id`. The range is cut by `at` all the same, and two servers' clocks may
+  disagree: around a midnight an `out` may then stand before the `in` it rests on, and a card of some days open, or
+  pass, below 0. Its closing is right, and nothing corrects it (added 2026-12-28, P5.10b).
+- **The range** is required, at most 366 days, except on an item in one store, whose whole history may be read, or all
+  of it from a day or up to one (made exact 2026-12-28, P5.10b).
 - **Paging.** The rows are cut into pages after the fold; the opening and the closing are the whole range's on every
-  page. The store card's rows go by the item's code.
+  page. The store card's rows go by the item's code. So every page of an item's card reads the whole range, and what a
+  card reads of the ledger ends after the minute that a file has (§8.3; added 2026-12-28, P5.10b).
 - **The store card** is one aggregation up to `to`, a `$cond` splitting opening from range. An item with no movement
-  before the end of the range is left out.
+  before the end of the range is left out; one that moved before the range alone is there, with nothing in and nothing
+  out. A category takes its subcategories, and an unknown one finds nothing (added 2026-12-28, P5.10b).
 - **A test holds** that the last `after` of a whole history is the row's `onHandQty`. A card does not compare itself
   with the balance while it is read: a posting between the two reads would look like a fault.
 
@@ -1384,11 +1394,24 @@ and changes nothing. Of design §2.4.8's six checks P5 has four; 2 and 3 are of 
 | 6 | no `approved` request meets the condition of §7.11 | the same |
 
 - **Each check answers how many it found and the first 100,** each with its store, item or document, what was expected
-  and what is there. Checks 5 and 6 are not of one store: a store's report leaves them out and says so.
+  and what is there. Checks 5 and 6 are not of one store: a store's report leaves them out and says so. Each also says
+  how many it compared: the balances, the lines, the counters, the approved requests. Differences go by the document's
+  number, or by the store's code and the item's where there is no document (added 2026-12-28, P5.10b).
 - **An adjustment closes no difference** (§1.5 C29): it moves the balance and the ledger alike. It follows only where a
   count of the shelf disagrees with the corrected figure.
 - **A difference is read a second time, in one transaction, before it is reported.** The first pass is several reads,
-  and a posting between two of them would look like drift.
+  and a posting between two of them would look like drift. The second is of a hundred at a time, each hundred in a
+  transaction of its own; and of check 6 what an open order still holds is asked there alone. A row that no posting can
+  write, for it lacks an id that every one has, is told as the first pass found it (made exact 2026-12-28, P5.10b).
+- **What counts as a difference of check 4** (added 2026-12-28, P5.10b). A line and its movements are compared by the
+  store, the item, the kind and the direction, so a line that moved in another store is two differences, and each
+  store's report has its own. A posted line that does not say whether it moved stock is held to have moved it. A
+  movement that cites none of the four kinds of document, or cites one by something that is no id, is a difference with
+  no document: nothing was expected, and its quantity is there. A store or an item that is no longer on file is told by
+  its id, or by what stands in the id's place, with no code and no name.
+- **What it costs, and whom it tells** (added 2026-12-28, P5.10b). The documents are read 500 at a time, and each read
+  of a figure ends after a minute and may use the disk (§8.3). It writes nothing: no row of the trail, no notice, no
+  event. Nothing limits how many people ask for it at once.
 
 ### 7.16 What waits for what
 
@@ -1452,7 +1475,7 @@ report form, `printFleetReport` (`apps/web/src/modules/fleet/lib/fleet-report-pr
 |---|---|---|---|
 | `GET /stock-balances/export` | `administrationStock.export` | a store and an item | store code, store, branch, item code, item, category, unit, on hand, minimum, below the minimum or out, last movement's day; with `level`, on order, for a reader of orders |
 | `GET /stock-movements/export` | the same | a movement | date, time, document number, kind, store code, store, branch, item code, item, unit, quantity with its sign, reason, its words, who; then unit cost and currency, for a reader of prices |
-| `GET /reports/item-card/export` | the same | a movement, between an opening and a closing row | date, document number, kind, the other side, store, in, out, balance |
+| `GET /reports/item-card/export` | the same | a movement, between an opening and a closing row | date, document number, kind, the other side, store code (added 2026-12-28, P5.10b), store, in, out, balance |
 | `GET /reports/warehouse-card/export` | the same | an item | item code, item, category, unit, opening, one column per kind, in, out, closing |
 | `GET /goods-receipts/export` | `administrationGoodsReceipt.export` | a receipt's line | number, status, business date, branch, store code, store, order number, supplier code, supplier, delivery-note number, line number, item code, item, unit, delivered, accepted, refused, reason, its words, returned, who posted; then unit price, the accepted quantity's amount and currency, for a reader of prices |
 
@@ -1472,6 +1495,8 @@ report form, `printFleetReport` (`apps/web/src/modules/fleet/lib/fleet-report-pr
   (Added 2026-12-28, P5.10a: a typed text that a spreadsheet reads as a day by its English month, as a store's code
   `OCT-01`, stays text too, and so does `+0012`; every file that types its columns so has it, the orders' and
   Marketing's among them.)
+  (Corrected 2026-12-28, P5.10b: a card's file is named by whose card it is too, `item-card-<item code>-<day>.csv` and
+  `warehouse-card-<warehouse code>-<day>.csv`, for two cards taken on one day had one name.)
 - **How long a file may take** (added 2026-12-28, P5.10a). The read that gives its rows ends after 60 seconds of
   MongoDB's work and may sort on its disk, as Gold's report does (`shared/whole-read.ts`;
   `apps/api/src/modules/gold/gold-integrity.ts:68-69`): a list stops at its page, and a file sorts all that it finds.
@@ -1488,6 +1513,12 @@ report form, `printFleetReport` (`apps/web/src/modules/fleet/lib/fleet-report-pr
   the column adds up to what the stores gained. The receipts' file has every status, as the register: a draft with no
   line is one row; a range, which is of days of posting, leaves out what is not posted; and a filter by item finds
   receipts, and gives them with all their lines.
+- **The cards' files** (added 2026-12-28, P5.10b). The item card's has the store's code beside its name, since two
+  stores of two branches may share a name and stand side by side on a card of every store; it was added after the
+  screens of P5.W6 were reviewed. A card is folded whole, so its file is built before its first header and has no cursor
+  (`reports/card-export.ts`), as the comparison's of P3 is; its row of the trail is the lists' own, and counts neither
+  the opening row nor the closing one. The other side is the supplier, or an adjustment's reason with its words. On a
+  store's card a kind that moved nothing is 0.
 - **The orders' file** gains the received quantity, between the one ordered and the one cancelled
   (`purchase-order-export.ts:110-115`): what its receipts accepted of the line, less what returns gave back to it (made
   exact 2026-12-28, P5.10a).
@@ -1625,7 +1656,9 @@ adds keys to six:
   its central desk". No delegate can hold it, since a delegated grant is never organization-wide (`:4-6`).
 - **The storekeeper's role is assigned at branch scope,** once for each branch whose stores they keep. At department
   scope the holder reads the whole branch of the copy and can write nothing there (design §6.7).
-- **The branch chosen in the top bar** narrows every list, card and export, and refuses a write outside it (ADR-028).
+- **The branch chosen in the top bar** narrows every list, card and export, and refuses a write outside it (ADR-028). It
+  does not narrow the integrity report, which is of the whole company or of the store it names (added 2026-12-28,
+  P5.10b).
 
 **Prices and costs** (OD-73 A). The API sends null to whoever may not see a figure, and the page then draws no column or
 field for it: a dash would read as "no price".
@@ -2002,7 +2035,7 @@ is the record itself, and nothing changes it.
 | short-close, on the order | `cancel`, `scope: 'remainder'`, `shortClosed: true` | the status, the reason; per line the quantity and the requests it went back to |
 | a request that closes with an order | `complete`, on the request | the status, and the id and number of the order, whatever ended it (corrected 2026-12-27, P5.8a: this said the document that closed it, which a requester may be unable to open; the order's own row names the receipt) |
 | a request's own cancel of what is left | as built | and the status, when it closes the request |
-| export | `export` | on `administration/stock/export`, with `report`, which of the stock's four files it was, or on `administration/goodsReceipt/export`: its filters, the rows handed over and whether it ended (as `procurement/purchase-orders/purchase-order-export.ts:246-254`). None for a `HEAD`, or for a file that was refused or whose names could not be read (made exact 2026-12-28, P5.10a) |
+| export | `export` | on `administration/stock/export`, with `report`, which of the stock's four files it was, or on `administration/goodsReceipt/export`: its filters, the rows handed over and whether it ended (as `procurement/purchase-orders/purchase-order-export.ts:246-254`). None for a `HEAD`, or for a file that was refused or whose names could not be read (made exact 2026-12-28, P5.10a), nor for a card on the screen or for the integrity report (added the same day, P5.10b) |
 
 - **A line says which line it is of** (added 2026-12-27, P5.7a): a receipt's its `poLineId`, a return's its `grnLineId`,
   in the rows of their posting too. An order may buy one item twice for one store, so the item's code does not tell two
@@ -2165,7 +2198,7 @@ takes each of its rules out and sees a test fail, and leaves the coverage thresh
 | `goods-receipt-of-order.spec.ts`; `procurement/purchase-orders/purchase-order.service.spec.ts`; with them the specs of the files they stand on (added 2026-12-27) | new, changed | P5.8b | An order's receipts, drafts and posted, whatever their branch, with what went back of each; no price; the order found where its own record finds it, and nowhere else; the order told of every posted return; whether a store keeps each item of a draft |
 | `goods-receipt-paper`, `supplier-return-paper`, `stock-adjustment-paper`, `goods-receipt-print`, `stock-adjustment-print`, `goods-receipt.repository`, `supplier-return.repository` `.spec.ts`; the `-files.spec.ts` of the receipts and of the returns, and with them the specs of the files they stand on (corrected 2026-12-28: this named one spec of a paper, and the adjustments' `-files` too, whose copy is P5.3b's) | new; changed | P5.9 | §8.1's papers, status by status: what stands on each, what never does, and no price; the count before the row, and the paper of the receipt that the count answered; the key and the reach of each print, and what the record offers; the signed copies on each document's own guard sets |
 | `warehouses/stock/`: `stock-export`, `stock-reads`, and `stock.service`, `stock-guards`; `warehouses/goods-receipts/`: `goods-receipt-export`, and `goods-receipt.service`, `goods-receipt-guards` `.spec.ts`; `purchase-order-export.spec.ts` (corrected 2026-12-28, P5.10a: the exports stood in the row below) | new; changed | P5.10a | Each file as `purchase-order-export.spec.ts` has the orders': its columns in their order and in both languages, each status, level, kind and reason in its words; a column that this reader has not, and a cell that they may not see; a row whose name was not read, kept; the scope of the export's own key; one read with no page, and its limits; a file left, broken, refused or asked for by its headers alone, and what the trail has of each |
-| `warehouses/stock/stock-cards.spec.ts`, `reports/stock-integrity.spec.ts` | new | P5.10b | Opening, in, out and closing of a range cut on Cairo days, a month's end in summer time among them; one warehouse in `moveSeq` order; each check of design §2.4.8 that P5 can meet, clean and with one planted drift |
+| `warehouses/stock/`: `stock-cards`, `stock-ledger-sums`; `reports/`: `item-card`, `card-export`, `report.controller`, `report-guards`, `stock-integrity`, `stock-integrity-rules`; `shared/report-read`; `administration-report-reads`; `procurement/`: `purchase-order-reports`, `purchase-request-reports`; `warehouses/`: `goods-receipt-reports`, `supplier-return-reports`, `opening-balance-reports`, `stock-adjustment-reports` `.spec.ts` (made exact 2026-12-28: this named the first and the fifth of `reports/`) | new | P5.10b | Opening, in, out and closing of a range cut on Cairo days, a month's end in summer time among them; one warehouse in `moveSeq` order, several by their hour; the page cut after the fold; the other side, each document asked once; the cards' columns in their order and in both languages, their names, and what the trail has of them. Each check of design §2.4.8 that P5 can meet, clean and with one planted drift; what differs read again in a transaction, and told only if it still differs; how each feature reads its own for the report, and that nobody else asks |
 | the notices', sweeps', desk's and figures' specs of the adjustment; `goods-receipt-notices.spec.ts`, `supplier-return-notices.spec.ts`; `purchase-order-notices.spec.ts`, `-sweeps`, `purchase-request-notices.spec.ts`, `shared/approval-sweep.spec.ts` | new; changed | P5.11a, the adjustment's and `approval-sweep`; P5.11b | Each template's audience and record, the barred left out; a requester's notice without the order, sent to a closed request's too, and on a remainder's cancel to a closed request's alone; a late delivery told to the holders of the store's branch, once to a keeper of two, and to nobody of another branch; a late order told once over two runs, once more after its date moves, and not when it came between the read and the send |
 | web `lib/`: `stock-view`, `stock-adjustment-view`, `stock-adjustment-form`, `opening-balance-form`, `opening-balance-view` (added 2026-12-26, P5.W2), `goods-receipt-view`, `goods-receipt-form`, `supplier-return-form`, `supplier-return-view` (added 2026-12-27, P5.W4a), `goods-receipt-print`, `supplier-return-print`, `stock-adjustment-print` `.spec.ts` | new | the web slice of each | Words, tones and acts; the drafts, their totals, the merge of a stale save, what a refusal points at; each paper in each of its states, Latin digits, no script |
 | a screen spec per page and dialog of §9.4 (web) | new | P5.W1 to P5.W6 | Each by key, status and answer, with a moved version, a lost answer and a failed re-read, as P4's. An amount the reader may not see leaves no column, and no dash; the post button stands disabled for the order's approver, with its reason in words |
@@ -2190,7 +2223,7 @@ receipt to `administration-purchase-orders.spec.ts`. What a delivery tells goes 
 | `administration-supplier-returns.spec.ts`; `administration-supplier-return-reads.spec.ts`, the register, what a receipt says of its returns, the prices and what a draft holds of its store; `administration-supplier-return-postings.spec.ts`, their posting; `administration-supplier-return-races.spec.ts`, what meets it (corrected 2026-12-27: one file; one world, `helpers/supplier-return-world.ts`, over the receipts') | P5.7a, P5.9; P5.7b |
 | `administration-stock-papers.spec.ts`, the receipt's paper and the return's; `administration-stock-signed-copies.spec.ts`, the signed copy of each, by one table for the two (added 2026-12-28, P5.9: over the returns' world. They were to be in the receipts' and the returns' own files, which hold of them what every route asks first; the receipts' has little room left) | P5.9 |
 | `administration-stock-exports.spec.ts`, the three files of the lists, read as Excel reads them, and the received quantity in the orders' (added 2026-12-28, P5.10a: over the returns' world, `helpers/stock-export-world.ts`. One file was to hold the files, the cards and the integrity report, and those of P5 take half a minute to a minute each) | P5.10a |
-| `administration-stock-reports.spec.ts`, the two cards; `administration-stock-integrity.spec.ts`, the integrity report | P5.10b |
+| `administration-stock-reports.spec.ts`, the two cards and their files; `administration-stock-integrity.spec.ts`, the integrity report: what it compares, each fault that a hand on the database can leave, and what it says beside a posting (corrected 2026-12-28, P5.10b: over the world of the file above, by `helpers/stock-card-world.ts` and `helpers/stock-integrity-world.ts`) | P5.10b |
 
 The fixtures gain an issued order with its store and its keeper, a chain for adjustments, a posted opening, and, from
 P5.8a, a posted receipt. Until then a case that needs one writes it, as P4's planted a closed order; P5.8a runs those of
@@ -2211,8 +2244,10 @@ that asks for it, and none without one. Beside it both hold what each line says 
 the names that only a posted one has, and that no year's series has a gap (`receiptsHeldAfterEach`, which the returns'
 `returnsHeldAfterEach` asks first; added 2026-12-27); and, from P5.9, that none but a posted one has a signed copy, that
 a receipt's prints are on the trail by their numbers, from the first and with no gap, as many as it counts, and that no
-return's is (added 2026-12-28). So a case about something else still fails on lost stock. From P5.10 the same hook asks
-`stock-integrity`, and the report is held to agree.
+return's is (added 2026-12-28). So a case about something else still fails on lost stock. From P5.10b the same hook asks
+the integrity report itself, over the whole database (`stockIntegrityHeld`): its four checks find what the file's world
+wrote past the routes, each of which the world tells by its document, its store, its item and its two figures, and
+nothing else. It adds 30 to 60 ms to a case (made exact 2026-12-28, P5.10b).
 
 What each file must hold beside its criterion of §16:
 
@@ -2234,8 +2269,9 @@ What each file must hold beside its criterion of §16:
 
 **Races.** Hooks: `openingBalance.post`, `stockAdjustment.submit`, `.decide`, `.return`, `.cancel` and `.signedCopy`,
 `goodsReceipt.post`, `.print` and `.signedCopy`, `supplierReturn.post` and `.signedCopy`, and `purchaseOrder.close`,
-each `.beforeWrite`; beside the eighteen of today (`shared/test-hooks.ts:14-32`). A hook runs outside any transaction,
-so the act it holds has no lock. **A free race asserts the set of the answers allowed, never one of them** (Fleet's
+each `.beforeWrite`; and, added 2026-12-28, P5.10b, `stockIntegrity.balances.betweenReads`, the one that holds a read;
+beside the eighteen of today (`shared/test-hooks.ts:14-32`). A hook runs outside any transaction, so the act it holds
+has no lock. **A free race asserts the set of the answers allowed, never one of them** (Fleet's
 `fleet-custody-hold-races.spec.ts:148` once turned `main` red). In the table, "hook on" an act holds that act before its
 write and lets the other finish; "together" is `Promise.all`.
 
@@ -2263,6 +2299,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | Two signed copies filed on one document, the first of it or a later one; one filed against a withdrawal; two withdrawals (added 2026-12-28, P5.9) | together, and hook on the copy | one 200, one 409. The loser's upload is deleted where the document had no copy, and stays in Files as history where it had. The next copy is a version after it, or a file of its own once the copy was withdrawn |
 | A supplier return posted while its receipt's signed copy is being filed, and the other way round (added 2026-12-28, P5.9) | hook on the copy; then on the posting | the copy 409, its file deleted where the receipt had no copy and kept in Files as history where it had, and it is filed again; the other way, both land |
 | Twenty postings of one series at once | together | twenty numbers, no gap, no duplicate, Σ movements = Σ balances (openings; of receipts ten, of ten orders into one balance: added 2026-12-27, P5.8a) |
+| A receipt posted while the integrity report is read (added 2026-12-28, P5.10b) | hook between the report's movements and its balances; then five receipts posted one after another, and the report asked again and again until the last is | nothing is found, each time |
 
 ### 12.3 Existing tests and counts that change (RK-17)
 
@@ -2272,7 +2309,7 @@ write and lets the other finish; "together" is `Promise.all`.
 | Pin | Today | After P5 | Slice |
 |---|---|---|---|
 | Module `administration.module.spec.ts`: keys (`:73-103`), pages and their order (`:107-117`) | 29; 8, sorted 10 to 70 | 41; 12, with 66 to 69 before the policy's 70 | P5.2, P5.3a, P5.3b, P5.4, P5.6, P5.7, P5.9, P5.10a |
-| the same: route prefixes (`:118-129`), collections (`:130-142`) | 10; 11 | 17; 17 | P5.1 to P5.7; P5.10 for `reports` |
+| the same: route prefixes (`:118-129`), collections (`:130-142`) | 10; 11 | 17; 17 | P5.1 to P5.7; P5.10b for `reports` |
 | the same: scheduled tasks (`:146-150`, one case each `:175-222`), file entities (`:154-173`), of which the order alone answers a delete apart | 3; 4 | 5; 8, the four new ones as the order (§4.3) | P5.11a, P5.12; P5.3a, P5.4, P5.6, P5.7 |
 | the same: bundles, key by key (`:448-520`) | storekeeper 3, officer 12, manager 15, master-data 11 | 11, 13, 16, 13 (§9.1) | the slice of each key; P5.12 for the two that start a store |
 | the same: the auditor's keys that are no `.view` (`:639-649`), and "no other bundle exports" (`:645-648`) | 2; none | 4; the affairs manager's `administrationStock.export`, by name | P5.10a |
@@ -2287,9 +2324,9 @@ write and lets the other finish; "together" is `Promise.all`.
 | the same: the services that only read (`:489-497`) | `people/people.service.ts` | and `warehouses/stock/stock.service.ts`, which names no write of the ledger: no `postStockLegs`, `ensureStockRows`, `insertLegs`, `.create(`, `updateById` or `findOneAndUpdate` | P5.2 |
 | the same: the order of a file's write (`:502-523`), and module `purchase-request-guards.spec.ts:300-311` | read in the request's file | read in `shared/attachments.ts`, and each host's `ready` as a signed copy's is (`:556-582`); the host's two link writes stay in the request's file (`:216-231`) | P5.3a |
 | the same: write names it knows (`:501-512`), the request's progress and the order's four acts (`:525-554`), hosts of a signed copy (`:568-578`) | 2 hosts | and each new write, `settlePurchaseRequests`, `close`; 5 hosts | P5.1 to P5.7; P5.5; P5.3b, P5.9 |
-| Module `administration-scope-guards.spec.ts`: repositories by kind (`:47-119`), reference-only departments (`:126-135`), acts per branch document (`:332-376`) | 10; 2; "there are two" | 15, the ledger a kind of its own, since no service writes through it and it has no act, and a check that `stock-reads.ts` (P5.2) and `stock-cards.ts` (P5.10) read under the reader's scope; 3; six | P5.1 to P5.7; P5.5 for the order's `close` |
+| Module `administration-scope-guards.spec.ts`: repositories by kind (`:47-119`), reference-only departments (`:126-135`), acts per branch document (`:332-376`) | 10; 2; "there are two" | 15, the ledger a kind of its own, since no service writes through it and it has no act, and a check that `stock-reads.ts` (P5.2) and `stock-cards.ts` (P5.10b) read under the reader's scope; 3; six | P5.1 to P5.7; P5.5 for the order's `close` |
 | the same: the one shape of a branch document's service (`:390-424`, `:480-484`) | every create asks the key's reach over the branch and the top bar, and writes `branchId` from the body once | each row names how its create is authorized: a key's reach over the branch; the company's level, through `assertAdministrationOrgAuthority`, for an opening; the scope its receipt was loaded under, and that receipt's branch, for a return. What is asked of the load, the version and the scope of a write stays for all six | P5.4, P5.7 |
-| Module `administration-isolation.spec.ts` (`:125-212`) | the pairs that never import one another | and no order imports `goods-receipts` or `supplier-returns`, and no receipt the returns; `stock` imports no stock document, and of the orders what is on order alone; `reports` reaches the ledger through its index alone | P5.1, P5.6, P5.7, P5.10 |
+| Module `administration-isolation.spec.ts` (`:125-212`) | the pairs that never import one another | and no order imports `goods-receipts` or `supplier-returns`, and no receipt the returns; `stock` imports no stock document, and of the orders what is on order alone; `reports` reaches the ledger through its index alone | P5.1, P5.6, P5.7, P5.10b |
 | Module `purchase-order-lifecycle.spec.ts:191-211`, "what waits for P5's receipts" | rows 7, 8 and 13 have no act; it reads two files, so a third that writes `receivedQty` leaves it green | **widened first to the whole feature**, then turned: one writer of `receivedQty`; two of `closed`, the receiving file for row 7 and the service for row 8 (corrected 2026-12-26: this said one); row 12's condition | P5.5, row 13 too, whose writer is in the receiving file; its caller P5.7 (corrected 2026-12-26) |
 | the same: the acts and their keys (`:213-269`) | 9 | 10, with `close` | P5.5 |
 | Module `purchase-order-rules.spec.ts:464-501` | "What arrived stays ordered, so all that is still to come may go" (`:484-490`) | **it turns over**: that cut is refused `nothingLeft` and names the short-close (§1.5); and `:499` with it, where one unit to come beside two received is no longer a part to cancel (added 2026-12-26) | P5.5 |
@@ -2308,6 +2345,8 @@ write and lets the other finish; "together" is `Promise.all`.
 | API integration `administration-catalog.spec.ts`; `administration-goods-receipts`, `-goods-receipt-postings`, `-goods-receipt-corrections`, `administration-supplier-returns`, `-supplier-return-postings`, `-supplier-return-reads`, `administration-stock-adjustments`, `-stock-adjustment-decisions` `.spec.ts` (added 2026-12-28) | the storekeeper's ready-made role with no key that prints; exact records with no signed copy, and a receipt's with no count; what each reader is offered; nothing is written on a posted receipt or return | with the receipt's; `signedCopy`, `printCount` and `lastPrintedAt` among them; the prints and the signed copies too; nothing but its signed copy | P5.9 |
 | Module `administration.module.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts`; module `warehouses/stock/`: `stock-guards`, `stock.service` `.spec.ts`; module `warehouses/goods-receipts/`: `goods-receipt-guards`, `goods-receipt.service` `.spec.ts`; contracts `modules/administration-warehouses.spec.ts`; web module `administration-api-contract.spec.ts` (added 2026-12-28) | 39 keys; two routes of the stock, both under its `.view`, and sixteen of the receipts; the stock's service asks by that key alone, and one read of the balances starts with the reader's scope; the receipts' service alone asks who sees a price | 41; four, two of them under `.export`, and seventeen; by either key, a list by the one and its file by the other, and three; their file too. The web's spec counts the routes of the stock's file, so it turns here and not with the buttons, in P5.W6 | P5.10a |
 | API integration `administration-catalog.spec.ts`; `administration-purchase-orders.spec.ts`, `administration-quotations.spec.ts` (added 2026-12-28) | the affairs manager's role holds 13 keys, none of them an export, and the auditor's 12, two of them exports; each of the two suites reads a CSV file by a function of its own | 14, one of them, and 14, four of them; one reader for the three suites, `helpers/csv-sheet.ts` | P5.10a |
+| Module `administration.module.spec.ts`, `administration-isolation.spec.ts`, `administration-scope-guards.spec.ts`, `administration-indexes.spec.ts`; module `warehouses/stock/`: `stock-guards`, `stock.service` `.spec.ts`; contracts `modules/administration-warehouses.spec.ts` (added 2026-12-28) | sixteen routers; the returns alone import the receipts, and only the module's root the returns; three files of the stock only read; its service asks each of its two keys twice | seventeen, the last with five routes; the reports too, which import the ledger, the four documents, the orders and the requests, and which nothing but the root imports; five, with `stock-cards.ts` and `stock-ledger-sums.ts`; and, for the two cards, twice the key that their route hands it. The report's key is asked for the whole company, and its sums by nobody else | P5.10b |
+| API integration `administration-stock.spec.ts`; helpers `administration-fixtures.ts`, `order-closing-world.ts`, `stock-adjustment-world.ts` (added 2026-12-28) | after a case each file asks its own sums of the balances and the counters | and the integrity report, with what its world planted told by name (§12.2) | P5.10b |
 | Contracts `modules/administration.spec.ts:127-132, :204-224, :314-322, :337-357, :387-415, :430-433` | 3 kinds; `GRN-2026-000001` as the number of an unknown prefix; 3 locks; 12 events; 20 templates; 3 pairs | 7; `XX-2026-000001`, which no phase plans (P5.6); 4; 21; 33; 5 | as the rows above; events with their emitters, P5.3b to P5.8 |
 | Contracts `events/catalog.spec.ts:201-227, :328-335` | 12; the lexicon | 21; the new subjects | P5.3b to P5.8 |
 | Contracts `modules/administration-procurement.spec.ts:1836-1846, :1848-1853, :1882-1921` | 9 acts of an order; 4 reasons an act is not offered; 11 guard sets | 10; 5, with `draftReceipt`; 12, with `PO_RECEIVABLE`, then 13, with `PO_CLAIM_OPEN` | P5.5; the twelfth set P5.2 |
@@ -2413,9 +2452,10 @@ elsewhere.
 | `warehouses/goods-receipts/goods-receipt-of-order.ts`, and the repository, service, controller, routes, lifecycle and rules; `procurement/purchase-orders/`: `purchase-order.service.ts`, `purchase-order-audit.ts`, `index.ts` (added 2026-12-27) | new; changed | P5.8b | the receipts of an order, read under the order's own keys; the order told of every posted return; whether a store keeps each item of a draft |
 | `goods-receipt-paper.ts`, `supplier-return-paper.ts`, `stock-adjustment-paper.ts`; the `-files.ts` and the repository of receipts and returns; the service, the controller, the routes and the lifecycle of the three, and the audit of receipts and returns; and, added 2026-12-28, the three `-rules.ts`, `shared/approval-trail.ts`, `shared/file-http.ts` and `procurement/purchase-orders/purchase-order-paper.ts` | new; changed | P5.9 | the data of the three papers, the receipt's count; the signed copies; an empty file refused |
 | `warehouses/stock/stock-export.ts`; `warehouses/goods-receipts/goods-receipt-export.ts`; `shared/whole-read.ts` (added 2026-12-28) | new | P5.10a | the files of §8.3 that lists have; how long a read of everything may take, and that it may use the disk |
-| `reports/`: `stock-integrity.ts`, `item-card.ts`, `report.controller.ts`, `report.routes.ts`, `index.ts`; `warehouses/stock/stock-cards.ts` | new | P5.10b | design §3.3's folder, first used. The integrity report stands there, since it reads the ledger, the documents and the orders, and each document imports the ledger; so does the item card's other side (§6.12) |
+| `reports/`: `stock-integrity.ts`, `item-card.ts`, `report.controller.ts`, `report.routes.ts`, `index.ts`, and, added 2026-12-28, `stock-integrity-rules.ts` and `card-export.ts`; `warehouses/stock/stock-cards.ts`, and, added the same day, `stock-ledger-sums.ts` | new | P5.10b | design §3.3's folder, first used. The integrity report stands there, since it reads the ledger, the documents and the orders, and each document imports the ledger; so does the item card's other side (§6.12). The report's sums of the ledger stand in the ledger's folder, whose models nobody else imports |
+| `shared/report-read.ts`; `procurement/`: `purchase-order-reports.ts`, `purchase-request-reports.ts`; `warehouses/`: `goods-receipt-reports.ts`, `supplier-return-reports.ts`, `opening-balance-reports.ts`, `stock-adjustment-reports.ts` (added 2026-12-28) | new | P5.10b | how the report walks a collection, and what each feature answers it of its own documents; the supplier of a receipt and of a return, for the item card |
 | `warehouses/stock/`: `stock-reads.ts`, `stock.service.ts`, `stock-movement.repository.ts`, `stock.controller.ts`, `stock.routes.ts`; `warehouses/goods-receipts/`: service, controller, routes, and, added 2026-12-28, repository and lifecycle; `procurement/purchase-orders/purchase-order-export.ts`; a comment of `apps/api/src/shared/utils/stream-rows.ts`, and `csv-cells.ts` beside it (added the same day) | changed | P5.10a | the three files taken from a list's own route (§8.3); the quantity received in the orders' file; a code that reads as a day stays text |
-| the repository and the `index.ts` of the orders, of the requests and of the four documents; the service, the repository and the `index.ts` of `warehouses/stock/` | changed | P5.10b | the sums the integrity report compares; the supplier of a receipt and of a return, for the item card; the ledger as the cards read it |
+| the repository and the `index.ts` of the orders, of the requests and of the four documents; and, added 2026-12-28, of `warehouses/stock/` the service, the repository, `stock-export.ts` and the `index.ts`; `shared/test-hooks.ts`, and a comment of `shared/whole-read.ts`; `administration.mappers.ts`, `administration.module.ts` | changed | P5.10b | the sums the integrity report compares; the supplier, for the item card; the ledger as the cards read it; the two cards' and the report's answers, and their router |
 | the adjustment's `-notices.ts`, `-sweeps.ts`, `-desk.ts`, `-figures.ts`; `goods-receipt-notices.ts`; `supplier-return-notices.ts` | new | P5.11a, the adjustment's; P5.11b | §11 |
 | `shared/approval-sweep.ts`; `purchase-order-notices.ts`, `purchase-order-sweeps.ts`, `purchase-request-notices.ts`, `purchase-request-sweeps.ts`; the orders' repository; the `index.ts` of the orders and of the requests | new; changed | P5.11a, the shared sweep and the two `-sweeps.ts` on it; P5.11b | one document's sweep, for the three that wait on a chain; the late deliveries' own task, and the orders it pages; the requester's two |
 | the service of the orders, of the adjustments, of the receipts and of the returns; the `index.ts` of the adjustments, and not their repository, which reads what waits since P5.3b (corrected 2026-12-27, P5.11a) | changed | P5.11a, the adjustments'; P5.11b | the acts that send §11.1's notices; what the daily task, the desk and the figure read |
@@ -2569,7 +2609,7 @@ opens nothing until the change is back.
 Design §18.3.2's nine, worded so that one test or one reading decides each, and what the owner's answers and P4's owed
 work add. A test file is one of §12.2's; "the lead" reads it in the pull request or at the close. The files of 6, 7, 9,
 10, 14, 15 and 18 are corrected 2026-12-27, as P5.8a wrote them: what one file of the receipts was to hold is in four
-more; and, on 2026-12-28, those of 16 and 17 as P5.9 wrote them, and of 15 and 20 as P5.10a did.
+more; and, on 2026-12-28, those of 16 and 17 as P5.9 wrote them, of 15 and 20 as P5.10a did, and of 19 as P5.10b did.
 
 | # | Holds when | Checked by |
 |---|---|---|
@@ -2591,7 +2631,7 @@ more; and, on 2026-12-28, those of 16 and 17 as P5.9 wrote them, and of 15 and 2
 | 16 | **The papers.** A receipt's print is counted and audited once, two at once never carry one copy number, a draft's preview is neither; the return's and the adjustment's are not counted. Formal Arabic, Latin digits, the one print door | `administration-stock-papers`, the adjustment's `administration-stock-adjustments`, the web's print specs; then §12.4's third row |
 | 17 | **The files.** An adjustment that writes goods off is not submitted without its evidence; a draft receipt takes its delivery papers and a posted one no more; the signed copies follow each document's own guard sets | the file of each document; the copies of a receipt and of a return `administration-stock-signed-copies`, an adjustment's `administration-stock-adjustment-decisions` |
 | 18 | **Goods that came first.** An order whose goods came before their receipt ends closed, with the balance equal to the count (P5Q-2) | `administration-goods-receipt-corrections`; then the rehearsal |
-| 19 | **The cards and the report.** Opening plus in less out is closing; a store's card never shows a balance below zero; `stock-integrity` is clean over all that the files of §12.2 wrote, and finds one planted drift of each of its checks | `administration-stock-reports` and the invariant |
+| 19 | **The cards and the report.** Opening plus in less out is closing; the card of an item's whole history in one store never shows a balance below zero (§7.13 says when one of some days may); `stock-integrity` finds nothing over all that the files of §12.2 wrote but what their worlds planted, and finds one planted drift of each of its checks | `administration-stock-reports`, `administration-stock-integrity` and the invariant |
 | 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-exports`, the two cards' `administration-stock-reports`; the owner or a buyer, for Excel |
 | 21 | **Nothing out of reach.** Each of the twelve keys is in a ready-made role once P5.12 is merged, and the two that start a store in none before it; each page has a row, or a page that links to it | `administration.module.spec.ts`, `seed-navigation-administration.spec.ts` |
 | 22 | **The notices.** Each act tells the audience §11.1 names, and nobody else; a late order is told once | the file of each document |

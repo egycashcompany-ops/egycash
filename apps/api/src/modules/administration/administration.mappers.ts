@@ -13,6 +13,7 @@ import {
   type AdministrationCatalogItemDto,
   type AdministrationGoodsReceiptDetailDto,
   type AdministrationGoodsReceiptDto,
+  type AdministrationItemCardDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationLineUnitDto,
@@ -56,6 +57,7 @@ import {
   type AdministrationSupplierDto,
   type AdministrationSupplierReturnDetailDto,
   type AdministrationSupplierReturnDto,
+  type AdministrationWarehouseCardDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
@@ -123,16 +125,22 @@ import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjust
 import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
 import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
 import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
-// `import type`: the ledger's index loads the lists' controller, which loads this file.
+// `import type`: the ledger's index loads the lists' controller, which loads this file, and so do the reports.
+import type { CardSuppliers } from './reports/index';
 import type {
   AdministrationStockMovementDoc,
   StockBalanceLabels,
   StockBalanceRow,
+  StockItemCard,
   StockMovementLabels,
+  StockWarehouseCard,
 } from './warehouses/stock/index';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
-import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
+import type {
+  AdministrationWarehouseSnap,
+  NamedWarehouse,
+} from './warehouses/warehouses/warehouse-snapshots';
 
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
@@ -1016,23 +1024,18 @@ export const toAdministrationStockBalanceDto = (
   onOrderQty: onOrder(row),
 });
 
-/** A movement as its list shows it: its cost held back from whoever may not see it. */
-export const toAdministrationStockMovementDto = (
-  doc: AdministrationStockMovementDoc,
-  { stores, items, opens, showsCosts }: StockMovementLabels,
-): AdministrationStockMovementDto => {
+/** What the movements' list and an item's card both say of a movement. */
+const movementOf = (
+  doc: StockItemCard['rows'][number] | AdministrationStockMovementDoc,
+  { stores, opens }: Pick<StockMovementLabels, 'stores' | 'opens'>,
+) => {
   const store = stores.get(String(doc.warehouseId))?.snap;
-  const item = items.get(String(doc.itemId))?.snap;
   return {
     id: String(doc._id),
     at: iso(doc.at),
     warehouseId: String(doc.warehouseId),
     warehouseCode: store?.code ?? null,
     warehouseName: store?.name ?? null,
-    itemId: String(doc.itemId),
-    itemCode: item?.itemCode ?? null,
-    itemName: item?.itemName ?? null,
-    unitName: item?.unitName ?? null,
     kind: doc.kind,
     direction: doc.direction,
     qty: doc.qty,
@@ -1042,13 +1045,88 @@ export const toAdministrationStockMovementDto = (
       number: doc.source.docNumber,
       opens: opens(doc),
     },
-    byUserId: String(doc.byUserId),
     reasonCode: doc.reasonCode,
     reason: doc.reason,
+  };
+};
+
+/** A movement as its list shows it: its cost held back from whoever may not see it. */
+export const toAdministrationStockMovementDto = (
+  doc: AdministrationStockMovementDoc,
+  { stores, items, opens, showsCosts }: StockMovementLabels,
+): AdministrationStockMovementDto => {
+  const item = items.get(String(doc.itemId))?.snap;
+  return {
+    ...movementOf(doc, { stores, opens }),
+    itemId: String(doc.itemId),
+    itemCode: item?.itemCode ?? null,
+    itemName: item?.itemName ?? null,
+    unitName: item?.unitName ?? null,
+    byUserId: String(doc.byUserId),
     unitCost: showsCosts && doc.unitCostMinor !== null ? fromMinorUnits(doc.unitCostMinor) : null,
     currency: showsCosts ? doc.currency : null,
   };
 };
+
+/** The store that a card is of, as it is called now. */
+const cardWarehouseOf = ({
+  warehouseId,
+  snap,
+}: NamedWarehouse): AdministrationWarehouseCardDto['warehouse'] => ({
+  id: String(warehouseId),
+  code: snap.code,
+  name: snap.name,
+  branchName: snap.branchName,
+});
+
+/** An item's card, on the days it was asked for, its figures the whole range's. It says no cost (§9.3). */
+export const toAdministrationItemCardDto = (
+  { item, warehouse, openingQty, closingQty, rows, stores, opens }: StockItemCard,
+  suppliers: CardSuppliers,
+  { from, to }: { from?: string | undefined; to?: string | undefined },
+): AdministrationItemCardDto => ({
+  item: {
+    id: item.id,
+    code: item.snap.itemCode,
+    name: item.snap.itemName,
+    unitName: item.snap.unitName,
+  },
+  warehouse: warehouse === null ? null : cardWarehouseOf(warehouse),
+  from: from ?? null,
+  to: to ?? null,
+  openingQty,
+  closingQty,
+  rows: rows.map((row) => {
+    const of = suppliers.get(String(row.source.docId));
+    return {
+      ...movementOf(row, { stores, opens }),
+      supplier: of === undefined ? null : supplierOf({ supplierId: of.supplierId, ...of.supplier }),
+      balanceAfter: row.after,
+    };
+  }),
+});
+
+/** A store's card, on the days it was asked for: what each item of it did. */
+export const toAdministrationWarehouseCardDto = (
+  { warehouse, rows, categories, units }: StockWarehouseCard,
+  { from, to }: { from: string; to: string },
+): AdministrationWarehouseCardDto => ({
+  warehouse: cardWarehouseOf(warehouse),
+  from,
+  to,
+  rows: rows.map(({ itemId, item, openingQty, inQty, outQty, byKind, closingQty }) => ({
+    itemId: String(itemId),
+    itemCode: item.code,
+    itemName: item.name,
+    categoryName: categories.get(String(item.categoryId))?.name ?? null,
+    unitName: units.get(String(item.unitId)) ?? null,
+    openingQty,
+    inQty,
+    outQty,
+    byKind,
+    closingQty,
+  })),
+});
 
 // ── Opening balances (P5 plan §6.12) ────────────────────────────────────────
 

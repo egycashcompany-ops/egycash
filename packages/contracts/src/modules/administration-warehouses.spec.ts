@@ -9,6 +9,7 @@ import {
   ADJ_APPROVAL_PENDING,
   ADJ_CANCELLABLE,
   ADJ_CONTENT_EDITABLE,
+  ADJ_IS_POSTED,
   ADJ_TAKES_SIGNED_COPY,
   ADMINISTRATION_DEACTIVATION_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_ACTIONS,
@@ -34,6 +35,9 @@ import {
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_DOCUMENT_KINDS,
   ADMINISTRATION_STOCK_DOCUMENT_PRINT_PROBLEMS,
+  ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
+  ADMINISTRATION_STOCK_INTEGRITY_FIGURES,
+  ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX,
   ADMINISTRATION_STOCK_LEG_PROBLEMS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_STOCK_RANGE_MAX_DAYS,
@@ -44,8 +48,11 @@ import {
   ADMINISTRATION_WAREHOUSE_TYPES,
   ADMINISTRATION_WRITABLE_WAREHOUSE_DOCUMENTS,
   AddAdministrationStockDocumentFileSchema,
+  AdministrationItemCardQuerySchema,
   AdministrationReturnableLinesQuerySchema,
   AdministrationStockDocumentFileVersionSchema,
+  AdministrationStockIntegrityQuerySchema,
+  AdministrationWarehouseCardQuerySchema,
   CancelAdministrationStockAdjustmentSchema,
   CancelAdministrationStockDocumentSchema,
   CreateAdministrationGoodsReceiptSchema,
@@ -55,8 +62,10 @@ import {
   CreateAdministrationWarehouseSchema,
   DecideAdministrationStockAdjustmentSchema,
   ExportAdministrationGoodsReceiptsQuerySchema,
+  ExportAdministrationItemCardQuerySchema,
   ExportAdministrationStockBalancesQuerySchema,
   ExportAdministrationStockMovementsQuerySchema,
+  ExportAdministrationWarehouseCardQuerySchema,
   ListAdministrationGoodsReceiptsQuerySchema,
   ListAdministrationOpeningBalancesQuerySchema,
   ListAdministrationReceivableQuerySchema,
@@ -451,6 +460,141 @@ describe('reading the stock (P5 plan §4.1, §7.14)', () => {
   });
 });
 
+describe('the stock’s two cards (P5 plan §4.1, §7.13)', () => {
+  const YEAR = { from: '2028-01-01', to: '2028-12-31' };
+  const LONGER = { from: '2028-01-01', to: '2029-01-01' };
+  const problems = (
+    schema:
+      typeof AdministrationItemCardQuerySchema | typeof AdministrationWarehouseCardQuerySchema,
+    query: Record<string, string>,
+  ) => schema.safeParse(query).error?.issues.map(({ path, message }) => [path.join('.'), message]);
+
+  it('an item’s card in one store takes any days, one end of them, or none: its whole history', () => {
+    const card = AdministrationItemCardQuerySchema;
+    const store = { itemId: oid(1), warehouseId: oid(2) };
+    expect(card.parse(store)).toEqual({ ...store, page: 1, pageSize: 25 });
+    for (const days of [{ from: '2020-01-01' }, { to: '2026-03-01' }, YEAR, LONGER]) {
+      expect(card.parse({ ...store, ...days }), JSON.stringify(days)).toMatchObject(days);
+    }
+    expect(card.parse({ ...store, from: '1990-01-01', to: '2030-01-01' })).toBeTruthy();
+    expect(problems(card, { ...store, from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+    expect(problems(card, { ...store, from: '2026-02-30' })).toEqual([
+      ['from', 'must be a real YYYY-MM-DD date'],
+    ]);
+    // Its item is what it is a card of.
+    expect(problems(card, { warehouseId: oid(2) })?.map(([field]) => field)).toContain('itemId');
+  });
+
+  it('…and over every store it needs both, a year of them at most, each asked for by its name', () => {
+    const card = AdministrationItemCardQuerySchema;
+    const item = { itemId: oid(1) };
+    const needed = 'is required when no warehouse is named';
+    expect(problems(card, item)).toEqual([
+      ['from', needed],
+      ['to', needed],
+    ]);
+    expect(problems(card, { ...item, from: '2026-03-01' })).toEqual([['to', needed]]);
+    expect(problems(card, { ...item, to: '2026-03-01' })).toEqual([['from', needed]]);
+    expect(problems(card, { ...item, ...YEAR })).toBeUndefined();
+    expect(problems(card, { ...item, ...LONGER })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+  });
+
+  it('a store’s card names one store and its days, a year of them at most', () => {
+    const card = AdministrationWarehouseCardQuerySchema;
+    const store = { warehouseId: oid(1) };
+    expect(card.parse({ ...store, ...YEAR, categoryId: oid(2) })).toEqual({
+      ...store,
+      ...YEAR,
+      categoryId: oid(2),
+      page: 1,
+      pageSize: 25,
+    });
+    expect(problems(card, store)?.map(([field]) => field)).toEqual(['from', 'to']);
+    expect(problems(card, YEAR)?.map(([field]) => field)).toEqual(['warehouseId']);
+    expect(problems(card, { ...store, ...LONGER })).toEqual([
+      ['to', 'at most 366 days are read at once'],
+    ]);
+    expect(problems(card, { ...store, from: '2026-03-02', to: '2026-03-01' })).toEqual([
+      ['to', 'must not be before `from`'],
+    ]);
+  });
+
+  it('each file takes its card’s filters and no page, and is refused what its card is (§8.3)', () => {
+    const [store, every] = [{ itemId: oid(1), warehouseId: oid(2) }, { itemId: oid(1) }];
+    for (const [file, card, asked, refused] of [
+      [
+        ExportAdministrationItemCardQuerySchema,
+        AdministrationItemCardQuerySchema,
+        [store, { ...store, to: '2026-03-01' }, { ...every, ...YEAR }],
+        [every, { ...every, ...LONGER }, { ...store, from: '2026-03-02', to: '2026-03-01' }],
+      ],
+      [
+        ExportAdministrationWarehouseCardQuerySchema,
+        AdministrationWarehouseCardQuerySchema,
+        [{ warehouseId: oid(1), ...YEAR }],
+        [{ warehouseId: oid(1) }, { warehouseId: oid(1), ...LONGER }],
+      ],
+    ] as const) {
+      expect([...Object.keys(file.shape), 'page', 'pageSize'].sort()).toEqual(
+        Object.keys(card.shape).sort(),
+      );
+      for (const query of asked) {
+        expect(file.parse(query)).toEqual(query);
+        for (const more of [{ page: '1' }, { pageSize: '25' }]) {
+          expect(file.safeParse({ ...query, ...more }).success, JSON.stringify(more)).toBe(false);
+        }
+        // Neither is ordered by its reader, and each is of one store or of all.
+        for (const more of [{ sortDir: 'asc' }, { branchId: oid(9) }]) {
+          expect(card.safeParse({ ...query, ...more }).success, JSON.stringify(more)).toBe(false);
+        }
+      }
+      for (const query of refused) {
+        expect(file.safeParse(query).success, JSON.stringify(query)).toBe(false);
+      }
+    }
+  });
+});
+
+describe('the integrity report, «مطابقة الأرصدة» (P5 plan §7.15)', () => {
+  it('is of every store or of one, and of nothing else that a list is narrowed by', () => {
+    const query = AdministrationStockIntegrityQuerySchema;
+    expect(query.parse({})).toEqual({});
+    expect(query.parse({ warehouseId: oid(1) })).toEqual({ warehouseId: oid(1) });
+    for (const refused of [
+      { warehouseId: 'x' },
+      { warehouseId: '' },
+      { itemId: oid(1) },
+      { page: '1' },
+      { branchId: oid(1) },
+    ]) {
+      expect(query.safeParse(refused).success, JSON.stringify(refused)).toBe(false);
+    }
+  });
+
+  it('answers four checks in the design’s order, and lists a hundred differences of each', () => {
+    expect(ADMINISTRATION_STOCK_INTEGRITY_CHECKS).toEqual([
+      'balances',
+      'documents',
+      'counters',
+      'requests',
+    ]);
+    expect(ADMINISTRATION_STOCK_INTEGRITY_FIGURES).toEqual([
+      'onHandQty',
+      'moveSeq',
+      'movedQty',
+      'receivedQty',
+      'orderedQty',
+      'returnedQty',
+      'status',
+    ]);
+    expect(ADMINISTRATION_STOCK_INTEGRITY_LISTED_MAX).toBe(100);
+  });
+});
+
 describe('a document that posts once (P5 plan §7.2, §7.5)', () => {
   const answers = (set: Readonly<Record<string, boolean>>) =>
     ADMINISTRATION_POSTING_STATUSES.filter((status) => set[status]);
@@ -537,6 +681,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       ADJ_APPROVAL_PENDING,
       ADJ_CANCELLABLE,
       ADJ_TAKES_SIGNED_COPY,
+      ADJ_IS_POSTED,
     ];
     for (const set of sets) {
       expect(Object.keys(set)).toEqual([...ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES]);
@@ -546,6 +691,7 @@ describe('the stock adjustment’s vocabulary (P5 plan §7.3; P5.3a)', () => {
       ['pendingApproval'],
       ['draft', 'pendingApproval'],
       ['pendingApproval', 'posted'],
+      ['posted'],
     ]);
   });
 

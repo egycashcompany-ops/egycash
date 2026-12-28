@@ -1,8 +1,10 @@
-// What the stock's two lists and their files say and hold back (P5 plan §4.1, §6.12, §7.14, §8.3; OD-73 A),
-// over mocked reads: whose scope each read is handed, when what is on order is asked for and what a reader
-// who sees no order is told instead of nothing, which documents a movement opens, who sees what it cost, and
-// that a file's names are asked of the whole of it, once, and not before they are wanted. The reads
-// themselves are `stock-reads.spec.ts`'s, and run on a real database in `administration-stock.spec.ts`.
+// What the stock's two lists, its two cards and their files say and hold back (P5 plan §4.1, §6.12, §7.13,
+// §7.14, §8.3; OD-73 A), over mocked reads: whose scope each read is handed, when what is on order is asked
+// for and what a reader who sees no order is told instead of nothing, which documents a movement opens, who
+// sees what it cost, that a file's names are asked of the whole of it, once, and not before they are wanted;
+// and that a card is asked by the key of its route, refuses a store out of its reach, and is folded whole
+// before a page is cut. The reads themselves are `stock-reads.spec.ts`'s and `stock-cards.spec.ts`'s, and run
+// on a real database in `administration-stock.spec.ts`.
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   stockMovementsToExport: vi.fn(),
   balanceRefs: vi.fn(),
   movementRefs: vi.fn(),
+  itemCardOpening: vi.fn(),
+  itemCardRows: vi.fn(),
+  listWarehouseCard: vi.fn(),
   labels: vi.fn(),
   people: vi.fn(),
   toCome: vi.fn(),
@@ -35,6 +40,13 @@ vi.mock('./stock-reads', () => ({
   stockMovementTotals: mocks.stockMovementTotals,
   stockBalancesToExport: mocks.stockBalancesToExport,
   stockMovementsToExport: mocks.stockMovementsToExport,
+}));
+// Its reads alone: the fold and the page are the real ones.
+vi.mock('./stock-cards', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  itemCardOpening: mocks.itemCardOpening,
+  itemCardRows: mocks.itemCardRows,
+  listWarehouseCard: mocks.listWarehouseCard,
 }));
 vi.mock('../../../../platform/directory', () => ({
   directoryProfileService: { resolve: mocks.people },
@@ -379,5 +391,188 @@ describe('what moved', () => {
     );
     for (const keys of Object.values(STOCK_DOCUMENT_READ_KEYS))
       expect(keys.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the two cards (P5 plan §7.13)', () => {
+  const days = { from: '2026-12-01', to: '2026-12-31' };
+  const itemId = String(pen);
+  const [ofA, ofB] = [String(cairo), String(giza)];
+  const store = (warehouseId: Types.ObjectId, branchId: string) => ({
+    ...{ warehouseId, branchId: new Types.ObjectId(branchId), isActive: true },
+    snap: { code: 'S', name: { ar: 'م', en: 'S' }, branchName: null },
+  });
+  /** The two stores on file; no other id names one. */
+  const onFile = new Map([
+    [ofA, store(cairo, A)],
+    [ofB, store(giza, B)],
+  ]);
+  const snap = { itemCode: 'ITM-1', itemName: { ar: 'قلم', en: 'Pen' }, unitName: null };
+  /** Five movements of the pen, in both stores: the third leaves nothing. */
+  const moved = (
+    [
+      [cairo, A, 'in', 10],
+      [giza, B, 'out', 6],
+      [cairo, A, 'out', 8],
+      [cairo, A, 'in', 3],
+      [cairo, A, 'out', 1],
+    ] as const
+  ).map(([warehouseId, branchId, direction, qty]) => ({
+    ...{ warehouseId, branchId: new Types.ObjectId(branchId), direction, qty },
+    source: { docType: 'goodsReceipt' },
+  }));
+  const kept = (n: number, categoryId: Types.ObjectId, unitId: Types.ObjectId) => ({
+    ...{ itemId: oid(), openingQty: n, inQty: 0, outQty: 0, byKind: {}, closingQty: n },
+    item: { code: `ITM-${String(n)}`, name: { ar: 'ص', en: 'I' }, unitId, categoryId },
+  });
+
+  beforeEach(() => {
+    mocks.warehouseSnapsOf.mockImplementation(
+      async (ids: string[]) =>
+        new Map([...onFile].filter(([warehouseId]) => ids.includes(warehouseId))),
+    );
+    mocks.itemSnapsOf.mockImplementation(
+      async (ids: string[]) =>
+        new Map(ids.filter((one) => one === itemId).map((one) => [one, { snap }])),
+    );
+    mocks.itemCardOpening.mockResolvedValue(4);
+    mocks.itemCardRows.mockResolvedValue(moved);
+    mocks.listWarehouseCard.mockResolvedValue({
+      rows: [kept(1, office, piece), kept(2, office, piece), kept(3, pen, paper)],
+      totalItems: 7,
+    });
+    mocks.labels.mockResolvedValue(new Map([['c', 'c']]));
+    mocks.unitNames.mockResolvedValue(new Map([['u', 'u']]));
+  });
+  const LEDGER = [mocks.itemCardOpening, mocks.itemCardRows, mocks.listWarehouseCard];
+
+  /** Each card of the store it is asked of, by `key`. */
+  const CARDS = [
+    [
+      'an item’s',
+      (warehouseId: string, ctx: AuthContext, key: typeof VIEW | typeof EXPORT) =>
+        service.itemCard({ itemId, warehouseId, ...days }, page, ctx, key),
+    ],
+    [
+      'a store’s',
+      (warehouseId: string, ctx: AuthContext, key: typeof VIEW | typeof EXPORT) =>
+        service.warehouseCard({ warehouseId, ...days }, page, ctx, key),
+    ],
+  ] as const;
+
+  describe.each(CARDS)('%s card', (_, cardOf) => {
+    const notFound = { httpStatus: 404, code: 'NOT_FOUND', message: 'warehouse not found' };
+
+    it('of a store that is not there, or that its key does not find, is one 404, and nothing is read', async () => {
+      const refused: [string, AuthContext, typeof VIEW | typeof EXPORT][] = [
+        [String(oid()), reader({ [VIEW]: 'organization' }), VIEW],
+        [ofB, reader({ [VIEW]: 'branch' }), VIEW],
+        // Whoever chose a branch in the top bar works in it, though the key is the whole company's.
+        [ofA, { ...reader({ [VIEW]: 'organization' }), activeBranchId: B }, VIEW],
+        // The other key finds it, and it is not the one that is asked.
+        [ofB, reader({ [VIEW]: 'organization', [EXPORT]: 'branch' }), EXPORT],
+        [ofB, reader({ [VIEW]: 'branch', [EXPORT]: 'organization' }), VIEW],
+        [ofA, reader({ [VIEW]: 'own' }), VIEW],
+        [ofA, reader({ [VIEW]: 'organization' }), EXPORT],
+      ];
+      for (const [at, [warehouseId, ctx, key]] of refused.entries()) {
+        await expect(cardOf(warehouseId, ctx, key), String(at)).rejects.toMatchObject(notFound);
+      }
+      for (const read of [...LEDGER, mocks.itemSnapsOf]) expect(read).not.toHaveBeenCalled();
+    });
+
+    it('is of the store as it is called now, in the scope of the key it is asked by', async () => {
+      const wide = reader({ [VIEW]: 'organization', [EXPORT]: 'branch' });
+      for (const [key, scope] of [
+        [VIEW, { scope: 'organization' }],
+        [EXPORT, { scope: 'branch', branchId: A }],
+      ] as const) {
+        vi.clearAllMocks();
+        expect((await cardOf(ofA, wide, key)).warehouse).toBe(onFile.get(ofA));
+        const scopes = LEDGER.flatMap((read) => read.mock.calls.map((call) => call.at(-1)));
+        expect(scopes.length).toBeGreaterThan(0);
+        for (const one of scopes) expect(one, key).toMatchObject(scope);
+      }
+    });
+  });
+
+  it('an item that is not there is a 404 too, and nothing of the ledger is read', async () => {
+    const card = service.itemCard(
+      { itemId: String(oid()), warehouseId: ofA },
+      page,
+      reader({ [VIEW]: 'organization' }),
+      VIEW,
+    );
+    await expect(card).rejects.toMatchObject({ httpStatus: 404, message: 'item not found' });
+    for (const read of LEDGER) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('an item’s card of every store asks for none, and is of those its key reaches', async () => {
+    const card = await service.itemCard(
+      { itemId, ...days },
+      null,
+      reader({ [VIEW]: 'branch' }),
+      VIEW,
+    );
+    expect(card.warehouse).toBeNull();
+    expect(mocks.itemCardOpening.mock.calls).toEqual([
+      [{ itemId, ...days }, expect.objectContaining({ scope: 'branch', branchId: A })],
+    ]);
+    expect(mocks.itemCardRows.mock.calls).toEqual(mocks.itemCardOpening.mock.calls);
+    // A branch chosen in the top bar narrows it as it does a list.
+    const chosen = { ...reader({ [VIEW]: 'organization' }), activeBranchId: B };
+    await service.itemCard({ itemId, ...days }, null, chosen, VIEW);
+    for (const read of [mocks.itemCardOpening, mocks.itemCardRows]) {
+      expect(read.mock.lastCall?.[1]).toMatchObject({ scope: 'branch', branchId: B });
+    }
+  });
+
+  it('its balance is carried over the whole range, whichever page of it is asked for', async () => {
+    const wide = reader({ [VIEW]: 'organization' });
+    const cardAt = (at: number) =>
+      service.itemCard({ itemId, ...days }, { page: at, pageSize: 2 }, wide, VIEW);
+    const after = (card: { rows: readonly { after: number }[] }) =>
+      card.rows.map((row) => row.after);
+    expect(after(await service.itemCard({ itemId, ...days }, null, wide, VIEW))).toEqual([
+      ...[14, 8, 0, 3, 2],
+    ]);
+    const pages = [await cardAt(1), await cardAt(2), await cardAt(3), await cardAt(4)];
+    expect(pages.map(after)).toEqual([[14, 8], [0, 3], [2], []]);
+    // The same two figures on each, one past the last among them.
+    for (const { openingQty, closingQty, totalItems, item } of pages) {
+      expect([openingQty, closingQty, totalItems]).toEqual([4, 2, 5]);
+      expect(item).toEqual({ id: itemId, snap });
+    }
+  });
+
+  it('names the stores of the rows it shows, each once, and opens a document as the list does', async () => {
+    const ctx = reader({ [VIEW]: 'organization', 'administrationGoodsReceipt.view': 'branch' });
+    const shown = await service.itemCard({ itemId, ...days }, { page: 2, pageSize: 2 }, ctx, VIEW);
+    expect(mocks.warehouseSnapsOf.mock.calls).toEqual([[[ofA]]]);
+    expect([...shown.stores.keys()]).toEqual([ofA]);
+    expect(moved.map((row) => shown.opens(row as never))).toEqual([true, false, true, true, true]);
+    mocks.warehouseSnapsOf.mockClear();
+    await service.itemCard({ itemId, ...days }, null, ctx, VIEW);
+    expect(mocks.warehouseSnapsOf.mock.calls).toEqual([[[ofA, ofB]]]);
+  });
+
+  it('a store’s card is of a category with what is under it, a page or whole, each name asked once', async () => {
+    const wide = reader({ [VIEW]: 'organization' });
+    const card = await service.warehouseCard(
+      { warehouseId: ofA, ...days, categoryId: 'cat' },
+      page,
+      wide,
+      VIEW,
+    );
+    await service.warehouseCard({ warehouseId: ofA, ...days }, null, wide, VIEW);
+    const scope = expect.objectContaining({ scope: 'organization' }) as unknown;
+    expect(mocks.listWarehouseCard.mock.calls).toEqual([
+      [{ warehouseId: ofA, ...days, categoryIds: ['cat', 'child'] }, page, scope],
+      [{ warehouseId: ofA, ...days }, null, scope],
+    ]);
+    expect(mocks.labels.mock.calls[0]).toEqual([[String(office), String(pen)]]);
+    expect(mocks.unitNames.mock.calls[0]).toEqual([[String(piece), String(paper)]]);
+    expect([card.rows.length, card.totalItems]).toEqual([3, 7]);
+    expect([card.categories, card.units]).toEqual([new Map([['c', 'c']]), new Map([['u', 'u']])]);
   });
 });

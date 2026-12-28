@@ -93,7 +93,10 @@ export const withOwnership = (form: FormState, next: WeaponLicenseOwnership): Fo
   ownership: next,
   ...(next === 'company'
     ? { militaryExemption: false, renewed: false }
-    : { kind: '' as const, issuedAt: '', renewedAt: '' }),
+    : // `issuedAt` is NOT blanked: it belongs to both halves, as the expiry does. 33 of the owner's
+      // weapon rows carry «إعفاء ق . م» and «تاريخ الاصدار» together, so a switch to personal that
+      // threw the issue date away would throw his paper away with it.
+      { kind: '' as const, renewedAt: '' }),
 });
 
 export const WeaponLicenseDialog = ({
@@ -146,16 +149,18 @@ export const WeaponLicenseDialog = ({
     const half = company
       ? {
           ...(form.kind === '' ? {} : { kind: form.kind }),
-          ...(dateOrOmit(form.issuedAt) === null ? {} : { issuedAt: form.issuedAt }),
           ...(dateOrOmit(form.renewedAt) === null ? {} : { renewedAt: form.renewedAt }),
         }
       : { militaryExemption: form.militaryExemption, renewed: form.renewed };
+    const issued = dateOrOmit(form.issuedAt);
     const shared = {
       ownership: form.ownership,
       ...(form.licenseNumber.trim() === '' ? {} : { licenseNumber: form.licenseNumber.trim() }),
       ...(form.weaponRef.trim() === '' ? {} : { weaponRef: form.weaponRef.trim() }),
       ...(form.notes.trim() === '' ? {} : { notes: form.notes.trim() }),
       ...(expiry === null ? {} : { expiresAt: form.expiresAt }),
+      // Both halves carry it, so it is sent on both — see `withOwnership` above.
+      ...(issued === null ? {} : { issuedAt: form.issuedAt }),
       ...half,
     };
     try {
@@ -231,6 +236,16 @@ export const WeaponLicenseDialog = ({
           />
         </Field>
 
+        {/* Both halves: every licence is issued on a day, whoever filed for it. */}
+        <Field label={t('security.weaponLicenses.columns.issuedAt')}>
+          <Input
+            type="date"
+            value={form.issuedAt}
+            onChange={(e) => set('issuedAt')(e.target.value)}
+            dir="ltr"
+          />
+        </Field>
+
         {company ? (
           <>
             <Field
@@ -249,14 +264,6 @@ export const WeaponLicenseDialog = ({
                   </option>
                 ))}
               </Select>
-            </Field>
-            <Field label={t('security.weaponLicenses.columns.issuedAt')}>
-              <Input
-                type="date"
-                value={form.issuedAt}
-                onChange={(e) => set('issuedAt')(e.target.value)}
-                dir="ltr"
-              />
             </Field>
             <Field label={t('security.weaponLicenses.columns.renewedAt')}>
               <Input

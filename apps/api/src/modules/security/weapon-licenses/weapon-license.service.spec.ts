@@ -153,7 +153,7 @@ describe('halvesOf — the fields that belong to one half only', () => {
     });
   });
 
-  it('keeps the personal half and the shared expiry, and nulls the company-only fields', () => {
+  it('keeps the personal half and the shared dates, and nulls the company-only fields', () => {
     expect(
       halvesOf({
         ownership: 'personal',
@@ -166,10 +166,12 @@ describe('halvesOf — the fields that belong to one half only', () => {
       }),
     ).toEqual({
       kind: null,
-      issuedAt: null,
       renewedAt: null,
       // SHARED — a personal weapon licence expires too (123 of them do in the live data).
       expiresAt: new Date('2027-06-30T00:00:00.000Z'),
+      // SHARED for the same reason: 33 of the owner's weapon rows carry «إعفاء ق . م» AND an issue
+      // date, so a personal licence that could not hold one could not hold his paper.
+      issuedAt: new Date('2024-01-01T00:00:00.000Z'),
       militaryExemption: true,
       renewed: false,
     });
@@ -265,20 +267,27 @@ describe('create', () => {
 });
 
 describe('update', () => {
-  it('clears the company-only fields when the ownership is corrected, and KEEPS the expiry', async () => {
-    // Filed as a company licence, corrected to personal: «مؤمنة/مؤقتة» and the issue date must go,
-    // because they mean nothing on a personal licence — but the expiry is both halves', so a
-    // correction must not throw away the one date the renewal queue reads.
+  it('clears the company-only fields when the ownership is corrected, and KEEPS both shared dates', async () => {
+    // Filed as a company licence, corrected to personal: «مؤمنة/مؤقتة» and the renewal date must
+    // go, because they mean nothing on a personal licence — but the expiry and the issue date are
+    // both halves', so a correction must not throw away the date the renewal queue reads, nor the
+    // one the owner's «إعفاء ق . م» rows carry beside the exemption.
     await securityWeaponLicenseService.update(
       LICENCE,
-      { ownership: 'personal', expiresAt: '2027-06-30', militaryExemption: true, version: 3 },
+      {
+        ownership: 'personal',
+        expiresAt: '2027-06-30',
+        issuedAt: '2024-01-01',
+        militaryExemption: true,
+        version: 3,
+      },
       ORG,
     );
     const [, set] = mocks.updateById.mock.calls[0] as [string, Partial<SecurityWeaponLicenseDoc>];
     expect(set.kind).toBeNull();
-    expect(set.issuedAt).toBeNull();
     expect(set.renewedAt).toBeNull();
     expect(set.expiresAt).toEqual(new Date('2027-06-30T00:00:00.000Z'));
+    expect(set.issuedAt).toEqual(new Date('2024-01-01T00:00:00.000Z'));
     expect(set.militaryExemption).toBe(true);
   });
 

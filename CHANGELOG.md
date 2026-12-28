@@ -1326,6 +1326,26 @@ its entry here in the same PR.
 
 ### Changed
 
+- **A weapon licence may carry its issue date whichever half it belongs to** (owner, 2026-12-28:
+  «لا هو انا عاوزها زي مهي كدا دي مش اخطاء»). «تاريخ الاصدار» was a «عهدة الشركة» field, because
+  that is the column it sits under on his sheet. His own four «بيان كشف السلاح» sheets then refused
+  that reading: of their 251 rows, 52 carry «إعفاء ق . م» — a «شخصى» fact — in the expiry column,
+  and 33 of those 52 carry an issue date as well. The register could not hold both on one row, so
+  the import would have had to drop one of them from 33 real licences. Asked which to lose, the
+  owner answered that the rows are not mistakes, and he is right: a licence is issued on a day
+  whoever filed for it, and the column's place on the paper says who chased the licence, not
+  whether the date exists.
+  - `issuedAt` now belongs to **both** halves, exactly as `expiresAt` already did for the same
+    reason — the expiry was corrected on 2026-11-30 after 123 personal licences in the live records
+    turned out to carry one. Twice now the data has refused a half-field, and both times the paper
+    was right.
+  - `kind` («مؤمنة/مؤقتة») and `renewedAt` **stay** company-only, because nothing refuses them: not
+    one of those 52 rows carries a kind, and the sheets have no renewal column at all. The rule
+    still refuses a field of the wrong half with a 400 — it just no longer refuses this one.
+  - On screen the issue-date box moves out of the «عهدة الشركة» block to sit beside the expiry, so
+    it is there for both halves; and switching a row's ownership no longer blanks a date the clerk
+    typed. Nothing stored changes shape: `issuedAt` was already a nullable date on every row.
+
 - **«الوحدات» puts five modules on a row, and takes more of a wide screen** (the owner, 2026-12-24: «خلى دا
   يقبل أعرض من كدا يبقي 5 مش 4 بس»). From a window 1280 pixels wide the cards sit five to a row where they
   sat four, and the list grows to 1600 pixels where it stopped at 1300, so a card keeps its size on a

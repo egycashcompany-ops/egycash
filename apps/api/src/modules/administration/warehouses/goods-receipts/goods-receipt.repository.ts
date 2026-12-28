@@ -33,11 +33,12 @@ export type GoodsReceiptRef = Pick<
   | 'status'
   | 'branchId'
   | 'warehouseId'
+  | 'warehouse'
   | 'purchaseOrderId'
   | 'postedAt'
   | 'createdAt'
   | 'createdBy'
-> & { warehouse: { code: string } };
+>;
 
 class AdministrationGoodsReceiptRepository extends BaseRepository<AdministrationGoodsReceiptDoc> {
   /** Awaited before every write: `ux_number` is what two postings taking one number would meet. */
@@ -177,7 +178,7 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
 
   /**
    * What stands on an order, a draft or posted, the oldest first: asked by the acts that end it, on their
-   * own session (P5 plan §7.10). Served by `ix_po`.
+   * own session (P5 plan §7.10), and by whoever reads the order (§4.1). Served by `ix_po`.
    */
   async standingOn(purchaseOrderId: string, session?: ClientSession): Promise<GoodsReceiptRef[]> {
     return this.refsWhere(
@@ -227,11 +228,11 @@ class AdministrationGoodsReceiptRepository extends BaseRepository<Administration
         status: 1,
         branchId: 1,
         warehouseId: 1,
+        warehouse: 1,
         purchaseOrderId: 1,
         postedAt: 1,
         createdAt: 1,
         createdBy: 1,
-        'warehouse.code': 1,
       })
       .sort({ createdAt: 1, _id: 1 })
       .lean<GoodsReceiptRef[]>()

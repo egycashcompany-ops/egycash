@@ -9,8 +9,8 @@
 // reaches, and one for each request that was written, on its own branch, and for the RFQ a submission
 // touched, on its; and, of an order that was sent, one for each branch its goods were still to go to (P5
 // plan §10.1); and what a posted goods receipt leaves on its order, a row only where it completed it, and
-// a posted supplier return, which is nothing where the order got nothing back. The RFQ's posture: the
-// platform's audit and realtime mocked.
+// a posted supplier return, which is a signal at the least, also where the order got nothing back. The
+// RFQ's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -696,11 +696,15 @@ describe('what a posted supplier return leaves on its order (P5 plan §10.1, §1
   });
   const cited = [[[EARLY, LATE]]];
 
-  it('is nothing, no row and no signal, where the order got nothing back: it stands as it did', async () => {
-    const ended = { status: 'closed' };
-    await auditReceivedLinesGivenBack(given(ended, ended, { gaveBack: false }), supplierReturn);
+  it('is the order’s signal alone where it got nothing back, however it ended, on its own branch: its page names the return', async () => {
+    for (const closeReason of [null, 'توقف المورد']) {
+      mocks.publish.mockClear();
+      const ended = { status: 'closed', closeReason };
+      await auditReceivedLinesGivenBack(given(ended, ended, { gaveBack: false }), supplierReturn);
+      // No branch that its goods went to, and no request: nothing is due there, and none has moved.
+      expect(signals(), String(closeReason)).toEqual([SIGNAL]);
+    }
     expect(recorded()).toEqual([]);
-    expect(signals()).toEqual([]);
     expect(mocks.signalRequest).not.toHaveBeenCalled();
     expect(mocks.signalRequests).not.toHaveBeenCalled();
   });

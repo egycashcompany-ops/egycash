@@ -604,13 +604,6 @@ export const draftReceipt = async (
   });
   return draftSaid(store, writer, row.createdAt);
 };
-/** As their writers cancel them: each stays on file, and stops nothing more. */
-export const dropDrafts = async ({ id }: { id: string }): Promise<void> => {
-  await AdministrationGoodsReceiptModel.updateMany(
-    { purchaseOrderId: id, status: 'draft' },
-    { $set: { status: 'cancelled', cancelledAt: new Date() } },
-  ).exec();
-};
 
 // ── What an act leaves behind ───────────────────────────────────────────────
 

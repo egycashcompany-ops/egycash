@@ -1298,6 +1298,12 @@ export interface AdministrationGoodsReceiptLineDto {
    * unit to be put back. Null where they agree, and once it has ended.
    */
   unitNow: AdministrationLineUnitDto | null;
+  /**
+   * Whether a store keeps its item now: posting the draft adds what it accepted to the balance, and of an
+   * item that no store keeps it moves none. Null where the item is no longer on file, and once the receipt
+   * has ended: of a posted one `movedStock` says what the posting did.
+   */
+  stockTracked: boolean | null;
   /** Whether its posting moved the stock: of an item that no store keeps, it moved none. Null until then. */
   movedStock: boolean | null;
   /** What posted returns took back of what was accepted. Null until the receipt is posted. */
@@ -1380,6 +1386,29 @@ export interface AdministrationGoodsReceiptDetailDto extends AdministrationGoods
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/**
+ * A receipt of an order, a draft or a posted one, as whoever reads or approves orders is told of it,
+ * whatever branch its store is in (phase-5 §4.1). One that the reader may not open says its store, its
+ * writer and its day all the same: they are owed what became of the order. It says no price to anybody.
+ */
+export interface AdministrationOrderGoodsReceiptDto {
+  /** Whether the reader may open it: their key of receipts reaches its store. */
+  opens: boolean;
+  /** Null where `opens` is false. */
+  id: string | null;
+  /** Null while it is a draft. */
+  number: string | null;
+  status: AdministrationPostingStatus;
+  /** The store, as the receipt last named it. */
+  warehouse: AdministrationStockDocumentWarehouseDto;
+  /** Whoever began it. Null once the account is gone. */
+  writtenBy: LocalizedString | null;
+  /** The Cairo day it was posted, or, while it is a draft, the day it was begun, YYYY-MM-DD. */
+  day: string;
+  /** Its posted returns, oldest first, as its own record names them. */
+  returns: AdministrationGoodsReceiptReturnDto[];
 }
 
 /**

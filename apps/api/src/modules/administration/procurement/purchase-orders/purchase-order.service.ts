@@ -1384,3 +1384,13 @@ const withTotals = (
 });
 
 export const administrationPurchaseOrderService = new AdministrationPurchaseOrderService();
+
+/**
+ * The order as its own record finds it for this reader, by either key that reads one and under the top
+ * bar's choice, or null: asked by a list of what stands on it, before it tells anything of the order.
+ */
+export const purchaseOrderWithin = async (
+  id: string,
+  ctx: AuthContext,
+): Promise<AdministrationPurchaseOrderDoc | null> =>
+  administrationPurchaseOrderService.readable(id, ctx);

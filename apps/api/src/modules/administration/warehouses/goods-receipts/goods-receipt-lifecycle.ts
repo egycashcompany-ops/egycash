@@ -16,6 +16,8 @@ export const CREATE = 'administrationGoodsReceipt.create';
 export const VIEW = 'administrationGoodsReceipt.view';
 /** The supplier returns' own key, over the same branch: a return is another document. */
 export const RETURN = 'administrationSupplierReturn.create';
+/** What opens a return that its receipt names. */
+export const RETURN_VIEW = 'administrationSupplierReturn.view';
 
 export const GOODS_RECEIPT_TRANSITIONS = postingTransitions(CREATE);
 

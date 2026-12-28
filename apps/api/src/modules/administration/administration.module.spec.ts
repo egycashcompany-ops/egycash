@@ -1563,7 +1563,7 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves its eleven, each under its keys and its schema, and deletes no receipt', () => {
+  it('serves its twelve, each under its keys and its schema, and deletes no receipt', () => {
     expect(
       routes.map((r) =>
         [
@@ -1579,6 +1579,8 @@ describe('the goods-receipt routes (P5 plan §4.1)', () => {
       'GET /receivable administrationGoodsReceipt.create ListAdministrationReceivableQuerySchema',
       // What is left to return, before the record too: whoever writes the returns may read no receipt.
       'GET /returnable-lines administrationGoodsReceipt.view,administrationSupplierReturn.create AdministrationReturnableLinesQuerySchema',
+      // The receipts of one order, by the order's id: its readers are asked for no key of receipts.
+      'GET /of-order/:id administrationPurchaseOrder.view,administrationPurchaseOrder.approve ',
       'GET /:id administrationGoodsReceipt.view ',
       'POST / administrationGoodsReceipt.create CreateAdministrationGoodsReceiptSchema',
       'PATCH /:id administrationGoodsReceipt.create UpdateAdministrationGoodsReceiptSchema',

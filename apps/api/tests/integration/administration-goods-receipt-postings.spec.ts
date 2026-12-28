@@ -197,7 +197,8 @@ describe('what a posted receipt does (P5 plan §7.2, §7.8, §10)', () => {
       ...{ purchaseOrderStatus: null, expectedDeliveryAt: null, mayPost: null },
       lines: filed.lines.map((line) => ({
         ...line,
-        ...{ toComeQty: null, movedStock: true, returnedQty: 0, returnableQty: 6 },
+        ...{ toComeQty: null, stockTracked: null },
+        ...{ movedStock: true, returnedQty: 0, returnableQty: 6 },
       })),
     });
     expect(await shown(doc)).toEqual(doc);

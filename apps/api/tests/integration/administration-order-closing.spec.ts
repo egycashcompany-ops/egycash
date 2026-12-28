@@ -6,14 +6,16 @@
 // order and requests stored before this slice; and an act undone whole.
 //
 // What a receipt and a return move of the order is `administration-order-receiving.spec.ts`, over the
-// same world.
+// same world. The receipts here are begun, posted and cancelled by their own routes.
 import { Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AdministrationEvents,
   AdministrationTemplates,
+  type AdministrationGoodsReceiptDetailDto,
   type AdministrationPurchaseOrderDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
+  type AdministrationWarehouseDto,
 } from '@ecms/contracts';
 import type * as SocketServer from '../../src/infrastructure/realtime/socket-server';
 import { administrationPurchaseRequestRepository } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.repository';
@@ -28,6 +30,7 @@ import {
   STALE,
   VIEW,
   answered,
+  arrives,
   as,
   askedBy,
   bootOrderClosing,
@@ -37,9 +40,8 @@ import {
   closingHeldAfterEach,
   cut,
   cutNeed,
-  draftReceipt,
+  draftSaid,
   drafted,
-  dropDrafts,
   endsOf,
   eventsSince,
   heardSoFar,
@@ -51,7 +53,6 @@ import {
   read,
   readNeed,
   receiptsUnread,
-  receive,
   refused,
   roomsDue,
   roomsOf,
@@ -63,6 +64,7 @@ import {
   trail,
   versionOf,
   type ClosingWorld,
+  type Named,
   type Need,
   type Order,
   type Person,
@@ -115,6 +117,25 @@ const alone = async (
 ): Promise<{ order: Order; pr: Need }> => {
   const pr = await need([[here.paper, qty]]);
   return { order: await ordered([{ for: [[pr, qty]] }], status), pr };
+};
+/** A receipt that a store's keeper begins and leaves in draft: what a refusal says of it, and its cancel. */
+const draftAt = async (
+  order: { id: string },
+  store: AdministrationWarehouseDto,
+  keeper: Named,
+): Promise<{ said: string; dropped: () => Promise<void> }> => {
+  const { id, version, createdAt } = answered<AdministrationGoodsReceiptDetailDto>(
+    await as(keeper).post('/goods-receipts', {
+      ...{ purchaseOrderId: order.id, warehouseId: store.id, lines: [] },
+    }),
+    201,
+  );
+  return {
+    said: `receipts:draft:${draftSaid(store, keeper, new Date(createdAt))}`,
+    dropped: async () => {
+      answered(await as(keeper).post(`/goods-receipts/${id}/cancel`, { version }));
+    },
+  };
 };
 
 describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () => {
@@ -182,10 +203,11 @@ describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () 
 
   it('a draft receipt stops both ends and names its store, its writer and its day; a part is still cancelled', async () => {
     const { order } = await shared();
-    const drafts = [
-      await draftReceipt(order, here.storeA, here.mona),
-      await draftReceipt(order, here.storeB, here.hala),
-    ].map((one) => `receipts:draft:${one}`);
+    const begun = [
+      await draftAt(order, here.storeA, here.mona),
+      await draftAt(order, here.storeB, here.hala),
+    ];
+    const drafts = begun.map(({ said }) => said);
     expect(endsOf(await read(order))).toEqual(['cancel:draftReceipt', 'cancelRemainder:on']);
     refused(await cancel(order), 422, BLOCKED, drafts);
     refused(await close(order), 422, BLOCKED, ['receipts:none', ...drafts]);
@@ -201,25 +223,25 @@ describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () 
     );
     const less = answered(await cut(order, [[0, 3]]));
     expect(await progress(order)).toEqual(['issued', 'notReceived', [0, 3], [0, 0]]);
-    await dropDrafts(order);
+    for (const { dropped } of begun) await dropped();
     expect(answered(await cancel(less)).status).toBe('cancelled');
   });
 
   it('once a receipt was posted it is closed and never cancelled, and a draft beside it stops the close', async () => {
     const { order } = await shared();
-    const { number } = await receive(order, [[0, 7]]);
+    const { number } = await arrives(order, [[0, 7]]);
     const posted = `receipts:posted:${number}`;
     let now = await read(order);
     expect(now).toMatchObject({ status: 'issued', receiptStatus: 'partiallyReceived' });
     expect(endsOf(now)).toEqual(['close:on', 'cancelRemainder:on']);
     refused(await cancel(now), 422, BLOCKED, [posted]);
 
-    const draft = `receipts:draft:${await draftReceipt(order, here.storeB, here.hala)}`;
+    const draft = await draftAt(order, here.storeB, here.hala);
     expect(endsOf(await read(order))).toEqual(['close:draftReceipt', 'cancelRemainder:on']);
-    refused(await cancel(now), 422, BLOCKED, [posted, draft]);
-    refused(await close(now), 422, BLOCKED, [draft]);
+    refused(await cancel(now), 422, BLOCKED, [posted, draft.said]);
+    refused(await close(now), 422, BLOCKED, [draft.said]);
     now = answered(await cut(now, [[0, 1]]));
-    await dropDrafts(order);
+    await draft.dropped();
     expect(answered(await close(now)).status).toBe('closed');
     expect(await progress(order)).toEqual(['closed', 'fullyReceived', [7, 3], [0, 2]]);
 
@@ -232,7 +254,7 @@ describe('what ends an order, by what stands on it (P5 plan §4.4, §7.10)', () 
 
   it('a receipt that accepted nothing is a receipt: the order is closed, whole, with nothing on its lines', async () => {
     const { order, pr } = await alone(5);
-    const { number } = await receive(order, [[0, 0]]);
+    const { number } = await arrives(order, [[0, 0]]);
     const now = await read(order);
     expect(now).toMatchObject({ receiptStatus: 'notReceived', version: order.version + 1 });
     expect(endsOf(now)).toEqual(['close:on', 'cancelRemainder:on']);
@@ -252,8 +274,8 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     const { order, older, newer } = await shared();
     let now = answered(await cut(order, [[0, 1]]));
     const agreed = await read(order);
-    await receive(order, [[0, 7]]);
-    await receive(order, [[1, 1]], { store: here.storeB });
+    await arrives(order, [[0, 7]]);
+    await arrives(order, [[1, 1]], { store: here.storeB });
     now = await read(order);
     const before = await stored(order);
     const [versions, from] = [[await versionOf(older), await versionOf(newer)], heardSoFar()];
@@ -358,7 +380,7 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     ] as const) {
       const { order } = await shared();
       if (cutBefore) answered(await cut(order, [[1, 2]]));
-      await receive(order, [[0, 7]]);
+      await arrives(order, [[0, 7]]);
       const from = heardSoFar();
       answered(await close(await read(order)));
       expect(eventsSince(from, order)).toMatchObject([
@@ -369,8 +391,8 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
 
   it('closes a request it leaves with nothing to buy, and tells of it after the order', async () => {
     const { order, older, newer } = await shared();
-    await receive(order, [[0, 7]]);
-    await receive(order, [[1, 2]], { store: here.storeB });
+    await arrives(order, [[0, 7]]);
+    await arrives(order, [[1, 2]], { store: here.storeB });
     const from = heardSoFar();
     let closed: Order | undefined;
     const rooms = await toldBy(async () => {
@@ -428,13 +450,13 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     const pr = await need([[here.paper, 8]]);
     const first = await ordered([{ for: [[pr, 5]] }]);
     const second = await ordered([{ for: [[pr, 3]] }]);
-    await receive(first, [[0, 4]]);
+    await arrives(first, [[0, 4]]);
     answered(await close(await read(first)));
     expect(await bought(pr)).toEqual(['approved', 'partiallyOrdered', [7, 0]]);
     // The one it gave back is cancelled on the request, which the other order keeps open.
     answered(await cutNeed(await readNeed(pr)));
     expect(await bought(pr)).toEqual(['approved', 'fullyOrdered', [7, 1]]);
-    await receive(second, [[0, 3]]);
+    await arrives(second, [[0, 3]]);
     expect(await bought(pr)).toEqual(['closed', 'fullyOrdered', [7, 1]]);
   });
 
@@ -443,11 +465,11 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
     // The newer's whole share, which another order then buys.
     const now = answered(await cut(order, [[0, 4]]));
     const other = await ordered([{ for: [[newer, 4]] }]);
-    await receive(other, [[0, 4]]);
+    await arrives(other, [[0, 4]]);
     expect(await bought(newer)).toEqual(['closed', 'fullyOrdered', [4, 0]]);
     // What it still gives back is the older's alone, and that is bought again.
     expect((await read(now)).closedRequests).toEqual([]);
-    await receive(order, [[0, 2]]);
+    await arrives(order, [[0, 2]]);
     const version = await versionOf(newer);
     const rooms = await toldBy(async () => {
       answered(await close(await read(order)));
@@ -469,7 +491,7 @@ describe('the short-close (OD-28 A; P5 plan §7.10, §7.11)', () => {
 describe('who may close it, and what refuses first (P4 plan §4.2, §9.3)', () => {
   it('whoever holds the close, where it reaches the order, whether or not they may open it', async () => {
     const { order } = await alone(5);
-    await receive(order, [[0, 2]]);
+    await arrives(order, [[0, 2]]);
     const now = await read(order);
     const closerOfB = await signIn('closer-b', [VIEW, CLOSE], 'branch', here.atB);
     const closerOfUnit = await signIn('closer-unit', [VIEW, CLOSE], 'department', here.atA);
@@ -490,9 +512,9 @@ describe('who may close it, and what refuses first (P4 plan §4.2, §9.3)', () =
       'cancelRemainder:outOfReach',
     ]);
     // Out of reach is said before the draft that would stop them anyway.
-    await draftReceipt(order, here.storeA, here.mona);
+    const draft = await draftAt(order, here.storeA, here.mona);
     expect(endsOf(await read(order, closerOfUnit))[0]).toBe('close:outOfReach');
-    await dropDrafts(order);
+    await draft.dropped();
 
     const res = await close(now, blind);
     expect([res.status, res.text]).toEqual([204, '']);
@@ -537,8 +559,8 @@ describe('who may close it, and what refuses first (P4 plan §4.2, §9.3)', () =
 describe('the cancel of a part, once goods have arrived (OD-26 A; P5 plan §4.4)', () => {
   it('takes no more than is to come, and never all of it, which it leaves to the close', async () => {
     const { order } = await shared();
-    await receive(order, [[0, 6]]);
-    await receive(order, [[1, 1]], { store: here.storeB });
+    await arrives(order, [[0, 6]]);
+    await arrives(order, [[1, 1]], { store: here.storeB });
     let now = await read(order);
     refused(
       await cut(now, [
@@ -600,7 +622,7 @@ describe('the close of a request by its own cancel of what is left (P5 plan §7.
   it('leaves it approved while an order still holds some of it', async () => {
     const pr = await need([[here.paper, 8]]);
     const order = await ordered([{ for: [[pr, 5]] }]);
-    await receive(order, [[0, 2]]);
+    await arrives(order, [[0, 2]]);
     const from = heardSoFar();
     let now = await readNeed(pr);
     expect(
@@ -620,14 +642,14 @@ describe('the close of a request by its own cancel of what is left (P5 plan §7.
     expect(eventsSince(from, pr)).toEqual([]);
     expect(await notices(pr)).toBe(2);
     // The last of the order is then what closes it.
-    await receive(order, [[0, 3]]);
+    await arrives(order, [[0, 3]]);
     expect(await bought(pr)).toEqual(['closed', 'fullyOrdered', [5, 3]]);
   });
 
   it('closes it once no order does: in its own row, told once, and out of the queue', async () => {
     const pr = await need([[here.paper, 8]]);
     const order = await ordered([{ for: [[pr, 5]] }]);
-    await receive(order, [[0, 5]]);
+    await arrives(order, [[0, 5]]);
     expect(await bought(pr)).toEqual(['approved', 'partiallyOrdered', [5, 0]]);
     expect(await awaiting()).toContain(pr.id);
     const from = heardSoFar();
@@ -667,7 +689,7 @@ describe('the close of a request by its own cancel of what is left (P5 plan §7.
     const order = await ordered([{ for: [[pr, 5]] }]);
     const seen = await readNeed(pr);
     setAdministrationHookForTests('purchaseRequest.cancelRemainder.beforeWrite', async () => {
-      await receive(order, [[0, 5]]);
+      await arrives(order, [[0, 5]]);
     });
     // The receipt wrote the request, though it gave nothing back to it.
     refused(await cutNeed(seen), 409, STALE);
@@ -687,8 +709,8 @@ describe('the register, by what has arrived (P5 plan §4.1)', () => {
     orders = three;
     const [, some, all] = orders;
     if (some === undefined || all === undefined) throw new Error('there are three');
-    await receive(some, [[0, 1]]);
-    await receive(all, [[0, 3]]);
+    await arrives(some, [[0, 1]]);
+    await arrives(all, [[0, 3]]);
     ofThese = `purchaseRequestId=${pr.id}`;
   });
 
@@ -754,12 +776,12 @@ describe('what was stored before these acts were', () => {
     await plant('need', pr, { $unset: { closedAt: '' } });
     expect((await readNeed(pr)).closedAt).toBeNull();
     await before(one);
-    await receive(one, [[0, 5]]);
+    await arrives(one, [[0, 5]]);
     expect(await progress(one)).toEqual(['closed', 'fullyReceived', [5, 0]]);
     expect(await bought(pr)).toEqual(['closed', 'fullyOrdered', [5, 0]]);
 
     await before(other);
-    await receive(other, [[0, 2]]);
+    await arrives(other, [[0, 2]]);
     expect(answered(await close(await read(other)))).toMatchObject({ closeReason: REASON });
     expect(answered(await cancel(await before(third))).status).toBe('cancelled');
   });
@@ -768,7 +790,7 @@ describe('what was stored before these acts were', () => {
 describe('two acts at once, and one that fails', () => {
   it('of two closes one ends the order, and the other finds it ended', async () => {
     const { order, pr } = await alone(6);
-    await receive(order, [[0, 2]]);
+    await arrives(order, [[0, 2]]);
     const now = await read(order);
     const answers = await Promise.all([close(now), close(now)]);
     const [won, lost] = answers.sort((a, b) => a.status - b.status);
@@ -791,7 +813,7 @@ describe('two acts at once, and one that fails', () => {
     'a close is refused by %s that landed first',
     async (_, first, status, code, said) => {
       const { order } = await alone(6);
-      await receive(order, [[0, 2]]);
+      await arrives(order, [[0, 2]]);
       const now = await read(order);
       setAdministrationHookForTests('purchaseOrder.close.beforeWrite', async () => {
         setAdministrationHookForTests('purchaseOrder.close.beforeWrite', null);
@@ -803,7 +825,7 @@ describe('two acts at once, and one that fails', () => {
 
   it('a part is not cancelled of an order that a close ended first', async () => {
     const { order } = await alone(6);
-    await receive(order, [[0, 2]]);
+    await arrives(order, [[0, 2]]);
     const now = await read(order);
     setAdministrationHookForTests('purchaseOrder.cancelRemainder.beforeWrite', async () => {
       answered(await close(now));
@@ -814,7 +836,7 @@ describe('two acts at once, and one that fails', () => {
 
   it('a close whose requests cannot be written leaves the order, them and the trail as they were', async () => {
     const { order, older, newer } = await shared();
-    await receive(order, [[0, 7]]);
+    await arrives(order, [[0, 7]]);
     const now = await read(order);
     // The second request's: the order and the first are written by then.
     const write = administrationPurchaseRequestRepository.storeOrderStatus.bind(

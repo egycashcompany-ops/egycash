@@ -82,7 +82,7 @@ import {
   auditGoodsReceiptPosted,
 } from './goods-receipt-audit';
 import { announceGoodsReceiptPosted } from './goods-receipt-events';
-import { CREATE, VIEW } from './goods-receipt-lifecycle';
+import { CREATE, RETURN_VIEW, VIEW } from './goods-receipt-lifecycle';
 import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import {
   draftRefOf,
@@ -105,9 +105,6 @@ import {
   type AdministrationGoodsReceiptLineSub,
 } from './goods-receipt.model';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
-
-/** What opens a return that the record of its receipt names. */
-const RETURN_VIEW = 'administrationSupplierReturn.view';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -138,6 +135,8 @@ export interface GoodsReceiptRecord {
   order: GoodsReceiptOrder | null;
   /** The unit each item is counted in now. */
   units: ReadonlyMap<string, AdministrationLineUnitDto> | null;
+  /** Whether a store keeps each item now (OD-14 C); one no longer on file is absent. */
+  stockTracked: ReadonlyMap<string, boolean> | null;
   otherDrafts: AdministrationGoodsReceiptDraftRefDto[];
   sameNoteReceipts: AdministrationGoodsReceiptNoteDto[];
   /** What is left to return of each line, by its id; null until the receipt is posted. */
@@ -228,18 +227,25 @@ class AdministrationGoodsReceiptService {
 
   /**
    * What the record says beside the receipt (P5 plan §6.12). Of a draft: its order as it stands now, the
-   * unit each item is counted in now, the other drafts of the order at this store, and whatever else came
-   * of this supplier under the same note's number, in any branch. Once the receipt has ended nothing of
-   * that is said: what it holds is what was. Of a posted one: what is left to return of each line, its
-   * posted returns, each opened by the key of returns and not by this one, and its prices, to whoever sees
-   * its order's (§9.3), which its buyer's branch says and never its store's.
+   * unit each item is counted in now, and whether a store keeps it, the other drafts of the order at
+   * this store, and whatever else came of this supplier under the same note's number, in any branch.
+   * Once the receipt has ended nothing of that is said: what it holds is what was. Of a posted one: what
+   * is left to return of each line, its posted returns, each opened by the key of returns and not by this
+   * one, and its prices, to whoever sees its order's (§9.3), which its buyer's branch says and never its
+   * store's.
    */
   async recordOf(
     doc: AdministrationGoodsReceiptDoc,
     ctx: AuthContext,
   ): Promise<GoodsReceiptRecord> {
     if (!POSTING_CONTENT_EDITABLE[doc.status]) {
-      const ended = { order: null, units: null, otherDrafts: [], sameNoteReceipts: [] };
+      const ended = {
+        order: null,
+        units: null,
+        stockTracked: null,
+        otherDrafts: [],
+        sameNoteReceipts: [],
+      };
       if (!POSTING_IS_POSTED[doc.status]) {
         return { ...ended, returnable: null, returns: [], showsPrices: false };
       }
@@ -271,6 +277,7 @@ class AdministrationGoodsReceiptService {
     return {
       order: order === null ? null : orderNow(order, ctx),
       units: unitsNowOf(items),
+      stockTracked: new Map([...items].map(([itemId, { snap }]) => [itemId, snap.stockTracked])),
       otherDrafts: others.map((draft) => draftRefOf(draft, writers)),
       sameNoteReceipts: sameNote.map((other) => noteOf(other, writers, opens(other.branchId))),
       returnable: null,

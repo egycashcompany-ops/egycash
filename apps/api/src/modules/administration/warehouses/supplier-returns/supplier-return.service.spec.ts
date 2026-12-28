@@ -719,10 +719,25 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
         CROSSED,
       ],
     ]);
-    // Nothing of what moved nothing.
+    // Nothing of the stock where nothing moved; its order and its receipt are told of it all the same, though
+    // the order got nothing back either.
     mocks.postLegs.mockResolvedValue({ branches: [], crossed: [], posted: new Set() });
+    mocks.giveBack.mockResolvedValue(given({ gaveBack: false }));
     await post();
     expect(mocks.signalStock).toHaveBeenCalledTimes(1);
+    for (const told of [mocks.orderTold, mocks.signalReceipt]) {
+      expect(told).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('tells its order of it though it gave nothing back to it: that order’s page names its returns', async () => {
+    const none = given({ gaveBack: false });
+    mocks.giveBack.mockResolvedValue(none);
+    expect((await post()).gaveBack).toBe(false);
+    expect(mocks.orderTold.mock.calls).toEqual([[none, { id: RETURN, number: NUMBER }]]);
+    // And the other rooms as any other posting does.
+    expect(mocks.signalStock.mock.calls).toEqual([[CAIRO_BRANCH]]);
+    expect(mocks.signalReceipt.mock.calls).toEqual([[RECEIPT, CAIRO_BRANCH]]);
   });
 
   it('one whose transaction the database runs again answers with the attempt that stood, and tells once', async () => {

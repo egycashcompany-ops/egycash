@@ -306,6 +306,21 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the goods receipts of a purchase order, for whoever reads the order.** P5.8b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §4.1, §6.12, §10.1): the system's API says which goods receipts,
+  «أذون الاستلام», stand on a purchase order, «أمر شراء», and what went back of each. **No page shows them yet:** the
+  purchase order's page will, in a later slice.
+  - Whoever may read or approve a purchase order is told its receipts, and needs no permission on goods receipts. One in
+    a store of another branch is told too. Each says its number, whether it is a draft or posted, its store, who began
+    it and its day. A cancelled one is left out.
+  - Under each receipt are the supplier returns posted on it: the number and the day, whether goods went back or a
+    mistake was corrected, why, and whether the order took the quantity back.
+  - Nobody may open more than before: a receipt or a return opens from there only for whoever may already read it. No
+    price is told, not even to whoever sees the order's.
+  - The purchase order is told of every return posted on its goods, also of one that changes nothing of it, so that a
+    page open on the order can show each at once.
+  - A draft goods receipt says of each item whether a store keeps it. The button that posts a receipt, still to come,
+    will say by it what is about to enter the stock.
 - **Administrative Affairs: goods receipts, posted.** P5.8a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.8, §9.3, §10): a draft goods receipt, «إذن استلام», can
   be posted through the system's API, which puts its goods into the store's stock. **The button «ترحيل» comes with its

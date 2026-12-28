@@ -1,10 +1,10 @@
 // The goods receipt's pure rules (P5 plan §4.2, §4.4, §7.8, §7.10): each refusal of its own with its code,
 // the field it stands at and its word; what it keeps of its order, and what its lines copy of the order's;
 // why a draft is not posted, and what its posting hands to its order and to the ledger; how it names
-// another receipt to a reader who may open it and to one who may not; what it answers an order that asks
-// what stands on it; what is left to return of it, what it refuses of a return, and how it names one; and
-// what a record offers a reader, by the key they hold, where it writes, and what the order says. What the
-// order refuses is the orders' own `receivingProblems`, tested with them.
+// another receipt to a reader who may open it and to one who may not, and one to whoever reads its order;
+// what it answers an order that asks what stands on it; what is left to return of it, what it refuses of a
+// return, and how it names one; and what a record offers a reader, by the key they hold, where it writes,
+// and what the order says. What the order refuses is the orders' own `receivingProblems`, tested with them.
 import {
   ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS,
   ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS,
@@ -27,6 +27,7 @@ import {
   otherWarehouseRefusal,
   postingRefusal,
   receiptLegsOf,
+  receiptOnOrderOf,
   receiptSourceOf,
   receivedOf,
   retiredItemsRefusal,
@@ -394,6 +395,7 @@ const writers = new Map<string, { displayName: LocalizedString }>([
   [HALA, { displayName: { ar: '', en: 'Hala Adel' } }],
   [NAMELESS, { displayName: { ar: '', en: '' } }],
 ]);
+const store = (code: string) => ({ code, name: { ar: 'المخزن', en: 'Store' }, branchName: null });
 /** A draft of MONA's as a read answers it, with one thing beside it that the read does not ask for. */
 const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
   const row = {
@@ -409,7 +411,7 @@ const ref = (over: Partial<Parameters<typeof draftRefOf>[0]> = {}) => {
     createdBy: id(MONA),
     // Whoever saved it last is not whoever wrote it.
     updatedBy: id(HALA),
-    warehouse: { code: 'CAI-01' },
+    warehouse: store('CAI-01'),
     ...over,
   };
   return row;
@@ -458,6 +460,74 @@ describe('how a record names another receipt (P5 plan §6.12)', () => {
   });
 });
 
+describe('how a receipt is told to whoever reads its order (P5 plan §4.1)', () => {
+  const MONAS = { ar: 'منى سمير', en: 'Mona Samir' };
+  const back = {
+    opens: false,
+    id: null,
+    number: 'SRN-2026-000003',
+    day: '2026-12-26',
+    gaveBack: true,
+    entryError: false,
+    reasons: ['damaged' as const],
+  };
+
+  it('whole, but for its id where they may not open it: which store, who, when and what went back are told', () => {
+    const posted = ref({
+      status: 'posted',
+      number: 'GRN-2026-000007',
+      postedAt: new Date('2026-12-27T09:00:00.000Z'),
+      warehouse: { ...store('CAI-01'), branchName: { ar: 'القاهرة', en: 'Cairo' } },
+    });
+    const TOLD = {
+      number: 'GRN-2026-000007',
+      status: 'posted',
+      warehouse: {
+        warehouseId: CAIRO,
+        code: 'CAI-01',
+        name: { ar: 'المخزن', en: 'Store' },
+        branchName: { ar: 'القاهرة', en: 'Cairo' },
+      },
+      writtenBy: MONAS,
+      day: '2026-12-27',
+      returns: [back],
+    };
+    expect(receiptOnOrderOf(posted, writers, true, [back])).toEqual({
+      ...TOLD,
+      opens: true,
+      id: String(posted._id),
+    });
+    expect(receiptOnOrderOf(posted, writers, false, [back])).toEqual({
+      ...TOLD,
+      opens: false,
+      id: null,
+    });
+  });
+
+  it('by the Cairo day it was posted, and by the one it was begun while it is a draft', () => {
+    const day = (over: Parameters<typeof ref>[0]) =>
+      receiptOnOrderOf(ref(over), writers, false, []).day;
+    const posted = (at: string) => day({ status: 'posted', postedAt: new Date(at) });
+    expect(posted('2026-12-28T21:30:00.000Z')).toBe('2026-12-28');
+    expect(posted('2026-12-28T22:30:00.000Z')).toBe('2026-12-29');
+    expect(day({ createdAt: new Date('2026-12-25T21:30:00.000Z') })).toBe('2026-12-25');
+    expect(day({ createdAt: new Date('2026-12-25T22:30:00.000Z') })).toBe('2026-12-26');
+  });
+
+  it('by nobody once whoever began it has no account, and in no branch where its copy of the store names none', () => {
+    const older = { code: 'GIZ-02', name: store('GIZ-02').name } as ReturnType<typeof store>;
+    const told = receiptOnOrderOf(
+      ref({ createdBy: id(GONE), warehouse: older }),
+      writers,
+      true,
+      [],
+    );
+    expect(told.writtenBy).toBeNull();
+    // Said as null, for the answer is JSON and an absent name would leave it out.
+    expect(told.warehouse.branchName).toBeNull();
+  });
+});
+
 describe('what stands on an order, as the acts that end it are told (P5 plan §7.10)', () => {
   const posted = (number: string, day: string, over: Parameters<typeof ref>[0] = {}) =>
     ref({ status: 'posted', number, postedAt: new Date(`${day}T09:00:00.000Z`), ...over });
@@ -475,7 +545,7 @@ describe('what stands on an order, as the acts that end it are told (P5 plan §7
     const later = ref({
       createdAt: new Date('2026-12-26T09:00:00.000Z'),
       createdBy: id(HALA),
-      warehouse: { code: 'GIZ-02' },
+      warehouse: store('GIZ-02'),
     });
     expect(standingOnOrder([ref(), later], writers)).toEqual({
       posted: null,

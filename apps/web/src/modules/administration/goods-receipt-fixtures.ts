@@ -100,6 +100,7 @@ export const receiptLine = (
   notes: null,
   toComeQty: 60,
   unitNow: null,
+  stockTracked: true,
   movedStock: null,
   returnedQty: null,
   returnableQty: null,
@@ -167,7 +168,11 @@ const ENDED = {
   availableActions: [],
 } satisfies Partial<AdministrationGoodsReceiptDetailDto>;
 
-const endedLines = [receiptLine({ toComeQty: null }), { ...receiptBoxes, toComeQty: null }];
+const endedLines = [receiptLine(), receiptBoxes].map((line) => ({
+  ...line,
+  toComeQty: null,
+  stockTracked: null,
+}));
 
 /** What its posting left: both items are kept in the store, and nothing of them went back. */
 const postedLines = endedLines.map((line) => ({

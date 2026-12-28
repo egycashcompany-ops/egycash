@@ -7093,6 +7093,41 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while no receipt is posted and nothing that stands on it is merged.
     Once a receipt is posted it is not reverted, nor are P5.1, P5.2, P5.5 and P5.6. To stop receiving, the key is taken
     from whoever holds it; before P5.12 no ready-made role but the system administrator's does.
+- **P5.8b built** (2026-12-27). The receipts of an order, as the P5 re-detail's §4.1, §6.12, §9.3 and §10.1 say. Under
+  either key that reads an order, `GET /goods-receipts/of-order/:id` lists the drafts and the posted receipts that stand
+  on it, the first begun first, each with the returns posted of it. With it, every posted return tells its order, and a
+  draft receipt's record says of each line whether a store keeps its item. Nothing new is stored, and no page reads any
+  of it before P5.W5 and P5.W4. P5.8 is whole. Where the code had to choose, or does other than the re-detail says:
+  - *The order is found as its own record finds it,* through one function over the record's own read,
+    `purchaseOrderWithin`: by either key, each within its reach and under the top bar's choice. Anywhere else the answer
+    is the 404 of an order that does not exist. No key of receipts is asked, and whoever holds those alone is refused,
+    403.
+  - *A receipt out of reach says more here than elsewhere* (§6.12, added there): its number, its status, its store,
+    whoever began it and its day, and only its id is null. Whoever reads an order is owed what became of it, and its
+    lines name its stores already. The receipts' key opens a receipt, and the returns' own key a return.
+  - *Whoever began a receipt is named, and its day is that of its posting,* or of its beginning while it is a draft. The
+    re-detail said "writer and day" and no more, so this is a working default.
+  - *No price is said,* not to a reader who sees the order's either.
+  - *The answer is one plain list,* with no page and no query, for the order's page shows all of it in one card. The
+    receipts, what went back of them and the names of their writers are asked for once each, however many there are.
+  - *Every posted return tells its order,* one that gave nothing back among them (§10.1, corrected there; §1.5 C14):
+    P5.7b told it only where a quantity came back, as design §9.3 says. The order's page names the returns of its
+    receipts, and a buyer with no key of receipts or of returns may be in no other room that hears of one. Of a return
+    that gave nothing back the order's signal goes alone: no row on the order, and nothing to the branches that its
+    lines name or to its requests. For the same reason P5.W5 reads the list again on the order's topic, and not on the
+    receipts' alone; the order's row in the web's registry has named the receipts since P5.6.
+  - *`stockTracked` is said of the item as it is now,* also on a line that accepted nothing, and of an item that has
+    retired. It is null where the item is no longer on file, and once the receipt has ended: of a posted one
+    `movedStock` says what the posting did. P5.W4 asked for it, so that the dialog of §9.4 there says before the press
+    what will be added. The posting asks the item again, inside its transaction.
+  - *The tests are one file more,* `administration-goods-receipts-of-order.spec.ts` (§12.2, corrected there); what a
+    draft says of its items is in `administration-goods-receipt-holds.spec.ts`. The receipts of
+    `administration-order-closing.spec.ts` are now begun, posted and cancelled by the routes, so the one that is written
+    by hand is left to the two files of the orders' own functions and to what no route gives.
+  - *Files §13 there did not name:* the receipts' service, for `stockTracked`.
+  - *Rollback* (RK-30; §15 there): revert the change while nothing that stands on it is merged. P5.W5 reads the list and
+    P5.W4 `stockTracked`, and P5.W5 is itself never reverted while a receipt is posted. It stores nothing, so nothing is
+    left behind.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

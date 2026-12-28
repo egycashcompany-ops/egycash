@@ -10,10 +10,11 @@
 // dialog shows the return as it now is. So does a save or a posting refused for what is left of its receipt,
 // and a posting refused for what the store holds, for an item's unit or for its store: none of them raises
 // the version. And so does an act no answer came to, which may have landed. A row of the stock not ready is
-// asked for again as it stands, and re-reads nothing.
+// asked for again as it stands, and re-reads nothing. The signed copy's two add 404 `NOT_FOUND`, for another
+// reader may have taken it off already.
 //
 // No signal says that a file's scan has answered, so the record asks again on the module's scan wait
-// while one of its files is pending, as a request's does.
+// while one of its files or its signed copy is pending, as a request's does.
 //
 // WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: a record is read
 // again on the return to the tab.
@@ -38,7 +39,7 @@ import {
 } from './administration-keys';
 import { useAdministrationAct } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
-import { scanDelay } from './rfqs-queries';
+import { documentScanDelay } from './rfqs-queries';
 import * as api from './supplier-returns-api';
 
 export const useSupplierReturns = (params: AdministrationListParams) =>
@@ -48,22 +49,14 @@ export const useSupplierReturns = (params: AdministrationListParams) =>
     placeholderData: (prev) => prev,
   });
 
-/** One return's record; while a file of it is being scanned, it asks again on the scan's own wait. */
+/** One return's record; while a file or its signed copy is scanned, it asks again on the scan's own wait. */
 export const useSupplierReturn = (id: string) =>
   useQuery({
     queryKey: supplierReturnKey(id),
     queryFn: () => api.getSupplierReturn(id),
     enabled: id !== '',
     retry: false,
-    refetchInterval: (query) =>
-      scanDelay(
-        query,
-        (query.state.data?.attachments ?? []).map(({ attachmentId, scanStatus }) => ({
-          fileId: attachmentId,
-          scanStatus,
-        })),
-        Date.now(),
-      ),
+    refetchInterval: (query) => documentScanDelay(query, Date.now()),
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
@@ -123,6 +116,12 @@ export const SUPPLIER_RETURN_POST_REREADS = [
   ErrorCodes.ADMINISTRATION_WAREHOUSE_INACTIVE,
 ] as const;
 
+/** The signed copy's: another reader may have taken it off already. */
+export const SUPPLIER_RETURN_SIGNED_COPY_REREADS = [
+  ...SUPPLIER_RETURN_ACT_REREADS,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
 // Not `useStockDocumentSave`, which forgets what the item box found: a return's lines are its receipt's.
 export const useCreateSupplierReturn = () =>
   useAdministrationAct(
@@ -168,4 +167,18 @@ export const useRemoveSupplierReturnAttachment = () =>
       api.removeSupplierReturnAttachment(input),
     SUPPLIER_RETURN_SUBTREES,
     SUPPLIER_RETURN_ACT_REREADS,
+  );
+
+export const useFileSupplierReturnSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; file: File; version: number }) => api.fileSupplierReturnSignedCopy(input),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+  );
+
+export const useRemoveSupplierReturnSignedCopy = () =>
+  useAdministrationAct(
+    (input: { id: string; version: number }) => api.removeSupplierReturnSignedCopy(input),
+    SUPPLIER_RETURN_SUBTREES,
+    SUPPLIER_RETURN_SIGNED_COPY_REREADS,
   );

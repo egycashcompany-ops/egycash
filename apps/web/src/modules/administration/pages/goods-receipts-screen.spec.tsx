@@ -4,8 +4,9 @@
 // one; a receipt without a number said in words, one with refused goods marked, and the order's number no
 // link; each filter sent by the server's names and written into the address, the days labelled as the
 // posting's; the supplier and the item searched among the retired ones and those no store keeps; the order
-// a link asked about on a chip; and a row, an empty register, an emptied page and a failed read. What the
-// store's filter, the supplier's and the day boxes do by themselves is proven where each was first drawn.
+// a link asked about on a chip; a row, an empty register, an emptied page and a failed read; and the file, for
+// who holds its key, under the filters the list was asked with (P5.W6a). What the store's filter, the
+// supplier's and the day boxes do by themselves is proven where each was first drawn.
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -34,6 +35,7 @@ import {
   type MeDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber } from '../../../shared/lib/format';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
@@ -42,8 +44,10 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Input } from '../../../shared/ui/form';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { goodsReceiptListKey, itemKey, purchaseOrderKey } from '../api/administration-keys';
 import { useItemFilterSearch } from '../api/catalog-queries';
+import * as receiptsApi from '../api/goods-receipts-api';
 import { useGoodsReceipts } from '../api/goods-receipts-queries';
 import { useSupplierFilterSearch } from '../api/suppliers-queries';
 import { LinkChip } from '../components/LinkChip';
@@ -72,17 +76,20 @@ const goTo = vi.hoisted(() =>
 const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 /** What the list answers in place of what the cache holds: a page kept from before, a retry watched. */
 const list = vi.hoisted(() => ({ over: {} as Record<string, unknown> }));
-/** The item's pick, as the page keeps it between two drawings. */
-const kept = vi.hoisted(() => ({ picked: null as unknown }));
+/** The item's pick, and whether the file is being written, as the page keeps them between two drawings. */
+const kept = vi.hoisted(() => ({ picked: null as unknown, exporting: false as unknown }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   return {
     ...actual,
-    // The page's one state of its own: the store's and the supplier's picks are their hooks'.
-    useState: (initial: unknown) =>
-      /^\s*at GoodsReceiptsPage /u.test(new Error().stack?.split('\n')[2] ?? '')
-        ? [kept.picked ?? initial, (next: unknown) => (kept.picked = next)]
-        : actual.useState(initial),
+    // The page's two states of its own: the store's and the supplier's picks are their hooks'.
+    useState: (initial: unknown) => {
+      if (!/^\s*at GoodsReceiptsPage /u.test(new Error().stack?.split('\n')[2] ?? ''))
+        return actual.useState(initial);
+      return initial === false
+        ? [kept.exporting, (next: unknown) => (kept.exporting = next)]
+        : [kept.picked ?? initial, (next: unknown) => (kept.picked = next)];
+    },
   };
 });
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -97,6 +104,10 @@ vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
   const actual = await importOriginal<typeof LastPageModule>();
   return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
+vi.mock('../api/goods-receipts-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof receiptsApi>()),
+  exportGoodsReceipts: vi.fn(),
+}));
 vi.mock('../api/goods-receipts-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof QueriesModule>();
   return {
@@ -270,7 +281,7 @@ const EIGHT = [
 
 beforeEach(() => {
   list.over = {};
-  kept.picked = null;
+  Object.assign(kept, { picked: null, exporting: false });
   vi.clearAllMocks();
 });
 
@@ -706,5 +717,87 @@ describe('a row, an empty register, an emptied page and a failed read', () => {
     // And over rows already read, which would be shown as they were with nothing said.
     list.over = { data: pageOf([POSTED]), isLoading: false, isError: true, error: new Error('x') };
     expect(render(PATH, [])).toContain(ar('common.retry'));
+  });
+});
+
+describe('the file (P5.W6a)', () => {
+  const EXPORT = 'administrationGoodsReceipt.export';
+  const words = `${ar('administration.rfqs.comparison.export')}</`;
+  const exportFile = vi.mocked(receiptsApi.exportGoodsReceipts);
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const button = () =>
+    vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => 'data-receipts-export' in props);
+  const press = (): void => button()?.onClick?.({} as never);
+
+  beforeEach(() => void exportFile.mockReset());
+
+  it('is offered to who holds its key, after what is still to come, and of an empty register too', () => {
+    expect(render(undefined, undefined, [VIEW, CREATE])).not.toContain(words);
+    const html = render(undefined, undefined, [VIEW, CREATE, EXPORT]);
+    const receivable = html.indexOf(`${ar(`${P}.receivable.title`)}</`);
+    expect(receivable).toBeGreaterThan(-1);
+    expect(html.indexOf(words)).toBeGreaterThan(receivable);
+    // What the file holds of prices is its reader's keys to say, and no words of this page's.
+    expect(html).not.toMatch(/سعر|أسعار/u);
+    // Its own key alone offers it: who writes it need not receive.
+    expect(render(PATH, [listed({}, [])], [VIEW, EXPORT])).toContain(words);
+    expect(button()?.disabled).toBeUndefined();
+  });
+
+  it('is of every receipt the list’s filters find: the eight of them, and never its page', () => {
+    exportFile.mockResolvedValue();
+    render(
+      `${PATH}?q=GRN-2026&status=posted,rejected,draft&warehouse=w-1&supplier=s-1&item=i-1&purchaseOrderId=po-1&from=2026-12-01&to=2026-12-31&page=2&size=50`,
+      [],
+      [VIEW, EXPORT],
+    );
+    press();
+    // The API refuses a page here: the query is strict.
+    expect(exportFile).toHaveBeenCalledExactlyOnceWith({
+      search: 'GRN-2026',
+      status: 'posted,draft',
+      warehouseId: 'w-1',
+      supplierId: 's-1',
+      // Which only a link brings, and which narrows the file as it does the list.
+      purchaseOrderId: 'po-1',
+      itemId: 'i-1',
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
+    // One the address does not hold is not sent at all.
+    render(PATH, [], [VIEW, EXPORT]);
+    press();
+    expect(exportFile).toHaveBeenLastCalledWith({});
+  });
+
+  it('is waited for, and says nothing once it came', async () => {
+    let written: () => void = () => undefined;
+    exportFile.mockImplementation(() => new Promise<void>((resolve) => (written = resolve)));
+    const draw = (): string => render(undefined, undefined, [VIEW, EXPORT]);
+    draw();
+    expect(button()?.loading).toBe(false);
+    press();
+    draw();
+    expect(button()?.loading).toBe(true);
+    written();
+    await vi.waitFor(() => expect(kept.exporting).toBe(false));
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('says that none was written, and why, and may be asked for again', async () => {
+    const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    exportFile.mockRejectedValue(refusal);
+    render(undefined, undefined, [VIEW, EXPORT]);
+    press();
+    await vi.waitFor(() =>
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${P}.exportFailed`),
+        errorMessage(refusal, 'ar'),
+      ),
+    );
+    expect(kept.exporting).toBe(false);
   });
 });

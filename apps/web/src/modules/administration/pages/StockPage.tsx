@@ -3,6 +3,9 @@
 // opens the item's movements in that store, and the header opens all of them, and the opening balances
 // each store began with (P5.W2). Nothing is changed here: a balance moves when a document is posted.
 //
+// THE HEADER WRITES THE BALANCES TO A FILE TOO (P5.W6a): every one the filters find, under the export's own
+// key, so it may hold more than the list or less of it, as that key reaches.
+//
 // THE BALANCE IS SHORT OF WHAT WAS ISSUED ON PAPER until issues are recorded here (P6, P5Q-9). That is
 // said above the filters whatever the list holds, since any figure on it would mislead without it.
 //
@@ -18,6 +21,7 @@
 // remembered. A store an address
 // holds is such a chip too for whoever may not search the warehouses. The category's filter needs the
 // categories' read, which the stock's key does not open, so a reader without it sees no such filter.
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
@@ -27,7 +31,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useHasAnyPermission } from '../../../platform/rbac/Can';
+import { Can, useHasAnyPermission } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
@@ -37,12 +41,15 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Select } from '../../../shared/ui/form';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { ClipboardIcon, HistoryIcon } from '../../../shared/ui/icons';
+import { ClipboardIcon, DownloadIcon, HistoryIcon } from '../../../shared/ui/icons';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem } from '../api/catalog-queries';
+import { exportStockBalances } from '../api/stock-api';
 import { useStockBalances } from '../api/stock-queries';
 import { CATEGORY_READ_KEYS, CatalogSelect } from '../components/CatalogSelect';
 import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
@@ -139,16 +146,16 @@ export const StockPage = (): JSX.Element => {
     (value) => value !== '',
   );
 
+  /** The filters by the server's own names: the list sends them with its page, and the file alone. */
+  const filters = {
+    ...(search === '' ? {} : { search }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(categoryId === '' ? {} : { categoryId }),
+    ...(itemId === '' ? {} : { itemId }),
+    ...(level === '' ? {} : { level }),
+  };
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
-    useStockBalances({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(categoryId === '' ? {} : { categoryId }),
-      ...(itemId === '' ? {} : { itemId }),
-      ...(level === '' ? {} : { level }),
-    });
+    useStockBalances({ page, pageSize, ...filters });
 
   // The page before stays while the next one loads. Its rows still name what the address holds; one with
   // no row leaves the names to the records, and cannot say that this address finds none.
@@ -247,6 +254,18 @@ export const StockPage = (): JSX.Element => {
       : []),
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (): Promise<void> => {
+    setExporting(true);
+    try {
+      await exportStockBalances(filters);
+    } catch (failure) {
+      toast.error(t(`${P}.exportFailed`), errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -257,7 +276,7 @@ export const StockPage = (): JSX.Element => {
             { label: t('administration.nav.stock') },
           ]}
           actions={
-            // No gate of their own: both are read under this page's key.
+            // The first two have no gate of their own: what they open is read under this page's key.
             <>
               <Button
                 size="sm"
@@ -275,6 +294,18 @@ export const StockPage = (): JSX.Element => {
               >
                 {t('administration.openingBalances.title')}
               </Button>
+              <Can permission="administrationStock.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={exporting}
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  data-stock-export=""
+                  onClick={() => void runExport()}
+                >
+                  {t('administration.rfqs.comparison.export')}
+                </Button>
+              </Can>
             </>
           }
         />

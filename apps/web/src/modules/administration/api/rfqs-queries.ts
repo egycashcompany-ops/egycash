@@ -42,6 +42,8 @@ import {
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
   type AdministrationRfqDetailDto,
+  type AdministrationStockDocumentFileDto,
+  type AdministrationStockDocumentSignedCopyDto,
   type AwardAdministrationRfq,
   type CancelAdministrationRfq,
   type CloseAdministrationRfqBidding,
@@ -95,6 +97,25 @@ export const scanDelay = (
   }
   scanWaits.set(query, wait);
   return scanRecheckDelay(papers, now - wait.since);
+};
+
+/** What a stock document's record shows of its files. */
+interface StockDocumentFiles {
+  attachments: readonly AdministrationStockDocumentFileDto[];
+  signedCopy: AdministrationStockDocumentSignedCopyDto | null;
+}
+
+/** The same of a stock document's record: its files and the signed copy of its paper together (P5.W6a). */
+export const documentScanDelay = (
+  query: { state: { data: StockDocumentFiles | undefined } },
+  now: number,
+): number | false => {
+  const { attachments = [], signedCopy = null } = query.state.data ?? {};
+  const files = attachments.map(({ attachmentId, scanStatus }) => ({
+    fileId: attachmentId,
+    scanStatus,
+  }));
+  return scanDelay(query, signedCopy === null ? files : [...files, signedCopy], now);
 };
 
 /**

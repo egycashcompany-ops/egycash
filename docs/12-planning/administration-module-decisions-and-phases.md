@@ -7552,6 +7552,44 @@ Repository-wide findings outside this module are listed for the owner in
   - *Size:* about 1,080 lines of code and words and 1,430 of specs.
   - *Rollback* (RK-30; §15 there): revert the change, after P5.W6b and P5.W6a2 where they are merged, and whatever is
     posted: it holds no data, no setting and no permission. A print that was counted stays counted.
+- **P5.W6a2 built** (2026-12-28). The copy that was signed is kept on the record of a goods receipt, of a supplier
+  return and of a stock adjustment, and the balances, the movements and the receipts are taken away as files, as the P5
+  re-detail's §8.1, §8.3, §9.4 and §13.2 say. It stands on what P5.3b, P5.9 and P5.10a built: no route, key, topic, page
+  or contract changes. Where the code had to choose, or does other than the re-detail says:
+  - *The signed copy's card is the RFQ's and the order's,* `SignedCopyCard.tsx`, with three thin wrappers in a file of
+    their own (`StockDocumentSignedCopies.tsx`). A receipt's and a return's take the whole width, after the document's
+    files; an adjustment's stands last in the column of its chain. Nothing keeps one from being taken off by whoever may
+    file it. An adjustment that takes no copy now, a draft it was returned to among them, goes on showing the one it had
+    (`showsAdjustmentSignedCopy`).
+  - *The adjustment's column stays on its page while it holds nothing,* out of sight: a dialog open on the copy of an
+    adjustment that is returned meanwhile has yet to say why it closes.
+  - *A copy filed before the last submission says so, and holds nothing back.* Whoever decides reads what they decide
+    on, and the copy may still be the right one.
+  - *Why a copy's buttons are held stands in words in the card,* once for the three of them. It was in their title alone
+    since P4.W4, which a finger cannot read; P5.W5b's entry left it owed. The order's and the RFQ's have it too.
+  - *A copy that another reader took off already* is refused, 404 `NOT_FOUND`, and the record is read again, as for a
+    moved version. And the wait for a scan, by which the record of an RFQ asks again, now covers the signed copy of the
+    three records with their files (`documentScanDelay` in `api/rfqs-queries.ts`).
+  - *An empty file is said at the file's box* wherever the module takes one. P5.9 refuses it, 400 `file` · `INVALID`,
+    and only a quotation's file and a signed copy had the words for that. A document's attachments and a supplier's
+    papers now say the same sentence, by the same `fileMissingKey`, under the alert that they had; both go once another
+    file is picked. The supplier's card is the shared `RecordPapers`, which knows no module: it takes the sentence
+    through one optional prop, `fileProblem`. Marketing's cards do not hand it in and are as they were. Files still
+    takes an empty file from every other module (P5.9), so the shared picker does not refuse one either.
+  - *Whoever may read a document opens its copy.* An approver who holds the adjustments' `.approve` alone opens the copy
+    and has no print button: the paper goes by `.view`, and an act whose key is not held is not listed.
+  - *The files go by the address of the list:* the filters that the server takes and no page of it, a value it does not
+    know left out as the list leaves it out. The movements' button is held while the days chosen are refused, with the
+    page's own sentence as its title. A file reaches as far as the export's key, which may be further than the list or
+    less far, and the prices in it are the server's to give (§8.3 there): the page says nothing of either.
+  - *Files that §13.2 did not name* (added there): `components/StockDocumentSignedCopies.tsx`; `api/rfqs-queries.ts` and
+    `lib/stock-adjustment-view.ts`; for the empty file, `components/DocumentAttachments.tsx`, `SupplierDocuments.tsx`
+    and `apps/web/src/shared/ui/RecordPapers.tsx`; and, by their comments alone, `lib/refusals.ts` and
+    `components/ModuleFileViewer.tsx`.
+  - *Owed:* the three files opened in Excel (§12.4).
+  - *Size:* about 760 lines of code and words and 1,810 of specs.
+  - *Rollback* (RK-30; §15 there): revert the change, after P5.W6b where it is merged, and whatever is posted: it holds
+    no data, no setting and no permission. A copy that was filed stays filed, and opens through the API.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

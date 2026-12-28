@@ -306,6 +306,21 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the signed copies of the warehouses' papers, and the stock as files, on screen.** P5.W6a2 of
+  Phase 5 (`docs/12-planning/administration-module-phase-5.md` §8.1, §8.3, §9.4): a goods receipt, a supplier return and
+  a stock adjustment keep on their pages the copy of their paper that was signed, and three lists are exported to CSV.
+  - The signed copy, a photo or a PDF, is filed on the document's page: «إذن الاستلام الموقّع» and «مرتجع المشتريات
+    الموقّع» once it is posted, and «التسوية المخزنية الموقّعة» while the adjustment awaits its decision too. An
+    adjustment returned to a draft goes on showing the copy it had, and a copy filed before the adjustment was last
+    submitted says so.
+  - Where the buttons of a signed copy are held back, its card now says why in words. Until now only their tooltip said
+    it, on a purchase order's and on an award sheet's card as well.
+  - A file that is empty, or that could not be read, is now said at the file's own box too, where a file is attached to
+    a purchase request, a stock adjustment, an opening balance, a goods receipt or a supplier return, and where a
+    supplier's document is added: «تعذّرت قراءة الملف المُرسَل — اختر ملفًا واحدًا ثم أعد المحاولة.» Until now those
+    windows said only «بعض الحقول تحتاج إلى مراجعة.» A quotation's file and a signed copy already said it.
+  - «تصدير CSV», on «المخزون», «حركة المخزون» and «أذون الاستلام», takes the files of P5.10a, below, by the filters of
+    the page. It is there for whoever holds the permission of that file.
 - **Administrative Affairs: the papers of the warehouses, on screen.** P5.W6a1 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §8.1, §9.4): a goods receipt, a supplier return and a stock
   adjustment are printed from their pages. **No ready-made role but the system administrator's can post a goods receipt
@@ -339,8 +354,8 @@ its entry here in the same PR.
     may see the stock of the whole company.
 - **Administrative Affairs: the stock and the goods receipts, as files.** P5.10a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §8.3): the system's API gives three files that open in Excel:
-  what each warehouse holds, every movement of the stock, and the goods receipts, «أذون الاستلام». **No page has a
-  button for them yet:** the buttons come with P5.W6.
+  what each warehouse holds, every movement of the stock, and the goods receipts, «أذون الاستلام». Their buttons came
+  with P5.W6a2, above.
   - The file of the purchase orders, which «أوامر الشراء» has already, has a new column at once, «الكمية المستلمة»,
     between the quantity ordered and the one cancelled: how much of each item was received, less what a return gave back
     to the order.
@@ -364,8 +379,8 @@ its entry here in the same PR.
 - **Administrative Affairs: the printed papers of the warehouses, and their signed copies.** P5.9 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.3, §8.1): the system's API gives everything that the paper of
   a goods receipt, «إذن استلام», of a supplier return, «مرتجع مشتريات», and of a stock adjustment, «تسوية مخزنية», says,
-  and keeps the signed copy of a receipt and of a return. The buttons that print them came with P5.W6a1, above. **No
-  page takes such a copy yet:** that comes with P5.W6a2.
+  and keeps the signed copy of a receipt and of a return. The buttons that print them came with P5.W6a1, and the pages
+  that take such a copy with P5.W6a2, both above.
   - A new permission, «طباعة أذون الاستلام», prints goods receipts. The ready-made role «أمين المخزن» gets it with this
     update, and so does whoever holds that role. A supplier return and a stock adjustment are printed by whoever holds
     the permission to view them; whoever only approves adjustments prints none.

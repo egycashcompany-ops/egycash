@@ -7,7 +7,9 @@
 // An act that is held says why in words under the buttons: a title is read with a mouse alone.
 //
 // A POSTED RECEIPT'S PAPER IS ONE OF RECORD, as an order's (P5 plan §8.1): the server counts its prints, the
-// record says how many there are, and a dialog asks before another is counted. A draft's preview is not.
+// record says how many there are, and a dialog asks before another is counted. A draft's preview is not. THE
+// COPY OF IT THAT WAS SIGNED has a card of its own after the supplier's papers, once the receipt is posted,
+// for every reader, which draws the act on it (`StockDocumentSignedCopies.tsx`).
 //
 // WHAT A DRAFT IS WARNED OF stands above its cards, each only while it is true, and one with nothing to say
 // draws nothing. WHOEVER APPROVED THE ORDER IS TOLD ONCE that they do not post its receipt: under the button
@@ -74,6 +76,7 @@ import { printRecordAndSay } from '../components/paper-print';
 import { PostingStatusBadge } from '../components/PostingStatusBadge';
 import { PrintOrderDialog, usePrintsSoFar } from '../components/PrintOrderDialog';
 import { RecordErrorState } from '../components/RecordErrorState';
+import { GoodsReceiptSignedCopy } from '../components/StockDocumentSignedCopies';
 import { StockUnitMark } from '../components/StockMoves';
 import { printGoodsReceiptPaper } from '../lib/goods-receipt-print';
 import {
@@ -626,6 +629,13 @@ const GoodsReceiptRecord = ({ id }: { id: string }): JSX.Element => {
           unread={unread}
           rereading={rereading}
           onScanPending={() => void refetch()}
+        />
+
+        <GoodsReceiptSignedCopy
+          receipt={receipt}
+          unread={unread}
+          rereading={rereading}
+          onRefused={() => void refetch()}
         />
 
         <LinesCard receipt={receipt} />

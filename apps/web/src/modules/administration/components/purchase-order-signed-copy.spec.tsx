@@ -336,14 +336,23 @@ describe('the card', () => {
     expect(kept({ ...closed, availableActions: held })).toBeNull();
   });
 
-  it('holds the acts back where the order is out of the reader’s reach, saying why', () => {
+  it('holds the acts back where the order is out of the reader’s reach, saying why, once in words', () => {
     const over = { availableActions: [act('signedCopy', ISSUE, 'outOfReach')] };
     const held = { disabled: true, title: ar(`${O}.reasons.outOfReach`) };
+    const reasons = (html: string): (string | undefined)[] =>
+      [...html.matchAll(/data-act-reason=""[^>]*>([^<]*)</gu)].map(([, said]) => said);
+    record({ signedCopy: COPY });
+    expect(reasons(drawn())).toEqual([]);
     record(over);
-    expect(drawn()).not.toContain(ar(`${P}.caption`, { size: '10' }));
+    const none = drawn();
+    expect(none).not.toContain(ar(`${P}.caption`, { size: '10' }));
+    expect(reasons(none)).toEqual([held.title]);
     expect(button(`${P}.add`)).toMatchObject(held);
     record({ ...over, signedCopy: COPY });
-    drawn();
+    const html = drawn();
+    expect(reasons(html)).toEqual([held.title]);
+    // Under the file and its buttons, which it speaks of.
+    expect(html.indexOf('data-act-reason')).toBeGreaterThan(html.indexOf(COPY.fileName));
     expect(button(`${P}.replace`)).toMatchObject(held);
     expect(button(`${P}.remove`)).toMatchObject(held);
     expect(button(`${P}.open`)?.disabled).toBeUndefined();

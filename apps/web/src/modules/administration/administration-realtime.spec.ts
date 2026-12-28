@@ -38,7 +38,11 @@ import {
   supplierReturnListKey,
 } from './api/administration-keys';
 import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
-import { GOODS_RECEIPT_PRINT_REREADS } from './api/goods-receipts-queries';
+import {
+  GOODS_RECEIPT_ACT_REREADS,
+  GOODS_RECEIPT_PRINT_REREADS,
+  GOODS_RECEIPT_SIGNED_COPY_REREADS,
+} from './api/goods-receipts-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
@@ -47,6 +51,14 @@ import {
   PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
+import {
+  STOCK_ADJUSTMENT_ACT_REREADS,
+  STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+} from './api/stock-adjustments-queries';
+import {
+  SUPPLIER_RETURN_ACT_REREADS,
+  SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+} from './api/supplier-returns-queries';
 import { WAREHOUSE_SUBTREES } from './api/warehouses-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -561,6 +573,36 @@ describe('the supplier return’s realtime row', () => {
     expect(RETURN_QUERIES.slice(at, RETURN_QUERIES.indexOf('\n  });', at))).toContain(
       'refetchOnWindowFocus: true',
     );
+  });
+});
+
+// P5.W6a: its document's topic says a copy filed or taken off, so its write re-reads what the document's
+// other acts do, and a copy that is not there says that the record has moved on.
+describe('the signed copy of a warehouse’s paper', () => {
+  it.each([
+    {
+      of: 'GOODS_RECEIPT',
+      act: GOODS_RECEIPT_ACT_REREADS,
+      copy: GOODS_RECEIPT_SIGNED_COPY_REREADS,
+      queries: RECEIPT_QUERIES,
+    },
+    {
+      of: 'SUPPLIER_RETURN',
+      act: SUPPLIER_RETURN_ACT_REREADS,
+      copy: SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+      queries: RETURN_QUERIES,
+    },
+    {
+      of: 'STOCK_ADJUSTMENT',
+      act: STOCK_ADJUSTMENT_ACT_REREADS,
+      copy: STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+      queries: ADJUSTMENT_QUERIES,
+    },
+  ])('$of: both writes re-read its document’s subtrees', ({ of, act, copy, queries }) => {
+    expect(copy).toEqual([...act, ErrorCodes.NOT_FOUND]);
+    expect(
+      queries.match(new RegExp(`${of}_SUBTREES,\\s*${of}_SIGNED_COPY_REREADS,`, 'gu')),
+    ).toHaveLength(2);
   });
 });
 

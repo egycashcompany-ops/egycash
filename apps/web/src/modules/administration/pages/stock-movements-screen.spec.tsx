@@ -3,7 +3,8 @@
 // columns in order, and a unit's cost among them only where a row carries one; what went in and what
 // went out each in its own column; a document's number a link only where it opens; a period the server
 // would refuse said in words, with nothing asked and nothing kept from before; one item's totals, by
-// kind, as the server counted them; and each filter sent to the server and written into the address.
+// kind, as the server counted them; each filter sent to the server and written into the address; and the
+// file, for who holds its key, under the filters and the period the list was asked with (P5.W6a).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -14,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type * as ReactModule from 'react';
 import type * as RouterModule from 'react-router-dom';
 import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as ButtonModule from '../../../shared/ui/Button';
 import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
@@ -30,7 +32,9 @@ import {
 } from '@ecms/contracts';
 import { directoryKey } from '../../../platform/directory';
 import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatBusinessDateTime, formatMoney } from '../../../shared/lib/format';
+import { Button } from '../../../shared/ui/Button';
 import { DataTable, type DataTableProps } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
@@ -38,9 +42,10 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { StatStrip } from '../../../shared/ui/StatStrip';
 import { Input } from '../../../shared/ui/form';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { itemKey, stockMovementListKey, warehouseKey } from '../api/administration-keys';
 import { useStockedItemSearch } from '../api/catalog-queries';
-import { type StockMovementsPage as MovementsPage } from '../api/stock-api';
+import * as stockApi from '../api/stock-api';
 import { useStockMovements } from '../api/stock-queries';
 import { useWarehouseFilterSearch } from '../api/warehouses-queries';
 import { ReferencePicker } from '../components/ReferencePicker';
@@ -61,10 +66,16 @@ vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
   return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
 });
 /**
- * What is kept from one drawing to the next: the two picks, the store's and then the item's, and what the
- * period's two boxes hold unfinished, the start's first. `at` counts the picks a drawing asked for.
+ * What is kept from one drawing to the next: the two picks, the store's and then the item's, what the
+ * period's two boxes hold unfinished, the start's first, and whether the file is being written. `at` counts
+ * the picks a drawing asked for.
  */
-const held = vi.hoisted(() => ({ at: 0, picks: [] as unknown[], typed: [] as (string | null)[] }));
+const held = vi.hoisted(() => ({
+  at: 0,
+  picks: [] as unknown[],
+  typed: [] as (string | null)[],
+  exporting: false as unknown,
+}));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof ReactModule>();
   let boxes = 0;
@@ -75,6 +86,8 @@ vi.mock('react', async (importOriginal) => {
         const box = boxes++ % 2;
         return [held.typed[box] ?? initial, (next: string | null) => void (held.typed[box] = next)];
       }
+      if (initial === false && /\n\s+at StockMovementsPage /u.test(new Error().stack ?? ''))
+        return [held.exporting, (next: unknown) => void (held.exporting = next)];
       // The picks are the two states of the page that start as an object.
       if (typeof initial !== 'object' || initial === null) return actual.useState(initial);
       const pick = held.at++;
@@ -82,9 +95,17 @@ vi.mock('react', async (importOriginal) => {
     },
   };
 });
+vi.mock('../api/stock-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof stockApi>()),
+  exportStockMovements: vi.fn(),
+}));
 vi.mock('../api/stock-queries', async (importOriginal) => {
   const actual = await importOriginal<typeof StockQueriesModule>();
   return { ...actual, useStockMovements: vi.fn(actual.useStockMovements) };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return { ...actual, Button: vi.fn(actual.Button) };
 });
 vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
   const actual = await importOriginal<typeof DataTableModule>();
@@ -145,7 +166,7 @@ beforeAll(() => {
 afterAll(() => void vi.useRealTimers());
 beforeEach(() => {
   goTo.mockClear();
-  Object.assign(held, { picks: [], typed: [] });
+  Object.assign(held, { picks: [], typed: [], exporting: false });
   for (const watched of [Input, MultiSelect, Pagination, ReferencePicker, SearchInput, StatStrip])
     vi.mocked<(props: never) => unknown>(watched).mockClear();
 });
@@ -207,7 +228,7 @@ const table = (): DataTableProps<AdministrationStockMovementDto> =>
   vi.mocked(DataTable).mock.lastCall?.[0] as DataTableProps<AdministrationStockMovementDto>;
 
 /** What the page keeps while the next answer is out, or while nothing may be asked. */
-const kept = (data: MovementsPage): void => {
+const kept = (data: stockApi.StockMovementsPage): void => {
   vi.mocked(useStockMovements).mockReturnValueOnce({
     data,
     isLoading: false,
@@ -247,7 +268,7 @@ const TEN = [
 ].map((key) => ar(key));
 
 describe('the movements of the stock', () => {
-  it('wear the module’s board frame, under the stock’s own crumb, and offer no act', () => {
+  it('wear the module’s board frame, under the stock’s own crumb, and offer their reader no act', () => {
     const html = render();
     expect(html).toMatch(new RegExp(`<h1[^>]*>${ar(`${M}.title`)}</h1>`, 'u'));
     expect(html).toMatch(
@@ -260,7 +281,8 @@ describe('the movements of the stock', () => {
     expect(html).toContain('lg:min-h-[8rem]');
     expect(render('?item=i-1')).toContain('lg:min-h-[14rem]');
     expect(SOURCE).toContain('stickyHead');
-    expect(SOURCE).not.toContain('actions=');
+    // The header has nothing for the key that opens the page: the file has its own.
+    expect(html.split('</h1>')[1]?.split('<input')[0]).not.toContain('<button');
   });
 
   it('show the ten columns in order, and in each cell what it is, in its own direction', () => {
@@ -813,5 +835,98 @@ describe('an empty list and a failed read', () => {
     expect(totals.map(({ value, loading }) => value ?? loading)).toEqual(Array(6).fill(false));
     // Nor while the first read is out.
     for (const html of [failed, render('', [])]) expect(text(html)).not.toContain(ar(`${M}.empty`));
+  });
+});
+
+describe('the file (P5.W6a)', () => {
+  const EXPORT = 'administrationStock.export';
+  const words = `${ar('administration.rfqs.comparison.export')}</`;
+  const exportFile = vi.mocked(stockApi.exportStockMovements);
+  const failed = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const button = () =>
+    vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => 'data-movements-export' in props);
+  const press = (): void => button()?.onClick?.({} as never);
+
+  beforeEach(() => {
+    exportFile.mockReset();
+    failed.mockClear();
+    vi.mocked(Button).mockClear();
+  });
+
+  it('is offered to who holds its key, and of a period that holds none too', () => {
+    expect(render()).not.toContain(words);
+    const html = render('', undefined, [VIEW, EXPORT]);
+    expect(html).toContain(words);
+    // What the file holds of prices is its reader's keys to say, and no words of this page's.
+    expect(html).not.toMatch(/سعر|أسعار/u);
+    expect(render('', [[listKey(), movementsPage([])]], [VIEW, EXPORT])).toContain(words);
+    expect([button()?.disabled, button()?.title]).toEqual([false, undefined]);
+  });
+
+  it('is of every movement the list’s filters find in its period, and never its page', () => {
+    exportFile.mockResolvedValue();
+    render(
+      '?q=ADJ-2026&warehouse=w-1&item=i-1&kind=writeOff,nonsense,adjustmentIn&from=2026-12-01&to=2026-12-10&page=2&size=50',
+      [],
+      [VIEW, EXPORT],
+    );
+    press();
+    // The API refuses a page here: the query is strict.
+    expect(exportFile).toHaveBeenCalledExactlyOnceWith({
+      search: 'ADJ-2026',
+      warehouseId: 'w-1',
+      itemId: 'i-1',
+      kinds: 'writeOff,adjustmentIn',
+      from: '2026-12-01',
+      to: '2026-12-10',
+    });
+    // The server has no days of its own: the thirty this page opens on go with a bare address too.
+    render('', [], [VIEW, EXPORT]);
+    press();
+    expect(exportFile).toHaveBeenLastCalledWith(OPENS_ON);
+  });
+
+  it('is held on a period that the server would refuse, and says why in the page’s own sentence', () => {
+    for (const [query, why] of [
+      ['?from=2026-12-10&to=2026-12-01', ar(`${M}.rangeOrder`)],
+      ['?from=2025-12-01&to=2026-12-02', ar(`${M}.rangeTooLong`, { max: '366' })],
+    ] as const) {
+      const html = render(query, [], [VIEW, EXPORT]);
+      expect([button()?.disabled, button()?.title], query).toEqual([true, why]);
+      expect(html, query).toMatch(new RegExp(`<p role="alert"[^>]*>${why}</p>`, 'u'));
+    }
+    render('?from=2025-12-01&to=2026-12-01', [], [VIEW, EXPORT]);
+    expect(button()?.disabled).toBe(false);
+  });
+
+  it('is waited for, and says nothing once it came', async () => {
+    let written: () => void = () => undefined;
+    exportFile.mockImplementation(() => new Promise<void>((resolve) => (written = resolve)));
+    const draw = (): string => render('', undefined, [VIEW, EXPORT]);
+    draw();
+    expect(button()?.loading).toBe(false);
+    press();
+    draw();
+    expect(button()?.loading).toBe(true);
+    written();
+    await vi.waitFor(() => expect(held.exporting).toBe(false));
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it('says that none was written, and why, and may be asked for again', async () => {
+    const refusal = new ApiError(ErrorCodes.FORBIDDEN, 'server english', 403);
+    exportFile.mockRejectedValue(refusal);
+    render('', undefined, [VIEW, EXPORT]);
+    press();
+    await vi.waitFor(() =>
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${M}.exportFailed`),
+        errorMessage(refusal, 'ar'),
+      ),
+    );
+    expect(held.exporting).toBe(false);
   });
 });

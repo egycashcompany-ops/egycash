@@ -7,8 +7,12 @@
 // remembered, or tomorrow would open on last week; nor is the item, which a balance's row brings. A
 // period the server would refuse is refused here first, in the table's place.
 //
+// THE HEADER WRITES THE MOVEMENTS TO A FILE (P5.W6a): every one the filters find in the period, under the
+// export's own key, so it may hold more than the list or less of it, as that key reaches. A period refused
+// here is not sent for a file either, and the button says why.
+//
 // NO RUNNING BALANCE: the ledger stores none, and a page of filtered movements could only guess at one.
-// The item card is the page that works it out (P5.W6).
+// The item card is the page that works it out (P5.W6b).
 //
 // ONE ITEM'S TOTALS stand over the rows, by kind, as the server counts them over every page: the
 // quantities of two items do not add up, so without an item there are none.
@@ -30,9 +34,10 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useCan } from '../../../platform/rbac/Can';
+import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Badge } from '../../../shared/ui/Badge';
+import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import {
   BOARD_FRAME,
@@ -44,6 +49,9 @@ import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { StatStrip } from '../../../shared/ui/StatStrip';
+import { DownloadIcon } from '../../../shared/ui/icons';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { errorMessage } from '../../../shared/lib/errors';
 import {
   formatBusinessDateTime,
   formatMoney,
@@ -53,6 +61,7 @@ import {
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem, useStockedItemSearch } from '../api/catalog-queries';
+import { exportStockMovements } from '../api/stock-api';
 import { useStockMovements } from '../api/stock-queries';
 import { DayBox } from '../components/DayBox';
 import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
@@ -100,6 +109,15 @@ export const StockMovementsPage = (): JSX.Element => {
   const opensOn = defaultStockRange(today);
   const { from, to } = readStockRange({ from: sp.get('from'), to: sp.get('to') }, today);
   const problem = stockRangeProblem({ from, to });
+  /** Why the period is not asked for, in the table's place and on the button that would write its file. */
+  const refusedPeriod =
+    problem === null
+      ? undefined
+      : problem === 'order'
+        ? t(`${P}.movements.rangeOrder`)
+        : t(`${P}.movements.rangeTooLong`, {
+            max: formatNumber(ADMINISTRATION_STOCK_RANGE_MAX_DAYS, locale),
+          });
 
   const patch = (
     updates: Record<string, string | null>,
@@ -119,10 +137,11 @@ export const StockMovementsPage = (): JSX.Element => {
     from !== opensOn.from ||
     to !== opensOn.to;
 
-  /** The filters by the server's own names, the period always among them. */
-  const params = {
-    page,
-    pageSize,
+  /**
+   * The filters by the server's own names, the period always among them: the list sends them with its page,
+   * and the file alone.
+   */
+  const filters = {
     ...(search === '' ? {} : { search }),
     ...(warehouseId === '' ? {} : { warehouseId }),
     ...(itemId === '' ? {} : { itemId }),
@@ -131,7 +150,7 @@ export const StockMovementsPage = (): JSX.Element => {
     to,
   };
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
-    useStockMovements(params, problem === null);
+    useStockMovements({ page, pageSize, ...filters }, problem === null);
   // `data` stays the answer before this one while the next is out, and while a refused period keeps it
   // from being asked: its rows still name what the address holds, and are not drawn under a refusal. One
   // with no row leaves the names to the records, and cannot say that this address finds none.
@@ -310,6 +329,18 @@ export const StockMovementsPage = (): JSX.Element => {
       : []),
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (): Promise<void> => {
+    setExporting(true);
+    try {
+      await exportStockMovements(filters);
+    } catch (failure) {
+      toast.error(t(`${P}.movements.exportFailed`), errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME}>
@@ -320,6 +351,22 @@ export const StockMovementsPage = (): JSX.Element => {
             { label: t('administration.nav.stock'), to: '/administration/stock' },
             { label: t(`${P}.movements.title`) },
           ]}
+          actions={
+            <Can permission="administrationStock.export">
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={exporting}
+                disabled={refusedPeriod !== undefined}
+                {...(refusedPeriod === undefined ? {} : { title: refusedPeriod })}
+                leftIcon={<DownloadIcon className="h-4 w-4" />}
+                data-movements-export=""
+                onClick={() => void runExport()}
+              >
+                {t('administration.rfqs.comparison.export')}
+              </Button>
+            </Can>
+          }
         />
 
         <FilterBar
@@ -466,11 +513,7 @@ export const StockMovementsPage = (): JSX.Element => {
             role="alert"
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {problem === 'order'
-              ? t(`${P}.movements.rangeOrder`)
-              : t(`${P}.movements.rangeTooLong`, {
-                  max: formatNumber(ADMINISTRATION_STOCK_RANGE_MAX_DAYS, locale),
-                })}
+            {refusedPeriod}
           </p>
         )}
         {problem === null && data !== undefined && data.meta.totalItems > 0 && (

@@ -1,8 +1,9 @@
 // What an act on a purchase request, an RFQ, a stock adjustment, an opening balance, a goods receipt or a
 // supplier return re-reads once it is answered, or is not: its reader is told to look at where the document
-// stands, so the page has to show that (after P4.W4). So does a receipt's print, by what refuses it alone
-// (P5.W6a): an adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is
-// run over a real QueryClient, with its call to the server alone standing in. An order's acts are
+// stands, so the page has to show that (after P4.W4). The signed copy of a warehouse's paper, filed or taken
+// off, is an act of its document (P5.W6a). So does a receipt's print, by what refuses it alone: an
+// adjustment's and a return's count nothing, and their pages ask again themselves. Each hook is run over a
+// real QueryClient, with its call to the server alone standing in. An order's acts are
 // `administration-keys.spec.ts`'s.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -192,6 +193,42 @@ const ACTS: Case[] = [
     returns.useRemoveSupplierReturnAttachment,
     returnsApi.removeSupplierReturnAttachment,
     RETURNS,
+  ],
+  [
+    'file a receipt’s signed copy',
+    receipts.useFileGoodsReceiptSignedCopy,
+    receiptsApi.fileGoodsReceiptSignedCopy,
+    RECEIPTS,
+  ],
+  [
+    'take off a receipt’s signed copy',
+    receipts.useRemoveGoodsReceiptSignedCopy,
+    receiptsApi.removeGoodsReceiptSignedCopy,
+    RECEIPTS,
+  ],
+  [
+    'file a return’s signed copy',
+    returns.useFileSupplierReturnSignedCopy,
+    returnsApi.fileSupplierReturnSignedCopy,
+    RETURNS,
+  ],
+  [
+    'take off a return’s signed copy',
+    returns.useRemoveSupplierReturnSignedCopy,
+    returnsApi.removeSupplierReturnSignedCopy,
+    RETURNS,
+  ],
+  [
+    'file an adjustment’s signed copy',
+    adjustments.useFileStockAdjustmentSignedCopy,
+    adjustmentsApi.fileStockAdjustmentSignedCopy,
+    ADJUSTMENTS,
+  ],
+  [
+    'take off an adjustment’s signed copy',
+    adjustments.useRemoveStockAdjustmentSignedCopy,
+    adjustmentsApi.removeStockAdjustmentSignedCopy,
+    ADJUSTMENTS,
   ],
 ];
 
@@ -517,6 +554,48 @@ describe('a return’s act refused, by what says that its record is out of date 
     // No box of a return searches the items either.
     expect(forgotten).not.toHaveBeenCalled();
     forgotten.mockRestore();
+  });
+});
+
+describe('a signed copy refused, by what says that its record is out of date (P5.W6a)', () => {
+  const {
+    ADMINISTRATION_APPROVAL_NOT_PENDING,
+    ADMINISTRATION_INVALID_TRANSITION,
+    ADMINISTRATION_TRANSITION_BLOCKED,
+    BUSINESS_RULE_VIOLATION,
+    FORBIDDEN,
+    NOT_FOUND,
+    STALE_DOCUMENT,
+    VALIDATION_FAILED,
+  } = ErrorCodes;
+  // Another reader may have taken the copy off already, so a copy that is not there is a record that moved.
+  const moved = [STALE_DOCUMENT, ADMINISTRATION_INVALID_TRANSITION, NOT_FOUND];
+  it.each([
+    { of: 'a receipt’s signed copy', judged: moved },
+    { of: 'a return’s signed copy', judged: moved },
+    // Decided since, an adjustment no longer waits.
+    {
+      of: 'an adjustment’s signed copy',
+      judged: [...moved, ADMINISTRATION_APPROVAL_NOT_PENDING],
+    },
+  ])('$of, filed or taken off', async ({ of, judged }) => {
+    for (const name of [`file ${of}`, `take off ${of}`]) {
+      const [, useAct, send, all] = ACTS.find(([one]) => one === name) ?? [];
+      if (useAct === undefined || send === undefined) throw new Error(`no act: ${name}`);
+      const refused = (code: string): Promise<unknown[]> =>
+        after(useAct, send, new ApiError(code, 'refused', 422));
+      for (const code of judged) expect(await refused(code), `${name}: ${code}`).toEqual(all);
+      for (const code of [
+        ADMINISTRATION_TRANSITION_BLOCKED,
+        VALIDATION_FAILED,
+        BUSINESS_RULE_VIOLATION,
+        FORBIDDEN,
+      ]) {
+        expect(await refused(code), `${name}: ${code}`).toEqual([]);
+      }
+      // One that never left the browser changed nothing.
+      expect(await after(useAct, send, await unanswered(false)), name).toEqual([]);
+    }
   });
 });
 

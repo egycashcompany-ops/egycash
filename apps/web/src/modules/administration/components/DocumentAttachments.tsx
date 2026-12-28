@@ -26,7 +26,8 @@
 // A file still being scanned waits («قيد الفحص»), the record reading itself again with backoff; a
 // blocked file never opens («محظور»); a file gone or archived says «الملف غير متاح». The shared
 // picker checks a file's size and nothing else on a drop, so the add refuses a file of another type
-// itself, before it is sent.
+// itself, before it is sent. One that the server could not read, or that is empty, is said at the file's
+// box too, as a signed copy's is, until another is picked.
 import { useEffect, useRef, useState } from 'react';
 import {
   ErrorCodes,
@@ -46,7 +47,7 @@ import { Field, Input } from '../../../shared/ui/form';
 import { EyeIcon, FileIcon, TrashIcon, UploadIcon } from '../../../shared/ui/icons';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { actOf } from '../lib/purchase-request-view';
-import { isStaleRefusal } from '../lib/refusals';
+import { fileMissingKey, isStaleRefusal } from '../lib/refusals';
 import { paperSize, paperState, papersFull } from '../lib/supplier-view';
 import { AdministrationDialogFrame, useOpenerFocus } from './AdministrationDialogFrame';
 import { ModuleFileViewer, ScanChip, isScanRefusal } from './ModuleFileViewer';
@@ -343,6 +344,11 @@ const AddFileDialog = ({
   useClosedWhenLanded(open, landed, t(`${P}.added`), words.unconfirmed, onClose);
   const waits =
     landed || awaitsReread(failure?.error, failure?.record, record, rereading, documentMoved);
+  // A refusal of the file itself stands while that file is the one still chosen.
+  const stands =
+    failure !== null && (fileMissingKey(failure.error) === undefined || failure.file === file);
+  const refused = stands ? failure : null;
+  const missingFile = fileMissingKey(refused?.error);
   const pick = (files: File[]): void => {
     const picked = files[0] ?? null;
     if (picked !== null && !fileAllowed(picked, takes.mimes)) {
@@ -385,9 +391,9 @@ const AddFileDialog = ({
       onSave={save}
       busy={add.isPending || waits}
       error={
-        failure === null || waits
+        refused === null || waits
           ? null
-          : fileRefusal(failure.error, rereadFailed(unread, failure.record, record), words, locale)
+          : fileRefusal(refused.error, rereadFailed(unread, refused.record, record), words, locale)
       }
     >
       <Field
@@ -403,7 +409,9 @@ const AddFileDialog = ({
         hint={t(`${P}.fileHint`)}
         required
         missing={required.isMissing('file')}
-        error={wrongType ? t(`${P}.wrongType`) : undefined}
+        error={
+          wrongType ? t(`${P}.wrongType`) : missingFile === undefined ? undefined : t(missingFile)
+        }
       >
         <FileUpload
           key={opening}

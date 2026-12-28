@@ -1,7 +1,7 @@
 // One stock adjustment's record, proven against what it renders (P5 plan §9.4; P5.W1b): its number, or the
 // words of one without, as the title under the module and the register; the acts drawn, as the server listed
-// them, each held one with its reason in words under it, its paper among them (P5.W6a), and nothing yet of
-// the signed copy the server lists too; the facts and each step it went through; each line, with what the
+// them, each held one with its reason in words under it, its paper among them, and the copy of it that was
+// signed on a card of its own (P5.W6a); the facts and each step it went through; each line, with what the
 // store holds of what it takes out, or a mark where that is too little; its files, with what a write-off
 // still lacks while they can change; the chain and the earlier rounds; a returned draft's notice; and a
 // record that outlives a re-read which failed, says so with a retry, and goes once one is refused.
@@ -21,6 +21,7 @@ import type * as FilesModule from '../components/DocumentAttachments';
 import type * as PrintModule from '../components/paper-print';
 import type * as ErrorModule from '../components/RecordErrorState';
 import type * as DialogsModule from '../components/StockAdjustmentActionDialogs';
+import type * as SignedCopiesModule from '../components/StockDocumentSignedCopies';
 import {
   ADMINISTRATION_EVIDENCE_MAX_MB,
   ADMINISTRATION_EVIDENCE_MIMES,
@@ -49,6 +50,7 @@ import {
   ReturnStockAdjustmentDialog,
   SubmitStockAdjustmentDialog,
 } from '../components/StockAdjustmentActionDialogs';
+import { StockAdjustmentSignedCopy } from '../components/StockDocumentSignedCopies';
 import { formatYmd } from '../lib/purchase-request-view';
 import { STOCK_ADJUSTMENT_STATUS_TONE } from '../lib/stock-adjustment-view';
 import { returnedRound } from '../purchase-order-fixtures';
@@ -131,6 +133,10 @@ vi.mock('../components/DocumentAttachments', async (importOriginal) => {
 vi.mock('../components/paper-print', async (importOriginal) => {
   const actual = await importOriginal<typeof PrintModule>();
   return { ...actual, usePaperPrint: vi.fn(actual.usePaperPrint) };
+});
+vi.mock('../components/StockDocumentSignedCopies', async (importOriginal) => {
+  const actual = await importOriginal<typeof SignedCopiesModule>();
+  return { ...actual, StockAdjustmentSignedCopy: vi.fn(actual.StockAdjustmentSignedCopy) };
 });
 vi.mock('../components/RecordErrorState', async (importOriginal) => {
   const actual = await importOriginal<typeof ErrorModule>();
@@ -397,16 +403,19 @@ describe('its acts', () => {
     expect(reasonsIn(held)).toEqual([ar(`${P}.reasons.outOfReach`)]);
   });
 
-  it('draw nothing of the signed copy that the server lists and answers (P5.W6)', () => {
+  it('leave the signed copy to a card of its own, the last beside the adjustment (P5.W6a)', () => {
     const copied = { signedCopy: signedCopy(), signedCopyStale: true };
-    const LAST = [FILES, ar(`${P}.sections.lines`)];
+    const LAST = [ar(`${P}.signedCopy.title`), FILES, ar(`${P}.sections.lines`)];
     for (const [adjustment, cards] of [
       [adjustmentDetail(copied), LAST],
       [adjustmentPending(copied), [ar('approvals.title'), ...LAST]],
     ] as const) {
       const html = render(adjustment, [VIEW, CREATE, APPROVE]);
+      // The act is its card's, and no button of the header's or of the panel's.
       expect(html).not.toContain('data-adjustment-act="signedCopy"');
-      expect(html).not.toContain(signedCopy().fileName);
+      expect(html).toContain('data-signed-copy-file');
+      expect(html).toContain(signedCopy().fileName);
+      expect(html).toContain(ar(`${P}.signedCopy.stale`));
       expect([...html.matchAll(/<h3[^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual([
         ar(`${P}.sections.adjustment`),
         ...cards,
@@ -495,12 +504,12 @@ describe('its acts', () => {
 
   it('are told how the record was last read: failed, being read, or waiting for the connection', () => {
     const told = (): unknown[] =>
-      [...Object.values(DIALOGS), DocumentAttachments].map((watched) => {
+      [...Object.values(DIALOGS), DocumentAttachments, StockAdjustmentSignedCopy].map((watched) => {
         const { unread, rereading } = vi.mocked(watched as typeof SubmitStockAdjustmentDialog).mock
           .lastCall?.[0] ?? { unread: undefined, rereading: undefined };
         return { unread, rereading };
       });
-    const all = (read: unknown): unknown[] => Array.from({ length: 5 }, () => read);
+    const all = (read: unknown): unknown[] => Array.from({ length: 6 }, () => read);
     render(adjustmentPending());
     expect(told()).toEqual(all({ unread: false, rereading: false }));
     render(adjustmentPending(), [VIEW], { failure: new ApiError(ErrorCodes.INTERNAL, 'x', 503) });
@@ -518,6 +527,31 @@ describe('its acts', () => {
     } as unknown as ReturnType<typeof useStockAdjustment>);
     render(adjustmentPending());
     expect(told()).toEqual(all({ unread: false, rereading: true }));
+  });
+});
+
+describe('its signed copy (P5.W6a)', () => {
+  const watched = vi.mocked(StockAdjustmentSignedCopy);
+
+  it('outlives, with a dialog open in it, the return of an adjustment that has none', () => {
+    render(adjustmentPending());
+    const returned = adjustmentDraft({ number: 'ADJ-2026-000001', version: 3 });
+    const html = render(returned);
+    expect(html).not.toContain('data-adjustment-signed-copy');
+    expect(html).toContain('<div class="hidden"></div>');
+    // Drawn still, by the one element that drew it while the adjustment waited.
+    expect(watched.mock.lastCall?.[0].adjustment).toBe(returned);
+    expect(SOURCE.match(/<StockAdjustmentSignedCopy\b/gu)).toHaveLength(1);
+  });
+
+  it('reads the record again when the copy would not open', async () => {
+    const reread = vi
+      .mocked(adjustmentsApi.getStockAdjustment)
+      .mockResolvedValue(adjustmentDetail());
+    render(adjustmentDetail({ signedCopy: signedCopy() }));
+    expect(reread).not.toHaveBeenCalled();
+    watched.mock.lastCall?.[0].onRefused();
+    await vi.waitFor(() => expect(reread).toHaveBeenCalledWith('adj-1'));
   });
 });
 
@@ -705,11 +739,13 @@ describe('what it says of the adjustment', () => {
     ).toBeUndefined();
   });
 
-  it('puts the chain and the earlier rounds beside it, and takes the row where there is neither', () => {
+  it('puts the chain, the earlier rounds and the signed copy beside it, and takes the row where there is none', () => {
     const wide = (html: string): number => (html.match(/class="[^"]*lg:col-span-3/gu) ?? []).length;
     const alone = render(adjustmentDraft());
     expect(alone).not.toContain(ar('approvals.title'));
     expect(alone).not.toContain('lg:row-span-2');
+    // The column that holds them is out of sight, and there all the same.
+    expect(alone).toContain('<div class="hidden"></div>');
     expect(wide(alone)).toBe(3);
     const waiting = render(adjustmentPending());
     expect(waiting).toContain(ar('approvals.title'));
@@ -722,6 +758,13 @@ describe('what it says of the adjustment', () => {
     expect(rounds).toContain('data-approval-round="1"');
     expect(rounds).not.toContain(ar('approvals.title'));
     expect(wide(rounds)).toBe(1);
+    // The copy alone: of one posted with neither, which has none yet, and of one returned to a draft with it.
+    const kept = adjustmentDraft({ number: 'ADJ-2026-000001', signedCopy: signedCopy() });
+    for (const copied of [render(), render(kept)]) {
+      expect(copied).toContain('data-adjustment-signed-copy=""');
+      expect(copied).toContain('<div class="space-y-4 lg:row-span-2">');
+      expect(wide(copied)).toBe(1);
+    }
   });
 });
 

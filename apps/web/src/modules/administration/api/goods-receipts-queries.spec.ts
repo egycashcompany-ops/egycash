@@ -1,10 +1,10 @@
 // How the goods receipts' hooks read and write (P5 plan §4.1, §9.4; P5.W3, P5.W4): the register and what is
 // due asked for as the page hands them; an order's receipts by the order's id, and never another order's
 // meanwhile (P5.W5a), nor what another receipt has left to return (P5.W4a); the record asking again while a
-// file of it is being scanned, for no signal says that a scan has answered; and each write handing the API
-// what the screen handed it. What each re-reads after its answer is in `administration-keys.spec.ts` and
-// `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for the options it hands the query or
-// the mutation, over an api client that is watched.
+// file of it or its signed copy is being scanned, for no signal says that a scan has answered; and each write
+// handing the API what the screen handed it. What each re-reads after its answer is in
+// `administration-keys.spec.ts` and `act-rereads.spec.ts`. The specs have no DOM, so each hook is called for
+// the options it hands the query or the mutation, over an api client that is watched.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as clientModule from '../../../shared/lib/api-client';
 import { del, fetchBlob, get, getPage, patch, post, upload } from '../../../shared/lib/api-client';
@@ -17,6 +17,7 @@ import {
   receiptRow,
   receivableOrder,
 } from '../goods-receipt-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import { pageOf } from '../screen-fixtures';
 import { evidenceFile } from '../stock-fixtures';
 import { returnableLines } from '../supplier-return-fixtures';
@@ -29,11 +30,12 @@ import {
   returnableLinesKey,
 } from './administration-keys';
 import { useItemFilterSearch } from './catalog-queries';
-import { fetchGoodsReceiptAttachment } from './goods-receipts-api';
+import { fetchGoodsReceiptAttachment, fetchGoodsReceiptSignedCopy } from './goods-receipts-api';
 import {
   useAddGoodsReceiptAttachment,
   useCancelGoodsReceipt,
   useCreateGoodsReceipt,
+  useFileGoodsReceiptSignedCopy,
   useGoodsReceipt,
   useGoodsReceipts,
   useOrderGoodsReceipts,
@@ -41,6 +43,7 @@ import {
   usePrintGoodsReceipt,
   useReceivable,
   useRemoveGoodsReceiptAttachment,
+  useRemoveGoodsReceiptSignedCopy,
   useRereadGoodsReceipt,
   useReturnableLines,
   useUpdateGoodsReceipt,
@@ -192,6 +195,28 @@ describe('the reads', () => {
     // A hidden tab waits for the reader's return, which reads it.
     expect(refetchIntervalInBackground).toBe(false);
   });
+
+  it('ask for it again while the signed copy is being scanned too, on one wait with its files (P5.W6a)', () => {
+    const { refetchInterval } = optionsOf(useGoodsReceipt('gr-1'));
+    const query = { state: { data: undefined as unknown } };
+    const shows = (
+      scanStatus: 'blocked' | 'clean' | 'pending',
+      file: 'clean' | 'pending' = 'clean',
+    ): number | false => {
+      query.state.data = receiptPosted({
+        attachments: [evidenceFile({ scanStatus: file })],
+        signedCopy: signedCopy({ scanStatus }),
+      });
+      return refetchInterval(query);
+    };
+    expect(shows('clean')).toBe(false);
+    expect(shows('pending')).toBe(5_000);
+    vi.setSystemTime(START + 20_000);
+    expect(shows('pending')).toBe(20_000);
+    expect(shows('clean')).toBe(false);
+    expect(shows('blocked')).toBe(false);
+    expect(shows('clean', 'pending')).toBe(5_000);
+  });
 });
 
 describe('the item filter’s search', () => {
@@ -287,6 +312,33 @@ describe('a write hands the API what the screen handed it', () => {
     void fetchGoodsReceiptAttachment('gr-1', 'f-1');
     expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
       '/administration/goods-receipts/gr-1/attachments/f-1',
+    );
+  });
+
+  it('the signed copy filed, by the file and the record’s version alone (P5.W6a)', async () => {
+    const file = new File(['%PDF'], 'signed.pdf', { type: 'application/pdf' });
+    vi.mocked(upload).mockResolvedValueOnce(undefined);
+    const sent = { id: 'gr-1', file, version: 3 };
+    await expect(press(useFileGoodsReceiptSignedCopy, sent)).resolves.toBeUndefined();
+    const [path, form] = vi.mocked(upload).mock.lastCall ?? [];
+    expect(path).toBe('/administration/goods-receipts/gr-1/signed-copy');
+    expect([...(form as FormData).entries()]).toEqual([
+      ['file', file],
+      ['version', '3'],
+    ]);
+  });
+
+  it('the signed copy taken off by that version, and its bytes read under the record', async () => {
+    vi.mocked(del).mockResolvedValueOnce(undefined);
+    await expect(
+      press(useRemoveGoodsReceiptSignedCopy, { id: 'gr-1', version: 3 }),
+    ).resolves.toBeUndefined();
+    expect(del).toHaveBeenCalledExactlyOnceWith(
+      '/administration/goods-receipts/gr-1/signed-copy?version=3',
+    );
+    void fetchGoodsReceiptSignedCopy('gr-1');
+    expect(fetchBlob).toHaveBeenCalledExactlyOnceWith(
+      '/administration/goods-receipts/gr-1/signed-copy',
     );
   });
 });

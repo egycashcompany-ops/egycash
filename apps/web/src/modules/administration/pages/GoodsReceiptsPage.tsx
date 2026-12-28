@@ -3,8 +3,10 @@
 // only one it answers. Written after the opening balances' register, in the board frame (OD-83 B): only the
 // rows scroll. A row opens its record; every act on a receipt is there.
 //
-// NO «NEW» HERE: a receipt starts from an order and a store, so from what is still to come, which the
-// header opens for whoever may receive; an empty register sends them there too.
+// NO «NEW» HERE: a receipt starts from an order and a store, so from what is still to come. The header's two
+// buttons open that, for whoever may receive, and write the register to a file (P5.W6a): every receipt its
+// filters find, under the export's own key, so it may hold more than the list or less of it, as that key
+// reaches. An empty register sends whoever may receive to what is still to come too.
 //
 // Its filters are the server's, URL-synced and remembered across visits: the start of a number, several
 // statuses at once, one store, one supplier, one item, and the days of the posting. A draft was posted on
@@ -37,12 +39,15 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { InboxIcon } from '../../../shared/ui/icons';
+import { DownloadIcon, InboxIcon } from '../../../shared/ui/icons';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { getActiveBranch } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
 import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationItem, useItemFilterSearch } from '../api/catalog-queries';
+import { exportGoodsReceipts } from '../api/goods-receipts-api';
 import { useGoodsReceipts } from '../api/goods-receipts-queries';
 import { DayBox } from '../components/DayBox';
 import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
@@ -127,19 +132,19 @@ export const GoodsReceiptsPage = (): JSX.Element => {
     purchaseOrderId,
   ].some((value) => value !== '');
 
+  /** The filters by the server's own names: the list sends them with its page, and the file alone. */
+  const filters = {
+    ...(search === '' ? {} : { search }),
+    ...(status === '' ? {} : { status }),
+    ...(warehouseId === '' ? {} : { warehouseId }),
+    ...(supplierId === '' ? {} : { supplierId }),
+    ...(purchaseOrderId === '' ? {} : { purchaseOrderId }),
+    ...(itemId === '' ? {} : { itemId }),
+    ...(from === '' ? {} : { from }),
+    ...(to === '' ? {} : { to }),
+  };
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
-    useGoodsReceipts({
-      page,
-      pageSize,
-      ...(search === '' ? {} : { search }),
-      ...(status === '' ? {} : { status }),
-      ...(warehouseId === '' ? {} : { warehouseId }),
-      ...(supplierId === '' ? {} : { supplierId }),
-      ...(purchaseOrderId === '' ? {} : { purchaseOrderId }),
-      ...(itemId === '' ? {} : { itemId }),
-      ...(from === '' ? {} : { from }),
-      ...(to === '' ? {} : { to }),
-    });
+    useGoodsReceipts({ page, pageSize, ...filters });
 
   // The page before stays while the next one loads. A row of it still names what the address holds; one
   // with no row leaves the names to the records, and cannot say that this address finds none.
@@ -279,6 +284,18 @@ export const GoodsReceiptsPage = (): JSX.Element => {
     },
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (): Promise<void> => {
+    setExporting(true);
+    try {
+      await exportGoodsReceipts(filters);
+    } catch (failure) {
+      toast.error(t(`${P}.exportFailed`), errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const empty = hasActiveFilters
     ? 'filtered'
     : can('administrationGoodsReceipt.create')
@@ -295,16 +312,30 @@ export const GoodsReceiptsPage = (): JSX.Element => {
             { label: t('administration.nav.goodsReceipts') },
           ]}
           actions={
-            <Can permission="administrationGoodsReceipt.create">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<InboxIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/goods-receipts/receivable')}
-              >
-                {t(`${P}.receivable.title`)}
-              </Button>
-            </Can>
+            <>
+              <Can permission="administrationGoodsReceipt.create">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/goods-receipts/receivable')}
+                >
+                  {t(`${P}.receivable.title`)}
+                </Button>
+              </Can>
+              <Can permission="administrationGoodsReceipt.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={exporting}
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  data-receipts-export=""
+                  onClick={() => void runExport()}
+                >
+                  {t('administration.rfqs.comparison.export')}
+                </Button>
+              </Can>
+            </>
           }
         />
 

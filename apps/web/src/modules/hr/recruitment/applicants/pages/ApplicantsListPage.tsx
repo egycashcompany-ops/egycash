@@ -6,6 +6,9 @@ import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   APPLIED_BEFORE_FILTERS,
+  addDaysYmd,
+  cairoDayStart,
+  isYmd,
   type ApplicantDto,
   type ApplicantSourceDto,
   type AppliedBeforeFilter,
@@ -57,6 +60,8 @@ const DEFAULT_PAGE_SIZE = 25;
 const readAppliedBefore = (raw: string | null): AppliedBeforeFilter | null =>
   APPLIED_BEFORE_FILTERS.find((f) => f === raw) ?? null;
 
+const day = (value: string | null): string => (value !== null && isYmd(value) ? value : '');
+
 export const ApplicantsListPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
@@ -74,6 +79,8 @@ export const ApplicantsListPage = (): JSX.Element => {
     hasAttachments: sp.get('files') === '1',
     unassignedOnly: sp.get('unassigned') === '1',
     appliedBefore: readAppliedBefore(sp.get('before')),
+    createdFrom: day(sp.get('cf')),
+    createdTo: day(sp.get('ct')),
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
@@ -104,6 +111,8 @@ export const ApplicantsListPage = (): JSX.Element => {
       files: nf.hasAttachments ? '1' : null,
       unassigned: nf.unassignedOnly ? '1' : null,
       before: nf.appliedBefore,
+      cf: nf.createdFrom || null,
+      ct: nf.createdTo || null,
     });
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -135,6 +144,17 @@ export const ApplicantsListPage = (): JSX.Element => {
       ...(filters.hasAttachments ? { hasAttachments: true } : {}),
       ...(filters.unassignedOnly ? { unassigned: true } : {}),
       ...(filters.appliedBefore === null ? {} : { appliedBefore: filters.appliedBefore }),
+      // Cairo's days: a bare date is read as UTC, two or three hours off.
+      ...(filters.createdFrom === ''
+        ? {}
+        : { createdFrom: cairoDayStart(filters.createdFrom).toISOString() }),
+      ...(filters.createdTo === ''
+        ? {}
+        : {
+            createdTo: new Date(
+              cairoDayStart(addDaysYmd(filters.createdTo, 1)).getTime() - 1,
+            ).toISOString(),
+          }),
     }),
     // params are derived entirely from the URL; paramsKey captures every input
     [paramsKey],
@@ -187,7 +207,11 @@ export const ApplicantsListPage = (): JSX.Element => {
       render: (a) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800 dark:text-slate-100">{a.fullNameAr}</p>
-          {a.fullNameEn !== null && <p className="truncate text-xs text-slate-400" dir="ltr">{a.fullNameEn}</p>}
+          {a.fullNameEn !== null && (
+            <p className="truncate text-xs text-slate-400" dir="ltr">
+              {a.fullNameEn}
+            </p>
+          )}
           <div className="flex flex-wrap gap-x-1.5">
             <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
             <AppliedBeforeBadge summary={before.get(a.id)} />
@@ -195,7 +219,11 @@ export const ApplicantsListPage = (): JSX.Element => {
         </div>
       ),
     },
-    { key: 'status', header: t('applicants.columns.status'), render: (a) => <ApplicantStatusBadge status={a.status} /> },
+    {
+      key: 'status',
+      header: t('applicants.columns.status'),
+      render: (a) => <ApplicantStatusBadge status={a.status} />,
+    },
     {
       key: 'source',
       header: t('applicants.columns.source'),
@@ -207,31 +235,55 @@ export const ApplicantsListPage = (): JSX.Element => {
           <div className="min-w-0">
             <p className="truncate">{typed !== '' ? typed : sourceName(a.sourceId)}</p>
             {a.intakeChannel === 'web' && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{t('applicants.source.viaLink')}</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {t('applicants.source.viaLink')}
+              </p>
             )}
           </div>
         );
       },
     },
-    { key: 'attachments', header: t('applicants.columns.attachments'), align: 'center', render: (a) => formatNumber(a.attachmentCount, locale) },
-    { key: 'createdAt', header: t('applicants.columns.created'), sortable: true, render: (a) => formatDate(a.createdAt, locale) },
+    {
+      key: 'attachments',
+      header: t('applicants.columns.attachments'),
+      align: 'center',
+      render: (a) => formatNumber(a.attachmentCount, locale),
+    },
+    {
+      key: 'createdAt',
+      header: t('applicants.columns.created'),
+      sortable: true,
+      render: (a) => formatDate(a.createdAt, locale),
+    },
   ];
 
   return (
     <PageContainer>
       <PageHeader
         title={t('recruitment.nav.applicants')}
-        breadcrumbs={[{ label: t('recruitment.title'), to: '/' }, { label: t('recruitment.nav.applicants') }]}
+        breadcrumbs={[
+          { label: t('recruitment.title'), to: '/' },
+          { label: t('recruitment.nav.applicants') },
+        ]}
         actions={
           <>
             <PastApplicationsUploadButton />
             <Can permission="applicant.export">
-              <Button variant="secondary" size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={runExport}>
+              <Button
+                variant="secondary"
+                size="sm"
+                leftIcon={<DownloadIcon className="h-4 w-4" />}
+                onClick={runExport}
+              >
                 {t('applicants.actions.export')}
               </Button>
             </Can>
             <Can permission="applicant.create">
-              <Button size="sm" leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => navigate('new')}>
+              <Button
+                size="sm"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                onClick={() => navigate('new')}
+              >
                 {t('applicants.actions.create')}
               </Button>
             </Can>
@@ -303,18 +355,31 @@ export const ApplicantsListPage = (): JSX.Element => {
         open={withdrawOpen}
         onClose={() => setWithdrawOpen(false)}
         title={t('applicants.withdraw.title')}
-        description={t('applicants.withdraw.bulkBody', { count: formatNumber(selection.count, locale) })}
+        description={t('applicants.withdraw.bulkBody', {
+          count: formatNumber(selection.count, locale),
+        })}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setWithdrawOpen(false)}>{t('common.cancel')}</Button>
-            <Button variant="danger" loading={bulk.isPending} disabled={withdrawReason.trim() === ''} onClick={() => void submitWithdraw()}>
+            <Button variant="secondary" onClick={() => setWithdrawOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={bulk.isPending}
+              disabled={withdrawReason.trim() === ''}
+              onClick={() => void submitWithdraw()}
+            >
               {t('applicants.actions.withdraw')}
             </Button>
           </>
         }
       >
         <Field label={t('applicants.withdraw.reason')} required>
-          <Textarea value={withdrawReason} onChange={(e) => setWithdrawReason(e.target.value)} rows={3} />
+          <Textarea
+            value={withdrawReason}
+            onChange={(e) => setWithdrawReason(e.target.value)}
+            rows={3}
+          />
         </Field>
       </Dialog>
       <BulkReassignDialog
@@ -324,7 +389,6 @@ export const ApplicantsListPage = (): JSX.Element => {
         onClose={() => setBulkReassignOpen(false)}
         onSubmit={submitBulkReassign}
       />
-
     </PageContainer>
   );
 };

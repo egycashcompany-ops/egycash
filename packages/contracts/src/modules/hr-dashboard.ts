@@ -151,7 +151,7 @@ export interface HrDashboardWaitingDto {
 
 export interface HrDashboardStageDto extends Pick<
   StageCountDto,
-  'key' | 'kind' | 'refId' | 'name' | 'count'
+  'key' | 'kind' | 'refId' | 'name' | 'route' | 'count'
 > {
   oldestAt: string | null;
 }

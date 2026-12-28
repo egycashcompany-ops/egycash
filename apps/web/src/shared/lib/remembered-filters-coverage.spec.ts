@@ -204,12 +204,18 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
     'modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx',
     ['from', 'to', 'employee', 'area'],
   ],
-  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
+  // Who has a way to check in is what one link asked about: kept, it would narrow every later visit.
+  ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at', 'registered']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
+  ['modules/hr/dashboard/pages/HrDashboardPage.tsx', []],
   ['modules/hr/employee-loans/pages/EmployeeLoansAdminPage.tsx', ['tab']],
   ['modules/hr/employee-management/employee-files/pages/EmployeeFilesListPage.tsx', []],
-  ['modules/hr/employee-management/employees/pages/EmployeesListPage.tsx', []],
+  // When somebody came or left, and how, is what one figure of the HR home page asked about.
+  [
+    'modules/hr/employee-management/employees/pages/EmployeesListPage.tsx',
+    ['hiredfrom', 'hiredto', 'leftfrom', 'leftto', 'exittype', 'service'],
+  ],
   ['modules/hr/employee-management/employees/pages/EmployeesReadyPage.tsx', []],
   ['modules/hr/employee-management/employees/pages/HiredEmployeesPage.tsx', []],
   ['modules/hr/leave-management/pages/AllRequestsPage.tsx', []],
@@ -221,7 +227,8 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/hr/performance/pages/PerformanceReviewsPage.tsx', []],
   ['modules/hr/recruitment/applicant-documents/pages/ApplicantDocumentsQueuePage.tsx', ['tab']],
   ['modules/hr/recruitment/applicant-sources/pages/ApplicantSourcesPage.tsx', []],
-  ['modules/hr/recruitment/applicants/pages/ApplicantsListPage.tsx', []],
+  // The days they applied are what a link asked about: kept, last month's would narrow this one.
+  ['modules/hr/recruitment/applicants/pages/ApplicantsListPage.tsx', ['cf', 'ct']],
   ['modules/hr/recruitment/past-applications/pages/PastApplicationsPage.tsx', []],
   ['modules/hr/recruitment/evaluation-batches/pages/EvaluationBatchesPage.tsx', []],
   ['modules/hr/recruitment/evaluations/pages/EvaluationPhaseQueuePage.tsx', []],
@@ -556,7 +563,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/hr/recruitment/job-requisitions/pages/JobRequisitionDetailPage.tsx'],
   [
     'modules/hr/recruitment/job-requisitions/pages/JobRequisitionsListPage.tsx',
-    'its search, status and priority live in the page\u2019s own state, never the query string \u2014 nothing there to remember',
+    'its search, status and priority live in the page\u2019s own state; a link only opens it at a status \u2014 nothing there to remember',
   ],
   ['modules/hr/recruitment/recruitment-form/pages/PublicApplyPage.tsx'],
   ['modules/hr/recruitment/recruitment-form/pages/RecruitmentFormPage.tsx'],

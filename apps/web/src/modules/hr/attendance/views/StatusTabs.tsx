@@ -1,5 +1,5 @@
 // How many people are in each state. The colours are the graph's and the rows'; pressing one lists its people.
-import { bucketName, MEASURED, SHEET_BUCKETS } from '../sheet-buckets';
+import { bucketName, MEASURED, picksOf } from '../sheet-buckets';
 import { STATUS_LIGHT } from './status-light';
 import { num } from './view-format';
 import { useViewLabels } from './view-labels';
@@ -22,7 +22,7 @@ export const StatusTabs = ({
   onPick: (filter: SheetFilter) => void;
 }): JSX.Element => {
   const { t } = useViewLabels();
-  const shown = SHEET_BUCKETS.filter(
+  const shown = picksOf(active).filter(
     (key) =>
       (ALWAYS.includes(key) && (measured || !MEASURED.includes(key))) ||
       key === active ||

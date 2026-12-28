@@ -263,11 +263,12 @@ class HrDashboardService {
     return {
       month,
       newApplicants,
-      stages: stages.map(({ key, kind, refId, name, count }) => ({
+      stages: stages.map(({ key, kind, refId, name, route, count }) => ({
         key,
         kind,
         refId,
         name,
+        route,
         count,
         oldestAt: iso(oldest.get(key) ?? null),
       })),

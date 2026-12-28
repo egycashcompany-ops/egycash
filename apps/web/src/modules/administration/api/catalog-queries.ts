@@ -188,8 +188,15 @@ export const CATEGORY_SUBTREES = [
   administrationKeys.suppliers,
 ] as const;
 
-/** An item is named in the stock's lists too, which show its minimum (P5.2). */
-export const ITEM_SUBTREES = [administrationKeys.items, administrationKeys.stock] as const;
+/**
+ * An item is named in the stock's lists too, which show its minimum (P5.2), and a draft receipt says of its
+ * lines which of them a store keeps (P5.W4b).
+ */
+export const ITEM_SUBTREES = [
+  administrationKeys.items,
+  administrationKeys.stock,
+  administrationKeys.goodsReceipts,
+] as const;
 
 export const useCreateUnit = () =>
   useAdministrationWrite(

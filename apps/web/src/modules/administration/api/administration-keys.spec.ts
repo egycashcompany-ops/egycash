@@ -402,7 +402,12 @@ describe('the module’s query keys', () => {
       administrationKeys.items,
       administrationKeys.suppliers,
     ]);
-    expect(ITEM_SUBTREES).toEqual([administrationKeys.items, administrationKeys.stock]);
+    // A draft receipt says of its lines which of them a store keeps (P5.W4b).
+    expect(ITEM_SUBTREES).toEqual([
+      administrationKeys.items,
+      administrationKeys.stock,
+      administrationKeys.goodsReceipts,
+    ]);
     expect(WAREHOUSE_SUBTREES).toEqual([administrationKeys.warehouses, administrationKeys.stock]);
     expect(PURCHASE_REQUEST_SUBTREES).toEqual([administrationKeys.purchaseRequests]);
     // An RFQ is shown beside the request lines it cites too, in what awaits sourcing (P3.W1).

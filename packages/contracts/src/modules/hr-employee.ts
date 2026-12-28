@@ -35,7 +35,7 @@ import {
   arabicName,
 } from '../common/index.js';
 import { type EmployeeReportingDto } from './hr-reporting-lines.js';
-import { UsernameSchema, type UserDto } from '../platform/users.js';
+import { UsernameSchema, type AccountStatus, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
 import {
   AllowanceSchema,
@@ -1002,6 +1002,23 @@ export interface EmployeeCodeMatchDto {
   photoUploadedAt: string | null;
 }
 
+/**
+ * Whether an employee has a login, and whether they activated it (owner, 2026-12-28).
+ *
+ * `noAccount`    — there is no login for them.
+ * `notActivated` — the login exists and has no password yet, or HR reset it and it waits for one.
+ * `activated`    — the person chose a password from the activation link, so the login works.
+ */
+export const EMPLOYEE_ACCOUNT_STATES = ['noAccount', 'notActivated', 'activated'] as const;
+export const EmployeeAccountStateSchema = z.enum(EMPLOYEE_ACCOUNT_STATES);
+export type EmployeeAccountState = z.infer<typeof EmployeeAccountStateSchema>;
+
+export interface EmployeeAccountDto {
+  state: EmployeeAccountState;
+  /** Can they sign in now, and if not, why (`userService.accountStatusOf`); null with no login. */
+  accountStatus: AccountStatus | null;
+}
+
 export interface EmployeeDto {
   id: string;
   /** Permanent identity: the Global Employee Number, e.g. `0125` — never changes (ADR-017). */
@@ -1022,6 +1039,8 @@ export interface EmployeeDto {
   statusHistory: EmployeeStatusEventDto[];
   /** The linked login account, or null when the employee has no login yet (ADR-017). */
   userId: string | null;
+  /** What became of that login. Filled by the list (`GET /hr/employees`), absent everywhere else. */
+  account?: EmployeeAccountDto;
   // Preserved recruitment references — null for direct registrations.
   applicantId: string | null;
   applicantCode: string | null;

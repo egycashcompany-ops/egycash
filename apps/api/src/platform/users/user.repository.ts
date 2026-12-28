@@ -152,8 +152,8 @@ class UserRepository extends BaseRepository<UserDoc> {
 
   /**
    * These accounts, with the fields that say who the login is and whether it was ever activated.
-   * Unscoped: HR's accounts page has already bounded WHOSE accounts it asks about, by the
-   * employee's branch.
+   * Unscoped: HR's accounts page and employees list have already bounded WHOSE accounts they ask
+   * about, by the employee's branch.
    */
   async accountFactsAmong(userIds: readonly string[]): Promise<UserDoc[]> {
     const ids = [...new Set(userIds)].filter((id) => Types.ObjectId.isValid(id));

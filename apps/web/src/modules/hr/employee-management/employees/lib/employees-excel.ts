@@ -2,9 +2,9 @@
 // their order and their look. The rows are the server's (`GET /hr/employees/export`): everybody the
 // screen's filters match, in the screen's order, the national ID whole.
 //
-// The list's own columns come first, in the screen's order (the ID card, a button there, is left
-// out), then where the person came from, then what the owner asked for beside them: the national ID,
-// the phone and address, and the personal data.
+// The list's own columns come first, in the screen's order (without the account's two, nor the ID
+// card, a button there), then where the person came from, then what the owner asked for beside
+// them: the national ID, the phone and address, and the personal data.
 //
 // CODES, PHONES AND NATIONAL IDS ARE TEXT. As numbers Excel drops the zero a phone or a code starts
 // with, and shows a 14-digit ID as 2.98E+13. THE TWO DATES ARE DATES, so they sort and filter.

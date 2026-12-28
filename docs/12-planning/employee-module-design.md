@@ -210,6 +210,8 @@ Scope `own` is the future self-service seam.
 New sidebar app **Employees** (dynamic-nav application, peer of Recruitment):
 - **Employees list** — defaults to employed people (probation/active/onLeave/suspended); exited via
   explicit filter. Columns: code, name, title, department@branch, status. Filters + search.
+  Since 2026-12-28 also «حساب» and «التفعيل», before «الكارنيه»: whether there is a login, and whether it
+  was activated. `GET /hr/employees` carries them as `account`, for whoever holds `employee.view`.
 - **Employee profile hub** — header (photo, name ar/en, code, title, placement, status,
   **Actions menu** filtered by status × permissions) + tabs:
   Overview (employment summary, probation card, pending-exit banner, key dates) ·

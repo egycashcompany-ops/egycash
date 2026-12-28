@@ -1,13 +1,14 @@
-// «الحسابات والبصمة» — the employees' logins, which were activated, and who punched on a day.
+// «الحسابات والبصمة» — who has a login, which were activated, and who punched on a day.
 //
 // The owner, 2026-12-24: «عايز شاشة للـ HR تظهر فيها مين عمل حساب ولسه مفعلش ومين عمل وفعل وكام واحد
 // بصم وكام واحد مبصمش / وبيانات الحسابات دي بدون أى Action عليهم». So nothing on this page writes:
 // no row opens an account, and there is no button on one. What to do about an account is on
 // «المستخدمون», for those who hold its permissions.
 //
-// The figures are the server's, over everybody the branch and the search match. Four of the five
-// are also views of the list; the two pairs are separate questions, so one of each can be on
-// together («مُفعّلة» and «لم يبصموا»).
+// Everybody employed is listed, with an account or without («عايزك تزود الناس اللى معملتش ومفعلتش»,
+// 2026-12-28). The figures are the server's, over everybody the branch and the search match. All but
+// the first are also views of the list; the account and the punch are separate questions, so one of
+// each can be on together («بدون حساب» and «بصموا»).
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -49,6 +50,10 @@ import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
 import { useBranchOptions } from '../../../../organization/shared/references';
 import { useEmployeePhotoUrl } from '../../../employee-management/employees/api/employee-photo';
+import {
+  AccountActivation,
+  AccountBadge,
+} from '../../../employee-management/employees/components/AccountState';
 import { useEmployeeAccounts } from '../employee-accounts-api';
 
 export const EMPLOYEE_ACCOUNTS_PAGE_SIZE = 25;
@@ -83,7 +88,7 @@ const punchSourceLabel = (source: OwnPunchSource, t: Translate): string => {
 
 const Dash = (): JSX.Element => <span className="text-slate-400">—</span>;
 
-/** A fact and what it means, one above the other — every cell of this table that has two lines. */
+/** A fact and what it means, one above the other; the account's cell is the employees list's. */
 const TwoLines = ({
   first,
   second,
@@ -111,12 +116,6 @@ const When = ({ iso }: { iso: string | null }): JSX.Element => {
       second={<span className="tabular-nums">{formatDateTime(iso, locale, CLOCK)}</span>}
     />
   );
-};
-
-/** Green only for a login that opens: a suspended one was activated, and is shut. */
-const toneOf = (row: EmployeeAccountRowDto): 'success' | 'warning' | 'neutral' => {
-  if (row.state === 'notActivated') return 'warning';
-  return row.accountStatus === 'locked' ? 'neutral' : 'success';
 };
 
 const Face = ({ row, name }: { row: EmployeeAccountRowDto; name: string }): JSX.Element => {
@@ -196,6 +195,7 @@ export const EmployeeAccountsPage = (): JSX.Element => {
     tile('accounts', t('attendance.accounts.totals.accounts')),
     tile('notActivated', t('attendance.accounts.totals.notActivated'), accountView),
     tile('activated', t('attendance.accounts.totals.activated'), accountView),
+    tile('noAccount', t('attendance.accounts.totals.noAccount'), accountView),
     tile(
       'punched',
       day === today
@@ -250,28 +250,12 @@ export const EmployeeAccountsPage = (): JSX.Element => {
     {
       key: 'account',
       header: t('attendance.accounts.col.account'),
-      render: (row) => (
-        <TwoLines
-          first={
-            <span className="whitespace-nowrap">
-              <StatusBadge
-                tone={toneOf(row)}
-                label={
-                  row.state === 'activated'
-                    ? t('attendance.accounts.state.activated')
-                    : t('attendance.accounts.state.notActivated')
-                }
-              />
-            </span>
-          }
-          // Why somebody cannot sign in, in the words their HR file uses for it.
-          second={
-            row.accountStatus === 'activated'
-              ? null
-              : t(`employees.account.status.${row.accountStatus}`)
-          }
-        />
-      ),
+      render: (row) =>
+        row.state === 'noAccount' ? (
+          <AccountBadge account={row} />
+        ) : (
+          <AccountActivation account={row} />
+        ),
     },
     {
       key: 'punchedAt',
@@ -362,7 +346,7 @@ export const EmployeeAccountsPage = (): JSX.Element => {
       />
 
       <ListView
-        summary={<StatStrip items={stats} columns={5} />}
+        summary={<StatStrip items={stats} columns={6} />}
         search={
           <SearchInput
             className="w-full sm:w-72"

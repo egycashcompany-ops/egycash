@@ -2,7 +2,7 @@
 // the page can do nothing about either.
 //
 // What needs a database and the real middleware: the logins as the product makes them (a hire's,
-// waiting for a password), the punches as the reader and HR's hand write them, a night shift's
+// waiting for a password) or does not (the roster upload's people), the punches as the reader and HR's hand write them, a night shift's
 // check-out, the reach of a branch reader, and that no secret leaves with an account.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
@@ -23,6 +23,7 @@ import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
+import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { getCache } from '../../src/infrastructure/redis/cache';
@@ -67,8 +68,10 @@ let activeTyped: EmployeeDto;
 let resetAgain: EmployeeDto;
 /** In the other branch, activated and suspended. */
 let alexSuspended: EmployeeDto;
-/** Employed, with no login at all. */
+/** Employed, with no login at all, and punched at the reader. */
 let noLogin: EmployeeDto;
+/** Had a login somebody deleted; the employee's file still carries its id. */
+let deletedLogin: EmployeeDto;
 /** Had a login, and left. */
 let leaver: EmployeeDto;
 
@@ -262,6 +265,7 @@ beforeAll(async () => {
   resetAgain = await hire('أعيد ضبطه');
   alexSuspended = await hire('موقوف الإسكندرية', ALEX, ALEX_DEPARTMENT);
   noLogin = await hire('بلا حساب');
+  deletedLogin = await hire('حذف حسابه');
   leaver = await hire('ترك العمل');
 
   for (const who of [activeNight, activeTyped, leaver]) await activate(who);
@@ -271,6 +275,10 @@ beforeAll(async () => {
   await userService.changeStatus(suspendedId, { status: 'suspended', version }, adminId);
   // As the roster upload leaves the people it adds, and as a leaver's file reads afterwards.
   await EmployeeModel.updateOne({ _id: noLogin.id }, { $set: { userId: null } }).exec();
+  await UserModel.updateOne(
+    { _id: await loginIdOf(deletedLogin) },
+    { $set: { isDeleted: true } },
+  ).exec();
   await EmployeeModel.updateOne(
     { _id: leaver.id },
     { $set: { status: 'exited', exitedAt: new Date() } },
@@ -307,10 +315,19 @@ afterAll(async () => {
 });
 
 describe('who the page counts', () => {
-  it('counts the employed who have a login, once each', async () => {
+  it('counts the employed once each, with a login or without one', async () => {
     const dto = await board();
     expect(codes(dto)).toEqual(
-      [waiting, waitingPunched, activeNight, activeTyped, resetAgain, alexSuspended]
+      [
+        waiting,
+        waitingPunched,
+        activeNight,
+        activeTyped,
+        resetAgain,
+        alexSuspended,
+        noLogin,
+        deletedLogin,
+      ]
         .map((who) => who.code)
         .sort(),
     );
@@ -318,8 +335,9 @@ describe('who the page counts', () => {
       accounts: 6,
       notActivated: 3,
       activated: 3,
-      punched: 2,
-      notPunched: 4,
+      noAccount: 2,
+      punched: 3,
+      notPunched: 5,
     });
     expect(dto).toMatchObject({ day: dateOnlyIso(DAY), today: false });
   });
@@ -342,6 +360,44 @@ describe('who the page counts', () => {
       state: 'activated',
       accountStatus: 'locked',
     });
+  });
+
+  it('says who has no login, and shows their punch all the same', async () => {
+    const nothing = {
+      state: 'noAccount',
+      accountStatus: null,
+      username: null,
+      phone: null,
+      createdAt: null,
+      activatedAt: null,
+      lastLoginAt: null,
+    };
+    const row = await rowOf(noLogin);
+    expect(row).toMatchObject(nothing);
+    expect(row?.punches).toMatchObject({ count: 1, sources: ['device'] });
+    // An id that finds no login is not an account.
+    expect(await rowOf(deletedLogin)).toMatchObject(nothing);
+    expect(codes(await board({ account: 'noAccount' }))).toEqual(
+      [noLogin.code, deletedLogin.code].sort(),
+    );
+  });
+
+  it('agrees with the employees list about every one of them', async () => {
+    const res = await request(app)
+      .get('/api/v1/hr/employees')
+      .query({ pageSize: 100 })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const listed = new Map(
+      (res.body as { data: EmployeeDto[] }).data.map((e) => [e.id, e.account]),
+    );
+    const { rows } = await board();
+    for (const { employeeId, code, state, accountStatus } of rows) {
+      expect(listed.get(employeeId), code).toEqual({ state, accountStatus });
+    }
+    // The list also shows whoever left, with what became of their login.
+    expect(listed.get(leaver.id)).toEqual({ state: 'activated', accountStatus: 'activated' });
+    expect(JSON.stringify([...listed.values()])).not.toMatch(/hash|token|username|phone/i);
   });
 
   it('leaves the password, the token and the link out of every row', async () => {
@@ -433,7 +489,7 @@ describe('the list', () => {
   it('narrows the rows and leaves the figures whole, so each one can be pressed in turn', async () => {
     const both = await board({ account: 'activated', punch: 'notPunched' });
     expect(codes(both)).toEqual([activeTyped.code, alexSuspended.code].sort());
-    expect(both.totals.accounts).toBe(6);
+    expect(both.totals).toMatchObject({ accounts: 6, noAccount: 2 });
     expect(both.meta).toEqual({ page: 1, pageSize: 100, totalItems: 2, totalPages: 1 });
   });
 
@@ -443,9 +499,9 @@ describe('the list', () => {
   });
 
   it('pages', async () => {
-    const page = await board({ pageSize: '4', page: '2', sortBy: 'employee', sortDir: 'asc' });
-    expect(page.rows).toHaveLength(2);
-    expect(page.meta).toEqual({ page: 2, pageSize: 4, totalItems: 6, totalPages: 2 });
+    const page = await board({ pageSize: '5', page: '2', sortBy: 'employee', sortDir: 'asc' });
+    expect(page.rows).toHaveLength(3);
+    expect(page.meta).toEqual({ page: 2, pageSize: 5, totalItems: 8, totalPages: 2 });
   });
 
   it('refuses a date that is not one, and a filter it does not know', async () => {
@@ -472,7 +528,10 @@ describe('who may read it, and what they may do', () => {
     expect(codes(dto)).toEqual([alexSuspended.code]);
     expect(dto.totals.accounts).toBe(1);
     // Asking for the other branch by name does not open it.
-    expect((await board({ branchId: HQ }, alexToken)).totals.accounts).toBe(0);
+    expect((await board({ branchId: HQ }, alexToken)).totals).toMatchObject({
+      accounts: 0,
+      noAccount: 0,
+    });
   });
 
   it('has nothing to write to', async () => {

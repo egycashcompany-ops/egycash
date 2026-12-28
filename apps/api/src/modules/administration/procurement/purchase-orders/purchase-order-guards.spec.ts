@@ -213,6 +213,19 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(`${copied}${due}`).not.toMatch(/Minor|currency/);
   });
 
+  it('the late deliveries’ page is of the orders that still receive and have a date, after the cursor, in `_id` order, 100 rows, unscoped (P5 plan §11.2)', () => {
+    expect(repository).toContain('export const LATE_ORDER_PAGE = 100;');
+    const start = repository.indexOf('  async datedAfter(');
+    const page = repository.slice(start, repository.indexOf('\n  }\n', start));
+    expect(page).toContain('this.baseFilter(undefined, {');
+    expect(page).toContain('status: { $in: statusesWhere(PO_RECEIVABLE) },');
+    expect(page).toContain('expectedDeliveryAt: { $ne: null },');
+    expect(page).toContain('...(lastId === null ? {} : { _id: { $gt: lastId } }),');
+    expect(page).toContain('.sort({ _id: 1 })');
+    expect(page).toContain('.limit(LATE_ORDER_PAGE)');
+    expect(page).not.toMatch(/\.skip\(/);
+  });
+
   it('no filter spells a status: the repository names none, and each question its own set', () => {
     for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
       expect(repository, status).not.toContain(`'${status}'`);
@@ -528,9 +541,17 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'auditPurchaseRequestClosed(',
       // Every request it cites, those that nothing came back to among them.
       'signalPurchaseRequests(citedRequestIds(before.lines))',
+      // And told to the requesters of what came back alone (§11.1).
+      'await notifyDeliveryEnded(requestsOf(givenBack));',
       'announcePurchaseOrderClosed(before, after)',
       'announcePurchaseRequestClosed(',
     ]);
+  });
+
+  it('those told of what an order held are found by the request, not by the line of it', () => {
+    expect(service).toContain(
+      'held.map(({ purchaseRequestId }) => purchaseRequestId);\n\n/** The requests an order holds',
+    );
   });
 
   it('the record names as closed the requests it still holds something of, while it is to receive (P5 plan §6.12)', () => {
@@ -554,6 +575,8 @@ describe('spec 10: every write is version-checked, and answers in one order (P4 
       'repository.cancelRemainderWrite(',
       'this.remainderMiss(id, input, scope)',
       'auditPurchaseOrderRemainderCancelled(',
+      // Only on a request that has closed is it lost: any other can be ordered again (P5 plan §11.1).
+      'await notifyDeliveryEndedOfClosed(requestsOf(given.held));',
     ]);
     expect(act).not.toMatch(/announce|status:|totalMinor/i);
     // The goods receipts are asked only where the cut would leave nothing to come.

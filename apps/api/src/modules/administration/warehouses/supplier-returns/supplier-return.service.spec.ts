@@ -41,6 +41,8 @@ const mocks = vi.hoisted(() => ({
   ordersReady: vi.fn(),
   giveBack: vi.fn(),
   orderTold: vi.fn(),
+  buyerTold: vi.fn(),
+  requestersTold: vi.fn(),
   stockReady: vi.fn(),
   ensureRows: vi.fn(),
   postLegs: vi.fn(),
@@ -57,6 +59,7 @@ vi.mock('../../shared/counter.model', () => ({
 }));
 vi.mock('../../shared/test-hooks', () => ({ runAdministrationHook: mocks.hook }));
 vi.mock('./supplier-return-events', () => ({ announceSupplierReturnPosted: mocks.announced }));
+vi.mock('./supplier-return-notices', () => ({ notifyBuyerReturned: mocks.buyerTold }));
 vi.mock('./supplier-return.repository', () => ({
   administrationSupplierReturnRepository: {
     highestNumber: mocks.highestNumber,
@@ -100,6 +103,7 @@ vi.mock('../../procurement/purchase-orders/index', async (importOriginal) => ({
   purchaseOrdersReady: mocks.ordersReady,
   giveBackReceivedLines: mocks.giveBack,
   auditReceivedLinesGivenBack: mocks.orderTold,
+  notifyRequestersGivenBack: mocks.requestersTold,
 }));
 vi.mock('../warehouses/index', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -565,7 +569,13 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     { ...copied(PENS), _id: id(KEPT_LINE), qty: 3, reasonCode: 'damaged' },
   ];
   const draft = () => supplierReturn({ lines });
-  const given = (over: object = {}) => ({ gaveBack: true, reopened: false, sources: [], ...over });
+  const given = (over: object = {}) => ({
+    order: { number: 'PO-2026-000003' },
+    gaveBack: true,
+    reopened: false,
+    sources: [],
+    ...over,
+  });
   const CROSSED = [{ itemCode: 'ITM-00001' }];
   const goods = [
     { grnLineId: PAPER, poLineId: `${PAPER.slice(0, 22)}ee`, qty: 1 },
@@ -608,8 +618,12 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     for (const next of [mocks.posted, mocks.orderTold, mocks.signalStock, mocks.signalReceipt]) {
       expect(next).not.toHaveBeenCalled();
     }
-    expect(mocks.announced).not.toHaveBeenCalled();
-    expect(mocks.belowMin).not.toHaveBeenCalled();
+    for (const next of [
+      ...[mocks.buyerTold, mocks.requestersTold],
+      ...[mocks.announced, mocks.belowMin],
+    ]) {
+      expect(next).not.toHaveBeenCalled();
+    }
   };
 
   it('writes its number, its day and the two names of it, and answers with what its order got', async () => {
@@ -701,7 +715,7 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     expect(mocks.giveBack.mock.calls[0]?.[0]).toMatchObject({ entryError: true });
   });
 
-  it('tells all of it after its commit: its row, its order, its rooms, its event, and last what is running out', async () => {
+  it('tells all of it after its commit: its row, its order, its rooms, its order’s people, its event, and last what is running out', async () => {
     const back = given({ sources: [{ poLineId: 'x' }] });
     mocks.giveBack.mockResolvedValue(back);
     // The URL may spell the id in capitals: the order's trail names the return as it is stored.
@@ -711,7 +725,14 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     expect(mocks.orderTold.mock.calls).toEqual([[back, { id: RETURN, number: NUMBER }]]);
     expect(mocks.signalStock.mock.calls).toEqual([[CAIRO_BRANCH]]);
     expect(mocks.signalReceipt.mock.calls).toEqual([[RECEIPT, CAIRO_BRANCH]]);
+    expect(mocks.buyerTold.mock.calls).toEqual([[back.order]]);
+    expect(mocks.requestersTold.mock.calls).toEqual([[back]]);
     expect(mocks.announced.mock.calls).toEqual([[after]]);
+    const { posted, orderTold, signalReceipt, buyerTold, requestersTold, announced } = mocks;
+    const turns = [posted, orderTold, signalReceipt, buyerTold, requestersTold, announced].map(
+      ({ mock }) => mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(turns).toEqual([...turns].sort((a, b) => a - b));
     expect(mocks.belowMin.mock.calls).toEqual([
       [
         { warehouseId: id(CAIRO), code: 'CAI-01', branchId: id(CAIRO_BRANCH) },
@@ -730,11 +751,12 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     }
   });
 
-  it('tells its order of it though it gave nothing back to it: that order’s page names its returns', async () => {
+  it('tells its order of it, and its buyer, though it gave nothing back to it: that order’s page names its returns', async () => {
     const none = given({ gaveBack: false });
     mocks.giveBack.mockResolvedValue(none);
     expect((await post()).gaveBack).toBe(false);
     expect(mocks.orderTold.mock.calls).toEqual([[none, { id: RETURN, number: NUMBER }]]);
+    expect(mocks.buyerTold.mock.calls).toEqual([[none.order]]);
     // And the other rooms as any other posting does.
     expect(mocks.signalStock.mock.calls).toEqual([[CAIRO_BRANCH]]);
     expect(mocks.signalReceipt.mock.calls).toEqual([[RECEIPT, CAIRO_BRANCH]]);
@@ -749,7 +771,10 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
     mocks.giveBack.mockResolvedValueOnce(given()).mockResolvedValueOnce(given({ gaveBack: false }));
     const after = await post();
     expect(after).toMatchObject({ number: 'SRN-2026-000043', gaveBack: false });
-    for (const told of [mocks.posted, mocks.orderTold, mocks.signalStock, mocks.signalReceipt]) {
+    for (const told of [
+      ...[mocks.posted, mocks.orderTold, mocks.signalStock, mocks.signalReceipt],
+      ...[mocks.buyerTold, mocks.requestersTold],
+    ]) {
       expect(told).toHaveBeenCalledTimes(1);
     }
     expect(mocks.posted).toHaveBeenCalledWith(draft(), after, []);

@@ -1,8 +1,8 @@
 // What orders take of what they name (P4 plan §7.5, §12.1): a line's sources losing what was
 // cancelled newest first, what an order gives back as it ends or as part of it is cancelled, the
-// requests it cites (P5 plan §7.11), where its goods are still to go (§10.1), the live orders of an award
-// counted by offer and by request, whether they hold more of an offer than it has, the order needs are
-// met in, and how a new draft is shared out. Pure: no database.
+// requests it cites (P5 plan §7.11), whose goods a receipt brought (§11.1), where its goods are still to
+// go (§10.1), the live orders of an award counted by offer and by request, whether they hold more of an
+// offer than it has, the order needs are met in, and how a new draft is shared out. Pure: no database.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,6 +15,7 @@ import {
   holdsMoreThanOffered,
   oldestFirst,
   releasedSourcesOf,
+  requestsReceivedFor,
   type OrderOfAward,
 } from './purchase-order-progress';
 
@@ -93,6 +94,64 @@ describe('the requests an order cites (P5 plan §7.11)', () => {
       'three',
     ]);
     expect(citedRequestIds([cites()])).toEqual([]);
+  });
+});
+
+describe('whose goods a receipt brought (P5 plan §11.1; OD-25 A)', () => {
+  const [OLDEST, MIDDLE, NEWEST] = ['request-1', 'request-2', 'request-3'];
+  const source = (purchaseRequestId: string, qty: number) => ({ purchaseRequestId, qty });
+  /** A line of ten, its needs of five, three and two, oldest first, of which so much has arrived. */
+  const line = (receivedQty: number, over: object = {}) => ({
+    _id: 'pens',
+    qty: 10,
+    receivedQty,
+    sources: [source(OLDEST, 5), source(MIDDLE, 3), source(NEWEST, 2)],
+    ...over,
+  });
+  const brought = (lines: ReturnType<typeof line>[], ...accepted: [string, number][]) =>
+    requestsReceivedFor(lines, new Map(accepted));
+
+  it.each([
+    ['nothing before, a part of the oldest need', 4, 4, [OLDEST]],
+    ['nothing before, all of the oldest need', 5, 5, [OLDEST]],
+    ['the end of the oldest need and the start of the next', 7, 3, [OLDEST, MIDDLE]],
+    ['the oldest need met before', 8, 3, [MIDDLE]],
+    ['the last of it', 10, 2, [NEWEST]],
+    ['everything at once', 10, 10, [OLDEST, MIDDLE, NEWEST]],
+  ])('goes to its needs in their order: %s', (_, received, accepted, told) => {
+    expect(brought([line(received)], ['pens', accepted])).toEqual(told);
+  });
+
+  it('is nobody’s where nothing was accepted, nor of a line that the receipt does not name', () => {
+    expect(brought([line(4)], ['pens', 0])).toEqual([]);
+    expect(brought([line(4), line(6, { _id: 'paper' })])).toEqual([]);
+  });
+
+  it('counts what is still to come, and what was cancelled, as not arrived', () => {
+    // Three of its ten were cancelled: seven arrived, so the newest has had nothing.
+    expect(brought([line(7, { cancelledQty: 3 })], ['pens', 7])).toEqual([OLDEST, MIDDLE]);
+  });
+
+  it('two receipts one after the other tell, between them, whom one of both would', () => {
+    // Each is judged by the line as its own transaction left it, so of two at once neither counts the other's.
+    for (const [first, second, told, then] of [
+      [4, 6, [OLDEST], [OLDEST, MIDDLE, NEWEST]],
+      [5, 3, [OLDEST], [MIDDLE]],
+      [6, 1, [OLDEST, MIDDLE], [MIDDLE]],
+      [8, 2, [OLDEST, MIDDLE], [NEWEST]],
+    ] as const) {
+      const one = brought([line(first)], ['pens', first]);
+      const other = brought([line(first + second)], ['pens', second]);
+      expect([one, other]).toEqual([told, then]);
+      expect([...new Set([...one, ...other])]).toEqual(
+        brought([line(first + second)], ['pens', first + second]),
+      );
+    }
+  });
+
+  it('names a request once, however many lines brought it something', () => {
+    const paper = line(7, { _id: 'paper', sources: [source(MIDDLE, 6), source(OLDEST, 4)] });
+    expect(brought([line(5), paper], ['pens', 5], ['paper', 7])).toEqual([OLDEST, MIDDLE]);
   });
 });
 

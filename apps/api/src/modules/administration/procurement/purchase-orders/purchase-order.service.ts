@@ -106,6 +106,8 @@ import {
   claimPurchaseRequestLines,
   closedRequestNumbers,
   giveBackPurchaseRequestLines,
+  notifyDeliveryEnded,
+  notifyDeliveryEndedOfClosed,
   notifyOrderCancelled,
   notifyOrdered,
   settlePurchaseRequests,
@@ -987,6 +989,7 @@ class AdministrationPurchaseOrderService {
     const purchaseOrder = { id: String(after._id), number: after.number };
     for (const request of closed) await auditPurchaseRequestClosed(request, { purchaseOrder });
     await signalPurchaseRequests(citedRequestIds(before.lines));
+    await notifyDeliveryEnded(requestsOf(givenBack));
     await announcePurchaseOrderClosed(before, after);
     for (const request of closed) await announcePurchaseRequestClosed(request);
     return after;
@@ -1035,6 +1038,7 @@ class AdministrationPurchaseOrderService {
       { reason: input.reason, cuts },
       given,
     );
+    await notifyDeliveryEndedOfClosed(requestsOf(given.held));
     return after;
   }
 
@@ -1336,9 +1340,13 @@ class AdministrationPurchaseOrderService {
   }
 }
 
+/** The purchase requests that quantities of an order are, or were, held for. */
+const requestsOf = (held: readonly HeldSource[]): string[] =>
+  held.map(({ purchaseRequestId }) => purchaseRequestId);
+
 /** The requests an order holds something of: their requesters hear of it, and its record of their close. */
 const requestsHeldBy = (doc: AdministrationPurchaseOrderDoc): string[] =>
-  heldSourcesOf(doc).map(({ purchaseRequestId }) => purchaseRequestId);
+  requestsOf(heldSourcesOf(doc));
 
 const idOf = (id: Types.ObjectId | null): string[] => (id === null ? [] : [String(id)]);
 

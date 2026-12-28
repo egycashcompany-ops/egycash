@@ -499,6 +499,10 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   'hr.employeeNews': 'a notification reference with no page — nothing is audited under it',
   'hr.performanceReviewsToWrite':
     'a notification reference to the evaluator’s own list — nothing is audited under it; the page reads it when opened',
+  // A late delivery's notice points a store's keeper at what is due of its purchase order; the order's own
+  // topic is the one that moves, and a keeper may not open an order.
+  'administration.deliveryDue':
+    'what a late delivery’s notice opens: the lines due on that order, no record of its own',
   // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
   // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
   // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).

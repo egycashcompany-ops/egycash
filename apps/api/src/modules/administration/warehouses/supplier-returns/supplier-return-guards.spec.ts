@@ -126,13 +126,13 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.9, §10.3)', () => {
         file === FILES ? ["runAdministrationHook('supplierReturn.signedCopy.beforeWrite')"] : [],
       );
     }
-    // No act of a return is a notice, and what its posting emits is one file's to say.
-    for (const file of feature) {
-      expect(read(file), file).not.toMatch(/platform\/notifications|\bnotify\w*\(/);
-    }
-    expect(feature.filter((file) => /kernel\/event-bus|\bemit\(/.test(read(file)))).toEqual([
-      `${FEATURE}supplier-return-events.ts`,
-    ]);
+    // The posting alone is a notice, which one file sends, and what it emits is one file's to say too.
+    const notices = `${FEATURE}supplier-return-notices.ts`;
+    const naming = (what: RegExp) => feature.filter((file) => what.test(read(file)));
+    expect(others).not.toMatch(/\bnotify\w*\(/);
+    expect(naming(/\bnotify\w*\(/)).toEqual([notices, SERVICE]);
+    expect(naming(/platform\/notifications/)).toEqual([notices]);
+    expect(naming(/kernel\/event-bus|\bemit\(/)).toEqual([`${FEATURE}supplier-return-events.ts`]);
   });
 
   it('tells its own status before what its lines or its receipt refuse, then waits, names, numbers and makes the rows', () => {
@@ -175,13 +175,15 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.9, §10.3)', () => {
 
   it('tells nobody anything, runs no hook and swallows nothing inside its transaction, which may run twice', () => {
     expect(inside).not.toMatch(
-      /\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|\bcatch\b/,
+      /\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|\bnotify\w*\(|runAdministrationHook|\bcatch\b/,
     );
     inOrder(committed, [
       'await auditSupplierReturnPosted(before, after, given.sources);',
       'await auditReceivedLinesGivenBack(given, {',
       'signalStock(branchId)',
       'signalGoodsReceipt(String(after.goodsReceiptId), String(after.branchId));',
+      'await notifyBuyerReturned(given.order);',
+      'await notifyRequestersGivenBack(given);',
       'await announceSupplierReturnPosted(after);',
       'await announceItemsBelowMin(',
     ]);

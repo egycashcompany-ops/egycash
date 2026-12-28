@@ -3,7 +3,8 @@
 // organization-wide room only, since it names no branch, and a keeper whose key is a branch's joins that
 // branch's room. The goods receipt's shape. A draft signals nothing else: it holds nothing of its receipt
 // and changes nothing of its order, so neither has anything new to say. What a posting moved beside the
-// return is signalled by the service, and its event is `supplier-return-events.ts`'s. It is no notice.
+// return is signalled by the service, its event is `supplier-return-events.ts`'s, and whom it tells
+// `supplier-return-notices.ts`'s.
 import { type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';

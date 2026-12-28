@@ -48,7 +48,16 @@ export {
   type PurchaseOrderReceiptReader,
   type PurchaseOrderReceipts,
 } from './purchase-order-receipts';
-// Management's desk, which the manifest registers, and the daily sweep it schedules (P4 plan §11).
+// What a receipt and a return posted on an order tell of it (P5 plan §11.1): the order its notice names,
+// its buyer, and the requesters whose goods came or will not.
+export { purchaseOrderEntityRef } from './purchase-order-audit';
+export {
+  buyerOf,
+  notifyRequestersGivenBack,
+  notifyRequestersReceived,
+} from './purchase-order-notices';
+// Management's desk, which the manifest registers, and the daily sweep it schedules (P4 plan §11); and the
+// late deliveries', which it schedules once receipts are recorded (P5 plan §11.2; P5.12).
 export { registerPurchaseOrderDesk } from './purchase-order-desk';
 export { purchaseOrderFileAuthorizer } from './purchase-order-files';
 // What the orders say they received, and what they hold of the requests, which the integrity report adds up
@@ -56,4 +65,4 @@ export { purchaseOrderFileAuthorizer } from './purchase-order-files';
 export { heldOfRequests, receivedCounters } from './purchase-order-reports';
 export { buildAdministrationPurchaseOrdersRouter } from './purchase-order.routes';
 export { ensurePurchaseOrderNumberCounter, purchaseOrderWithin } from './purchase-order.service';
-export { purchaseOrderSweeps } from './purchase-order-sweeps';
+export { lateDeliverySweeps, purchaseOrderSweeps } from './purchase-order-sweeps';

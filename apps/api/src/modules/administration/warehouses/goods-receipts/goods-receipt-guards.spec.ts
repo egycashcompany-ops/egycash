@@ -136,13 +136,13 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.8, §10)', () => {
         file === FILES ? ["runAdministrationHook('goodsReceipt.signedCopy.beforeWrite')"] : [],
       );
     }
-    // No act of a receipt is a notice, and what its posting emits is one file's to say.
-    for (const file of feature) {
-      expect(read(file), file).not.toMatch(/platform\/notifications|\bnotify\w*\(/);
-    }
-    expect(feature.filter((file) => /kernel\/event-bus|\bemit\(/.test(read(file)))).toEqual([
-      `${FEATURE}goods-receipt-events.ts`,
-    ]);
+    // The posting alone is a notice, which one file sends, and what it emits is one file's to say too.
+    const notices = `${FEATURE}goods-receipt-notices.ts`;
+    const naming = (what: RegExp) => feature.filter((file) => what.test(read(file)));
+    expect(others).not.toMatch(/\bnotify\w*\(/);
+    expect(naming(/\bnotify\w*\(/)).toEqual([notices, SERVICE]);
+    expect(naming(/platform\/notifications/)).toEqual([notices]);
+    expect(naming(/kernel\/event-bus|\bemit\(/)).toEqual([`${FEATURE}goods-receipt-events.ts`]);
   });
 
   it('asks the pair, then the order and the draft at once, tells its own status before what they refuse, then waits, names, numbers and makes the rows', () => {
@@ -190,12 +190,14 @@ describe('the posting (ADR-050; P5 plan §7.7, §7.8, §10)', () => {
 
   it('tells nobody anything, runs no hook and swallows nothing inside its transaction, which may run twice', () => {
     expect(inside).not.toMatch(
-      /\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|runAdministrationHook|\bcatch\b/,
+      /\baudit\w*\(|\bannounce\w*\(|\bsignal\w*\(|\bnotify\w*\(|runAdministrationHook|\bcatch\b/,
     );
     inOrder(committed, [
       'await auditGoodsReceiptPosted(before, after, receiptStatus);',
       'await auditPurchaseOrderReceived(received, {',
       'signalStock(branchId)',
+      'await notifyBuyerReceived(received.order);',
+      'await notifyRequestersReceived(received.order, receivedOf(after).lines);',
       'await announceGoodsReceiptPosted(after, receiptStatus);',
       'await announcePurchaseOrderReceived(received);',
     ]);

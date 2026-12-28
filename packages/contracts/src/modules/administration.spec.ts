@@ -590,6 +590,13 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
       StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
       StockAdjustmentReturned: 'administration.stockAdjustment.returned',
       StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+      // P5.11b: what the deliveries of an order tell its buyer, its stores' keepers and its requesters.
+      PurchaseOrderGoodsReceived: 'administration.purchaseOrder.goodsReceived',
+      PurchaseOrderGoodsReturned: 'administration.purchaseOrder.goodsReturned',
+      PurchaseOrderDeliveryLate: 'administration.purchaseOrder.deliveryLate',
+      DeliveryDueLate: 'administration.deliveryDue.late',
+      PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
+      PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
     });
   });
 });

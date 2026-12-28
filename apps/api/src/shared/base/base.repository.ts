@@ -260,7 +260,9 @@ export class BaseRepository<T extends BaseDocFields> {
       selector,
       {
         ...(this.options.branchField === undefined ? {} : { branch: this.options.branchField }),
-        ...(this.options.departmentField === undefined ? {} : { department: this.options.departmentField }),
+        ...(this.options.departmentField === undefined
+          ? {}
+          : { department: this.options.departmentField }),
         ...(this.options.sectionField === undefined ? {} : { section: this.options.sectionField }),
       },
       { ...(this.options.includeUnplaced === true ? { includeUnplaced: true } : {}) },
@@ -406,6 +408,45 @@ export class BaseRepository<T extends BaseDocFields> {
       ])
       .exec();
     return rows.map((row) => ({ id: row._id === null ? null : String(row._id), count: row.count }));
+  }
+
+  /**
+   * `countBy` for a queue: how many wait at each value of `field` (null: all of them together), and
+   * since when the first of them has — the earliest `since`. Casts nothing.
+   */
+  async countWaitingBy(
+    field: string | null,
+    filter: QueryFilter<T>,
+    scope?: ScopeSelector,
+    since = 'createdAt',
+  ): Promise<{ id: string | null; count: number; oldestAt: Date | null }[]> {
+    const rows = await this.model
+      .aggregate<{ _id: unknown; count: number; oldestAt: Date | null }>([
+        { $match: this.baseFilter(scope, filter) },
+        {
+          $group: {
+            _id: field === null ? null : { $ifNull: [`$${field}`, null] },
+            count: { $sum: 1 },
+            oldestAt: { $min: `$${since}` },
+          },
+        },
+      ])
+      .exec();
+    return rows.map(({ _id, count, oldestAt }) => ({
+      id: _id === null ? null : String(_id),
+      count,
+      oldestAt,
+    }));
+  }
+
+  /** One queue: how many wait, and since when the first of them has. */
+  async countWaiting(
+    filter: QueryFilter<T>,
+    scope?: ScopeSelector,
+    since?: string,
+  ): Promise<{ count: number; oldestAt: Date | null }> {
+    const [row] = await this.countWaitingBy(null, filter, scope, since);
+    return { count: row?.count ?? 0, oldestAt: row?.oldestAt ?? null };
   }
 
   /** A numeric field added up over the live documents `filter` matches. Casts nothing (`countBy`). */

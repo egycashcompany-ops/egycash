@@ -3,6 +3,7 @@ export { dayRecordService, toAttendanceDayDto } from './day-record.service';
 export { attendanceSweepService } from './attendance-sweeps';
 export { monthRange, toFeedRow } from './attendance-feed';
 export { dayRecordRepository } from './day-record.repository';
+export { registeredToCheckIn } from './registered-to-check-in';
 export { buildAttendanceDaysRouter, buildAttendanceExportRouter } from './day-record.routes';
 export { AttendanceDayModel, type AttendanceDayDoc } from './day-record.model';
 export {
@@ -20,10 +21,7 @@ export {
   type EnginePunch,
   type EngineShift,
 } from './derive-day';
-export {
-  resolveDayStatus,
-  type DayResolutionInput,
-} from './resolve-display-status';
+export { resolveDayStatus, type DayResolutionInput } from './resolve-display-status';
 export {
   defaultPatternFor,
   departmentHoursMap,

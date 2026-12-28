@@ -56,7 +56,6 @@ import { filterSheetRows } from './sheet-filter';
 import { addUpPeriod } from './period-report';
 import { sortSheetRows } from './sheet-order';
 
-
 /**
  * U+FEFF, as a character at the head of the file.
  *
@@ -99,6 +98,7 @@ const sheetRowsFor = async (
       branchId: query.branchId,
       departmentId: query.departmentId,
       sectionId: query.sectionId,
+      registered: query.registered,
       ...(query.search === undefined ? {} : { search: query.search }),
     },
     scope,
@@ -171,14 +171,10 @@ const employeeRowsFor = async (
     jobTitle: placed.jobTitle?.name ?? null,
   };
 
-  const days = await dayRecordService.employeePeriodScoped(
-    employeeId,
-    query.from,
-    query.to,
-    scope,
-  );
+  const days = await dayRecordService.employeePeriodScoped(employeeId, query.from, query.to, scope);
   const wanted = query.status ?? [];
-  const kept = wanted.length === 0 ? days : days.filter((day) => wanted.includes(statusByArrival(day)));
+  const kept =
+    wanted.length === 0 ? days : days.filter((day) => wanted.includes(statusByArrival(day)));
   return kept.map((day) => ({
     employeeCode: identity.code,
     employeeName: identity.name,

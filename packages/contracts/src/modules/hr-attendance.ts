@@ -18,7 +18,13 @@ import {
   zod3Number,
   zod3Record,
 } from '../common/zod-compat.js';
-import { listQuery, objectId, PaginationQuerySchema, ymdOf, type LocalizedString } from '../common/index.js';
+import {
+  listQuery,
+  objectId,
+  PaginationQuerySchema,
+  ymdOf,
+  type LocalizedString,
+} from '../common/index.js';
 // Provenance is one vocabulary across HR, declared where employment lives (P-HR-22, D-JOB-4).
 // One direction only: employment knows nothing about attendance.
 import { type JobValueSource } from './hr-employee.js';
@@ -787,6 +793,21 @@ const sheetUnits = listQuery(objectId(), 200);
 export const AttendanceSheetArrivalSchema = z.enum(['onTime', 'late', 'lateDone']);
 export type AttendanceSheetArrival = z.infer<typeof AttendanceSheetArrivalSchema>;
 
+/** What a list may be asked for: one of the three, or everybody late whatever they made up. */
+export const AttendanceSheetArrivalFilterSchema = z.enum([
+  ...AttendanceSheetArrivalSchema.options,
+  'anyLate',
+]);
+export type AttendanceSheetArrivalFilter = z.infer<typeof AttendanceSheetArrivalFilterSchema>;
+
+/**
+ * Whether a person has a way to check in: a fingerprint linked on a machine, or a phone registered.
+ * `none` is who a day cannot be read for, however often they come.
+ */
+export const ATTENDANCE_REGISTRATIONS = ['any', 'none'] as const;
+export const AttendanceRegistrationSchema = z.enum(ATTENDANCE_REGISTRATIONS);
+export type AttendanceRegistration = z.infer<typeof AttendanceRegistrationSchema>;
+
 /** The two ways a person checks in: a finger on the branch's machine, or a phone inside an approved area. */
 export const ATTENDANCE_SHEET_METHODS = ['fingerprint', 'phone'] as const;
 export const AttendanceSheetMethodSchema = z.enum(ATTENDANCE_SHEET_METHODS);
@@ -809,7 +830,9 @@ export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
    * gets the status «متأخر» only once both its ends are known, so while a day is being lived this is
    * the only way to ask who came late. It narrows `checkedIn` rows alone; the rest follow `status`.
    */
-  arrival: AttendanceSheetArrivalSchema.optional(),
+  arrival: AttendanceSheetArrivalFilterSchema.optional(),
+  /** Those with a way to check in, or those with none. A place filter, not a tile: the counts narrow with it. */
+  registered: AttendanceRegistrationSchema.optional(),
   /** How the person checked in. Somebody who has not, or whose time HR typed in, is under neither. */
   method: AttendanceSheetMethodSchema.optional(),
   /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
@@ -848,7 +871,8 @@ export const AttendanceSheetSummaryQuerySchema = z
     method: AttendanceSheetMethodSchema.optional(),
     /** Whose arrivals and places to answer, as on the sheet. The counts are of everybody all the same. */
     status: listQuery(AttendanceDayStatusSchema),
-    arrival: AttendanceSheetArrivalSchema.optional(),
+    arrival: AttendanceSheetArrivalFilterSchema.optional(),
+    registered: AttendanceRegistrationSchema.optional(),
   })
   .strict();
 export type AttendanceSheetSummaryQuery = z.infer<typeof AttendanceSheetSummaryQuerySchema>;
@@ -1376,7 +1400,8 @@ export const ExportAttendanceQuerySchema = z
     departmentId: sheetUnits,
     sectionId: sheetUnits,
     /** The sheet's own question about the days still open. */
-    arrival: AttendanceSheetArrivalSchema.optional(),
+    arrival: AttendanceSheetArrivalFilterSchema.optional(),
+    registered: AttendanceRegistrationSchema.optional(),
     method: AttendanceSheetMethodSchema.optional(),
     /** Minutes after Cairo midnight: those whose first check-in fell from `cameFrom` up to, not at, `cameTo`. */
     cameFrom: zod3CoercedNumber().check(integer()).min(0).max(1440).optional(),
@@ -1649,16 +1674,12 @@ export const DecideAttendanceRegularizationSchema = z
     version: zod3Number().check(integer()).min(0),
   })
   .strict();
-export type DecideAttendanceRegularization = z.infer<
-  typeof DecideAttendanceRegularizationSchema
->;
+export type DecideAttendanceRegularization = z.infer<typeof DecideAttendanceRegularizationSchema>;
 
 export const CancelAttendanceRegularizationSchema = z
   .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
-export type CancelAttendanceRegularization = z.infer<
-  typeof CancelAttendanceRegularizationSchema
->;
+export type CancelAttendanceRegularization = z.infer<typeof CancelAttendanceRegularizationSchema>;
 
 export const ListAttendanceRegularizationsQuerySchema = PaginationQuerySchema.extend({
   /** The statuses asked about, ORed — «هنخلي كل الفلترز multi». One value still parses. */

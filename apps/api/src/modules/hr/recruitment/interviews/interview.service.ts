@@ -31,7 +31,12 @@ import {
   type SubmitInterviewEvaluation,
   type SetPlacementRecommendation,
 } from '@ecms/contracts';
-import { BusinessRuleError, ConflictError, ForbiddenError, ValidationError } from '../../../../shared/errors';
+import {
+  BusinessRuleError,
+  ConflictError,
+  ForbiddenError,
+  ValidationError,
+} from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
@@ -95,7 +100,11 @@ class InterviewService {
   }
 
   /** Schedule an interview round for an applicant, enforcing the workflow entry gate. */
-  async schedule(ctx: AuthContext, input: ScheduleInterview, scope: ScopeSelector): Promise<InterviewDoc> {
+  async schedule(
+    ctx: AuthContext,
+    input: ScheduleInterview,
+    scope: ScopeSelector,
+  ): Promise<InterviewDoc> {
     const applicant = await applicantService.getById(input.applicantId, scope);
     if (applicant.status !== 'new') {
       throw new BusinessRuleError('only an applicant in the active pipeline can be interviewed');
@@ -123,7 +132,7 @@ class InterviewService {
 
     // The record is materialized in `waiting` and then transitioned — both through the engine
     // (I11/I13), so the queue is real rows and the status change publishes its event.
-    const { record: waiting } = await recruitmentWorkflowEngine.ensureStageRecord({
+    const { record: waiting } = (await recruitmentWorkflowEngine.ensureStageRecord({
       binding: BINDING,
       applicantId: input.applicantId,
       applicantCode: applicant.code,
@@ -141,9 +150,9 @@ class InterviewService {
         stageName: stage.name,
         outcome: 'pending',
       },
-    } as never) as unknown as { record: InterviewDoc };
+    } as never)) as unknown as { record: InterviewDoc };
 
-    const { record: doc } = await recruitmentWorkflowEngine.transition({
+    const { record: doc } = (await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id: String(waiting._id),
       to: 'scheduled',
@@ -155,7 +164,7 @@ class InterviewService {
         notes: input.notes ?? null,
       },
       payload: { stageOrder: stage.order },
-    } as never) as unknown as { record: InterviewDoc };
+    } as never)) as unknown as { record: InterviewDoc };
     await emit(HrInterviewEvents.InterviewScheduled, {
       interviewId: String(doc._id),
       applicantId: input.applicantId,
@@ -172,7 +181,11 @@ class InterviewService {
    * neither is supplied or editable by the client. Works from Screening → first stage and from
    * Interview N → N+1, using the same entry gate as scheduling.
    */
-  async start(ctx: AuthContext, input: StartInterview, scope: ScopeSelector): Promise<InterviewDoc> {
+  async start(
+    ctx: AuthContext,
+    input: StartInterview,
+    scope: ScopeSelector,
+  ): Promise<InterviewDoc> {
     const applicant = await applicantService.getById(input.applicantId, scope);
     if (applicant.status !== 'new') {
       throw new BusinessRuleError('only an applicant in the active pipeline can be interviewed');
@@ -302,7 +315,7 @@ class InterviewService {
       scheduledFrom: query.scheduledFrom,
       scheduledTo: query.scheduledTo,
       search: query.search,
-       includeSuperseded: query.includeSuperseded,
+      includeSuperseded: query.includeSuperseded,
     };
   }
 
@@ -386,17 +399,22 @@ class InterviewService {
     const panel = requested.map((uid) => byId.get(uid) ?? newPanelist(uid));
     const added = requested.filter((uid) => !byId.has(uid));
 
-    const updated = await interviewRepository.updateById(id, { panel }, {
-      by: ctx.userId,
-      version: input.version,
-      scope,
-    });
+    const updated = await interviewRepository.updateById(
+      id,
+      { panel },
+      {
+        by: ctx.userId,
+        version: input.version,
+        scope,
+      },
+    );
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
       changes: [{ field: 'panel', old: before.panel.length, new: panel.length }],
     });
-    if (added.length > 0) await this.notifyPanel(updated, HrInterviewTemplates.Scheduled, true, added);
+    if (added.length > 0)
+      await this.notifyPanel(updated, HrInterviewTemplates.Scheduled, true, added);
     return updated;
   }
 
@@ -411,7 +429,7 @@ class InterviewService {
     if (before.status !== 'scheduled' && before.status !== 'inProgress') {
       throw new BusinessRuleError('only a scheduled or in-progress interview can be cancelled');
     }
-    const { record: updated } = await recruitmentWorkflowEngine.transition({
+    const { record: updated } = (await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: 'cancelled',
@@ -423,7 +441,7 @@ class InterviewService {
         cancelledBy: new Types.ObjectId(ctx.userId),
         cancelledAt: new Date(),
       },
-    } as never) as unknown as { record: InterviewDoc };
+    } as never)) as unknown as { record: InterviewDoc };
     await emit(HrInterviewEvents.InterviewCancelled, {
       interviewId: id,
       applicantId: String(before.applicantId),
@@ -461,11 +479,15 @@ class InterviewService {
           }
         : p,
     );
-    const updated = await interviewRepository.updateById(id, { panel }, {
-      by: ctx.userId,
-      version: input.version,
-      scope,
-    });
+    const updated = await interviewRepository.updateById(
+      id,
+      { panel },
+      {
+        by: ctx.userId,
+        version: input.version,
+        scope,
+      },
+    );
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
@@ -494,7 +516,11 @@ class InterviewService {
     const target = before.panel.find((p) => String(p.interviewerId) === input.interviewerId);
     if (target === undefined) {
       throw new ValidationError([
-        { field: 'interviewerId', code: 'INVALID', message: 'not an assigned interviewer for this round' },
+        {
+          field: 'interviewerId',
+          code: 'INVALID',
+          message: 'not an assigned interviewer for this round',
+        },
       ]);
     }
     if (target.state === 'submitted') {
@@ -503,15 +529,25 @@ class InterviewService {
     const panel = before.panel.map((p) =>
       String(p.interviewerId) === input.interviewerId ? { ...p, state: 'skipped' as const } : p,
     );
-    const updated = await interviewRepository.updateById(id, { panel }, {
-      by: ctx.userId,
-      version: input.version,
-      scope,
-    });
+    const updated = await interviewRepository.updateById(
+      id,
+      { panel },
+      {
+        by: ctx.userId,
+        version: input.version,
+        scope,
+      },
+    );
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: [{ field: 'evaluation', old: `${input.interviewerId}:${target.state}`, new: `${input.interviewerId}:skipped` }],
+      changes: [
+        {
+          field: 'evaluation',
+          old: `${input.interviewerId}:${target.state}`,
+          new: `${input.interviewerId}:skipped`,
+        },
+      ],
     });
     return updated;
   }
@@ -535,7 +571,7 @@ class InterviewService {
     if (before.panel.some((p) => p.state === 'pending')) {
       throw new BusinessRuleError('every interviewer must submit or be skipped before deciding');
     }
-    const { record: updated } = await recruitmentWorkflowEngine.transition({
+    const { record: updated } = (await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: 'completed',
@@ -549,7 +585,7 @@ class InterviewService {
         decidedAt: new Date(),
       },
       payload: { outcome: input.outcome, stageOrder: before.stageOrder },
-    } as never) as unknown as { record: InterviewDoc };
+    } as never)) as unknown as { record: InterviewDoc };
 
     if (input.outcome === 'failed') {
       await applicantService.markRejectedByInterview(
@@ -602,7 +638,7 @@ class InterviewService {
       before.stageOrder,
       'interview',
     );
-    const { record: updated } = await recruitmentWorkflowEngine.transition({
+    const { record: updated } = (await recruitmentWorkflowEngine.transition({
       binding: BINDING,
       id,
       to: 'completed',
@@ -617,7 +653,7 @@ class InterviewService {
         decidedAt: new Date(),
       },
       payload: { outcome: input.outcome, stageOrder: before.stageOrder },
-    } as never) as unknown as { record: InterviewDoc };
+    } as never)) as unknown as { record: InterviewDoc };
 
     const applicantId = String(before.applicantId);
     if (input.outcome === 'failed') {
@@ -777,7 +813,11 @@ class InterviewService {
       async (applicantId) => {
         let doc = await interviewRepository.findActiveAtStage(applicantId, stage.order);
         if (doc === null || doc.status === 'waiting') {
-          doc = await this.start(ctx, { applicantId, stageId: input.stageId, interviewerIds: [] }, scope);
+          doc = await this.start(
+            ctx,
+            { applicantId, stageId: input.stageId, interviewerIds: [] },
+            scope,
+          );
         } else if (doc.status === 'scheduled') {
           doc = await this.startScheduled(ctx, String(doc._id), { version: doc.__v }, scope);
         }
@@ -803,7 +843,11 @@ class InterviewService {
           doc = await this.skipInterviewer(
             ctx,
             id,
-            { interviewerId: String(p.interviewerId), reason: 'decided directly', version: doc.__v },
+            {
+              interviewerId: String(p.interviewerId),
+              reason: 'decided directly',
+              version: doc.__v,
+            },
             scope,
           );
         }
@@ -834,11 +878,15 @@ class InterviewService {
     scope: ScopeSelector,
   ): Promise<InterviewDoc> {
     const panel = [...doc.panel, newPanelist(ctx.userId)];
-    return interviewRepository.updateById(String(doc._id), { panel }, {
-      by: ctx.userId,
-      version: doc.__v,
-      scope,
-    });
+    return interviewRepository.updateById(
+      String(doc._id),
+      { panel },
+      {
+        by: ctx.userId,
+        version: doc.__v,
+        scope,
+      },
+    );
   }
 
   /** Start rounds immediately for a selection of waiting applicants (RW12/RW17). */
@@ -883,6 +931,16 @@ class InterviewService {
     );
   }
 
+  /** Since when the one waiting longest at each stage has waited (`statusCountsByStage`' waiting). */
+  async oldestWaitingByStage(scope: ScopeSelector): Promise<Map<string, Date | null>> {
+    const rows = await interviewRepository.countWaitingBy(
+      'stageId',
+      { status: 'waiting', supersededAt: null },
+      scope,
+    );
+    return new Map(rows.map((row) => [String(row.id), row.oldestAt]));
+  }
+
   /**
    * How the workflow engine addresses this stage (I13). Exposed so cross-stage orchestration —
    * a return to an earlier stage — drives this stage through the SAME engine, never by touching
@@ -901,7 +959,9 @@ class InterviewService {
   ): Promise<InterviewDoc> {
     const before = await interviewRepository.getById(id, scope);
     const resolved =
-      input.recommendedPlacement === null ? null : await resolvePlacement(input.recommendedPlacement);
+      input.recommendedPlacement === null
+        ? null
+        : await resolvePlacement(input.recommendedPlacement);
     const updated = await interviewRepository.updateById(
       id,
       {
@@ -917,7 +977,12 @@ class InterviewService {
         {
           field: 'recommendedPlacement',
           old: before.recommendedPlacement === null ? null : 'set',
-          new: resolved === null ? null : [resolved.label.position, resolved.label.branch].filter((v) => v !== null).join(' · '),
+          new:
+            resolved === null
+              ? null
+              : [resolved.label.position, resolved.label.branch]
+                  .filter((v) => v !== null)
+                  .join(' · '),
         },
       ],
     });

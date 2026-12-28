@@ -34,6 +34,7 @@ import {
   listQuery,
   arabicName,
 } from '../common/index.js';
+import { isYmd } from '../common/cairo-date.js';
 import { type EmployeeReportingDto } from './hr-reporting-lines.js';
 import { UsernameSchema, type AccountStatus, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
@@ -347,7 +348,10 @@ export const ChangeEmployeeCodeSchema = z
       .trim()
       .refine(
         (code) => EMPLOYEE_CODE_PATTERN.test(code) || EXTERNAL_EMPLOYEE_CODE_PATTERN.test(code),
-        { message: 'an employee code is digits, or an external code of letters, digits and a hyphen' },
+        {
+          message:
+            'an employee code is digits, or an external code of letters, digits and a hyphen',
+        },
       ),
     reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
     version: zod3Number().check(integer()).min(0),
@@ -702,6 +706,32 @@ export type EmployeeAccountFilter = (typeof EMPLOYEE_ACCOUNT_FILTERS)[number];
 export const EMPLOYEE_ACTIVATION_FILTERS = ['activated', 'notActivated'] as const;
 export type EmployeeActivationFilter = (typeof EMPLOYEE_ACTIVATION_FILTERS)[number];
 
+/**
+ * «يحتاج متابعة»: what somebody has to act on in an employee's file, each counted on the HR home page
+ * and opened as this list. Days are Cairo days, and both ends of a window are in it.
+ *
+ * `idExpired` — the national ID card's date has passed; `idEnding` — it passes within
+ * `EMPLOYEE_ID_ENDING_DAYS`; `probationEnding` — an open probation whose end is within
+ * `EMPLOYEE_PROBATION_ENDING_DAYS` or already behind us with no decision; `turning60` — the 60th
+ * birthday is within a year; `noPhoto` — no photo on the file.
+ */
+export const EMPLOYEE_ATTENTION_FILTERS = [
+  'idExpired',
+  'idEnding',
+  'probationEnding',
+  'turning60',
+  'noPhoto',
+] as const;
+export type EmployeeAttentionFilter = (typeof EMPLOYEE_ATTENTION_FILTERS)[number];
+export const EMPLOYEE_ID_ENDING_DAYS = 60;
+export const EMPLOYEE_PROBATION_ENDING_DAYS = 30;
+
+/** How long somebody had served when they left, counted in calendar months. */
+export const EMPLOYEE_SERVICE_BANDS = ['under3Months', 'under1Year', 'over1Year'] as const;
+export type EmployeeServiceBand = (typeof EMPLOYEE_SERVICE_BANDS)[number];
+
+const ymdQuery = z.string().refine(isYmd, 'must be a real YYYY-MM-DD date');
+
 export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   /**
    * Status, origin and the ID card are LISTS too — «هنخلي كل الفلترز multi». The picks of one are
@@ -763,6 +793,20 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   /** Is there a login (`EMPLOYEE_ACCOUNT_FILTERS`), and was it activated — each ORed in itself. */
   account: listQuery(z.enum(EMPLOYEE_ACCOUNT_FILTERS)),
   activation: listQuery(z.enum(EMPLOYEE_ACTIVATION_FILTERS)),
+  /** What has to be followed up in their file (`EMPLOYEE_ATTENTION_FILTERS`), ORed. */
+  attention: listQuery(z.enum(EMPLOYEE_ATTENTION_FILTERS)),
+  /**
+   * WHO CAME AND WHO WENT, by Cairo days, both ends included and either alone. Read off every
+   * employment period, not only the latest: somebody hired in January who left and came back in June
+   * was hired in both.
+   */
+  joinedFrom: ymdQuery.optional(),
+  joinedTo: ymdQuery.optional(),
+  leftFrom: ymdQuery.optional(),
+  leftTo: ymdQuery.optional(),
+  /** Why they left and after how long: of the same leaving the days above ask about. */
+  exitType: listQuery(EmployeeExitTypeSchema),
+  service: listQuery(z.enum(EMPLOYEE_SERVICE_BANDS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
 

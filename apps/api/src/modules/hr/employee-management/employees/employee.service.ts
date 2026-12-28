@@ -41,6 +41,7 @@ import {
   type EmployeeCodeCheckDto,
   type JobTitlePlacementDto,
   type LastEmployeeCodeDto,
+  cairoYmd,
 } from '@ecms/contracts';
 import {
   AppError,
@@ -278,7 +279,12 @@ class EmployeeService {
     offerId: string,
     scope: ScopeSelector,
     opts: { employeeNumber: string | null; hiredAt: Date },
-  ): Promise<{ employee: EmployeeDoc; offerCode: string | null; applicantName: string; hiredEmployeeId: string | null }> {
+  ): Promise<{
+    employee: EmployeeDoc;
+    offerCode: string | null;
+    applicantName: string;
+    hiredEmployeeId: string | null;
+  }> {
     const offer = await jobOfferService.acceptedOfferById(offerId);
     if (offer === null || offer.acceptedSnapshot === null) {
       throw new BusinessRuleError('only an accepted job offer can be printed for');
@@ -286,7 +292,8 @@ class EmployeeService {
     const applicant = await applicantService.getById(String(offer.applicantId), scope);
     const employment = await this.employmentFromOffer(offer.acceptedSnapshot.terms);
     const branch = await branchService.getById(String(employment.branchId));
-    const code = opts.employeeNumber === null ? '' : buildEmployeeCode(branch.code, opts.employeeNumber);
+    const code =
+      opts.employeeNumber === null ? '' : buildEmployeeCode(branch.code, opts.employeeNumber);
     const employee = {
       _id: new Types.ObjectId(),
       employeeNumber: opts.employeeNumber ?? '',
@@ -317,7 +324,8 @@ class EmployeeService {
 
   /** An accepted offer's terms as the employment they make — one builder for the hire and its papers. */
   private async employmentFromOffer(t: OfferTerms): Promise<EmploymentDetails> {
-    const offered = t.salary === null ? null : { amount: t.salary.amount, currency: t.salary.currency };
+    const offered =
+      t.salary === null ? null : { amount: t.salary.amount, currency: t.salary.currency };
     const starting = await salaryForAssignment(String(t.jobTitleId), offered);
     return {
       jobTitleId: t.jobTitleId,
@@ -329,7 +337,11 @@ class EmployeeService {
       employmentType: t.employmentType,
       salary: starting.salary,
       salarySource: starting.salarySource,
-      allowances: t.allowances.map((a) => ({ name: a.name, amount: a.amount, currency: a.currency })),
+      allowances: t.allowances.map((a) => ({
+        name: a.name,
+        amount: a.amount,
+        currency: a.currency,
+      })),
       benefits: [...t.benefits],
       probationMonths: t.probationMonths,
       startDate: t.startDate,
@@ -1465,9 +1477,7 @@ class EmployeeService {
       sectionId: query.sectionId,
       jobTitleId: query.jobTitleId,
       managed:
-        managerId === undefined
-          ? undefined
-          : (await loadReportingRoutes()).managedBy([managerId]),
+        managerId === undefined ? undefined : (await loadReportingRoutes()).managedBy([managerId]),
       employmentType: query.employmentType,
       search: query.search,
       governorate: query.governorate,
@@ -1475,6 +1485,15 @@ class EmployeeService {
       phone: query.phone,
       idCard: query.idCard,
       login: await accountClause(query),
+      ...(query.attention === undefined
+        ? {}
+        : { attention: { states: query.attention, today: cairoYmd(new Date()) } }),
+      joinedFrom: query.joinedFrom,
+      joinedTo: query.joinedTo,
+      leftFrom: query.leftFrom,
+      leftTo: query.leftTo,
+      exitType: query.exitType,
+      service: query.service,
     };
   }
 
@@ -1581,7 +1600,10 @@ class EmployeeService {
    * The employees holding these codes, for the bulk photo upload: each code once, within the scope
    * the photo write itself needs, so the screen offers exactly the people it may then change.
    */
-  async lookupCodes(codes: readonly string[], scope: ScopeSelector): Promise<EmployeeCodeMatchDto[]> {
+  async lookupCodes(
+    codes: readonly string[],
+    scope: ScopeSelector,
+  ): Promise<EmployeeCodeMatchDto[]> {
     const unique = [...new Set(codes.map((code) => code.trim()).filter((code) => code !== ''))];
     const docs = await employeeRepository.findByCodesInScope(unique, scope);
     const photoOf = (doc: EmployeeDoc): string | null =>

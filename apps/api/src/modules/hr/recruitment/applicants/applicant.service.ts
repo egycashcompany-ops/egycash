@@ -1469,6 +1469,16 @@ class ApplicantService {
       scope,
     );
   }
+
+  /** Since when the first of those still `new` has waited. */
+  async oldestWaiting(scope: ScopeSelector): Promise<Date | null> {
+    return (await applicantRepository.countWaiting({ status: 'new' }, scope)).oldestAt;
+  }
+
+  /** How many applied from an instant on: the list, opened with that `createdFrom`. */
+  async countSince(from: Date, scope: ScopeSelector): Promise<number> {
+    return applicantRepository.count({ createdAt: { $gte: from } }, scope);
+  }
 }
 
 export const applicantService = new ApplicantService();

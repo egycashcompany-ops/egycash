@@ -4,12 +4,17 @@ import { Types } from 'mongoose';
 import {
   EMPLOYEE_EXIT_TYPES,
   SALARY_BEARING_ACTION_TYPES,
+  type EmployeeActionType,
   type EmployeeOrigin,
   type ListEmployeeActionsQuery,
   type Paginated,
 } from '@ecms/contracts';
 import { NotFoundError } from '../../../../shared/errors';
-import { EmployeeActionModel, type EmployeeActionDoc, type EmployeeActionEntity } from './employee-action.model';
+import {
+  EmployeeActionModel,
+  type EmployeeActionDoc,
+  type EmployeeActionEntity,
+} from './employee-action.model';
 
 /** Longer than any request takes: until then, an action for today belongs to the one that recorded it. */
 const APPLIED_BY_ITS_REQUEST_MS = 5 * 60_000;
@@ -154,6 +159,27 @@ class EmployeeActionRepository {
     });
   }
 
+  /** The latest of these kinds to take effect by `asOf`, among these people, newest first. */
+  async latestApplied(params: {
+    employeeIds: readonly Types.ObjectId[];
+    types: readonly EmployeeActionType[];
+    asOf: Date;
+    limit: number;
+  }): Promise<EmployeeActionDoc[]> {
+    if (params.employeeIds.length === 0) return [];
+    return EmployeeActionModel.find({
+      status: 'applied',
+      effectiveDate: { $lte: params.asOf },
+      type: { $in: [...params.types] },
+      employeeId: { $in: [...params.employeeIds] },
+      isDeleted: false,
+    })
+      .sort({ effectiveDate: -1, _id: -1 })
+      .limit(params.limit)
+      .lean<EmployeeActionDoc[]>()
+      .exec();
+  }
+
   async listForEmployee(
     employeeId: string,
     query: ListEmployeeActionsQuery,
@@ -176,7 +202,12 @@ class EmployeeActionRepository {
     ]);
     return {
       items,
-      meta: { page, pageSize, totalItems, totalPages: Math.max(1, Math.ceil(totalItems / pageSize)) },
+      meta: {
+        page,
+        pageSize,
+        totalItems,
+        totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
+      },
     };
   }
 }

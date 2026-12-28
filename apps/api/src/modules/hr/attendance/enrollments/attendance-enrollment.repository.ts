@@ -38,9 +38,24 @@ class AttendanceEnrollmentRepository extends BaseRepository<AttendanceEnrollment
       .exec();
   }
 
+  /** Everybody with a fingerprint linked on some machine. Unscoped: the caller narrows by its own read. */
+  async enrolledEmployeeIdsSystem(): Promise<string[]> {
+    const ids = await AttendanceEnrollmentModel.distinct('employeeId', { isDeleted: false }).exec();
+    return ids.map(String);
+  }
+
   async listFiltered(
-    f: { deviceId?: string | undefined; employeeId?: string | undefined; search?: string | undefined },
-    query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
+    f: {
+      deviceId?: string | undefined;
+      employeeId?: string | undefined;
+      search?: string | undefined;
+    },
+    query: {
+      page: number;
+      pageSize: number;
+      sortBy?: string | undefined;
+      sortDir?: 'asc' | 'desc' | undefined;
+    },
     scope: ScopeSelector,
   ): Promise<Paginated<AttendanceEnrollmentDoc>> {
     const clauses: QueryFilter<AttendanceEnrollmentDoc>[] = [];

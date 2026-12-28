@@ -26,6 +26,7 @@ import {
   arrivalOf,
   type AttendanceEmployeeDayDto,
   type AttendanceDayStatus,
+  type AttendanceRegistration,
   type LocalizedString,
   ATTENDANCE_DAY_STATUSES,
   type Paginated,
@@ -59,6 +60,7 @@ import { shiftAssignmentService } from '../assignments';
 import { punchRepository } from '../punches/punch.repository';
 import { AttendanceDeviceModel } from '../devices/attendance-device.model';
 import { attendanceAreaRepository } from '../mobile/attendance-area.repository';
+import { registeredToCheckIn } from './registered-to-check-in';
 import { BranchModel } from '../../../../platform/organization/branches/branch.model';
 import {
   cairoInstant,
@@ -337,12 +339,7 @@ class DayRecordService {
     // the only thing carrying the scope check while contributing nothing to the answer: a
     // branch-scoped reader asking about somebody outside their branch got an empty page and then
     // the full figures anyway. So the scope rides on the resolution that is actually read.
-    const days = await this.employeePeriodScoped(
-      query.employeeId,
-      query.from,
-      query.to,
-      scope,
-    );
+    const days = await this.employeePeriodScoped(query.employeeId, query.from, query.to, scope);
     return this.figuresFor(query, query.employeeId, days);
   }
 
@@ -398,7 +395,9 @@ class DayRecordService {
         .exec(),
       loadDayInputs([employee], start, end),
     ]);
-    const storedByDate = new Map(storedRows.map((row) => [dateOnlyIso(toDateOnly(row.workDate)), row]));
+    const storedByDate = new Map(
+      storedRows.map((row) => [dateOnlyIso(toDateOnly(row.workDate)), row]),
+    );
     const names = await this.scanLogNames(start, end, inputs, employee);
 
     // ONE reading of the clock for the whole period, so two dates cannot be resolved against
@@ -433,7 +432,8 @@ class DayRecordService {
         status,
         firstInAt:
           times === null || times.firstInAt === null ? null : times.firstInAt.toISOString(),
-        lastOutAt: times === null || times.lastOutAt === null ? null : times.lastOutAt.toISOString(),
+        lastOutAt:
+          times === null || times.lastOutAt === null ? null : times.lastOutAt.toISOString(),
         // ONE blanking rule, applied here as it is on the sheet: a day with no check-out reports
         // nothing rather than a confident zero. `times` is the stored row or the derivation, and
         // both now carry the shortfall and what the day required, so either answers in full.
@@ -443,11 +443,7 @@ class DayRecordService {
           times?.firstInAt ?? null,
           assembled.expectation,
         ),
-        completedShift: completedShift(
-          times?.firstInAt ?? null,
-          times?.lastOutAt ?? null,
-          figures,
-        ),
+        completedShift: completedShift(times?.firstInAt ?? null, times?.lastOutAt ?? null, figures),
         expectedStartAt:
           assembled.expectation === null ? null : assembled.expectation.start.toISOString(),
         expectedEndAt:
@@ -528,14 +524,18 @@ class DayRecordService {
         deviceName:
           punch.deviceId == null ? null : (names.devices.get(punch.deviceId.toUpperCase()) ?? null),
         branchName:
-          punch.branchIdAtPunch === null ? null : (names.branches.get(punch.branchIdAtPunch) ?? null),
+          punch.branchIdAtPunch === null
+            ? null
+            : (names.branches.get(punch.branchIdAtPunch) ?? null),
         place:
           punch.place == null
             ? null
             : {
                 ...punch.place,
                 areaName:
-                  punch.place.areaId === null ? null : (names.areas.get(punch.place.areaId) ?? null),
+                  punch.place.areaId === null
+                    ? null
+                    : (names.areas.get(punch.place.areaId) ?? null),
               },
       })),
       repeatCount: tally.repeats,
@@ -704,15 +704,12 @@ class DayRecordService {
       isDeleted: false,
     })
       .select({ employeeId: 1, status: 1, frozenAt: 1, requiredMinutes: 1 })
-      .lean<
-        Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt' | 'requiredMinutes'>[]
-      >()
+      .lean<Pick<AttendanceDayDoc, 'employeeId' | 'status' | 'frozenAt' | 'requiredMinutes'>[]>()
       .exec();
     const statuses = new Map(rows.map((row) => [String(row.employeeId), row.status]));
     const workingTimes = await workingTimesEnabled();
     const scanned = rows.filter(
-      (row) =>
-        !DECIDED_WITHOUT_SCANS.includes(row.status) && readsLive(row, workingTimes, true),
+      (row) => !DECIDED_WITHOUT_SCANS.includes(row.status) && readsLive(row, workingTimes, true),
     );
     if (scanned.length === 0) return statuses;
     const employees = await employeeRepository.findByIdsSystem(
@@ -756,6 +753,7 @@ class DayRecordService {
       departmentId?: readonly string[] | undefined;
       sectionId?: readonly string[] | undefined;
       search?: string | undefined;
+      registered?: AttendanceRegistration | undefined;
     },
     scope?: ScopeSelector,
   ): Promise<ResolvedSheetDay> {
@@ -796,6 +794,11 @@ class DayRecordService {
         SHEET_CAP,
         scope,
       );
+    }
+    if (query.registered !== undefined) {
+      const wanted = query.registered === 'any';
+      const registered = await registeredToCheckIn();
+      employees = employees.filter((one) => registered.has(String(one._id)) === wanted);
     }
     if (employees.length === 0) {
       return { rows: [], employeeIds: [], dayStart: null, shiftStarts: [], graceMinutes: 0 };
@@ -891,16 +894,8 @@ class DayRecordService {
         // split across those two fields and a client had to pick; now the server picks once, by
         // the one rule, and a day with no check-out reports blanks rather than «0:00».
         figures,
-        arrivedLateMinutes: arrivedLateMinutes(
-          status,
-          times?.firstInAt ?? null,
-          expectation,
-        ),
-        completedShift: completedShift(
-          times?.firstInAt ?? null,
-          times?.lastOutAt ?? null,
-          figures,
-        ),
+        arrivedLateMinutes: arrivedLateMinutes(status, times?.firstInAt ?? null, expectation),
+        completedShift: completedShift(times?.firstInAt ?? null, times?.lastOutAt ?? null, figures),
         // How many times the readers saw this finger today — the scans themselves, before the
         // re-tap collapse, because «six scans» is a fact about the door and the collapse is an
         // interpretation of it. HR asked for it on the export to tell a quiet day from a busy one.
@@ -1029,10 +1024,7 @@ class DayRecordService {
       // THE SCANS THIS SHEET CANNOT SHOW. Deliberately NOT narrowed by the branch or section
       // filters: a machine id linked to nobody belongs to no branch, so narrowing it would hide it
       // on exactly the filtered screens HR works from.
-      unlinkedScansOn(
-        cairoInstant(workDate, '00:00'),
-        cairoInstant(addDays(workDate, 1), '00:00'),
-      ),
+      unlinkedScansOn(cairoInstant(workDate, '00:00'), cairoInstant(addDays(workDate, 1), '00:00')),
     ]);
 
     return {
@@ -1103,8 +1095,10 @@ class DayRecordService {
         : {
             leaveId: String(leaveDoc._id),
             halfDay:
-              (leaveDoc.halfDayStart && toDateOnly(leaveDoc.startDate).getTime() === workDate.getTime()) ||
-              (leaveDoc.halfDayEnd && toDateOnly(leaveDoc.endDate).getTime() === workDate.getTime()),
+              (leaveDoc.halfDayStart &&
+                toDateOnly(leaveDoc.startDate).getTime() === workDate.getTime()) ||
+              (leaveDoc.halfDayEnd &&
+                toDateOnly(leaveDoc.endDate).getTime() === workDate.getTime()),
           };
 
     const [holidays, weekendDays, decision] = await Promise.all([
@@ -1122,7 +1116,8 @@ class DayRecordService {
     const shiftId = workingTimes
       ? await shiftAssignmentService.resolveShiftIdForDate(String(employee._id), workDate)
       : null;
-    const shift: ShiftDoc | null = shiftId === null ? null : await shiftRepository.findById(shiftId);
+    const shift: ShiftDoc | null =
+      shiftId === null ? null : await shiftRepository.findById(shiftId);
 
     // WHAT THIS EMPLOYEE WAS EXPECTED TO WORK — a real assignment, else the branch's default
     // working pattern (1b), else nothing.
@@ -1160,7 +1155,8 @@ class DayRecordService {
       // D13 — a phone punch belongs to the work date it was written for (`attributePunches`).
       workDate: p.workDate ?? null,
     }));
-    const hours = departmentId === null ? undefined : (await departmentHoursMap())[departmentId]?.hours;
+    const hours =
+      departmentId === null ? undefined : (await departmentHoursMap())[departmentId]?.hours;
     const minPunchGapMinutes = await settingsService.resolve<number>(
       HrAttendanceSettingKeys.MinPunchGapMinutes,
       ORG_SUBJECT,
@@ -1278,9 +1274,7 @@ class DayRecordService {
     const from = toDateOnly(input.from);
     const to = toDateOnly(input.to);
     const employeeIds =
-      input.employeeId !== undefined
-        ? [input.employeeId]
-        : await this.allComputableEmployeeIds();
+      input.employeeId !== undefined ? [input.employeeId] : await this.allComputableEmployeeIds();
 
     let computed = 0;
     let skippedFrozen = 0;
@@ -1342,7 +1336,11 @@ class DayRecordService {
     // Bounded defensively: an event carrying a year-long span must not stall the bus.
     const cap = 366;
     let steps = 0;
-    for (let d = start; d.getTime() <= end.getTime() && steps < cap; d = addDays(d, 1), steps += 1) {
+    for (
+      let d = start;
+      d.getTime() <= end.getTime() && steps < cap;
+      d = addDays(d, 1), steps += 1
+    ) {
       try {
         await this.computeDay(employeeId, d);
       } catch (error) {

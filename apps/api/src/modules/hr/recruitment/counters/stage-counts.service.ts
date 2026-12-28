@@ -55,7 +55,10 @@ class StageCountsService {
    * Every stage the caller may see, with its live queue count. The per-collection aggregations run
    * in parallel: six grouped queries in one request, each served by an existing index.
    */
-  async list(ctx: AuthContext, query: RecruitmentStageCountsQuery): Promise<RecruitmentStageCountsDto> {
+  async list(
+    ctx: AuthContext,
+    query: RecruitmentStageCountsQuery,
+  ): Promise<RecruitmentStageCountsDto> {
     const branchId = query.branchId;
     const [applicants, screening, interviews, evaluations, offers, employeesReady, stages, phases] =
       await Promise.all([
@@ -78,10 +81,20 @@ class StageCountsService {
           ? jobOfferService.countEmployeesReady(branchId, scopeSelector(ctx, 'employee.create'))
           : Promise.resolve(null),
         hasPermission(ctx, 'interview.view')
-          ? interviewStageService.list({ page: 1, pageSize: CATALOG_PAGE_SIZE, sortDir: 'asc', active: true })
+          ? interviewStageService.list({
+              page: 1,
+              pageSize: CATALOG_PAGE_SIZE,
+              sortDir: 'asc',
+              active: true,
+            })
           : Promise.resolve(null),
         this.canViewAnyPhase(ctx)
-          ? evaluationPhaseService.list({ page: 1, pageSize: CATALOG_PAGE_SIZE, sortDir: 'asc', active: true })
+          ? evaluationPhaseService.list({
+              page: 1,
+              pageSize: CATALOG_PAGE_SIZE,
+              sortDir: 'asc',
+              active: true,
+            })
           : Promise.resolve(null),
       ]);
 
@@ -181,6 +194,47 @@ class StageCountsService {
     }
 
     return { stages: out, generatedAt: new Date().toISOString() };
+  }
+
+  /**
+   * Since when the one waiting longest at each stage has waited, by the stage's `key`. Read under the
+   * same grants as `list`; asked for apart from it, because the badges never show it.
+   */
+  async oldestWaiting(ctx: AuthContext): Promise<Map<string, Date | null>> {
+    const one = async (
+      key: string,
+      permission: string,
+      read: (scope: ScopeSelector) => Promise<Date | null>,
+    ): Promise<[string, Date | null][]> =>
+      hasPermission(ctx, permission) ? [[key, await read(scopeSelector(ctx, permission))]] : [];
+    const each = async (
+      kind: 'interview' | 'evaluation',
+      read: Promise<Map<string, Date | null>>,
+    ): Promise<[string, Date | null][]> =>
+      [...(await read)].map(([id, oldestAt]) => [`${kind}:${id}`, oldestAt]);
+
+    const entries = await Promise.all([
+      one('applicants', 'applicant.view', (scope) => applicantService.oldestWaiting(scope)),
+      one('screening', 'screening.view', (scope) => screeningService.oldestWaiting(scope)),
+      hasPermission(ctx, 'interview.view')
+        ? each(
+            'interview',
+            interviewService.oldestWaitingByStage(scopeSelector(ctx, 'interview.view')),
+          )
+        : [],
+      this.canViewAnyPhase(ctx)
+        ? each('evaluation', evaluationService.oldestWaitingByPhase(this.evaluationScope(ctx)))
+        : [],
+      one(
+        'jobOffers',
+        'jobOffer.view',
+        async (scope) => (await jobOfferService.waiting(scope)).oldestAt,
+      ),
+      one('employeesReady', 'employee.create', (scope) =>
+        jobOfferService.oldestEmployeesReady(scope),
+      ),
+    ]);
+    return new Map(entries.flat());
   }
 
   /**

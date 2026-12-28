@@ -73,7 +73,8 @@ let app: Express;
 // 188 → 189: its «التسويات المخزنية» (P5.W1b).
 // 189 → 190: its «أذون الاستلام» (P5.W3a).
 // 190 → 191: its «مرتجعات المشتريات» (P5.W4a).
-const SEEDED_APPLICATIONS = 191;
+// 191 → 192: HR's «الرئيسية», first in the module (/hr-dashboard).
+const SEEDED_APPLICATIONS = 192;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -394,13 +395,13 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/executive/decisions');
     expect(routes).toContain('/executive/follow-ups');
     expect(routes).toContain('/executive/brief');
-    // 6 (Senior management) + 38 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 6 (Senior management) + 39 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 22 (ATM) + 13 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration) + 4 (Marketing and Contracts)
-    //   = 191 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 192 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 22 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 38 since the
-    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات», «استعلام عن أشخاص» and «الحسابات والبصمة», Administration 13 since
+    //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 39 since the
+    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين», «تسجيل البصمات», «استعلام عن أشخاص», «الحسابات والبصمة» and «الرئيسية», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W), its purchase-request register (P2.W1), its RFQ
     //   register (P3.W1), its procurement policy (P3.W3), its purchase-order register (P4.W1), its
@@ -463,6 +464,21 @@ describe('seed → password login (regression)', () => {
     expect(menu.status).toBe(200);
     expect(JSON.stringify(menu.body)).not.toContain('"/inquiry"');
     expect((await as('/api/v1/hr/inquiry')).status).toBe(403);
+  });
+
+  it('gives the HR home page to no built-in role but Super Admin, in the menu and on the server', async () => {
+    const holders = await RoleModel.find({ permissionKeys: 'hrDashboard.view' }).lean();
+    expect(holders.map((role) => role.key)).toEqual(['super-admin']);
+
+    const login = await doLogin(env.SEED_HR_EMAIL, env.SEED_HR_PASSWORD);
+    const as = (path: string) =>
+      request(app)
+        .get(path)
+        .set('Authorization', `Bearer ${login.body.data?.accessToken ?? ''}`);
+    const menu = await as('/api/v1/platform/me/applications');
+    expect(menu.status).toBe(200);
+    expect(JSON.stringify(menu.body)).not.toContain('"/hr-dashboard"');
+    expect((await as('/api/v1/hr/dashboard/people')).status).toBe(403);
   });
 
   it('rejects a wrong password with a stable error code', async () => {

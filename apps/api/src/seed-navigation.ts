@@ -189,6 +189,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
     ],
     apps: [
+      // The HR manager's home page, above everything else in the module.
+      {
+        en: 'HR Home',
+        ar: 'الرئيسية',
+        route: '/hr-dashboard',
+        icon: 'home',
+        permission: 'hrDashboard.view',
+      },
       // «عايز الجزء اللى فالصورة دا يبقي جوا صفحة واحده أسمها إعدادات وتبقي فوق خالص». The six screens
       // that configure HR rather than run it — the two groups «إعدادات التوظيف» and «التواصل» — are
       // the tabs of this one page now (`HR_SETTINGS_HUB` in the contracts), and their own rows are

@@ -33,9 +33,7 @@ import {
 /** Fired when somebody links an enrolment: the scans waiting on that link are tried at once. */
 export const RETRY_QUARANTINE_JOB = 'hr.attendance.retryQuarantine';
 
-export const toQuarantineRowDto = (
-  doc: AttendanceQuarantineDoc,
-): AttendanceQuarantineRowDto => ({
+export const toQuarantineRowDto = (doc: AttendanceQuarantineDoc): AttendanceQuarantineRowDto => ({
   id: String(doc._id),
   batchId: doc.batchId,
   deviceId: doc.deviceId,
@@ -65,9 +63,7 @@ class AttendanceQuarantineService {
     const docs = await AttendanceQuarantineModel.find({
       status: query.status,
       isDeleted: false,
-      ...(query.deviceId === undefined
-        ? {}
-        : { deviceId: normalizeDeviceCode(query.deviceId) }),
+      ...(query.deviceId === undefined ? {} : { deviceId: normalizeDeviceCode(query.deviceId) }),
     })
       .sort({ at: 1 })
       .limit(query.limit)
@@ -122,6 +118,25 @@ class AttendanceQuarantineService {
     }));
   }
 
+  /** How many lines `unmatched` holds, uncut. */
+  async countUnmatched(): Promise<number> {
+    const [row] = await AttendanceQuarantineModel.aggregate<{ count: number }>([
+      { $match: { status: 'pending', isDeleted: false } },
+      {
+        $group: {
+          _id: {
+            deviceId: '$deviceId',
+            enrollmentNo: '$enrollmentNo',
+            employeeNumber: '$employeeNumber',
+            reason: '$reason',
+          },
+        },
+      },
+      { $count: 'count' },
+    ]).exec();
+    return row?.count ?? 0;
+  }
+
   /** Hand the pending rows back to the import. Rows that now resolve become punches. */
   async retry(
     ctx: AuthContext,
@@ -130,9 +145,7 @@ class AttendanceQuarantineService {
     const pending = await AttendanceQuarantineModel.find({
       status: 'pending',
       isDeleted: false,
-      ...(input.deviceId === undefined
-        ? {}
-        : { deviceId: normalizeDeviceCode(input.deviceId) }),
+      ...(input.deviceId === undefined ? {} : { deviceId: normalizeDeviceCode(input.deviceId) }),
       ...(input.enrollmentNo === undefined
         ? {}
         : { enrollmentNo: normalizeEnrollmentNo(input.enrollmentNo) }),
@@ -165,9 +178,7 @@ class AttendanceQuarantineService {
         { $set: { status: 'imported', resolvedAt: now, lastTriedAt: now }, $inc: { retries: 1 } },
       ).exec();
     }
-    const stillIds = pending
-      .filter((_, index) => stillBad.has(index))
-      .map((doc) => doc._id);
+    const stillIds = pending.filter((_, index) => stillBad.has(index)).map((doc) => doc._id);
     if (stillIds.length > 0) {
       await AttendanceQuarantineModel.updateMany(
         { _id: { $in: stillIds } },
@@ -216,9 +227,7 @@ class AttendanceQuarantineService {
       ...(input.ids === undefined
         ? {}
         : { _id: { $in: input.ids.map((id) => new Types.ObjectId(id)) } }),
-      ...(input.deviceId === undefined
-        ? {}
-        : { deviceId: normalizeDeviceCode(input.deviceId) }),
+      ...(input.deviceId === undefined ? {} : { deviceId: normalizeDeviceCode(input.deviceId) }),
       ...(input.enrollmentNo === undefined
         ? {}
         : { enrollmentNo: normalizeEnrollmentNo(input.enrollmentNo) }),
@@ -276,7 +285,10 @@ export const queueQuarantineRetry = async (
   } catch (error) {
     // The link is the act; recovering the history is a courtesy on top of it, and the manual
     // `POST /quarantine/retry` is always there.
-    logger.error({ err: error, deviceCode, enrollmentNo }, 'attendance: quarantine retry not queued');
+    logger.error(
+      { err: error, deviceCode, enrollmentNo },
+      'attendance: quarantine retry not queued',
+    );
   }
 };
 

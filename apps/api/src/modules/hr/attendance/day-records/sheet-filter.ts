@@ -2,10 +2,11 @@
 // the PDF report, so the three can never hold different people.
 import {
   arrivalOf,
+  arrivedLate,
   sheetMethodOf,
   type AttendanceArrivalSlotDto,
   type AttendanceDayStatus,
-  type AttendanceSheetArrival,
+  type AttendanceSheetArrivalFilter,
   type AttendanceSheetMethod,
   type AttendanceSheetPlaceDto,
   type AttendanceSheetRowDto,
@@ -63,7 +64,7 @@ export const filterSheetRows = (
   rows: readonly AttendanceSheetRowDto[],
   filter: {
     status?: readonly AttendanceDayStatus[] | undefined;
-    arrival?: AttendanceSheetArrival | undefined;
+    arrival?: AttendanceSheetArrivalFilter | undefined;
     method?: AttendanceSheetMethod | undefined;
     cameFrom?: number | undefined;
     cameTo?: number | undefined;
@@ -79,6 +80,7 @@ export const filterSheetRows = (
       const at = arrivedAt(row);
       if (at === null || at < cameFrom || at >= cameTo) return false;
     }
+    if (filter.arrival === 'anyLate') return arrivedLate(row);
     return filter.arrival === undefined || arrivalOf(row) === filter.arrival;
   });
 };

@@ -2214,10 +2214,11 @@ back the other.
   opens too (§9.2);
 - `administration/deliveryDue` → `/administration/goods-receipts/receivable?purchaseOrderId=<id>`. The id is the
   order's, but the link cannot be the order's: a keeper may not open one. The pair names no record (§10.1), as
-  `hr/attendanceStatusDecisions` (`:47`) does not. **Owed by the web before P5.12 arms the task** (added 2026-12-28,
-  P5.11b): the lines due are of the branch chosen in the top bar, so a keeper who receives at two branches, and has the
-  other one chosen, opens the link on an empty list. The page then says that nothing on this order is still to come to
-  their warehouses, which is not so. While a branch is chosen its words are to speak of that branch alone.
+  `hr/attendanceStatusDecisions` (`:47`) does not. The lines due are of the branch chosen in the top bar, so a keeper
+  who receives at two branches, and has the other one chosen, opens the link on an empty list. The page said then that
+  nothing on this order was still to come to their warehouses, which was not so. Its two sentences for an empty list now
+  speak «في حدود الفرع المختار في الشريط العلوي», as those of the stock and the warehouses do (added 2026-12-28,
+  P5.11b).
 
 ### 11.4 Senior management's page «بانتظار القرار»
 

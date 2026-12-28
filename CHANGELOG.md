@@ -307,8 +307,7 @@ its entry here in the same PR.
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
 - **Administrative Affairs: who is told that goods came, went back or will not come.** P5.11b of Phase 5
-  (`docs/12-planning/administration-module-phase-5.md` §11.1, §11.2): notices in the system and by e-mail. No page
-  changes.
+  (`docs/12-planning/administration-module-phase-5.md` §11.1, §11.2): notices in the system and by e-mail.
   - Whoever wrote a purchase order, «أمر شراء», is told of each goods receipt, «إذن استلام», and of each supplier
     return, «مرتجع مشتريات», that is posted on it.
   - Whoever asked for the goods is told «وصلت بنود من طلبك» when a store accepts some of them for their request; the
@@ -325,6 +324,8 @@ its entry here in the same PR.
     morning then it will tell whoever wrote each issued order that is past its delivery date and not recorded as
     received in full, once for each order, even where the goods came and were noted on paper; and whoever may post goods
     receipts at the warehouse, with a link to that order in «بانتظار التوريد».
+  - «بانتظار التوريد», when it is empty, now says that it speaks of the branch chosen in the top bar. Until now it said
+    that nothing was still to come to the reader's warehouses, though something could be, in another branch.
 - **Administrative Affairs: the item card, the warehouse card and the integrity report, on screen.** P5.W6b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §8.2, §9.4): «كارت صنف», «كارت مخزن» and «مطابقة الأرصدة», of
   P5.10b below, have their pages. The two cards stay empty until the first document moves stock.

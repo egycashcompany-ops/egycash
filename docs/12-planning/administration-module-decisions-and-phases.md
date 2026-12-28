@@ -7705,8 +7705,10 @@ Repository-wide findings outside this module are listed for the owner in
     for each order, of every issued order of theirs that is past its delivery date and not recorded as received in full,
     whatever came of it on paper; and whoever may then post a receipt at a store of such an order. The storekeeper's
     role has no holder at that moment (§15 there), so a keeper hears on the first run after they get it.
-  - *Owed by the web before then* (§11.3, added there): with another branch chosen in the top bar, the page that a
-    keeper's notice opens is empty, and says that nothing of the order is still to come to their warehouses.
+  - *The page that a keeper's notice opens* (§11.3, added there) is empty while another branch is chosen in the top bar,
+    and said then that nothing of the order was still to come to their warehouses. Its two sentences for an empty list
+    now speak of the branch chosen there, in the words that the stock's and the warehouses' pages use. Nothing else of
+    the web changes.
   - *No index serves that sweep* (§6.10, added there): each run walks the orders' collection by `_id`, as the sweeps
     before it walk theirs, and one line of the log says how many orders it swept and what came of them. Each late order
     it reads again, asks who receives at each of its branches, and looks up one key a person, every morning until its

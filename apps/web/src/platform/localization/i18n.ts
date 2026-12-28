@@ -22339,9 +22339,10 @@ const en: Record<string, string> = {
   'administration.goodsReceipts.receivable.received': 'Received',
   'administration.goodsReceipts.receivable.draftBy': 'Draft written by {{name}} on {{day}}',
   'administration.goodsReceipts.receivable.draftOf': 'Draft of {{day}}',
-  'administration.goodsReceipts.receivable.empty': 'Nothing is still to come to your warehouses.',
+  'administration.goodsReceipts.receivable.empty':
+    'Nothing is still to come to your warehouses within the branch chosen in the top bar.',
   'administration.goodsReceipts.receivable.emptyOrder':
-    'Nothing on this purchase order is still to come to your warehouses.',
+    'Nothing on this purchase order is still to come to your warehouses within the branch chosen in the top bar.',
   'administration.goodsReceipts.receivable.emptyFiltered':
     'Nothing still to come matches these filters.',
   'administration.goodsReceipts.receivable.record': 'Record the receipt',
@@ -45107,9 +45108,10 @@ const ar: Record<string, string> = {
   'administration.goodsReceipts.receivable.received': 'المستلم',
   'administration.goodsReceipts.receivable.draftBy': 'مسودة كتبها {{name}} بتاريخ {{day}}',
   'administration.goodsReceipts.receivable.draftOf': 'مسودة بتاريخ {{day}}',
-  'administration.goodsReceipts.receivable.empty': 'لا يوجد ما ينتظر توريده إلى مخازنك.',
+  'administration.goodsReceipts.receivable.empty':
+    'لا يوجد ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
   'administration.goodsReceipts.receivable.emptyOrder':
-    'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.',
+    'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
   'administration.goodsReceipts.receivable.emptyFiltered':
     'لا يوجد ما ينتظر توريده مطابقًا لعوامل التصفية.',
   'administration.goodsReceipts.receivable.record': 'تسجيل الاستلام',

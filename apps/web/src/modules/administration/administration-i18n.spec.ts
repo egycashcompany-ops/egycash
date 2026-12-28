@@ -1004,13 +1004,13 @@ describe('the stock’s words that would mislead by another', () => {
     ['goodsReceipts.receivable.received', 'المستلم', 'Received'],
     [
       'goodsReceipts.receivable.empty',
-      'لا يوجد ما ينتظر توريده إلى مخازنك.',
-      'Nothing is still to come to your warehouses.',
+      'لا يوجد ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+      'Nothing is still to come to your warehouses within the branch chosen in the top bar.',
     ],
     [
       'goodsReceipts.receivable.emptyOrder',
-      'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك.',
-      'Nothing on this purchase order is still to come to your warehouses.',
+      'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+      'Nothing on this purchase order is still to come to your warehouses within the branch chosen in the top bar.',
     ],
     ['goodsReceipts.rejected', 'به مرفوض', 'Has refused goods'],
     [

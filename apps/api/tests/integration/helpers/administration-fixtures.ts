@@ -10,7 +10,8 @@
 // `approvedRequest` (P3.2) is a purchase request past its chain, for whoever cites one; `awardedRfq`
 // (P4.4) an RFQ with its award made, for whoever orders from it; and `orderedClaims` what the orders
 // and the purchase requests each say was ordered, which a suite that moves either holds equal; so
-// does `stockBooks` (P5.1) for what the ledger and the balances each say a store holds.
+// does `stockBooks` (P5.1) for what the ledger and the balances each say a store holds. And
+// `stockIntegrityHeld` (P5.10) asks the shipped integrity report the same, and more, of whatever a case left.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
@@ -24,6 +25,8 @@ import {
   type AdministrationQuotationDto,
   type AdministrationQuotationUploadDto,
   type AdministrationRfqDetailDto,
+  type AdministrationStockDifferenceDto,
+  type AdministrationStockIntegrityCheck,
   type DataScope,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../../src/platform/kernel/bootstrap';
@@ -35,8 +38,11 @@ import { AdministrationPurchaseOrderModel } from '../../../src/modules/administr
 import { orderStatusOf } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request-lifecycle';
 import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../../src/modules/administration/procurement/rfqs/rfq.model';
+import { administrationStockIntegrity } from '../../../src/modules/administration/reports';
+import { AdministrationOpeningBalanceModel } from '../../../src/modules/administration/warehouses/opening-balances/opening-balance.model';
 import { AdministrationStockBalanceModel } from '../../../src/modules/administration/warehouses/stock/stock-balance.model';
 import { AdministrationStockMovementModel } from '../../../src/modules/administration/warehouses/stock/stock-movement.model';
+import { AdministrationStockAdjustmentModel } from '../../../src/modules/administration/warehouses/stock-adjustments/stock-adjustment.model';
 import { rbacService } from '../../../src/platform/rbac';
 import { userService } from '../../../src/platform/users';
 import { settingsService } from '../../../src/platform/settings';
@@ -552,6 +558,92 @@ export const stockBooks = async (): Promise<{
       ]),
   );
   return { moved, stands };
+};
+
+/** A difference that a world planted on purpose, as the integrity report tells it. */
+export interface KnownDifference extends Pick<
+  AdministrationStockDifferenceDto,
+  'figure' | 'expected' | 'actual'
+> {
+  check: AdministrationStockIntegrityCheck;
+  /** Null of what the check is not of. */
+  documentId: string | null;
+  warehouseId: string | null;
+  itemId: string | null;
+}
+
+/**
+ * That the integrity report (P5 plan §7.15), the shipped one and over the whole database, ran its four
+ * checks and found what `known` says, each of them, and nothing else. A world that plants a difference
+ * tells it, and leaves no check out: one left out would hide the lost stock that this is for.
+ */
+export const stockIntegrityHeld = async (known: readonly KnownDifference[] = []): Promise<void> => {
+  const { checks } = await administrationStockIntegrity({});
+  const row = (one: KnownDifference): string =>
+    [one.check, one.figure, one.documentId, one.warehouseId, one.itemId, one.expected, one.actual]
+      .map(String)
+      .join(' ');
+  const planted = new Set(known.map(row));
+  // It lists the first hundred of a check, and counts them all.
+  const others = checks.flatMap(({ check, differences }) =>
+    differences.filter(
+      ({ document, warehouse, item, ...sides }) =>
+        !planted.has(
+          row({
+            ...{ ...sides, check, documentId: document?.id ?? null },
+            ...{ warehouseId: warehouse?.id ?? null, itemId: item?.id ?? null },
+          }),
+        ),
+    ),
+  );
+  expect(others, 'the integrity report finds nothing that no world planted').toEqual([]);
+  const told = (check: AdministrationStockIntegrityCheck): number =>
+    known.filter((one) => one.check === check).length;
+  expect(
+    Object.fromEntries(checks.map(({ check, ran, found }) => [check, ran ? found : 'not run'])),
+    'and all that one did, in each of its checks',
+  ).toEqual({
+    balances: told('balances'),
+    documents: told('documents'),
+    counters: told('counters'),
+    requests: told('requests'),
+  });
+};
+
+/**
+ * What the worlds of the stock write past every route, as the report tells it: stock that moved for a
+ * document that is not on file, `ADJ-TEST`; and a posted opening or adjustment of 2024, a year that no
+ * series gives numbers in, which moved nothing.
+ */
+export const plantedStock = async (): Promise<KnownDifference[]> => {
+  const ofPast = { status: 'posted', number: /^(ADJ|OB)-2024-/ } as const;
+  const [movements, openings, adjustments] = await Promise.all([
+    AdministrationStockMovementModel.find({ 'source.docNumber': /^ADJ-TEST/ })
+      .lean()
+      .exec(),
+    AdministrationOpeningBalanceModel.find(ofPast).lean().exec(),
+    AdministrationStockAdjustmentModel.find(ofPast).lean().exec(),
+  ]);
+  const of = (
+    documentId: Types.ObjectId,
+    { warehouseId, itemId }: { warehouseId: Types.ObjectId; itemId: Types.ObjectId },
+    expected: number,
+    actual: number,
+  ): KnownDifference => ({
+    check: 'documents',
+    figure: 'movedQty',
+    documentId: String(documentId),
+    warehouseId: String(warehouseId),
+    itemId: String(itemId),
+    expected,
+    actual,
+  });
+  return [
+    ...movements.map((one) => of(one.source.docId, one, 0, one.qty)),
+    ...[...openings, ...adjustments].flatMap(({ _id, warehouseId, lines }) =>
+      lines.map(({ itemId, qty }) => of(_id, { warehouseId, itemId }, qty, 0)),
+    ),
+  ];
 };
 
 // ── Warehouses (P1a.3) ──────────────────────────────────────────────────────

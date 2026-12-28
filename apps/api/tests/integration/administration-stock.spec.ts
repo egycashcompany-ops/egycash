@@ -42,10 +42,13 @@ import {
   administrationApi,
   bootAdministration,
   data,
+  plantedStock,
   refusal,
   stockBooks,
+  stockIntegrityHeld,
   stopAdministration,
   type AdministrationWorld,
+  type KnownDifference,
 } from './helpers/administration-fixtures';
 import { commandsOn, explainAggregate } from './helpers/explain-plan';
 
@@ -196,10 +199,33 @@ afterAll(async () => {
   await stopAdministration();
 }, 60_000);
 
-/** Whatever a case was about, what a store holds is what moved in it (exit criterion of P5). */
+/** What the orders that a case wrote raw say came of them, for there is no receipt of any. */
+const receivedByHand = async (): Promise<KnownDifference[]> =>
+  (
+    await AdministrationPurchaseOrderModel.find({ number: /^PO-TEST-/ })
+      .lean()
+      .exec()
+  ).flatMap(({ _id, lines }) =>
+    lines
+      .filter(({ receivedQty }) => receivedQty > 0)
+      .map(({ itemId, receivedQty }) => ({
+        check: 'counters',
+        figure: 'receivedQty',
+        documentId: String(_id),
+        warehouseId: null,
+        itemId: String(itemId),
+        expected: 0,
+        actual: receivedQty,
+      })),
+  );
+/**
+ * Whatever a case was about, what a store holds is what moved in it (exit criterion of P5). The integrity
+ * report says the same, but for the documents: `post` moves stock for one that is not on file.
+ */
 afterEach(async () => {
   const { moved, stands } = await stockBooks();
   expect(stands).toEqual(moved);
+  await stockIntegrityHeld([...(await plantedStock()), ...(await receivedByHand())]);
 });
 
 describe('one posting', () => {

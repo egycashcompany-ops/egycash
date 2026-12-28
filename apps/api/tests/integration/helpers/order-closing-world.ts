@@ -81,9 +81,12 @@ import {
   data,
   orderedClaims,
   plantEmployee,
+  plantedStock,
   refusal,
   stockBooks,
+  stockIntegrityHeld,
   type AdministrationWorld,
+  type KnownDifference,
 } from './administration-fixtures';
 
 export const VIEW = 'administrationPurchaseOrder.view';
@@ -694,8 +697,9 @@ const HOOKS: readonly AdministrationHookPoint[] = [
  * checks 1, 2 and 5): a line received what the posted documents say of it, and with what was cancelled no
  * more than was ordered; an order says how far its lines have come, and is stamped closed when it is; a
  * request is closed only once every line of it is ordered or cancelled, and is not left open once no order
- * holds any of it; and a store holds what moved in it, never less than nothing. What a case mocked, hooked
- * or set the clock to is let go of first.
+ * holds any of it; and a store holds what moved in it, never less than nothing. The integrity report says the
+ * same of them all, but for what `giveBack` took off an order with no return. What a case mocked, hooked or
+ * set the clock to is let go of first.
  */
 export const closingHeldAfterEach = async (): Promise<void> => {
   vi.useRealTimers();
@@ -756,6 +760,20 @@ export const closingHeldAfterEach = async (): Promise<void> => {
       expect(claimed.has(String(_id)), `${name}: an order holds it open`).toBe(true);
     }
   }
+  const gaveBack = orders.flatMap(({ _id: orderId, lines }) =>
+    lines
+      .filter(({ _id }) => takenBack.has(String(_id)))
+      .map(({ _id, itemId, receivedQty }): KnownDifference => ({
+        check: 'counters',
+        figure: 'receivedQty',
+        documentId: String(orderId),
+        warehouseId: null,
+        itemId: String(itemId),
+        expected: receivedQty + (takenBack.get(String(_id)) ?? 0),
+        actual: receivedQty,
+      })),
+  );
+  await stockIntegrityHeld([...(await plantedStock()), ...gaveBack]);
 };
 
 export const bootOrderClosing = async (label: string): Promise<ClosingWorld> => {

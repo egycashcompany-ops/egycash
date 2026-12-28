@@ -1,4 +1,4 @@
-// How the purchase orders' hooks read and write (P4 plan §8.2, §9.4; P4.W4). No signal says that the
+// How the purchase orders' hooks read and write (P4 plan §8.2, §9.4; P4.W4, P5.W5b). No signal says that the
 // signed copy's scan has answered, so the record asks again while it is pending, on the module's wait;
 // and each write hands the API what the screen handed it. What each re-reads after its answer is in
 // `administration-keys.spec.ts`. The specs have no DOM, so each hook is called for the options it hands
@@ -19,11 +19,15 @@ vi.mock('./purchase-orders-api', async (original) => ({
   ...(await original<typeof api>()),
   printPurchaseOrder: vi.fn(),
   issuePurchaseOrder: vi.fn(),
+  cancelPurchaseOrder: vi.fn(),
+  closePurchaseOrder: vi.fn(),
   filePurchaseOrderSignedCopy: vi.fn(),
   removePurchaseOrderSignedCopy: vi.fn(),
 }));
 
 const {
+  useCancelPurchaseOrder,
+  useClosePurchaseOrder,
   useFilePurchaseOrderSignedCopy,
   useIssuePurchaseOrder,
   usePrintPurchaseOrder,
@@ -99,6 +103,21 @@ describe('a write hands the API what the screen handed it', () => {
       call: api.issuePurchaseOrder,
       input: { id: 'po-1', body: { version: 3 } },
       sent: ['po-1', { version: 3 }],
+    },
+    // The two that end an order are two addresses: each refuses what the other takes.
+    {
+      name: 'the cancel, by the order, its version and its reason',
+      hook: useCancelPurchaseOrder,
+      call: api.cancelPurchaseOrder,
+      input: { id: 'po-1', body: { version: 3, reason: 'لم تعد مطلوبة' } },
+      sent: ['po-1', { version: 3, reason: 'لم تعد مطلوبة' }],
+    },
+    {
+      name: 'the short-close, by the order, its version and its reason',
+      hook: useClosePurchaseOrder,
+      call: api.closePurchaseOrder,
+      input: { id: 'po-1', body: { version: 3, reason: 'تعذّر على المورد استكمالها' } },
+      sent: ['po-1', { version: 3, reason: 'تعذّر على المورد استكمالها' }],
     },
     {
       name: 'the signed copy filed, by its file and the order’s version',

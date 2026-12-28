@@ -16,7 +16,8 @@
 //
 // WHOEVER HOLDS `.create` ALONE JOINS NO ROOM (P5 plan §10.1), so no signal reaches them: what is due at
 // their stores is read again on the return to the tab. So is a record, whose draft says what is still to
-// come.
+// come. So are an order's receipts, on the order's own page: whoever holds the order's `.approve` and not
+// its `.view` opens that page and joins no room either.
 import {
   isCancelledError,
   useQuery,
@@ -34,6 +35,7 @@ import {
   administrationKeys,
   goodsReceiptKey,
   goodsReceiptListKey,
+  orderGoodsReceiptsKey,
   receivableKey,
 } from './administration-keys';
 import { useAdministrationAct } from './catalog-queries';
@@ -55,6 +57,16 @@ export const useReceivable = (params: AdministrationListParams, enabled = true) 
     queryFn: () => api.listReceivable(params),
     placeholderData: (prev) => prev,
     enabled,
+    refetchOnWindowFocus: true,
+  });
+
+/** An order's receipts, once the order was sent. No page is kept: another order's must never show here. */
+export const useOrderGoodsReceipts = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: orderGoodsReceiptsKey(id),
+    queryFn: () => api.listOrderGoodsReceipts(id),
+    enabled,
+    retry: false,
     refetchOnWindowFocus: true,
   });
 

@@ -119,7 +119,7 @@ const COLUMNS = [
   ['warehouse', `${P}.lines.warehouse`],
 ] as const;
 
-/** What was cancelled of a line, and what stays on order of it. */
+/** What was cancelled of a line, and what it then comes to, whatever has come of it since. */
 const cutOf = ({
   qty,
   cancelledQty,

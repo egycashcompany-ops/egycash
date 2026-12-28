@@ -8,9 +8,10 @@
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`), or a decision already settled (422
 // `ADMINISTRATION_APPROVAL_NOT_PENDING`) — re-reads them too, so the record behind its dialog shows the
 // order as it now is. So does a save, a submission or a cancel of a part refused for what the order
-// asks or holds: another act may have taken it since. And so does an act no answer came to, which may
-// have landed. The issue is such an act (P4.W4); the signed copy's two add 404 `NOT_FOUND`, for another
-// reader may have taken it off already.
+// asks or holds, and an order's end refused for a goods receipt: another act may have taken it, or a
+// store recorded one, since. And so does an act no answer came to, which may have landed. The issue is
+// such an act (P4.W4); the signed copy's two add 404 `NOT_FOUND`, for another reader may have taken it
+// off already.
 //
 // THE PRINT IS A WRITE HERE, unlike the RFQ's: a paper of record is counted on the order, and the count
 // and its day come from the record alone. So it re-reads as every write does, and on each refusal of
@@ -33,6 +34,7 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type CancelAdministrationPurchaseOrder,
   type CancelAdministrationPurchaseOrderRemainder,
+  type CloseAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
   type IssueAdministrationPurchaseOrder,
@@ -197,10 +199,10 @@ export const submitPurchaseOrderCallbacks = createPurchaseOrderCallbacks;
 /** The same of the cancel of a part, which its lines' quantities can refuse. */
 export const cancelPurchaseOrderRemainderCallbacks = createPurchaseOrderCallbacks;
 
-/**
- * What a decision, a return, an issue and a cancel do once answered; one that may have landed re-reads
- * too.
- */
+/** The same of the two acts that end an order, which a goods receipt can refuse (P5.W5b). */
+export const endPurchaseOrderCallbacks = createPurchaseOrderCallbacks;
+
+/** What a decision, a return and an issue do once answered; one that may have landed re-reads too. */
 export const actPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_ACT_REREADS));
 
@@ -269,7 +271,16 @@ export const useCancelPurchaseOrder = () => {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrder }) =>
       api.cancelPurchaseOrder(id, body),
-    ...actPurchaseOrderCallbacks(qc),
+    ...endPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useClosePurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CloseAdministrationPurchaseOrder }) =>
+      api.closePurchaseOrder(id, body),
+    ...endPurchaseOrderCallbacks(qc),
   });
 };
 

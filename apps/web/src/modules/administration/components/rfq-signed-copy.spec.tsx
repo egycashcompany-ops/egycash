@@ -277,6 +277,8 @@ describe('the card', () => {
       expect(button(`${P}.${key}`)?.title, key).toBe(ar(`${P}.${key}`));
     }
     expect(html.match(/data-signed-copy-file=""/gu)).toHaveLength(1);
+    // An award's copy may always be taken off, so nothing says that it stays, as a closed order's does.
+    expect(html).not.toContain('data-signed-copy-kept');
     record({ awardSignedCopy: signedCopy(), availableActions: MAY_NOT });
     drawn();
     expect(listed()).toEqual([undefined, true, true]);

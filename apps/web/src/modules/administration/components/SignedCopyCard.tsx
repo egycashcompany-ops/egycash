@@ -8,7 +8,8 @@
 // THE SERVER'S `signedCopy` ACT GATES EVERY WRITE, disabled with its reason where the reader's reach
 // does not cover the document; whoever may read the document may open the copy. Each write sends the
 // version of the record as it now is, so a retry after a moved version carries the new one. The act does
-// not say that a closed order keeps its copy (OD-59 (iii)), so `withdrawable` does.
+// not say that a closed order keeps its copy (OD-59 (iii)), so `withdrawable` does, and `words.kept` tells
+// whoever may still file one why it cannot be taken off.
 //
 // A COPY MAY BE FILED AGAIN WHATEVER ITS SCAN SAYS, a blocked or an archived one above all: the new file is
 // one of its own. Taking it off asks no reason; its file goes with it, and another may be filed after it.
@@ -124,6 +125,8 @@ interface SignedCopyCardProps {
     moved: string;
     /** Why the act is held back. */
     reason: (key: string) => string;
+    /** Why a copy that may still be replaced is not taken off, where a record's status keeps it. */
+    kept?: string;
   };
   /** The alert for a refused press, or null before one: `failed` when its re-read came to nothing. */
   alert: (error: unknown, failed: boolean) => string | null;
@@ -542,6 +545,11 @@ const SignedCopyCard = ({
               </div>
             </div>
           )}
+          {copy !== null && act?.enabled === true && !withdrawable && words.kept !== undefined && (
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400" data-signed-copy-kept="">
+              {words.kept}
+            </p>
+          )}
         </CardBody>
       </div>
 
@@ -648,6 +656,7 @@ export const PurchaseOrderSignedCopy = ({
         removeBody: t(`${ORDER}.signedCopy.removeBody`),
         moved: t(`${ORDER}.refusals.moved`),
         reason: (key) => t(`${ORDER}.reasons.${key}`),
+        kept: t(`${ORDER}.signedCopy.kept`),
       }}
       alert={(error, failed) =>
         alertOf(error, t(`${ORDER}.refusals.${failed ? 'staleUnread' : 'stale'}`), (refused) =>

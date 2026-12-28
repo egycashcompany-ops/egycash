@@ -1115,6 +1115,8 @@ describe('a purchase order’s refusal, and where its words belong (P4.W2)', () 
     [BLOCKED, 'status', 'notAvailable', `${P}.paperNotAvailable`, null],
     // An issued order that a goods receipt was posted on is ended, and no more cancelled (P5.5).
     [BLOCKED, 'receipts', 'posted', `${P}.receiptPosted`, null],
+    // And one that none was posted on is cancelled, not ended short (P5.W5b).
+    [BLOCKED, 'receipts', 'none', `${P}.receiptNone`, null],
   ] as const;
 
   it.each(ROWS.map(([code, field, detail, key, place]) => ({ code, field, detail, key, place })))(
@@ -1343,6 +1345,31 @@ describe('a refused cancel of a part, and where its words belong (P4.W3)', () =>
       expect(words, code).toHaveLength(code === 'duplicateLine' ? 0 : 1);
       for (const { key } of words) expect(REMAINDER_REFUSAL_KEYS).toContain(key);
     }
+  });
+
+  it('points to the act the server names, where the cut would leave nothing to come (P5.W5b)', () => {
+    const left = (of: 'order' | 'request', message?: string) =>
+      remainderRefusalWords(
+        refused(BLOCKED, [
+          {
+            field: 'lines',
+            code: of === 'order' ? 'nothingLeft' : 'nothingOpen',
+            ...(message === undefined ? {} : { message }),
+          },
+        ]),
+        of,
+      );
+    expect(left('order', 'cancel')).toEqual([{ key: `${ORDER}.nothingLeft`, place: null }]);
+    expect(left('order', 'close')).toEqual([{ key: `${ORDER}.nothingLeftClose`, place: null }]);
+    // With no message, or one the module does not know, the order's cancel, as it always was.
+    for (const message of [undefined, 'somethingNew']) {
+      expect(left('order', message)).toEqual([{ key: `${ORDER}.nothingLeft`, place: null }]);
+    }
+    for (const key of ['nothingLeft', 'nothingLeftClose']) {
+      expect(REMAINDER_REFUSAL_KEYS).toContain(`${ORDER}.${key}`);
+    }
+    // A request has no such act, whatever the message.
+    expect(left('request', 'close')).toEqual([{ key: `${REQUEST}.nothingOpen`, place: null }]);
   });
 
   it('names the RFQ that holds a chosen line by its number, for a link to it, and a draft as one', () => {

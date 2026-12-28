@@ -431,7 +431,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(answerOf('updateAdministrationSignatories')).toContain('noContent(res)');
   });
 
-  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw (P4.W1 to P4.W4)', () => {
+  it('the purchase orders: list, what awaits a decision, the export, one, what a draft may take, the create, the edit, the signed copy and each act its screens draw, the short-close with them (P4.W1 to P4.W4, P5.W5b)', () => {
     const routes = read('procurement/purchase-orders/purchase-order.routes.ts');
     const served = declared(routes);
     for (const route of [
@@ -451,6 +451,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       'post /:id/signed-copy',
       'delete /:id/signed-copy',
       'post /:id/cancel',
+      'post /:id/close',
       'post /:id/cancel-remainder',
     ]) {
       expect(served.has(route), route).toBe(true);
@@ -469,9 +470,16 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       '`/administration/purchase-orders/award${buildQuery(query)}`',
       '`/administration/purchase-orders/export${buildQuery(filters)}`',
       "post<AdministrationPurchaseOrderDetailDto | undefined>('/administration/purchase-orders', body)",
-      ...['submit', 'decide', 'return', 'print', 'issue', 'cancel', 'cancel-remainder'].map(
-        (act) => `\`/administration/purchase-orders/\${id}/${act}\``,
-      ),
+      ...[
+        'submit',
+        'decide',
+        'return',
+        'print',
+        'issue',
+        'cancel',
+        'close',
+        'cancel-remainder',
+      ].map((act) => `\`/administration/purchase-orders/\${id}/${act}\``),
       'fetchBlob(`/administration/purchase-orders/${id}/signed-copy`)',
     ]) {
       expect(ORDER_CLIENT, call).toContain(call);
@@ -482,7 +490,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A write answers 204 to who may write and not read.
     expect(
       ORDER_CLIENT.match(/post<AdministrationPurchaseOrderDetailDto \| undefined>\(/gu),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
     // The print sends nothing, its body being strict and empty, and always answers its paper.
     expect(ORDER_CLIENT).toContain(
       'post<AdministrationPurchaseOrderPaperDto>(`/administration/purchase-orders/${id}/print`, {})',
@@ -659,12 +667,13 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
   });
 
-  it('the goods receipts: list, what is due, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b)', () => {
+  it('the goods receipts: list, what is due, an order’s, one, a draft written and edited, and its cancel (P5.W3a, P5.W3b, P5.W5a)', () => {
     const routes = read('warehouses/goods-receipts/goods-receipt.routes.ts');
     const served = declared(routes);
     for (const route of [
       'get /',
       'get /receivable',
+      'get /of-order/:id',
       'get /:id',
       'post /',
       'patch /:id',
@@ -678,11 +687,14 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     // A literal registered after '/:id' would be read as a receipt's id — and 400.
     const registered = (path: string): number =>
       routes.search(new RegExp(`router\\.get\\(\\s*'${path}'`, 'u'));
-    expect(registered('/receivable')).toBeGreaterThan(-1);
-    expect(registered('/receivable')).toBeLessThan(registered('/:id'));
+    for (const literal of ['/receivable', '/of-order/:id']) {
+      expect(registered(literal), literal).toBeGreaterThan(-1);
+      expect(registered(literal), literal).toBeLessThan(registered('/:id'));
+    }
     for (const call of [
       '`/administration/goods-receipts${buildQuery(params)}`',
       '`/administration/goods-receipts/receivable${buildQuery(params)}`',
+      '`/administration/goods-receipts/of-order/${id}`',
       'get<AdministrationGoodsReceiptDetailDto>(`/administration/goods-receipts/${id}`)',
     ]) {
       expect(RECEIPT_CLIENT, call).toContain(call);

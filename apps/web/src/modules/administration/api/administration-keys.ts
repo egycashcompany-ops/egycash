@@ -208,6 +208,13 @@ export const goodsReceiptListKey = (params: object): readonly unknown[] =>
 export const receivableKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'goodsReceipts', { receivable: params });
 
+/**
+ * An order's receipts, by the ORDER's id (P5.W5a) — under `goodsReceipts`, so the topic of the order, of a
+ * receipt and of a return each re-read it.
+ */
+export const orderGoodsReceiptsKey = (id: string): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'goodsReceipts', { ofOrder: id });
+
 /** One goods receipt's record (P5.W3) — under `goodsReceipts`, so its topic and its acts re-read it. */
 export const goodsReceiptKey = (id: string): readonly unknown[] =>
   detailKey(ADMINISTRATION_MODULE, 'goodsReceipts', id);

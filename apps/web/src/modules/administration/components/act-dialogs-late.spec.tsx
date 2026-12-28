@@ -21,6 +21,7 @@ import {
   CancelPurchaseOrderRemainderDialog,
   CancelPurchaseRequestRemainderDialog,
 } from './CancelRemainderDialog';
+import { ClosePurchaseOrderDialog } from './ClosePurchaseOrderDialog';
 import { CancelGoodsReceiptDialog } from './GoodsReceiptActionDialogs';
 import {
   CancelOpeningBalanceDialog,
@@ -102,6 +103,7 @@ const DIALOGS = [
   ['purchaseOrders', 'return', <ReturnPurchaseOrderDialog {...read} order={order} />],
   ['purchaseOrders', 'issue', <IssuePurchaseOrderDialog {...read} order={order} />],
   ['purchaseOrders', 'cancel', <CancelPurchaseOrderDialog {...read} order={order} />],
+  ['purchaseOrders', 'end short', <ClosePurchaseOrderDialog {...read} order={order} />],
   [
     'purchaseOrders',
     'cancel a part',

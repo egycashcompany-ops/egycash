@@ -3,6 +3,9 @@
 // A). One row per order, the newest first, as the API sent them; written after the RFQs' citations
 // (`RfqCitations.tsx`).
 //
+// WHAT HAS ARRIVED STANDS BESIDE THE STATUS OF AN ORDER THAT WAS SENT (P5.W5a), where the rows carry it: a
+// purchase request's do, for whoever asked waits for the goods, and an RFQ's do not.
+//
 // AN RFQ'S CARD IS ALSO WHERE AN ORDER IS WRITTEN FROM (P4.W2): under its orders stand the suppliers
 // with something left to order, each with its button. A draft holds nothing, so its supplier keeps one;
 // a supplier whose lines are all on orders has none.
@@ -12,6 +15,7 @@
 import { type ReactNode } from 'react';
 import {
   type AdministrationPurchaseOrderAwardOfferDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderRefDto,
   type Locale,
 } from '@ecms/contracts';
@@ -22,36 +26,50 @@ import { useCan } from '../../../platform/rbac/Can';
 import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { formatNumber, localized } from '../../../shared/lib/format';
-import { purchaseOrderUnnumberedKey, stillToOrder } from '../lib/purchase-order-view';
+import {
+  purchaseOrderSupplyKey,
+  purchaseOrderUnnumberedKey,
+  stillToOrder,
+} from '../lib/purchase-order-view';
 import { PurchaseOrderStatusBadge } from './PurchaseOrderStatusBadge';
 
 const P = 'administration.purchaseOrders.citations';
 
 const LINK = 'text-brand-700 hover:underline dark:text-brand-300';
 
-export const OrderCitations = ({
-  orders,
-}: {
-  orders: readonly AdministrationPurchaseOrderRefDto[];
-}): JSX.Element => {
+/** An order as a document names it, with what has arrived of it where the document's answer says so. */
+type CitedOrder = AdministrationPurchaseOrderRefDto & {
+  receiptStatus?: AdministrationPurchaseOrderReceiptStatus;
+};
+
+export const OrderCitations = ({ orders }: { orders: readonly CitedOrder[] }): JSX.Element => {
   const t = useT();
   return (
     <div className="flex flex-col gap-1">
-      {orders.map(({ id, number, status }) => (
-        <div key={id} className="flex flex-wrap items-center gap-1.5" data-order-citation={id}>
-          <Link to={`/administration/purchase-orders/${id}`} className={LINK}>
-            {number === null ? (
-              <span className="whitespace-nowrap">{t(purchaseOrderUnnumberedKey(status))}</span>
-            ) : (
-              <span dir="ltr" className="whitespace-nowrap font-mono text-xs">
-                {number}
-              </span>
+      {orders.map((order) => {
+        const { id, number, status } = order;
+        const supplyKey = purchaseOrderSupplyKey(order);
+        return (
+          <div key={id} className="flex flex-wrap items-center gap-1.5" data-order-citation={id}>
+            <Link to={`/administration/purchase-orders/${id}`} className={LINK}>
+              {number === null ? (
+                <span className="whitespace-nowrap">{t(purchaseOrderUnnumberedKey(status))}</span>
+              ) : (
+                <span dir="ltr" className="whitespace-nowrap font-mono text-xs">
+                  {number}
+                </span>
+              )}
+            </Link>
+            {/* A draft that took no number is named «مسودة» already. */}
+            {!(number === null && status === 'draft') && (
+              <PurchaseOrderStatusBadge status={status} />
             )}
-          </Link>
-          {/* A draft that took no number is named «مسودة» already. */}
-          {!(number === null && status === 'draft') && <PurchaseOrderStatusBadge status={status} />}
-        </div>
-      ))}
+            {supplyKey !== null && (
+              <span className="text-xs text-slate-500 dark:text-slate-400">{t(supplyKey)}</span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -121,7 +139,7 @@ export const OrdersCard = ({
   className,
   children,
 }: {
-  orders: readonly AdministrationPurchaseOrderRefDto[];
+  orders: readonly CitedOrder[];
   className: string;
   /** What stands under the orders: on an RFQ, who may still be ordered from. */
   children?: ReactNode;

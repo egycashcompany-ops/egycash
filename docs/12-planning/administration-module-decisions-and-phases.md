@@ -7128,6 +7128,100 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while nothing that stands on it is merged. P5.W5 reads the list and
     P5.W4 `stockTracked`, and P5.W5 is itself never reverted while a receipt is posted. It stores nothing, so nothing is
     left behind.
+- **P5.W5a built** (2026-12-27). What has arrived of a purchase order, on screen, as the P5 re-detail's §9.4 and §13.2
+  say: its supply and its lateness on the record and in the register, what was received of each line and what is still
+  to come, how it closed, and the card «أذون الاستلام» with the returns of each receipt; beside the orders of a purchase
+  request, what has arrived of each, and the day the request closed; and why a closed order's signed copy stays. It
+  reads what P5.8b built (`GET /goods-receipts/of-order/:id`): no route, key or contract of the API changes, and no page
+  is new. Where the code had to choose, or does other than the re-detail says:
+  - *P5.W5 was built in two parts and merged as one pull request* (§3, corrected there): what has arrived, then how an
+    order ends. No screen posts a receipt before P5.W4.
+  - *The supply is said of an order that is issued or closed,* and of no other. The server keeps `notReceived` on one
+    that was never sent, where it would read as goods still awaited. One rule decides it (`showsSupply`) for the fact,
+    the card and its read, the register's cell and the request's row.
+  - *The register's filter answers as the server keeps the word,* so «لم يصل منه شيء» finds drafts and cancelled orders
+    too, each with a dash; the filter of status narrows them. The file follows the filter and has no column of supply.
+  - *Late is worked out on the page,* by the calendar in Cairo and the server's own test: an issued order whose day has
+    passed, one that partly arrived too. The day itself is not late. It is a grey note on the record and a red badge in
+    the register, and nothing filters or orders by it. The request's card does not say it, for a request's answer holds
+    no delivery day.
+  - *«المتبقي توريده» stands where something came or was cancelled and more may come:* on an approved order with a part
+    cancelled too, and as 0 under a line that came whole while the order waits for its others.
+  - *Two labels turned untrue once goods came, and changed their words but not their figures* (§9.4, corrected there):
+    what the order comes to after a cancel, on the supplier's paper too, and what each request holds of a line.
+  - *Nobody closes an order that its last receipt completed,* so that step has its day and a note and names nobody. One
+    ended short says by whom, as the server names them, and why; the name is a dash once their account is gone. Nobody
+    closes a request, whose day stands alone.
+  - *The card's read is the page's, and its failure is the card's alone.* Refused, it shows nothing it held, says so
+    with a retry, and the order is asked for again. Failed over a list it held, it says so under the rows, beside the
+    app's own toast. The alert above the page, the lines and the dialogs speak of the order, and never hear of it. The
+    page's own retry asks for the receipts too where neither came.
+  - *A receipt out of the reader's reach is listed all the same,* in the same words and with no link: a gap would read
+    as nothing arrived. It has no id and a draft has no number, so a row is told from the next by its place.
+  - *The card cannot say how much a receipt brought, refused or gave back,* nor what «أخرى» was: the answer holds no
+    figure and no note. An issued order whose only receipt refused everything, or whose goods all went back, says
+    «لم يصل منه شيء», and the card under it shows the receipt; one that has closed says «لم يبقَ منه ما يُورَّد» all the
+    same. Nor does the card say who began a posted one.
+  - *A return says what the order did by the server's word,* `gaveBack`, and never by its kind, for goods sent back
+    while the order was open are to come again as a correction's are. A correction gives no reason beside its kind. Its
+    number is text until P5.W4 gives a return its page.
+  - *The receipts are read again on the return to the tab.* Whoever holds the orders' `.approve` and not their `.view`
+    opens an order and joins no room, so no signal reaches them (§10, added there).
+  - *The signed copy's sentence is said to whoever may replace the copy now.* One whose act is held back cannot, and a
+    reader has nothing to look for. The reason that holds that act back is still in the button's title alone, since
+    P4.W4: a small mend of its own, owed.
+  - *Files that §13.2 did not name for this slice* (added there): `OrderReceipts.tsx`, `GoodsReceiptReturns.tsx`,
+    `SignedCopyCard.tsx` and `administration-keys.ts`.
+  - *Owed to P5.W4:* the link of a return's number, and `GoodsReceiptReturns` on the receipt's record; "post it or
+    cancel it first", which a held cancel says of a draft receipt, turns true then.
+  - *Rollback* (RK-30; §15 there): one revert takes both parts, while no goods receipt is posted, and not once P5.W4 is
+    merged, which stands on it.
+- **P5.W5b built** (2026-12-27, one pull request with P5.W5a). How a purchase order ends once goods came, on screen, as
+  the P5 re-detail's §9.4 and §13.2 say: the short-close «إنهاء أمر الشراء» with its dialog, the second wording of the
+  remainder's cancel and its count, the requests that have closed already, and why an act is held, in words. It calls
+  what P5.5 built (`POST /purchase-orders/:id/close`): no route, key or contract of the API changes, and no page is new.
+  Where the code had to choose, or does other than the re-detail says:
+  - *The act that ends an order is the one its record lists,* held or not (`endingActOf`), and never read off what was
+    received: an order whose only receipt refused everything has nothing received and is still ended short. The body of
+    the remainder's dialog, its held reason and what it says of a cut that leaves nothing to come follow it; its refusal
+    follows the act that the server names. Its count takes off what has arrived, as the server's does.
+  - *The two `nothingLeftClose` change their first half too* (§9.4, corrected there): they say that nothing is still to
+    come, where the first wording says that nothing is left of the order, untrue once goods came.
+  - *The short-close asks no tick.* Its body says that the rest will not arrive, which is what the tick asks of a
+    cancel. It lists no line with nothing to come, and no price.
+  - *It opens on its heading,* not on its first box, as a dialog that has one does. Its only box, the reason, stands
+    under the lines, and the focus there scrolled the sentence and the notices out of sight: on a phone from three lines
+    on, on a computer from six. The shared frame has an option for it, `opensOnHeading`, which no other dialog takes.
+  - *It says that the supplier is owed the paper,* in words of its own, for the order is ended and not cancelled. The
+    re-detail did not name this.
+  - *A cancel overtaken by a posting says so.* Where the record read again lists the short-close, the dialog closes on
+    «رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء»», whichever version the press carried. The server
+    says that sentence only to a reader whose page had read the posting.
+  - *The last receipt, posted while the dialog is open,* leaves nothing to list: the dialog says that the order moved on
+    and holds its confirm. It says none of it while a press is out, nor of a press that landed, for that press is then
+    what closed the order.
+  - *An order that a receipt closed is never taken for an unanswered short-close that landed.* The two are told apart by
+    the reason, which a receipt's closing has none of, and not by who closed it.
+  - *The cancel reads the order again on a refusal by a draft receipt,* as the short-close does. The list of the other
+    acts leaves that code out, and whoever hears no signal would have kept a button that is refused each time.
+  - *The requests that have closed are named only where something of theirs is still to come* (found in the review). One
+    whose lines have all come loses nothing by the short-close, nor by the cancel of a part; one that no line names is
+    kept, since nothing says that it loses nothing (`closedRequestsToLose` in `lib/remainder-form.ts`).
+  - *The cancel of a part judges no box while its own press is out,* and says nothing of what is left (found in the
+    review). The live signal may have the record read again before the answer comes, and the dialog then refused in red
+    what the press had just cancelled. It had done so since P4.W3, of an order and of a request alike.
+  - *Every held act of the header says why in words,* not only those that end or cut the order, each reason once, and
+    the chain's own by its buttons. On an order whose decision stands in the approval's panel, a reason both share is
+    said in both places.
+  - *The paper's `lines.left` is «بعد الإلغاء: {{qty}}»* (§9.4, added there): what was ordered less what was cancelled,
+    whatever has come of it. No screen uses it any more.
+  - *Files that §13.2 did not name for this slice* (added there): `ClosePurchaseOrderDialog.tsx`, `OrderLineFacts.tsx`,
+    `lib/refusals.ts` and `shared/ui/FormDialog.tsx`.
+  - *Owed:* the reason that holds back the signed copy's act, in its title alone since P4.W4. *Owed to P5.W4:* the link
+    of a return's number; `GoodsReceiptReturns` on the receipt's record; `stockReasonKey` for a return's reasons; and
+    "post it or cancel it first", which turns true once a screen posts a receipt.
+  - *Rollback* (RK-30; §15 there): with P5.W5a, in one revert, while no goods receipt is posted and P5.W4 is not merged.
+    Once a receipt is posted it is not reverted: this page alone ends such an order, and counts what is left of it.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

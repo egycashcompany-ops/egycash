@@ -17,6 +17,7 @@ import {
   ADMINISTRATION_POLICY_MAX_BANDS,
   ADMINISTRATION_POSTING_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
@@ -32,6 +33,7 @@ import {
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
+  ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
@@ -130,6 +132,18 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (reason) => `administration.purchaseOrders.reasons.${reason}`,
     ),
   },
+  // Picked from `purchaseOrderReasonKey`, where the order is one to end short (P5.W5b).
+  {
+    name: 'a held cancel of the last unit to come',
+    keys: ['administration.purchaseOrders.reasons.nothingLeftClose'],
+  },
+  // What has arrived of it (P5.W5a).
+  {
+    name: 'an order’s supply',
+    keys: ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES.map(
+      (status) => `administration.purchaseOrders.receiptStatus.${status}`,
+    ),
+  },
   {
     name: 'what was taken of a draft order’s line',
     keys: ['Offer', 'Source'].flatMap((of) => [
@@ -157,6 +171,10 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       'cancelledAt',
       'cancelledBy',
       'cancelReason',
+      // How it closed (P5.W5a).
+      'closedAt',
+      'closedBy',
+      'closeReason',
       // How often its paper was printed, and when it last was (P4.W4).
       'printCount',
       'lastPrintedAt',
@@ -168,8 +186,8 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   },
   { name: 'a purchase order refusal’s detail', keys: ORDER_REFUSAL_KEYS },
   {
-    name: 'what became of an order’s submission, issue or cancel that no answer came to',
-    keys: ['submit', 'issue', 'cancel'].flatMap((act) =>
+    name: 'what became of an order’s submission, issue, cancel or short-close that no answer came to',
+    keys: ['submit', 'issue', 'cancel', 'close'].flatMap((act) =>
       ['landed', 'overtaken'].map((word) => `administration.purchaseOrders.dialogs.${act}.${word}`),
     ),
   },
@@ -489,6 +507,20 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
       (word) => `administration.goodsReceipts.lines.${word}`,
     ),
   },
+  // What a supplier return is, why, and what it did to its order, under the receipt it takes back from
+  // (P5.W5a).
+  {
+    name: 'why goods went back',
+    keys: ADMINISTRATION_SUPPLIER_RETURN_REASONS.map(
+      (reason) => `administration.supplierReturns.reasonCodes.${reason}`,
+    ),
+  },
+  {
+    name: 'which of the two a return is, and what it did to the order',
+    keys: ['kinds.goods', 'kinds.correction', 'order.tookBack', 'order.unchanged'].map(
+      (word) => `administration.supplierReturns.${word}`,
+    ),
+  },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -619,6 +651,8 @@ describe('a toast’s title is read whole on a phone', () => {
       'purchaseOrders.updated',
       'purchaseOrders.outcomes.submitted',
       'purchaseOrders.outcomes.cancelled',
+      // P5.W5b.
+      'purchaseOrders.outcomes.closed',
       'purchaseOrders.outcomes.remainderCancelled',
       // P4.W4: the print's own title is the RFQ's, and so are the signed copy's two.
       'purchaseOrders.exportFailed',
@@ -773,6 +807,134 @@ describe('the stock’s words that would mislead by another', () => {
       'يبدأ إذن الاستلام من أمر شراء ومخزن',
       'A goods receipt starts from a purchase order and a warehouse',
     ],
+    // What has arrived of an order and how it closed, as the plan gives them (P5.W5a).
+    ['purchaseOrders.fields.supply', 'التوريد', 'Supply'],
+    ['purchaseOrders.columns.supply', 'التوريد', 'Supply'],
+    ['purchaseOrders.receiptStatus.notReceived', 'لم يصل منه شيء', 'Nothing has arrived'],
+    ['purchaseOrders.receiptStatus.partiallyReceived', 'وصل جزء منه', 'Partly arrived'],
+    // True of one received whole and of one ended short, so it never says "received in full".
+    [
+      'purchaseOrders.receiptStatus.fullyReceived',
+      'لم يبقَ منه ما يُورَّد',
+      'Nothing left to come',
+    ],
+    ['purchaseOrders.lines.received', 'المستلم: {{qty}}', 'Received: {{qty}}'],
+    ['goodsReceipts.lines.toComeIs', 'المتبقي توريده: {{qty}}', 'Still to come: {{qty}}'],
+    ['purchaseOrders.fields.closedAt', 'تاريخ الإغلاق', 'Closed on'],
+    ['purchaseOrders.fields.closedBy', 'أنهاه', 'Ended by'],
+    ['purchaseOrders.fields.closeReason', 'سبب الإنهاء', 'Reason for ending it'],
+    [
+      'purchaseOrders.closedByReceipt',
+      'أُغلق باكتمال توريده',
+      'Closed when its delivery was complete',
+    ],
+    // The figures under them do not change: once goods came, neither is what is still on order.
+    [
+      'purchaseOrders.lines.held',
+      'نصيبه من الأمر الآن: {{qty}}',
+      'Its part of the order now: {{qty}}',
+    ],
+    [
+      'purchaseOrders.totals.remaining',
+      'قيمة الأمر بعد الإلغاء قبل الضريبة',
+      'Order value after the cancellation, before tax',
+    ],
+    [
+      'purchaseOrders.receipts.none',
+      'لا يوجد إذن استلام على أمر الشراء هذا بعد.',
+      'No goods receipt on this purchase order yet.',
+    ],
+    // Of the receipts alone: the order's own failed read has other words.
+    [
+      'purchaseOrders.receipts.behind',
+      'تعذّرت قراءة أذون الاستلام من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
+      'The goods receipts could not be read again — what shows here is from the last read, and may have changed since.',
+    ],
+    [
+      'purchaseOrders.signedCopy.kept',
+      'أُغلق أمر الشراء، فلا يمكن إزالة النسخة الموقّعة، ويمكن استبدالها.',
+      'This order has closed, so its signed copy can no longer be removed; it can still be replaced.',
+    ],
+    ['purchaseRequests.fields.closedAt', 'تاريخ الإغلاق', 'Closed on'],
+    // A condition and never a forecast: its reader may not see every order.
+    [
+      'purchaseRequests.dialogs.cancelRemainder.body',
+      'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُشترى، ولم يبقَ مفتوحًا أي أمر شراء يشمل شيئًا منه.',
+      'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to buy and no order that holds any of it is still open.',
+    ],
+    // A return's two kinds, and what became of the quantity on the order.
+    ['supplierReturns.kinds.goods', 'إرجاع بضاعة إلى المورد', 'Goods sent back to the supplier'],
+    [
+      'supplierReturns.kinds.correction',
+      'تصحيح خطأ في إدخال الاستلام',
+      'Correction of a receipt typed wrong',
+    ],
+    [
+      'supplierReturns.order.tookBack',
+      'خُصمت الكمية مما استُلم على أمر الشراء.',
+      'The quantity was taken off what the order received.',
+    ],
+    [
+      'supplierReturns.order.unchanged',
+      'لم يتغيّر ما استُلم على أمر الشراء.',
+      'What the order received did not change.',
+    ],
+    ['supplierReturns.reasonCodes.damaged', 'تالف', 'Damaged'],
+    ['supplierReturns.reasonCodes.offSpec', 'مخالف للمواصفات', 'Off specification'],
+    ['supplierReturns.reasonCodes.expired', 'منتهي الصلاحية', 'Expired'],
+    ['supplierReturns.reasonCodes.entryError', 'خطأ في إدخال الاستلام', 'Receipt typed wrong'],
+    ['supplierReturns.reasonCodes.other', 'أخرى', 'Other'],
+    // How an order ends once goods came of it, and what its paper says of a cut (P5.W5b).
+    ['purchaseOrders.acts.close', 'إنهاء أمر الشراء', 'End purchase order'],
+    ['purchaseOrders.dialogs.close.title', 'إنهاء أمر الشراء', 'End the purchase order'],
+    [
+      'purchaseOrders.dialogs.close.body',
+      'لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.',
+      'What is still to come will not arrive. It is cancelled and goes back to the purchase requests, and the order closes for good.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.issued',
+      'صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
+      'This order was issued to the supplier — once it is ended, print it and send them that copy, which says what was cancelled.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.landed',
+      'هذا الإنهاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+      'This ending is recorded in your name — check the order on this page.',
+    ],
+    [
+      'purchaseOrders.dialogs.close.overtaken',
+      'لم يؤكد الخادم إنهاءك أمر الشراء هذا، وقد أنهاه مستخدم آخر.',
+      'The server did not confirm your ending. Another user ended this order.',
+    ],
+    ['purchaseOrders.outcomes.closed', 'أُنهي أمر الشراء', 'Purchase order ended'],
+    [
+      'purchaseOrders.closedRequests',
+      // Worded to hold for one request and for several.
+      'ما يُلغى من نصيب طلب شراء سبق إغلاقه ({{numbers}}) لا يمكن شراؤه من جديد.',
+      'What is cancelled for a purchase request that has closed already ({{numbers}}) cannot be ordered again.',
+    ],
+    [
+      'purchaseOrders.dialogs.cancelRemainder.bodyClose',
+      'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغاء كل المتبقي توريده استخدم «إنهاء أمر الشراء».',
+      'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel all that is still to come, end the order.',
+    ],
+    [
+      'purchaseOrders.reasons.nothingLeftClose',
+      'لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة واحدة — استخدم «إنهاء أمر الشراء».',
+      'One unit is all that is still to come on this order — end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.nothingLeftClose',
+      'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
+      'This leaves nothing still to come on the order — end the order instead.',
+    ],
+    [
+      'purchaseOrders.refusals.receiptNone',
+      'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',
+      'No goods receipt was posted on this order: cancel the order instead.',
+    ],
+    ['purchaseOrders.lines.left', 'بعد الإلغاء: {{qty}}', 'After the cancellation: {{qty}}'],
   ])('%s', (key, arabic, english) => {
     expect(translate('ar', `administration.${key}`)).toBe(arabic);
     expect(translate('en', `administration.${key}`)).toBe(english);
@@ -792,6 +954,20 @@ describe('the stock’s words that would mislead by another', () => {
         translate(locale, 'administration.goodsReceipts.rejectionReasons.other'),
       );
     }
+  });
+
+  it('name, where they send the reader to the act that ends an order, that act by its own title (P5.W5b)', () => {
+    const say = (key: string): string => translate('ar', `administration.purchaseOrders.${key}`);
+    for (const key of [
+      'dialogs.cancelRemainder.bodyClose',
+      'reasons.nothingLeftClose',
+      'refusals.nothingLeftClose',
+      'refusals.receiptPosted',
+    ]) {
+      expect(say(key), key).toContain(`«${say('acts.close')}»`);
+    }
+    expect(say('refusals.receiptNone')).toContain(`«${say('acts.cancel')}»`);
+    expect(say('dialogs.close.title')).toBe(say('acts.close'));
   });
 
   it('name, for more than was to come, the reason as its list does, and the lines due by their title (P5.W3b)', () => {

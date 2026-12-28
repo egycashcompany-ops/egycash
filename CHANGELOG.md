@@ -306,10 +306,50 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: what has arrived of a purchase order, on screen.** P5.W5 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4): a purchase order that was sent to its supplier says what
+  has arrived of it and what is still to come. **No screen posts a goods receipt yet,** so for now an order says that
+  nothing has arrived, unless a receipt was posted through the system's API.
+  - An order's page shows its supply, «التوريد»: «لم يصل منه شيء», «وصل جزء منه» or «لم يبقَ منه ما يُورَّد». An order
+    that is still awaited is marked «متأخر» from the day after its delivery date.
+  - Under the quantity of a line the page says how much of it was received, «المستلم», and how much was cancelled. Where
+    there is either, it also says how much is still to come, «المتبقي توريده», until the order closes.
+  - A new card, «أذون الاستلام», lists the goods receipts written on the order, drafts among them, with the warehouse
+    and the day of each. Under a receipt stand its returns: whether goods went back or a mistake was corrected, why, and
+    whether the order took the quantity back. A receipt opens from there for whoever may read it. Anyone else who may
+    open the order still sees that it is there. No price is shown.
+  - A closed order says when it closed: by whom and why if it was ended early, or that its delivery was complete.
+  - «أوامر الشراء» has a column and a filter for the supply, and marks a late order in red beside its delivery date. The
+    exported file follows the filter.
+  - A purchase request's page says, beside each of its orders that was sent, what has arrived of it, and shows the day
+    the request closed. The dialog that cancels what is left to buy says when the request closes with it.
+  - The signed copy of a closed order can no longer be removed, only replaced. The card now says so to whoever may
+    replace it.
+  - Two labels have new words, since the old ones turn untrue once goods arrive. Their figures do not change. «قيمة
+    المتبقي في الأمر قبل الضريبة» is now «قيمة الأمر بعد الإلغاء قبل الضريبة», on the page and on the printed order.
+    Under each request of a line, «المتبقي له في الأمر» is now «نصيبه من الأمر الآن».
+- **Administrative Affairs: a purchase order can be ended once part of it has arrived.** P5.W5 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.4). **No screen posts a goods receipt yet,** so for now an
+  issued order is still ended by cancelling it, as before, unless a receipt was posted on it through the system's API.
+  - An order that a goods receipt was posted on has «إنهاء أمر الشراء» in place of «إلغاء أمر الشراء», for whoever may
+    cancel an order. The window lists what is still to come of each line and asks for a reason. What is still to come is
+    cancelled and goes back to the purchase requests, and the order closes for good. The window also says to print the
+    order afterwards and send the supplier that copy, which says what was cancelled.
+  - If a goods receipt was posted while the cancel was open, the page says so and names the act to use instead.
+  - Cancelling a part of an order counts what has arrived. Where the part would leave nothing still to come, it says
+    which act ends the order.
+  - The window that ends an order and the one that cancels a part of it name the purchase requests that have closed
+    already while something of theirs is still to come, since what is cancelled of it cannot be ordered again.
+  - When the answer to a cancel of a part came slowly, of an order or of a request, its window could say in red that
+    nothing was left to cancel, though the cancel had gone through. It now waits for the answer.
+  - An act at the top of an order's page that is held back says why in words under the buttons. Until now only the
+    approval's acts did. The reasons of the others there showed on a computer alone, under the mouse.
+  - On the printed order, the quantity that stays of a line after a cancel is worded «بعد الإلغاء» in place of
+    «المتبقي», which would read as goods still to come. The figure does not change.
 - **Administrative Affairs: the goods receipts of a purchase order, for whoever reads the order.** P5.8b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §6.12, §10.1): the system's API says which goods receipts,
-  «أذون الاستلام», stand on a purchase order, «أمر شراء», and what went back of each. **No page shows them yet:** the
-  purchase order's page will, in a later slice.
+  «أذون الاستلام», stand on a purchase order, «أمر شراء», and what went back of each. The purchase order's page shows
+  them from P5.W5 on, above.
   - Whoever may read or approve a purchase order is told its receipts, and needs no permission on goods receipts. One in
     a store of another branch is told too. Each says its number, whether it is a draft or posted, its store, who began
     it and its day. A cancelled one is left out.
@@ -516,9 +556,9 @@ its entry here in the same PR.
     what each was.
   - In «حركة المخزون» the number of an opening balance opens it.
 - **Administrative Affairs: how a purchase order ends once its goods come.** P5.5 of Phase 5
-  (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). It has no screen yet, and
-  **nothing changes until goods receipts exist**, in a slice after this one: «أمر شراء» and «طلب شراء» work as they
-  do today.
+  (`docs/12-planning/administration-module-phase-5.md` §4.4, §7.8 to §7.11). Its screens came with P5.W5, and the
+  posting of goods receipts with P5.8a, both above. **Nothing changes until goods receipts exist:** until then
+  «أمر شراء» and «طلب شراء» work as they did.
   - A purchase order will close by itself when all that is still ordered on it has come.
   - When only part of an order comes, whoever may cancel orders ends it with what came, «إنهاء أمر الشراء», and
     always with a reason. What never came goes back to its purchase requests, to be ordered again.

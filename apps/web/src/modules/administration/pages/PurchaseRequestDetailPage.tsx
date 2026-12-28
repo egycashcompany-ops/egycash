@@ -439,6 +439,14 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   />
                 </>
               )}
+              {/* Nobody closes a request: it closes once nothing of it is left to buy and no order for it
+                  is open, so its day stands alone (P5.W5a). */}
+              {request.closedAt !== null && (
+                <Fact
+                  label={t(`${P}.fields.closedAt`)}
+                  value={formatDate(request.closedAt, locale)}
+                />
+              )}
               {request.cancelledAt !== null && (
                 <>
                   <Fact

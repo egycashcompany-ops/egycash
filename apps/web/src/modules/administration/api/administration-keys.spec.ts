@@ -41,6 +41,7 @@ import {
   itemListKey,
   openingBalanceKey,
   openingBalanceListKey,
+  orderGoodsReceiptsKey,
   procurementPolicyKey,
   purchaseRequestKey,
   purchaseRequestListKey,
@@ -83,6 +84,7 @@ import {
   actPurchaseOrderCallbacks,
   cancelPurchaseOrderRemainderCallbacks,
   createPurchaseOrderCallbacks,
+  endPurchaseOrderCallbacks,
   printPurchaseOrderCallbacks,
   purchaseOrderSignedCopyCallbacks,
   rereadPurchaseOrder,
@@ -320,14 +322,20 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
-    // A receipt's signal reaches its register, its record and what is due, a page of neither the other's,
-    // and so does its order's; the stock's does not, nor an adjustment's (P5.W3a).
+    // A receipt's signal reaches its register, its record, what is due and an order's receipts (P5.W5a),
+    // none of them another's, and so does its order's; the stock's does not, nor an adjustment's (P5.W3a).
     const ofReceipts = [
       goodsReceiptListKey({ page: 1 }),
       receivableKey({ page: 1 }),
       goodsReceiptKey('gr-1'),
+      orderGoodsReceiptsKey('po-1'),
     ];
-    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(3);
+    expect(new Set(ofReceipts.map((key) => JSON.stringify(key))).size).toBe(4);
+    // Two orders' receipts are two lists, and a return's signal reaches each: they name what went back.
+    expect(orderGoodsReceiptsKey('po-1')).not.toEqual(orderGoodsReceiptsKey('po-2'));
+    // Nor are they kept as what is due of it, which answers another shape.
+    expect(orderGoodsReceiptsKey('po-1')).not.toContainEqual({ receivable: expect.anything() });
+    expect(reachedBy('administration.supplierReturn', orderGoodsReceiptsKey('po-1'))).toBe(true);
     for (const key of ofReceipts) {
       for (const topic of ['administration.goodsReceipt', 'administration.purchaseOrder']) {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(true);
@@ -626,6 +634,8 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
       submitPurchaseOrderCallbacks,
       // What is left of a line may have been cancelled, or received, since (P4.W3).
       cancelPurchaseOrderRemainderCallbacks,
+      // A store may have posted a receipt on the order, or drafted one, since (P5.W5b).
+      endPurchaseOrderCallbacks,
     ]) {
       const after = (error?: Error): unknown[] => {
         const qc = new QueryClient();
@@ -662,7 +672,7 @@ describe('a purchase order write’s refusal (P4.W2)', () => {
     expect(after(INTERNAL, 500)).toEqual([]);
   });
 
-  it('re-reads after a decision, a return, an issue or a cancel on what says the order moved, and on what may have landed (P4.W3, P4.W4)', () => {
+  it('re-reads after a decision, a return or an issue on what says the order moved, and on what may have landed (P4.W3, P4.W4)', () => {
     const after = (error?: Error): unknown[] => {
       const qc = new QueryClient();
       return rereads(actPurchaseOrderCallbacks(qc), qc, error);

@@ -1,16 +1,20 @@
 // The register of the purchase orders «أوامر الشراء» (P4 plan §9.4): what was ordered of whom, for how
-// much and by when, the newest first — the server's own order, the only one it answers. Written after
-// the module's RFQ register, in the board frame (OD-83 B): only the rows scroll. A row opens its
-// record; every act on an order is there.
+// much and by when, what has arrived of it and whether it is late, the newest first — the server's own
+// order, the only one it answers. Written after the module's RFQ register, in the board frame (OD-83 B):
+// only the rows scroll. A row opens its record; every act on an order is there.
 //
 // Its filters are the server's, URL-synced and remembered across visits: the start of a number or any
-// part of the supplier's name, several statuses at once, one supplier, and the days it was written.
+// part of the supplier's name, several statuses at once, what has arrived, one supplier, and the days it
+// was written.
 // THE RFQ AND THE PURCHASE REQUEST come from a link alone: they are the link's question, so each is a
 // chip that says which, taken off by its own button, and neither is remembered. A supplier an address
 // holds is such a chip too for whoever may not search suppliers, so no list is narrowed unsaid.
 //
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`): to anyone else it
 // would say their own on every row.
+//
+// THE SUPPLY IS SAID OF AN ORDER THAT WAS SENT, and is a dash on any other (P5.W5a). Its filter answers as
+// the server keeps it, so "nothing has arrived" finds a draft and a cancelled order too, each with its dash.
 //
 // NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's two
 // buttons open the orders awaiting a decision, for whoever may decide them, and write the register to a
@@ -19,8 +23,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   type AdministrationPurchaseOrderDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderStatus,
   type Locale,
 } from '@ecms/contracts';
@@ -29,6 +35,7 @@ import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { useDirectoryProfile } from '../../../platform/directory';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
+import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
@@ -52,14 +59,19 @@ import { LinkChip } from '../components/LinkChip';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { useSupplierFilter } from '../components/SupplierFilter';
-import { purchaseOrderUnnumberedKey, seesSeveralBranches } from '../lib/purchase-order-view';
+import {
+  purchaseOrderIsLate,
+  purchaseOrderSupplyKey,
+  purchaseOrderUnnumberedKey,
+  seesSeveralBranches,
+} from '../lib/purchase-order-view';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
 
 /**
  * Remembered across visits: this screen's filters and view preferences. `page` is derived, and an RFQ
  * or a purchase request is what one link asked about: none of them is kept.
  */
-const REMEMBERED_FILTERS = ['q', 'status', 'supplier', 'from', 'to', 'size'] as const;
+const REMEMBERED_FILTERS = ['q', 'status', 'supply', 'supplier', 'from', 'to', 'size'] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -67,6 +79,8 @@ const P = 'administration.purchaseOrders';
 
 const isStatus = (value: string): value is AdministrationPurchaseOrderStatus =>
   (ADMINISTRATION_PURCHASE_ORDER_STATUSES as readonly string[]).includes(value);
+const isSupply = (value: string): value is AdministrationPurchaseOrderReceiptStatus =>
+  (ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES as readonly string[]).includes(value);
 
 /**
  * A person by name, such as an order's buyer or whoever wrote a stock adjustment: the row keeps the id
@@ -88,6 +102,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
 
   const search = sp.get('q') ?? '';
   const status = (sp.get('status') ?? '').split(',').filter(isStatus).join(',');
+  const supply = (sp.get('supply') ?? '').split(',').filter(isSupply).join(',');
   const supplierId = sp.get('supplier') ?? '';
   const from = sp.get('from') ?? '';
   const to = sp.get('to') ?? '';
@@ -109,22 +124,30 @@ export const PurchaseOrdersPage = (): JSX.Element => {
     if (resetPage && !('page' in updates)) next.delete('page');
     setSp(next, options);
   };
-  const hasActiveFilters = [search, status, supplierId, from, to, rfqId, purchaseRequestId].some(
-    (value) => value !== '',
-  );
+  const hasActiveFilters = [
+    search,
+    status,
+    supply,
+    supplierId,
+    from,
+    to,
+    rfqId,
+    purchaseRequestId,
+  ].some((value) => value !== '');
 
   /** The filters by the server's own names: the list sends them with its page, and the file alone. */
   const filters = useMemo(
     () => ({
       ...(search === '' ? {} : { search }),
       ...(status === '' ? {} : { status }),
+      ...(supply === '' ? {} : { receiptStatus: supply }),
       ...(supplierId === '' ? {} : { supplierId }),
       ...(rfqId === '' ? {} : { rfqId }),
       ...(purchaseRequestId === '' ? {} : { purchaseRequestId }),
       ...(from === '' ? {} : { from }),
       ...(to === '' ? {} : { to }),
     }),
-    [search, status, supplierId, rfqId, purchaseRequestId, from, to],
+    [search, status, supply, supplierId, rfqId, purchaseRequestId, from, to],
   );
   const params = useMemo(() => ({ page, pageSize, ...filters }), [page, pageSize, filters]);
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
@@ -181,6 +204,15 @@ export const PurchaseOrdersPage = (): JSX.Element => {
       render: (order) => <PurchaseOrderStatusBadge status={order.status} />,
     },
     {
+      key: 'supply',
+      header: t(`${P}.columns.supply`),
+      // In words alone: the status keeps the row's one colour.
+      render: (order) => {
+        const key = purchaseOrderSupplyKey(order);
+        return key === null ? '—' : t(key);
+      },
+    },
+    {
       key: 'supplier',
       header: t(`${P}.columns.supplier`),
       render: (order) => <span dir="auto">{localized(order.supplier.name, locale)}</span>,
@@ -223,7 +255,14 @@ export const PurchaseOrdersPage = (): JSX.Element => {
         order.expectedDeliveryAt === null ? (
           '—'
         ) : (
-          <span className="whitespace-nowrap">{formatYmd(order.expectedDeliveryAt, locale)}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="whitespace-nowrap">{formatYmd(order.expectedDeliveryAt, locale)}</span>
+            {purchaseOrderIsLate(order, new Date()) && (
+              <Badge size="sm" tone="danger" className="whitespace-nowrap">
+                {t('administration.goodsReceipts.receivable.late')}
+              </Badge>
+            )}
+          </div>
         ),
     },
     {
@@ -301,6 +340,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             patch({
               q: null,
               status: null,
+              supply: null,
               supplier: null,
               from: null,
               to: null,
@@ -323,6 +363,15 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             }))}
             value={status === '' ? [] : status.split(',')}
             onChange={(values) => patch({ status: values.length === 0 ? null : values.join(',') })}
+          />
+          <MultiSelect
+            label={t(`${P}.columns.supply`)}
+            options={ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES.map((one) => ({
+              value: one,
+              label: t(`${P}.receiptStatus.${one}`),
+            }))}
+            value={supply === '' ? [] : supply.split(',')}
+            onChange={(values) => patch({ supply: values.length === 0 ? null : values.join(',') })}
           />
           {/* A SEARCH, retired suppliers included: the orders placed with one stay. */}
           {supplierId !== '' && !supplier.allowed ? (

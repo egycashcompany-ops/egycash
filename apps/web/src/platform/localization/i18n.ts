@@ -23011,8 +23011,9 @@ const en: Record<string, string> = {
   'compliance.upload.sentOf': '{{done}} of {{total}} uploaded',
   'compliance.upload.stopping': 'Stopping — waiting for the file already sent…',
   'compliance.upload.stop': 'Stop',
-  'compliance.upload.stopped': 'Upload stopped. {{done}} of {{total}} uploaded.',
-  'compliance.upload.failedEach': '{{names}} — for each of them: {{reason}}',
+  'compliance.upload.stopped': 'Upload stopped. {{done}} of {{total}} confirmed uploaded.',
+  'compliance.upload.partly': '{{done}} of {{total}} confirmed uploaded',
+  'compliance.upload.failedEach': '{{names}} — for each file: {{reason}}',
   'compliance.upload.unanswered':
     'Stopped before the server answered, so this file may already be in the folder. Check the folder before uploading it again.',
   'compliance.rename.title': 'Rename file',
@@ -45787,8 +45788,9 @@ const ar: Record<string, string> = {
   'compliance.upload.sentOf': 'تم رفع {{done}} من {{total}}',
   'compliance.upload.stopping': 'جارٍ الإيقاف — بانتظار الملف الذي أُرسل بالفعل…',
   'compliance.upload.stop': 'إيقاف',
-  'compliance.upload.stopped': 'توقّف الرفع. تم رفع {{done}} من {{total}}.',
-  'compliance.upload.failedEach': '{{names}} — لكل ملف منها: {{reason}}',
+  'compliance.upload.stopped': 'توقّف الرفع. تأكَّد رفع {{done}} من {{total}}.',
+  'compliance.upload.partly': 'تأكَّد رفع {{done}} من {{total}}',
+  'compliance.upload.failedEach': '{{names}} — لكل ملف: {{reason}}',
   'compliance.upload.unanswered':
     'أُوقف الرفع قبل وصول رد الخادم، وقد يكون هذا الملف قد أُضيف إلى المجلد. راجع المجلد قبل رفعه مرة أخرى.',
   'compliance.rename.title': 'تغيير اسم الملف',

@@ -13,7 +13,9 @@ import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorCodes, type ComplianceDocumentDto } from '@ecms/contracts';
 import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DialogModule from '../../../shared/ui/Dialog';
 import type * as FormModule from '../../../shared/ui/form';
+import { markActivity } from '../../../platform/auth/idle-session';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -39,6 +41,8 @@ const page = vi.hoisted(() => ({
   leave: null as (() => void) | null,
   due: [] as (() => unknown)[],
   buttons: [] as Record<string, unknown>[],
+  /** The × and Escape, both of them the `Dialog`'s one way out. */
+  dismiss: () => undefined as void,
   input: null as Record<string, unknown> | null,
   picker: null as Record<string, unknown> | null,
 }));
@@ -93,6 +97,21 @@ vi.mock('../../../shared/ui/Button', async (importOriginal) => {
     },
   };
 });
+vi.mock('../../../shared/ui/Dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof DialogModule>();
+  const { createElement } = await vi.importActual<typeof ReactModule>('react');
+  return {
+    ...actual,
+    Dialog: (props: Parameters<typeof actual.Dialog>[0]) => {
+      page.dismiss = props.onClose;
+      return createElement(actual.Dialog, props);
+    },
+  };
+});
+vi.mock('../../../platform/auth/idle-session', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  markActivity: vi.fn(),
+}));
 vi.mock('../../../shared/ui/form', async (importOriginal) => {
   const actual = await importOriginal<typeof FormModule>();
   const { createElement } = await vi.importActual<typeof ReactModule>('react');
@@ -264,6 +283,8 @@ describe('sending them', () => {
       [B, ''],
       [C, ''],
     ]);
+    // Each file up is the person at work: a long run does not sign them out.
+    expect(markActivity).toHaveBeenCalledTimes(3);
     expect(success).toHaveBeenCalledExactlyOnceWith(
       ar('compliance.upload.sentOf', { done: 3, total: 3 }),
     );
@@ -280,7 +301,7 @@ describe('sending them', () => {
     expect(redraws()).toBe(before + 1);
     // Not the green of a run that went up whole.
     expect(warning).toHaveBeenCalledExactlyOnceWith(
-      ar('compliance.upload.sentOf', { done: 1, total: 3 }),
+      ar('compliance.upload.partly', { done: 1, total: 3 }),
     );
     expect(success).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();
@@ -374,6 +395,16 @@ describe('while they are on their way', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('stops at the × and at Escape as it does at «إيقاف»', async () => {
+    await partWay();
+    page.dismiss();
+    await settled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(listed()).toEqual([B]);
+    page.dismiss();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('says it waits while the server may have the file; pressed again, that nobody knows', async () => {
     await partWay(100);
     press('compliance.upload.stop');
@@ -389,6 +420,26 @@ describe('while they are on their way', () => {
     // Offered again, but not as one that did not go up.
     expect(alertOf(html)).toBe(ar('compliance.upload.unanswered'));
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('goes on waiting for that file when the page is left: the count is then the true one', async () => {
+    let answer = (_stored: ComplianceDocumentDto): void => undefined;
+    send.mockImplementation((_folder, _file, _name, options) => {
+      options?.onProgress?.(100);
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    });
+    pick(A, B);
+    await upload();
+    press('compliance.upload.stop');
+    await settled();
+    page.leave?.();
+    answer(STORED);
+    await settled();
+    expect(info).toHaveBeenCalledExactlyOnceWith(
+      ar('compliance.upload.stopped', { done: 1, total: 2 }),
+    );
   });
 
   it('stops when the page is left: nothing goes on sending with nobody there to stop it', async () => {

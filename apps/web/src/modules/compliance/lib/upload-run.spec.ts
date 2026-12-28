@@ -159,12 +159,58 @@ describe('stopping', () => {
     expect(await ended).toEqual({ failed: [], left: [A, B], stopped: true });
   });
 
-  it('cancels one that waits when asked again, and says nobody knows if it is there', async () => {
+  it('waits for a file nothing was reported of yet: a small one is gone before the first report', async () => {
+    let report = (_percent: number): void => undefined;
+    let signal: AbortSignal | null = null;
+    const { ended, stop } = startRun(
+      [A, B],
+      (_file, options) => {
+        ({ signal } = options);
+        report = options.onProgress;
+        return new Promise(() => undefined);
+      },
+      () => undefined,
+    );
+    stop();
+    expect(signal).toMatchObject({ aborted: false });
+    // Its first report says some of it is still here.
+    report(40);
+    expect(signal).toMatchObject({ aborted: true });
+    expect(await ended).toEqual({ failed: [], left: [A, B], stopped: true });
+  });
+
+  it('is over at once when cancelled, whatever the sender still waits for', async () => {
+    // A sign-in being renewed: refused with its bytes gone, back at 0, deaf to the signal.
+    const seen: RunProgress[] = [];
+    let report = (_percent: number): void => undefined;
+    const { ended, stop } = startRun(
+      [A, B],
+      (_file, options) => {
+        report = options.onProgress;
+        options.onProgress(100);
+        options.onProgress(0);
+        return new Promise(() => undefined);
+      },
+      (now) => seen.push(now),
+    );
+    stop();
+    // The server refused it: nothing to warn of.
+    expect(await ended).toEqual({ failed: [], left: [A, B], stopped: true });
+    // And whatever is still said of it afterwards does not bring the bar back.
+    const { length } = seen;
+    report(100);
+    expect(seen).toHaveLength(length);
+  });
+
+  it('cancels one that waits when told to, and says nobody knows if it is there', async () => {
     const { held, send } = waiting(100);
-    const { ended, stop } = startRun([A, B], send, () => undefined);
+    const { ended, stop, cancel } = startRun([A, B], send, () => undefined);
     await tick();
     stop();
+    // Stopping twice is stopping: only `cancel` gives up on the server.
     stop();
+    expect(held.signal?.aborted).toBe(false);
+    cancel();
     expect(held.signal?.aborted).toBe(true);
     expect(await ended).toEqual({
       failed: [{ file: A, error: expect.any(DOMException) as unknown, unanswered: true }],
@@ -190,7 +236,7 @@ describe('what the alert says', () => {
 
   it('is a line per reason, naming its files, while the list holds several', () => {
     expect(failureText([lost, wrong, lostToo], 3, reasonOf, ar)).toBe(
-      `${listNames([A.name, B.name], ar)} — لكل ملف منها: لا يوجد اتصال\n${listNames([C.name], ar)}: المحتوى لا يطابق`,
+      `${listNames([A.name, B.name], ar)} — لكل ملف: لا يوجد اتصال\n${listNames([C.name], ar)}: المحتوى لا يطابق`,
     );
     // One failed, and the list holds others: it is still named.
     expect(failureText([wrong], 2, reasonOf, ar)).toBe(

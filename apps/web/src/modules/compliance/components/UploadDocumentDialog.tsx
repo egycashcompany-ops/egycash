@@ -12,8 +12,8 @@
 //
 // While files are being sent the dialog's Cancel reads «إيقاف»: it, the × and Escape STOP the run
 // (`UploadRun.stop`) and leave the dialog open on what was not sent, so a stray Escape loses nothing.
-// A stop that waits on the server says so, and pressed again waits no more; once the run has ended
-// they close the dialog as ever. Leaving the page stops the run as well.
+// A stop that waits on the server says so, and pressed again waits no more (`UploadRun.cancel`); once
+// the run has ended they close the dialog as ever. Leaving the page stops the run as well.
 import { useEffect, useRef, useState } from 'react';
 import {
   COMPLIANCE_DOCUMENT_EXTENSIONS,
@@ -38,10 +38,14 @@ import {
   type FailedFile,
   type RunEnd,
   type RunProgress,
+  type UploadRun,
 } from '../lib/upload-run';
 import { ComplianceDialogFrame } from './ComplianceDialogFrame';
 
 const ACCEPT = COMPLIANCE_DOCUMENT_EXTENSIONS.join(',');
+
+/** The end of the file field, where it names what it left out — under a list that may be long. */
+const endIntoView = (field: HTMLElement | null): void => field?.scrollIntoView?.({ block: 'end' });
 
 export const UploadDocumentDialog = ({
   open,
@@ -72,7 +76,7 @@ export const UploadDocumentDialog = ({
   const [suggested, setSuggested] = useState('');
   /** The file the name box was for when others joined it, and the box went. */
   const [named, setNamed] = useState<File | null>(null);
-  const stopRun = useRef<() => void>(() => undefined);
+  const underWay = useRef<UploadRun | null>(null);
   const add = useAddDocument();
   const sending = run !== null;
   const several = files.length > 1;
@@ -88,7 +92,7 @@ export const UploadDocumentDialog = ({
     setOpening((n) => n + 1);
   }, [open]);
 
-  useEffect(() => () => stopRun.current(), []);
+  useEffect(() => () => underWay.current?.stop(), []);
 
   const required = useRequiredFields(
     [{ key: 'file', label: t('compliance.upload.file'), ok: files.length > 0 }],
@@ -125,7 +129,7 @@ export const UploadDocumentDialog = ({
     else if (left.length === 0) toast.success(t('compliance.upload.sentOf', { done, total }));
     else if (stopped) toast.info(t('compliance.upload.stopped', { done, total }));
     // None went up: the alert in the dialog says why.
-    else if (refusals.length < total) toast.warning(t('compliance.upload.sentOf', { done, total }));
+    else if (refusals.length < total) toast.warning(t('compliance.upload.partly', { done, total }));
   };
 
   const save = async (): Promise<void> => {
@@ -144,7 +148,7 @@ export const UploadDocumentDialog = ({
       },
       (now) => setRun({ total, ...now }),
     );
-    stopRun.current = started.stop;
+    underWay.current = started;
     const ended = await started.ended;
     setRun(null);
     announce(ended, total);
@@ -158,7 +162,8 @@ export const UploadDocumentDialog = ({
   };
 
   const stop = (): void => {
-    stopRun.current();
+    if (stopping) underWay.current?.cancel();
+    else underWay.current?.stop();
     setStopping(true);
   };
 
@@ -182,29 +187,30 @@ export const UploadDocumentDialog = ({
         t,
       )}
     >
-      <Field
-        label={t('compliance.upload.file')}
-        hint={t(several ? 'compliance.upload.ownNames' : 'compliance.upload.fileHint', {
-          size: COMPLIANCE_DOCUMENT_MAX_MB,
-        })}
-        required
-        missing={required.isMissing('file')}
-        error={
-          refused.length === 0
-            ? undefined
-            : t('compliance.upload.wrongType', { names: listNames(refused, t) })
-        }
-      >
-        <FileUpload
-          key={opening}
-          accept={ACCEPT}
-          multiple
-          maxSizeMb={COMPLIANCE_DOCUMENT_MAX_MB}
-          initialFiles={files}
-          onFiles={pick}
-          disabled={sending}
-        />
-      </Field>
+      <div key={opening} ref={refused.length > 0 ? endIntoView : null} className="scroll-mb-4">
+        <Field
+          label={t('compliance.upload.file')}
+          hint={t(several ? 'compliance.upload.ownNames' : 'compliance.upload.fileHint', {
+            size: COMPLIANCE_DOCUMENT_MAX_MB,
+          })}
+          required
+          missing={required.isMissing('file')}
+          error={
+            refused.length === 0
+              ? undefined
+              : t('compliance.upload.wrongType', { names: listNames(refused, t) })
+          }
+        >
+          <FileUpload
+            accept={ACCEPT}
+            multiple
+            maxSizeMb={COMPLIANCE_DOCUMENT_MAX_MB}
+            initialFiles={files}
+            onFiles={pick}
+            disabled={sending}
+          />
+        </Field>
+      </div>
       {!several && (
         <Field label={t('compliance.upload.name')} hint={t('compliance.upload.nameHint')}>
           <Input

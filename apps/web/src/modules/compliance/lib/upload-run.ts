@@ -29,7 +29,7 @@ export const readPick = (picked: readonly File[]): { kept: File[]; refused: stri
 export interface FailedFile {
   file: File;
   error: unknown;
-  /** Cancelled after all its bytes had left: it may be in the folder, and nobody can say. */
+  /** Cancelled when all its bytes may have left: it may be in the folder, and nobody can say. */
   unanswered?: true;
 }
 
@@ -49,16 +49,20 @@ export interface RunEnd {
   stopped: boolean;
 }
 
-/** A run under way: how it ends, and the way to end it early. */
+/** A run under way: how it ends, and the two ways to end it early. */
 export interface UploadRun {
   ended: Promise<RunEnd>;
   /**
-   * Stop: no other file starts, and the one on its way is cancelled — unless its bytes have all left.
-   * That one is waited for, since the server may already have it and offering it again would put it in
-   * the folder twice. Asked a second time, it is cancelled all the same — nobody is held by a server
-   * that does not answer — and kept among the failed as `unanswered`.
+   * No other file starts, and the one on its way is cancelled as soon as some of its bytes are known
+   * to be still here. Until then it is waited for: the server may already have it, and offering it
+   * again would put it in the folder twice.
    */
   stop: () => void;
+  /**
+   * Stop, and wait for nothing: nobody is held by a server that does not answer. A file the server
+   * may have is then kept among the failed, as `unanswered`.
+   */
+  cancel: () => void;
 }
 
 /** Send each file in turn. One that fails is kept with its reason, and the next one goes. */
@@ -69,7 +73,9 @@ export const startRun = (
 ): UploadRun => {
   const total = files.reduce((bytes, file) => bytes + file.size, 0);
   let stopped = false;
-  let current: { controller: AbortController; allOut: boolean } | null = null;
+  // `here`: some of the file's bytes had not left at its last report — false before the first one,
+  // since a small file is gone, and may be stored, before the browser reports anything of it.
+  let current: { controller: AbortController; here: boolean } | null = null;
 
   const sendAll = async (): Promise<RunEnd> => {
     const failed: FailedFile[] = [];
@@ -81,28 +87,34 @@ export const startRun = (
         left.push(file);
         continue;
       }
-      const own = { controller: new AbortController(), allOut: false };
+      const own = { controller: new AbortController(), here: false };
+      const { signal } = own.controller;
       current = own;
       const report = (percent: number): void => {
         const bytes = before + (file.size * percent) / 100;
         onProgress({ sent, percent: total === 0 ? 0 : Math.round((bytes / total) * 100) });
       };
       try {
-        await send(file, {
-          signal: own.controller.signal,
+        const cancelled = new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true });
+        });
+        const sending = send(file, {
+          signal,
           onProgress: (percent) => {
-            own.allOut = percent >= 100;
-            // Back from 100: the server took nothing — the sign-in had run out — and the bytes are
-            // to leave again (`uploadWithProgress`). A stop that was waiting for them ends it here.
-            if (stopped && !own.allOut) own.controller.abort();
-            report(percent);
+            if (signal.aborted) return;
+            // Back to 0 when the server refused them all, the sign-in having run out.
+            own.here = percent < 100;
+            if (stopped && own.here) own.controller.abort();
+            else report(percent);
           },
         });
+        // Cancelled, it is over at once: a sign-in being renewed does not listen to the signal.
+        await Promise.race([sending, cancelled]);
         sent += 1;
       } catch (error) {
         left.push(file);
-        if (!own.controller.signal.aborted) failed.push({ file, error });
-        else if (own.allOut) failed.push({ file, error, unanswered: true });
+        if (!signal.aborted) failed.push({ file, error });
+        else if (!own.here) failed.push({ file, error, unanswered: true });
       }
       report(100);
       before += file.size;
@@ -113,8 +125,12 @@ export const startRun = (
   return {
     ended: sendAll(),
     stop: () => {
-      if (stopped || current?.allOut === false) current?.controller.abort();
       stopped = true;
+      if (current?.here === true) current.controller.abort();
+    },
+    cancel: () => {
+      stopped = true;
+      current?.controller.abort();
     },
   };
 };

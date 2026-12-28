@@ -161,6 +161,18 @@ describe('uploadWithProgress', () => {
     expect(seen).toEqual([0, 50, 100]);
   });
 
+  it('goes back to 0% before the renewal is asked for: the server took nothing', async () => {
+    mod.setAccessToken('stale');
+    FakeXhr.answers.push(failure(401, 'AUTH_TOKEN_EXPIRED'), ok({ fileId: 'f-2' }));
+    const renewedAt: number[] = [];
+    await mod.uploadWithProgress('/things/1/files', new FormData(), {
+      onProgress: (percent) => {
+        if (percent === 0) renewedAt.push(FakeXhr.refreshes);
+      },
+    });
+    expect(renewedAt).toEqual([0]);
+  });
+
   it('a dropped connection is a network failure, worded as `fetch` failures are', async () => {
     FakeXhr.answers.push({ network: true });
     await expect(mod.uploadWithProgress('/things/1/files', new FormData())).rejects.toBeInstanceOf(

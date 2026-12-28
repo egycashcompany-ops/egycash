@@ -261,10 +261,11 @@ Built after HR's `/applicant-documents` shelf, with the module's **own copy** of
   من m». A file that is refused does not stop the rest: those that went up leave the list, and those
   that did not stay in it with their reasons, to be sent again.
   While they go, «إلغاء» reads «إيقاف»: it, the × and Escape stop the run and keep the dialog open on
-  what was not sent. The file on its way is cancelled, unless its bytes have all left — that one is
-  waited for, since the server may already have it. Pressed again, the dialog waits no more and says
+  what was not sent. The file on its way is cancelled, unless its bytes may all have left — that one
+  is waited for, since the server may already have it. Pressed again, the dialog waits no more and says
   the file may be in the folder, to be checked before it is sent again (ADR-044, `lib/upload-run.ts`).
-  Leaving the page stops the run as well;
+  Leaving the page stops the run as well. Each file up counts as activity, so a long run does not end
+  in a sign-out for idleness;
 - dialogs for the folder (name, people, picture — through the shared `PhotoPickButton`), the
   rename, the Word/Excel preview, the seen report, and the confirmations. A save refused because
   someone saved the record meanwhile is rebased on the record as it now is, keeping what was typed,

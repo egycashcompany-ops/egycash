@@ -3,11 +3,12 @@
 // §9.7). Each item is a real button, so a print item's click is the user's click — the print tab
 // is opened inside it (§8). Escape, or choosing an item, closes the menu and gives the focus back to
 // its button (§9.10).
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../../../shared/lib/cn';
 import { useOnClickOutside } from '../../../../shared/lib/useOnClickOutside';
 import { Button, type ButtonProps } from '../../../../shared/ui/Button';
 import { ChevronIcon } from '../../../../shared/ui/icons';
+import { scrollBoxes } from '../../../../shared/ui/MultiSelect';
 
 export interface MenuItem {
   key: string;
@@ -16,6 +17,26 @@ export interface MenuItem {
   disabled?: boolean;
   danger?: boolean;
 }
+
+/**
+ * Pure: which side of its button a menu is held at, inside `boxes` — the screen and whatever clips
+ * the button. The end, as every menu here; the start only when the end would take the menu past an
+ * edge, as it did for «Print Notes» at the start of a line of its own on a phone.
+ */
+export const menuSide = (
+  button: { left: number; right: number },
+  width: number,
+  boxes: readonly { left: number; right: number }[],
+  rtl: boolean,
+): 'start' | 'end' => {
+  const left = Math.max(...boxes.map((box) => box.left));
+  const right = Math.min(...boxes.map((box) => box.right));
+  // How far the menu passes an edge, held at the button's left and at its right.
+  const atLeft = Math.max(0, button.left + width - right);
+  const atRight = Math.max(0, left - (button.right - width));
+  const [atStart, atEnd] = rtl ? [atRight, atLeft] : [atLeft, atRight];
+  return atStart < atEnd ? 'start' : 'end';
+};
 
 export const MenuButton = ({
   label,
@@ -38,6 +59,28 @@ export const MenuButton = ({
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useOnClickOutside(ref, () => setOpen(false), open);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<'start' | 'end'>('end');
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    // Before the menu is seen, and again when the screen turns: the buttons wrap differently then.
+    const place = (): void => {
+      const box = ref.current;
+      const menu = menuRef.current;
+      if (box === null || menu === null) return;
+      setSide(
+        menuSide(
+          box.getBoundingClientRect(),
+          menu.offsetWidth,
+          [{ left: 0, right: window.innerWidth }, ...scrollBoxes(box)],
+          getComputedStyle(box).direction === 'rtl',
+        ),
+      );
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
   return (
     <div
       className="relative"
@@ -65,7 +108,11 @@ export const MenuButton = ({
       {open && (
         <div
           role="menu"
-          className="absolute end-0 z-50 mt-1 min-w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-elevated dark:border-slate-700 dark:bg-slate-800"
+          ref={menuRef}
+          className={cn(
+            'absolute z-50 mt-1 min-w-56 rounded-lg border border-slate-200 bg-white py-1 shadow-elevated dark:border-slate-700 dark:bg-slate-800',
+            side === 'end' ? 'end-0' : 'start-0',
+          )}
         >
           {items.map((item) => (
             <button

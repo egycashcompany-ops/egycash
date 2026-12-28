@@ -62,9 +62,15 @@ const WRAPPED: readonly { file: string; what: string }[] = [
     file: 'modules/atm/lib/papers/settlement-print.ts',
     what: 'settlement papers (note, receipt, handover)',
   },
-  // Administrative Affairs — the request each invited supplier is handed, and the sheet its award is
-  // signed on.
+  // Administrative Affairs — the request each invited supplier is handed, the sheet its award is
+  // signed on, the order the supplier signs, and the warehouses' three papers; and the stock's cards, on
+  // the report form that Fleet and IT print on, which writes no figure of its own but the row's number.
   { file: 'modules/administration/lib/rfq-print.ts', what: 'RFQ papers (request, award sheet)' },
+  { file: 'modules/administration/lib/purchase-order-print.ts', what: 'purchase order paper' },
+  { file: 'modules/administration/lib/goods-receipt-print.ts', what: 'goods receipt paper' },
+  { file: 'modules/administration/lib/supplier-return-print.ts', what: 'supplier return paper' },
+  { file: 'modules/administration/lib/stock-adjustment-print.ts', what: 'stock adjustment paper' },
+  { file: 'modules/administration/lib/stock-card-print.ts', what: 'item card, warehouse card' },
   // Gold — the papers and the screens that fill them.
   { file: 'modules/gold/lib/gold-print.ts', what: 'gold papers (stamp)' },
   { file: 'modules/gold/lib/key-slip.ts', what: 'key handover slip' },
@@ -102,6 +108,26 @@ const RUNTIME: readonly { file: string; spec: string }[] = [
   {
     file: 'modules/administration/lib/rfq-print.ts',
     spec: 'modules/administration/lib/rfq-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/purchase-order-print.ts',
+    spec: 'modules/administration/lib/purchase-order-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/goods-receipt-print.ts',
+    spec: 'modules/administration/lib/goods-receipt-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/supplier-return-print.ts',
+    spec: 'modules/administration/lib/supplier-return-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/stock-adjustment-print.ts',
+    spec: 'modules/administration/lib/stock-adjustment-print.spec.ts',
+  },
+  {
+    file: 'modules/administration/lib/stock-card-print.ts',
+    spec: 'modules/administration/lib/stock-card-print.spec.ts',
   },
   {
     file: 'modules/it/lib/custody-receipt-print.ts',

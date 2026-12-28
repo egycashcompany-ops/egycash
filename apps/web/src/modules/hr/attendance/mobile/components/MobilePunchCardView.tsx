@@ -18,21 +18,26 @@ import {
   CheckIcon,
   ChevronIcon,
   FingerprintIcon,
+  HelpIcon,
   PhoneIcon,
   PinIcon,
   WifiOffIcon,
 } from '../../../../../shared/ui/icons';
 import { cn } from '../../../../../shared/lib/cn';
+import { isolate } from '../lib/area-geometry';
+import { attemptDistanceText } from '../lib/distance-text';
 import { type PhoneSystem } from '../lib/this-device';
 import {
   cairoClock,
+  locationStepsAfter,
   metersText,
-  showsPreciseSteps,
   workDayText,
+  type LocationSteps,
   type PunchBusy,
   type PunchCardView,
   type PunchDay,
   type PunchLocation,
+  type PunchPlace,
   type PunchProblem,
 } from './punch-card-view';
 
@@ -51,7 +56,7 @@ export interface MobilePunchCardViewProps {
    * server, so none is offered without it: the card says why instead (offline-mode design §3.10).
    */
   offline?: boolean | undefined;
-  /** Whose settings the steps to a precise location name, and whose browser to open. */
+  /** Whose settings the steps under the location name, and whose browser to open. */
   phone: PhoneSystem;
   /**
    * Offered while not online (S4, `punchRegularize`): open the regularization dialog, whose
@@ -358,51 +363,110 @@ const LOCATION_TONE: Record<PunchLocation['state'], string> = {
     'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/50 dark:text-red-300',
 };
 
-const PRECISE_STEPS: Record<PhoneSystem, readonly string[]> = {
-  android: [
-    'attendance.mobile.precise.android.appInfo',
-    'attendance.mobile.precise.android.permission',
-    'attendance.mobile.precise.android.site',
-    'attendance.mobile.precise.reopen',
-  ],
-  ios: [
-    'attendance.mobile.precise.ios.services',
-    'attendance.mobile.precise.ios.browser',
-    'attendance.mobile.precise.ios.turnOn',
-    'attendance.mobile.precise.reopen',
-  ],
+/** The question each set of steps answers, the steps on each phone, and what to do after them. */
+const LOCATION_STEPS: Record<
+  LocationSteps,
+  { show: string; phone: Record<PhoneSystem, readonly string[]>; still: string }
+> = {
+  // Two places can block it. The browser keeps an answer for each site, and once it is «no» the page
+  // cannot ask again; and the phone has a switch for the location itself and one for each browser.
+  allow: {
+    show: 'attendance.mobile.allow.show',
+    phone: {
+      android: [
+        'attendance.mobile.allow.android.site',
+        'attendance.mobile.allow.android.choose',
+        'attendance.mobile.allow.android.phone',
+        'attendance.mobile.allow.reopen',
+      ],
+      ios: [
+        'attendance.mobile.allow.ios.services',
+        'attendance.mobile.allow.ios.browser',
+        'attendance.mobile.allow.ios.safari',
+        'attendance.mobile.allow.reopen',
+      ],
+    },
+    still: 'attendance.mobile.allow.still',
+  },
+  // A browser given an approximate position only (about ±2,000 m on Android) never gets a better one
+  // by waiting. On Android there are two switches: the phone's, for the browser, and the one Chrome
+  // has for each site since May 2026.
+  precise: {
+    show: 'attendance.mobile.precise.show',
+    phone: {
+      android: [
+        'attendance.mobile.precise.android.appInfo',
+        'attendance.mobile.precise.android.permission',
+        'attendance.mobile.precise.android.site',
+        'attendance.mobile.precise.reopen',
+      ],
+      ios: [
+        'attendance.mobile.precise.ios.services',
+        'attendance.mobile.precise.ios.browser',
+        'attendance.mobile.precise.ios.turnOn',
+        'attendance.mobile.precise.reopen',
+      ],
+    },
+    still: 'attendance.mobile.precise.still',
+  },
 };
 
 /**
- * How to turn precise location on. A browser given an approximate position only (about ±2,000 m on
- * Android) never gets a better one by waiting, and a page cannot open the phone's settings: it can
- * only say the way there. An installed system has no location permission of its own, it uses the
- * browser's, so the steps start from the browser. On Android there are two switches: the phone's,
- * for the browser, and the one Chrome has for each site since May 2026.
+ * How to allow the location, or to make it precise, behind its question. A page cannot open the
+ * phone's settings: it can only say the way there. An installed system has no location permission of
+ * its own, it uses the browser's, so the steps go through the browser.
  */
-const PreciseLocationHelp = ({ phone }: { phone: PhoneSystem }): JSX.Element => {
+const LocationHelp = ({
+  steps,
+  phone,
+}: {
+  steps: LocationSteps;
+  phone: PhoneSystem;
+}): JSX.Element => {
   const t = useT();
+  const { show, phone: byPhone, still } = LOCATION_STEPS[steps];
   return (
-    <details className="group mt-2.5" data-precise-help={phone}>
+    <details className="group mt-2.5" data-location-steps={steps} data-phone={phone}>
       <summary
         className={cn(SECOND_ACTION, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}
       >
-        {t('attendance.mobile.precise.show')}
-        <ChevronIcon className="h-4 w-4 transition-transform group-open:rotate-180" />
+        <HelpIcon className="h-5 w-5 shrink-0 rtl:-scale-x-100" />
+        {t(show)}
+        <ChevronIcon className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
       </summary>
       <ol className="mt-2.5 list-decimal space-y-1.5 ps-5">
-        {PRECISE_STEPS[phone].map((key) => (
+        {byPhone[phone].map((key) => (
           <li key={key}>{t(key)}</li>
         ))}
       </ol>
-      <p className="mt-2.5">{t('attendance.mobile.precise.still')}</p>
+      <p className="mt-2.5">{t(still)}</p>
     </details>
   );
+};
+
+/** Metres as a walk is judged by: to the ten from a hundred up — a phone's position is no finer. */
+const walkText = (meters: number, locale: Locale, t: Translate): string =>
+  attemptDistanceText(meters < 100 ? meters : Math.round(meters / 10) * 10, locale, t);
+
+/** What the server said of the position, and what the person can do about it. */
+const placeText = (place: PunchPlace, locale: Locale, t: Translate): string => {
+  switch (place.state) {
+    case 'inside':
+      return t('attendance.mobile.place.inside', { area: isolate(place.area) });
+    case 'outside':
+      return t('attendance.mobile.place.outside', {
+        distance: walkText(place.meters, locale, t),
+        area: isolate(place.area),
+      });
+    case 'noArea':
+      return t('attendance.mobile.place.noArea');
+  }
 };
 
 const LocationBox = ({
   id,
   location,
+  place,
   canRetry,
   locale,
   phone,
@@ -411,6 +475,7 @@ const LocationBox = ({
 }: {
   id: string;
   location: PunchLocation;
+  place: PunchPlace | null;
   canRetry: boolean;
   locale: Locale;
   phone: PhoneSystem;
@@ -418,32 +483,60 @@ const LocationBox = ({
   onRetry: () => void;
 }): JSX.Element => {
   const t = useT();
-  const [stepsShown, setStepsShown] = useState(false);
-  const showSteps = showsPreciseSteps(stepsShown, location.state);
-  if (showSteps !== stepsShown) setStepsShown(showSteps);
-  const text =
+  const [stepsBefore, setStepsBefore] = useState<LocationSteps | null>(null);
+  const steps = locationStepsAfter(stepsBefore, location.state);
+  if (steps !== stepsBefore) setStepsBefore(steps);
+  const found =
     location.state === 'ok'
       ? t('attendance.mobile.location.ok', { meters: metersText(location.meters, locale) })
+      : null;
+  const text =
+    found !== null
+      ? place === null
+        ? found
+        : placeText(place, locale, t)
       : location.state === 'imprecise'
         ? t('attendance.mobile.location.imprecise', {
             meters: metersText(location.meters, locale),
           })
         : t(`attendance.mobile.location.${location.state}`);
+  // Green is kept for «inside»: a position that was only found reads as «all is well», and people
+  // pressed on it from the street.
+  const tone =
+    location.state !== 'ok' || place?.state === 'inside'
+      ? LOCATION_TONE[location.state]
+      : place === null
+        ? LOCATION_TONE.locating
+        : LOCATION_TONE.imprecise;
   return (
     <div
-      className={cn('rounded-lg border px-3 py-2.5 text-sm', LOCATION_TONE[location.state])}
+      className={cn('rounded-lg border px-3 py-2.5 text-sm', tone)}
       data-location={location.state}
+      data-place={place?.state}
     >
       <p className="flex items-start gap-2">
         {location.state === 'locating' ? (
           <Spinner className="mt-0.5 h-4 w-4 shrink-0" />
-        ) : location.state === 'ok' ? (
+        ) : place?.state === 'inside' ? (
           <CheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
         ) : (
           <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
         )}
-        <span id={id}>{text}</span>
+        <span id={id} className={place === null ? undefined : 'font-medium'}>
+          {text}
+        </span>
       </p>
+      {found !== null && place !== null && place.state !== 'noArea' && (
+        <p className="ms-6 mt-1" data-place-hint="true">
+          {place.state === 'inside'
+            ? found
+            : place.mayBeInside
+              ? t('attendance.mobile.place.settle', {
+                  meters: metersText(location.state === 'ok' ? location.meters : 0, locale),
+                })
+              : t('attendance.mobile.place.closer')}
+        </p>
+      )}
       {location.state === 'needsPermission' && (
         <div className="mt-2.5">
           <SecondButton onClick={onAllow}>
@@ -452,7 +545,8 @@ const LocationBox = ({
           </SecondButton>
         </div>
       )}
-      {showSteps && <PreciseLocationHelp phone={phone} />}
+      {/* Keyed: the other steps are another question, and open closed. */}
+      {steps !== null && <LocationHelp key={steps} steps={steps} phone={phone} />}
       {(location.state === 'denied' || location.state === 'unavailable') && (
         <div className="mt-2.5">
           <SecondButton onClick={onRetry} disabled={!canRetry}>
@@ -489,18 +583,20 @@ const ReadyBody = ({
   const punching = view.busy === 'preparing' || view.busy === 'verifying';
   const locationId = useId();
   const opensId = useId();
-  // While the button is held, what holds it is read with it: the location when that is not good
-  // yet, the time it opens when a hold is the reason.
-  const describedBy = view.canPunch
-    ? undefined
-    : [view.location.state === 'ok' ? null : locationId, view.opensAt === null ? null : opensId]
-        .filter((id): id is string => id !== null)
-        .join(' ') || undefined;
+  // What stands between the person and a punch is read with the button: the location when that is
+  // not good yet or lies outside, the time it opens when a hold is the reason.
+  const wellPlaced =
+    view.location.state === 'ok' && (view.place === null || view.place.state === 'inside');
+  const describedBy =
+    [wellPlaced ? null : locationId, view.canPunch || view.opensAt === null ? null : opensId]
+      .filter((id): id is string => id !== null)
+      .join(' ') || undefined;
   return (
     <div className="space-y-3" data-punch-kind={view.kind}>
       <LocationBox
         id={locationId}
         location={view.location}
+        place={view.place}
         canRetry={view.canRetryLocation}
         locale={locale}
         phone={phone}
@@ -680,14 +776,19 @@ const Body = ({
       );
 
     case 'otherBrowser':
+    case 'oldPhone':
       return (
         <div className="space-y-3">
           <Note
             tone="warning"
             icon={<PhoneIcon className="h-5 w-5 text-amber-600 dark:text-amber-300" />}
-            title={t('attendance.mobile.otherBrowser.title')}
+            title={t(`attendance.mobile.${view.state}.title`)}
           >
-            <p>{t(`attendance.mobile.otherBrowser.${props.phone}`)}</p>
+            <p>
+              {view.state === 'oldPhone'
+                ? t('attendance.mobile.oldPhone.body')
+                : t(`attendance.mobile.otherBrowser.${props.phone}`)}
+            </p>
             {view.registeredLabel !== null && (
               <div className="mt-2">
                 <RegisteredPhone label={view.registeredLabel} />

@@ -1,16 +1,16 @@
-// The separation-of-duties pairs of a document on a chain (OD-21 B; design §6.6): pair A1's set and
-// everybody the pairs keep off an act, which a submission takes off the live rung's holders, whom each
-// pair names, and their refusal over
-// every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an order.
-// Moved with the functions from the purchase request's rules (P4.1).
+// The separation-of-duties pairs (OD-21 B; design §6.6): pair A1's set and everybody the pairs of a chain
+// keep off an act, which a submission takes off the live rung's holders, whom each pair names, and their
+// refusal over every round shape, B1 refusing an override's second empty rung, and B3 the awarder of an
+// order. Moved with the functions from the purchase request's rules (P4.1). And the refusals of a posting,
+// which no chain asks: OB1's (P5.4) and A2's (P5.8).
 import { ErrorCodes } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../shared/errors';
 import {
   barredFrom,
-  inPairA1,
   pairA1Of,
   pairBarring,
+  postingPairRefusal,
   separationOfDutiesRefusal,
   type ChainAct,
 } from './separation-of-duties';
@@ -37,10 +37,10 @@ describe('the pairs, as the record reads them (OD-21 B)', () => {
   };
 
   it('A1 names the requester, the creator and the submitter', () => {
-    expect(inPairA1(request, REQUESTER)).toBe(true);
-    expect(inPairA1({ ...request, submittedBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1({ ...request, createdBy: COLLEAGUE }, COLLEAGUE)).toBe(true);
-    expect(inPairA1(request, APPROVER)).toBe(false);
+    expect(pairA1Of(request)).toContain(REQUESTER);
+    expect(pairA1Of({ ...request, submittedBy: COLLEAGUE })).toContain(COLLEAGUE);
+    expect(pairA1Of({ ...request, createdBy: COLLEAGUE })).toContain(COLLEAGUE);
+    expect(pairA1Of(request)).not.toContain(APPROVER);
   });
 
   it('A1’s set is the three ids, each once, as strings — and none for a role nobody has yet', () => {
@@ -180,5 +180,56 @@ describe('the pairs’ refusal (OD-21 B; design §6.6; P2.4)', () => {
     // A return empties `approvalSteps` into `approvalRounds`, which the pairs do not read.
     const next = { ...request([]), approvalRounds: [{ steps: [entry(APPROVER)] }] };
     expect(separationOfDutiesRefusal(next, APPROVER, decide)).toBeNull();
+  });
+});
+
+describe('the refusal of a posting by a second person (P5 plan §7.12; P5.4)', () => {
+  const prepared = [REQUESTER, { toString: () => COLLEAGUE }];
+
+  it('OB1 refuses whoever wrote the opening and whoever edited it, holding any key: 403 actor · OB1', () => {
+    for (const userId of [REQUESTER, COLLEAGUE]) {
+      const refusal = postingPairRefusal('OB1', prepared, userId);
+      expect(answer(refusal), userId).toEqual({
+        code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+        status: 403,
+        details: ['actor:OB1'],
+      });
+      expect(refusal?.message).toBe('whoever wrote or edited an opening balance never posts it');
+    }
+  });
+
+  it('…and nobody else, a place that names nobody among them', () => {
+    expect(postingPairRefusal('OB1', prepared, APPROVER)).toBeNull();
+    expect(postingPairRefusal('OB1', [], REQUESTER)).toBeNull();
+    expect(postingPairRefusal('OB1', [null, undefined], 'null')).toBeNull();
+  });
+
+  it('A2 refuses whoever approved the order its goods receipt, holding any key, and nobody else: 403 actor · A2 (P5.8)', () => {
+    // `approversOf` names them, by login, over every round of the order.
+    const approvers = [APPROVER, COLLEAGUE];
+    for (const userId of approvers) {
+      const refusal = postingPairRefusal('A2', approvers, userId);
+      expect(answer(refusal), userId).toEqual({
+        code: ErrorCodes.ADMINISTRATION_SEPARATION_OF_DUTIES,
+        status: 403,
+        details: ['actor:A2'],
+      });
+      expect(refusal?.message).toBe('whoever approved an order never posts its goods receipt');
+    }
+    expect(postingPairRefusal('A2', approvers, REQUESTER)).toBeNull();
+    expect(postingPairRefusal('A2', [], APPROVER)).toBeNull();
+  });
+
+  it('is asked of no decision and no return: a document on a chain names nobody by it', () => {
+    const odd = {
+      createdBy: null,
+      submittedBy: null,
+      approvalSteps: [],
+      preparedByUserIds: prepared,
+    };
+    for (const act of ['decide', 'return'] as const) {
+      expect(pairBarring(odd, REQUESTER, act), act).toBeNull();
+      expect(barredFrom(odd, act), act).toEqual([]);
+    }
   });
 });

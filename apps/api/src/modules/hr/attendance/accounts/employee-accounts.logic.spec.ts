@@ -38,7 +38,27 @@ const line = (
   employee: string,
   over: Partial<AccountFacts> = {},
   punches: EmployeeAccountPunchesDto | null = null,
-): AccountLine<string> => ({ employee, account: account(over), punches });
+): AccountLine<string> => {
+  const facts = account(over);
+  return {
+    employee,
+    account: facts,
+    state: facts.activated ? 'activated' : 'notActivated',
+    accountStatus: facts.accountStatus,
+    punches,
+  };
+};
+/** Employed, and nobody made them a login. */
+const without = (
+  employee: string,
+  punches: EmployeeAccountPunchesDto | null = null,
+): AccountLine<string> => ({
+  employee,
+  account: null,
+  state: 'noAccount',
+  accountStatus: null,
+  punches,
+});
 
 const ask = (query: Record<string, unknown> = {}) => ListEmployeeAccountsQuerySchema.parse(query);
 const names = (lines: readonly AccountLine<string>[], query: Record<string, unknown>): string[] =>
@@ -88,20 +108,23 @@ describe('ownPunches', () => {
 });
 
 describe('accountTotals', () => {
-  it('splits everybody twice, and each pair adds up to all of them', () => {
+  it('splits everybody twice, and each split adds up to all of them', () => {
     const totals = accountTotals([
       line('a', {}, PUNCHED),
       line('b'),
       line('c', { activated: false }, PUNCHED),
       line('d', { activated: false }),
       line('e', { activated: false }),
+      without('f', PUNCHED),
+      without('g'),
     ]);
     expect(totals).toEqual({
       accounts: 5,
       activated: 2,
       notActivated: 3,
-      punched: 2,
-      notPunched: 3,
+      noAccount: 2,
+      punched: 3,
+      notPunched: 4,
     });
   });
 });
@@ -134,6 +157,16 @@ describe('pageOfAccounts', () => {
     expect(names(lines, { sortBy: 'lastLoginAt', sortDir: 'asc' })).toEqual(['c', 'd', 'a', 'b']);
     expect(names(lines, { sortBy: 'lastLoginAt', sortDir: 'desc' })).toEqual(['d', 'c', 'a', 'b']);
     expect(names(lines, { sortBy: 'punchedAt', sortDir: 'asc' })[0]).toBe('a');
+  });
+
+  it('lists whoever has no login with the rest, and after them by any date of a login', () => {
+    const all = [without('0', PUNCHED), ...lines, without('z')];
+    expect(names(all, {})).toEqual(['b', 'd', 'c', 'a', '0', 'z']);
+    expect(names(all, { sortBy: 'activatedAt', sortDir: 'asc' }).slice(-1)).toEqual(['z']);
+    expect(names(all, { account: 'noAccount' })).toEqual(['0', 'z']);
+    expect(names(all, { account: 'noAccount', punch: 'punched' })).toEqual(['0']);
+    // «Not activated» is of a login that exists.
+    expect(names(all, { account: 'notActivated' })).toEqual(['b']);
   });
 
   it('orders by the employee code both ways', () => {

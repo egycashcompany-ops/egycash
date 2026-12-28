@@ -312,7 +312,7 @@ describe('the documents card (OD-11 A)', () => {
       expect(paperTypeAllowed(SUPPLIER_PAPER_RULES.mimes, { type }), type).toBe(false);
     }
     expect(CARD).toContain('onFiles={pick}');
-    expect(CARD).toContain('error={wrongType ? t(`${words}.wrongType`) : undefined}');
+    expect(CARD).toContain('error={wrongType ? t(`${words}.wrongType`) : refusedFile}');
     // The size is said once, by the picker itself: the hint names the kinds only.
     expect(CARD).toContain('hint={t(`${words}.fileHint`)}');
   });

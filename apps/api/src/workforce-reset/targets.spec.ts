@@ -88,6 +88,9 @@ describe('what the classification decides', () => {
     ['hr_job_offers', 'recruitment history'],
     ['administration_warehouses', 'a store outlives its keeper'],
     ['administration_purchase_requests', 'a need and a spending decision later documents cite'],
+    ['administration_stock_adjustments', 'why a store’s stock was put right'],
+    ['administration_goods_receipts', 'what a store took in of a purchase order'],
+    ['administration_supplier_returns', 'what a store gave back of a goods receipt'],
     ['compliance_folders', 'the department’s shelf'],
     ['compliance_document_access', 'evidence of who opened a compliance file'],
   ])('leaves %s completely alone (%s)', (collection) => {

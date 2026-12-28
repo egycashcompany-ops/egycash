@@ -268,7 +268,7 @@ describe('the yearly document series (OD-57 A, OD-58 A)', () => {
       numberFloorFrom(documentNumberSeries('purchaseRequest', 2025), [{ top: 'PR-2025-000900' }]),
     ).toBe(900);
     expect(numberFloorFrom(PR_2026, [{ top: 'ITM-00042' }]), 'a master code').toBe(0);
-    // Three kinds exist since P4.5b, so another kind's number of the same year is a real one.
+    // Another kind's number of the same year is a real one.
     expect(numberFloorFrom(PR_2026, [{ top: 'RFQ-2026-000042' }]), 'another kind').toBe(0);
     expect(
       numberFloorFrom(documentNumberSeries('rfq', 2026), [{ top: 'RFQ-2026-000042' }]),
@@ -277,6 +277,15 @@ describe('the yearly document series (OD-57 A, OD-58 A)', () => {
     const PO_2026 = documentNumberSeries('purchaseOrder', 2026);
     expect(numberFloorFrom(PO_2026, [{ top: 'PO-2026-000007' }]), 'its own kind').toBe(7);
     expect(numberFloorFrom(PO_2026, [{ top: 'PR-2026-000042' }]), 'another kind').toBe(0);
+    const OB_2026 = documentNumberSeries('openingBalance', 2026);
+    expect(numberFloorFrom(OB_2026, [{ top: 'OB-2026-000003' }]), 'its own kind').toBe(3);
+    expect(numberFloorFrom(OB_2026, [{ top: 'ADJ-2026-000042' }]), 'another kind').toBe(0);
+    const GRN_2026 = documentNumberSeries('goodsReceipt', 2026);
+    expect(numberFloorFrom(GRN_2026, [{ top: 'GRN-2026-000005' }]), 'its own kind').toBe(5);
+    expect(numberFloorFrom(GRN_2026, [{ top: 'PO-2026-000042' }]), 'another kind').toBe(0);
+    const SRN_2026 = documentNumberSeries('supplierReturn', 2026);
+    expect(numberFloorFrom(SRN_2026, [{ top: 'SRN-2026-000004' }]), 'its own kind').toBe(4);
+    expect(numberFloorFrom(SRN_2026, [{ top: 'GRN-2026-000042' }]), 'another kind').toBe(0);
     expect(numberFloorFrom(PR_2026, [{ top: 'PR-2026-000000' }]), 'no number a counter gives').toBe(
       0,
     );

@@ -35,7 +35,7 @@ import {
   arabicName,
 } from '../common/index.js';
 import { type EmployeeReportingDto } from './hr-reporting-lines.js';
-import { UsernameSchema, type UserDto } from '../platform/users.js';
+import { UsernameSchema, type AccountStatus, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
 import {
   AllowanceSchema,
@@ -136,6 +136,12 @@ export const EMPLOYED_STATUSES: readonly EmployeeStatus[] = [
   'onLeave',
   'suspended',
 ];
+
+/**
+ * Statuses of somebody SERVING: at work, on probation, or on leave from work. Unlike "employed", not
+ * suspended: a suspension may keep the login, and the person decides nothing for others meanwhile.
+ */
+export const SERVING_STATUSES: readonly EmployeeStatus[] = ['probation', 'active', 'onLeave'];
 
 // ── Personal data (owned by the employee AFTER hire) ────────────────────────
 // Copied ONCE from the applicant at hire (snapshot-then-own — the applicant record stays
@@ -688,6 +694,14 @@ export type LinkEmployeeUser = z.infer<typeof LinkEmployeeUserSchema>;
 export const EMPLOYEE_ID_CARD_FILTERS = ['received', 'never', 'awaiting', 'receipt'] as const;
 export type EmployeeIdCardFilter = (typeof EMPLOYEE_ID_CARD_FILTERS)[number];
 
+/** What the list's «حساب» column says, and so what its filter asks (owner, 2026-12-28). */
+export const EMPLOYEE_ACCOUNT_FILTERS = ['hasAccount', 'noAccount'] as const;
+export type EmployeeAccountFilter = (typeof EMPLOYEE_ACCOUNT_FILTERS)[number];
+
+/** The same for «التفعيل». Somebody without an account has a dash there: neither answer finds them. */
+export const EMPLOYEE_ACTIVATION_FILTERS = ['activated', 'notActivated'] as const;
+export type EmployeeActivationFilter = (typeof EMPLOYEE_ACTIVATION_FILTERS)[number];
+
 export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   /**
    * Status, origin and the ID card are LISTS too — «هنخلي كل الفلترز multi». The picks of one are
@@ -746,6 +760,9 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   phone: z.string().trim().min(1).check(utf16Max(30)).optional(),
   /** The company ID card's states asked about, ORed (`EMPLOYEE_ID_CARD_FILTERS`). */
   idCard: listQuery(z.enum(EMPLOYEE_ID_CARD_FILTERS)),
+  /** Is there a login (`EMPLOYEE_ACCOUNT_FILTERS`), and was it activated — each ORed in itself. */
+  account: listQuery(z.enum(EMPLOYEE_ACCOUNT_FILTERS)),
+  activation: listQuery(z.enum(EMPLOYEE_ACTIVATION_FILTERS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
 
@@ -996,6 +1013,23 @@ export interface EmployeeCodeMatchDto {
   photoUploadedAt: string | null;
 }
 
+/**
+ * Whether an employee has a login, and whether they activated it (owner, 2026-12-28).
+ *
+ * `noAccount`    — there is no login for them.
+ * `notActivated` — the login exists and has no password yet, or HR reset it and it waits for one.
+ * `activated`    — the person chose a password from the activation link, so the login works.
+ */
+export const EMPLOYEE_ACCOUNT_STATES = ['noAccount', 'notActivated', 'activated'] as const;
+export const EmployeeAccountStateSchema = z.enum(EMPLOYEE_ACCOUNT_STATES);
+export type EmployeeAccountState = z.infer<typeof EmployeeAccountStateSchema>;
+
+export interface EmployeeAccountDto {
+  state: EmployeeAccountState;
+  /** Can they sign in now, and if not, why (`userService.accountStatusOf`); null with no login. */
+  accountStatus: AccountStatus | null;
+}
+
 export interface EmployeeDto {
   id: string;
   /** Permanent identity: the Global Employee Number, e.g. `0125` — never changes (ADR-017). */
@@ -1016,6 +1050,8 @@ export interface EmployeeDto {
   statusHistory: EmployeeStatusEventDto[];
   /** The linked login account, or null when the employee has no login yet (ADR-017). */
   userId: string | null;
+  /** What became of that login. Filled by the list (`GET /hr/employees`), absent everywhere else. */
+  account?: EmployeeAccountDto;
   // Preserved recruitment references — null for direct registrations.
   applicantId: string | null;
   applicantCode: string | null;
@@ -1259,6 +1295,11 @@ export const HrEmployeeEvents = {
    * state, with no personnel action of their own, and who manages whom may have changed with them.
    */
   EmployeeRosterApplied: 'hr.employee.rosterApplied',
+  /**
+   * People were given back to the org chart, or lost a manager who was erased, with no personnel action
+   * of their own: who decides for them has changed.
+   */
+  ManagerLinesChanged: 'hr.employee.managerLinesChanged',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1319,6 +1360,9 @@ export const EmployeeLoginUnlinkedPayloadV1 = z.object({
 /** Who uploaded it; what it wrote is on each employee's own trail. */
 export const EmployeeRosterAppliedPayloadV1 = z.object({ actorId: objectId() });
 
+/** Who did it; each of the people concerned has it on their own trail. */
+export const ManagerLinesChangedPayloadV1 = z.object({ actorId: objectId() });
+
 /**
  * `effectiveDate` is the day the exit takes business effect, as a date-only ISO string.
  *
@@ -1356,6 +1400,8 @@ export const EmployeeRehiredPayloadV1 = z.object({
 export const HrEmployeeTemplates = {
   Created: 'hr.employeeCreated',
   ProbationEnding: 'hr.employeeProbationEnding',
+  /** The same news for the direct manager, who decides nothing about it. */
+  ProbationEndingForManager: 'hr.employeeProbationEndingForManager',
   ScheduledActionApplied: 'hr.employeeScheduledActionApplied',
   ScheduledActionFailed: 'hr.employeeScheduledActionFailed',
   Exited: 'hr.employeeExited',
@@ -1596,6 +1642,9 @@ export type RosterOrgSubject = (typeof ROSTER_ORG_SUBJECTS)[number];
  *
  * `fromRecruitment` is somebody new and on duty whose recruitment file is still open: adding them is a
  * hire, which also closes that file, so it is a decision of its own.
+ *
+ * `history` is somebody the registry already holds, on duty or gone, with an employment it has no record
+ * of. That employment is added. Nobody's service ends, and nothing else about somebody on duty changes.
  */
 export const ROSTER_IMPORT_ACTIONS = [
   'added',
@@ -1603,6 +1652,7 @@ export const ROSTER_IMPORT_ACTIONS = [
   'addedExited',
   'updated',
   'exited',
+  'history',
 ] as const;
 export type RosterImportAction = (typeof ROSTER_IMPORT_ACTIONS)[number];
 
@@ -1613,6 +1663,17 @@ export interface RosterExitDto {
   /** The last day of service, as the Resignation sheet records it (ISO date). */
   effectiveDate: string;
   reason: string | null;
+}
+
+/** Somebody already in the registry whose earlier employment the file adds to their history. */
+export interface RosterHistoryDto {
+  /** Their code in the registry, which is not the file's when they came back under a new one. */
+  code: string;
+  name: string;
+  /** On duty today: their service goes on. */
+  serving: boolean;
+  /** The employments to be added, oldest first (ISO dates). */
+  periods: { from: string; to: string }[];
 }
 
 /** Somebody on the Master sheet whose recruitment file is still open: the upload hires them. */
@@ -1637,8 +1698,10 @@ export interface RosterImportReportDto {
     importedExited: number;
     /** New, on duty and still in recruitment — hired by the upload. Not part of `imported`. */
     fromRecruitment: number;
-    /** Leavers the registry already holds as exited — nothing new to record for them. */
+    /** Leavers whose exit the registry already holds — nothing new to record for them. */
     alreadyExited: number;
+    /** Already in the registry, with an earlier employment to add to their history. */
+    history: number;
     /**
      * Everybody the file says has left, however the registry stands on them. «اللي تم إخلاء طرفهم
      * مفروض 60»: the number to check against the Resignation sheet, which no write count is.
@@ -1668,6 +1731,7 @@ export interface RosterImportReportDto {
   additions: { code: string; name: string; serving: boolean }[];
   recruitmentHires: RosterRecruitmentHireDto[];
   exits: RosterExitDto[];
+  history: RosterHistoryDto[];
   refused: RosterRefusedChangeDto[];
   rejected: RosterRejectedRowDto[];
   orgProblems: { what: RosterOrgSubject; detail: LocalizedString }[];

@@ -4,6 +4,7 @@
 import {
   foldName,
   foldOperationsAreaName,
+  type CreateMarketingArea,
   type CreateMarketingListRow,
   type CreateMarketingService,
   type EntityRef,
@@ -13,7 +14,7 @@ import {
   type Paginated,
   type UpdateMarketingListRow,
 } from '@ecms/contracts';
-import { type Model } from 'mongoose';
+import { type Model, type Types } from 'mongoose';
 import {
   assertCurrentVersion,
   assertNotTaken,
@@ -23,21 +24,27 @@ import { NotFoundError, ValidationError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { searchClause } from '../shared/name-search';
 import { auditCreated, auditEdited } from '../shared/record-audit';
-import { duplicateRefusal, retiredReferenceRefusal } from '../shared/refusals';
+import { duplicateRefusal, retiredReferenceRefusal, type ReferenceField } from '../shared/refusals';
 import {
   MarketingAreaModel,
   MarketingPaperKindModel,
   MarketingServiceModel,
+  type MarketingAreaDoc,
   type MarketingListRowDoc,
   type MarketingServiceDoc,
 } from './list-row.model';
 import { MarketingListRepository } from './list-row.repository';
 
 /** A row's facts as the trail compares them; `nameKey` is the Arabic name folded, so it is left out. */
-const snapshot = (row: MarketingListRowDoc & { line?: string }) => ({
+const snapshot = (
+  row: MarketingListRowDoc & { line?: string; insideAreaId?: Types.ObjectId | null },
+) => ({
   'name.ar': row.name.ar,
   'name.en': row.name.en,
   ...(row.line === undefined ? {} : { line: row.line }),
+  ...(row.insideAreaId === undefined || row.insideAreaId === null
+    ? {}
+    : { insideAreaId: String(row.insideAreaId) }),
   sortOrder: row.sortOrder,
   isActive: row.isActive,
 });
@@ -120,8 +127,18 @@ export class MarketingListService<
 
   /** The rows' names by id, a retired row's included: it still names itself where it is used. */
   async names(ids: readonly string[]): Promise<ReadonlyMap<string, LocalizedString>> {
-    const rows = await this.repository.findByIdsSystem([...new Set(ids)]);
+    const rows = await this.byIds(ids);
     return new Map(rows.map((row) => [String(row._id), row.name]));
+  }
+
+  /** These rows, a retired one's included. */
+  async byIds(ids: readonly string[]): Promise<D[]> {
+    return this.repository.findByIdsSystem([...new Set(ids)]);
+  }
+
+  /** Every live row, a retired one's included, in the list's own order. */
+  async all(): Promise<D[]> {
+    return this.repository.allLive();
   }
 
   /** Every active row, for a caller that compares names with them all. */
@@ -130,7 +147,7 @@ export class MarketingListService<
   }
 
   /** Each of these rows may be chosen anew: 404 for one that does not exist, 422 for a retired one. */
-  async assertChoosable(ids: readonly string[], field: 'areaId' | 'kindId'): Promise<void> {
+  async assertChoosable(ids: readonly string[], field: ReferenceField): Promise<void> {
     const wanted = [...new Set(ids.map((id) => id.toLowerCase()))];
     if (wanted.length === 0) return;
     const rows = new Map(
@@ -172,11 +189,21 @@ export const marketingServices = new MarketingListService<
   foldName,
 );
 
+class MarketingAreaService extends MarketingListService<MarketingAreaDoc, CreateMarketingArea> {
+  /** An area is put inside an active one, or none; there is no other time to choose it (§5.3). */
+  override async create(input: CreateMarketingArea, ctx: AuthContext): Promise<MarketingAreaDoc> {
+    if (input.insideAreaId !== null) {
+      await this.assertChoosable([input.insideAreaId], 'insideAreaId');
+    }
+    return super.create(input, ctx);
+  }
+}
+
 /**
  * «مناطق التسعير». Folded as Operations folds an area, which also reads «المعادي» and «معادي» as one:
  * a branch's own area text is compared with these by the same fold, and must never meet two (§5.4).
  */
-export const marketingAreas = new MarketingListService<MarketingListRowDoc, CreateMarketingListRow>(
+export const marketingAreas = new MarketingAreaService(
   MarketingAreaModel,
   (id) => ({ moduleId: 'marketing', entityType: 'area', entityId: id }),
   foldOperationsAreaName,

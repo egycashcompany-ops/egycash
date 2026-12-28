@@ -71,7 +71,7 @@ vi.mock('react', async (importOriginal) => {
     /\n\s+at (\w+)/u.exec(
       (new Error().stack ?? '').replace(new RegExp(`^[^]*?${hook}.*`, 'u'), ''),
     )?.[1] ?? '';
-  const KEPT = ['AwardDialog', 'useRequiredFields'];
+  const KEPT = ['AwardDialog', 'useRequiredFields', 'useRefusedPress'];
   const RUN = [...KEPT, 'useClosedWhenActGone'];
   const turn = (caller: string): number => {
     const at = page.asked[caller] ?? 0;
@@ -80,6 +80,10 @@ vi.mock('react', async (importOriginal) => {
   };
   return {
     ...actual,
+    useRef: (initial: unknown) => {
+      if (callerOf('useRef') !== 'useRefusedPress') return actual.useRef(initial);
+      return ((page.held['useRefusedPress:ref'] ??= [{ current: initial }])[0] ??= null);
+    },
     useState: (initial: unknown) => {
       const caller = callerOf('useState');
       if (!KEPT.includes(caller)) return actual.useState(initial);
@@ -746,12 +750,18 @@ describe('a refused award', () => {
       ),
     );
     // Paper went to a lowest offer, so it has no box here; the box of pens was filled since.
-    expect(alertOf(html)).toBe(
-      ar(`${R}.refusals.onItem`, {
-        item: isolatedLabel('ورق تصوير'),
-        words: said('justification'),
-      }),
-    );
+    const ofPaper = ar(`${R}.refusals.onItem`, {
+      item: isolatedLabel('ورق تصوير'),
+      words: said('justification'),
+    });
+    expect(alertOf(html)).toBe(ofPaper);
+    // By the comparison it was made on, whatever the one read since calls the line.
+    const itemName = { ar: 'صنف آخر', en: 'Another item' };
+    const lines = mixedComparison().lines.map((line) => ({ ...line, itemName }));
+    reading(mixedComparison({ version: 7, lines }));
+    expect(alertOf(drawn())).toBe(ofPaper);
+    reading(mixedComparison());
+    drawn();
     expect(lineOf(typeIn(boxOf(JUSTIFY('أقلام جاف')), ' '), PENS)).toContain(said('justification'));
     // Paper goes without an award: what was said of it has been answered, box or none.
     const answered = choose(PAPER, null);
@@ -916,6 +926,83 @@ describe('a refused award', () => {
     drawn();
     expect(told).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('that comes after the dialog was closed is told, by the RFQ’s number and each line’s item', async () => {
+    const { number } = rfqDetail();
+    const toldOf = async (error: Error): Promise<unknown> => {
+      vi.clearAllMocks();
+      opened();
+      choose(PAPER, 'q-2');
+      let refuse: (why: Error) => void = () => undefined;
+      award.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      const pressing = frame().onSave();
+      drawn(false);
+      refuse(error);
+      await pressing;
+      // Not held for the next opening.
+      expect(alertOf(opened())).toBeNull();
+      drawn(false);
+      expect(failed).toHaveBeenCalledOnce();
+      return failed.mock.lastCall;
+    };
+    const LATE = 'administration.purchaseRequests.refusals';
+    const act = ar(`${P}.title`);
+    // Beside no choice now, so the sentence says which.
+    expect(await toldOf(blocked(['selections.0.quotationId', 'expired']))).toEqual([
+      ar(`${LATE}.notDoneTitle`, { act }),
+      `${number ?? ''}: ${ar(`${R}.refusals.onItem`, {
+        item: isolatedLabel('ورق تصوير'),
+        words: said('expired'),
+      })}`,
+    ]);
+    expect(await toldOf(await lostAnswer())).toEqual([
+      ar(`${LATE}.unconfirmedTitle`, { act }),
+      `${number ?? ''}: ${ar(`${LATE}.unconfirmed`)}`,
+    ]);
+  });
+
+  it('that comes after the dialog was closed leaves the choices after a moved version, and none to one open again', async () => {
+    const LATE = 'administration.purchaseRequests.refusals';
+    const late = async (error: Error, reopened: boolean): Promise<string> => {
+      vi.clearAllMocks();
+      page.held = {};
+      page.watched = {};
+      const asks = { quotationBands: [{ upTo: null, minimumQuotations: 3 }] };
+      opened(rfqComparison(asks));
+      choose(PAPER, 'q-2');
+      typeIn(boxOf(JUSTIFY('ورق تصوير')), 'أسرع توريدًا');
+      typeIn(shortfallBox(), 'لا يوجد مورد ثالث');
+      let refuse: (why: Error) => void = () => undefined;
+      award.mockReturnValue(new Promise((_, reject) => (refuse = reject)));
+      const pressing = frame().onSave();
+      drawn(false);
+      if (reopened) opened(rfqComparison({ ...asks, version: 7 }));
+      refuse(error);
+      await pressing;
+      return reopened ? drawn() : opened(rfqComparison({ ...asks, version: 7 }));
+    };
+    const entered = (): unknown[] => [
+      chosenOn(PAPER),
+      boxOf(JUSTIFY('ورق تصوير'))?.value,
+      shortfallBox()?.value,
+    ];
+    await late(stale, false);
+    expect(entered()).toEqual(['q-2', 'أسرع توريدًا', 'لا يوجد مورد ثالث']);
+    const anew = ['q-1', undefined, ''];
+    await late(blocked(['selections.0.quotationId', 'expired']), false);
+    expect(entered()).toEqual(anew);
+    // Nothing was pressed in the one now open: it holds no refusal, and says of no choice that it was kept.
+    for (const error of [stale, blocked(['selections.0.quotationId', 'expired'])]) {
+      const html = await late(error, true);
+      expect(alertOf(html)).toBeNull();
+      expect(html).not.toContain(said('expired'));
+      expect(entered()).toEqual(anew);
+      expect(failed).toHaveBeenCalledExactlyOnceWith(
+        ar(`${LATE}.notDoneTitle`, { act: ar(`${P}.title`) }),
+        expect.any(String),
+      );
+    }
   });
 
   it('closed before the RFQ was read again says nothing of an award it no longer shows', async () => {

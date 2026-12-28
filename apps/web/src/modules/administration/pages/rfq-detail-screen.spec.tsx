@@ -85,7 +85,11 @@ vi.mock('react', async (importOriginal) => {
       if (initial === false) return [false, (next: unknown) => state.flags.push(next)];
       if (initial !== null || state.asked) return actual.useState(initial);
       state.asked = true;
-      return [state.open, (open: string | null) => (state.open = open)];
+      return [
+        state.open,
+        (next: string | null | ((was: string | null) => string | null)) =>
+          (state.open = typeof next === 'function' ? next(state.open) : next),
+      ];
     },
   };
 });
@@ -388,8 +392,14 @@ describe('its acts', () => {
       expect(html).toContain(ar(`${P}.dialogs.${key}.title`));
       // The live record, so a press after a re-read carries the version the RFQ now has.
       expect(DIALOGS[key].mock.lastCall?.[0].rfq).toEqual(rfq);
-      DIALOGS[key].mock.lastCall?.[0].onClose();
+      const close = DIALOGS[key].mock.lastCall?.[0].onClose;
+      close?.();
       expect(state.open).toBeNull();
+      // An answer that comes once it was closed leaves alone the one opened since.
+      state.open = 'award';
+      close?.();
+      expect(state.open, key).toBe('award');
+      state.open = null;
     }
   });
 
@@ -447,6 +457,10 @@ describe('its acts', () => {
     expect(dialog.mock.lastCall?.[0].open).toBe(true);
     props?.onClose();
     expect(state.open).toBeNull();
+    state.open = 'cancel';
+    props?.onClose();
+    expect(state.open).toBe('cancel');
+    state.open = null;
     const held = render(rfqDetail({ availableActions: [act('award', AWARD, 'outOfReach')] }));
     expect(actsDrawn(held)).toEqual(['award:off']);
     expect(held).toContain(`title="${ar(`${P}.reasons.outOfReach`)}"`);

@@ -14,6 +14,7 @@
 import {
   type Locale,
   type MobilePunchKind,
+  type MobilePunchPlaceDto,
   type MobilePunchRefusal,
   type MyMobileAttendanceDto,
   type MyPunchDto,
@@ -46,6 +47,20 @@ export type PunchLocation =
   | { state: 'unavailable' }
   | { state: 'imprecise'; meters: number }
   | { state: 'ok'; meters: number };
+
+/**
+ * Where a good position is, against the areas, as the server measured it (owner, 2026-12-27: the
+ * employee is told before the press whether they are inside, and how far from where they are not):
+ *   inside  — a punch from here is accepted;
+ *   outside — it would be refused: the nearest area, how far its edge is, and whether the phone's
+ *             own error reaches it (`mayBeInside`) — then waiting for a finer position can be enough,
+ *             and walking may not be needed;
+ *   noArea  — no area is active anywhere, which only HR can change.
+ */
+export type PunchPlace =
+  | { state: 'inside'; area: string }
+  | { state: 'outside'; area: string; meters: number; mayBeInside: boolean }
+  | { state: 'noArea' };
 
 /** What went wrong last: a refusal the server (or the phone) named, or a plain message. */
 export type PunchProblem =
@@ -81,8 +96,9 @@ export type PunchCardView =
   /**
    * A phone whose browser cannot ask for a fingerprint (`canAskFingerprint`): neither a registration
    * nor a punch can be made in it, so the card says which browser to open instead of offering one.
+   * `oldPhone`: no browser on this phone can (`isTooOld`), so it says where else to punch.
    */
-  | ({ state: 'otherBrowser'; registeredLabel: string | null } & PunchDay)
+  | ({ state: 'otherBrowser' | 'oldPhone'; registeredLabel: string | null } & PunchDay)
   /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
   /**
@@ -96,6 +112,8 @@ export type PunchCardView =
       state: 'ready';
       kind: MobilePunchKind;
       location: PunchLocation;
+      /** Null until the server has said, and while the location is not good: the card claims nothing. */
+      place: PunchPlace | null;
       /**
        * The punch held back until this instant (ISO, the server's clock), for one of three reasons
        * (`opensFor`), each a punch the server would not write because it could never count:
@@ -139,6 +157,8 @@ export interface PunchCardInput {
   isPhone: boolean | null;
   /** This browser can ask the phone for a fingerprint at all; read with `isPhone`. */
   canAskFingerprint: boolean;
+  /** Nor can any other browser on this phone. */
+  isTooOld: boolean;
   /** The device key this browser holds: `undefined` until read, `null` when it holds none. */
   localKeyId: string | null | undefined;
   /** `null` until the browser has been asked. */
@@ -147,6 +167,8 @@ export interface PunchCardInput {
   locationRequested: boolean;
   /** The latest answer from the position watch. */
   fixResult: FixResult | null;
+  /** What the server said of that position (`placeShown`); null while it has not. */
+  place: MobilePunchPlaceDto | null;
   now: Date;
   busy: PunchBusy | null;
   refusal: MobilePunchRefusal | null;
@@ -252,14 +274,41 @@ export const locationOf = (
   return { state: 'locating' };
 };
 
+/** The server's answer about a position, in what the card can say of it. */
+export const placeOf = (dto: MobilePunchPlaceDto, accuracyMeters: number): PunchPlace => {
+  if (dto.area === null) return { state: 'noArea' };
+  const { name: area, distanceMeters: meters } = dto.area;
+  return dto.inside
+    ? { state: 'inside', area }
+    : { state: 'outside', area, meters, mayBeInside: meters <= accuracyMeters };
+};
+
+/** What the card can explain under the location: how to allow it, or how to make it precise. */
+export type LocationSteps = 'allow' | 'precise';
+
 /**
- * Whether the card shows the steps to a precise location, given whether it showed them before. They
- * come with a position that is too rough, and stay while the next one is looked for or fails to
- * come: the watch starts again whenever a position grows old or the person returns from the phone's
- * settings, and steps that went away meanwhile would go from under the reader's eyes.
+ * Which steps the card offers, given the ones it offered before. They come with a location that is
+ * blocked or too rough, and stay while the next position is looked for or fails to come: the watch
+ * starts again whenever a position grows old or the person returns from the phone's settings, and
+ * steps that went away meanwhile would go from under the reader's eyes.
  */
-export const showsPreciseSteps = (before: boolean, state: PunchLocation['state']): boolean =>
-  state === 'imprecise' || (before && (state === 'locating' || state === 'unavailable'));
+export const locationStepsAfter = (
+  before: LocationSteps | null,
+  state: PunchLocation['state'],
+): LocationSteps | null => {
+  switch (state) {
+    case 'denied':
+      return 'allow';
+    case 'imprecise':
+      return 'precise';
+    case 'locating':
+    case 'unavailable':
+      return before;
+    case 'needsPermission':
+    case 'ok':
+      return null;
+  }
+};
 
 const problemOf = (
   refusal: MobilePunchRefusal | null,
@@ -306,9 +355,10 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   // Nothing the card could offer works in this browser. A registered person's finished day still
   // reads as done: there is nothing left to open another browser for.
   if (!input.canAskFingerprint) {
-    if (device.status === 'none') return { state: 'otherBrowser', ...day, registeredLabel: null };
+    const state = input.isTooOld ? 'oldPhone' : 'otherBrowser';
+    if (device.status === 'none') return { state, ...day, registeredLabel: null };
     if (kind === null) return { state: 'done', ...day };
-    return { state: 'otherBrowser', ...day, registeredLabel: device.label };
+    return { state, ...day, registeredLabel: device.label };
   }
 
   // On the phone, the binding comes before the day: a phone not registered yet is something to do
@@ -327,6 +377,8 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     input.fixResult,
     input.now,
   );
+  const place =
+    location.state === 'ok' && input.place !== null ? placeOf(input.place, location.meters) : null;
   // A check-out right after the check-in (a second tap on the same big button) is the same punch:
   // the server would not write it, so the card does not offer it until it can count. Nor a punch
   // within the gap of any other scan the engine keeps (`retapOpensAt` — a reader's check-out
@@ -359,6 +411,7 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
     ...doing,
     kind,
     location,
+    place,
     opensAt: hold === null ? null : hold.at.toISOString(),
     opensFor: hold === null ? null : hold.reason,
     minPunchGapMinutes,

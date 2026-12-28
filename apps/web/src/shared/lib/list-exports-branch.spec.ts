@@ -4,6 +4,13 @@
 // calling that function. The files that go under no branch are not here: one employee's days are in
 // `attendance-export-branch.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { exportGoodsReceipts } from '../../modules/administration/api/goods-receipts-api';
+import { exportPurchaseOrders } from '../../modules/administration/api/purchase-orders-api';
+import { exportItemCard, exportWarehouseCard } from '../../modules/administration/api/reports-api';
+import {
+  exportStockBalances,
+  exportStockMovements,
+} from '../../modules/administration/api/stock-api';
 import { exportRegisterEntries } from '../../modules/atm/api/register-api';
 import {
   downloadAttendanceExport,
@@ -21,6 +28,15 @@ const LIST_EXPORTS = [
   ['/hr/applicants/export', () => exportApplicantsCsv({})],
   ['/atm/register/entries/export', () => exportRegisterEntries({})],
   ['/platform/audit-logs/export', () => downloadAuditExport({ page: 1, pageSize: 25 })],
+  ['/administration/purchase-orders/export', () => exportPurchaseOrders({})],
+  ['/administration/stock-balances/export', () => exportStockBalances({})],
+  ['/administration/stock-movements/export', () => exportStockMovements(days)],
+  ['/administration/goods-receipts/export', () => exportGoodsReceipts({})],
+  ['/administration/reports/item-card/export', () => exportItemCard({ itemId: 'i-1', ...days })],
+  [
+    '/administration/reports/warehouse-card/export',
+    () => exportWarehouseCard({ warehouseId: 'w-1', ...days }),
+  ],
 ] as const;
 
 describe('a list written to a file goes under the command bar’s branch', () => {

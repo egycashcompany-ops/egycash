@@ -2,6 +2,7 @@
 // sends as the contracts read it, and that an edit sends only what changed.
 import { describe, expect, it } from 'vitest';
 import {
+  CreateMarketingAreaSchema,
   CreateMarketingListRowSchema,
   CreateMarketingServiceSchema,
   UpdateMarketingListRowSchema,
@@ -40,6 +41,13 @@ describe('a new row', () => {
       line: 'cashTransport',
       sortOrder: 3,
     });
+  });
+
+  it('sends the larger area an area is inside, and nothing for one that is inside none', () => {
+    const insideAreaId = 'a'.repeat(24);
+    const body = listRowCreateBody({ ...filled, insideAreaId });
+    expect(CreateMarketingAreaSchema.parse(body)).toMatchObject({ insideAreaId });
+    expect(CreateMarketingAreaSchema.parse(listRowCreateBody(filled)).insideAreaId).toBeNull();
   });
 });
 

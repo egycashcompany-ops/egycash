@@ -12,24 +12,43 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
 import type * as FilterBarModule from '../../../shared/ui/FilterBar';
 import type * as MultiSelectModule from '../../../shared/ui/MultiSelect';
 import type * as PaginationModule from '../../../shared/ui/Pagination';
 import type * as SearchInputModule from '../../../shared/ui/SearchInput';
+import type * as QueriesModule from '../api/rfqs-queries';
 import { formatBusinessDateTime } from '../../../shared/lib/format';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { rfqListKey } from '../api/administration-keys';
+import { useRfqs } from '../api/rfqs-queries';
+import { expectOwnAnswerFirst, expectWayBack } from '../last-page-fixtures';
 import { rfqRow } from '../rfq-fixtures';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { RfqsPage } from './RfqsPage';
 
-const goTo = vi.hoisted(() => vi.fn<(sp: URLSearchParams) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
   return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../api/rfqs-queries', async (importOriginal) => {
+  const actual = await importOriginal<typeof QueriesModule>();
+  return { ...actual, useRfqs: vi.fn(actual.useRfqs) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
 });
 vi.mock('../../../shared/ui/FilterBar', async (importOriginal) => {
   const actual = await importOriginal<typeof FilterBarModule>();
@@ -239,5 +258,22 @@ describe('a row, an empty register and a failed read', () => {
     expect(SOURCE).toContain('onRetry={() => void refetch()}');
     // While the first read is out, the register is not said to be empty.
     expect(text(render([VIEW], undefined, []))).not.toContain(ar(`${P}.empty.none`));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: vi.mocked(useRfqs),
+      draw: (query) => render([VIEW], `/administration/rfqs${query}`, []),
+      kept: 'status=draft',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: vi.mocked(useRfqs),
+      draw: (page) => render([VIEW], `/administration/rfqs?page=${page}`, []),
+      row: DRAFT,
+    });
   });
 });

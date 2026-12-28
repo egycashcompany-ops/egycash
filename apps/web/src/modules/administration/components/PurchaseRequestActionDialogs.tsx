@@ -78,6 +78,7 @@ import {
   awaitsReread,
   goToBox,
   rereadFailed,
+  sayGoneOrDone,
   useChoiceOn,
   useClosedWhenActGone,
   useRefusedPress,
@@ -197,12 +198,22 @@ export const SubmitPurchaseRequestDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const submit = useSubmitPurchaseRequest();
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
-  useEffect(() => {
-    if (open) setFailure(null);
-  }, [open]);
+  const title = t(`${P}.dialogs.submit.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: request.number },
+    ({ error }) => requestRefusalAlert(error, locale, t),
+  );
   const required = useRequiredFields([], open);
-  useClosedWhenActGone(open, failure, request, 'submit', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'submit',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
 
   const save = async (): Promise<void> => {
@@ -220,7 +231,7 @@ export const SubmitPurchaseRequestDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.submit.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={submit.isPending || waits}
@@ -261,7 +272,13 @@ export const DecidePurchaseRequestDialog = ({
   const [cuts, setCuts] = useState<Record<string, string>>({});
   /** The lines the refused press cut, in the order sent: a cut's refusal names its index there. */
   const [sentCuts, setSentCuts] = useState<string[]>([]);
-  const [failure, setFailure] = useRefusedPress<RefusedPress>(open);
+  const title = t(`${P}.dialogs.decide.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: request.number },
+    ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setComment(comment),
+  );
   useEffect(() => {
     if (open) return;
     choose(null);
@@ -282,7 +299,15 @@ export const DecidePurchaseRequestDialog = ({
     ],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'decide', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'decide',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   const nothingLeft = approving && cutsLeaveNothing(request.lines, cuts);
   const words = requestRefusalWords(failure?.error);
@@ -319,7 +344,7 @@ export const DecidePurchaseRequestDialog = ({
       open={open}
       onClose={onClose}
       size="lg"
-      title={t(`${P}.dialogs.decide.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={sending || waits}
@@ -443,18 +468,31 @@ export const ReturnPurchaseRequestDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const ret = useReturnPurchaseRequest();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const title = t(`${P}.dialogs.return.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: request.number },
+    ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setReason(reason),
+  );
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
-    setFailure(null);
   }, [open]);
   const required = useRequiredFields(
     [{ key: 'reason', label: t(`${P}.fields.returnReason`), ok: reason.trim() !== '' }],
     open,
   );
-  useClosedWhenActGone(open, failure, request, 'return', t(`${P}.refusals.moved`), onClose);
+  useClosedWhenActGone(
+    open,
+    failure,
+    request,
+    'return',
+    t(`${P}.refusals.moved`),
+    onClose,
+    sayGoneOrDone,
+  );
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
 
   const save = async (): Promise<void> => {
@@ -475,7 +513,7 @@ export const ReturnPurchaseRequestDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(`${P}.dialogs.return.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={ret.isPending || waits}
@@ -515,12 +553,17 @@ export const CancelPurchaseRequestDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const cancel = useCancelPurchaseRequest();
   const [reason, setReason] = useState('');
-  const [failure, setFailure] = useState<RefusedPress | null>(null);
+  const title = t(act === 'cancel' ? `${P}.dialogs.cancel.title` : `${P}.dialogs.withdraw.title`);
+  const [failure, setFailure] = useRefusedPress<RefusedPress>(
+    open,
+    { act: title, of: request.number },
+    ({ error }) => requestRefusalAlert(error, locale, t),
+    () => setReason(reason),
+  );
   useEffect(() => {
-    if (!open) return;
+    if (open) return;
     // A moved version sends the reader to the page and back here: what they typed waits for them.
     if (!isStaleRefusal(failure?.error)) setReason('');
-    setFailure(null);
   }, [open]);
   // A draft that never took a number ends with no reason; every other request asks one.
   const needsReason = cancelNeedsReason(request);
@@ -542,7 +585,7 @@ export const CancelPurchaseRequestDialog = ({
     return orderedSentence(numbers, locale, t).text;
   };
   const gone = goneFor();
-  useClosedWhenActGone(open, failure, request, act, gone, onClose);
+  useClosedWhenActGone(open, failure, request, act, gone, onClose, sayGoneOrDone);
   const waits = awaitsReread(failure?.error, failure?.request, request, rereading);
   // The sentences, so the alert can draw the RFQs they name.
   const refusal = waits
@@ -568,7 +611,7 @@ export const CancelPurchaseRequestDialog = ({
     <AdministrationDialogFrame
       open={open}
       onClose={onClose}
-      title={t(act === 'cancel' ? `${P}.dialogs.cancel.title` : `${P}.dialogs.withdraw.title`)}
+      title={title}
       required={required}
       onSave={save}
       busy={cancel.isPending || waits}

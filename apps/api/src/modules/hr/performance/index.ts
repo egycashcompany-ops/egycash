@@ -3,6 +3,7 @@
 export { performanceCycleService } from './cycles/performance-cycle.service';
 export { performanceReviewService } from './reviews/performance-review.service';
 export { performanceGoalService } from './goals/performance-goal.service';
+export { tellRoundEvaluators } from './reviews/evaluator-notices';
 export {
   performanceCycleRepository,
   performanceGoalRepository,
@@ -12,6 +13,7 @@ export {
   toPerformanceCycleDto,
   toPerformanceGoalDto,
   toPerformanceReviewDto,
+  toPerformanceReviewToWriteDto,
 } from './performance.mapper';
 export {
   buildPerformanceCyclesRouter,

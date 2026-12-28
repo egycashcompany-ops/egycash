@@ -1,7 +1,7 @@
 // The warehouse register «المخازن» and its form, proven against what they render (design §13.6
 // A, D, E): the board frame; the keeper as HR answers today — named, marked when they have left,
 // flagged when HR no longer knows them; an edit offered only where the server says it would be
-// taken (`canEdit`); the branch filter offering only the branches the reader may read, and a
+// taken (`canEdit`), and the store's card to whoever reads the stock (P5.W6b); the branch filter offering only the branches the reader may read, and a
 // stray remembered branch never asked for; «add» only while some branch takes a store; and the
 // form — the branch chosen once, from the branches a store may be opened in, a retired department
 // the store names kept and marked, and the keeper through the module's own picker.
@@ -9,8 +9,15 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import type * as RouterModule from 'react-router-dom';
+import type * as LastPageModule from '../../../shared/lib/useBackToLastPage';
+import type * as ButtonModule from '../../../shared/ui/Button';
+import type * as DataTableModule from '../../../shared/ui/DataTable';
+import type * as PaginationModule from '../../../shared/ui/Pagination';
 import { ErrorCodes } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { Button } from '../../../shared/ui/Button';
+import { DataTable } from '../../../shared/ui/DataTable';
 import {
   departmentNamesKey,
   departmentOptionsKey,
@@ -18,6 +25,7 @@ import {
   warehouseListKey,
 } from '../api/administration-keys';
 import { useAdministrationWarehouses } from '../api/warehouses-queries';
+import { answerOnce, expectOwnAnswerFirst, expectWayBack, pageTold } from '../last-page-fixtures';
 import {
   ar,
   branchOption,
@@ -47,6 +55,34 @@ vi.mock('../api/warehouses-queries', async () => {
       actual.useAdministrationWarehouses as (...args: unknown[]) => unknown,
     ),
   };
+});
+const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
+const goTo = vi.hoisted(() =>
+  vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
+);
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof RouterModule>();
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], goTo],
+  };
+});
+vi.mock('../../../shared/ui/Button', async (importOriginal) => {
+  const actual = await importOriginal<typeof ButtonModule>();
+  return { ...actual, Button: vi.fn(actual.Button) };
+});
+vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
+  const actual = await importOriginal<typeof LastPageModule>();
+  return { ...actual, useBackToLastPage: vi.fn(actual.useBackToLastPage) };
+});
+vi.mock('../../../shared/ui/DataTable', async (importOriginal) => {
+  const actual = await importOriginal<typeof DataTableModule>();
+  return { ...actual, DataTable: vi.fn(actual.DataTable) };
+});
+vi.mock('../../../shared/ui/Pagination', async (importOriginal) => {
+  const actual = await importOriginal<typeof PaginationModule>();
+  return { ...actual, Pagination: vi.fn(actual.Pagination) };
 });
 const listRead = vi.mocked(useAdministrationWarehouses);
 
@@ -164,6 +200,40 @@ describe('the warehouse register', () => {
     expect(SOURCE).toContain('row.canEdit ?');
   });
 
+  it('opens a store’s card from its row for whoever reads the stock, whether or not its edit is offered (P5.W6b)', () => {
+    const words = ar('administration.stock.warehouseCard.title');
+    const cards = () =>
+      vi
+        .mocked(Button)
+        .mock.calls.map(([props]) => props)
+        .filter((props) => props.title === words);
+    // A retired store keeps its stock, and its card.
+    const retired = warehouse({ id: 'w-5', code: 'CAI-05', isActive: false, canEdit: false });
+    const seed = [[warehouseListKey(FIRST_PAGE), pageOf([KEPT, LEFT, retired])]] as const;
+    vi.mocked(Button).mockClear();
+    const plain = render(undefined, undefined, seed);
+    expect(cards()).toEqual([]);
+    // Its row has nothing to offer then, and no empty holder.
+    expect(rowOf(plain, 'CAI-02')[6]).toBe('');
+    const html = render(
+      ['administrationWarehouse.view', 'administrationStock.view'],
+      undefined,
+      seed,
+    );
+    expect(cards().map((props) => props['aria-label'])).toEqual([
+      `${words} — مخزن القاهرة الرئيسي`,
+      `${words} — مخزن الأدوات`,
+      `${words} — مخزن القاهرة الرئيسي`,
+    ]);
+    const edit = ar('administration.warehouses.edit');
+    const inRow = (code: string): string => rowOf(html, code)[6] ?? '';
+    expect(inRow('CAI-01').indexOf(edit)).toBeGreaterThan(-1);
+    expect(inRow('CAI-01').indexOf(edit)).toBeLessThan(inRow('CAI-01').indexOf(words));
+    for (const code of ['CAI-02', 'CAI-05']) expect(inRow(code), code).not.toContain(edit);
+    cards()[2]?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/stock/warehouse-card?warehouse=w-5');
+  });
+
   it('offers «add» only to a holder of the create key', () => {
     expect(render()).not.toContain(ar('administration.warehouses.create'));
     expect(render(['administrationWarehouse.view', 'administrationWarehouse.create'])).toContain(
@@ -252,6 +322,31 @@ describe('the warehouse register', () => {
     const failed = render(undefined, undefined, [], [warehouseListKey(FIRST_PAGE)]);
     expect(failed).toContain(ar('common.error.title'));
     expect(failed).toContain(ar('common.retry'));
+  });
+
+  it('goes back to the last page there is from one past it, replaced in the address', () => {
+    expectWayBack({
+      read: listRead,
+      draw: (query) => render(undefined, `/administration/warehouses${query}`, []),
+      kept: 'branch=b-alx',
+      goTo,
+    });
+  });
+
+  it('stays there, and calls no register empty, only once this page’s own answer is in', () => {
+    expectOwnAnswerFirst({
+      read: listRead,
+      draw: (page) => render(undefined, `/administration/warehouses?page=${page}`, []),
+      row: KEPT,
+    });
+  });
+
+  it('settles nothing on a remembered branch that is not offered, which goes from the address by itself', () => {
+    // Two writers of one address, each from the same old one, would undo each other.
+    answerOnce(listRead, pageOf([]));
+    render(undefined, '/administration/warehouses?branch=b-tnt&page=2', []);
+    expect(pageTold()).toMatchObject({ page: 2, settled: false });
+    expect(vi.mocked(DataTable).mock.lastCall?.[0].loading).toBe(true);
   });
 });
 

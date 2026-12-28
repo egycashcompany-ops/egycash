@@ -5,8 +5,11 @@
 // that ships it and joins the navigation catalog at the same moment; until then its URL falls
 // through to the module's 404. P1a.W and P1b.W ship the Phase 1 screens, P2.W1 and P2.W2 the
 // purchase requests', P3.W1 the requests for quotation, P3.W2 their quotations, P3.W3 the
-// procurement policy, P4.W1 the purchase orders, P4.W2 their editor and P4.W3 those awaiting a
-// decision, each route behind the key its endpoint takes:
+// procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
+// P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
+// P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
+// P5.W3b their editor, P5.W4a the supplier returns, P5.W4b their editor, P5.W6b the cards of an item and of a
+// warehouse, and the integrity report — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -43,16 +46,61 @@
 //                                                record or an RFQ's)
 //   /administration/purchase-orders/:id/edit     administrationPurchaseOrder.view,     P4.W2
 //                                                nesting .edit (from the record)
+//   /administration/stock                        administrationStock.view              P5.W1a
+//   /administration/stock/movements              administrationStock.view              P5.W1a
+//                                                (from the stock, an item's record)
+//   /administration/stock/item-card              administrationStock.view              P5.W6b
+//                                                (from a balance, an item's record, the movements,
+//                                                a warehouse's card)
+//   /administration/stock/warehouse-card         administrationStock.view              P5.W6b
+//                                                (from the stock, a warehouse)
+//   /administration/stock/opening-balances       administrationStock.view              P5.W2
+//                                                (from the stock)
+//   /administration/stock/opening-balances/new   administrationStock.view, nesting     P5.W2
+//                                                .openBalance (from the register)
+//   /administration/stock/opening-balances/:id   administrationStock.view              P5.W2
+//                                                (from the register, a movement)
+//   /administration/stock/opening-balances/:id/edit  administrationStock.view, nesting P5.W2
+//                                                .openBalance (from the record)
+//   /administration/reports/stock-integrity      administrationStock.view              P5.W6b
+//                                                (from the stock; the page asks for the whole company's)
+//   /administration/goods-receipts               administrationGoodsReceipt.view       P5.W3a
+//   /administration/goods-receipts/receivable    administrationGoodsReceipt.create     P5.W3a
+//                                                (from the register, the home's count)
+//   /administration/goods-receipts/new           administrationGoodsReceipt.view,      P5.W3b
+//                                                nesting .create (from the lines due)
+//   /administration/goods-receipts/:id           administrationGoodsReceipt.view       P5.W3a
+//                                                (from the register, a draft due, a movement)
+//   /administration/goods-receipts/:id/edit      administrationGoodsReceipt.view,      P5.W3b
+//                                                nesting .create (from the record)
+//   /administration/supplier-returns             administrationSupplierReturn.view     P5.W4a
+//   /administration/supplier-returns/new         administrationSupplierReturn.view,    P5.W4b
+//                                                nesting .create (from a posted receipt)
+//   /administration/supplier-returns/:id         administrationSupplierReturn.view     P5.W4a
+//                                                (from the register, a receipt, a movement)
+//   /administration/supplier-returns/:id/edit    administrationSupplierReturn.view,    P5.W4b
+//                                                nesting .create (from the record)
+//   /administration/stock-adjustments            administrationStockAdjustment.view    P5.W1b
+//   /administration/stock-adjustments/awaiting-decision  administrationStockAdjustment.approve
+//                                                (from the register, the home's count) P5.W1b
+//   /administration/stock-adjustments/new        administrationStockAdjustment.view,   P5.W1c
+//                                                nesting .create (from the register)
+//   /administration/stock-adjustments/:id        administrationStockAdjustment.view    P5.W1b
+//                                                or .approve (from the register, a movement)
+//   /administration/stock-adjustments/:id/edit   administrationStockAdjustment.view,   P5.W1c
+//                                                nesting .create (from the record)
 //   /administration/procurement-policy  administrationProcurementPolicy.manage             P3.W3
 // Creating and editing a warehouse, an item, a unit, a category or a supplier, and filing or
 // removing a supplier's paper, are dialogs on the screen, never routes (§13.4 rule 2). A purchase
-// request, a request for quotation, a supplier's quotation and a purchase order are the four documents
-// whose editor is a page, since each holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan
-// §9.4); their acts — submit, decide, return and cancel, issue and close the bidding, replace a
-// quotation's file and withdraw it — are dialogs on the record. A request for quotation has no `new`: it
-// is made from the queue's lines. A quotation has one, and is read on its RFQ's record alone. An order's
-// `new` names the award it is written from in its address. Every key is this module's own: no route gates
-// on another module's key.
+// request, a request for quotation, a supplier's quotation, a purchase order, a stock adjustment, an opening
+// balance, a goods receipt and a supplier return are the eight documents whose editor is a page, since each
+// holds up to a hundred lines (P2 plan §9.2, P3 plan §9.4, P4 plan §9.4, P5 plan §9.4); their acts — submit,
+// decide, return and cancel, issue and close the bidding, replace a quotation's file and withdraw it, post —
+// are dialogs on the record. A request for quotation has no `new`: it is made from the queue's lines. A
+// quotation has one, and is read on its RFQ's record alone. An order's `new` names the award it is written
+// from in its address, a receipt's the order and the store it is of, and a return's its receipt. An
+// adjustment, an opening, a receipt and a return are each edited under the key that writes them, for they
+// have no other. Every key is this module's own: no route gates on another module's key.
 import { Route, Routes } from 'react-router-dom';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -61,8 +109,15 @@ import { AdministrationHomePage } from './pages/AdministrationHomePage';
 import { AwaitingDecisionPage } from './pages/AwaitingDecisionPage';
 import { AwaitingSourcingPage } from './pages/AwaitingSourcingPage';
 import { CatalogsPage } from './pages/CatalogsPage';
+import { GoodsReceiptDetailPage } from './pages/GoodsReceiptDetailPage';
+import { GoodsReceiptEditorPage } from './pages/GoodsReceiptEditorPage';
+import { GoodsReceiptsPage } from './pages/GoodsReceiptsPage';
+import { ItemCardPage } from './pages/ItemCardPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
+import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
+import { OpeningBalanceEditorPage } from './pages/OpeningBalanceEditorPage';
+import { OpeningBalancesPage } from './pages/OpeningBalancesPage';
 import { ProcurementPolicyPage } from './pages/ProcurementPolicyPage';
 import { PurchaseOrderDetailPage } from './pages/PurchaseOrderDetailPage';
 import { PurchaseOrderEditorPage } from './pages/PurchaseOrderEditorPage';
@@ -71,11 +126,22 @@ import { PurchaseRequestDetailPage } from './pages/PurchaseRequestDetailPage';
 import { PurchaseRequestEditorPage } from './pages/PurchaseRequestEditorPage';
 import { PurchaseRequestsPage } from './pages/PurchaseRequestsPage';
 import { QuotationEditorPage } from './pages/QuotationEditorPage';
+import { ReceivableLinesPage } from './pages/ReceivableLinesPage';
 import { RfqDetailPage } from './pages/RfqDetailPage';
 import { RfqEditorPage } from './pages/RfqEditorPage';
 import { RfqsPage } from './pages/RfqsPage';
+import { StockAdjustmentDetailPage } from './pages/StockAdjustmentDetailPage';
+import { StockAdjustmentEditorPage } from './pages/StockAdjustmentEditorPage';
+import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
+import { StockIntegrityPage } from './pages/StockIntegrityPage';
+import { StockMovementsPage } from './pages/StockMovementsPage';
+import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
+import { SupplierReturnDetailPage } from './pages/SupplierReturnDetailPage';
+import { SupplierReturnEditorPage } from './pages/SupplierReturnEditorPage';
+import { SupplierReturnsPage } from './pages/SupplierReturnsPage';
 import { SuppliersPage } from './pages/SuppliersPage';
+import { WarehouseCardPage } from './pages/WarehouseCardPage';
 import { WarehousesPage } from './pages/WarehousesPage';
 
 export default function AdministrationRoutes(): JSX.Element {
@@ -282,6 +348,217 @@ export default function AdministrationRoutes(): JSX.Element {
             <RequirePermission permission="administrationPurchaseOrder.view">
               <RequirePermission permission="administrationPurchaseOrder.edit">
                 <PurchaseOrderEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/movements"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockMovementsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/item-card"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <ItemCardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/warehouse-card"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <WarehouseCardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <OpeningBalancesPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literal `new` before `:id`, which would swallow it. */}
+        <Route
+          path="stock/opening-balances/new"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <RequirePermission permission="administrationStock.openBalance">
+                <OpeningBalanceEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances/:id"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <OpeningBalanceDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/opening-balances/:id/edit"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <RequirePermission permission="administrationStock.openBalance">
+                <OpeningBalanceEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        {/* The guard knows the key and not its scope, so the page asks for the whole company's itself. */}
+        <Route
+          path="reports/stock-integrity"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockIntegrityPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <GoodsReceiptsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literals `receivable` and `new` before `:id`, which would swallow them. The first lists
+            orders, so it opens under the key that receives them, whoever reads the receipts. */}
+        <Route
+          path="goods-receipts/receivable"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.create">
+              <ReceivableLinesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts/new"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <RequirePermission permission="administrationGoodsReceipt.create">
+                <GoodsReceiptEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts/:id"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <GoodsReceiptDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="goods-receipts/:id/edit"
+          element={
+            <RequirePermission permission="administrationGoodsReceipt.view">
+              <RequirePermission permission="administrationGoodsReceipt.create">
+                <GoodsReceiptEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <SupplierReturnsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns/new"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <RequirePermission permission="administrationSupplierReturn.create">
+                <SupplierReturnEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns/:id"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <SupplierReturnDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="supplier-returns/:id/edit"
+          element={
+            <RequirePermission permission="administrationSupplierReturn.view">
+              <RequirePermission permission="administrationSupplierReturn.create">
+                <SupplierReturnEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-adjustments"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.view">
+              <StockAdjustmentsPage />
+            </RequirePermission>
+          }
+        />
+        {/* The literals `awaiting-decision` and `new` before `:id`, which would swallow them. */}
+        <Route
+          path="stock-adjustments/awaiting-decision"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.approve">
+              <AwaitingDecisionPage of="adjustment" />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-adjustments/new"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.view">
+              <RequirePermission permission="administrationStockAdjustment.create">
+                <StockAdjustmentEditorPage />
+              </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        {/* Whoever approves adjustments opens what they decide, as an order's approver does. */}
+        <Route
+          path="stock-adjustments/:id"
+          element={
+            <RequirePermission
+              anyOf={[
+                'administrationStockAdjustment.view',
+                'administrationStockAdjustment.approve',
+              ]}
+            >
+              <StockAdjustmentDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock-adjustments/:id/edit"
+          element={
+            <RequirePermission permission="administrationStockAdjustment.view">
+              <RequirePermission permission="administrationStockAdjustment.create">
+                <StockAdjustmentEditorPage />
               </RequirePermission>
             </RequirePermission>
           }

@@ -15,6 +15,7 @@ import {
   BadgeIcon,
   BoxIcon,
   CalendarIcon,
+  CartIcon,
   CashIcon,
   ClipboardIcon,
   GoldIcon,
@@ -59,6 +60,8 @@ const ICON: Record<CompanyFigureKey, ComponentType<SVGProps<SVGSVGElement>>> = {
   purchaseRequestsAwaiting: CalendarIcon,
   purchaseRequestsSourcing: BoxIcon,
   purchaseRequestsSubmitted: ClipboardIcon,
+  purchaseOrdersAwaiting: CartIcon,
+  stockAdjustmentsAwaiting: InboxIcon,
   suppliersActive: UsersIcon,
 };
 

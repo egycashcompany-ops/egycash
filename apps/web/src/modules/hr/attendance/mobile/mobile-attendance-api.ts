@@ -15,9 +15,12 @@ import {
   type MobilePunch,
   type MobilePunchOptions,
   type MobilePunchOptionsDto,
+  type MobilePunchPlaceDto,
+  type MobilePunchPlaceQuery,
   type MobilePunchResultDto,
   type MyMobileAttendanceDto,
   type Paginated,
+  type RefusedAttemptsByAreaDto,
   type RefusedPunchAttemptDto,
   type RegisterMobileDevice,
   type ReportClientPunchRefusal,
@@ -66,6 +69,9 @@ export const confirmMobileDevice = (body: ConfirmMobileDevice): Promise<MyMobile
 /** A challenge bound to this person, this session and this kind — asked before the tap. */
 export const mobilePunchOptions = (body: MobilePunchOptions): Promise<MobilePunchOptionsDto> =>
   postFromPhone<MobilePunchOptionsDto>('/punch/options', body);
+/** Inside an area or not, and how far, with this position — asked before the press, kept nowhere. */
+export const mobilePunchPlace = (body: MobilePunchPlaceQuery): Promise<MobilePunchPlaceDto> =>
+  postFromPhone<MobilePunchPlaceDto>('/place', body);
 /** The card's day as it now stands, and what became of the punch (`outcome`). */
 export const mobilePunch = (body: MobilePunch): Promise<MobilePunchResultDto> =>
   postFromPhone<MobilePunchResultDto>('/punch', body);
@@ -97,6 +103,9 @@ export const listRefusedPunchAttempts = (
   params: QueryParams,
 ): Promise<Paginated<RefusedPunchAttemptDto>> =>
   getPage<RefusedPunchAttemptDto>(`${BASE}/punch-attempts${buildQuery(params)}`);
+
+export const refusedAttemptsByArea = (params: QueryParams): Promise<RefusedAttemptsByAreaDto[]> =>
+  get<RefusedAttemptsByAreaDto[]>(`${BASE}/punch-attempts/by-area${buildQuery(params)}`);
 
 // ── Keys ────────────────────────────────────────────────────────────────────
 
@@ -186,4 +195,13 @@ export const useRefusedPunchAttempts = (params: Record<string, string | number>)
     queryKey: listKey(MODULE, ATTEMPTS, params),
     queryFn: () => listRefusedPunchAttempts(params),
     placeholderData: (prev) => prev,
+  });
+
+/** The period's «outside every area» refusals, gathered by the nearest area. */
+export const useRefusedAttemptsByArea = (params: Record<string, string>, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, ATTEMPTS, { ...params, by: 'area' }),
+    queryFn: () => refusedAttemptsByArea(params),
+    placeholderData: (prev) => prev,
+    enabled,
   });

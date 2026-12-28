@@ -1,7 +1,7 @@
-// Marketing and Contracts — «إدارة التسويق والتعاقدات» (docs/12-planning/marketing-module-design.md).
-// Phase M1: the client registry with its papers and its links to the three lists other modules keep,
-// the module's own short lists (services, pricing areas, paper kinds), and the pricing area each
-// bank branch is in.
+// Marketing and Contracts — «إدارة التسويق والتعاقدات» (docs/12-planning/marketing-module-design.md):
+// the client registry with its papers and its links to the three lists other modules keep, the module's
+// own short lists (services, pricing areas, paper kinds), and the pricing area each bank branch is in.
+// Contracts are in `marketing-contracts.ts`, their prices in `marketing-prices.ts`.
 //
 // Every record belongs to the whole company, and nothing is deleted: `isActive: false` retires a row,
 // which keeps its name. No schema takes `code` (generated, «CL-00001») or `nameKey` (the service
@@ -56,8 +56,12 @@ export interface MarketingListRowDto {
 export interface MarketingServiceDto extends MarketingListRowDto {
   line: MarketingServiceLine;
 }
-/** A pricing area «منطقة تسعير»: the smallest place any contract names. */
-export type MarketingAreaDto = MarketingListRowDto;
+/** A pricing area «منطقة تسعير»: the smallest place any contract names, or a larger one around it. */
+export interface MarketingAreaDto extends MarketingListRowDto {
+  /** The larger area it sits inside (§5.3); null for none. */
+  insideAreaId: string | null;
+  insideAreaName: LocalizedString | null;
+}
 /** What a paper is: «سجل تجاري», «اتفاقية سرية». */
 export type MarketingPaperKindDto = MarketingListRowDto;
 
@@ -81,6 +85,12 @@ export const CreateMarketingServiceSchema = z
   .object({ ...listRow, line: MarketingServiceLineSchema })
   .strict();
 export type CreateMarketingService = z.infer<typeof CreateMarketingServiceSchema>;
+
+/** The area around it is chosen here and never changes: moving it would reprice old work. */
+export const CreateMarketingAreaSchema = z
+  .object({ ...listRow, insideAreaId: objectId().nullable().default(null) })
+  .strict();
+export type CreateMarketingArea = z.infer<typeof CreateMarketingAreaSchema>;
 
 export const ListMarketingRowsQuerySchema = PaginationQuerySchema.extend({
   search: search.optional(),

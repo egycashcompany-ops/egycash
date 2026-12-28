@@ -1,6 +1,7 @@
 // The printed brief. The promises: it is one self-contained document with no script; what people
 // typed is text in it and never markup; a figure the reader may not see is not on the paper at all.
 import { describe, expect, it } from 'vitest';
+import { type ExecutiveDecisionDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { briefDocument, briefLead } from './brief-document';
 import { companyOf, figureOfBranches } from './figure-fixture';
@@ -22,6 +23,38 @@ const troubled = companyOf([
     { branchId: null, value: 0, of: 2 },
   ]),
 ]);
+const orderFrom = (supplier: string): ExecutiveDecisionDto => ({
+  requestType: 'administration.purchaseOrder',
+  id: 'o1',
+  number: 'PO-9',
+  requesterName: 'سامي',
+  departmentName: null,
+  branchId: 'cairo',
+  detail: {
+    kind: 'purchaseOrder',
+    lineCount: 2,
+    supplierName: { ar: supplier, en: supplier },
+    finalTotal: 5700,
+    currency: 'EGP',
+  },
+  waitingSince: '2026-12-20T09:00:00.000Z',
+  path: '/administration/purchase-orders/o1',
+  mayDecide: true,
+  version: 3,
+  notes: [],
+});
+const adjustmentIn = (warehouse: string): ExecutiveDecisionDto => ({
+  ...orderFrom(''),
+  requestType: 'administration.stockAdjustment',
+  id: 's1',
+  number: 'ADJ-4',
+  detail: {
+    kind: 'stockAdjustment',
+    lineCount: 2,
+    warehouseName: { ar: warehouse, en: warehouse },
+  },
+  path: '/administration/stock-adjustments/s1',
+});
 const brief = (dto = calm, isShort = false) =>
   briefDocument({ dto, decisions: { rows: [], total: 0, isShort }, appointments: [], diary: null });
 
@@ -108,6 +141,27 @@ describe('briefDocument', () => {
     expect(html).toContain(`${'x'.repeat(59)}…`);
     expect(html).not.toContain('x'.repeat(60));
     expect(html).not.toContain('y'.repeat(40));
+  });
+
+  const listing = (waiting: ExecutiveDecisionDto): string =>
+    briefDocument({
+      dto: calm,
+      decisions: { rows: [waiting], total: 1, isShort: false },
+      appointments: [],
+      diary: null,
+    });
+
+  it('cuts the long name of an order’s supplier, which would take its row a second line', () => {
+    expect(listing(orderFrom('س'.repeat(90)))).toContain(` · ${'س'.repeat(23)}… · `);
+    expect(listing(orderFrom('مكتبة النخيل'))).toContain(' · مكتبة النخيل · ');
+  });
+
+  it('cuts the long name of an adjustment’s warehouse too', () => {
+    const html = listing(adjustmentIn('س'.repeat(90)));
+    expect(html).toContain('تسوية مخزنية، عدد البنود: 2');
+    expect(html).toContain(` · ${'س'.repeat(23)}…`);
+    expect(html).not.toContain('س'.repeat(24));
+    expect(listing(adjustmentIn('مخزن المطبوعات'))).toContain(' · مخزن المطبوعات');
   });
 
   it('prints the first appointments of a crowded day and how many more there are', () => {

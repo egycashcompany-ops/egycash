@@ -1,9 +1,15 @@
 // A document's approval trail as the module stores and reads it: when the wait for a decision began and
-// the Cairo day it is reminded on, and who hears of a round nobody can decide. Moved with the
-// functions from the purchase request's sweep and rules (P4.1).
+// the Cairo day it is reminded on, who hears of a round nobody can decide, and whose approval a paper
+// names. The first two moved with their functions from the purchase request's sweep and rules (P4.1).
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { remindsOn, stuckAudienceOf, waitBeganAt, type WaitFacts } from './approval-trail';
+import {
+  approvalsOnPaper,
+  remindsOn,
+  stuckAudienceOf,
+  waitBeganAt,
+  type WaitFacts,
+} from './approval-trail';
 
 const BRANCH = '64a0000000000000000000b1';
 const OTHER_BRANCH = '64a0000000000000000000b2';
@@ -49,6 +55,38 @@ describe('when a wait began (P2 plan §11.2)', () => {
   });
 });
 
+describe('whose approval a paper names (P5 plan §8.1)', () => {
+  const decidedAt = new Date('2026-12-21T10:15:00.000Z');
+  const label = { ar: 'مدير الشئون الإدارية', en: 'Affairs manager' };
+  type Step = Parameters<typeof approvalsOnPaper>[0][number];
+  const step = (over: Partial<Step> = {}): Step => ({
+    outcome: 'approved',
+    stepLabel: label,
+    deciderName: 'سالم تجريبي',
+    decidedAt,
+    ...over,
+  });
+
+  it('is each one given, in the chain’s order, by the step’s name and its decider’s as they were then', () => {
+    const at = decidedAt.toISOString();
+    expect(approvalsOnPaper([step(), step({ deciderName: 'منى تجريبي' })])).toEqual([
+      { stepLabel: label, deciderName: 'سالم تجريبي', decidedAt: at },
+      { stepLabel: label, deciderName: 'منى تجريبي', decidedAt: at },
+    ]);
+    // Neither name on file by then: the line stands, for somebody did approve.
+    expect(approvalsOnPaper([step({ stepLabel: null, deciderName: null })])).toEqual([
+      { stepLabel: null, deciderName: null, decidedAt: at },
+    ]);
+    expect(approvalsOnPaper([])).toEqual([]);
+  });
+
+  it('is of no rung that nobody stood on, that a higher one answered for, or that refused', () => {
+    for (const outcome of ['skipped', 'covered', 'rejected'] as const) {
+      expect(approvalsOnPaper([step({ outcome })]), outcome).toEqual([]);
+    }
+  });
+});
+
 describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', () => {
   const rungs = (...levels: ('unit' | 'department' | 'branch' | 'organization')[]) =>
     levels.map((level) => ({ level }));
@@ -77,6 +115,22 @@ describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', 
       expect(stuckAudienceOf({ branchId: OTHER_BRANCH, chain, firstUnsettled })).toEqual({
         scope: 'organization',
       });
+    }
+  });
+
+  it('of a document that names no department, a unit rung left is the organization’s; a branch rung stays the branch’s', () => {
+    const [branch, organization] = [
+      { scope: 'branch', branchId: BRANCH },
+      { scope: 'organization' },
+    ];
+    for (const [chain, firstUnsettled, audience] of [
+      [rungs('branch', 'unit'), 1, organization],
+      [rungs('unit', 'branch'), 0, organization],
+      [rungs('unit', 'branch'), 1, branch],
+    ] as const) {
+      expect(
+        stuckAudienceOf({ branchId: BRANCH, departmentId: null, chain, firstUnsettled }),
+      ).toEqual(audience);
     }
   });
 });

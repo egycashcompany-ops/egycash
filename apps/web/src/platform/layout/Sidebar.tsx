@@ -219,11 +219,12 @@ const ModuleCard = ({
   const Icon = resolveNavIcon(module.icon, BuildingIcon);
   return (
     <div
-      // Exactly two columns on a phone, three on a tablet, four on a desktop — sized rather than
-      // placed in grid tracks, so a row that does not fill up stays centred instead of hugging
-      // the start edge.
+      // Exactly two columns on a phone, three on a tablet, four on a small desktop window and five
+      // from 1280px — sized rather than placed in grid tracks, so a row that does not fill up stays
+      // centred instead of hugging the start edge.
       className={cn(
         'w-[calc((100%_-_1.25rem)/2)] sm:w-[calc((100%_-_2.5rem)/3)] lg:w-[calc((100%_-_3.75rem)/4)]',
+        'xl:w-[calc((100%_-_5rem)/5)]',
         'transition-[opacity,transform] duration-[170ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
         shown ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
       )}
@@ -507,7 +508,7 @@ const Launchpad = ({
           shown ? 'scale-100 opacity-100' : 'scale-[0.985] opacity-0',
         )}
       >
-        <div className="mx-auto flex min-h-0 w-full max-w-[1300px] flex-1 flex-col">
+        <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col">
           {/* Header and legend are pinned; only the grid scrolls, so twenty modules still open
               on a title and a search field rather than on a wall of cards. */}
           <div className="relative shrink-0 pb-8 text-center">

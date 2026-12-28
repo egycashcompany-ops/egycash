@@ -122,6 +122,16 @@ export const SetupPage = (): JSX.Element => {
           } satisfies Column<MarketingRow>,
         ]
       : []),
+    ...(tab === 'areas'
+      ? [
+          {
+            key: 'insideArea',
+            header: t('marketing.setup.fields.insideArea'),
+            render: (row: MarketingRow) =>
+              row.insideAreaName == null ? '—' : localized(row.insideAreaName, locale),
+          } satisfies Column<MarketingRow>,
+        ]
+      : []),
     {
       key: 'status',
       header: t('common.status'),

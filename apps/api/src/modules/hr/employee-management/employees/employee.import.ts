@@ -12,12 +12,11 @@
 // for exactly that; nothing else is invented.
 import { Types, type mongo } from 'mongoose';
 import { HrEmployeeEvents, type EmployeeExitType } from '@ecms/contracts';
-import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { cairoToday, dateOnlyIso } from '../../shared/business-date';
 import { moveOperatingBranch, type OperatingBranchTarget } from '../../shared/operating-branch';
 import { EmployeeModel } from './employee.model';
-import { employeeRepository } from './employee.repository';
+import { endPersonalLinesOf, forgetManager } from './manager-gone';
 
 /** One closed period of service, oldest first. */
 export interface ImportedPeriod {
@@ -128,7 +127,7 @@ export const applyImportedUpdate = async (
   } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
   await EmployeeModel.collection.updateOne({ _id }, update);
   if (PLACEMENT_PATHS.some((path) => set[path] !== undefined)) {
-    await clearPersonalLines({ _id }, by);
+    await endPersonalLinesOf({ _id }, by);
   }
   if (moved !== null) {
     await emit(
@@ -146,64 +145,6 @@ export const applyImportedUpdate = async (
 
 /** What says where somebody sits on the org chart. */
 const PLACEMENT_PATHS = ['employment.jobTitleId', 'departmentId', 'sectionId', 'branchId'] as const;
-
-/**
- * End the personal lines of the employees matched, and the manager on the file where it is the same
- * person. Each of them gets a line in their own trail: the file being uploaded is about somebody else
- * when a leaver's people go back to the chart.
- */
-const clearPersonalLines = async (
-  whose: mongo.Filter<mongo.BSON.Document>,
-  by: string,
-): Promise<void> => {
-  const lines = await EmployeeModel.collection
-    .find<{
-      _id: Types.ObjectId;
-      employment: { personalManagerId: Types.ObjectId; managerId?: Types.ObjectId | null };
-    }>(
-      { ...whose, 'employment.personalManagerId': { $type: 'objectId' } },
-      { projection: { 'employment.personalManagerId': 1, 'employment.managerId': 1 } },
-    )
-    .toArray();
-  if (lines.length === 0) return;
-  const managers = await EmployeeModel.collection
-    .find<{ _id: Types.ObjectId; code: string; userId?: Types.ObjectId | null }>(
-      { _id: { $in: lines.map((line) => line.employment.personalManagerId) } },
-      { projection: { code: 1, userId: 1 } },
-    )
-    .toArray();
-  const managerById = new Map(managers.map((manager) => [String(manager._id), manager]));
-  const ending = lines.map(({ _id, employment }) => {
-    const manager = managerById.get(String(employment.personalManagerId));
-    return {
-      employeeId: String(_id),
-      code: manager?.code ?? null,
-      onFile:
-        employment.managerId != null &&
-        (manager === undefined || String(manager.userId) === String(employment.managerId)),
-    };
-  });
-  await employeeRepository.setManagerLines(
-    ending.map(({ employeeId, onFile }) => ({
-      employeeId,
-      personalManagerId: null,
-      ...(onFile ? { managerId: null } : {}),
-    })),
-    by,
-  );
-  await auditService.recordMany(
-    ending.map(({ employeeId, code, onFile }) => ({
-      entityRef: { moduleId: 'hr', entityType: 'employee', entityId: employeeId },
-      action: 'update' as const,
-      actor: { userId: by, ip: null, userAgent: null },
-      changes: [
-        { field: 'source', old: null, new: 'workforce-import' },
-        { field: 'employment.personalManagerId', old: code, new: null },
-        ...(onFile ? [{ field: 'employment.managerId', old: code, new: null }] : []),
-      ],
-    })),
-  );
-};
 
 /** The operating-branch move a roster's new appointment branch makes today — or null, when none. */
 const operatingMoveFor = async (
@@ -242,6 +183,8 @@ export const applyImportedExit = async (
 ): Promise<boolean> => {
   const id = new Types.ObjectId(employeeId);
   const doc = await EmployeeModel.collection.findOne<{
+    code?: string;
+    userId?: Types.ObjectId | null;
     employmentPeriods?: { hiredAt: Date; exitedAt: Date | null; exitType: string | null }[];
   }>({ _id: id });
   const periods = doc?.employmentPeriods ?? [];
@@ -272,7 +215,80 @@ export const applyImportedExit = async (
       },
     },
   );
-  // Nobody is asked about their people: the ones they were named for go back to the chart.
-  await clearPersonalLines({ 'employment.personalManagerId': id }, by);
+  // Nobody is asked about their people: the ones they were named for go back to the chart, and no file
+  // goes on sending requests to an account that is about to be closed.
+  await forgetManager(
+    { id, userId: doc?.userId ?? null, code: doc?.code ?? null },
+    'workforce-import',
+    by,
+  );
   return true;
+};
+
+/**
+ * Add employments that ended to somebody's history, and touch nothing else about them.
+ *
+ * For a person who left, came back and is at work: their status, job, branch, data and login are the
+ * current employment's, and none of it is what an old row says. For somebody who has left it can also be
+ * the employment they left LAST, which the record had not heard of: `latest` then carries it, and their
+ * exit and hire date follow it, as they do for everybody (`applyImportedHistory`). A decision not to
+ * rehire them stands.
+ *
+ * PUSHED AND SORTED, never the array rewritten: a rehire or an exit recorded meanwhile keeps its own
+ * period. A record from before periods were kept gets its own employment beside them, because a list
+ * without it would say they did not work here. False when the periods are already there.
+ */
+export const applyImportedPastPeriods = async (
+  employeeId: string,
+  past: readonly ImportedPeriod[],
+  latest: ImportedPeriod | null,
+  by: string,
+): Promise<boolean> => {
+  const _id = new Types.ObjectId(employeeId);
+  const doc = await EmployeeModel.collection.findOne<{
+    hiredAt: Date;
+    exit?: { type: string; effectiveDate: Date; eligibleForRehire?: boolean } | null;
+    employmentPeriods?: unknown[];
+  }>({ _id });
+  if (doc === null || past.length === 0) return false;
+  const own =
+    (doc.employmentPeriods ?? []).length > 0
+      ? []
+      : [
+          {
+            hiredAt: doc.hiredAt,
+            exitedAt: doc.exit?.effectiveDate ?? null,
+            exitType: doc.exit?.type ?? null,
+          },
+        ];
+  const added = past.map(({ hiredAt, exitedAt, exitType }) => ({ hiredAt, exitedAt, exitType }));
+  // The driver's `PushOperator` cannot type a push onto a schemaless collection's array.
+  const update = {
+    $push: { employmentPeriods: { $each: [...own, ...added], $sort: { hiredAt: 1 } } },
+    $set: {
+      ...(latest === null
+        ? {}
+        : {
+            hiredAt: latest.hiredAt,
+            exit: {
+              type: latest.exitType,
+              reason: latest.reason,
+              effectiveDate: latest.exitedAt,
+              eligibleForRehire: doc.exit?.eligibleForRehire ?? true,
+              by: null,
+            },
+          }),
+      updatedBy: new Types.ObjectId(by),
+      updatedAt: new Date(),
+    },
+  } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
+  const { matchedCount } = await EmployeeModel.collection.updateOne(
+    {
+      _id,
+      'employmentPeriods.hiredAt': { $nin: past.map((p) => p.hiredAt) },
+      ...(latest === null ? {} : { status: 'exited' }),
+    },
+    update,
+  );
+  return matchedCount === 1;
 };

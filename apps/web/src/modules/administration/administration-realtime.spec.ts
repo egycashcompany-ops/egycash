@@ -13,24 +13,53 @@ import {
   administrationKeys,
   awaitingDecisionKey,
   awaitingSourcingKey,
+  goodsReceiptKey,
+  goodsReceiptListKey,
+  openingBalanceKey,
+  openingBalanceListKey,
+  orderGoodsReceiptsKey,
   procurementPolicyKey,
   purchaseOrdersAwaitingDecisionKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
+  receivableKey,
+  returnableLinesKey,
   rfqComparisonKey,
   rfqKey,
   rfqListKey,
   rfqQuotationsKey,
+  stockAdjustmentKey,
+  stockAdjustmentListKey,
+  stockAdjustmentsAwaitingDecisionKey,
   supplierKey,
   supplierListKey,
+  supplierReturnKey,
+  supplierReturnListKey,
 } from './api/administration-keys';
+import { CATALOG_SUBTREES, ITEM_SUBTREES } from './api/catalog-queries';
+import {
+  GOODS_RECEIPT_ACT_REREADS,
+  GOODS_RECEIPT_PRINT_REREADS,
+  GOODS_RECEIPT_SIGNED_COPY_REREADS,
+} from './api/goods-receipts-queries';
 import { PROCUREMENT_POLICY_SUBTREES } from './api/procurement-policy-queries';
 import {
   PURCHASE_ORDER_ACT_REREADS,
   PURCHASE_ORDER_JUDGED_REREADS,
+  PURCHASE_ORDER_PRINT_REREADS,
+  PURCHASE_ORDER_SIGNED_COPY_REREADS,
   PURCHASE_ORDER_SUBTREES,
 } from './api/purchase-orders-queries';
+import {
+  STOCK_ADJUSTMENT_ACT_REREADS,
+  STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+} from './api/stock-adjustments-queries';
+import {
+  SUPPLIER_RETURN_ACT_REREADS,
+  SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+} from './api/supplier-returns-queries';
+import { WAREHOUSE_SUBTREES } from './api/warehouses-queries';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CATALOG_QUERIES = readFileSync(join(HERE, 'api/catalog-queries.ts'), 'utf8');
@@ -38,6 +67,9 @@ const REQUEST_QUERIES = readFileSync(join(HERE, 'api/purchase-requests-queries.t
 const RFQ_QUERIES = readFileSync(join(HERE, 'api/rfqs-queries.ts'), 'utf8');
 const POLICY_QUERIES = readFileSync(join(HERE, 'api/procurement-policy-queries.ts'), 'utf8');
 const ORDER_QUERIES = readFileSync(join(HERE, 'api/purchase-orders-queries.ts'), 'utf8');
+const ADJUSTMENT_QUERIES = readFileSync(join(HERE, 'api/stock-adjustments-queries.ts'), 'utf8');
+const RECEIPT_QUERIES = readFileSync(join(HERE, 'api/goods-receipts-queries.ts'), 'utf8');
+const RETURN_QUERIES = readFileSync(join(HERE, 'api/supplier-returns-queries.ts'), 'utf8');
 
 /** The subtrees a write hook hands `useAdministrationWrite`, by the constant it names. */
 const subtreesOf = (hook: string): string => {
@@ -70,7 +102,7 @@ describe('the supplier screens’ realtime rows', () => {
     expect(subtreesOf('useCreateUnit')).toBe('CATALOG_SUBTREES');
     expect(subtreesOf('useUpdateUnit')).toBe('CATALOG_SUBTREES');
     expect(CATALOG_QUERIES).toMatch(
-      /const CATALOG_SUBTREES = \[administrationKeys\.catalogs, administrationKeys\.items\] as const;/u,
+      /const CATALOG_SUBTREES = \[\s*administrationKeys\.catalogs,\s*administrationKeys\.items,\s*administrationKeys\.stock,?\s*\] as const;/u,
     );
   });
 });
@@ -194,7 +226,8 @@ describe('the RFQ’s realtime row', () => {
     expect(RFQ_QUERIES).toMatch(
       /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
     );
-    // The recording's and the award's have callbacks of their own too, run in the same spec. An upload
+    // The recording's, the award's and the signed copy's have callbacks of their own too, run in the
+    // same spec. An upload
     // writes nothing a screen shows: only its refusal by an RFQ that moved on re-reads anything.
     const wholeOf = (hook: string): string => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
@@ -203,14 +236,23 @@ describe('the RFQ’s realtime row', () => {
     for (const [hook, callbacks] of [
       ['useRecordQuotation', 'recordQuotationCallbacks'],
       ['useAwardRfq', 'awardRfqCallbacks'],
+      ['useFileRfqSignedCopy', 'rfqSignedCopyCallbacks'],
+      ['useRemoveRfqSignedCopy', 'rfqSignedCopyCallbacks'],
     ] as const) {
-      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc),`);
+      expect(wholeOf(hook), hook).toContain(`...${callbacks}(qc)`);
     }
     expect(wholeOf('useUploadQuotationFile')).not.toContain('onSuccess');
     expect(wholeOf('useUploadQuotationFile')).toMatch(
       /onError: writeCallbacks\(qc, RFQ_SUBTREES, \[ErrorCodes\.ADMINISTRATION_INVALID_TRANSITION\]\)\s*\.onError/u,
     );
-    const own = ['useCreateRfq', 'useUploadQuotationFile', 'useRecordQuotation', 'useAwardRfq'];
+    const own = [
+      'useCreateRfq',
+      'useUploadQuotationFile',
+      'useRecordQuotation',
+      'useAwardRfq',
+      'useFileRfqSignedCopy',
+      'useRemoveRfqSignedCopy',
+    ];
     for (const hook of hooks.filter((one) => !own.includes(one))) {
       expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
     }
@@ -227,7 +269,6 @@ describe('the RFQ’s realtime row', () => {
         ],
       ],
       ['RFQ_JUDGED_REREADS', ['useReplaceQuotationFile']],
-      ['RFQ_SIGNED_COPY_REREADS', ['useFileRfqSignedCopy', 'useRemoveRfqSignedCopy']],
     ] as const) {
       for (const hook of acting) expect(bodyOf(hook), hook).toContain(rereads);
     }
@@ -277,9 +318,33 @@ describe('the purchase order’s realtime row', () => {
     ).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...createPurchaseOrderCallbacks(qc),');
     expect(ORDER_QUERIES).toContain('...submitPurchaseOrderCallbacks(qc),');
-    // The decision, the return and the cancel, then the cancel of a part (P4.W3).
+    // The decision and the return (P4.W3) and the issue (P4.W4); the cancel and the short-close, which a
+    // receipt can refuse (P5.W5b); then the cancel of a part.
     expect(ORDER_QUERIES.match(/\.\.\.actPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(3);
+    expect(ORDER_QUERIES.match(/\.\.\.endPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(2);
     expect(ORDER_QUERIES).toContain('...cancelPurchaseOrderRemainderCallbacks(qc),');
+  });
+
+  it('refetches the same after a signed copy filed or taken off, and after a print (P4.W4)', () => {
+    // Another reader may have taken the copy off already.
+    expect(PURCHASE_ORDER_SIGNED_COPY_REREADS).toEqual([
+      ...PURCHASE_ORDER_ACT_REREADS,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.purchaseOrderSignedCopyCallbacks\(qc\),/gu)).toHaveLength(2);
+    // A print goes by no version: what refuses it says that the record is behind. A paper is counted,
+    // and the count reaches no holder of `.approve` alone but by the print's own re-read.
+    expect(PURCHASE_ORDER_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(ORDER_QUERIES.match(/\.\.\.printPurchaseOrderCallbacks\(qc\),/gu)).toHaveLength(1);
+    for (const rereads of ['SIGNED_COPY', 'PRINT']) {
+      expect(ORDER_QUERIES, rereads).toContain(
+        `orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_${rereads}_REREADS))`,
+      );
+    }
   });
 
   it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
@@ -293,19 +358,253 @@ describe('the purchase order’s realtime row', () => {
     }
   });
 
-  it('refetches the orders, the requests they buy for and their RFQ’s record on the order’s signal', () => {
+  it('refetches the orders, the requests they buy for, their RFQ’s record, what the stock says is on order, what a receipt says is still to come and what waits on senior management on the order’s signal', () => {
     expect(keysForTopic('administration.purchaseOrder')).toEqual([
       orders,
       [...administrationKeys.purchaseRequests],
       [...administrationKeys.rfqs],
+      [...administrationKeys.stock],
+      // A draft receipt's record says what its order still awaits (P5.6).
+      [...administrationKeys.goodsReceipts],
+      // The subtree `useExecutiveDecisions` reads under (P4.8).
+      ['executive', 'decisions'],
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an order names its supplier, and by no other topic', () => {
+  it('is reached by a supplier’s signal, since an order names its supplier, by a receipt’s, since its record says what stands on it, by a return’s, since its lines may bring again what went back, and by no other topic', () => {
     const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
       keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(orders)),
     );
-    expect(reaching.sort()).toEqual(['administration.purchaseOrder', 'administration.supplier']);
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.purchaseOrder',
+      'administration.supplier',
+      'administration.supplierReturn',
+    ]);
+  });
+});
+
+// P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a). So do the
+// item's card and the store's (P5.W6b). The integrity report does not: it reads the whole ledger, and only
+// a press runs it.
+describe('the stock’s realtime row', () => {
+  const stock = [...administrationKeys.stock];
+
+  it('refetches the stock alone on its own signal: a document’s own topic moves the document', () => {
+    expect(keysForTopic('administration.stock')).toEqual([stock]);
+  });
+
+  it('is reached by what its rows name — the item, its unit, the store — by an order, for what is still to come, and by nothing else', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(stock)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.catalogItem',
+      'administration.item',
+      'administration.purchaseOrder',
+      'administration.stock',
+      'administration.warehouse',
+    ]);
+    // Each says what its own writes re-read.
+    for (const [topic, subtrees] of [
+      ['administration.catalogItem', CATALOG_SUBTREES],
+      ['administration.item', ITEM_SUBTREES],
+      ['administration.purchaseOrder', PURCHASE_ORDER_SUBTREES],
+      ['administration.warehouse', WAREHOUSE_SUBTREES],
+    ] as const) {
+      expect(keysForTopic(topic), topic).toEqual(subtrees.map((key) => [...key]));
+    }
+  });
+});
+
+// P5.3a: the adjustments' topic (P5 plan §10.1), read by their screens (P5.W1b) and by senior management's
+// page (P5.11a). What an act re-reads locally is wider than its topic by the stock, for a posting tells
+// every other reader of the stock on the stock's own.
+describe('the stock adjustment’s realtime row', () => {
+  const adjustments = [...administrationKeys.stockAdjustments];
+
+  it('refetches the adjustments and what waits on senior management, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    expect(keysForTopic('administration.stockAdjustment')).toEqual([
+      adjustments,
+      // The subtree `useExecutiveDecisions` reads under (P5.11a).
+      ['executive', 'decisions'],
+    ]);
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(adjustments)),
+    );
+    expect(reaching).toEqual(['administration.stockAdjustment']);
+  });
+
+  it('reaches the register, what awaits a decision and every record', () => {
+    for (const key of [
+      stockAdjustmentListKey({ page: 1 }),
+      stockAdjustmentsAwaitingDecisionKey({ page: 1 }),
+      stockAdjustmentKey('adj-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(adjustments);
+    }
+  });
+
+  it('is joined by no reader of `.approve` alone, so what they decide is read again on the return to the tab', () => {
+    for (const read of ['useStockAdjustmentsAwaitingDecision', 'useStockAdjustment']) {
+      const at = ADJUSTMENT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(
+        ADJUSTMENT_QUERIES.slice(at, ADJUSTMENT_QUERIES.indexOf('\n  });', at)),
+        read,
+      ).toContain('refetchOnWindowFocus: true');
+    }
+  });
+});
+
+// P5.4: the openings' topic, read by their screens (P5.W2).
+describe('the opening balance’s realtime row', () => {
+  const openings = [...administrationKeys.openingBalances];
+
+  it('refetches the openings alone, and no other topic reaches them: a posting moves the stock on the stock’s own', () => {
+    expect(keysForTopic('administration.openingBalance')).toEqual([openings]);
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(openings)),
+    );
+    expect(reaching).toEqual(['administration.openingBalance']);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [openingBalanceListKey({ page: 1 }), openingBalanceKey('ob-1')]) {
+      expect(key.slice(0, 2)).toEqual(openings);
+    }
+  });
+});
+
+// P5.6: the receipts' topic, read by their screens (P5.W3a).
+describe('the goods receipt’s realtime row', () => {
+  const receipts = [...administrationKeys.goodsReceipts];
+
+  it('refetches the receipts, the orders they are written on, since an order says what stands on it, and the returns, since a draft of one says what is left of its receipt', () => {
+    expect(keysForTopic('administration.goodsReceipt')).toEqual([
+      receipts,
+      [...administrationKeys.purchaseOrders],
+      [...administrationKeys.supplierReturns],
+    ]);
+  });
+
+  it('is reached by an order’s signal too, since a draft says what is still to come of it, by a return’s, since the record names what went back, by an item’s, since a draft says whether a store keeps it, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(receipts)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.item',
+      'administration.purchaseOrder',
+      'administration.supplierReturn',
+    ]);
+  });
+
+  it('reaches the register, what is due at the stores, an order’s receipts, what is left to return of one and every record', () => {
+    for (const key of [
+      goodsReceiptListKey({ page: 1 }),
+      receivableKey({ page: 1 }),
+      orderGoodsReceiptsKey('po-1'),
+      returnableLinesKey('gr-1'),
+      goodsReceiptKey('gr-1'),
+    ]) {
+      expect(key.slice(0, 2)).toEqual(receipts);
+    }
+  });
+
+  it('is reached again by a print of record, whose count no signal brings back (P5.W6a)', () => {
+    // A print goes by no version: what refuses it says that the record is behind.
+    expect(GOODS_RECEIPT_PRINT_REREADS).toEqual([
+      ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      ErrorCodes.FORBIDDEN,
+      ErrorCodes.NOT_FOUND,
+    ]);
+    expect(RECEIPT_QUERIES).toMatch(
+      /api\.printGoodsReceipt\(id\),\s*GOODS_RECEIPT_SUBTREES,\s*GOODS_RECEIPT_PRINT_REREADS,/u,
+    );
+  });
+
+  it('is joined by no holder of `.create` alone, nor an order’s by one of its `.approve` alone, so what they read is read again on the return to the tab', () => {
+    for (const read of [
+      'useReceivable',
+      'useGoodsReceipt',
+      'useOrderGoodsReceipts',
+      'useReturnableLines',
+    ]) {
+      const at = RECEIPT_QUERIES.indexOf(`export const ${read} = (`);
+      expect(at, read).toBeGreaterThan(-1);
+      expect(RECEIPT_QUERIES.slice(at, RECEIPT_QUERIES.indexOf('\n  });', at)), read).toContain(
+        'refetchOnWindowFocus: true',
+      );
+    }
+  });
+});
+
+// P5.7: the returns' topic, read by their screens (P5.W4a).
+describe('the supplier return’s realtime row', () => {
+  const returns = [...administrationKeys.supplierReturns];
+
+  it('refetches the returns, the receipts they are written on and the orders those came for', () => {
+    expect(keysForTopic('administration.supplierReturn')).toEqual([
+      returns,
+      [...administrationKeys.goodsReceipts],
+      [...administrationKeys.purchaseOrders],
+    ]);
+  });
+
+  it('is reached by a receipt’s signal too, and by no other topic', () => {
+    const reaching = Object.keys(INVALIDATION_REGISTRY).filter((topic) =>
+      keysForTopic(topic).some((key) => JSON.stringify(key) === JSON.stringify(returns)),
+    );
+    expect(reaching.sort()).toEqual([
+      'administration.goodsReceipt',
+      'administration.supplierReturn',
+    ]);
+  });
+
+  it('reaches the register and every record', () => {
+    for (const key of [supplierReturnListKey({ page: 1 }), supplierReturnKey('sr-1')]) {
+      expect(key.slice(0, 2)).toEqual(returns);
+    }
+  });
+
+  it('is joined by no holder of `.create` alone, so a return is read again on the return to the tab', () => {
+    const at = RETURN_QUERIES.indexOf('export const useSupplierReturn = (');
+    expect(at).toBeGreaterThan(-1);
+    expect(RETURN_QUERIES.slice(at, RETURN_QUERIES.indexOf('\n  });', at))).toContain(
+      'refetchOnWindowFocus: true',
+    );
+  });
+});
+
+// P5.W6a: its document's topic says a copy filed or taken off, so its write re-reads what the document's
+// other acts do, and a copy that is not there says that the record has moved on.
+describe('the signed copy of a warehouse’s paper', () => {
+  it.each([
+    {
+      of: 'GOODS_RECEIPT',
+      act: GOODS_RECEIPT_ACT_REREADS,
+      copy: GOODS_RECEIPT_SIGNED_COPY_REREADS,
+      queries: RECEIPT_QUERIES,
+    },
+    {
+      of: 'SUPPLIER_RETURN',
+      act: SUPPLIER_RETURN_ACT_REREADS,
+      copy: SUPPLIER_RETURN_SIGNED_COPY_REREADS,
+      queries: RETURN_QUERIES,
+    },
+    {
+      of: 'STOCK_ADJUSTMENT',
+      act: STOCK_ADJUSTMENT_ACT_REREADS,
+      copy: STOCK_ADJUSTMENT_SIGNED_COPY_REREADS,
+      queries: ADJUSTMENT_QUERIES,
+    },
+  ])('$of: both writes re-read its document’s subtrees', ({ of, act, copy, queries }) => {
+    expect(copy).toEqual([...act, ErrorCodes.NOT_FOUND]);
+    expect(
+      queries.match(new RegExp(`${of}_SUBTREES,\\s*${of}_SIGNED_COPY_REREADS,`, 'gu')),
+    ).toHaveLength(2);
   });
 });
 
@@ -366,6 +665,8 @@ describe('the purchase-request screens’ realtime row', () => {
       // sent meanwhile); a draft's save re-reads on a stale one alone, which the editor rebases on.
       if (/Submit|Decide|Return|Cancel|Attachment/u.test(hook)) {
         expect(body, hook).toContain('PURCHASE_REQUEST_ACT_REREADS');
+        // And on an answer that never came (`act-rereads.spec.ts`).
+        expect(body, hook).toContain('useAdministrationAct(');
       } else {
         expect(body, hook).not.toContain('PURCHASE_REQUEST_ACT_REREADS');
       }

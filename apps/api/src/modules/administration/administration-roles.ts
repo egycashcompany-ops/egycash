@@ -16,9 +16,23 @@
 // order's approve the Affairs manager's (P4.2), as every approve key, its view theirs and the
 // auditor's too, its drafting the officer's and the manager's, and its close the manager's alone
 // (P4.4), its print and its issue the officer's and the manager's (P4.6), and its export the auditor's
-// (P4.7). The titles are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet
-// given). `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
-// renamed by hand.
+// (P4.7); the stock's view the storekeeper's, the Affairs manager's, the master-data
+// administrator's and the auditor's (P5.2; P5 plan §9.1), while procurement reads what arrived on its
+// orders and not what the stores hold; the stock adjustment's view and drafting the storekeeper's,
+// its view the Affairs manager's and the auditor's too (P5.3a), and its approve the Affairs manager's
+// (P5.3b), as every approve key; the goods receipt's view the storekeeper's, the officer's and the
+// manager's, the Affairs manager's and the auditor's (P5.6), and its print the storekeeper's alone
+// (P5.9); the supplier return's view and drafting the storekeeper's, its view the Affairs manager's
+// and the auditor's too (P5.7); the stock's export the Affairs manager's and the auditor's, the goods
+// receipt's the auditor's (P5.10); and last the two that start a store (P5.12), the opening's the Affairs
+// manager's and the master-data administrator's, the goods receipt's create the storekeeper's. The titles
+// are the design's candidates: OD-67's fallback, A (B, the owner's words, not yet given).
+// `ensureManagedRole` writes a title only when it creates the role, so a title changed later is renamed by
+// hand.
+//
+// A STORE'S OPENINGS COME FIRST, AND NO BUNDLE KEEPS THAT ORDER: whoever holds the storekeeper's role may
+// receive at once, and an item that moved before its opening was posted can never take one. So nobody is
+// given the role in a branch before the openings of all its stores are posted (P5 plan §15, step 7).
 //
 // Listed in §6.5's order, so a later bundle takes its place in it: the count team member and the
 // department requester after the storekeeper, the finance reader after the auditor.
@@ -54,18 +68,28 @@ const PROCUREMENT_OFFICER_KEYS = [
   'administrationPurchaseOrder.edit',
   'administrationPurchaseOrder.print',
   'administrationPurchaseOrder.issue',
+  'administrationGoodsReceipt.view',
 ] as const;
 
 export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = [
   {
     key: 'administration-storekeeper',
     name: { en: 'Storekeeper', ar: 'أمين المخزن' },
-    // Assigned in the branch of the keeper's warehouses, which its scope reads fail-closed; items
-    // and suppliers are read whole whatever the scope.
+    // Assigned in the branch of the keeper's warehouses, which its scope reads fail-closed, their
+    // stock included; items and suppliers are read whole whatever the scope. No order key, ever: that
+    // is what keeps prices from a keeper (P5 plan §9.3).
     permissionKeys: [
       'administrationWarehouse.view',
       'administrationItem.view',
       'administrationSupplier.view',
+      'administrationStock.view',
+      'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.create',
+      'administrationGoodsReceipt.print',
+      'administrationSupplierReturn.view',
+      'administrationSupplierReturn.create',
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.create',
     ],
   },
   {
@@ -101,7 +125,8 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
     key: 'administration-affairs-manager',
     name: { en: 'Administrative Affairs manager', ar: 'مدير الشئون الإدارية' },
     // Every view key, and every approve key, as each ships — at organization scope, the
-    // organization rungs (§6.5).
+    // organization rungs — one export, the stock's (§6.5), and the opening of a store, which takes two
+    // people and so stands in two bundles (P5Q-8).
     permissionKeys: [
       'administrationItem.view',
       'administrationWarehouse.view',
@@ -111,6 +136,13 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.view',
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.approve',
+      'administrationStock.view',
+      'administrationStock.openBalance',
+      'administrationStock.export',
+      'administrationGoodsReceipt.view',
+      'administrationSupplierReturn.view',
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
     ],
   },
   {
@@ -132,6 +164,9 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       // Never beside an award key: whoever sets the quotation minimums does not choose the supplier
       // they judge (OD-21; P3 plan §9.3).
       'administrationProcurementPolicy.manage',
+      'administrationStock.view',
+      // One of its two bundles: whoever wrote an opening does not post it (P5Q-8).
+      'administrationStock.openBalance',
     ],
   },
   {
@@ -147,6 +182,12 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationRfq.export',
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.export',
+      'administrationStock.view',
+      'administrationStock.export',
+      'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.export',
+      'administrationSupplierReturn.view',
+      'administrationStockAdjustment.view',
     ],
   },
 ];

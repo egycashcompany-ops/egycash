@@ -354,12 +354,11 @@ describe('the pending sign-out comes before any session is resumed', () => {
     '/auth/portal/verify',
     '/auth/passkeys/authentication/verify',
   ])('the answer of %s, which sets the refresh cookie, is sent in its turn', (path) => {
-    // Sent again when it met no answer (`resendUnanswered`), it is still inside the one turn.
+    // Sent again when it met no answer (`resendUnanswered`), each send takes a turn of its own.
     expect(AUTH_API).toMatch(
-      new RegExp(
-        `signInTurn\\(\\(\\) =>\\s+(resendUnanswered\\(\\(\\) =>\\s*)?post<LoginResponse>\\('${path.replace(/\//g, '\\/')}'`,
-      ),
+      new RegExp(`signInTurn\\(\\(\\) =>\\s+post<LoginResponse>\\('${path.replace(/\//g, '\\/')}'`),
     );
+    expect(AUTH_API).not.toMatch(/signInTurn\(\(\) =>\s+resendUnanswered/);
   });
 
   it('and those are every answer that opens a session here', () => {

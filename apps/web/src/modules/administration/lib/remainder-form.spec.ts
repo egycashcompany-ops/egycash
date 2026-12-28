@@ -1,15 +1,16 @@
 // The cancel of a part, proven by its rules (P4 plan §7.7, §9.4; P4.W3): what each document's line has
 // left; a box as typed, else empty on an order and filled with what is left on a request; cuts for the
-// boxes that cancel something and no other; a cut above what is left never sent; and cuts that would
-// leave nothing on an order. The body is parsed by the contracts' own schemas, so what is sent is what
-// the API takes.
+// boxes that cancel something and no other; a cut above what is left never sent; cuts that would leave
+// nothing to come on an order; and the closed requests that a cut may still take from. The body is parsed by the contracts' own schemas, so what is sent is
+// what the API takes.
 import { describe, expect, it } from 'vitest';
 import {
   CancelAdministrationPurchaseOrderRemainderSchema,
   CancelAdministrationPurchaseRequestRemainderSchema,
 } from '@ecms/contracts';
-import { orderLine } from '../purchase-order-fixtures';
+import { orderLine, orderSource } from '../purchase-order-fixtures';
 import {
+  closedRequestsToLose,
   orderLineLeft,
   remainderBody,
   remainderCuts,
@@ -75,13 +76,13 @@ describe('what a box holds and cancels', () => {
   });
 });
 
-describe('a cancel that would leave nothing on an order', () => {
+describe('a cancel that would leave nothing to come on an order', () => {
   const lines = [
     orderLine({ lineId: 'l-1', qty: 10, cancelledQty: 4 }),
     orderLine({ lineId: 'l-2', qty: 2 }),
   ];
 
-  it('is one of all that is still ordered, over every line', () => {
+  it('is one of all that is still to come, over every line', () => {
     const all = [
       { lineId: 'l-1', qty: 6 },
       { lineId: 'l-2', qty: 2 },
@@ -101,9 +102,39 @@ describe('a cancel that would leave nothing on an order', () => {
     expect(remainderLeavesNothing(lines, [{ lineId: 'l-1', qty: 20 }])).toBe(false);
   });
 
-  it('is not one of an order that something of has arrived', () => {
+  it('is one of an order that something of has arrived too: what came is not still to come (P5.W5b)', () => {
     const arrived = [orderLine({ lineId: 'l-1', qty: 10, receivedQty: 4 })];
-    expect(remainderLeavesNothing(arrived, [{ lineId: 'l-1', qty: 6 }])).toBe(false);
+    expect(remainderLeavesNothing(arrived, [{ lineId: 'l-1', qty: 6 }])).toBe(true);
+    expect(remainderLeavesNothing(arrived, [{ lineId: 'l-1', qty: 5 }])).toBe(false);
+    // Nor does a line that all came of, or more than all, hold the rest up.
+    const whole = [
+      ...arrived,
+      orderLine({ lineId: 'l-2', qty: 3, receivedQty: 3 }),
+      orderLine({ lineId: 'l-3', qty: 2, receivedQty: 5 }),
+    ];
+    expect(remainderLeavesNothing(whole, [{ lineId: 'l-1', qty: 6 }])).toBe(true);
+    expect(remainderLeavesNothing(whole, [{ lineId: 'l-1', qty: 5 }])).toBe(false);
+  });
+});
+
+describe('the closed requests that a cut may still take from', () => {
+  const of = (number: string | null, over: Parameters<typeof orderLine>[0]) =>
+    orderLine({ sources: [orderSource({ purchaseRequestNumber: number })], ...over });
+
+  it('are those with something of theirs still to come, on any of their lines', () => {
+    const lines = [
+      of('PR-1', { qty: 5, receivedQty: 5 }),
+      of('PR-2', { qty: 5, receivedQty: 5 }),
+      of('PR-2', { qty: 5, receivedQty: 4 }),
+      of('PR-3', { qty: 5 }),
+    ];
+    expect(closedRequestsToLose({ closedRequests: ['PR-1', 'PR-2'], lines })).toEqual(['PR-2']);
+    expect(closedRequestsToLose({ closedRequests: [], lines })).toEqual([]);
+  });
+
+  it('keep one that no line names: nothing says that it loses nothing', () => {
+    const lines = [of(null, { qty: 5, receivedQty: 5 })];
+    expect(closedRequestsToLose({ closedRequests: ['PR-1'], lines })).toEqual(['PR-1']);
   });
 });
 

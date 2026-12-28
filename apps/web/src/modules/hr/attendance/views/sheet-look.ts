@@ -43,6 +43,17 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .ds-say{position:relative;z-index:2;align-self:flex-end;display:flex;align-items:flex-end;gap:16px;margin:14px 32px 0;font-size:18px;font-weight:600;line-height:1.5;text-align:start}
 .ds-say b{font-size:clamp(80px,7.6vw,112px);font-weight:800;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .ds-say span{padding-bottom:7px}.ds-say strong{display:block;font-size:24px;font-weight:800;line-height:1.3}
+/* One person: who, how their day stands, and its times, where the graph would be. */
+.ds-stage:has(.d1){min-height:0}
+.d1{padding:26px 32px 32px}
+.d1-who{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}.d1-who>div{min-width:0;flex:1 1 200px}
+.d1-who b{display:block;font-size:24px;font-weight:800;line-height:1.4}.d1-who small{font-size:15px;line-height:1.5;color:var(--mute)}
+.d1-who em{display:flex;align-items:center;gap:10px;font-size:18px;font-style:normal;font-weight:700}
+.d1-who i{width:12px;height:12px;border-radius:50%;background:var(--lamp)}
+.d1 dl{display:flex;flex-wrap:wrap;gap:20px 64px;margin-top:26px}
+.d1 dt{font-size:15px;color:var(--mute)}.d1 .ds-by[data-by]{color:var(--mute)}
+.d1-who>span *{color:var(--ink)}.d1-who>span>*{background:var(--tint2)}
+.d1 dd{font-size:44px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums}.d1 dd[data-empty=true]{color:var(--mute)}
 .ds-say[aria-pressed=false]:hover{text-decoration:underline;text-underline-offset:6px}
 /* The wave. Its shape reaches the card's edges; the times and the presses keep to the padding. */
 .aw{--h:252px;--pad:42px;--side:1;margin-top:auto}[dir=rtl] .aw{--side:-1}
@@ -114,7 +125,8 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .ds-export [role=menuitem] small{font-size:13px;line-height:1.6;color:var(--mute)}
 
 /* Search, branch, section, method: one row, each with its name above it. */
-.ds-filters{display:grid;grid-template-columns:minmax(210px,1.5fr) repeat(auto-fit,minmax(168px,1fr));align-items:end;gap:12px;padding:6px 2px 4px}
+.ds-filters{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:6px 2px 4px}
+.ds-filters>*{flex:1 1 150px;min-width:0}.ds-filters>.ds-find{flex:1.5 1 200px}.ds-filters>:last-child{flex:0 0 auto}
 .ds-list{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:18px 2px 12px}
 .ds-list h2{font-size:21px;font-weight:800;line-height:1.3;margin-inline-end:auto}.ds-list h2 b{margin-inline-start:4px;color:var(--mute);font-variant-numeric:tabular-nums}
 .ds-sheet{border-radius:0!important;border:0!important;background:none!important;box-shadow:none!important;container-type:inline-size}
@@ -216,6 +228,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .dsq-facts .ds-in b{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.pc-card{transform:none}}
 @media (max-width:640px){
+  .d1{padding:16px 14px 20px}.d1 dl{gap:14px 28px;margin-top:16px}.d1 dd{font-size:30px}.d1-who b{font-size:20px}
   .ds-top{padding:16px 14px 0;gap:4px 10px}.ds-day{order:3;flex:1 0 100%;justify-content:space-between}
   .ds-stage{min-height:356px}.aw.pb{margin-top:40px;padding-top:0}.pb-columns>*{padding-inline:2px}.pb-columns span{font-size:12.5px}.pb-columns small{font-size:12px}.pb-columns b{inset:-32px 0 auto;font-size:20px}.ds-say{align-self:flex-start;margin:4px 16px 0;gap:10px;font-size:16px}.ds-say b{font-size:68px}
   .aw{--h:170px;--pad:30px}.aw{padding-top:40px}.aw-floor div>span,.aw-floor div>span[data-start=true]{font-size:12.5px;top:12px}.aw-floor small{font-size:12px}.ds-tabs{gap:8px}.ds-tabs button{height:44px;padding:0 12px;gap:7px;font-size:14px}.ds-tabs b{font-size:17px}
@@ -297,11 +310,12 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 @media (min-width:641px) and (min-height:680px){.dsq-box[data-lists=true],.dsq-box[data-lists=true] .dsq-body{overflow:visible}.dsq-box[data-lists=true] .dsq-top{border-radius:17px 17px 0 0}}
 .dsq-walk button:disabled{opacity:.35}
 
+@media (max-width:900px){.aw-floor [data-minor=true]{display:none}}
 @media (max-width:640px){
   .ds-day{width:100%}.ds-date{flex:1;min-width:0}
   .ds-export>div>button{padding:0 12px}
   .ds-export [role=menu]{inset-inline:auto 0}
-  .ds-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.ds-find,.ds-filters>:last-child{grid-column:1/-1}
+  .ds-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.ds-find,.ds-filters>:last-child{grid-column:1/-1}
   .fpo.ds.dsq{padding:0;place-items:end stretch}
   .dsq-box{max-height:94dvh;border-radius:10px 10px 0 0}
   .dsq-top,.dsq-body>section,.dsq-foot{padding-inline:18px}
@@ -309,7 +323,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
   .dsq-line .ds-seg{flex:1 0 100%}.dsq-line .ds-seg button{padding:0 4px;font-size:13px}
   .dsq-when{gap:12px}.dsq-when label{flex:1;min-width:0;display:grid;gap:4px}.dsq-when input{width:100%;min-width:0;padding-inline:8px}
   .dsq-save{flex:1}.dsq-save button{flex:1;justify-content:center;padding:0 8px;white-space:nowrap}.dsq-foot{padding-block:12px}
-  .aw-floor [data-minor=true],.aw-floor small span{display:none}
+  .aw-floor small span{display:none}
   .dsq-days{font-size:14.5px}.dsq-days td,.dsq-days th{padding-inline-end:8px}
   .dsq-box[data-lists=true]{overflow-y:auto}.dsq-box[data-lists=true]>*{flex:none}.dsq-box[data-lists=true] .dsq-body{overflow:visible}
   .dsq-pick{grid-template-columns:1fr 1fr}.dsq-get{grid-template-columns:1fr}.dsq-get button{padding:12px 16px}

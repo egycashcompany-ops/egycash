@@ -1,8 +1,8 @@
 // What a decision's dialog asks, whichever document it is on (P4 plan §9.4, §13.2; P4.W3): approve or
 // reject, and the words that go with it, a comment when approving and the reason a rejection must give.
-// A purchase request's and an order's decide with it; what one of them asks between the two, as a
-// request's cut quantities, is its child. The reason alone is the box of a request's and an order's acts
-// that ask why: a return's and a cancel's.
+// A purchase request's, an order's and a stock adjustment's decide with it; what one of them asks between
+// the two, as a request's cut quantities, is its child. The reason alone is the box of their acts that ask
+// why: a return's and a cancel's.
 //
 // It holds nothing: the dialog owns the choice, the words and what it still lacks.
 import { type ReactNode } from 'react';

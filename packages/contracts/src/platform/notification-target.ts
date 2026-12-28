@@ -45,20 +45,45 @@ const ENTITY_ROUTES: Readonly<Record<string, (entityId: string) => string>> = {
   // A status officer's morning count of the days waiting for them: the id names the officer, and
   // their worklist is the one page that answers it.
   'hr/attendanceStatusDecisions': () => '/attendance/status-decisions',
+  // A leave request: whoever decides it now, and the employee told of the decision, open it.
+  'hr/leaveRequest': (id) => `/leave/requests/${id}`,
+  // A punch correction waiting for its reader, a manager or HR: the queue of what waits for them. Not
+  // `hr/attendanceRegularization`, which notices to both sides carried until 2026-12: those are read in
+  // the inbox.
+  'hr/attendanceRegularizationToDecide': () => '/attendance/regularizations',
+  // The answer to one's own correction: the request is read on «حضوري».
+  'hr/attendanceRegularizationAnswer': () => '/attendance/me',
   // «البديل» on a leave request: the colleague named, the approver and the employee each open the
   // request, where the substitute is answered or changed.
   'hr/leaveSubstitute': (id) => `/leave/requests/${id}`,
+  // The reviews an evaluator has to write: the id names the round, and «أدائي» lists them all.
+  'hr/performanceReviewsToWrite': () => '/performance/me',
   // A purchase request's record (P2.W1): its approvers, its requester and procurement are told of
   // it, and the record opens under `.view` or `.approve`, so an approver who holds the approve key
   // alone lands on what they decide.
   'administration/purchaseRequest': (id) => `/administration/purchase-requests/${id}`,
-  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, and whoever issued
-  // it, once its response day is over. It opens under `administrationRfq.view`.
+  // An RFQ's record (P3.W1, P3.8): whoever may award it, once its bidding is closed, whoever issued it,
+  // once its response day is over, and whoever may write its order, once it is awarded (P4.8). It opens
+  // under `administrationRfq.view`.
   'administration/rfq': (id) => `/administration/rfqs/${id}`,
+  // A purchase order's record (P4.W1, P4.8): its approvers, its buyer and whoever may issue it. It opens
+  // under `.view` or `.approve`, as a request's does.
+  'administration/purchaseOrder': (id) => `/administration/purchase-orders/${id}`,
+  // A stock adjustment's record (P5.W1b, P5.11a): its approvers and whoever wrote it. It opens under
+  // `.view` or `.approve`, as an order's does.
+  'administration/stockAdjustment': (id) => `/administration/stock-adjustments/${id}`,
+  // A delivery that is late, to whoever receives at the stores it is to come to (P5.11b): the id is its
+  // purchase order's, and the page what is due of that order there, for a keeper may not open an order.
+  'administration/deliveryDue': (id) =>
+    `/administration/goods-receipts/receivable?purchaseOrderId=${id}`,
   // An employee task (FR-23): given, every assignee finished, returned, commented — each opens the
   // task's own page, as a ticket opens at `/it/tickets/:id`. A reader removed from it since lands on
   // the page's «هذه المهمة لم تعد متاحة لك».
   'it/employeeTask': (id) => `/it/employee-tasks/${id}`,
+  // A contract and an annex of one: its approvers, whoever submitted it and those who sign are told of
+  // it, and each opens under `marketingContract.view` (marketing-module-design.md §12.2).
+  'marketing/contract': (id) => `/marketing/contracts/${id}`,
+  'marketing/annex': (id) => `/marketing/contracts/annexes/${id}`,
   // The secretariat's note on a waiting request: the page that shows the note beside the request.
   'executive/decision': () => '/executive/decisions',
   // The ATM crew plan went out, or its reader's own row changed: «تشغيلتي» is a card of the home page,

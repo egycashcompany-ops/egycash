@@ -17,8 +17,12 @@
 // (§5.3). Its keeper is shown as HR answers today: a keeper
 // who has left is marked, and one HR no longer knows is flagged until a keeper is named again
 // (OD-64 keeper (i)).
+//
+// A row has a second button, of the store's card «كارت مخزن» (P5.W6b), for whoever may read the stock, whether
+// or not its edit is offered: a retired store keeps its stock and its card. The stock's key may reach other
+// branches than this register's, and the card then says that the store was not found.
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ADMINISTRATION_WAREHOUSE_TYPES,
   type AdministrationWarehouseBranchOptionDto,
@@ -38,8 +42,9 @@ import { Badge, StatusBadge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { RowActions } from '../../../shared/ui/RowActions';
 import { Select } from '../../../shared/ui/form';
-import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
+import { EditIcon, PlusIcon, WarehouseIcon } from '../../../shared/ui/icons';
 import { localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useAdministrationWarehouses, useWarehouseBranchOptions } from '../api/warehouses-queries';
 import { WarehouseFormDialog } from '../components/WarehouseFormDialog';
@@ -104,6 +109,7 @@ export const canOpenWarehouse = (
 export const WarehousesPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -125,14 +131,18 @@ export const WarehousesPage = (): JSX.Element => {
       : { by: sortByRaw, dir: sortDirRaw === 'desc' ? ('desc' as const) : ('asc' as const) };
   const paramsKey = sp.toString();
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
   const changeSort = (by: string): void => {
     const dir = sort !== null && sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -170,10 +180,20 @@ export const WarehousesPage = (): JSX.Element => {
     }),
     [paramsKey],
   );
-  const { data, isLoading, isError, error, refetch } = useAdministrationWarehouses(
-    params,
-    branchSettled,
-  );
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    useAdministrationWarehouses(params, branchSettled);
+  const rows = data?.items ?? [];
+  const noRow = data !== undefined && rows.length === 0;
+  // Choosing a branch in the top bar keeps the page and leaves fewer: a page past the last one would say that
+  // there is no warehouse. Replaced in the address, so that Back does not lead there again; not beside the
+  // effect above, which writes the address too.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: branchSettled && data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const [dialog, setDialog] = useState<{ warehouse: AdministrationWarehouseDto | null } | null>(
     null,
@@ -228,20 +248,35 @@ export const WarehousesPage = (): JSX.Element => {
       key: 'actions',
       header: t('administration.warehouses.columns.actions'),
       align: 'end',
-      render: (row) =>
-        row.canEdit ? (
+      render: (row) => {
+        const readsStock = can('administrationStock.view');
+        return readsStock || row.canEdit ? (
           <RowActions className="justify-end">
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={`${t('administration.warehouses.edit')} — ${localized(row.name, locale)}`}
-              title={t('administration.warehouses.edit')}
-              onClick={() => setDialog({ warehouse: row })}
-            >
-              <EditIcon className="h-4 w-4" />
-            </Button>
+            {row.canEdit ? (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`${t('administration.warehouses.edit')} — ${localized(row.name, locale)}`}
+                title={t('administration.warehouses.edit')}
+                onClick={() => setDialog({ warehouse: row })}
+              >
+                <EditIcon className="h-4 w-4" />
+              </Button>
+            ) : null}
+            {readsStock && (
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`${t('administration.stock.warehouseCard.title')} — ${localized(row.name, locale)}`}
+                title={t('administration.stock.warehouseCard.title')}
+                onClick={() => navigate(`/administration/stock/warehouse-card?warehouse=${row.id}`)}
+              >
+                <WarehouseIcon className="h-4 w-4" />
+              </Button>
+            )}
           </RowActions>
-        ) : null,
+        ) : null;
+      },
     },
   ];
 
@@ -318,9 +353,14 @@ export const WarehousesPage = (): JSX.Element => {
         <div className={BOARD_TABLE_FILL}>
           <DataTable
             columns={columns}
-            rows={data?.items ?? []}
+            rows={rows}
             rowKey={(row) => row.id}
-            loading={isLoading || !branchSettled}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={
+              isLoading ||
+              !branchSettled ||
+              (noRow && (isPlaceholderData || (isFetching && page > 1)))
+            }
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             {...(sort === null ? {} : { sort })}

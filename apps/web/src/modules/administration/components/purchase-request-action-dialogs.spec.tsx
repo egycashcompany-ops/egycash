@@ -304,11 +304,9 @@ describe('a dialog opened again', () => {
       cuts: { [LIVE.lines[0]?.lineId ?? '']: '2' },
       failure: error === null ? null : { error, request: LIVE },
     });
-    // The decision's dialog is emptied as it closes, by its first two effects; the others by the first of
-    // the next opening.
-    const closes = act === 'decide';
-    drawn(act, request, { open: !closes });
-    for (const effect of page.effects.slice(0, closes ? 2 : 1)) effect();
+    // Each is emptied as it closes, by its first two effects: the refusal's, then what was typed.
+    drawn(act, request, { open: false });
+    for (const effect of page.effects.slice(0, 2)) effect();
     return page.held as unknown as Held;
   };
 
@@ -347,8 +345,8 @@ describe('a refused cancel that the request no longer offers', () => {
     await refused(act, stale);
     const onClose = vi.fn();
     drawn(act, request, { onClose });
-    // Its own effect on opening is the first, and would empty the dialog; the frame's come last, and
-    // want a page.
+    // The refusal's own effect is the first, and holds nothing back here; the frame's come last, and want
+    // a page.
     for (const effect of page.effects.slice(1)) {
       if (onClose.mock.calls.length > 0) break;
       effect();
@@ -369,7 +367,7 @@ describe('a refused cancel that the request no longer offers', () => {
       { id: 'po-3', number: 'PO-2026-000009', status: 'issued' as const },
       { id: 'po-2', number: 'PO-2026-000005', status: 'rejected' as const },
       { id: 'po-1', number: 'PO-2026-000004', status: 'pendingApproval' as const },
-    ];
+    ].map((order) => ({ ...order, receiptStatus: 'notReceived' as const }));
     const isolated = (n: string): string => `\u2068${n}\u2069`;
     expect(await closes('cancel', { ...ordered, orders })).toBe(
       ar(`${P}.refusals.orderedBy`, {
@@ -405,7 +403,14 @@ describe('a cancel refused because an order holds the request', () => {
       status: 'approved',
       availableActions: [],
       lines: LIVE.lines.map((line) => ({ ...line, orderedQty: 1 })),
-      orders: [{ id: 'po-9', number: 'PO-2026-000009', status: 'issued' }],
+      orders: [
+        {
+          id: 'po-9',
+          number: 'PO-2026-000009',
+          status: 'issued',
+          receiptStatus: 'notReceived',
+        },
+      ],
     });
     for (const effect of page.effects.slice(1)) {
       if (failed.mock.calls.length > 0) break;

@@ -1,6 +1,7 @@
 // The unit and category selects (design §13.6 D): one control over the module's cached catalogs,
-// used by the item form and by the item register's filters. Drawn with the shared
-// `SearchableSelect` — a short list is a plain select, a list that grows is typed into.
+// used by the forms that name one and by the filters of the lists, the stock's and the warehouse card's
+// among them. Drawn with the shared `SearchableSelect` — a short list is a plain select, a list that grows
+// is typed into.
 //
 // The options are the live ACTIVE rows, with one exception that matters: a retired row stays
 // visible while it is the current value, so editing an old item never silently drops its unit or

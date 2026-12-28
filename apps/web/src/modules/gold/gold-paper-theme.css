@@ -1,0 +1,305 @@
+/*
+ * The new look of the gold screens: warm paper by day, vault-black by night, a page's name set on a
+ * single gold rule and a champagne sidebar.
+ *
+ * It sits ON TOP of `gold-theme.css` and holds only what differs from it. The screens that wear it
+ * are the ones `GoldThemeScope` stamps `data-gold-look="paper"` for; the vaults, the vault settings,
+ * the keys and the customer portal keep the navy look of `gold-theme.css` unchanged.
+ */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Tokens — DARK
+   ───────────────────────────────────────────────────────────────────────────── */
+html.dark[data-module='gold'][data-gold-look='paper'] {
+  /* Warm vault-black to cream — ECMS's dark screens read 950 as the page, 900/800 as surfaces, 700/600
+     as lines and 500 → 50 as text, so the ramp turns from umber-black into cream (#fbf3d9) at the
+     step where ECMS stops drawing surfaces and starts drawing words. */
+  --slate-950: 11 9 6; /* the vault room #0b0906 */
+  --slate-900: 20 16 10; /* surfaces */
+  --slate-800: 30 24 15;
+  --slate-700: 46 37 22; /* lines */
+  --slate-600: 66 54 33;
+  /* 500 and 400 are the helper text, the captions and the axis figures: lifted so every line still
+     reads on the vault-black (500 is about 6 : 1 against it, 400 about 8 : 1). */
+  --slate-500: 158 146 120;
+  --slate-400: 184 172 146;
+  --slate-300: 204 193 166;
+  --slate-200: 218 208 183;
+  --slate-100: 233 224 199;
+  --slate-50: 251 243 217; /* cream, gold-100 */
+
+  --gv-bg: 11 9 6;
+  --gv-grad-a: rgba(216, 178, 78, 0.12);
+  --gv-grad-b: rgba(120, 82, 24, 0.22);
+  --gv-surface: rgba(24, 19, 12, 0.72);
+  --gv-surface-2: rgba(30, 24, 15, 0.5);
+  --gv-surface-float: rgba(20, 16, 10, 0.95);
+  --gv-border: rgba(216, 178, 78, 0.1);
+  --gv-text: 233 224 199;
+  --gv-grain: 0.025;
+  --gv-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.6);
+  --gv-scroll: rgba(216, 178, 78, 0.25);
+
+  color-scheme: dark;
+}
+
+/* The data-entry actions — add a bar, import, save a draft, print, every outlined button: a soft
+   champagne plate in a gold hairline, the icon in gold, a lift and a warm glow under the pointer. */
+html[data-module='gold'][data-gold-look='paper'] button[data-variant='secondary'] {
+  background-image: linear-gradient(180deg, #fffdf6 0%, #f5edd9 100%);
+  border-color: rgba(163, 118, 42, 0.45);
+  color: #5a3f12;
+  font-weight: 700;
+  border-radius: 0.75rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(60, 40, 10, 0.12);
+  transition:
+    transform 150ms,
+    box-shadow 200ms,
+    border-color 200ms,
+    filter 200ms;
+}
+html[data-module='gold'][data-gold-look='paper'] button[data-variant='secondary'] svg {
+  color: rgb(var(--brand-600));
+}
+html[data-module='gold'][data-gold-look='paper']
+  button[data-variant='secondary']:not(:disabled):hover {
+  border-color: rgb(var(--brand-500));
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 24px -14px rgba(163, 118, 42, 0.55);
+}
+html[data-module='gold'][data-gold-look='paper']
+  button[data-variant='secondary']:not(:disabled):active {
+  transform: translateY(0);
+  filter: brightness(0.97);
+}
+html.dark[data-module='gold'][data-gold-look='paper'] button[data-variant='secondary'] {
+  background-image: linear-gradient(
+    180deg,
+    rgba(216, 178, 78, 0.16) 0%,
+    rgba(216, 178, 78, 0.05) 100%
+  );
+  border-color: rgba(216, 178, 78, 0.4);
+  color: #f3e3ad;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.08);
+}
+html.dark[data-module='gold'][data-gold-look='paper'] button[data-variant='secondary'] svg {
+  color: rgb(var(--brand-300));
+}
+html.dark[data-module='gold'][data-gold-look='paper']
+  button[data-variant='secondary']:not(:disabled):hover {
+  border-color: rgba(216, 178, 78, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 200, 0.1),
+    0 10px 28px -14px rgba(216, 178, 78, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-module='gold'][data-gold-look='paper'] button[data-variant='secondary'] {
+    transition: none;
+  }
+  html[data-module='gold'][data-gold-look='paper']
+    button[data-variant='secondary']:not(:disabled):hover {
+    transform: none;
+  }
+}
+
+/* Dark mode, as a safety net: a line coloured for paper (slate 600 and darker) with no dark colour
+   of its own would vanish into the vault-black, so it takes a readable cream instead. */
+html.dark[data-module='gold'][data-gold-look='paper'] .text-slate-600:not([class*='dark:text-']),
+html.dark[data-module='gold'][data-gold-look='paper'] .text-slate-700:not([class*='dark:text-']),
+html.dark[data-module='gold'][data-gold-look='paper'] .text-slate-800:not([class*='dark:text-']),
+html.dark[data-module='gold'][data-gold-look='paper'] .text-slate-900:not([class*='dark:text-']),
+html.dark[data-module='gold'][data-gold-look='paper'] .text-slate-950:not([class*='dark:text-']) {
+  color: rgb(var(--slate-200));
+}
+
+/* The page title, in Cairo — set solid, in ink on paper and in cream on the vault-black. */
+html[data-module='gold'][data-gold-look='paper'] [data-page-title] {
+  font-family: 'Cairo', 'Tajawal', sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  background-image: none;
+  color: #2a1d07;
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-page-title] {
+  color: #f3e3ad;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The page header — no plate: the page's name set large on a single gold rule, its counts and
+   actions on the same line. Every gold screen opens the same way, quietly.
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-module='gold'][data-gold-look='paper'] [data-page-header] {
+  padding-bottom: 1rem;
+  border-bottom: 1px solid rgba(163, 118, 42, 0.35);
+}
+
+html[data-module='gold'][data-gold-look='paper'] [data-page-header] [data-page-title] {
+  font-size: 1.875rem;
+  /* Room for what hangs below the line: the title is cut at its box, so a tight line lost the
+     foot of «المفاتيح». */
+  line-height: 1.5;
+}
+
+/* The counts on the title's line read as gold chips. */
+html[data-module='gold'][data-gold-look='paper'] [data-gold-figure] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid rgba(163, 118, 42, 0.35);
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: rgb(var(--brand-700));
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-gold-figure] {
+  color: rgb(var(--brand-300));
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   The sidebar — a champagne column with gold-lit rows. The page you are on is a gold pill with a
+   bar at its leading edge; a hovered row warms; section names are set small in gold with a rule.
+   ───────────────────────────────────────────────────────────────────────────── */
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] {
+  background: linear-gradient(180deg, rgba(255, 252, 243, 0.92) 0%, rgba(246, 236, 211, 0.92) 100%);
+  border-inline-end: 1px solid rgba(163, 118, 42, 0.22);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.6);
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] {
+  background: linear-gradient(180deg, rgba(20, 17, 11, 0.94) 0%, rgba(10, 9, 7, 0.96) 100%);
+  border-inline-end-color: rgba(216, 178, 78, 0.14);
+  box-shadow: none;
+}
+
+/* The full panel floats over the page: solid, so the page underneath does not show through. */
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] {
+  background: linear-gradient(180deg, #fffcf3 0%, #f6ecd3 100%);
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] {
+  background: linear-gradient(180deg, #14110b 0%, #0a0907 100%);
+}
+
+/* Every row: roomier, rounder, with a quiet gold warmth on hover. */
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] a[href],
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[href] {
+  position: relative;
+  border-radius: 0.75rem;
+  min-height: 2.5rem;
+  font-size: 14px;
+  transition:
+    background-color 160ms,
+    color 160ms,
+    box-shadow 160ms;
+}
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] a[href]:hover,
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[href]:hover {
+  background-color: rgba(216, 178, 78, 0.12);
+  color: #5e4c14;
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] a[href]:hover,
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[href]:hover {
+  background-color: rgba(216, 178, 78, 0.1);
+  color: #f3e3ad;
+}
+
+/* The page you are on. */
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] a[aria-current='page'],
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[aria-current='page'] {
+  background-image: linear-gradient(135deg, #f7ebc4 0%, #ecd58f 55%, #ddc061 100%);
+  color: #2a1d07;
+  font-weight: 700;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 6px 16px -8px rgba(163, 118, 42, 0.55);
+}
+html[data-module='gold'][data-gold-look='paper']
+  [data-surface='sidebar']
+  a[aria-current='page']
+  svg,
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[aria-current='page'] svg {
+  color: #886f1d;
+}
+html[data-module='gold'][data-gold-look='paper']
+  [data-surface='sidebar']
+  a[aria-current='page']::before,
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.45rem;
+  inset-inline-start: -0.35rem;
+  width: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #d4af37, #886f1d);
+}
+html.dark[data-module='gold'][data-gold-look='paper']
+  [data-surface='sidebar']
+  a[aria-current='page'],
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[aria-current='page'] {
+  background-image: linear-gradient(
+    135deg,
+    rgba(216, 178, 78, 0.28) 0%,
+    rgba(163, 118, 42, 0.18) 100%
+  );
+  color: #f3e3ad;
+  box-shadow: 0 0 0 1px rgba(216, 178, 78, 0.25) inset;
+}
+html.dark[data-module='gold'][data-gold-look='paper']
+  [data-surface='sidebar']
+  a[aria-current='page']
+  svg,
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] a[aria-current='page'] svg {
+  color: #ddc061;
+}
+
+/* Section names: small gold capitals over a hairline rule. */
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] section > button,
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] section > button,
+html[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] section > p,
+html[data-module='gold'][data-gold-look='paper'] [data-nav-panel] section > p {
+  color: #a3762a;
+  font-weight: 700;
+  border-bottom: 1px solid rgba(163, 118, 42, 0.18);
+  border-radius: 0;
+  margin-bottom: 0.25rem;
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] section > button,
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] section > button,
+html.dark[data-module='gold'][data-gold-look='paper'] [data-surface='sidebar'] section > p,
+html.dark[data-module='gold'][data-gold-look='paper'] [data-nav-panel] section > p {
+  color: #ddc061;
+  border-bottom-color: rgba(216, 178, 78, 0.14);
+}
+
+/* «موقّع»: the stamp a paper wears once its signed copy is filed, in the company's indigo, as the
+   ink on the paper itself is. */
+html[data-module='gold'][data-gold-look='paper'] [data-signed-stamp] {
+  --ink: #4b46a0;
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  outline: 1px solid var(--ink);
+  outline-offset: -4px;
+  font-family: 'Cairo', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink);
+  transform: rotate(-4deg);
+  transition: transform 160ms ease-out;
+}
+html.dark[data-module='gold'][data-gold-look='paper'] [data-signed-stamp] {
+  --ink: #a9a5ee;
+}
+html[data-module='gold'][data-gold-look='paper'] [data-signed-stamp]:hover {
+  transform: rotate(0deg) scale(1.04);
+}
+html[data-module='gold'][data-gold-look='paper'] [data-signed-stamp]:focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--brand-500) / 0.6);
+}

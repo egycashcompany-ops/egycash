@@ -269,7 +269,7 @@ describe('items', () => {
     ['a code — the server generates it (OD-05 A)', { code: 'ITM-00001' }],
     ['nameKey', { nameKey: 'ورق' }],
     ['isActive', { isActive: false }],
-    ['an on-hand figure (ADR-024)', { onHandQty: 5 }],
+    ['an on-hand figure (ADR-050)', { onHandQty: 5 }],
     ['a branch — items are organization-wide', { branchId: oid(3) }],
   ])('refuses %s on a create', (_label, extra) => {
     expect(CreateAdministrationItemSchema.safeParse({ ...item, ...extra }).success).toBe(false);
@@ -340,10 +340,17 @@ describe('items', () => {
     expect(ListAdministrationItemsQuerySchema.safeParse({ pageSize: 101 }).success).toBe(false);
     expect(ListAdministrationItemsQuerySchema.safeParse({ branchId: oid(3) }).success).toBe(false);
     expect(ListAdministrationItemsQuerySchema.safeParse({ categoryId: 'x' }).success).toBe(false);
-    expect(
-      ListAdministrationItemsQuerySchema.safeParse({ stockTracked: 'false' }).success,
-      'no filter by kind in P2',
-    ).toBe(false);
+  });
+
+  it('asks for the items the stores keep, or for the others (P5.3a)', () => {
+    const kept = (stockTracked: unknown) =>
+      ListAdministrationItemsQuerySchema.safeParse({ stockTracked }).data?.stockTracked;
+    expect(kept('true')).toBe(true);
+    expect(kept('false')).toBe(false);
+    expect(ListAdministrationItemsQuerySchema.parse({})).not.toHaveProperty('stockTracked');
+    expect(ListAdministrationItemsQuerySchema.safeParse({ stockTracked: 'any' }).success).toBe(
+      false,
+    );
   });
 });
 

@@ -2,13 +2,15 @@
 //
 // The server already refuses a field of the wrong half with a 400, and
 // `apps/api/.../weapon-license.service.spec.ts` pins that. This is the other side of it: a clerk
-// switching a mis-filed licence from company-held to personal should see «مؤمنة/مؤقتة» and the
-// issue date go, rather than send them and be told off.
+// switching a mis-filed licence from company-held to personal should see «مؤمنة» and the renewal
+// date go, rather than send them and be told off.
 //
-// The assertion that earns this file is the expiry SURVIVING the switch. The owner's «رخص السلاح»
-// prints the expiry under «عهدة الشركة» only, so every instinct — and the first draft of the
-// contract — says to clear it with the rest of the company half. The live data says otherwise:
-// 123 of the 192 personal licences carry one (ADR-042). Clearing it here would lose a date the
+// The assertions that earn this file are the expiry and the ISSUE DATE surviving the switch. The
+// owner's «رخص السلاح» prints both under «عهدة الشركة» only, so every instinct — and the first
+// draft of the contract — says to clear them with the rest of the company half. The live data says
+// otherwise, twice: 123 of the 192 personal licences carry an expiry (ADR-042), and 33 of the 251
+// rows on his own weapon sheets carry «إعفاء ق . م» together with «تاريخ الاصدار» (owner,
+// 2026-12-28: «انا عاوزها زي مهي كدا دي مش اخطاء»). Clearing either here would lose a date the
 // clerk had just typed, silently, on a form that looked like it was only correcting a mistake.
 import { describe, expect, it } from 'vitest';
 import { withOwnership, type FormState } from './components/WeaponLicenseDialog';
@@ -41,12 +43,11 @@ describe('withOwnership', () => {
     expect(next.renewedAt).toBe('2026-01-01');
   });
 
-  it('clears the kind and the two company dates when a licence becomes personal', () => {
+  it('clears the kind and the renewal date when a licence becomes personal', () => {
     const next = withOwnership(filled, 'personal');
 
     expect(next.ownership).toBe('personal');
     expect(next.kind).toBe('');
-    expect(next.issuedAt).toBe('');
     expect(next.renewedAt).toBe('');
     // The licence's own number is on the licence, not on either half of it.
     expect(next.licenseNumber).toBe('493/2');
@@ -59,6 +60,15 @@ describe('withOwnership', () => {
     expect(withOwnership(filled, 'personal').expiresAt).toBe('2027-06-30');
     expect(withOwnership({ ...filled, ownership: 'personal' }, 'company').expiresAt).toBe(
       '2027-06-30',
+    );
+  });
+
+  it('KEEPS the issue date across the switch, in both directions', () => {
+    // The owner's 33 rows: «إعفاء ق . م» and «تاريخ الاصدار» on one licence. A clerk ticking the
+    // exemption on a row that already carries its issue date must not watch the date vanish.
+    expect(withOwnership(filled, 'personal').issuedAt).toBe('2024-01-01');
+    expect(withOwnership({ ...filled, ownership: 'personal' }, 'company').issuedAt).toBe(
+      '2024-01-01',
     );
   });
 

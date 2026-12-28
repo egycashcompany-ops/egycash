@@ -396,7 +396,9 @@ const en: Record<string, string> = {
   'platform.auth.login.offline':
     'This device is not connected to the internet. Please check the connection and try again.',
   'platform.auth.login.unreachable':
-    'The server could not be reached. The connection may have been interrupted, or the service may be restarting. Please try again shortly.',
+    'The system could not be reached from this device, most often because its internet connection is weak or has dropped. Please check the Wi-Fi or mobile data, then try again.',
+  'platform.auth.login.slow':
+    'The connection is slow or unsteady. The system keeps trying by itself. Please wait, and keep this page open.',
   'platform.auth.passkey.signIn': 'Sign in with fingerprint or face',
   'platform.auth.passkey.or': 'or',
   'platform.auth.passkey.invalid': 'This fingerprint sign-in was not accepted. Sign in with your password, then add this device again from the Security page.',
@@ -832,6 +834,7 @@ const en: Record<string, string> = {
   'notifications.title': 'Notifications',
   'notifications.empty': 'You have no notifications',
   'notifications.seeAll': 'See all notifications',
+  'notifications.open': 'Open',
   'notifications.markRead': 'Mark as read',
   'notifications.markAllRead': 'Mark all as read',
   'notifications.archive': 'Archive',
@@ -2544,6 +2547,11 @@ const en: Record<string, string> = {
   'leave.step.officer': 'Status officer',
   'leave.decision.approved': 'approved',
   'leave.decision.rejected': 'rejected',
+  'leave.decided.approved': 'Leave approved',
+  'leave.decided.rejected': 'Leave rejected',
+  'leave.decided.passedOn': 'Your approval was recorded',
+  'leave.decided.toHr': 'The request was sent to HR for approval.',
+  'leave.decided.toNextStep': 'The request went to the next approval step.',
   'leave.confirm.approve': 'Approve this request?',
   'leave.confirm.reject': 'Reject this request?',
   'leave.confirm.cancel': 'Cancel this request?',
@@ -3315,11 +3323,15 @@ const en: Record<string, string> = {
   'attendance.mobile.register.phoneTaken':
     'This phone is already registered to another employee. To register it to you, contact Human Resources.',
   // A browser that cannot ask for a fingerprint, and one whose fingerprint failed: by `PhoneSystem`.
+  // `oldPhone`: an Android on which no browser can.
   'attendance.mobile.otherBrowser.title': 'Attendance cannot be recorded from this browser',
   'attendance.mobile.otherBrowser.android':
     'Open the system in Chrome on this same phone, then record your attendance from it.',
   'attendance.mobile.otherBrowser.ios':
     'Open the system in Safari on this same phone, then record your attendance from it.',
+  'attendance.mobile.oldPhone.title': 'Attendance cannot be recorded from this phone',
+  'attendance.mobile.oldPhone.body':
+    'Its Android is older than version 7, so no browser on it can check your fingerprint. Record your check-in and check-out at the fingerprint device, or use a newer phone.',
   'attendance.mobile.tryBrowser.android':
     'The fingerprint was not confirmed. Try again. If it happens again, open the system in Chrome on this same phone.',
   'attendance.mobile.tryBrowser.ios':
@@ -3384,7 +3396,33 @@ const en: Record<string, string> = {
   'attendance.mobile.location.imprecise':
     'Your location is too rough (±{{meters}} m). Turn on precise location.',
   'attendance.mobile.location.ok': 'Location found, accurate to {{meters}} m',
+  'attendance.mobile.place.inside': 'You are inside an attendance area: {{area}}',
+  'attendance.mobile.place.outside':
+    'You are outside the attendance areas, about {{distance}} from {{area}}',
+  'attendance.mobile.place.noArea':
+    'No attendance area is active at the moment. Please contact HR.',
+  'attendance.mobile.place.closer':
+    'Move closer to the area. This message changes once you are inside it.',
+  'attendance.mobile.place.settle':
+    'Your location is still rough (±{{meters}} m). Wait a moment in the open for it to improve.',
   'attendance.mobile.location.retry': 'Try again',
+  'attendance.mobile.allow.show': 'How to allow location access',
+  'attendance.mobile.allow.android.site':
+    'Open the browser you use the system in (such as Chrome), even if you open the system from its own icon. Press the three dots, then “Settings”, “Site settings” and “Location”.',
+  'attendance.mobile.allow.android.choose':
+    'Find this system’s address among the blocked sites, press it, then choose “Allow”.',
+  'attendance.mobile.allow.android.phone':
+    'Open the phone’s settings, then “Location”, and make sure it is on. Then open “App permissions”, choose the browser, and allow it while using the app.',
+  'attendance.mobile.allow.ios.services':
+    'Open “Settings”, then “Privacy & Security”, then “Location Services”, and make sure they are on.',
+  'attendance.mobile.allow.ios.browser':
+    'Choose the browser you open the system in, “Safari Websites” or “Chrome”, then choose “While Using the App”.',
+  'attendance.mobile.allow.ios.safari':
+    'If your browser is Safari, go back to “Settings” and open “Safari” (it may be under “Apps”), then “Location”, and choose “Ask”.',
+  'attendance.mobile.allow.reopen':
+    'Close the system and open it again. If you are asked about your location, choose “Allow”.',
+  'attendance.mobile.allow.still':
+    'The names of these settings can differ from one phone to another. If your location is still blocked, contact HR.',
   'attendance.mobile.precise.show': 'How to turn on precise location',
   'attendance.mobile.precise.android.appInfo':
     'Press and hold the icon of your browser (such as Chrome), even if you open the system from its own icon. Then choose “App info”.',
@@ -3402,7 +3440,7 @@ const en: Record<string, string> = {
   'attendance.mobile.precise.still':
     'If your location is still too rough, turn off power saving and stand near a window or in the open. The names of these settings can differ from one phone to another.',
   'attendance.mobile.refusal.outsideAreas':
-    'You are outside the permitted attendance areas. The attempt was recorded.',
+    'Not recorded: you were outside the attendance areas when you tried. Try again once you are inside. If you are at your workplace, please contact HR.',
   'attendance.mobile.refusal.lowAccuracy':
     'Your location was not precise enough. Turn on precise location and try again.',
   'attendance.mobile.refusal.locationUnavailable':
@@ -3546,6 +3584,7 @@ const en: Record<string, string> = {
   'attendance.accounts.totals.accounts': 'All accounts',
   'attendance.accounts.totals.notActivated': 'Not activated yet',
   'attendance.accounts.totals.activated': 'Activated',
+  'attendance.accounts.totals.noAccount': 'No account',
   'attendance.accounts.totals.punched': 'Punched that day',
   'attendance.accounts.totals.punchedToday': 'Punched today',
   'attendance.accounts.totals.notPunched': 'Did not punch that day',
@@ -3558,16 +3597,14 @@ const en: Record<string, string> = {
   'attendance.accounts.col.activatedAt': 'Activated on',
   'attendance.accounts.col.lastLoginAt': 'Last login',
   'attendance.accounts.col.punch': 'Punch',
-  'attendance.accounts.state.activated': 'Activated',
-  'attendance.accounts.state.notActivated': 'Not activated yet',
   'attendance.accounts.punch.punched': 'Punched',
   'attendance.accounts.punch.notPunched': 'Did not punch',
   'attendance.accounts.punch.between': 'From {{first}} to {{last}}',
   'attendance.accounts.origin.web': 'From the web',
-  'attendance.accounts.empty.none': 'No employee has an account yet',
+  'attendance.accounts.empty.none': 'No employees yet',
   'attendance.accounts.empty.noneHint':
-    'Once somebody employed is given an account, it appears here.',
-  'attendance.accounts.empty.filtered': 'No accounts match these filters',
+    'Everybody employed appears here, with an account or without.',
+  'attendance.accounts.empty.filtered': 'No employees match these filters',
   'attendance.mobileDevices.title': 'Attendance phones',
   'attendance.mobileDevices.tab.active': 'Registered',
   'attendance.mobileDevices.tab.revoked': 'Removed',
@@ -3658,6 +3695,35 @@ const en: Record<string, string> = {
   'attendance.attempts.filter.employee': 'Employee',
   'attendance.attempts.filter.employeeSearch': 'Name or code',
   'attendance.attempts.filter.noEmployees': 'No employee matches this search',
+  'attendance.attempts.filter.area': 'Nearest area',
+  'attendance.attempts.filter.allAreas': 'All areas',
+  'attendance.attempts.filter.chosenArea': 'The chosen area',
+  'attendance.attempts.filter.onlyThisArea': 'Show only the attempts nearest to this area',
+  'attendance.attempts.byArea.title': 'Refusals by nearest area',
+  'attendance.attempts.byArea.hint':
+    'Refused outside the attendance areas. Each employee is counted once for each area they were nearest to, by their usual distance at the first attempt of a day.',
+  'attendance.attempts.byArea.col.area': 'Area',
+  'attendance.attempts.byArea.col.employees': 'Employees',
+  'attendance.attempts.byArea.col.attempts': 'Attempts',
+  'attendance.attempts.byArea.col.near': 'Up to {{to}}',
+  'attendance.attempts.byArea.col.middle': '{{from}} to {{to}}',
+  'attendance.attempts.byArea.col.far': 'Over {{from}}',
+  'attendance.attempts.byArea.col.distance': 'Usual distance',
+  'attendance.attempts.byArea.col.accuracy': 'Usual accuracy',
+  'attendance.attempts.byArea.tight': 'Check its outline',
+  'attendance.attempts.byArea.picked': 'Shown in the list',
+  'attendance.attempts.byArea.state.paused': 'Paused',
+  'attendance.attempts.byArea.state.removed': 'Removed',
+  'attendance.attempts.byArea.changed': 'Area last changed: {{day}}',
+  'attendance.attempts.byArea.read.near':
+    'Several employees within {{to}} of one area: its outline may be tighter than the workplace.',
+  'attendance.attempts.byArea.read.far':
+    'Over {{from}}: the employee was elsewhere, or their workplace has no area.',
+  'attendance.attempts.byArea.read.accuracy':
+    'A usual distance smaller than the accuracy: the phone may be the reason, not the area.',
+  'attendance.attempts.byArea.showAll': 'Show all areas ({{count}})',
+  'attendance.attempts.byArea.showFewer': 'Show fewer',
+  'attendance.attempts.byArea.edit': 'Attendance areas',
   'attendance.attempts.filter.clearEmployee': 'Show every employee',
   'attendance.attempts.filter.chosenEmployee': 'The chosen employee',
   'attendance.attempts.filter.onlyThisEmployee': "Show only this employee's attempts",
@@ -3708,6 +3774,7 @@ const en: Record<string, string> = {
   'attendance.queue.tab.queue': 'Awaiting my decision',
   'attendance.queue.tab.all': 'All requests',
   'attendance.queue.empty': 'Nothing awaits your decision',
+  'attendance.queue.shortcutWaiting': 'Corrections awaiting your decision ({{n}})',
   'attendance.queue.emptyAll': 'No regularization requests',
   // The post-freeze corrections tab (P-HR-08).
   'attendance.queue.tab.postFreeze': 'After the freeze',
@@ -3729,6 +3796,9 @@ const en: Record<string, string> = {
   'attendance.reg.submit': 'Submit',
   'attendance.reg.approve': 'Approve',
   'attendance.reg.reject': 'Reject',
+  'attendance.reg.decided.pendingHr': 'Approved, and sent to HR',
+  'attendance.reg.decided.approved': 'Correction approved',
+  'attendance.reg.decided.rejected': 'Correction rejected',
   'attendance.reg.direct': 'Direct',
   'attendance.reg.postFreeze': 'After freeze',
   'attendance.reg.postFreezeHint':
@@ -3833,6 +3903,7 @@ const en: Record<string, string> = {
   'performance.cycle.openWarning':
     'This writes one review for every employee in scope. The scope cannot be changed afterwards.',
   'performance.cycle.unassigned': 'Without an evaluator',
+  'performance.cycle.withoutLogin': 'Evaluator has no login',
   'performance.cycle.close': 'Close the cycle',
   'performance.cycle.closed': 'Cycle closed',
   'performance.cycle.closeWarning':
@@ -3928,6 +3999,9 @@ const en: Record<string, string> = {
   'performance.mine.title': 'My performance',
   'performance.mine.subtitle': 'Your finalized reviews. A review appears here once it is closed.',
   'performance.mine.none': 'No finalized review yet.',
+  'performance.mine.own': 'Your finalized reviews',
+  'performance.mine.toWrite': 'Reviews waiting for you to write',
+  'performance.mine.write': 'Write the review',
 
   'performance.review.assessment': 'Assessment',
   'performance.review.strengths': 'What went well',
@@ -4397,8 +4471,15 @@ const en: Record<string, string> = {
   'employees.roster.counts.exitsDone': 'Exit recorded',
   'employees.roster.counts.addedExited': 'To be added as leavers',
   'employees.roster.counts.addedExitedDone': 'Added as leavers',
+  'employees.roster.counts.history': 'Earlier employment to be added',
+  'employees.roster.counts.historyDone': 'Earlier employment added',
+  'employees.roster.historyLeftOut': 'Earlier employment not added',
+  'employees.roster.historyHint':
+    'These are on the Resignation sheet and already have a file here, so the employment is added to the employment periods in it. Whoever is on the job stays on the job, and none of their current data changes.',
   'employees.roster.leaversLine':
-    'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} already recorded as having left.',
+    'Leavers in the file: {{total}} — {{exits}} to have their exit recorded now, {{added}} to be added as leavers, and {{already}} whose employment is already on record.',
+  'employees.roster.leaversHistory':
+    'Another {{n}} have an earlier employment to be added to their employment periods.',
   'employees.roster.leaversRefused': 'Another {{n}} could not be recorded; the reason is below.',
   'employees.roster.exitsTitle': 'Leavers whose exit would be recorded',
   'employees.roster.pickHint':
@@ -4472,6 +4553,11 @@ const en: Record<string, string> = {
   'employees.tabs.documents': 'Documents',
   'employees.tabs.timeline': 'Timeline',
   'employees.tabs.account': 'Account',
+  'employees.columns.account': 'Account',
+  'employees.columns.activation': 'Activation',
+  'employees.accountState.hasAccount': 'Has an account',
+  'employees.accountState.noAccount': 'No account',
+  'employees.accountState.notActivated': 'Not activated yet',
   'employees.columns.idCard': 'ID card',
   'employees.tabs.idCard': 'ID card',
   'employees.filters.idCardReceived': 'Card received',
@@ -4600,14 +4686,16 @@ const en: Record<string, string> = {
   'employees.reporting.handledBy': 'Requests go to: {{names}}',
   'employees.reporting.handledByHr': 'Requests go to HR',
   'employees.reporting.or': 'or',
-  'employees.reports.question.one': 'One employee reports to this employee. What happens to them?',
-  'employees.reports.question.two': 'Two employees report to this employee. What happens to them?',
+  'employees.reports.question.one':
+    'This leaves one employee without their direct manager. What happens to them?',
+  'employees.reports.question.two':
+    'This leaves two employees without their direct manager. What happens to them?',
   'employees.reports.question.few':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.many':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.question.other':
-    '{{n}} employees report to this employee. What happens to them?',
+    'This leaves {{n}} employees without their direct manager. What happens to them?',
   'employees.reports.show': 'Show the employees',
   'employees.reports.shared.one':
     'One more shares this manager with another, and stays with the other manager.',
@@ -4619,17 +4707,41 @@ const en: Record<string, string> = {
     '{{n}} more share this manager with another, and stay with the other manager.',
   'employees.reports.shared.other':
     '{{n}} more share this manager with another, and stay with the other manager.',
+  'employees.reports.kept.one': 'One more employee stays with this manager in the new place.',
+  'employees.reports.kept.two': 'Two more employees stay with this manager in the new place.',
+  'employees.reports.kept.few': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.many': '{{n}} more employees stay with this manager in the new place.',
+  'employees.reports.kept.other': '{{n}} more employees stay with this manager in the new place.',
   'employees.reports.follow': 'They move with this employee',
-  'employees.reports.followBody':
-    'This employee stays their direct manager in the new job. Nobody else’s manager changes.',
+  'employees.reports.followBody': 'This employee stays their direct manager in the new job.',
   'employees.reports.sameJob': 'They stay with the job, under another holder',
   'employees.reports.sameJobBody': 'Choose another employee with the same job title.',
   'employees.reports.sameJobNone': 'Nobody else holds this job title now.',
   'employees.reports.other': 'They go to an employee with another job title',
   'employees.reports.otherBody': 'Choose the employee by name or code.',
   'employees.reports.vacant': 'They stay with the job, vacant',
-  'employees.reports.vacantBody':
-    'Their requests go to the job above it until somebody new is appointed.',
+  'employees.reports.elsewhereUp':
+    'Their requests then go to the level above, or to HR when nobody above can decide them.',
+  'employees.reports.vacant.nobody':
+    'They have no direct manager on the chart until somebody new is appointed.',
+  'employees.reports.vacant.byFile':
+    'The reporting lines are not in use yet: requests go to the manager on each employee’s file, or to HR where the file names nobody.',
+  'employees.reports.vacant.managers': 'On the chart their direct manager is then {{names}}.',
+  'employees.reports.vacant.receivers':
+    'Their requests go to {{names}} until somebody new is appointed.',
+  'employees.reports.vacant.hr': 'Their requests go to HR until somebody new is appointed.',
+  'employees.reports.vacant.restReceivers': 'The requests of the rest go to {{names}}.',
+  'employees.reports.vacant.restHr': 'The requests of the rest go to HR.',
+  'employees.reports.elsewhere.one':
+    'The job will then be held in more than one branch, so one employee in another branch is left without a direct manager.',
+  'employees.reports.elsewhere.two':
+    'The job will then be held in more than one branch, so two employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.few':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.many':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
+  'employees.reports.elsewhere.other':
+    'The job will then be held in more than one branch, so {{n}} employees in other branches are left without a direct manager.',
   'employees.reports.search': 'Search by name or code',
   'employees.reports.required': 'Choose what happens to this employee’s direct reports.',
   'employees.reports.loading': 'Checking who reports to this employee. Try again in a moment.',
@@ -5191,14 +5303,24 @@ const en: Record<string, string> = {
   'organization.chart.reporting.start': 'Start using the reporting lines',
   'organization.chart.reporting.startTitle': 'Start using the reporting lines?',
   'organization.chart.reporting.startBody':
-    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, requests still waiting for a decision included. Groups of status and leave officers stay as they are.',
-  'organization.chart.reporting.startGaps':
-    'The requests of an employee without a direct manager go to HR.',
+    'Leave requests and punch corrections go to the direct manager on the chart, and managers settle their employees’ absences. This starts at once, for new requests and for those now waiting for a manager. Requests already with HR stay with HR. Groups of status and leave officers stay as they are.',
+  'organization.chart.reporting.vacantUp':
+    'Where the job above is vacant, requests go to the level above it.',
+  'organization.chart.reporting.toHr.one':
+    'One employee has nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.two':
+    'Two employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} employees have nobody above who can decide their requests, so those go to HR.',
   'organization.chart.reporting.started': 'The reporting lines are in use',
   'organization.chart.reporting.stop': 'Stop using the reporting lines',
   'organization.chart.reporting.stopTitle': 'Stop using the reporting lines?',
   'organization.chart.reporting.stopBody':
-    'Requests go back to the manager on each employee’s file, and managers no longer settle absences by the chart. The lines set here stay as they are.',
+    'Requests go back to the manager on each employee’s file. Where the file names nobody, HR decides them, those now waiting for a manager included. Managers no longer settle absences by the chart. The lines set here stay as they are.',
   'organization.chart.reporting.stopped': 'The reporting lines are no longer in use',
   'organization.chart.reporting.title': 'Who {{job}} reports to',
   'organization.chart.reporting.job': 'Reports to the job',
@@ -13205,6 +13327,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.departments.atm': 'ATM',
   'systemAdmin.settings.departments.it': 'IT',
   'systemAdmin.settings.departments.administration': 'Administrative Affairs',
+  'systemAdmin.settings.departments.marketing': 'Marketing and Contracts',
   'systemAdmin.settings.departments.other': 'Other',
   'systemAdmin.settings.sections.administration.more': 'Other settings',
   'systemAdmin.settings.sections.administration.signatories': 'Purchasing paper signatures',
@@ -13232,6 +13355,8 @@ const en: Record<string, string> = {
   'systemAdmin.settings.sections.it.assets': 'Assets and licences',
   'systemAdmin.settings.sections.it.helpdesk': 'Help desk',
   'systemAdmin.settings.sections.it.more': 'Other settings',
+  'systemAdmin.settings.sections.marketing.contracts': 'Contracts',
+  'systemAdmin.settings.sections.marketing.more': 'Other settings',
   'systemAdmin.settings.sections.operations.crew': 'Crew',
   'systemAdmin.settings.sections.operations.more': 'Other settings',
   'systemAdmin.settings.sections.other.more': 'Other settings',
@@ -13349,6 +13474,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.it.technicianDepartmentIds': 'Help desk technicians’ departments',
   'systemAdmin.settings.keys.it.ticket.autoCloseDays': 'Auto-close resolved tickets after (days)',
   'systemAdmin.settings.keys.it.warranty.warnDays': 'Warranty expiry warning (days)',
+  'systemAdmin.settings.keys.marketing.contracts.endWarningDays': 'Contract ending warning (days)',
+  'systemAdmin.settings.keys.marketing.contracts.lastRegisteredSigningDay':
+    'Last signing day of contracts registered without approval',
   'systemAdmin.settings.keys.notifications.email.enabled': 'Send notifications by email',
   'systemAdmin.settings.keys.notifications.quietHours.enabledByDefault':
     'Quiet hours on by default',
@@ -13360,13 +13488,13 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
     "The job title printed above the Administrative Affairs manager's name in the signature block of award sheets.",
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
-    'The procurement manager who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+    'The procurement manager who signs requests for quotation, award sheets and purchase orders, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
-    "The job title printed above the procurement manager's name in the signature block of requests for quotation and award sheets.",
+    "The job title printed above the procurement manager's name in the signature block of requests for quotation, award sheets and purchase orders.",
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
-    'The procurement officer who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+    'The procurement officer who signs requests for quotation, award sheets and purchase orders, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
-    "The job title printed above the procurement officer's name in the signature block of requests for quotation and award sheets.",
+    "The job title printed above the procurement officer's name in the signature block of requests for quotation, award sheets and purchase orders.",
   'systemAdmin.settings.descriptions.atm.branchLinks':
     "In ATM only, a linked branch works as another: its users see that branch's ATM data, and what they record is filed under it. The crew screens are not included: each branch has its own. Nothing outside ATM changes.",
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
@@ -13519,6 +13647,10 @@ const en: Record<string, string> = {
     'A ticket left in Resolved for this many days is closed automatically. 0 turns automatic closing off.',
   'systemAdmin.settings.descriptions.it.warranty.warnDays':
     'How many days before an IT asset\'s warranty ends it counts as ending soon; 0 turns that off. This warning does not yet reach anyone or appear on any screen.',
+  'systemAdmin.settings.descriptions.marketing.contracts.endWarningDays':
+    'How many days before a contract’s notice period begins, or before its end when it has no notice period, the people who sign contracts are told.',
+  'systemAdmin.settings.descriptions.marketing.contracts.lastRegisteredSigningDay':
+    'Contracts signed before the system, up to this day, may be registered from their signed copy without approval. Write it as 2026-12-31; left blank, no contract can be registered this way.',
   'systemAdmin.settings.descriptions.notifications.email.enabled':
     'When off, no notification is sent by email; notifications still appear in the app. A user\'s own email preference, where set, takes precedence.',
   'systemAdmin.settings.descriptions.notifications.quietHours.enabledByDefault':
@@ -15817,6 +15949,94 @@ const en: Record<string, string> = {
   'gold.transfers.revertPrompt': 'Ownership will go back to the previous owner. Continue?',
   'gold.transfers.reverted': 'The transfer was reverted.',
   'gold.transfers.printTitle': 'Ownership transfer order',
+  'gold.dashboard.attention': 'Needs your attention',
+  'gold.dashboard.attentionOpen': 'Open the list to decide',
+  'gold.dashboard.attentionClear': 'Nothing waiting',
+  'gold.dashboard.draftReceipts': 'Receipts not confirmed',
+  'gold.dashboard.draftDeliveries': 'Deliveries not confirmed',
+  'gold.dashboard.draftTransfers': 'Transfers not confirmed',
+  'gold.dashboard.keysOut': 'Drawer keys handed over',
+  'gold.figure.bars': 'bars',
+  'gold.figure.receipts': 'receipts',
+  'gold.figure.deliveries': 'deliveries',
+  'gold.figure.transfers': 'transfers',
+  'gold.figure.companies': 'owners',
+  'gold.figure.representatives': 'representatives',
+  'gold.figure.accounts': 'accounts',
+  'gold.form.ready': 'Ready to approve',
+  'gold.form.missing': 'Still needed:',
+  'gold.form.choose': 'Choose…',
+  'gold.receiving.stepInfo': 'The receipt',
+  'gold.receiving.stepInfoHint':
+    'Date and number. Tick the box if our own team carried the shipment.',
+  'gold.receiving.stepParties': 'Owner and delegates',
+  'gold.receiving.stepPartiesHint':
+    'Pick the company first — its delegates and their national IDs fill in from it.',
+  'gold.receiving.stepBars': 'The bars',
+  'gold.receiving.stepBarsHint':
+    'One row per bar: serial and weight are required. Choose each bar’s vault, then its drawer. Or import a CSV.',
+  'gold.receiving.stepPlacementHint':
+    'What each chosen drawer will weigh after approval — red means over its limit.',
+  'gold.receiving.custodians': 'Custodians who received it',
+  'gold.receiving.missingNumber': 'the receipt number',
+  'gold.receiving.missingCompany': 'the owner company',
+  'gold.receiving.missingDelegate': 'the company delegate',
+  'gold.receiving.missingBars': 'at least one bar',
+  'gold.receiving.missingDuplicates': 'repeated serials',
+  'gold.receiving.missingBarFields': 'a serial or weight on some bars',
+  'gold.receiving.missingPlacement': 'a drawer for {{count}} bar(s)',
+  'gold.receiving.sumBars': 'Bars',
+  'gold.receiving.sumGold': 'Gold',
+  'gold.receiving.sumSilver': 'Silver',
+  'gold.receiving.importHint':
+    'A CSV with columns: serial, brand, metal, purity, weight, before, after, vault, drawer',
+  'gold.form.back': 'Back',
+  'gold.form.next': 'Next',
+  'gold.receiving.barCard': 'Bar {{number}}',
+  'gold.receiving.addAnotherBar': 'Add another bar',
+  'gold.receiving.vaultFirst': 'Choose the vault first',
+  'gold.receiving.stepReview': 'Review and approve',
+  'gold.receiving.reviewTitle': 'Check before approving',
+  'gold.receiving.reviewHint':
+    'Approving turns these lines into bars in their drawers. Until then it is only a draft.',
+  'gold.delivery.stepInfo': 'The order',
+  'gold.delivery.stepInfoHint':
+    'The date, and the metal if the order is for one only. The number is given automatically.',
+  'gold.delivery.stepReceiver': 'Owner and receiver',
+  'gold.delivery.stepReceiverHint':
+    'Pick the owner company, then who is collecting — their national ID fills in.',
+  'gold.delivery.stepBars': 'Bars to hand over',
+  'gold.delivery.stepBarsHint':
+    'Tick each bar leaving the vault. The list shows only the chosen owner’s bars.',
+  'gold.delivery.missingOwner': 'the owner company',
+  'gold.delivery.missingReceiver': 'the receiver',
+  'gold.delivery.missingBars': 'at least one bar',
+  'gold.transfers.stepInfo': 'The transfer',
+  'gold.transfers.stepInfoHint':
+    'The date, the metal if only one moves, and the two custodians who witness it.',
+  'gold.transfers.stepOwners': 'From whom, to whom',
+  'gold.transfers.stepOwnersHint':
+    'The bars change hands without leaving the vault: pick the current owner, then the new one.',
+  'gold.transfers.stepBars': 'Bars to transfer',
+  'gold.transfers.stepBarsHint':
+    'Tick each bar that changes owner. Only the current owner bars are listed.',
+  'gold.transfers.fromLabel': 'From — current owner',
+  'gold.transfers.toLabel': 'To — new owner',
+  'gold.transfers.missingFrom': 'the current owner',
+  'gold.transfers.missingTo': 'the new owner',
+  'gold.transfers.missingSame': 'two different owners',
+  'gold.transfers.missingBars': 'at least one bar',
+  'gold.signed.upload': 'Upload the signed copy',
+  'gold.signed.uploaded': 'The signed copy was saved.',
+  'gold.signed.stamp': 'Signed',
+  'gold.signed.view': 'View the signed copy',
+  'gold.signed.title': 'Signed copy',
+  'gold.signed.replace': 'Replace the copy',
+  'gold.signed.openFull': 'Open in a new tab',
+  'gold.signed.filedBy': 'Filed by {{name}} on {{date}}',
+  'gold.signed.loadFailed': 'The signed copy could not be loaded.',
+  'gold.signed.withdrawPrompt': 'Delete this signed copy?',
+  'gold.signed.withdrawn': 'The signed copy was deleted.',
   'gold.barPicker.search': 'Search by serial…',
   'gold.barPicker.paste': 'Paste serials',
   'gold.barPicker.pasteHint':
@@ -19951,6 +20171,453 @@ const en: Record<string, string> = {
   'marketing.branchAreas.leaveBody.other': '{{count}} changes are not saved. Leave without saving?',
   'marketing.branchAreas.leaveConfirm': 'Leave without saving',
   'marketing.branchAreas.leaveStay': 'Stay',
+  'marketing.nav.contracts': 'Contracts',
+  'marketing.errors.retired': 'This choice has been retired — choose an active one.',
+  'marketing.setup.fields.insideArea': 'Inside a larger area',
+  'marketing.setup.fields.insideAreaHint':
+    'Where a contract prices the larger area alone, this one takes its price. It cannot be changed after saving.',
+  'marketing.setup.fields.insideAreaFixed': 'Chosen when the area was added; it does not change.',
+  'marketing.setup.fields.insideNone': 'Not inside another area',
+  'marketing.agreements.status.draft': 'Draft',
+  'marketing.agreements.status.underApproval': 'Under approval',
+  'marketing.agreements.status.approved': 'Approved, to be signed',
+  'marketing.agreements.status.active': 'In force',
+  'marketing.agreements.status.terminated': 'Ended early',
+  'marketing.agreements.standing.endingSoon': 'Ending soon',
+  'marketing.agreements.standing.pastEnd': 'Past its end',
+  'marketing.agreements.renewal.automatic': 'Automatic',
+  'marketing.agreements.renewal.byAgreement': 'By agreement',
+  'marketing.agreements.renewal.none': 'None',
+  'marketing.agreements.acts.edit': 'Edit',
+  'marketing.agreements.acts.delete': 'Delete draft',
+  'marketing.agreements.acts.submit': 'Send for approval',
+  'marketing.agreements.acts.withdraw': 'Withdraw from approval',
+  'marketing.agreements.acts.decide': 'Approve or reject',
+  'marketing.agreements.acts.reopen': 'Open for editing',
+  'marketing.agreements.acts.sign': 'Record the signing',
+  'marketing.agreements.acts.registerContract': 'Register as a contract in force',
+  'marketing.agreements.acts.registerAnnex': 'Register as an annex in force',
+  'marketing.agreements.acts.addAnnex': 'Add annex',
+  'marketing.agreements.acts.terminate': 'End the contract',
+  'marketing.agreements.done.submit': 'Sent for approval',
+  'marketing.agreements.done.withdraw': 'Withdrawn; it is a draft again',
+  'marketing.agreements.done.reopen': 'It is a draft again',
+  'marketing.agreements.done.delete': 'Draft deleted',
+  'marketing.agreements.done.approved': 'Approval recorded',
+  'marketing.agreements.done.rejected': 'Rejection recorded',
+  'marketing.agreements.done.sign': 'Signing recorded; it is in force',
+  'marketing.agreements.done.register': 'Registered; it is in force',
+  'marketing.agreements.done.terminate': 'End of the contract saved',
+  'marketing.agreements.confirm.submit.contract':
+    'The contract and its prices go to the approvers. Nothing in them can be changed until they decide, or until it is withdrawn.',
+  'marketing.agreements.confirm.submit.annex':
+    'The annex and its prices go to the approvers. Nothing in them can be changed until they decide, or until it is withdrawn.',
+  'marketing.agreements.confirm.withdraw.contract':
+    'The contract becomes a draft again, and what was approved of it so far no longer counts.',
+  'marketing.agreements.confirm.withdraw.annex':
+    'The annex becomes a draft again, and what was approved of it so far no longer counts.',
+  'marketing.agreements.confirm.reopen.contract':
+    'The contract becomes a draft again, and needs its whole approval anew.',
+  'marketing.agreements.confirm.reopen.annex':
+    'The annex becomes a draft again, and needs its whole approval anew.',
+  'marketing.agreements.confirm.delete.contract':
+    'The draft is deleted with its prices and its documents. Its code is not used again.',
+  'marketing.agreements.confirm.delete.annex':
+    'The draft is deleted with its prices and its documents.',
+  'marketing.agreements.confirm.delete.annexPlain': 'The draft is deleted with its documents.',
+  'marketing.agreements.confirm.submit.annexPlain':
+    'The annex goes to the approvers. Nothing in it can be changed until they decide, or until it is withdrawn.',
+  'marketing.agreements.confirm.sign.contract':
+    'Once saved the contract is in force from its start, and changes only by an annex.',
+  'marketing.agreements.confirm.sign.annex': 'Once saved the annex is in force from its first day.',
+  'marketing.agreements.confirm.register.contract':
+    'For a contract that both sides signed before it was entered here. It becomes in force without approval.',
+  'marketing.agreements.confirm.register.annex':
+    'For an annex that both sides signed before it was entered here. It becomes in force without approval.',
+  'marketing.agreements.decide.decision': 'Decision',
+  'marketing.agreements.decide.comment': 'Comment',
+  'marketing.agreements.decide.reason': 'Reason for rejection',
+  'marketing.agreements.sign.file': 'Signed copy',
+  'marketing.agreements.terminate.lastDay': 'Last day of the contract',
+  'marketing.agreements.terminate.lastDayHint':
+    'The contract and its prices still count on that day.',
+  'marketing.agreements.terminate.reason': 'Reason for ending it',
+  'marketing.agreements.terminate.correct': 'Correct the last day',
+  'marketing.agreements.fields.signedOn': 'Signed on',
+  'marketing.agreements.fields.submittedAt': 'Sent for approval on',
+  'marketing.agreements.fields.submittedBy': 'Sent by',
+  'marketing.agreements.registeredOn': '{{date}} — registered as signed before',
+  'marketing.agreements.textsWithheld':
+    'The terms and notes that may state an amount are shown only to those who see prices.',
+  'marketing.agreements.rounds.title': 'Earlier rounds of approval',
+  'marketing.agreements.rejectedNotice': 'Rejected on {{date}}. Correct it, then send it again.',
+  'marketing.agreements.commentsWithheld':
+    'The approvers’ comments are shown only to those who see prices.',
+  'marketing.agreements.rounds.rejected': 'Round {{n}} — rejected on {{date}}',
+  'marketing.agreements.rounds.withdrawn': 'Round {{n}} — withdrawn on {{date}}',
+  'marketing.agreements.rounds.reopened': 'Round {{n}} — opened for editing on {{date}}',
+  'marketing.agreements.days.endsOn.required':
+    'Enter the end of the contract, or its term in months.',
+  'marketing.agreements.days.endsOn.beforeStart': 'The end is before the start.',
+  'marketing.agreements.days.termMonths.required':
+    'A contract that renews automatically states its term in months.',
+  'marketing.agreements.days.effectiveFrom.beforeContract': 'This is before the contract starts.',
+  'marketing.agreements.days.effectiveFrom.afterLastDay': 'This is after the contract’s last day.',
+  'marketing.agreements.days.effectiveFrom.afterEnd':
+    'This is after the contract’s end — enter a new end for it.',
+  'marketing.agreements.days.newEndsOn.required': 'A renewal states the contract’s new end.',
+  'marketing.agreements.days.newEndsOn.beforeStart': 'The new end is before the annex starts.',
+  'marketing.agreements.days.terminatedOn.beforeContract': 'This is before the contract starts.',
+  'marketing.agreements.days.terminatedOn.afterEnd': 'This is after the contract’s end.',
+  'marketing.agreements.days.signedOn.inFuture': 'The signing day has not come yet.',
+  'marketing.agreements.refusals.chain.noChain':
+    'No approval steps are set for this document yet — ask the system administrator to set them.',
+  'marketing.agreements.refusals.chain.emptyStep':
+    'Nobody stands on one of the approval steps — ask the system administrator to give the approval role to whoever approves.',
+  'marketing.agreements.refusals.chain.onlySubmitter':
+    'You are the only one who stands on one of the approval steps, and whoever sends a document may not approve it.',
+  'marketing.agreements.refusals.decision.ownSubmission':
+    'You sent this document for approval, so someone else decides it.',
+  'marketing.agreements.refusals.decision.decidedAnotherStep':
+    'You already decided another step of it, and one person decides one step only.',
+  'marketing.agreements.refusals.decision.notYourStep': 'It is not waiting for your decision now.',
+  'marketing.agreements.refusals.registration.closed':
+    'Registering documents signed before is not open — send it for approval instead.',
+  'marketing.agreements.refusals.registration.afterLastDay':
+    'It was signed after the last day allowed for registering — send it for approval instead.',
+  'marketing.agreements.refusals.registration.contractNotRegistered':
+    'Its contract went through approval, so its annexes do too.',
+  'marketing.agreements.refusals.periodTaken':
+    'Contract {{contract}} of the same client covers the same service on some of these days.',
+  'marketing.agreements.refusals.pricesIncomplete':
+    'The price table is not complete — open it to see what it still needs.',
+  'marketing.agreements.refusals.pricesIncompleteHere':
+    'The price table is not complete — what it still needs is listed on this page.',
+  'marketing.agreements.papers.title': 'Documents',
+  'marketing.agreements.papers.withheld':
+    'The documents show prices, so they open only for those who see prices.',
+  'marketing.agreements.papers.signedCopy': 'Signed copy',
+  'marketing.agreements.papers.caption':
+    'PDF or a photo, up to {{size}} MB each. Only those who see prices open them.',
+  'marketing.agreements.papers.full':
+    'The list holds 40 documents, as many as it takes — remove one to add another.',
+  'marketing.agreements.papers.labelHint': 'What this document is — such as “Letter of 5 March”.',
+  'marketing.agreements.papers.removeBody':
+    'The document leaves this list. Its file stays in the system’s records.',
+  'marketing.agreements.papers.add': 'Add document',
+  'marketing.agreements.papers.added': 'Document filed',
+  'marketing.agreements.papers.empty': 'No documents filed yet.',
+  'marketing.agreements.papers.kind': 'Document kind',
+  'marketing.agreements.papers.noKinds':
+    'There are no active document kinds yet — add them in “Reference lists” first.',
+  'marketing.agreements.papers.kindsFailed':
+    'The document kinds could not be read — close this window and open it again.',
+  'marketing.agreements.papers.label': 'Document name',
+  'marketing.agreements.papers.file': 'File',
+  'marketing.agreements.papers.fileHint': 'A PDF or a photo (JPEG, PNG or WebP).',
+  'marketing.agreements.papers.wrongType':
+    'Only a PDF or a photo (JPEG, PNG or WebP) can be filed.',
+  'marketing.agreements.papers.open': 'Open document',
+  'marketing.agreements.papers.openNewTab': 'Open in a new window',
+  'marketing.agreements.papers.remove': 'Remove document',
+  'marketing.agreements.papers.removed': 'Document removed',
+  'marketing.agreements.papers.stillScanning':
+    'This file is still being scanned for viruses — it opens once the scan is done.',
+  'marketing.agreements.papers.loadFailed': 'The file could not be opened.',
+  'marketing.agreements.papers.scan.pending': 'Being scanned',
+  'marketing.agreements.papers.scan.blocked': 'Blocked',
+  'marketing.agreements.papers.scan.unavailable': 'File not available',
+  'marketing.agreements.papers.size.kb': '{{size}} KB',
+  'marketing.agreements.papers.size.mb': '{{size}} MB',
+  'marketing.contracts.create': 'Add contract',
+  'marketing.contracts.edit': 'Edit contract',
+  'marketing.contracts.created': 'Contract {{code}} added as a draft',
+  'marketing.contracts.updated': 'Contract saved',
+  'marketing.contracts.export': 'Export CSV',
+  'marketing.contracts.empty': 'No contracts yet',
+  'marketing.contracts.emptyFiltered': 'No contracts match these filters.',
+  'marketing.contracts.searchPlaceholder': 'Search by code, title or client',
+  'marketing.contracts.standing': 'End of the contract',
+  'marketing.contracts.anyStanding': 'Any end',
+  'marketing.contracts.allServices': 'All services',
+  'marketing.contracts.sections.facts': 'Contract',
+  'marketing.contracts.fields.code': 'Contract code',
+  'marketing.contracts.fields.title': 'Title',
+  'marketing.contracts.fields.client': 'Client',
+  'marketing.contracts.fields.clientReference': 'Client’s reference',
+  'marketing.contracts.fields.clientReferenceHint':
+    'The contract’s number in the client’s own files, if it has one.',
+  'marketing.contracts.fields.services': 'Services',
+  'marketing.contracts.fields.startsOn': 'Starts on',
+  'marketing.contracts.fields.termMonths': 'Term in months',
+  'marketing.contracts.fields.termShown': 'Term',
+  'marketing.contracts.fields.noticeShown': 'Notice before the end',
+  'marketing.contracts.fields.increaseShown': 'Yearly increase',
+  'marketing.contracts.fields.vatShown': 'VAT',
+  'marketing.contracts.fields.endsOn': 'Ends on',
+  'marketing.contracts.fields.endsOnHint': 'Leave it empty to work it out from the term.',
+  'marketing.contracts.fields.endsOnWorkedOut': 'Worked out from the term: {{date}}',
+  'marketing.contracts.fields.annexEndsOn': 'Ends on, by an annex',
+  'marketing.contracts.fields.termEndsOn': 'Current term ends on',
+  'marketing.contracts.fields.renewalMode': 'Renewal',
+  'marketing.contracts.fields.noticeDays': 'Notice before the end, in days',
+  'marketing.contracts.fields.increase': 'Yearly increase %',
+  'marketing.contracts.fields.increaseHint':
+    'What the contract states; leave it empty if it states none.',
+  'marketing.contracts.fields.vat': 'VAT %',
+  'marketing.contracts.fields.vatHint': 'Prices are entered before it.',
+  'marketing.contracts.fields.renewalNote': 'About the renewal',
+  'marketing.contracts.fields.paymentTerms': 'Payment terms',
+  'marketing.contracts.fields.penalties': 'Penalties',
+  'marketing.contracts.fields.notes': 'Notes',
+  'marketing.contracts.errors.termMonths': 'A whole number from 1 to 600.',
+  'marketing.contracts.errors.noticeDays': 'A whole number from 0 to 3650.',
+  'marketing.contracts.errors.increase': 'A percentage from 0 to 1000, with two decimals at most.',
+  'marketing.contracts.errors.vat': 'A percentage from 0 to 100, with two decimals at most.',
+  'marketing.contracts.errors.servicesFailed':
+    'The services could not be read — close this window and open it again.',
+  'marketing.contracts.errors.tooManyServices': 'A contract names {{max}} services at most.',
+  'marketing.contracts.months.one': 'One month',
+  'marketing.contracts.months.two': '{{count}} months',
+  'marketing.contracts.months.few': '{{count}} months',
+  'marketing.contracts.months.many': '{{count}} months',
+  'marketing.contracts.months.other': '{{count}} months',
+  'marketing.contracts.days.one': 'One day',
+  'marketing.contracts.days.two': '{{count}} days',
+  'marketing.contracts.days.few': '{{count}} days',
+  'marketing.contracts.days.many': '{{count}} days',
+  'marketing.contracts.days.other': '{{count}} days',
+  'marketing.contracts.signatories.ours': 'Signs for the company',
+  'marketing.contracts.signatories.client': 'Sign for the client',
+  'marketing.contracts.signatories.add': 'Add signatory',
+  'marketing.contracts.signatories.none': 'No signatories recorded.',
+  'marketing.contracts.signatories.full':
+    'A contract names {{max}} of the client’s signatories at most.',
+  'marketing.contracts.signatories.name': 'Name',
+  'marketing.contracts.signatories.nameOf': 'Client’s signatory {{n}} — name',
+  'marketing.contracts.signatories.role': 'Role',
+  'marketing.contracts.signatories.remove': 'Remove',
+  'marketing.annexes.title': 'Annexes',
+  'marketing.annexes.empty': 'No annexes yet.',
+  'marketing.annexes.create': 'Add annex',
+  'marketing.annexes.edit': 'Edit annex',
+  'marketing.annexes.created': 'Annex {{no}} added as a draft',
+  'marketing.annexes.updated': 'Annex saved',
+  'marketing.annexes.numbered': 'Annex {{no}}',
+  'marketing.annexes.kinds.amendment': 'Amendment',
+  'marketing.annexes.kinds.renewal': 'Renewal',
+  'marketing.annexes.kinds.correction': 'Correction',
+  'marketing.annexes.kindHints.amendment':
+    'Changes the contract’s terms or its prices from a day on.',
+  'marketing.annexes.kindHints.renewal':
+    'Gives the contract a new end, with its prices raised or as they are.',
+  'marketing.annexes.renewalKeepsPrices':
+    'This renewal leaves the prices as they are. Only someone who may change prices can add the yearly increase.',
+  'marketing.annexes.kindHints.correction':
+    'Puts right prices that were entered wrongly, from the day they started.',
+  'marketing.annexes.sections.facts': 'Annex',
+  'marketing.annexes.fields.contract': 'Contract',
+  'marketing.annexes.fields.no': 'Number',
+  'marketing.annexes.fields.kind': 'Kind',
+  'marketing.annexes.fields.subject': 'Subject',
+  'marketing.annexes.fields.subjectHint':
+    'Everyone who reads the contract sees it, so write no price here.',
+  'marketing.annexes.fields.effectiveFrom': 'In force from',
+  'marketing.annexes.fields.newEndsOn': 'New end of the contract',
+  'marketing.annexes.fields.newEndsOnHint': 'Leave it empty if the end does not change.',
+  'marketing.annexes.fields.prices': 'Prices',
+  'marketing.annexes.fields.changesPrices':
+    'It changes prices — start from a copy of the contract’s latest prices',
+  'marketing.annexes.openPrices': 'Open the price table',
+  'marketing.annexes.pricesUnchanged': 'It changes no prices',
+  'marketing.annexes.pricesChanged': 'It changes prices',
+  'marketing.prices.title': 'Price table',
+  'marketing.prices.save': 'Save draft',
+  'marketing.prices.saved': 'Prices saved',
+  'marketing.prices.keep': 'Put in the table',
+  'marketing.prices.errors.count': 'A whole number from 1 to 1000000.',
+  'marketing.prices.errors.countOrNone': 'A whole number, up to 1000000.',
+  'marketing.prices.unsaved': 'Unsaved changes',
+  'marketing.prices.closed':
+    'This document was sent for approval meanwhile, so its prices can no longer be changed. Anything not saved before that is not in them.',
+  'marketing.prices.documentFailed':
+    'The document did not load, so it cannot be sent for approval from here now.',
+  'marketing.prices.serviceNotInContract': 'A service not in the contract',
+  'marketing.prices.changed':
+    'Someone else changed these prices meanwhile. Check them as they are now, then send them.',
+  'marketing.prices.merged':
+    'Someone else saved these prices meanwhile. Your changes were put over theirs and are not saved yet — check the table, then save.',
+  'marketing.prices.currenciesFailed':
+    'The list of currencies is not answering now, so prices can be read and not changed — try again in a moment.',
+  'marketing.prices.noPricedService':
+    'This contract has no cash transport service. The prices of the other services come in a later phase.',
+  'marketing.prices.outdated':
+    'Newer prices came into force after these were copied, so they must be copied again before the annex is sent for approval.',
+  'marketing.prices.outdatedSent':
+    'Newer prices came into force after these were copied, so the annex must become a draft again and its prices be copied again before it is signed.',
+  'marketing.prices.later':
+    'Later prices start on {{date}} ({{document}}). These prices end the day before, and changes here do not reach them.',
+  'marketing.prices.sections.facts': 'About this version',
+  'marketing.prices.sections.units': 'Accounting units',
+  'marketing.prices.sections.rows': 'Prices',
+  'marketing.prices.sections.problems': 'To complete before sending for approval',
+  'marketing.prices.fields.document': 'Document',
+  'marketing.prices.fields.effectiveFrom': 'In force from',
+  'marketing.prices.fields.base': 'Copied from',
+  'marketing.prices.baseFrom': 'The prices of {{date}}',
+  'marketing.prices.tables.title': 'Price tables',
+  'marketing.prices.tables.empty': 'No price tables.',
+  'marketing.prices.tables.withheld': 'Prices open only for those who see prices.',
+  'marketing.prices.tables.of': 'Belongs to',
+  'marketing.prices.tables.ofContract': 'The contract',
+  'marketing.prices.tables.ofAnnex': 'Annex {{no}}',
+  'marketing.prices.tables.inForceToday': 'Counts today',
+  'marketing.prices.measures.amount': 'The value',
+  'marketing.prices.measures.cartons': 'Number of cartons',
+  'marketing.prices.otherCurrencies': 'All other currencies',
+  'marketing.prices.unknownCurrency': 'unknown currency',
+  'marketing.prices.fraction.whole': 'Counts as a whole unit',
+  'marketing.prices.fraction.exact': 'Counts as it is',
+  'marketing.prices.columns.unit': 'Unit',
+  'marketing.prices.columns.measure': 'Counted from',
+  'marketing.prices.columns.size': 'Size',
+  'marketing.prices.columns.currencies': 'Currencies',
+  'marketing.prices.columns.fraction': 'Part of a unit',
+  'marketing.prices.columns.areas': 'Areas',
+  'marketing.prices.noUnits': 'No accounting units yet.',
+  'marketing.prices.noRows': 'No prices yet.',
+  'marketing.prices.was': 'Was: {{value}}',
+  'marketing.prices.new': 'New',
+  'marketing.prices.removed': 'No longer in the table: {{names}}.',
+  'marketing.prices.everywhere': 'All areas',
+  'marketing.prices.inside': 'Inside {{areas}}',
+  'marketing.prices.between': 'Between ({{from}}) and ({{to}})',
+  'marketing.prices.oneWay': 'From ({{from}}) to ({{to}})',
+  'marketing.prices.covers': 'Also covers, inside them: {{areas}}',
+  'marketing.prices.unpriced': 'Areas with no price yet ({{count}}): {{areas}}.',
+  'marketing.prices.unpricedOf': '{{service}} — areas with no price yet ({{count}}): {{areas}}.',
+  'marketing.prices.firstThenEach': '{{units}} at {{first}}, then {{each}} a unit',
+  'marketing.prices.firstUnits.one': 'The first unit',
+  'marketing.prices.firstUnits.two': 'The first {{count}} units',
+  'marketing.prices.firstUnits.few': 'The first {{count}} units',
+  'marketing.prices.firstUnits.many': 'The first {{count}} units',
+  'marketing.prices.firstUnits.other': 'The first {{count}} units',
+  'marketing.prices.units.one': 'one unit',
+  'marketing.prices.units.two': '{{count}} units',
+  'marketing.prices.units.few': '{{count}} units',
+  'marketing.prices.units.many': '{{count}} units',
+  'marketing.prices.units.other': '{{count}} units',
+  'marketing.prices.cartons.one': 'One carton',
+  'marketing.prices.cartons.two': '{{count}} cartons',
+  'marketing.prices.cartons.few': '{{count}} cartons',
+  'marketing.prices.cartons.many': '{{count}} cartons',
+  'marketing.prices.cartons.other': '{{count}} cartons',
+  'marketing.prices.minimum': 'Minimum {{units}}',
+  'marketing.prices.noMinimum': 'No minimum',
+  'marketing.prices.unit.add': 'Add unit',
+  'marketing.prices.unit.edit': 'Edit unit',
+  'marketing.prices.unit.name': 'Unit name',
+  'marketing.prices.unit.measure': 'Counted from',
+  'marketing.prices.unit.size': 'Size of one unit',
+  'marketing.prices.unit.cartons': 'Cartons in one unit',
+  'marketing.prices.unit.currency': 'Currency of the size',
+  'marketing.prices.unit.covers': 'Counts',
+  'marketing.prices.unit.coversHint':
+    'A currency no unit counts leaves a shipment without a price.',
+  'marketing.prices.unit.coversNamed': 'Certain currencies',
+  'marketing.prices.unit.covered': 'Currencies',
+  'marketing.prices.unit.roundUp': 'Part of a unit counts as a whole one',
+  'marketing.prices.unit.full': 'The table holds {{max}} units, as many as it takes.',
+  'marketing.prices.unit.errors.amount': 'An amount above zero.',
+  'marketing.prices.row.add': 'Add row',
+  'marketing.prices.row.edit': 'Edit row',
+  'marketing.prices.row.full': 'The table holds {{max}} rows, as many as it takes.',
+  'marketing.prices.row.name': 'Name',
+  'marketing.prices.row.nameHint': 'Leave it empty to show the areas in its place.',
+  'marketing.prices.row.service': 'Service',
+  'marketing.prices.row.everywhere': 'Same price in all areas',
+  'marketing.prices.row.everywhereHint': 'No area is named, and every shipment takes this price.',
+  'marketing.prices.row.from': 'From areas',
+  'marketing.prices.row.to': 'To areas',
+  'marketing.prices.row.bothWays': 'Same price in both directions',
+  'marketing.prices.row.noUnits':
+    'There are no accounting units yet: add them first to price by the unit.',
+  'marketing.prices.row.charge': 'Way of charging',
+  'marketing.prices.row.charges.none': 'No price for this unit',
+  'marketing.prices.row.charges.each': 'A price for each unit',
+  'marketing.prices.row.charges.firstThenEach': 'First units, then each one after',
+  'marketing.prices.row.currency': 'Price currency',
+  'marketing.prices.row.price': 'Price of a unit',
+  'marketing.prices.row.firstUnits': 'First units',
+  'marketing.prices.row.firstPrice': 'Price of the first units together',
+  'marketing.prices.row.nextPrice': 'Price of each unit after',
+  'marketing.prices.row.minimumUnits': 'Minimum units',
+  'marketing.prices.row.minimumUnitsHint':
+    'A smaller shipment is charged as this many. Empty: no minimum.',
+  'marketing.prices.row.fixedAmount': 'Fixed amount for the shipment',
+  'marketing.prices.row.fixedAmountHint': 'Optional; charged once, beside the units.',
+  'marketing.prices.row.fixedCurrency': 'Currency of the fixed amount',
+  'marketing.prices.remove.unit': 'Delete unit',
+  'marketing.prices.remove.unitBody': '“{{name}}” leaves the table with every price counted by it.',
+  'marketing.prices.remove.row': 'Delete row',
+  'marketing.prices.remove.rowBody': '“{{name}}” leaves the table with its prices.',
+  'marketing.prices.leave.title': 'Unsaved prices',
+  'marketing.prices.leave.body':
+    'What you changed in the prices is not saved. Leave without saving?',
+  'marketing.prices.leave.keep': 'Stay',
+  'marketing.prices.leave.drop': 'Leave without saving',
+  'marketing.prices.rebase.title': 'Copy the contract’s latest prices',
+  'marketing.prices.rebase.action': 'Copy prices again',
+  'marketing.prices.rebase.body':
+    'The contract’s latest prices on this annex’s first day replace everything in this table.',
+  'marketing.prices.rebase.increase': 'Raise the prices by %',
+  'marketing.prices.rebase.increaseHint': 'Leave it empty to copy them as they are.',
+  'marketing.prices.rebase.done': 'Prices copied',
+  'marketing.prices.problems.linesMeet':
+    '“{{row}}” and “{{otherRow}}” both charge for the same money: “{{unit}}” and “{{otherUnit}}” on areas they share.',
+  'marketing.prices.problems.linesMeetInRow':
+    '“{{row}}” charges twice for the same money: “{{unit}}” and “{{otherUnit}}”.',
+  'marketing.prices.problems.fixedMeet':
+    '“{{row}}” and “{{otherRow}}” both add a fixed amount on areas they share.',
+  'marketing.prices.problems.unitMissing':
+    '“{{row}}” has a price of a unit that is not in the table.',
+  'marketing.prices.problems.unitUnpriced':
+    'No price uses the unit “{{unit}}” — price it or delete it.',
+  'marketing.prices.problems.rowEmpty': '“{{row}}” has no price.',
+  'marketing.prices.problems.serviceNotPriced':
+    '“{{row}}” is for {{service}}, which this contract does not price.',
+  'marketing.prices.problems.serviceGone':
+    '“{{row}}” is for a service that is no longer in the contract — edit the row and choose its service.',
+  'marketing.prices.problems.serviceUnpriced': '{{service}} has no prices yet.',
+  'marketing.prices.trial.title': 'Try a price',
+  'marketing.prices.trial.hint':
+    'Choose the two areas and enter what the shipment carries, to see its cost worked out.',
+  'marketing.prices.trial.from': 'From area',
+  'marketing.prices.trial.to': 'To area',
+  'marketing.prices.trial.pounds': 'Amount in pounds',
+  'marketing.prices.trial.cartons': 'Number of cartons',
+  'marketing.prices.trial.foreignCurrency': 'Foreign currency',
+  'marketing.prices.trial.noForeign': 'None',
+  'marketing.prices.trial.foreign': 'Amount in it',
+  'marketing.prices.trial.rate': 'Buying rate of {{currency}}',
+  'marketing.prices.trial.rateWrong': 'A number above zero, with four decimals at most.',
+  'marketing.prices.trial.rateOf': '{{rate}} (buying rate of {{currency}})',
+  'marketing.prices.trial.units': 'Units: {{units}}',
+  'marketing.prices.trial.underMinimum': 'Units: {{units}}, charged at the minimum of {{billed}}',
+  'marketing.prices.trial.fixed': 'Fixed amount for the shipment',
+  'marketing.prices.trial.total': 'Cost of the shipment, before VAT',
+  'marketing.prices.trial.cartonsNotRecorded':
+    'A price of cartons is not in this total: enter their number.',
+  'marketing.prices.trial.unpriced.noRoute': 'No price covers the way between these two areas.',
+  'marketing.prices.trial.unpriced.severalServices':
+    'Several services cover this way ({{about}}) — choose one.',
+  'marketing.prices.trial.unpriced.currencyNotCovered':
+    'No unit counts this currency here: {{about}}.',
+  'marketing.prices.trial.unpriced.noRate': 'Enter the buying rate of: {{about}}.',
+  'marketing.prices.trial.unpriced.cartonsNotRecorded':
+    'The price here is by the carton — enter their number.',
+  'marketing.prices.trial.unpriced.nothingToCount':
+    'The shipment carries nothing priced between these two areas.',
   // Administrative Affairs «الشئون الإدارية» — the Phase 1 screens (P1a.W): the module's home, its
   // warehouses, items, and units and categories (administration-module-design-integration.md §13).
   'administration.module.title': 'Administrative Affairs',
@@ -20013,6 +20680,9 @@ const en: Record<string, string> = {
   'administration.items.sections.identity': 'Item',
   'administration.items.sections.levels': 'Stock levels',
   'administration.items.levelsCaption': 'In whole units of the item’s unit',
+  'administration.items.sections.stock': 'Stock in warehouses',
+  'administration.items.stock.empty':
+    'No movement of this item yet in a warehouse within your reach and the branch chosen in the top bar.',
   'administration.catalogs.tab.unit': 'Units of measure',
   'administration.catalogs.tab.category': 'Item categories',
   'administration.catalogs.columns.actions': 'Actions',
@@ -20123,7 +20793,9 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit — choose that unit again, or close without saving.',
+    'A purchase request, a request for quotation or a purchase order already names this item in its saved unit, or stock of it has moved — choose that unit again, or close without saving.',
+  'administration.refusals.kindLocked':
+    'Stock of this item has moved, so it stays a stock item — tick this box again, or close without saving.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -20276,6 +20948,7 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.fields.remainderCancelledAt': 'Rest cancelled on',
   'administration.purchaseRequests.fields.remainderCancelledBy': 'Rest cancelled by',
   'administration.purchaseRequests.fields.remainderCancelReason': 'Reason for cancelling the rest',
+  'administration.purchaseRequests.fields.closedAt': 'Closed on',
   'administration.purchaseRequests.orderStatus.notOrdered': 'Not ordered',
   'administration.purchaseRequests.orderStatus.partiallyOrdered': 'Partly ordered',
   'administration.purchaseRequests.orderStatus.fullyOrdered': 'Fully ordered',
@@ -20345,7 +21018,7 @@ const en: Record<string, string> = {
     'A cancelled request stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'Withdraw the request',
   'administration.purchaseRequests.dialogs.cancelRemainder.body':
-    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all.',
+    'What is on purchase orders stays. Lower a quantity to keep part of a line, or clear the box to keep it all. The request closes with it if nothing is then left to buy and no order that holds any of it is still open.',
   'administration.purchaseRequests.dialogs.cancelRemainder.landed':
     'This cancellation is recorded in your name — check the request on this page.',
   'administration.purchaseRequests.outcomes.submitted': 'Request sent for approval',
@@ -20414,6 +21087,12 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.refusals.staleUnread':
     'This request changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” at the top of the page to read it again.',
   'administration.purchaseRequests.refusals.movedTitle': 'This action is no longer available',
+  'administration.purchaseRequests.refusals.notDoneTitle': 'Not done: {{act}}',
+  'administration.purchaseRequests.refusals.movedBefore':
+    'The document changed before this could be done. Check where it stands now, then try again.',
+  'administration.purchaseRequests.refusals.unconfirmedTitle': 'Not confirmed: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmed':
+    'No answer came from the server, so this may or may not have been done. Check where the document stands before you try again.',
   'administration.purchaseRequests.refusals.moved':
     'This request changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.items.picker.placeholder': 'Search items by code, name or barcode',
@@ -20422,6 +21101,8 @@ const en: Record<string, string> = {
     'Adding a line needs the right to raise purchase requests or to view items.',
   'administration.items.picker.clearPick': 'Clear the item',
   'administration.items.picker.nonStock': 'Non-stock',
+  'administration.items.picker.noStocked': 'No stocked item matches.',
+  'administration.items.picker.noStockedActive': 'No active stocked item matches.',
   // The purchase requests' second web slice (P2.W2): the awaiting-decision list, the register's
   // grouped counts, the request's files, the home's tile and counts, and the item's kind.
   'administration.purchaseRequests.awaiting.title': 'Awaiting decision',
@@ -20454,6 +21135,8 @@ const en: Record<string, string> = {
   'administration.purchaseRequests.attachments.removeBody':
     'The file leaves this request’s attachments. It stays in the system’s records.',
   'administration.purchaseRequests.attachments.removed': 'Attachment removed',
+  'administration.purchaseRequests.attachments.unconfirmed':
+    'The server did not confirm this — check the attachments on this page.',
   'administration.purchaseRequests.attachments.stillScanning':
     'This file is still being scanned for viruses — it opens once the scan is done.',
   'administration.purchaseRequests.attachments.loadFailed': 'The file could not be opened.',
@@ -20467,6 +21150,7 @@ const en: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'Purchase requests awaiting approval',
   'administration.home.awaitingDecision': 'Requests within your reach to decide',
   'administration.home.ordersAwaitingDecision': 'Orders within your reach to decide',
+  'administration.home.adjustmentsAwaitingDecision': 'Stock adjustments to decide',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
@@ -20633,6 +21317,7 @@ const en: Record<string, string> = {
     'This request for quotation changed after it was opened and no longer allows this — the page now shows where it stands.',
   'administration.paper.banner': 'Administrative Affairs',
   'administration.paper.department.procurement': 'Procurement',
+  'administration.paper.department.stores': 'Warehouses',
   'administration.rfqs.paper.title': 'Request for quotation',
   'administration.rfqs.paper.draft': 'Draft',
   'administration.rfqs.paper.cancelled': 'Cancelled',
@@ -20910,6 +21595,10 @@ const en: Record<string, string> = {
     'The signed copy is taken off the request for quotation and can no longer be opened; another can be uploaded in its place.',
   'administration.rfqs.signedCopy.saved': 'Signed copy saved',
   'administration.rfqs.signedCopy.removed': 'Signed copy removed',
+  'administration.rfqs.signedCopy.unconfirmed':
+    'The server did not confirm this — check the signed copy on this page.',
+  'administration.rfqs.signedCopy.notSaved':
+    'The file was not saved. Try again; if it is refused again, ask an administrator.',
   'administration.rfqs.paper.award.title': 'Award of quotations',
   'administration.rfqs.paper.award.print': 'Print the award sheet',
   'administration.rfqs.paper.award.awardedOn': 'Awarded on',
@@ -20949,8 +21638,10 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.empty.none': 'No purchase orders yet.',
   'administration.purchaseOrders.empty.noneCreate':
     'No purchase orders yet — write one from an awarded request for quotation.',
+  'administration.purchaseOrders.exportFailed': 'The purchase orders were not exported',
   'administration.purchaseOrders.columns.number': 'Number',
   'administration.purchaseOrders.columns.status': 'Status',
+  'administration.purchaseOrders.columns.supply': 'Supply',
   'administration.purchaseOrders.columns.supplier': 'Supplier',
   'administration.purchaseOrders.columns.branch': 'Branch',
   'administration.purchaseOrders.columns.rfq': 'RFQ',
@@ -20966,6 +21657,9 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.status.closed': 'Closed',
   'administration.purchaseOrders.status.rejected': 'Rejected',
   'administration.purchaseOrders.status.cancelled': 'Cancelled',
+  'administration.purchaseOrders.receiptStatus.notReceived': 'Nothing has arrived',
+  'administration.purchaseOrders.receiptStatus.partiallyReceived': 'Partly arrived',
+  'administration.purchaseOrders.receiptStatus.fullyReceived': 'Nothing left to come',
   'administration.purchaseOrders.filters.from': 'Created from',
   'administration.purchaseOrders.filters.to': 'Created to',
   'administration.purchaseOrders.filters.toLabel': 'Created to',
@@ -20991,6 +21685,7 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.businessDate': 'Order date',
   'administration.purchaseOrders.fields.createdAt': 'Created on',
   'administration.purchaseOrders.fields.delivery': 'Delivery date',
+  'administration.purchaseOrders.fields.supply': 'Supply',
   'administration.purchaseOrders.fields.deliveryTerms': 'Delivery terms',
   'administration.purchaseOrders.fields.paymentTerms': 'Payment terms',
   'administration.purchaseOrders.fields.notes': 'Notes',
@@ -21011,25 +21706,32 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'Partly cancelled on',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'Partly cancelled by',
   'administration.purchaseOrders.fields.remainderCancelReason': 'Reason for the partial cancellation',
+  'administration.purchaseOrders.fields.closedAt': 'Closed on',
+  'administration.purchaseOrders.fields.closedBy': 'Ended by',
+  'administration.purchaseOrders.fields.closeReason': 'Reason for ending it',
+  'administration.purchaseOrders.fields.printCount': 'Times printed',
+  'administration.purchaseOrders.fields.lastPrintedAt': 'Last printed on',
   'administration.purchaseOrders.totals.net': 'Order net total before tax',
   'administration.purchaseOrders.totals.adjustment': 'Order adjustment',
   'administration.purchaseOrders.totals.tax': 'Order tax',
   'administration.purchaseOrders.totals.final': 'Order total',
   'administration.purchaseOrders.totals.adjustmentNote': 'Reason for the order adjustment',
   'administration.purchaseOrders.totals.cancelled': 'Value of the cancelled quantities before tax',
-  'administration.purchaseOrders.totals.remaining': 'Still on order before tax',
+  'administration.purchaseOrders.totals.remaining':
+    'Order value after the cancellation, before tax',
   'administration.purchaseOrders.lines.itemCode': 'Item code',
   'administration.purchaseOrders.lines.item': 'Item',
   'administration.purchaseOrders.lines.unit': 'Unit',
   'administration.purchaseOrders.lines.qty': 'Quantity',
+  'administration.purchaseOrders.lines.received': 'Received: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'Cancelled: {{qty}}',
-  'administration.purchaseOrders.lines.left': 'Left: {{qty}}',
+  'administration.purchaseOrders.lines.left': 'After the cancellation: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'Unit price before tax',
   'administration.purchaseOrders.lines.lineTotal': 'Line total before tax',
   'administration.purchaseOrders.lines.warehouse': 'Delivery warehouse',
   'administration.purchaseOrders.lines.sources': 'From purchase requests',
   'administration.purchaseOrders.lines.shares': 'Quantity per request',
-  'administration.purchaseOrders.lines.held': 'Still on order for it: {{qty}}',
+  'administration.purchaseOrders.lines.held': 'Its part of the order now: {{qty}}',
   'administration.purchaseOrders.lines.notes': 'Notes',
   'administration.purchaseOrders.lines.takenOffer': 'Only {{qty}} of the offered quantity is left.',
   'administration.purchaseOrders.lines.takenOfferNone': 'None of the offered quantity is left.',
@@ -21050,9 +21752,15 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.award.others': 'Other orders of the same award',
   'administration.purchaseOrders.citations.title': 'Purchase orders',
   'administration.purchaseOrders.citations.none': 'No purchase order within your reach yet.',
+  'administration.purchaseOrders.receipts.none': 'No goods receipt on this purchase order yet.',
+  'administration.purchaseOrders.receipts.behind':
+    'The goods receipts could not be read again — what shows here is from the last read, and may have changed since.',
   'administration.purchaseOrders.returnedNotice': 'Returned for amendment',
   'administration.purchaseOrders.returnedQuantities':
     'Its quantities went back to their purchase requests.',
+  'administration.purchaseOrders.closedByReceipt': 'Closed when its delivery was complete',
+  'administration.purchaseOrders.closedRequests':
+    'What is cancelled for a purchase request that has closed already ({{numbers}}) cannot be ordered again.',
   'administration.purchaseOrders.unread':
     'This purchase order could not be read again — the page shows it as it was last read, and it may have changed since.',
   'administration.purchaseOrders.awaiting.empty':
@@ -21062,7 +21770,10 @@ const en: Record<string, string> = {
   'administration.purchaseOrders.acts.submit': 'Submit purchase order',
   'administration.purchaseOrders.acts.decide': 'Decide on purchase order',
   'administration.purchaseOrders.acts.return': 'Return for amendment',
+  'administration.purchaseOrders.acts.print': 'Print purchase order',
+  'administration.purchaseOrders.acts.issue': 'Issue to the supplier',
   'administration.purchaseOrders.acts.cancel': 'Cancel purchase order',
+  'administration.purchaseOrders.acts.close': 'End purchase order',
   'administration.purchaseOrders.acts.cancelRemainder': 'Cancel part of the order',
   'administration.purchaseOrders.reasons.outOfReach':
     'Your permission for this act does not reach this purchase order — its branch, or the branch chosen in the top bar.',
@@ -21072,6 +21783,10 @@ const en: Record<string, string> = {
     'You stand on no approval step this purchase order waits on.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'One unit is left on this order — cancel the order itself.',
+  'administration.purchaseOrders.reasons.nothingLeftClose':
+    'One unit is all that is still to come on this order — end the order instead.',
+  'administration.purchaseOrders.reasons.draftReceipt':
+    'A draft goods receipt stands on this order: post it or cancel it first.',
   'administration.purchaseOrders.dialogs.submit.title': 'Submit the purchase order',
   'administration.purchaseOrders.dialogs.submit.body':
     'The purchase order goes for approval; it cannot be edited after that unless it is returned for amendment.',
@@ -21090,27 +21805,67 @@ const en: Record<string, string> = {
     'The purchase order goes back to its buyer as a draft and keeps its number; its quantities go back to their purchase requests, and its approval starts over when it is submitted again.',
   'administration.purchaseOrders.dialogs.return.landed':
     'This return is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.print.body':
+    'This purchase order was printed before. Each new print carries its copy number.',
+  'administration.purchaseOrders.dialogs.print.unsure':
+    'The last print may have been counted although it did not reach you, so the number below may be too low.',
+  'administration.purchaseOrders.dialogs.issue.title': 'Issue the purchase order',
+  'administration.purchaseOrders.dialogs.issue.body':
+    'The order is recorded as issued to the supplier. Hand over the printed paper; the copy they sign is then uploaded on this page.',
+  'administration.purchaseOrders.dialogs.issue.notPrinted':
+    'This order has not been printed since it was approved. It can still be issued.',
+  'administration.purchaseOrders.dialogs.issue.printedBeforeCut':
+    'This order was last printed before part of it was cancelled — print it again. It can still be issued.',
+  'administration.purchaseOrders.dialogs.issue.landed':
+    'This issue is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.issue.overtaken':
+    'The server did not confirm your issue. Another user issued this order.',
   'administration.purchaseOrders.dialogs.cancel.title': 'Cancel the purchase order',
   'administration.purchaseOrders.dialogs.cancel.body':
     'A cancelled purchase order stays listed, with its number if it has one, and cannot be reopened.',
   'administration.purchaseOrders.dialogs.cancel.goesBack':
     'Its quantities go back to their purchase requests.',
   'administration.purchaseOrders.dialogs.cancel.issued':
-    'This order was issued to the supplier — tell them what is cancelled.',
+    'This order was issued to the supplier — after the cancel, print it and send them that copy, which says what was cancelled.',
   'administration.purchaseOrders.dialogs.cancel.notArrived':
     'Nothing of what is cancelled has arrived from the supplier.',
   'administration.purchaseOrders.dialogs.cancel.landed':
     'This cancellation is recorded in your name — check the order on this page.',
   'administration.purchaseOrders.dialogs.cancel.overtaken':
     'The server did not confirm your cancellation. Another user cancelled this order.',
+  'administration.purchaseOrders.dialogs.close.title': 'End the purchase order',
+  'administration.purchaseOrders.dialogs.close.body':
+    'What is still to come will not arrive. It is cancelled and goes back to the purchase requests, and the order closes for good.',
+  'administration.purchaseOrders.dialogs.close.issued':
+    'This order was issued to the supplier — once it is ended, print it and send them that copy, which says what was cancelled.',
+  'administration.purchaseOrders.dialogs.close.landed':
+    'This ending is recorded in your name — check the order on this page.',
+  'administration.purchaseOrders.dialogs.close.overtaken':
+    'The server did not confirm your ending. Another user ended this order.',
   'administration.purchaseOrders.dialogs.cancelRemainder.body':
     'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel it all, cancel the order.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.bodyClose':
+    'What you cancel goes back to its purchase requests; the order and its approved totals stay. To cancel all that is still to come, end the order.',
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'Quantity to cancel',
   'administration.purchaseOrders.updated': 'Purchase order saved',
   'administration.purchaseOrders.outcomes.submitted': 'Purchase order submitted',
+  'administration.purchaseOrders.outcomes.issued': 'Purchase order issued',
   'administration.purchaseOrders.outcomes.cancelled': 'Purchase order cancelled',
+  'administration.purchaseOrders.outcomes.closed': 'Purchase order ended',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'Part of the order cancelled',
   'administration.purchaseOrders.outcomes.gone': 'You can no longer open this purchase order.',
+  'administration.purchaseOrders.paper.title': 'Purchase order',
+  'administration.purchaseOrders.paper.notApproved': 'Not approved',
+  'administration.purchaseOrders.paper.original': 'Original',
+  'administration.purchaseOrders.paper.copy': 'Copy no. {{n}}',
+  'administration.purchaseOrders.paper.stamp': 'Stamp',
+  'administration.purchaseOrders.paper.maybeCounted':
+    'This print may have been counted although it did not reach you. Check the number of prints on the page of {{number}} before you print again.',
+  'administration.purchaseOrders.signedCopy.title': 'Supplier’s signed copy',
+  'administration.purchaseOrders.signedCopy.removeBody':
+    'The signed copy is taken off the purchase order and can no longer be opened; another can be uploaded in its place.',
+  'administration.purchaseOrders.signedCopy.kept':
+    'This order has closed, so its signed copy can no longer be removed; it can still be replaced.',
   'administration.purchaseOrders.refusals.stale':
     'This purchase order changed after it was opened — the page now shows it as it is. Check it, then try again.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -21131,6 +21886,14 @@ const en: Record<string, string> = {
     'Nothing is left on this line to cancel.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'This leaves nothing on the order — cancel the order itself.',
+  'administration.purchaseOrders.refusals.nothingLeftClose':
+    'This leaves nothing still to come on the order — end the order instead.',
+  'administration.purchaseOrders.refusals.receiptPosted':
+    'A goods receipt was posted on this order: end the order instead.',
+  'administration.purchaseOrders.refusals.receiptDraft':
+    'A draft goods receipt stands on this order ({{receipt}}): post it or cancel it first.',
+  'administration.purchaseOrders.refusals.receiptNone':
+    'No goods receipt was posted on this order: cancel the order instead.',
   'administration.purchaseOrders.refusals.duplicateLine':
     'This line is on the purchase order twice — keep it once.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -21153,6 +21916,8 @@ const en: Record<string, string> = {
     'The delivery date has passed — set a later one before submitting.',
   'administration.purchaseOrders.refusals.expiredNote':
     'The supplier’s quotation has expired — edit the order and say that the supplier still holds its prices.',
+  'administration.purchaseOrders.refusals.paperNotAvailable':
+    'This purchase order cannot be printed as it stands now.',
   'administration.purchaseOrders.refusals.copyMoved':
     'This order’s department no longer lies in its branch, so it cannot be submitted, decided or returned for amendment — ask an administrator.',
   'administration.purchaseOrders.refusals.chain.noChain':
@@ -21205,6 +21970,821 @@ const en: Record<string, string> = {
     'On the whole quotation: {{amount}} — enter this order’s own tax, or 0.',
   'administration.purchaseOrders.editor.draftKept':
     'A draft cannot be deleted. If it is no longer needed, ask the procurement manager, or whoever else may cancel purchase orders, to cancel it.',
+  // The stock (P5.W1a): what each warehouse holds, the movements that made it so, and the reasons an
+  // adjustment gives, which a movement repeats (administration-module-phase-5.md §9.4).
+  'administration.nav.stock': 'Stock',
+  'administration.home.cards.stock':
+    'What each warehouse holds of each item, and every movement in and out.',
+  'administration.stock.issuedOnPaper':
+    'What was issued on paper is not taken off the balance until a stock adjustment records it.',
+  'administration.stock.searchPlaceholder': 'Item code or name',
+  'administration.stock.columns.itemCode': 'Item code',
+  'administration.stock.columns.item': 'Item',
+  'administration.stock.columns.warehouse': 'Warehouse',
+  'administration.stock.columns.unit': 'Unit',
+  'administration.stock.columns.onHand': 'On hand',
+  'administration.stock.columns.minQty': 'Minimum',
+  'administration.stock.columns.lastMovement': 'Last movement',
+  'administration.stock.columns.onOrder': 'On order',
+  'administration.stock.columns.actions': 'Actions',
+  'administration.stock.belowMin': 'At or below minimum',
+  'administration.stock.filters.level': 'Level',
+  'administration.stock.filters.warehouse': 'A chosen warehouse',
+  'administration.stock.filters.warehousePlaceholder': 'Warehouse code or name',
+  'administration.stock.filters.warehouseNone':
+    'No warehouse matches within your reach and the branch chosen in the top bar.',
+  'administration.stock.filters.item': 'A chosen item',
+  'administration.stock.filters.itemIs': 'Item:',
+  'administration.stock.filters.itemNoAccess': 'Filtering by item needs the right to view items.',
+  'administration.stock.level.all': 'All balances',
+  'administration.stock.level.low': 'At or below minimum',
+  'administration.stock.level.out': 'Out of stock',
+  'administration.stock.empty.none':
+    'No balances yet — an item enters a warehouse by a goods receipt, an opening balance or a stock adjustment.',
+  'administration.stock.empty.filtered': 'No balances match these filters.',
+  'administration.stock.empty.low':
+    'No item is at or below its minimum. Not listed here: an item with no minimum, one that has not entered a warehouse yet, and one that is retired or in a retired warehouse.',
+  'administration.stock.exportFailed': 'The stock balances were not exported',
+  'administration.stock.cardChanged':
+    'The card changed while it was being read for printing. It can be printed again.',
+  'administration.stock.allWarehouses': 'All warehouses',
+  'administration.stock.kind.openingBalance': 'Opening balance',
+  'administration.stock.kind.goodsReceipt': 'Receipt',
+  'administration.stock.kind.supplierReturn': 'Supplier return',
+  'administration.stock.kind.adjustmentIn': 'Adjustment in',
+  'administration.stock.kind.adjustmentOut': 'Adjustment out',
+  'administration.stock.kind.writeOff': 'Write-off',
+  'administration.stock.movements.title': 'Stock movements',
+  'administration.stock.movements.allKinds': 'All movements',
+  'administration.stock.movements.searchPlaceholder': 'Document number',
+  'administration.stock.movements.filters.from': 'From',
+  'administration.stock.movements.filters.to': 'To',
+  'administration.stock.movements.columns.at': 'Date',
+  'administration.stock.movements.columns.document': 'Document',
+  'administration.stock.movements.columns.kind': 'Movement',
+  'administration.stock.movements.columns.in': 'In',
+  'administration.stock.movements.columns.out': 'Out',
+  'administration.stock.movements.columns.by': 'By',
+  'administration.stock.movements.columns.reason': 'Reason',
+  'administration.stock.movements.columns.unitCost': 'Unit cost before tax',
+  'administration.stock.movements.empty': 'No movements in this period.',
+  'administration.stock.movements.emptyFiltered': 'No movements match these filters in this period.',
+  'administration.stock.movements.rangeOrder':
+    'The start date is after the end date — choose a start date on or before the end date.',
+  'administration.stock.movements.rangeTooLong':
+    'The period is longer than {{max}} days — narrow it.',
+  'administration.stock.movements.exportFailed': 'The stock movements were not exported',
+  'administration.stock.itemCard.title': 'Item card',
+  'administration.stock.itemCard.pickFirst': 'Choose an item to see its card.',
+  'administration.stock.itemCard.itemNoAccess': 'Choosing an item needs the right to view items.',
+  'administration.stock.itemCard.allWarehouses': 'All warehouses within your reach',
+  'administration.stock.itemCard.party': 'Other party',
+  'administration.stock.itemCard.balance': 'Balance',
+  'administration.stock.itemCard.opening': 'Balance at start of period',
+  'administration.stock.itemCard.closing': 'Balance at end of period',
+  'administration.stock.itemCard.fromStart':
+    'Leave From empty to read every movement of the item in this warehouse.',
+  'administration.stock.itemCard.sinceFirst': 'From the first movement',
+  'administration.stock.itemCard.notMoved':
+    'This item did not move in the warehouse in this period.',
+  'administration.stock.itemCard.notMovedAnywhere':
+    'This item did not move in this period in a warehouse within your reach and the branch chosen in the top bar.',
+  'administration.stock.itemCard.neverMoved': 'This item has not moved in the warehouse.',
+  'administration.stock.itemCard.paperReach':
+    'All warehouses within the reach of the account that printed the card',
+  'administration.stock.itemCard.paperNotMoved':
+    'This item did not move in these warehouses in this period.',
+  'administration.stock.itemCard.before': 'Movements on earlier pages: {{count}}',
+  'administration.stock.itemCard.after': 'Movements on later pages: {{count}}',
+  'administration.stock.itemCard.notFound': 'The item or the warehouse could not be found.',
+  'administration.stock.itemCard.itemNotFound': 'The item could not be found.',
+  'administration.stock.itemCard.exportFailed': 'The item card was not exported',
+  'administration.stock.warehouseCard.title': 'Warehouse card',
+  'administration.stock.warehouseCard.pickFirst': 'Choose a warehouse to see its card.',
+  'administration.stock.warehouseCard.opening': 'Start of period',
+  'administration.stock.warehouseCard.closing': 'End of period',
+  'administration.stock.warehouseCard.empty':
+    'No item has moved in this warehouse by the end of this period.',
+  'administration.stock.warehouseCard.emptyCategory':
+    'No item of this category has moved in this warehouse by the end of this period.',
+  'administration.stock.warehouseCard.notFound': 'The warehouse could not be found.',
+  'administration.stock.warehouseCard.exportFailed': 'The warehouse card was not exported',
+  'administration.stock.integrity.title': 'Stock integrity',
+  'administration.stock.integrity.run': 'Run the check',
+  'administration.stock.integrity.readsOnly': 'This report shows differences and corrects nothing.',
+  'administration.stock.integrity.wholeCompany':
+    'The branch chosen in the top bar does not narrow this report.',
+  'administration.stock.integrity.notRun': 'The check has not been run yet.',
+  'administration.stock.integrity.running':
+    'The stock movements are being read; this may take a while.',
+  'administration.stock.integrity.readAt': 'Read on {{at}}',
+  'administration.stock.integrity.tooLong': 'Reading took longer than allowed.',
+  'administration.stock.integrity.oneWarehouse': 'The check can be run for one warehouse.',
+  'administration.stock.integrity.orgOnly':
+    'This report needs the stock view permission for the whole company.',
+  'administration.stock.integrity.clean': 'Every balance matches its movements.',
+  'administration.stock.integrity.remedy':
+    'The cause of each difference is looked into first; then an operator’s command, approved by the system’s owner, corrects it.',
+  'administration.stock.integrity.noAdjustment':
+    'A stock adjustment closes no difference here, since it changes the balance and the movements alike. It is needed only where a count of the shelf disagrees with the corrected figure.',
+  'administration.stock.integrity.notOfOne':
+    'This check did not run, because it is not of one warehouse. It runs when all warehouses are checked.',
+  'administration.stock.integrity.none': 'No differences.',
+  'administration.stock.integrity.first': 'The first {{listed}} of {{found}} are shown.',
+  'administration.stock.integrity.found': 'Differences',
+  'administration.stock.integrity.figureColumn': 'What differs',
+  'administration.stock.integrity.expected': 'Expected',
+  'administration.stock.integrity.actual': 'Recorded',
+  'administration.stock.integrity.itemGone': 'An item that is not there',
+  'administration.stock.integrity.warehouseGone': 'A warehouse that is not there',
+  'administration.stock.integrity.check.balances': 'Balances and their movements',
+  'administration.stock.integrity.check.documents': 'Posted documents and their movements',
+  'administration.stock.integrity.check.counters': 'Line quantities and their documents',
+  'administration.stock.integrity.check.requests': 'Purchase requests left open',
+  'administration.stock.integrity.checkIs.balances':
+    'The balance of each item in each warehouse is compared with the sum and the number of its movements.',
+  'administration.stock.integrity.checkIs.documents':
+    'The lines of posted documents are compared with the movements they recorded, and every movement without a document is looked for.',
+  'administration.stock.integrity.checkIs.counters':
+    'The quantities kept on the lines are compared with what the documents that change them add up to.',
+  'administration.stock.integrity.checkIs.requests':
+    'Every approved purchase request that is bought in full and should have closed is looked for.',
+  'administration.stock.integrity.compared.balances': 'Balances compared',
+  'administration.stock.integrity.compared.documents': 'Lines and movements compared',
+  'administration.stock.integrity.compared.counters': 'Lines compared',
+  'administration.stock.integrity.compared.requests': 'Requests compared',
+  'administration.stock.integrity.figure.moveSeq': 'Number of movements',
+  'administration.stock.integrity.figure.movedQty': 'Quantity moved',
+  'administration.stock.integrity.figure.receivedQty': 'Received on the order',
+  'administration.stock.integrity.figure.returnedQty': 'Returned of the receipt',
+  'administration.stock.integrity.purchaseRequest': 'Purchase request',
+  'administration.stockAdjustments.lineReasons.samples': 'Samples or gifts',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'Late opening balance',
+  'administration.stockAdjustments.lineReasons.replacement': 'Replacement of returned goods',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'Entry correction',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'Issued on paper',
+  'administration.stockAdjustments.lineReasons.damaged': 'Damaged',
+  'administration.stockAdjustments.lineReasons.expired': 'Expired',
+  'administration.stockAdjustments.lineReasons.lost': 'Lost',
+  'administration.stockAdjustments.lineReasons.other': 'Other',
+  // The stock adjustments (P5.W1b): their register, the record with its acts' dialogs and its
+  // evidence, and what a refusal says; then the draft's editor (P5.W1c)
+  // (administration-module-phase-5.md §9.4).
+  'administration.nav.stockAdjustments': 'Stock adjustments',
+  'administration.home.cards.stockAdjustments':
+    'What corrects a warehouse’s balances: additions, deductions and write-offs, and their approval.',
+  'administration.stockAdjustments.create': 'New stock adjustment',
+  'administration.stockAdjustments.searchPlaceholder': 'Adjustment number',
+  'administration.stockAdjustments.unnumbered': 'Draft',
+  'administration.stockAdjustments.noNumber': 'No number',
+  'administration.stockAdjustments.status.draft': 'Draft',
+  'administration.stockAdjustments.status.pendingApproval': 'Awaiting approval',
+  'administration.stockAdjustments.status.posted': 'Posted',
+  'administration.stockAdjustments.status.rejected': 'Rejected',
+  'administration.stockAdjustments.status.cancelled': 'Cancelled',
+  'administration.stockAdjustments.columns.number': 'Number',
+  'administration.stockAdjustments.columns.status': 'Status',
+  'administration.stockAdjustments.columns.warehouse': 'Warehouse',
+  'administration.stockAdjustments.columns.branch': 'Branch',
+  'administration.stockAdjustments.columns.lines': 'Lines',
+  'administration.stockAdjustments.columns.writtenBy': 'Written by',
+  'administration.stockAdjustments.columns.created': 'Created',
+  'administration.stockAdjustments.columns.waiting': 'Waiting since',
+  'administration.stockAdjustments.filters.from': 'Created from',
+  'administration.stockAdjustments.filters.to': 'Created to',
+  'administration.stockAdjustments.filters.toLabel': 'Created to',
+  'administration.stockAdjustments.empty.filtered': 'No stock adjustments match these filters.',
+  'administration.stockAdjustments.empty.none': 'No stock adjustments yet.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'No stock adjustments yet — write one with «New stock adjustment».',
+  'administration.stockAdjustments.awaiting.empty':
+    'No stock adjustment within your reach awaits a decision.',
+  'administration.stockAdjustments.sections.adjustment': 'Adjustment',
+  'administration.stockAdjustments.sections.lines': 'Lines',
+  'administration.stockAdjustments.noLines': 'This stock adjustment has no lines yet.',
+  'administration.stockAdjustments.returnedNotice': 'Returned for amendment',
+  'administration.stockAdjustments.unread':
+    'This stock adjustment could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.stockAdjustments.fields.warehouse': 'Warehouse',
+  'administration.stockAdjustments.fields.warehouseCode': 'Warehouse code',
+  'administration.stockAdjustments.fields.branch': 'Branch',
+  'administration.stockAdjustments.fields.writtenBy': 'Written by',
+  'administration.stockAdjustments.fields.businessDate': 'Adjustment date',
+  'administration.stockAdjustments.fields.createdAt': 'Created on',
+  'administration.stockAdjustments.fields.notes': 'Notes',
+  'administration.stockAdjustments.fields.submittedAt': 'Submitted on',
+  'administration.stockAdjustments.fields.submittedBy': 'Submitted by',
+  'administration.stockAdjustments.fields.postedAt': 'Posted on',
+  'administration.stockAdjustments.fields.rejectedAt': 'Rejected on',
+  'administration.stockAdjustments.fields.decidedBy': 'Decided by',
+  'administration.stockAdjustments.fields.rejectionReason': 'Reason for rejection',
+  'administration.stockAdjustments.fields.returnedAt': 'Returned on',
+  'administration.stockAdjustments.fields.returnedBy': 'Returned by',
+  'administration.stockAdjustments.fields.returnReason': 'Reason for return',
+  'administration.stockAdjustments.fields.cancelledAt': 'Cancelled on',
+  'administration.stockAdjustments.fields.cancelledBy': 'Cancelled by',
+  'administration.stockAdjustments.fields.cancelReason': 'Reason for cancellation',
+  'administration.stockAdjustments.lines.kind': 'Kind',
+  'administration.stockAdjustments.lines.itemCode': 'Item code',
+  'administration.stockAdjustments.lines.item': 'Item',
+  'administration.stockAdjustments.lines.unit': 'Unit',
+  'administration.stockAdjustments.lines.qty': 'Quantity',
+  'administration.stockAdjustments.lines.reasonCode': 'Reason',
+  'administration.stockAdjustments.lines.reason': 'Reason in words',
+  'administration.stockAdjustments.lines.notes': 'Notes',
+  'administration.stockAdjustments.lines.onHandNow': 'On hand now: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone':
+    'No stock of this item in this warehouse shows for you.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'More than is on hand for this line: {{qty}} {{unit}}. The adjustment can be saved, but its last approval is refused while the stock stays as it is.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'Written as {{qty}} in {{unit}}, while the item is counted in {{now}} — write the quantity in that unit, or remove the line.',
+  'administration.stockAdjustments.lines.short': 'Not enough on hand — {{qty}} available.',
+  'administration.stockAdjustments.lines.shortNone': 'Not enough on hand — none available.',
+  'administration.stockAdjustments.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before anything is posted.',
+  'administration.stockAdjustments.acts.edit': 'Edit stock adjustment',
+  'administration.stockAdjustments.acts.submit': 'Submit stock adjustment',
+  'administration.stockAdjustments.acts.decide': 'Decide on stock adjustment',
+  'administration.stockAdjustments.acts.return': 'Return for amendment',
+  'administration.stockAdjustments.acts.print': 'Print stock adjustment',
+  'administration.stockAdjustments.acts.cancel': 'Cancel stock adjustment',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'Your permission for this act does not reach this stock adjustment — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'You wrote or submitted this stock adjustment, or already decided another of its steps in this round.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'You stand on no approval step this stock adjustment waits on.',
+  'administration.stockAdjustments.dialogs.submit.title': 'Submit the stock adjustment',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'The stock adjustment goes for approval; it cannot be edited after that unless it is returned for amendment.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'This submission is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'The server did not confirm your submission. Another user submitted this adjustment.',
+  'administration.stockAdjustments.dialogs.decide.title': 'Decide on the stock adjustment',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'Its last approval posts it: the warehouse’s balances change, and it can never be edited after that.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'A rejected stock adjustment cannot be reopened, and the warehouse’s balances do not change.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'Nothing was posted. Return it for amendment, or reject it.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'The stock adjustment could not be read again, so no decision can be sent on it now. Close this window, then press “Retry” on the page.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'A decision is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.return.title': 'Return for amendment',
+  'administration.stockAdjustments.dialogs.return.body':
+    'It goes back to a draft and keeps its number, and its approval starts over when it is submitted again.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'This return is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'Cancel the stock adjustment',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'A cancelled stock adjustment stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the adjustment on this page.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this adjustment.',
+  'administration.stockAdjustments.updated': 'Stock adjustment saved',
+  'administration.stockAdjustments.outcomes.submitted': 'Stock adjustment submitted',
+  'administration.stockAdjustments.outcomes.posted': 'Stock adjustment posted',
+  'administration.stockAdjustments.outcomes.cancelled': 'Stock adjustment cancelled',
+  'administration.stockAdjustments.outcomes.gone': 'You can no longer open this stock adjustment.',
+  'administration.stockAdjustments.paper.title': 'Stock adjustment',
+  'administration.stockAdjustments.paper.signature.submittedBy': 'Submitted by',
+  'administration.stockAdjustments.refusals.stale':
+    'This stock adjustment changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'This stock adjustment changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.stockAdjustments.refusals.moved':
+    'This stock adjustment changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'This warehouse is retired, so it takes no stock adjustment.',
+  'administration.stockAdjustments.refusals.noLines': 'Add at least one line before submitting.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'This item is not kept in stock — choose a stocked one.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'This warehouse’s branch is outside the branch chosen in the top bar — choose it there, or “The whole company” (or “All my sites”), and save again.',
+  'administration.stockAdjustments.refusals.unknownLine':
+    'This line is no longer on the stock adjustment.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'This line is on the stock adjustment twice — keep it once.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'Write the reason in words — “Other” needs them before submitting.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'A write-off needs a supporting document — attach one on this page, then submit.',
+  'administration.stockAdjustments.refusals.paperNotAvailable':
+    'This stock adjustment cannot be printed as it stands now.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'Its unit has changed since the adjustment was written, so the quantity no longer holds.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'The department named on this warehouse no longer lies in its branch — ask whoever keeps the warehouses’ details to name another on it, then submit again.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'The department this stock adjustment was submitted under no longer lies in its branch, so it can be neither decided nor returned for amendment — ask whoever wrote it, or the storekeeper, to cancel it and write it again.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'No active approval chain covers this stock adjustment — ask an administrator to set one on the “Approval chains” page, for the kind of request “Stock adjustments”.',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'Nobody holds any step of “Stock adjustments” — ask an administrator to give the permission “Approve stock adjustments” to whoever is to decide them.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'Nobody can decide the step this adjustment would wait on: whoever wrote or submitted it may not. Ask an administrator to give “Approve stock adjustments” to another person at that step, or have somebody who does not decide it write and submit it.',
+  'administration.stockAdjustments.attachments.title': 'Supporting documents',
+  'administration.stockAdjustments.attachments.none':
+    'No files were attached to this stock adjustment.',
+  'administration.stockAdjustments.attachments.needed':
+    'A write-off needs a supporting document: attach at least one file before submitting.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'A write-off needs a supporting document, and none of these files can be opened: attach another before submitting.',
+  'administration.stockAdjustments.attachments.full':
+    'The stock adjustment holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'What the file is — such as a photo of the damage or the minutes that record the loss.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'The file leaves this adjustment’s documents. It stays in the system’s records.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'The server did not confirm this — check the supporting documents on this page.',
+  'administration.stockAdjustments.signedCopy.title': 'Signed stock adjustment',
+  'administration.stockAdjustments.signedCopy.removeBody':
+    'The signed copy is taken off the stock adjustment and can no longer be opened; another can be uploaded in its place.',
+  'administration.stockAdjustments.signedCopy.stale':
+    'This copy was filed before the stock adjustment was last submitted, so it may not match what was submitted since.',
+  'administration.stockAdjustments.editor.newTitle': 'New stock adjustment',
+  'administration.stockAdjustments.editor.editTitle': 'Edit stock adjustment',
+  'administration.stockAdjustments.editor.noLines':
+    'No lines yet — add the items whose stock is to be put right.',
+  'administration.stockAdjustments.editor.linesFull': 'A stock adjustment holds at most 100 lines.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'Needed before submitting.',
+  'administration.stockAdjustments.editor.notEditable':
+    'This stock adjustment cannot be edited now',
+  'administration.stockAdjustments.editor.movedOn':
+    'This stock adjustment can no longer be edited: it is now “{{status}}”.',
+  'administration.stockAdjustments.editor.record': 'The stock adjustment’s page',
+  'administration.stockAdjustments.editor.pickAgain':
+    'This item’s unit has changed since it was chosen — choose the item again, then write the quantity in its unit as it is now.',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'The server did not confirm the save, so this stock adjustment may have been saved. Look at the stock adjustments before saving again.',
+  'administration.stockAdjustments.editor.stale':
+    'This stock adjustment was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'This stock adjustment was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.stockAdjustments.editor.unread':
+    'This stock adjustment could not be read again — the form stays as it is, with your changes, and the adjustment may have changed since.',
+  // Where a goods receipt, a supplier return or an opening balance stands: one vocabulary for the three
+  // (administration-module-phase-5.md §9.4).
+  'administration.postingStatus.draft': 'Draft',
+  'administration.postingStatus.posted': 'Posted',
+  'administration.postingStatus.cancelled': 'Cancelled',
+  // The opening balances (P5.W2): the register, the record with its evidence and its two acts, what a
+  // refusal says, and the draft's editor (§9.4).
+  'administration.openingBalances.title': 'Opening balances',
+  'administration.openingBalances.create': 'New opening balance',
+  'administration.openingBalances.searchPlaceholder': 'Opening balance number',
+  'administration.openingBalances.filters.from': 'Posted from',
+  'administration.openingBalances.filters.to': 'Posted to',
+  'administration.openingBalances.filters.toLabel': 'Posted to',
+  'administration.openingBalances.empty.filtered': 'No opening balances match these filters.',
+  'administration.openingBalances.empty.none': 'No opening balances yet.',
+  'administration.openingBalances.empty.noneCreate':
+    'No opening balances yet — write one with «New opening balance».',
+  'administration.openingBalances.sections.opening': 'Opening balance',
+  'administration.openingBalances.noLines': 'This opening balance has no lines yet.',
+  'administration.openingBalances.unread':
+    'This opening balance could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.openingBalances.fields.asOfDate': 'Count date',
+  'administration.openingBalances.fields.preparedBy': 'Prepared by',
+  'administration.openingBalances.fields.postedBy': 'Posted by',
+  'administration.openingBalances.lines.costHint':
+    'For one {{unit}} — leave it empty if it is not known.',
+  'administration.openingBalances.lines.costHintNoUnit': 'Leave it empty if it is not known.',
+  'administration.openingBalances.lines.costWas':
+    'Written as {{cost}} for one {{unit}}, while the item is counted in {{now}} — write what one {{now}} cost, or leave it empty if it is not known.',
+  'administration.openingBalances.lines.unitNow':
+    'This item is now counted in {{unit}} — its quantity has to be written again before it is posted, and what one of it cost, if it is known.',
+  'administration.openingBalances.acts.edit': 'Edit opening balance',
+  'administration.openingBalances.acts.post': 'Post',
+  'administration.openingBalances.acts.cancel': 'Cancel opening balance',
+  'administration.openingBalances.reasons.outOfReach':
+    'This act needs its permission at the level of the whole company.',
+  'administration.openingBalances.reasons.separationOfDuties':
+    'Whoever writes or edits an opening balance does not post it: another person does.',
+  'administration.openingBalances.dialogs.post.title': 'Post the opening balance',
+  'administration.openingBalances.dialogs.post.body':
+    'The quantities of these lines are added to the warehouse’s balance, and a posted opening balance can never be edited — a mistake in it is put right with a stock adjustment.',
+  'administration.openingBalances.dialogs.post.items': 'Number of items',
+  'administration.openingBalances.dialogs.post.totals': 'Total quantities, unit by unit',
+  'administration.openingBalances.dialogs.post.amend':
+    'Nothing was posted. Whoever edits this opening balance cannot post it afterwards, so ask whoever wrote it to edit it, or cancel it.',
+  'administration.openingBalances.dialogs.post.unread':
+    'The opening balance could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.openingBalances.dialogs.post.landed':
+    'This posting is recorded in your name — check the opening balance on this page.',
+  'administration.openingBalances.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this opening balance.',
+  'administration.openingBalances.dialogs.cancel.title': 'Cancel the opening balance',
+  'administration.openingBalances.dialogs.cancel.body':
+    'A cancelled opening balance stays listed with no number and cannot be reopened, and the warehouse’s balance does not change.',
+  'administration.openingBalances.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the opening balance on this page.',
+  'administration.openingBalances.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this opening balance.',
+  'administration.openingBalances.updated': 'Opening balance saved',
+  'administration.openingBalances.outcomes.posted': 'Opening balance posted',
+  'administration.openingBalances.outcomes.cancelled': 'Opening balance cancelled',
+  'administration.openingBalances.outcomes.gone': 'You can no longer open this opening balance.',
+  'administration.openingBalances.refusals.stale':
+    'This opening balance changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.openingBalances.refusals.staleUnread':
+    'This opening balance changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.openingBalances.refusals.moved':
+    'This opening balance changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.openingBalances.refusals.warehouseInactive':
+    'This warehouse is retired, so it takes no opening balance.',
+  'administration.openingBalances.refusals.noLines':
+    'Add at least one line before posting the opening balance.',
+  'administration.openingBalances.refusals.unitChanged':
+    'Its unit has changed since the opening balance was written, so neither the quantity nor the cost holds.',
+  'administration.openingBalances.refusals.duplicateItem':
+    'An earlier line already has this item — write it once, with its whole quantity.',
+  'administration.openingBalances.refusals.alreadyMoved':
+    'This item has already moved in this warehouse, so it takes no opening balance — remove the line, and record its quantity with a stock adjustment whose reason is “Late opening balance”.',
+  'administration.openingBalances.refusals.future':
+    'The count date is after today — choose today or a day before it.',
+  'administration.openingBalances.attachments.none':
+    'No files were attached to this opening balance.',
+  'administration.openingBalances.attachments.full':
+    'The opening balance holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.openingBalances.attachments.labelHint':
+    'What the file is — such as the signed count sheet.',
+  'administration.openingBalances.attachments.removeBody':
+    'The file leaves this opening balance’s documents. It stays in the system’s records.',
+  'administration.openingBalances.editor.editTitle': 'Edit opening balance',
+  'administration.openingBalances.editor.leaveOut':
+    'Leave out what came on a purchase order whose goods receipt is not posted yet: posting it adds it to the balance.',
+  'administration.openingBalances.editor.noLines':
+    'No lines yet — add the items that were counted in the warehouse.',
+  'administration.openingBalances.editor.linesFull':
+    'An opening balance holds at most 100 lines — write the rest on a second one for the same warehouse.',
+  'administration.openingBalances.editor.notEditable': 'This opening balance cannot be edited now',
+  'administration.openingBalances.editor.movedOn':
+    'This opening balance can no longer be edited: it is now “{{status}}”.',
+  'administration.openingBalances.editor.record': 'The opening balance’s page',
+  'administration.openingBalances.editor.pickAgain':
+    'This item’s unit has changed since it was chosen — choose the item again, then write the quantity and the unit cost in its unit as it is now.',
+  'administration.openingBalances.editor.recordUnknown':
+    'The server did not confirm the save, so this opening balance may have been saved. Look at the opening balances before saving again.',
+  'administration.openingBalances.editor.shortYear': 'Write the year in four digits.',
+  'administration.openingBalances.editor.stale':
+    'This opening balance was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept, except on a line removed there. Check them, then save again.',
+  'administration.openingBalances.editor.staleUnread':
+    'This opening balance was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.openingBalances.editor.unread':
+    'This opening balance could not be read again — the form stays as it is, with your changes, and the opening balance may have changed since.',
+  // The goods receipts (P5.W3, P5.W4): what is due at the reader’s stores, the register, the record with
+  // its papers, its posting and its cancel, what is said above a draft, and its form
+  // (administration-module-phase-5.md §9.4).
+  'administration.nav.goodsReceipts': 'Goods receipts',
+  'administration.home.cards.goodsReceipts':
+    'What came to the warehouses on purchase orders, what was accepted and what was refused.',
+  'administration.home.dueDeliveries': 'Deliveries due at your warehouses',
+  'administration.goodsReceipts.receivable.title': 'Lines due',
+  'administration.goodsReceipts.receivable.searchPlaceholder': 'Order number or item',
+  'administration.goodsReceipts.receivable.late': 'Late',
+  'administration.goodsReceipts.receivable.ordered': 'Ordered',
+  'administration.goodsReceipts.receivable.received': 'Received',
+  'administration.goodsReceipts.receivable.draftBy': 'Draft written by {{name}} on {{day}}',
+  'administration.goodsReceipts.receivable.draftOf': 'Draft of {{day}}',
+  'administration.goodsReceipts.receivable.empty':
+    'Nothing is still to come to your warehouses within the branch chosen in the top bar.',
+  'administration.goodsReceipts.receivable.emptyOrder':
+    'Nothing on this purchase order is still to come to your warehouses within the branch chosen in the top bar.',
+  'administration.goodsReceipts.receivable.emptyFiltered':
+    'Nothing still to come matches these filters.',
+  'administration.goodsReceipts.receivable.record': 'Record the receipt',
+  'administration.goodsReceipts.receivable.recordOf':
+    'Record the receipt — purchase order {{number}}, {{store}}',
+  'administration.goodsReceipts.searchPlaceholder': 'Receipt, order or note no.',
+  'administration.goodsReceipts.rejected': 'Has refused goods',
+  'administration.goodsReceipts.filters.supplier': 'A chosen supplier',
+  'administration.goodsReceipts.filters.itemNone': 'No item matches.',
+  'administration.goodsReceipts.filters.orderIs': 'Purchase order:',
+  'administration.goodsReceipts.filters.order': 'A chosen purchase order',
+  'administration.goodsReceipts.filters.clearOrder': 'Clear the purchase order filter',
+  'administration.goodsReceipts.empty.filtered': 'No goods receipts match these filters.',
+  'administration.goodsReceipts.empty.none': 'No goods receipts yet.',
+  'administration.goodsReceipts.empty.noneCreate':
+    'No goods receipts yet — start from “Lines due”.',
+  'administration.goodsReceipts.exportFailed': 'The goods receipts were not exported',
+  'administration.goodsReceipts.sections.receipt': 'Goods receipt',
+  'administration.goodsReceipts.fields.deliveryNoteNo': 'Supplier’s delivery-note number',
+  'administration.goodsReceipts.fields.writtenBy': 'Written by',
+  'administration.goodsReceipts.noLines': 'This goods receipt has no lines yet.',
+  'administration.goodsReceipts.unread':
+    'This goods receipt could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.goodsReceipts.lines.delivered': 'Delivered by the supplier',
+  'administration.goodsReceipts.lines.accepted': 'Accepted',
+  'administration.goodsReceipts.lines.refused': 'Refused',
+  'administration.goodsReceipts.lines.returned': 'Returned',
+  'administration.goodsReceipts.lines.value': 'Value accepted before tax',
+  'administration.goodsReceipts.lines.toCome': 'Still to come',
+  'administration.goodsReceipts.lines.toComeIs': 'Still to come: {{qty}}',
+  'administration.goodsReceipts.lines.reasonCode': 'Reason for refusal',
+  'administration.goodsReceipts.lines.overToCome':
+    'More is accepted than is still to come now: {{qty}}.',
+  'administration.goodsReceipts.lines.reasonMissing':
+    'No reason for the refusal yet; it is needed before posting.',
+  'administration.goodsReceipts.lines.reasonWordsMissing':
+    'The reason “Other” is not explained yet; it is needed before posting.',
+  'administration.goodsReceipts.lines.unitNow':
+    'This item is now counted in {{unit}}; this line is in the purchase order’s unit, so the goods receipt is not posted until the unit is put back.',
+  'administration.goodsReceipts.lines.surplus':
+    'More was delivered than is still to come. What is above it cannot be accepted; its reason in the list is “Surplus”.',
+  'administration.goodsReceipts.rejectionReasons.damaged': 'Damaged',
+  'administration.goodsReceipts.rejectionReasons.offSpec': 'Off specification',
+  'administration.goodsReceipts.rejectionReasons.expired': 'Expired',
+  'administration.goodsReceipts.rejectionReasons.surplus': 'Surplus',
+  'administration.goodsReceipts.rejectionReasons.other': 'Other',
+  'administration.goodsReceipts.acts.edit': 'Edit goods receipt',
+  'administration.goodsReceipts.acts.post': 'Post',
+  'administration.goodsReceipts.acts.cancel': 'Cancel goods receipt',
+  'administration.goodsReceipts.acts.print': 'Print goods receipt',
+  'administration.goodsReceipts.acts.return': 'Return to supplier',
+  'administration.goodsReceipts.reasons.outOfReach':
+    'Your permission for this act does not reach this goods receipt — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.goodsReceipts.reasons.separationOfDuties':
+    'You approved this purchase order, so you may not post its goods receipt.',
+  'administration.goodsReceipts.reasons.notReceivable':
+    'Nothing is received on this purchase order any more.',
+  'administration.goodsReceipts.notes.approver':
+    'You approved this purchase order, so you may not post its goods receipt.',
+  'administration.goodsReceipts.notes.orderEnded':
+    'The purchase order is now “{{status}}”, so nothing is received on it. Cancel this draft.',
+  'administration.goodsReceipts.notes.otherDraft':
+    'There is another draft for the same purchase order and warehouse, written by {{name}} on {{day}}.',
+  'administration.goodsReceipts.notes.otherDraftOf':
+    'There is another draft for the same purchase order and warehouse, of {{day}}.',
+  'administration.goodsReceipts.notes.sameNote':
+    'This supplier’s delivery-note number is also on goods receipt {{number}}, written by {{name}} on {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteOf':
+    'This supplier’s delivery-note number is also on goods receipt {{number}}, of {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteClosed':
+    'This supplier’s delivery-note number is also on goods receipt {{number}}, which is outside your permission’s reach or the branch chosen in the top bar.',
+  'administration.goodsReceipts.notes.sameNoteDraft':
+    'This supplier’s delivery-note number is also on another draft goods receipt, written by {{name}} on {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteDraftOf':
+    'This supplier’s delivery-note number is also on another draft goods receipt, of {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteDraftClosed':
+    'This supplier’s delivery-note number is also on another draft goods receipt, which is outside your permission’s reach or the branch chosen in the top bar.',
+  'administration.goodsReceipts.notes.open': 'Open the goods receipt',
+  'administration.goodsReceipts.dialogs.post.title': 'Post goods receipt',
+  'administration.goodsReceipts.dialogs.post.body':
+    'The accepted quantities are added to the warehouse’s balance and taken off what is still to come. A posted goods receipt is never edited; a quantity accepted by mistake is corrected by a return of the kind “Correction of a receipt typed wrong”.',
+  'administration.goodsReceipts.dialogs.post.nothingAccepted':
+    'Nothing of this delivery was accepted, so neither the warehouse’s balance nor what is still to come changes. A posted goods receipt is never edited.',
+  'administration.goodsReceipts.dialogs.post.notKept':
+    'An item no warehouse keeps is recorded as received and adds to no balance.',
+  'administration.goodsReceipts.dialogs.post.nothingKept':
+    'No warehouse keeps the items accepted here, so the balance does not change. The quantities are taken off what is still to come. A posted goods receipt is never edited.',
+  'administration.goodsReceipts.dialogs.post.unread':
+    'The goods receipt could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.goodsReceipts.dialogs.post.landed':
+    'This posting is recorded in your name — check the goods receipt on this page.',
+  'administration.goodsReceipts.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this goods receipt.',
+  'administration.goodsReceipts.dialogs.cancel.body':
+    'A cancelled goods receipt stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor what is still to come changes.',
+  'administration.goodsReceipts.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the goods receipt on this page.',
+  'administration.goodsReceipts.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this goods receipt.',
+  'administration.goodsReceipts.dialogs.print.body':
+    'This goods receipt was printed before. Each new print carries its copy number.',
+  'administration.goodsReceipts.outcomes.posted': 'Goods receipt posted',
+  'administration.goodsReceipts.outcomes.cancelled': 'Goods receipt cancelled',
+  'administration.goodsReceipts.outcomes.gone': 'You can no longer open this goods receipt.',
+  'administration.goodsReceipts.paper.title': 'Goods receipt',
+  'administration.goodsReceipts.paper.signature.postedBy': 'Posted by',
+  'administration.goodsReceipts.paper.signature.deliveredBy': 'Delivered by',
+  'administration.goodsReceipts.paper.maybeCounted':
+    'This print may have been counted although it did not reach you. Check the number of prints on the page of {{number}} before you print again.',
+  'administration.goodsReceipts.refusals.stale':
+    'This goods receipt changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.goodsReceipts.refusals.staleUnread':
+    'This goods receipt changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.goodsReceipts.refusals.moved':
+    'This goods receipt changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.goodsReceipts.refusals.noLines':
+    'Record what came of at least one line before posting the goods receipt.',
+  'administration.goodsReceipts.refusals.unitChanged':
+    'This item’s unit has changed since the purchase order was written, so the goods receipt is not posted until it is put back.',
+  'administration.goodsReceipts.refusals.notReceivable':
+    'This purchase order takes no goods receipt now.',
+  'administration.goodsReceipts.refusals.otherWarehouse':
+    'Nothing on this purchase order goes to this warehouse. Start from “Lines due”.',
+  'administration.goodsReceipts.refusals.unknownLine':
+    'This line is no longer on the purchase order.',
+  'administration.goodsReceipts.refusals.duplicateLine':
+    'This line is on the goods receipt twice. Keep it once.',
+  'administration.goodsReceipts.refusals.lineOtherWarehouse':
+    'This line goes to another warehouse.',
+  'administration.goodsReceipts.refusals.qtyTooLarge':
+    'Only {{qty}} of this line is still to come, so no more can be accepted.',
+  'administration.goodsReceipts.refusals.qtyNone':
+    'Nothing of this line is still to come, so none can be accepted.',
+  'administration.goodsReceipts.refusals.itemInactive':
+    'This item is retired, so none of it can be accepted. Write 0 as accepted, or ask for the item to be made active again.',
+  'administration.goodsReceipts.refusals.paperNotAvailable':
+    'This goods receipt cannot be printed as it stands now.',
+  'administration.goodsReceipts.attachments.title': 'Delivery documents',
+  'administration.goodsReceipts.attachments.none': 'No files were attached to this goods receipt.',
+  'administration.goodsReceipts.attachments.full':
+    'The goods receipt holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.goodsReceipts.attachments.labelHint':
+    'What the file is — such as the supplier’s delivery note, the packing list, or a photo of refused goods.',
+  'administration.goodsReceipts.attachments.removeBody':
+    'The file leaves this goods receipt’s documents. It stays in the system’s records.',
+  'administration.goodsReceipts.attachments.unconfirmed':
+    'The server did not confirm this — check the delivery documents on this page.',
+  'administration.goodsReceipts.signedCopy.title': 'Signed goods receipt',
+  'administration.goodsReceipts.signedCopy.removeBody':
+    'The signed copy is taken off the goods receipt and can no longer be opened; another can be uploaded in its place.',
+  'administration.goodsReceipts.returns.title': 'Returns of this goods receipt',
+  'administration.goodsReceipts.updated': 'Goods receipt saved',
+  'administration.goodsReceipts.errors.delivered':
+    'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it came.',
+  'administration.goodsReceipts.errors.accepted': 'Write a whole number from 0 to 1,000,000.',
+  'administration.goodsReceipts.errors.acceptedOverDelivered':
+    'More is accepted than was delivered.',
+  'administration.goodsReceipts.editor.newTitle': 'New goods receipt',
+  'administration.goodsReceipts.editor.startsFromOrder':
+    'A goods receipt starts from a purchase order and a warehouse',
+  'administration.goodsReceipts.editor.linesHint':
+    'Leave a line empty when none of it came: it is not saved.',
+  'administration.goodsReceipts.editor.neededToPost': 'Needed before posting.',
+  'administration.goodsReceipts.editor.notEditable': 'This goods receipt cannot be edited now',
+  'administration.goodsReceipts.editor.movedOn':
+    'This goods receipt can no longer be edited: it is now “{{status}}”.',
+  'administration.goodsReceipts.editor.record': 'The goods receipt’s page',
+  'administration.goodsReceipts.editor.orderEnded':
+    'This draft cannot be saved: the purchase order is now “{{status}}”, so nothing is received on it.',
+  'administration.goodsReceipts.editor.recordUnknown':
+    'The server did not confirm the save, so this goods receipt may have been saved. Look at the goods receipts before saving again.',
+  'administration.goodsReceipts.editor.drafts': 'This purchase order’s drafts',
+  'administration.goodsReceipts.editor.stale':
+    'This goods receipt was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.goodsReceipts.editor.staleUnread':
+    'This goods receipt was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.goodsReceipts.editor.unread':
+    'This goods receipt could not be read again — the form stays as it is, with your changes, and the receipt may have changed since.',
+  'administration.goodsReceipts.editor.dueUnread':
+    'What is still to come could not be read again — the figures on the lines are from the last reading and may have changed since.',
+  'administration.goodsReceipts.editor.dueNeverRead':
+    'The purchase order’s lines due could not be read, so only this draft’s own lines are shown.',
+  'administration.goodsReceipts.editor.emptyOrder':
+    'There is nothing on this purchase order that you can receive for this warehouse now.',
+  // The supplier returns (P5.W4): the register, the record with its files, its posting and its cancel, and
+  // the form. The kinds, the reasons and what became of the quantity on the order are what a goods receipt
+  // and its order say of a return too (P5.W5a; administration-module-phase-5.md §9.4).
+  'administration.nav.supplierReturns': 'Supplier returns',
+  'administration.home.cards.supplierReturns':
+    'Goods sent back to suppliers, and receipts typed wrong and put right.',
+  'administration.supplierReturns.searchPlaceholder': 'Return or receipt number',
+  'administration.supplierReturns.columns.reasons': 'Reasons',
+  'administration.supplierReturns.filters.receiptIs': 'Goods receipt:',
+  'administration.supplierReturns.filters.receipt': 'A chosen goods receipt',
+  'administration.supplierReturns.filters.clearReceipt': 'Clear the goods receipt filter',
+  'administration.supplierReturns.empty.filtered': 'No supplier returns match these filters.',
+  'administration.supplierReturns.empty.none': 'No supplier returns yet.',
+  'administration.supplierReturns.empty.noneCreate':
+    'No supplier returns yet — start from a posted goods receipt.',
+  'administration.supplierReturns.sections.return': 'Supplier return',
+  'administration.supplierReturns.fields.receipt': 'Goods receipt',
+  'administration.supplierReturns.fields.kind': 'Kind of return',
+  'administration.supplierReturns.fields.effect': 'Effect on the purchase order',
+  'administration.supplierReturns.noLines': 'This supplier return has no lines yet.',
+  'administration.supplierReturns.unread':
+    'This supplier return could not be read again — the page shows it as it was last read, and it may have changed since.',
+  'administration.supplierReturns.kinds.goods': 'Goods sent back to the supplier',
+  'administration.supplierReturns.kinds.correction': 'Correction of a receipt typed wrong',
+  'administration.supplierReturns.order.tookBack':
+    'The quantity was taken off what the order received.',
+  'administration.supplierReturns.order.unchanged': 'What the order received did not change.',
+  'administration.supplierReturns.reasonCodes.damaged': 'Damaged',
+  'administration.supplierReturns.reasonCodes.offSpec': 'Off specification',
+  'administration.supplierReturns.reasonCodes.expired': 'Expired',
+  'administration.supplierReturns.reasonCodes.entryError': 'Receipt typed wrong',
+  'administration.supplierReturns.reasonCodes.other': 'Other',
+  'administration.supplierReturns.lines.qty': 'Quantity returned',
+  'administration.supplierReturns.lines.returnable': 'Left to return',
+  'administration.supplierReturns.lines.returnableIs': 'Left to return: {{qty}}',
+  'administration.supplierReturns.lines.reasonCode': 'Reason for the return',
+  'administration.supplierReturns.lines.value': 'Value returned before tax',
+  'administration.supplierReturns.lines.reasonWordsMissing':
+    'The reason “Other” is not explained yet; it is needed before posting.',
+  'administration.supplierReturns.lines.overReturnable':
+    'More than is left to return now: {{qty}}.',
+  'administration.supplierReturns.effects.comesAgain':
+    'Once posted, the quantity is still to come on the purchase order again.',
+  'administration.supplierReturns.effects.reopensOrder':
+    'The purchase order closed when its delivery was complete: posting this reopens it, and the quantity is still to come on it again.',
+  'administration.supplierReturns.effects.backToRequests':
+    'The purchase order was ended before all of it came: it stays closed, and once posted the quantity goes back to the purchase requests.',
+  'administration.supplierReturns.effects.orderUnchanged':
+    'The purchase order is closed: this return does not change it, and nothing comes on it in its place.',
+  'administration.supplierReturns.acts.edit': 'Edit supplier return',
+  'administration.supplierReturns.acts.post': 'Post',
+  'administration.supplierReturns.acts.cancel': 'Cancel supplier return',
+  'administration.supplierReturns.acts.print': 'Print supplier return',
+  'administration.supplierReturns.reasons.outOfReach':
+    'Your permission for this act does not reach this supplier return — its warehouse’s branch, or the branch chosen in the top bar.',
+  'administration.supplierReturns.dialogs.post.title': 'Post supplier return',
+  'administration.supplierReturns.dialogs.post.body':
+    'These quantities are taken off the warehouse’s balance, as they go back to the supplier. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.bodyCorrection':
+    'These quantities are taken off the warehouse’s balance, as they were typed wrong on the goods receipt. Nothing goes back to the supplier. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.nothingMoves':
+    'None of these lines entered the warehouse’s balance when received, so the balance does not change. A posted supplier return is never edited.',
+  'administration.supplierReturns.dialogs.post.notKept':
+    'A line that never entered the warehouse’s balance takes nothing off it.',
+  'administration.supplierReturns.dialogs.post.unread':
+    'The supplier return could not be read again, so it cannot be posted now. Close this window, then press “Retry” on the page.',
+  'administration.supplierReturns.dialogs.post.landed':
+    'This posting is recorded in your name — check the supplier return on this page.',
+  'administration.supplierReturns.dialogs.post.overtaken':
+    'The server did not confirm your posting. Another user posted this supplier return.',
+  'administration.supplierReturns.dialogs.cancel.body':
+    'A cancelled supplier return stays listed with no number and cannot be reopened. Neither the warehouse’s balance nor the purchase order changes.',
+  'administration.supplierReturns.dialogs.cancel.landed':
+    'This cancellation is recorded in your name — check the supplier return on this page.',
+  'administration.supplierReturns.dialogs.cancel.overtaken':
+    'The server did not confirm your cancellation. Another user cancelled this supplier return.',
+  'administration.supplierReturns.outcomes.posted': 'Supplier return posted',
+  'administration.supplierReturns.outcomes.cancelled': 'Supplier return cancelled',
+  'administration.supplierReturns.outcomes.gone': 'You can no longer open this supplier return.',
+  'administration.supplierReturns.paper.title': 'Supplier return',
+  'administration.supplierReturns.paper.signature.supplier':
+    'Supplier’s representative who takes the goods',
+  'administration.supplierReturns.refusals.stale':
+    'This supplier return changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.supplierReturns.refusals.staleUnread':
+    'This supplier return changed after it was opened, and it could not be read again — the page still shows it as it was, and trying again now would be refused too. Close this window, then press “Retry” on the page to read it again.',
+  'administration.supplierReturns.refusals.moved':
+    'This supplier return changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.supplierReturns.refusals.noLines':
+    'Add at least one line before posting the supplier return.',
+  'administration.supplierReturns.refusals.qtyTooLarge':
+    'Only {{qty}} of this line is left to return, so no more can go back.',
+  'administration.supplierReturns.refusals.qtyNone': 'Nothing of this line is left to return.',
+  'administration.supplierReturns.refusals.unknownLine': 'This line is not on the goods receipt.',
+  'administration.supplierReturns.refusals.duplicateLine':
+    'This line is on the supplier return twice. Keep it once.',
+  'administration.supplierReturns.refusals.mixed':
+    'A correction of the receipt and goods sent back do not stand on one supplier return.',
+  'administration.supplierReturns.refusals.notPosted':
+    'This goods receipt is not posted, so no supplier return is written on it.',
+  'administration.supplierReturns.refusals.unitChanged':
+    'This item’s unit has changed since the goods receipt was written, so the supplier return is not posted until it is put back.',
+  'administration.supplierReturns.refusals.paperNotAvailable':
+    'This supplier return cannot be printed as it stands now.',
+  'administration.supplierReturns.attachments.none':
+    'No files were attached to this supplier return.',
+  'administration.supplierReturns.attachments.full':
+    'The supplier return holds 20 files, as many as it takes — remove one to attach another.',
+  'administration.supplierReturns.attachments.labelHint':
+    'What the file is — such as a photo of the damage or the supplier’s receipt for the goods.',
+  'administration.supplierReturns.attachments.removeBody':
+    'The file leaves this supplier return’s documents. It stays in the system’s records.',
+  'administration.supplierReturns.signedCopy.title': 'Signed supplier return',
+  'administration.supplierReturns.signedCopy.removeBody':
+    'The signed copy is taken off the supplier return and can no longer be opened; another can be uploaded in its place.',
+  'administration.supplierReturns.updated': 'Supplier return saved',
+  'administration.supplierReturns.errors.qty':
+    'Write a whole number from 1 to 1,000,000, or leave the line empty if none of it goes back.',
+  'administration.supplierReturns.editor.newTitle': 'New supplier return',
+  'administration.supplierReturns.editor.startsFromReceipt':
+    'A supplier return starts from a posted goods receipt',
+  'administration.supplierReturns.editor.nothingLeft':
+    'Nothing on this goods receipt is left to return.',
+  'administration.supplierReturns.editor.correctionIs':
+    'Nothing goes back to the supplier: this corrects what the goods receipt says, and the warehouse’s balance goes down by what the receipt added of this quantity.',
+  'administration.supplierReturns.editor.linesHint':
+    'Leave a line empty when none of it goes back: it is not saved.',
+  'administration.supplierReturns.editor.neededToPost': 'Needed before posting.',
+  'administration.supplierReturns.editor.recordUnknown':
+    'The server did not confirm the save, so this supplier return may have been saved. Look at the supplier returns before saving again.',
+  'administration.supplierReturns.editor.drafts': 'This goods receipt’s draft returns',
+  'administration.supplierReturns.editor.notEditable': 'This supplier return cannot be edited now',
+  'administration.supplierReturns.editor.movedOn':
+    'This supplier return can no longer be edited: it is now “{{status}}”.',
+  'administration.supplierReturns.editor.record': 'The supplier return’s page',
+  'administration.supplierReturns.editor.unread':
+    'This supplier return could not be read again — the form stays as it is, with your changes, and the return may have changed since.',
+  'administration.supplierReturns.editor.returnableUnread':
+    'What is left to return could not be read again — the figures on the lines are from the last reading and may have changed since.',
+  'administration.supplierReturns.editor.returnableNeverRead':
+    'The goods receipt’s lines left to return could not be read, so only this draft’s own lines are shown.',
+  'administration.supplierReturns.editor.stale':
+    'This supplier return was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.supplierReturns.editor.staleUnread':
+    'This supplier return was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
   // The procurement policy (P3.W3): how many valid quotations each value band needs, and the titles
   // and names that sign the papers (administration-module-phase-3.md §8.3, §9.4).
   'administration.nav.procurementPolicy': 'Procurement policy',
@@ -21252,15 +22832,15 @@ const en: Record<string, string> = {
     'Must be more than the band before it ({{amount}}).',
   'administration.procurementPolicy.signatories.title': 'Purchasing paper signatures',
   'administration.procurementPolicy.signatories.hint':
-    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too.',
+    'Each name is printed under its title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand. A request for quotation already issued keeps the titles and names it was issued with, on its award sheet too. A purchase order keeps those in force when it was last submitted.',
   'administration.procurementPolicy.signatories.roles.procurementOfficer': 'Procurement officer',
   'administration.procurementPolicy.signatories.roles.procurementManager': 'Procurement manager',
   'administration.procurementPolicy.signatories.roles.affairsManager':
     'Administrative Affairs manager',
   'administration.procurementPolicy.signatories.signs.procurementOfficer':
-    'Signs requests for quotation and award sheets',
+    'Signs requests for quotation, award sheets and purchase orders',
   'administration.procurementPolicy.signatories.signs.procurementManager':
-    'Signs requests for quotation and award sheets',
+    'Signs requests for quotation, award sheets and purchase orders',
   'administration.procurementPolicy.signatories.signs.affairsManager': 'Signs award sheets',
   'administration.procurementPolicy.signatories.fields.title': 'Title',
   'administration.procurementPolicy.signatories.fields.name': 'Name',
@@ -21331,9 +22911,11 @@ const en: Record<string, string> = {
   'executive.figure.goldBars': 'Bars in the vault',
   'executive.figure.goldReceived': 'Weight received',
   'executive.figure.goldDelivered': 'Weight delivered',
-  'executive.figure.purchaseRequestsAwaiting': 'Purchases awaiting approval',
+  'executive.figure.purchaseRequestsAwaiting': 'Purchase requests to approve',
   'executive.figure.purchaseRequestsSourcing': 'Purchases awaiting sourcing',
   'executive.figure.purchaseRequestsSubmitted': 'Purchase requests submitted',
+  'executive.figure.purchaseOrdersAwaiting': 'Purchase orders to approve',
+  'executive.figure.stockAdjustmentsAwaiting': 'Stock adjustments to approve',
   'executive.figure.suppliersActive': 'Active suppliers',
   'executive.level.critical': 'Needs intervention',
   'executive.level.warn': 'Needs follow-up',
@@ -21382,18 +22964,22 @@ const en: Record<string, string> = {
     'Some requests could not be read just now, so this list may be incomplete.',
   'executive.tab.counted': '{{label}} ({{count}})',
   'executive.decision.purchaseRequest': 'Purchase request, items: {{count}}',
+  'executive.decision.purchaseOrder': 'Purchase order, lines: {{count}}',
+  'executive.decision.stockAdjustment': 'Stock adjustment, lines: {{count}}',
   'executive.decision.leaveRequest': '{{type}}: {{name}}',
   'executive.decision.leave': 'Leave',
   'executive.decision.neededBy': 'needed by {{day}}',
   'executive.decision.leaveDays': '{{from}} to {{to}}, days: {{days}}',
-  'executive.decide.approve': 'Approve request',
-  'executive.decide.reject': 'Reject request',
+  'executive.decision.marketingContract': 'Contract: {{title}}',
+  'executive.decision.marketingAnnex': 'Annex: {{title}}',
   'executive.decide.comment': 'Comment',
   'executive.decide.reason': 'Reason for rejection',
-  'executive.decide.done.approved': 'Request approved',
+  'executive.decide.done.approved': 'Approved',
   'executive.decide.moved':
     'This request is no longer waiting, or its decision is somebody else’s. The list has been refreshed.',
-  'executive.decide.done.rejected': 'Request rejected',
+  'executive.decide.changed':
+    'This request has changed since the list was last read. The list has been refreshed: open it again from there.',
+  'executive.decide.done.rejected': 'Rejected',
   'executive.note.write': 'Send a note to the decision-maker',
   'executive.note.title': 'Note to the decision-maker',
   'executive.note.text': 'Note',
@@ -21474,12 +23060,12 @@ const en: Record<string, string> = {
   'compliance.folder.edit': 'Edit folder',
   'compliance.folder.delete': 'Delete folder',
   'compliance.folder.downloadAll': 'Download all',
-  'compliance.folder.upload': 'Upload file',
+  'compliance.folder.upload': 'Upload files',
   'compliance.folder.showMore': 'Show more files',
   'compliance.folder.sharedWith': 'Shared with: {{names}}',
   'compliance.folder.notShared': 'Not shared with anyone yet — edit the folder to choose who sees it.',
   'compliance.folder.empty': 'This folder holds no files yet.',
-  'compliance.folder.emptyManager': 'This folder holds no files yet — add one with «Upload file».',
+  'compliance.folder.emptyManager': 'This folder holds no files yet — add files with «Upload files».',
   'compliance.folder.deleteTitle': 'Delete the folder «{{name}}»?',
   'compliance.folder.deleteBody':
     'The folder and its {{n}} files leave the shelf for everyone it is shared with. The record of who opened each file is kept.',
@@ -21508,18 +23094,30 @@ const en: Record<string, string> = {
   'compliance.people.accountActive': 'Has an active account',
   'compliance.people.accountInactive': 'No active account',
   'compliance.people.exited': 'Left the company',
-  'compliance.upload.title': 'Upload a file',
-  'compliance.upload.file': 'File',
-  'compliance.upload.fileHint': 'PDF, Word or Excel, up to {{size}} MB.',
+  'compliance.upload.title': 'Upload files',
+  'compliance.upload.file': 'Files',
+  'compliance.upload.fileHint':
+    'PDF, Word or Excel, up to {{size}} MB each. You can choose several at once.',
+  'compliance.upload.ownNames':
+    'PDF, Word or Excel, up to {{size}} MB each. Each file keeps its own name; it can be changed later.',
   'compliance.upload.pick': 'Choose a file',
   'compliance.upload.pickAnother': 'Choose another file',
   'compliance.upload.name': 'Name shown',
   'compliance.upload.nameHint': 'The file’s own name unless you type another; it can be changed later.',
-  'compliance.upload.wrongType': 'Only PDF, Word (.doc, .docx) and Excel (.xls, .xlsx) files are accepted.',
+  'compliance.upload.wrongType':
+    'Not added: {{names}}. Only PDF, Word (.doc, .docx) and Excel (.xls, .xlsx) files are accepted.',
   'compliance.upload.tooLarge': 'The file is larger than {{size}} MB.',
   'compliance.upload.save': 'Upload',
   'compliance.upload.progress': 'Upload progress',
   'compliance.upload.done': 'File uploaded',
+  'compliance.upload.sentOf': '{{done}} of {{total}} uploaded',
+  'compliance.upload.stopping': 'Stopping — waiting for the file already sent…',
+  'compliance.upload.stop': 'Stop',
+  'compliance.upload.stopped': 'Upload stopped. {{done}} of {{total}} confirmed uploaded.',
+  'compliance.upload.partly': '{{done}} of {{total}} confirmed uploaded',
+  'compliance.upload.failedEach': '{{names}} — for each file: {{reason}}',
+  'compliance.upload.unanswered':
+    'Stopped before the server answered, so this file may already be in the folder. Check the folder before uploading it again.',
   'compliance.rename.title': 'Rename file',
   'compliance.rename.name': 'Name shown',
   'compliance.rename.done': 'File renamed',
@@ -22314,7 +23912,9 @@ const ar: Record<string, string> = {
   'platform.auth.login.offline':
     'هذا الجهاز غير متصل بالإنترنت. يُرجى التحقق من الاتصال والمحاولة مرة أخرى.',
   'platform.auth.login.unreachable':
-    'تعذّر الوصول إلى الخادم. قد يكون الاتصال قد انقطع، أو تكون الخدمة قيد إعادة التشغيل. يُرجى المحاولة بعد قليل.',
+    'تعذّر الوصول إلى النظام من هذا الجهاز، وغالبًا ما يكون السبب ضعف الاتصال بالإنترنت أو انقطاعه. يُرجى التحقق من شبكة الواي فاي أو بيانات الهاتف، ثم المحاولة مرة أخرى.',
+  'platform.auth.login.slow':
+    'الاتصال بطيء أو متقطع. تستمر المحاولة تلقائيًا، يُرجى الانتظار وعدم إغلاق هذه الصفحة.',
   'platform.auth.passkey.signIn': 'الدخول بالبصمة أو الوجه',
   'platform.auth.passkey.or': 'أو',
   'platform.auth.passkey.invalid': 'لم يُقبل الدخول بالبصمة. ادخل بكلمة المرور، ثم أضف هذا الجهاز من جديد من صفحة الأمان.',
@@ -22749,6 +24349,7 @@ const ar: Record<string, string> = {
   'notifications.title': 'الإشعارات',
   'notifications.empty': 'لا توجد لديك إشعارات',
   'notifications.seeAll': 'عرض كل الإشعارات',
+  'notifications.open': 'فتح',
   'notifications.markRead': 'تعليم كمقروء',
   'notifications.markAllRead': 'تعليم الكل كمقروء',
   'notifications.archive': 'أرشفة',
@@ -24439,6 +26040,11 @@ const ar: Record<string, string> = {
   'leave.step.officer': 'مسؤول المواقف',
   'leave.decision.approved': 'اعتمد',
   'leave.decision.rejected': 'رفض',
+  'leave.decided.approved': 'تم اعتماد الإجازة',
+  'leave.decided.rejected': 'تم رفض الإجازة',
+  'leave.decided.passedOn': 'تم تسجيل موافقتك',
+  'leave.decided.toHr': 'أُرسل الطلب إلى الموارد البشرية لاعتماده.',
+  'leave.decided.toNextStep': 'انتقل الطلب إلى خطوة الموافقة التالية.',
   'leave.confirm.approve': 'اعتماد هذا الطلب؟',
   'leave.confirm.reject': 'رفض هذا الطلب؟',
   'leave.confirm.cancel': 'إلغاء هذا الطلب؟',
@@ -25192,6 +26798,9 @@ const ar: Record<string, string> = {
     'افتح النظام من متصفح Chrome على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
   'attendance.mobile.otherBrowser.ios':
     'افتح النظام من متصفح Safari على هذا الموبايل نفسه، ثم سجّل حضورك منه.',
+  'attendance.mobile.oldPhone.title': 'لا يمكن تسجيل الحضور من هذا الموبايل',
+  'attendance.mobile.oldPhone.body':
+    'إصدار Android عليه أقدم من 7، ولا يمكن لأي متصفح عليه التحقق من بصمتك. سجّل حضورك وانصرافك من جهاز البصمة، أو استخدم موبايلًا أحدث.',
   'attendance.mobile.tryBrowser.android':
     'لم يتم التحقق من البصمة. حاول مرة أخرى، وإن تكرر ذلك فافتح النظام من متصفح Chrome على هذا الموبايل نفسه.',
   'attendance.mobile.tryBrowser.ios':
@@ -25250,7 +26859,32 @@ const ar: Record<string, string> = {
   'attendance.mobile.location.imprecise':
     'موقعك غير دقيق بما يكفي (±{{meters}} م). فعّل الموقع الدقيق.',
   'attendance.mobile.location.ok': 'تم تحديد موقعك بدقة {{meters}} م',
+  'attendance.mobile.place.inside': 'أنت داخل منطقة الحضور: {{area}}',
+  'attendance.mobile.place.outside':
+    'أنت خارج مناطق الحضور، على بعد {{distance}} تقريبًا من {{area}}',
+  'attendance.mobile.place.noArea':
+    'لا توجد منطقة حضور مفعّلة حاليًا. يُرجى التواصل مع الموارد البشرية.',
+  'attendance.mobile.place.closer': 'اقترب من المنطقة، وستتغيّر هذه الرسالة عند دخولك إليها.',
+  'attendance.mobile.place.settle':
+    'موقعك غير دقيق حتى الآن (±{{meters}} م). انتظر لحظات في مكان مفتوح حتى تتحسّن دقته.',
   'attendance.mobile.location.retry': 'إعادة المحاولة',
+  'attendance.mobile.allow.show': 'كيف أسمح باستخدام الموقع؟',
+  'attendance.mobile.allow.android.site':
+    'افتح المتصفح الذي تستخدم النظام منه (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة. اضغط النقاط الثلاث، ثم «الإعدادات»، ثم «إعدادات الموقع الإلكتروني»، ثم «الموقع الجغرافي».',
+  'attendance.mobile.allow.android.choose':
+    'ابحث عن عنوان هذا النظام بين المواقع المحظورة، واضغط عليه، ثم اختر «السماح».',
+  'attendance.mobile.allow.android.phone':
+    'افتح إعدادات الموبايل، ثم «الموقع الجغرافي»، وتأكد أنه مفعّل. ثم افتح «أذونات التطبيقات»، واختر المتصفح، واسمح له به أثناء استخدام التطبيق.',
+  'attendance.mobile.allow.ios.services':
+    'افتح «الإعدادات»، ثم «الخصوصية والأمن»، ثم «خدمات الموقع»، وتأكد أنها مفعّلة.',
+  'attendance.mobile.allow.ios.browser':
+    'اختر المتصفح الذي تفتح منه النظام، «مواقع Safari» أو «Chrome»، ثم اختر «أثناء استخدام التطبيق».',
+  'attendance.mobile.allow.ios.safari':
+    'إن كان متصفحك Safari، فارجع إلى «الإعدادات»، وافتح «Safari» (وقد تجده داخل «التطبيقات»)، ثم «الموقع»، واختر «السؤال».',
+  'attendance.mobile.allow.reopen':
+    'أغلق النظام ثم افتحه من جديد. وإذا سُئلت عن استخدام الموقع، فاختر «السماح».',
+  'attendance.mobile.allow.still':
+    'قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر. وإذا ظل الموقع محظورًا، فتواصل مع الموارد البشرية.',
   'attendance.mobile.precise.show': 'كيف أفعّل الموقع الدقيق؟',
   'attendance.mobile.precise.android.appInfo':
     'اضغط مطوّلًا على أيقونة المتصفح (مثل Chrome)، حتى إن كنت تفتح النظام من أيقونته الخاصة، ثم اختر «معلومات عن التطبيق».',
@@ -25266,7 +26900,8 @@ const ar: Record<string, string> = {
   'attendance.mobile.precise.reopen': 'أغلق النظام ثم افتحه من جديد.',
   'attendance.mobile.precise.still':
     'إذا ظل موقعك غير دقيق، فأوقف وضع توفير الطاقة، وقف بالقرب من نافذة أو في مكان مفتوح. قد تختلف أسماء هذه الإعدادات من موبايل إلى آخر.',
-  'attendance.mobile.refusal.outsideAreas': 'أنت خارج مناطق الحضور المسموح بها. تم تسجيل المحاولة.',
+  'attendance.mobile.refusal.outsideAreas':
+    'لم يتم التسجيل: كان موقعك خارج مناطق الحضور وقت المحاولة. أعد المحاولة بعد دخولك المنطقة. إذا كنت في مكان عملك بالفعل، فيُرجى التواصل مع الموارد البشرية.',
   'attendance.mobile.refusal.lowAccuracy':
     'لم يكن موقعك دقيقًا بما يكفي. فعّل الموقع الدقيق ثم أعد المحاولة.',
   'attendance.mobile.refusal.locationUnavailable':
@@ -25404,6 +27039,7 @@ const ar: Record<string, string> = {
   'attendance.accounts.totals.accounts': 'إجمالي الحسابات',
   'attendance.accounts.totals.notActivated': 'لم تُفعَّل بعد',
   'attendance.accounts.totals.activated': 'مُفعّلة',
+  'attendance.accounts.totals.noAccount': 'بدون حساب',
   'attendance.accounts.totals.punched': 'بصموا في هذا اليوم',
   'attendance.accounts.totals.punchedToday': 'بصموا اليوم',
   'attendance.accounts.totals.notPunched': 'لم يبصموا في هذا اليوم',
@@ -25416,16 +27052,13 @@ const ar: Record<string, string> = {
   'attendance.accounts.col.activatedAt': 'تاريخ التفعيل',
   'attendance.accounts.col.lastLoginAt': 'آخر تسجيل دخول',
   'attendance.accounts.col.punch': 'البصمة',
-  'attendance.accounts.state.activated': 'مُفعّل',
-  'attendance.accounts.state.notActivated': 'لم يُفعَّل بعد',
   'attendance.accounts.punch.punched': 'بصم',
   'attendance.accounts.punch.notPunched': 'لم يبصم',
   'attendance.accounts.punch.between': 'من {{first}} إلى {{last}}',
   'attendance.accounts.origin.web': 'من الويب',
-  'attendance.accounts.empty.none': 'لا يوجد موظف له حساب بعد',
-  'attendance.accounts.empty.noneHint':
-    'عندما يُنشأ حساب لموظف على رأس العمل، يظهر هنا.',
-  'attendance.accounts.empty.filtered': 'لا توجد حسابات مطابقة لهذه التصفية',
+  'attendance.accounts.empty.none': 'لا يوجد موظفون بعد',
+  'attendance.accounts.empty.noneHint': 'يظهر هنا كل موظف على رأس العمل، له حساب أو بدون حساب.',
+  'attendance.accounts.empty.filtered': 'لا يوجد موظفون مطابقون لهذه التصفية',
   'attendance.mobileDevices.title': 'موبايلات الحضور',
   'attendance.mobileDevices.tab.active': 'المسجّلة',
   'attendance.mobileDevices.tab.revoked': 'المحذوفة',
@@ -25513,6 +27146,35 @@ const ar: Record<string, string> = {
   'attendance.attempts.filter.employee': 'الموظف',
   'attendance.attempts.filter.employeeSearch': 'الاسم أو الكود',
   'attendance.attempts.filter.noEmployees': 'لا يوجد موظف مطابق لهذا البحث',
+  'attendance.attempts.filter.area': 'أقرب منطقة',
+  'attendance.attempts.filter.allAreas': 'كل المناطق',
+  'attendance.attempts.filter.chosenArea': 'المنطقة المختارة',
+  'attendance.attempts.filter.onlyThisArea': 'عرض المحاولات الأقرب إلى هذه المنطقة فقط',
+  'attendance.attempts.byArea.title': 'الرفض حسب أقرب منطقة',
+  'attendance.attempts.byArea.hint':
+    'المرفوضون خارج مناطق الحضور. يُحسب كل موظف مرة واحدة في كل منطقة كان الأقرب إليها، حسب بُعده المعتاد عند أول محاولة في اليوم.',
+  'attendance.attempts.byArea.col.area': 'المنطقة',
+  'attendance.attempts.byArea.col.employees': 'الموظفون',
+  'attendance.attempts.byArea.col.attempts': 'المحاولات',
+  'attendance.attempts.byArea.col.near': 'حتى {{to}}',
+  'attendance.attempts.byArea.col.middle': 'من {{from}} إلى {{to}}',
+  'attendance.attempts.byArea.col.far': 'أكثر من {{from}}',
+  'attendance.attempts.byArea.col.distance': 'البُعد المعتاد',
+  'attendance.attempts.byArea.col.accuracy': 'الدقة المعتادة',
+  'attendance.attempts.byArea.tight': 'راجع حدودها',
+  'attendance.attempts.byArea.picked': 'معروضة في القائمة',
+  'attendance.attempts.byArea.state.paused': 'موقوفة',
+  'attendance.attempts.byArea.state.removed': 'محذوفة',
+  'attendance.attempts.byArea.changed': 'آخر تعديل للمنطقة: {{day}}',
+  'attendance.attempts.byArea.read.near':
+    'عدة موظفين على بعد لا يتجاوز {{to}} من منطقة واحدة: قد تكون حدودها أضيق من مكان العمل.',
+  'attendance.attempts.byArea.read.far':
+    'أكثر من {{from}}: كان الموظف في مكان آخر، أو ليست لمكان عمله منطقة.',
+  'attendance.attempts.byArea.read.accuracy':
+    'بُعد معتاد أقل من الدقة: قد يكون السبب دقة الموبايل لا حدود المنطقة.',
+  'attendance.attempts.byArea.showAll': 'عرض كل المناطق ({{count}})',
+  'attendance.attempts.byArea.showFewer': 'عرض أقل',
+  'attendance.attempts.byArea.edit': 'مناطق الحضور',
   'attendance.attempts.filter.clearEmployee': 'عرض جميع الموظفين',
   'attendance.attempts.filter.chosenEmployee': 'الموظف المختار',
   'attendance.attempts.filter.onlyThisEmployee': 'عرض محاولات هذا الموظف فقط',
@@ -25562,6 +27224,7 @@ const ar: Record<string, string> = {
   'attendance.queue.tab.queue': 'بانتظار قراري',
   'attendance.queue.tab.all': 'كل الطلبات',
   'attendance.queue.empty': 'لا شيء بانتظار قرارك',
+  'attendance.queue.shortcutWaiting': 'طلبات تصحيح بصمة بانتظار قرارك ({{n}})',
   'attendance.queue.emptyAll': 'لا توجد طلبات تسوية',
   // تبويب التصحيحات بعد التجميد (P-HR-08).
   'attendance.queue.tab.postFreeze': 'بعد التجميد',
@@ -25582,6 +27245,9 @@ const ar: Record<string, string> = {
   'attendance.reg.submit': 'إرسال',
   'attendance.reg.approve': 'اعتماد',
   'attendance.reg.reject': 'رفض',
+  'attendance.reg.decided.pendingHr': 'تمت الموافقة، وأُرسل الطلب إلى الموارد البشرية',
+  'attendance.reg.decided.approved': 'تم اعتماد التصحيح',
+  'attendance.reg.decided.rejected': 'تم رفض التصحيح',
   'attendance.reg.direct': 'مباشر',
   'attendance.reg.postFreeze': 'بعد التجميد',
   'attendance.reg.postFreezeHint': 'لم يتغيّر اليوم المجمّد — يمضي التصحيح كتسوية لاحقة',
@@ -25672,6 +27338,7 @@ const ar: Record<string, string> = {
   'performance.cycle.openWarning':
     'سيُنشأ سجل مراجعة لكل موظف داخل النطاق، ولا يمكن تغيير النطاق بعد الفتح.',
   'performance.cycle.unassigned': 'بلا مُقيِّم',
+  'performance.cycle.withoutLogin': 'مُقيِّمها بلا حساب دخول',
   'performance.cycle.close': 'إغلاق الدورة',
   'performance.cycle.closed': 'أُغلقت الدورة',
   'performance.cycle.closeWarning':
@@ -25765,6 +27432,9 @@ const ar: Record<string, string> = {
   'performance.mine.title': 'أدائي',
   'performance.mine.subtitle': 'مراجعاتك المعتمدة. تظهر المراجعة هنا بعد اعتمادها.',
   'performance.mine.none': 'لا توجد مراجعة معتمدة بعد.',
+  'performance.mine.own': 'مراجعاتك المعتمدة',
+  'performance.mine.toWrite': 'تقييمات تنتظر كتابتك',
+  'performance.mine.write': 'كتابة التقييم',
 
   'performance.review.assessment': 'التقييم',
   'performance.review.strengths': 'ما سار جيدًا',
@@ -26251,8 +27921,14 @@ const ar: Record<string, string> = {
   'employees.roster.counts.exitsDone': 'سُجِّل انتهاء خدمتهم',
   'employees.roster.counts.addedExited': 'يُضافون منتهية خدمتهم',
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
+  'employees.roster.counts.history': 'تُضاف لهم فترة توظيف سابقة',
+  'employees.roster.counts.historyDone': 'أُضيفت لهم فترة توظيف سابقة',
+  'employees.roster.historyLeftOut': 'لهم فترة توظيف سابقة لم تُضف',
+  'employees.roster.historyHint':
+    'هؤلاء واردون في ورقة Resignation ولهم ملف في النظام، فتُضاف الفترة إلى «فترات التوظيف» في ملف كلٍّ منهم. ومن هو على رأس العمل تستمر خدمته كما هي، ولا يتغيّر شيء من بياناته الحالية.',
   'employees.roster.leaversLine':
-    'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
+    'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} فترتهم مسجَّلة من قبل.',
+  'employees.roster.leaversHistory': 'و{{n}} تُضاف لهم فترة توظيف سابقة.',
   'employees.roster.leaversRefused': 'و{{n}} تعذّر تسجيلهم، والسبب بالأسفل.',
   'employees.roster.exitsTitle':
     'من سيُسجَّل انتهاء خدمتهم',
@@ -26329,6 +28005,11 @@ const ar: Record<string, string> = {
   'employees.tabs.documents': 'المستندات',
   'employees.tabs.timeline': 'الخط الزمني',
   'employees.tabs.account': 'الحساب',
+  'employees.columns.account': 'حساب',
+  'employees.columns.activation': 'التفعيل',
+  'employees.accountState.hasAccount': 'له حساب',
+  'employees.accountState.noAccount': 'بدون حساب',
+  'employees.accountState.notActivated': 'لم يُفعَّل بعد',
   'employees.columns.idCard': 'الكارنيه',
   'employees.tabs.idCard': 'الكارنيه',
   'employees.filters.idCardReceived': 'استلم كارنيه',
@@ -26455,27 +28136,55 @@ const ar: Record<string, string> = {
   'employees.reporting.handledBy': 'يستقبل طلباته: {{names}}',
   'employees.reporting.handledByHr': 'تستقبل الموارد البشرية طلباته',
   'employees.reporting.or': 'أو',
-  'employees.reports.question.one': 'يتبع هذا الموظف موظف واحد. ما الذي يحدث لتبعيته؟',
-  'employees.reports.question.two': 'يتبع هذا الموظف موظفان. ما الذي يحدث لتبعيتهما؟',
-  'employees.reports.question.few': 'يتبع هذا الموظف {{n}} موظفين. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.many': 'يتبع هذا الموظف {{n}} موظفًا. ما الذي يحدث لتبعيتهم؟',
-  'employees.reports.question.other': 'يتبع هذا الموظف {{n}} موظف. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.one':
+    'بهذا الإجراء يبقى موظف واحد بدون مديره المباشر. ما الذي يحدث لتبعيته؟',
+  'employees.reports.question.two':
+    'بهذا الإجراء يبقى موظفان بدون مديرهما المباشر. ما الذي يحدث لتبعيتهما؟',
+  'employees.reports.question.few':
+    'بهذا الإجراء يبقى {{n}} موظفين بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.many':
+    'بهذا الإجراء يبقى {{n}} موظفًا بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
+  'employees.reports.question.other':
+    'بهذا الإجراء يبقى {{n}} موظف بدون مديرهم المباشر. ما الذي يحدث لتبعيتهم؟',
   'employees.reports.show': 'عرض الموظفين',
   'employees.reports.shared.one': 'ويشاركه مدير آخر في موظف واحد، ويبقى مع المدير الآخر.',
   'employees.reports.shared.two': 'ويشاركه مدير آخر في موظفَين، ويبقيان مع المدير الآخر.',
   'employees.reports.shared.few': 'ويشاركه مدير آخر في {{n}} موظفين، ويبقون مع المدير الآخر.',
   'employees.reports.shared.many': 'ويشاركه مدير آخر في {{n}} موظفًا، ويبقون مع المدير الآخر.',
   'employees.reports.shared.other': 'ويشاركه مدير آخر في {{n}} موظف، ويبقون مع المدير الآخر.',
+  'employees.reports.kept.one': 'ويبقى معه في موقعه الجديد موظف واحد آخر.',
+  'employees.reports.kept.two': 'ويبقى معه في موقعه الجديد موظفان آخران.',
+  'employees.reports.kept.few': 'ويبقى معه في موقعه الجديد {{n}} موظفين آخرين.',
+  'employees.reports.kept.many': 'ويبقى معه في موقعه الجديد {{n}} موظفًا آخر.',
+  'employees.reports.kept.other': 'ويبقى معه في موقعه الجديد {{n}} موظف آخر.',
   'employees.reports.follow': 'تنتقل معه',
-  'employees.reports.followBody':
-    'يبقى مديرهم المباشر على مسماه الجديد، ولا تتغير تبعية بقية شاغلي المسميات.',
+  'employees.reports.followBody': 'يبقى مديرهم المباشر على مسماه الجديد.',
   'employees.reports.sameJob': 'تبقى للمسمى، لشاغل آخر له',
   'employees.reports.sameJobBody': 'اختر موظفًا آخر على المسمى نفسه.',
   'employees.reports.sameJobNone': 'لا يوجد شاغل آخر لهذا المسمى الآن.',
   'employees.reports.other': 'تنتقل إلى موظف بمسمى آخر',
   'employees.reports.otherBody': 'اختر الموظف بالاسم أو الكود.',
   'employees.reports.vacant': 'تبقى للمسمى شاغرًا',
-  'employees.reports.vacantBody': 'تصل طلباتهم إلى المسمى الأعلى منه حتى يُعيَّن شاغل جديد.',
+  'employees.reports.elsewhereUp':
+    'وتصل الطلبات عندئذ إلى المستوى الأعلى، أو إلى الموارد البشرية إذا لم يوجد في المستويات الأعلى من يبتّ فيها.',
+  'employees.reports.vacant.nobody': 'يبقون بدون مدير مباشر على الشجرة حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.byFile':
+    'لم يبدأ العمل بالتبعية بعد: تُرسل الطلبات إلى المدير المسجل في ملف كل موظف، أو إلى الموارد البشرية إذا لم يكن في الملف مدير.',
+  'employees.reports.vacant.managers': 'يصبح مديرهم المباشر حسب الشجرة: {{names}}.',
+  'employees.reports.vacant.receivers': 'تصل طلباتهم إلى {{names}} حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.hr': 'تصل طلباتهم إلى الموارد البشرية حتى يُعيَّن شاغل جديد.',
+  'employees.reports.vacant.restReceivers': 'وتصل طلبات الباقين إلى {{names}}.',
+  'employees.reports.vacant.restHr': 'وتصل طلبات الباقين إلى الموارد البشرية.',
+  'employees.reports.elsewhere.one':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظف واحد في فرع آخر بدون مدير مباشر.',
+  'employees.reports.elsewhere.two':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى موظفان في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.few':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفين في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.many':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظفًا في فروع أخرى بدون مدير مباشر.',
+  'employees.reports.elsewhere.other':
+    'بهذا الإجراء يُشغَل المسمى في أكثر من فرع، فيبقى {{n}} موظف في فروع أخرى بدون مدير مباشر.',
   'employees.reports.search': 'ابحث بالاسم أو الكود',
   'employees.reports.required': 'اختر ما الذي يحدث لتبعية الموظفين التابعين لهذا الموظف.',
   'employees.reports.loading': 'يجري التحقق من الموظفين التابعين لهذا الموظف. أعد المحاولة بعد لحظات.',
@@ -27020,14 +28729,24 @@ const ar: Record<string, string> = {
   'organization.chart.reporting.start': 'بدء العمل بالتبعية',
   'organization.chart.reporting.startTitle': 'بدء العمل بالتبعية؟',
   'organization.chart.reporting.startBody':
-    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا، ويشمل الطلبات التي لم يُبتّ فيها. تبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
-  'organization.chart.reporting.startGaps':
-    'من ليس له مدير مباشر تُرسل طلباته إلى الموارد البشرية.',
+    'تُرسل طلبات الإجازة وتصحيح البصمة إلى المدير المباشر حسب الشجرة، ويحدد المدير مواقف غياب موظفيه. يسري ذلك فورًا على الطلبات الجديدة وعلى ما ينتظر مديرًا الآن. أما الطلبات التي وصلت إلى الموارد البشرية فتبقى لديها. وتبقى مجموعات مسؤولي المواقف والإجازات كما هي.',
+  'organization.chart.reporting.vacantUp':
+    'إذا كان المسمى الأعلى شاغرًا، تصل الطلبات إلى المستوى الذي فوقه.',
+  'organization.chart.reporting.toHr.one':
+    'موظف واحد لا يوجد فوقه من يبتّ في طلباته، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.two':
+    'موظفان لا يوجد فوقهما من يبتّ في طلباتهما، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.few':
+    '{{n}} موظفين لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.many':
+    '{{n}} موظفًا لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
+  'organization.chart.reporting.toHr.other':
+    '{{n}} موظف لا يوجد فوقهم من يبتّ في طلباتهم، فتُرسل إلى الموارد البشرية.',
   'organization.chart.reporting.started': 'بدأ العمل بالتبعية',
   'organization.chart.reporting.stop': 'إيقاف العمل بالتبعية',
   'organization.chart.reporting.stopTitle': 'إيقاف العمل بالتبعية؟',
   'organization.chart.reporting.stopBody':
-    'تعود الطلبات إلى المدير المسجل في ملف كل موظف، ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
+    'تعود الطلبات إلى المدير المسجل في ملف كل موظف. من لا مدير في ملفه تتولى الموارد البشرية طلباته، ومنها ما ينتظر مديرًا الآن. ولا يحدد المديرون مواقف الغياب حسب الشجرة. تبقى التبعية المحددة هنا كما هي.',
   'organization.chart.reporting.stopped': 'توقف العمل بالتبعية',
   'organization.chart.reporting.title': 'تبعية {{job}}',
   'organization.chart.reporting.job': 'يتبع المسمى',
@@ -34814,6 +36533,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.departments.atm': 'الصراف الآلي',
   'systemAdmin.settings.departments.it': 'تقنية المعلومات',
   'systemAdmin.settings.departments.administration': 'الشئون الإدارية',
+  'systemAdmin.settings.departments.marketing': 'إدارة التسويق والتعاقدات',
   'systemAdmin.settings.departments.other': 'أخرى',
   'systemAdmin.settings.sections.administration.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.administration.signatories': 'توقيعات مستندات المشتريات',
@@ -34841,6 +36561,8 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.sections.it.assets': 'الأصول والتراخيص',
   'systemAdmin.settings.sections.it.helpdesk': 'الدعم الفني',
   'systemAdmin.settings.sections.it.more': 'إعدادات أخرى',
+  'systemAdmin.settings.sections.marketing.contracts': 'العقود',
+  'systemAdmin.settings.sections.marketing.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.operations.crew': 'الطاقم',
   'systemAdmin.settings.sections.operations.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.other.more': 'إعدادات أخرى',
@@ -34960,6 +36682,10 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.it.ticket.autoCloseDays':
     'الإغلاق التلقائي للتذاكر المحلولة (بالأيام)',
   'systemAdmin.settings.keys.it.warranty.warnDays': 'التنبيه قبل انتهاء الضمان (بالأيام)',
+  'systemAdmin.settings.keys.marketing.contracts.endWarningDays':
+    'التنبيه قبل انتهاء العقد (بالأيام)',
+  'systemAdmin.settings.keys.marketing.contracts.lastRegisteredSigningDay':
+    'آخر تاريخ توقيع للعقود التي تُسجَّل دون اعتماد',
   'systemAdmin.settings.keys.notifications.email.enabled': 'إرسال الإشعارات بالبريد الإلكتروني',
   'systemAdmin.settings.keys.notifications.quietHours.enabledByDefault':
     'ساعات الهدوء مفعّلة افتراضيًا',
@@ -34970,13 +36696,13 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
     'المسمى الوظيفي الذي يُطبع فوق اسم مدير الشئون الإدارية في خانة التوقيعات بمحاضر ترسية عروض الأسعار.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
-    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
-    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
-    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
   'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
-    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء.',
   'systemAdmin.settings.descriptions.atm.branchLinks':
     'في الصراف الآلي فقط، يعمل الفرع المرتبط باسم فرع آخر: يرى مستخدموه بيانات الصراف الآلي الخاصة بذلك الفرع، ويُسجَّل ما يُدخلونه باسمه. ولا يشمل ذلك التشغيلة، فلكل فرع تشغيلته. ولا يتغيّر شيء خارج الصراف الآلي.',
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
@@ -35129,6 +36855,10 @@ const ar: Record<string, string> = {
     'تُغلَق التذكرة تلقائيًا إذا بقيت بحالة «تم الحل» هذا العدد من الأيام. القيمة 0 توقف الإغلاق التلقائي.',
   'systemAdmin.settings.descriptions.it.warranty.warnDays':
     'عدد الأيام قبل انتهاء ضمان أصل من أصول تقنية المعلومات التي يُعدّ فيها الضمان قريب الانتهاء، والقيمة 0 تلغي ذلك. لا يصل هذا التنبيه بعدُ إلى أي مستخدم، ولا يظهر في أي شاشة.',
+  'systemAdmin.settings.descriptions.marketing.contracts.endWarningDays':
+    'عدد الأيام قبل بدء مهلة الإخطار في العقد، أو قبل نهايته إن لم تكن له مهلة، التي يصل فيها التنبيه إلى من لهم صلاحية تسجيل توقيع العقود.',
+  'systemAdmin.settings.descriptions.marketing.contracts.lastRegisteredSigningDay':
+    'العقود الموقَّعة قبل استخدام النظام وحتى هذا التاريخ يمكن تسجيلها من نسختها الموقَّعة دون اعتماد. اكتبه بهذا الشكل: 2026-12-31، وإذا تُرك فارغًا فلا يمكن تسجيل أي عقد بهذه الطريقة.',
   'systemAdmin.settings.descriptions.notifications.email.enabled':
     'عند الإيقاف، لا يُرسَل أي إشعار بالبريد الإلكتروني، وتبقى الإشعارات ظاهرة داخل التطبيق. ويُقدَّم اختيار المستخدم الخاص بالبريد الإلكتروني إن كان قد حدده.',
   'systemAdmin.settings.descriptions.notifications.quietHours.enabledByDefault':
@@ -37316,6 +39046,92 @@ const ar: Record<string, string> = {
   'gold.transfers.revertPrompt': 'سيُعاد ملكية السبائك إلى المالك السابق. متابعة؟',
   'gold.transfers.reverted': 'تم التراجع عن التحويل',
   'gold.transfers.printTitle': 'أمر تحويل ملكية',
+  'gold.dashboard.attention': 'يحتاج انتباهك',
+  'gold.dashboard.attentionOpen': 'افتح القائمة لاتخاذ القرار',
+  'gold.dashboard.attentionClear': 'لا شيء معلّق',
+  'gold.dashboard.draftReceipts': 'عمليات دخول غير مؤكدة',
+  'gold.dashboard.draftDeliveries': 'عمليات خروج غير مؤكدة',
+  'gold.dashboard.draftTransfers': 'عمليات تحويل غير مؤكدة',
+  'gold.dashboard.keysOut': 'مفاتيح أدراج مُسلَّمة',
+  'gold.figure.bars': 'سبيكة',
+  'gold.figure.receipts': 'عملية دخول',
+  'gold.figure.deliveries': 'عملية خروج',
+  'gold.figure.transfers': 'عملية تحويل',
+  'gold.figure.companies': 'جهة',
+  'gold.figure.representatives': 'مندوب',
+  'gold.figure.accounts': 'حساب',
+  'gold.form.ready': 'جاهز للاعتماد',
+  'gold.form.missing': 'متبقٍ:',
+  'gold.form.choose': 'اختر…',
+  'gold.receiving.stepInfo': 'بيانات الإيصال',
+  'gold.receiving.stepInfoHint': 'التاريخ ورقم الإيصال. علّم المربع إذا نقل فريقنا الشحنة بنفسه.',
+  'gold.receiving.stepParties': 'المالك والمفوضون',
+  'gold.receiving.stepPartiesHint':
+    'اختر الشركة أولًا، فتظهر مفوضوها ويُملأ رقمهم القومي تلقائيًا.',
+  'gold.receiving.stepBars': 'السبائك',
+  'gold.receiving.stepBarsHint':
+    'سطر لكل سبيكة: السريال والوزن مطلوبان. اختر الخزينة ثم الدرج لكل سبيكة، أو استورد ملف CSV.',
+  'gold.receiving.stepPlacementHint': 'وزن كل درج مختار بعد الاعتماد — الأحمر يعني تجاوز الحد.',
+  'gold.receiving.custodians': 'أمناء الاستلام',
+  'gold.receiving.missingNumber': 'رقم الإيصال',
+  'gold.receiving.missingCompany': 'الشركة المالكة',
+  'gold.receiving.missingDelegate': 'مفوض الشركة',
+  'gold.receiving.missingBars': 'سبيكة واحدة على الأقل',
+  'gold.receiving.missingDuplicates': 'سريالات مكررة',
+  'gold.receiving.missingBarFields': 'سريال أو وزن لبعض السبائك',
+  'gold.receiving.missingPlacement': 'درج لعدد {{count}} سبيكة',
+  'gold.receiving.sumBars': 'عدد السبائك',
+  'gold.receiving.sumGold': 'ذهب',
+  'gold.receiving.sumSilver': 'فضة',
+  'gold.receiving.importHint':
+    'ملف CSV بالأعمدة: السريال، الماركة، النوع، العيار، الوزن، قبل، بعد، الخزينة، الدرج',
+  'gold.form.back': 'السابق',
+  'gold.form.next': 'التالي',
+  'gold.receiving.barCard': 'السبيكة {{number}}',
+  'gold.receiving.addAnotherBar': 'إضافة سبيكة أخرى',
+  'gold.receiving.vaultFirst': 'اختر الخزينة أولًا',
+  'gold.receiving.stepReview': 'المراجعة والاعتماد',
+  'gold.receiving.reviewTitle': 'راجع قبل الاعتماد',
+  'gold.receiving.reviewHint':
+    'الاعتماد يحوّل هذه السطور إلى سبائك في أدراجها، وقبله يبقى الإيصال مسودة.',
+  'gold.delivery.stepInfo': 'بيانات الأمر',
+  'gold.delivery.stepInfoHint':
+    'التاريخ، ونوع المعدن إن كان الأمر لمعدن واحد. الرقم يُعطى تلقائيًا.',
+  'gold.delivery.stepReceiver': 'المالك والمستلم',
+  'gold.delivery.stepReceiverHint':
+    'اختر الشركة المالكة ثم من سيستلم — يُملأ رقمه القومي تلقائيًا.',
+  'gold.delivery.stepBars': 'السبائك المسلَّمة',
+  'gold.delivery.stepBarsHint':
+    'علّم كل سبيكة ستخرج من الخزينة. القائمة تعرض سبائك المالك المختار فقط.',
+  'gold.delivery.missingOwner': 'الشركة المالكة',
+  'gold.delivery.missingReceiver': 'المستلم',
+  'gold.delivery.missingBars': 'سبيكة واحدة على الأقل',
+  'gold.transfers.stepInfo': 'بيانات النقل',
+  'gold.transfers.stepInfoHint':
+    'التاريخ، ونوع المعدن إن كان معدنًا واحدًا، والأمينان الشاهدان على النقل.',
+  'gold.transfers.stepOwners': 'من مَن، إلى مَن',
+  'gold.transfers.stepOwnersHint':
+    'تنتقل الملكية دون أن تخرج السبائك من الخزينة: اختر المالك الحالي ثم المالك الجديد.',
+  'gold.transfers.stepBars': 'السبائك المنقولة',
+  'gold.transfers.stepBarsHint':
+    'علّم كل سبيكة تنتقل ملكيتها. القائمة تعرض سبائك المالك الحالي فقط.',
+  'gold.transfers.fromLabel': 'من — المالك الحالي',
+  'gold.transfers.toLabel': 'إلى — المالك الجديد',
+  'gold.transfers.missingFrom': 'المالك الحالي',
+  'gold.transfers.missingTo': 'المالك الجديد',
+  'gold.transfers.missingSame': 'مالكان مختلفان',
+  'gold.transfers.missingBars': 'سبيكة واحدة على الأقل',
+  'gold.signed.upload': 'رفع النسخة الموقّعة',
+  'gold.signed.uploaded': 'تم حفظ النسخة الموقّعة',
+  'gold.signed.stamp': 'موقّع',
+  'gold.signed.view': 'عرض النسخة الموقّعة',
+  'gold.signed.title': 'النسخة الموقّعة',
+  'gold.signed.replace': 'استبدال النسخة',
+  'gold.signed.openFull': 'فتح في نافذة جديدة',
+  'gold.signed.filedBy': 'حفظها {{name}} بتاريخ {{date}}',
+  'gold.signed.loadFailed': 'تعذّر تحميل النسخة الموقّعة',
+  'gold.signed.withdrawPrompt': 'حذف هذه النسخة الموقّعة؟',
+  'gold.signed.withdrawn': 'تم حذف النسخة الموقّعة',
   'gold.barPicker.search': 'بحث بالسيريال…',
   'gold.barPicker.paste': 'لصق سيريالات',
   'gold.barPicker.pasteHint':
@@ -41338,6 +43154,428 @@ const ar: Record<string, string> = {
     'يوجد {{count}} تغيير لم يُحفظ. هل تريد المغادرة دون حفظ؟',
   'marketing.branchAreas.leaveConfirm': 'المغادرة دون حفظ',
   'marketing.branchAreas.leaveStay': 'البقاء',
+  'marketing.nav.contracts': 'العقود',
+  'marketing.errors.retired': 'أُوقف هذا الاختيار — اختر غيره.',
+  'marketing.setup.fields.insideArea': 'داخل منطقة أكبر',
+  'marketing.setup.fields.insideAreaHint':
+    'إذا سعَّر العقد المنطقة الأكبر وحدها، أخذت هذه المنطقة سعرها. لا يمكن تغييرها بعد الحفظ.',
+  'marketing.setup.fields.insideAreaFixed': 'اختيرت عند إضافة المنطقة، ولا تتغير.',
+  'marketing.setup.fields.insideNone': 'ليست داخل منطقة أخرى',
+  'marketing.agreements.status.draft': 'مسودة',
+  'marketing.agreements.status.underApproval': 'تحت الاعتماد',
+  'marketing.agreements.status.approved': 'معتمد بانتظار التوقيع',
+  'marketing.agreements.status.active': 'ساري',
+  'marketing.agreements.status.terminated': 'منتهي قبل موعده',
+  'marketing.agreements.standing.endingSoon': 'يقترب من نهايته',
+  'marketing.agreements.standing.pastEnd': 'تجاوز نهايته',
+  'marketing.agreements.renewal.automatic': 'تلقائي',
+  'marketing.agreements.renewal.byAgreement': 'باتفاق الطرفين',
+  'marketing.agreements.renewal.none': 'لا يجدد',
+  'marketing.agreements.acts.edit': 'تعديل',
+  'marketing.agreements.acts.delete': 'حذف المسودة',
+  'marketing.agreements.acts.submit': 'إرسال للاعتماد',
+  'marketing.agreements.acts.withdraw': 'سحب من الاعتماد',
+  'marketing.agreements.acts.decide': 'اعتماد أو رفض',
+  'marketing.agreements.acts.reopen': 'إعادة فتح للتعديل',
+  'marketing.agreements.acts.sign': 'تسجيل التوقيع',
+  'marketing.agreements.acts.registerContract': 'تسجيل كعقد ساري',
+  'marketing.agreements.acts.registerAnnex': 'تسجيل كملحق ساري',
+  'marketing.agreements.acts.addAnnex': 'إضافة ملحق',
+  'marketing.agreements.acts.terminate': 'إنهاء العقد',
+  'marketing.agreements.done.submit': 'تم الإرسال للاعتماد',
+  'marketing.agreements.done.withdraw': 'تم السحب، وعاد المستند مسودة',
+  'marketing.agreements.done.reopen': 'عاد المستند مسودة',
+  'marketing.agreements.done.delete': 'تم حذف المسودة',
+  'marketing.agreements.done.approved': 'تم تسجيل الاعتماد',
+  'marketing.agreements.done.rejected': 'تم تسجيل الرفض',
+  'marketing.agreements.done.sign': 'تم تسجيل التوقيع، وأصبح ساريًا',
+  'marketing.agreements.done.register': 'تم التسجيل، وأصبح ساريًا',
+  'marketing.agreements.done.terminate': 'تم حفظ إنهاء العقد',
+  'marketing.agreements.confirm.submit.contract':
+    'يُرسل العقد وأسعاره إلى من يعتمدونه، ولا يمكن تعديل شيء فيه حتى يصدر القرار أو يُسحب من الاعتماد.',
+  'marketing.agreements.confirm.submit.annex':
+    'يُرسل الملحق وأسعاره إلى من يعتمدونه، ولا يمكن تعديل شيء فيه حتى يصدر القرار أو يُسحب من الاعتماد.',
+  'marketing.agreements.confirm.withdraw.contract':
+    'يعود العقد مسودة، ويسقط ما اعتُمد منه حتى الآن.',
+  'marketing.agreements.confirm.withdraw.annex': 'يعود الملحق مسودة، ويسقط ما اعتُمد منه حتى الآن.',
+  'marketing.agreements.confirm.reopen.contract':
+    'يعود العقد مسودة، ويحتاج إلى اعتماده كله من جديد.',
+  'marketing.agreements.confirm.reopen.annex': 'يعود الملحق مسودة، ويحتاج إلى اعتماده كله من جديد.',
+  'marketing.agreements.confirm.delete.contract':
+    'تُحذف المسودة بأسعارها ومستنداتها، ولا يُستخدم كودها مرة أخرى.',
+  'marketing.agreements.confirm.delete.annex': 'تُحذف المسودة بأسعارها ومستنداتها.',
+  'marketing.agreements.confirm.delete.annexPlain': 'تُحذف المسودة بمستنداتها.',
+  'marketing.agreements.confirm.submit.annexPlain':
+    'يُرسل الملحق إلى من يعتمدونه، ولا يمكن تعديل شيء فيه حتى يقرروا أو يُسحب.',
+  'marketing.agreements.confirm.sign.contract':
+    'بعد الحفظ يسري العقد من تاريخ بدايته، ولا يتغير بعدها إلا بملحق.',
+  'marketing.agreements.confirm.sign.annex': 'بعد الحفظ يسري الملحق من أول يوم له.',
+  'marketing.agreements.confirm.register.contract':
+    'لعقد وقَّعه الطرفان قبل تسجيله هنا. يصبح ساريًا دون اعتماد.',
+  'marketing.agreements.confirm.register.annex':
+    'لملحق وقَّعه الطرفان قبل تسجيله هنا. يصبح ساريًا دون اعتماد.',
+  'marketing.agreements.decide.decision': 'القرار',
+  'marketing.agreements.decide.comment': 'تعليق',
+  'marketing.agreements.decide.reason': 'سبب الرفض',
+  'marketing.agreements.sign.file': 'النسخة الموقَّعة',
+  'marketing.agreements.terminate.lastDay': 'آخر يوم في العقد',
+  'marketing.agreements.terminate.lastDayHint': 'يظل العقد وأسعاره ساريين في هذا اليوم.',
+  'marketing.agreements.terminate.reason': 'سبب الإنهاء',
+  'marketing.agreements.terminate.correct': 'تصحيح آخر يوم',
+  'marketing.agreements.fields.signedOn': 'تاريخ التوقيع',
+  'marketing.agreements.fields.submittedAt': 'تاريخ الإرسال للاعتماد',
+  'marketing.agreements.fields.submittedBy': 'أرسله',
+  'marketing.agreements.registeredOn': '{{date}} — سُجّل كموقَّع من قبل',
+  'marketing.agreements.textsWithheld':
+    'تظهر الشروط والملاحظات التي قد تذكر مبالغ لمن له صلاحية رؤية الأسعار فقط.',
+  'marketing.agreements.rounds.title': 'جولات الاعتماد السابقة',
+  'marketing.agreements.rejectedNotice': 'رُفض في {{date}}. صحّحه ثم أرسله من جديد.',
+  'marketing.agreements.commentsWithheld':
+    'لا تظهر تعليقات المعتمدين إلا لمن له صلاحية رؤية الأسعار.',
+  'marketing.agreements.rounds.rejected': 'الجولة {{n}} — رُفضت في {{date}}',
+  'marketing.agreements.rounds.withdrawn': 'الجولة {{n}} — سُحبت في {{date}}',
+  'marketing.agreements.rounds.reopened': 'الجولة {{n}} — أُعيد فتحها للتعديل في {{date}}',
+  'marketing.agreements.days.endsOn.required': 'أدخل نهاية العقد أو مدته بالأشهر.',
+  'marketing.agreements.days.endsOn.beforeStart': 'تاريخ النهاية قبل البداية.',
+  'marketing.agreements.days.termMonths.required':
+    'العقد الذي يُجدَّد تلقائيًا يحتاج إلى مدة بالأشهر.',
+  'marketing.agreements.days.effectiveFrom.beforeContract': 'هذا اليوم قبل بداية العقد.',
+  'marketing.agreements.days.effectiveFrom.afterLastDay': 'هذا اليوم بعد آخر يوم في العقد.',
+  'marketing.agreements.days.effectiveFrom.afterEnd':
+    'هذا اليوم بعد نهاية العقد — أدخل نهاية جديدة له.',
+  'marketing.agreements.days.newEndsOn.required': 'ملحق التجديد يحتاج إلى نهاية جديدة للعقد.',
+  'marketing.agreements.days.newEndsOn.beforeStart': 'النهاية الجديدة قبل بداية الملحق.',
+  'marketing.agreements.days.terminatedOn.beforeContract': 'هذا اليوم قبل بداية العقد.',
+  'marketing.agreements.days.terminatedOn.afterEnd': 'هذا اليوم بعد نهاية العقد.',
+  'marketing.agreements.days.signedOn.inFuture': 'تاريخ التوقيع لم يأتِ بعد.',
+  'marketing.agreements.refusals.chain.noChain':
+    'لم تُحدَّد خطوات اعتماد لهذا المستند بعد — اطلب من مدير النظام تحديدها.',
+  'marketing.agreements.refusals.chain.emptyStep':
+    'إحدى خطوات الاعتماد لا يتولاها أحد — اطلب من مدير النظام إعطاء دور الاعتماد لمن يعتمد.',
+  'marketing.agreements.refusals.chain.onlySubmitter':
+    'أنت الوحيد الذي يتولى إحدى خطوات الاعتماد، ولا يعتمد المستند من أرسله.',
+  'marketing.agreements.refusals.decision.ownSubmission':
+    'أنت من أرسل هذا المستند للاعتماد، فيقرر فيه غيرك.',
+  'marketing.agreements.refusals.decision.decidedAnotherStep':
+    'سبق أن قررت في خطوة أخرى منه، ولكل شخص خطوة واحدة فقط.',
+  'marketing.agreements.refusals.decision.notYourStep': 'لا ينتظر المستند قرارك الآن.',
+  'marketing.agreements.refusals.registration.closed':
+    'تسجيل المستندات الموقَّعة من قبل غير متاح — أرسل المستند للاعتماد بدلًا من ذلك.',
+  'marketing.agreements.refusals.registration.afterLastDay':
+    'وُقّع بعد آخر يوم مسموح بالتسجيل له — أرسله للاعتماد بدلًا من ذلك.',
+  'marketing.agreements.refusals.registration.contractNotRegistered':
+    'عقده مر بالاعتماد، فتمر ملاحقه به أيضًا.',
+  'marketing.agreements.refusals.periodTaken':
+    'العقد {{contract}} للعميل نفسه يغطي الخدمة نفسها في بعض هذه الأيام.',
+  'marketing.agreements.refusals.pricesIncomplete':
+    'جدول الأسعار غير مكتمل — افتحه لمعرفة ما ينقصه.',
+  'marketing.agreements.refusals.pricesIncompleteHere':
+    'جدول الأسعار غير مكتمل — ما ينقصه مذكور في هذه الصفحة.',
+  'marketing.agreements.papers.title': 'المستندات',
+  'marketing.agreements.papers.withheld':
+    'تظهر الأسعار في المستندات، فلا تُفتح إلا لمن له صلاحية رؤية الأسعار.',
+  'marketing.agreements.papers.signedCopy': 'النسخة الموقَّعة',
+  'marketing.agreements.papers.caption':
+    'ملف PDF أو صورة، حتى {{size}} ميجابايت لكل مستند. لا يفتحها إلا من له صلاحية رؤية الأسعار.',
+  'marketing.agreements.papers.full':
+    'تضم القائمة أربعين مستندًا، وهو أقصى ما تتسع له — أزِل أحدها لإضافة غيره.',
+  'marketing.agreements.papers.labelHint': 'ما يميز هذا المستند — مثل «خطاب 5 مارس».',
+  'marketing.agreements.papers.removeBody':
+    'يُزال المستند من هذه القائمة، ويبقى ملفه محفوظًا في سجلات النظام.',
+  'marketing.agreements.papers.add': 'إضافة مستند',
+  'marketing.agreements.papers.added': 'تم حفظ المستند',
+  'marketing.agreements.papers.empty': 'لم يُحفظ أي مستند بعد.',
+  'marketing.agreements.papers.kind': 'نوع المستند',
+  'marketing.agreements.papers.noKinds':
+    'لا توجد أنواع مستندات نشطة بعد — أضفها أولًا من «البيانات المرجعية».',
+  'marketing.agreements.papers.kindsFailed':
+    'تعذّر تحميل أنواع المستندات — أغلق هذه النافذة وافتحها من جديد.',
+  'marketing.agreements.papers.label': 'اسم المستند',
+  'marketing.agreements.papers.file': 'الملف',
+  'marketing.agreements.papers.fileHint': 'ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'marketing.agreements.papers.wrongType': 'لا يُقبل إلا ملف PDF أو صورة (JPEG أو PNG أو WebP).',
+  'marketing.agreements.papers.open': 'فتح المستند',
+  'marketing.agreements.papers.openNewTab': 'فتح في نافذة جديدة',
+  'marketing.agreements.papers.remove': 'إزالة المستند',
+  'marketing.agreements.papers.removed': 'تمت إزالة المستند',
+  'marketing.agreements.papers.stillScanning':
+    'ما زال هذا الملف قيد فحص الفيروسات — يمكن فتحه بعد انتهاء الفحص.',
+  'marketing.agreements.papers.loadFailed': 'تعذّر فتح الملف.',
+  'marketing.agreements.papers.scan.pending': 'قيد الفحص',
+  'marketing.agreements.papers.scan.blocked': 'محظور',
+  'marketing.agreements.papers.scan.unavailable': 'الملف غير متاح',
+  'marketing.agreements.papers.size.kb': '{{size}} كيلوبايت',
+  'marketing.agreements.papers.size.mb': '{{size}} ميجابايت',
+  'marketing.contracts.create': 'إضافة عقد',
+  'marketing.contracts.edit': 'تعديل العقد',
+  'marketing.contracts.created': 'تمت إضافة العقد {{code}} كمسودة',
+  'marketing.contracts.updated': 'تم حفظ العقد',
+  'marketing.contracts.export': 'تصدير CSV',
+  'marketing.contracts.empty': 'لا توجد عقود بعد',
+  'marketing.contracts.emptyFiltered': 'لا توجد عقود مطابقة لهذه الفلاتر.',
+  'marketing.contracts.searchPlaceholder': 'ابحث بالكود أو العنوان أو العميل',
+  'marketing.contracts.standing': 'نهاية العقد',
+  'marketing.contracts.anyStanding': 'كل النهايات',
+  'marketing.contracts.allServices': 'كل الخدمات',
+  'marketing.contracts.sections.facts': 'بيانات العقد',
+  'marketing.contracts.fields.code': 'كود العقد',
+  'marketing.contracts.fields.title': 'عنوان العقد',
+  'marketing.contracts.fields.client': 'العميل',
+  'marketing.contracts.fields.clientReference': 'رقم العقد عند العميل',
+  'marketing.contracts.fields.clientReferenceHint': 'رقم العقد في ملفات العميل إن وُجد.',
+  'marketing.contracts.fields.services': 'الخدمات',
+  'marketing.contracts.fields.startsOn': 'بداية العقد',
+  'marketing.contracts.fields.termMonths': 'المدة بالأشهر',
+  'marketing.contracts.fields.termShown': 'المدة',
+  'marketing.contracts.fields.noticeShown': 'مهلة الإخطار قبل النهاية',
+  'marketing.contracts.fields.increaseShown': 'الزيادة السنوية',
+  'marketing.contracts.fields.vatShown': 'ضريبة القيمة المضافة',
+  'marketing.contracts.fields.endsOn': 'نهاية العقد',
+  'marketing.contracts.fields.endsOnHint': 'اتركه فارغًا ليُحسب من المدة.',
+  'marketing.contracts.fields.endsOnWorkedOut': 'محسوبة من المدة: {{date}}',
+  'marketing.contracts.fields.annexEndsOn': 'نهاية العقد بعد الملحق',
+  'marketing.contracts.fields.termEndsOn': 'نهاية المدة الحالية',
+  'marketing.contracts.fields.renewalMode': 'التجديد',
+  'marketing.contracts.fields.noticeDays': 'الإخطار قبل النهاية بالأيام',
+  'marketing.contracts.fields.increase': 'الزيادة السنوية %',
+  'marketing.contracts.fields.increaseHint': 'كما ينص العقد، ويُترك فارغًا إن لم ينص.',
+  'marketing.contracts.fields.vat': 'ضريبة القيمة المضافة %',
+  'marketing.contracts.fields.vatHint': 'تُدخل الأسعار قبل الضريبة.',
+  'marketing.contracts.fields.renewalNote': 'ملاحظات التجديد',
+  'marketing.contracts.fields.paymentTerms': 'شروط السداد',
+  'marketing.contracts.fields.penalties': 'الغرامات',
+  'marketing.contracts.fields.notes': 'ملاحظات',
+  'marketing.contracts.errors.termMonths': 'عدد صحيح من 1 إلى 600.',
+  'marketing.contracts.errors.noticeDays': 'عدد صحيح من 0 إلى 3650.',
+  'marketing.contracts.errors.increase': 'نسبة من 0 إلى 1000 بخانتين عشريتين على الأكثر.',
+  'marketing.contracts.errors.vat': 'نسبة من 0 إلى 100 بخانتين عشريتين على الأكثر.',
+  'marketing.contracts.errors.servicesFailed':
+    'تعذّر تحميل الخدمات — أغلق هذه النافذة وافتحها من جديد.',
+  'marketing.contracts.errors.tooManyServices': 'لا يزيد العقد على {{max}} خدمات.',
+  'marketing.contracts.months.one': 'شهر واحد',
+  'marketing.contracts.months.two': 'شهران',
+  'marketing.contracts.months.few': '{{count}} أشهر',
+  'marketing.contracts.months.many': '{{count}} شهرًا',
+  'marketing.contracts.months.other': '{{count}} شهر',
+  'marketing.contracts.days.one': 'يوم واحد',
+  'marketing.contracts.days.two': 'يومان',
+  'marketing.contracts.days.few': '{{count}} أيام',
+  'marketing.contracts.days.many': '{{count}} يومًا',
+  'marketing.contracts.days.other': '{{count}} يوم',
+  'marketing.contracts.signatories.ours': 'الموقِّع عن الشركة',
+  'marketing.contracts.signatories.client': 'الموقِّعون عن العميل',
+  'marketing.contracts.signatories.add': 'إضافة موقِّع',
+  'marketing.contracts.signatories.none': 'لا يوجد موقِّعون مسجَّلون.',
+  'marketing.contracts.signatories.full': 'لا يزيد موقِّعو العميل في العقد على {{max}}.',
+  'marketing.contracts.signatories.name': 'الاسم',
+  'marketing.contracts.signatories.nameOf': 'اسم موقِّع العميل {{n}}',
+  'marketing.contracts.signatories.role': 'الصفة',
+  'marketing.contracts.signatories.remove': 'إزالة',
+  'marketing.annexes.title': 'الملاحق',
+  'marketing.annexes.empty': 'لا توجد ملاحق بعد.',
+  'marketing.annexes.create': 'إضافة ملحق',
+  'marketing.annexes.edit': 'تعديل الملحق',
+  'marketing.annexes.created': 'تمت إضافة الملحق رقم {{no}} كمسودة',
+  'marketing.annexes.updated': 'تم حفظ الملحق',
+  'marketing.annexes.numbered': 'ملحق رقم {{no}}',
+  'marketing.annexes.kinds.amendment': 'تعديل',
+  'marketing.annexes.kinds.renewal': 'تجديد',
+  'marketing.annexes.kinds.correction': 'تصحيح',
+  'marketing.annexes.kindHints.amendment': 'يغيّر شروط العقد أو أسعاره من يوم معين.',
+  'marketing.annexes.kindHints.renewal': 'يعطي العقد نهاية جديدة، بأسعاره كما هي أو بعد زيادتها.',
+  'marketing.annexes.renewalKeepsPrices':
+    'يُبقي هذا التجديد الأسعار كما هي. ولا يضيف الزيادة السنوية إلا من له صلاحية تعديل الأسعار.',
+  'marketing.annexes.kindHints.correction': 'يصحح أسعارًا أُدخلت خطأ، من يوم بدايتها.',
+  'marketing.annexes.sections.facts': 'بيانات الملحق',
+  'marketing.annexes.fields.contract': 'العقد',
+  'marketing.annexes.fields.no': 'الرقم',
+  'marketing.annexes.fields.kind': 'النوع',
+  'marketing.annexes.fields.subject': 'موضوع الملحق',
+  'marketing.annexes.fields.subjectHint': 'يراه كل من يرى العقد، فلا تكتب فيه أسعارًا.',
+  'marketing.annexes.fields.effectiveFrom': 'يسري من',
+  'marketing.annexes.fields.newEndsOn': 'النهاية الجديدة للعقد',
+  'marketing.annexes.fields.newEndsOnHint': 'اتركها فارغة إن لم تتغير النهاية.',
+  'marketing.annexes.fields.prices': 'الأسعار',
+  'marketing.annexes.fields.changesPrices': 'يغيّر الأسعار — ابدأ بنسخة من آخر أسعار العقد',
+  'marketing.annexes.openPrices': 'فتح جدول الأسعار',
+  'marketing.annexes.pricesUnchanged': 'لا يغيّر الأسعار',
+  'marketing.annexes.pricesChanged': 'يغيّر الأسعار',
+  'marketing.prices.title': 'جدول الأسعار',
+  'marketing.prices.save': 'حفظ المسودة',
+  'marketing.prices.saved': 'تم حفظ الأسعار',
+  'marketing.prices.keep': 'وضع في الجدول',
+  'marketing.prices.errors.count': 'عدد صحيح من 1 إلى 1000000.',
+  'marketing.prices.errors.countOrNone': 'عدد صحيح لا يزيد على 1000000.',
+  'marketing.prices.unsaved': 'تغييرات غير محفوظة',
+  'marketing.prices.closed':
+    'أُرسل هذا المستند للاعتماد في الوقت نفسه، فلم يعد تعديل أسعاره متاحًا. وما لم يُحفظ قبل ذلك ليس ضمنها.',
+  'marketing.prices.documentFailed': 'تعذّر تحميل المستند، فلا يمكن إرساله للاعتماد من هنا الآن.',
+  'marketing.prices.serviceNotInContract': 'خدمة ليست في العقد',
+  'marketing.prices.changed':
+    'عدّل مستخدم آخر هذه الأسعار في الوقت نفسه. راجعها كما هي الآن ثم أرسلها.',
+  'marketing.prices.merged':
+    'حفظ مستخدم آخر هذه الأسعار في الوقت نفسه. أُضيفت تعديلاتك فوق تعديلاته ولم تُحفظ بعد — راجع الجدول ثم احفظ.',
+  'marketing.prices.currenciesFailed':
+    'قائمة العملات لا تستجيب الآن، فيمكن قراءة الأسعار دون تعديلها — حاول مرة أخرى بعد قليل.',
+  'marketing.prices.noPricedService':
+    'لا توجد في هذا العقد خدمة نقل أموال. أسعار الخدمات الأخرى تأتي في مرحلة لاحقة.',
+  'marketing.prices.outdated':
+    'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار، ويلزم إعادة نسخها قبل إرسال الملحق للاعتماد.',
+  'marketing.prices.outdatedSent':
+    'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار، فيلزم أن يعود الملحق مسودة ويُعاد نسخ أسعاره قبل توقيعه.',
+  'marketing.prices.later':
+    'توجد أسعار تالية تبدأ في {{date}} ({{document}}). تنتهي هذه الأسعار في اليوم السابق لها، ولا تصل إليها التعديلات هنا.',
+  'marketing.prices.sections.facts': 'بيانات النسخة',
+  'marketing.prices.sections.units': 'الوحدات المحاسبية',
+  'marketing.prices.sections.rows': 'الأسعار',
+  'marketing.prices.sections.problems': 'يلزم استكماله قبل الإرسال للاعتماد',
+  'marketing.prices.fields.document': 'المستند',
+  'marketing.prices.fields.effectiveFrom': 'يسري من',
+  'marketing.prices.fields.base': 'منسوخ من',
+  'marketing.prices.baseFrom': 'أسعار {{date}}',
+  'marketing.prices.tables.title': 'جداول الأسعار',
+  'marketing.prices.tables.empty': 'لا توجد جداول أسعار.',
+  'marketing.prices.tables.withheld': 'لا تُفتح الأسعار إلا لمن له صلاحية رؤيتها.',
+  'marketing.prices.tables.of': 'يتبع',
+  'marketing.prices.tables.ofContract': 'العقد',
+  'marketing.prices.tables.ofAnnex': 'ملحق رقم {{no}}',
+  'marketing.prices.tables.inForceToday': 'المعمول به اليوم',
+  'marketing.prices.measures.amount': 'القيمة',
+  'marketing.prices.measures.cartons': 'عدد الكراتين',
+  'marketing.prices.otherCurrencies': 'باقي العملات',
+  'marketing.prices.unknownCurrency': 'عملة غير معروفة',
+  'marketing.prices.fraction.whole': 'يُحسب وحدة كاملة',
+  'marketing.prices.fraction.exact': 'يُحسب كما هو',
+  'marketing.prices.columns.unit': 'الوحدة',
+  'marketing.prices.columns.measure': 'تُحسب من',
+  'marketing.prices.columns.size': 'حجم الوحدة',
+  'marketing.prices.columns.currencies': 'العملات',
+  'marketing.prices.columns.fraction': 'كسر الوحدة',
+  'marketing.prices.columns.areas': 'المناطق',
+  'marketing.prices.noUnits': 'لا توجد وحدات محاسبية بعد.',
+  'marketing.prices.noRows': 'لا توجد أسعار بعد.',
+  'marketing.prices.was': 'كان {{value}}',
+  'marketing.prices.new': 'جديد',
+  'marketing.prices.removed': 'لم يعد في الجدول: {{names}}.',
+  'marketing.prices.everywhere': 'كل المناطق',
+  'marketing.prices.inside': 'داخل {{areas}}',
+  'marketing.prices.between': 'بين ({{from}}) و({{to}})',
+  'marketing.prices.oneWay': 'من ({{from}}) إلى ({{to}})',
+  'marketing.prices.covers': 'يشمل أيضًا ما بداخلها: {{areas}}',
+  'marketing.prices.unpriced': 'مناطق بلا سعر حتى الآن ({{count}}): {{areas}}.',
+  'marketing.prices.unpricedOf': '{{service}} — مناطق بلا سعر حتى الآن ({{count}}): {{areas}}.',
+  'marketing.prices.firstThenEach': '{{units}} بمبلغ {{first}}، ثم {{each}} للوحدة',
+  'marketing.prices.firstUnits.one': 'أول وحدة',
+  'marketing.prices.firstUnits.two': 'أول وحدتين',
+  'marketing.prices.firstUnits.few': 'أول {{count}} وحدات',
+  'marketing.prices.firstUnits.many': 'أول {{count}} وحدة',
+  'marketing.prices.firstUnits.other': 'أول {{count}} وحدة',
+  'marketing.prices.units.one': 'وحدة واحدة',
+  'marketing.prices.units.two': 'وحدتان',
+  'marketing.prices.units.few': '{{count}} وحدات',
+  'marketing.prices.units.many': '{{count}} وحدة',
+  'marketing.prices.units.other': '{{count}} وحدة',
+  'marketing.prices.cartons.one': 'كرتونة واحدة',
+  'marketing.prices.cartons.two': 'كرتونتان',
+  'marketing.prices.cartons.few': '{{count}} كراتين',
+  'marketing.prices.cartons.many': '{{count}} كرتونة',
+  'marketing.prices.cartons.other': '{{count}} كرتونة',
+  'marketing.prices.minimum': 'الحد الأدنى {{units}}',
+  'marketing.prices.noMinimum': 'بلا حد أدنى',
+  'marketing.prices.unit.add': 'إضافة وحدة',
+  'marketing.prices.unit.edit': 'تعديل الوحدة',
+  'marketing.prices.unit.name': 'اسم الوحدة',
+  'marketing.prices.unit.measure': 'تُحسب من',
+  'marketing.prices.unit.size': 'حجم الوحدة الواحدة',
+  'marketing.prices.unit.cartons': 'عدد الكراتين في الوحدة',
+  'marketing.prices.unit.currency': 'عملة حجم الوحدة',
+  'marketing.prices.unit.covers': 'تُحسب عليها',
+  'marketing.prices.unit.coversHint': 'العملة التي لا تُحسب عليها أي وحدة تترك الشحنة بلا سعر.',
+  'marketing.prices.unit.coversNamed': 'عملات محددة',
+  'marketing.prices.unit.covered': 'العملات',
+  'marketing.prices.unit.roundUp': 'كسر الوحدة يُحسب وحدة كاملة',
+  'marketing.prices.unit.full': 'يضم الجدول {{max}} وحدة، وهو أقصى ما يتسع له.',
+  'marketing.prices.unit.errors.amount': 'مبلغ أكبر من صفر.',
+  'marketing.prices.row.add': 'إضافة سطر',
+  'marketing.prices.row.edit': 'تعديل السطر',
+  'marketing.prices.row.full': 'يضم الجدول {{max}} سطر، وهو أقصى ما يتسع له.',
+  'marketing.prices.row.name': 'الاسم',
+  'marketing.prices.row.nameHint': 'اتركه فارغًا لتظهر المناطق مكانه.',
+  'marketing.prices.row.service': 'الخدمة',
+  'marketing.prices.row.everywhere': 'السعر واحد في كل المناطق',
+  'marketing.prices.row.everywhereHint': 'لا تُحدَّد مناطق، وتأخذ كل الشحنات هذا السعر.',
+  'marketing.prices.row.from': 'من المناطق',
+  'marketing.prices.row.to': 'إلى المناطق',
+  'marketing.prices.row.bothWays': 'نفس السعر في الاتجاهين',
+  'marketing.prices.row.noUnits': 'لا توجد وحدات محاسبية بعد: أضفها أولًا للتسعير بالوحدة.',
+  'marketing.prices.row.charge': 'طريقة الحساب',
+  'marketing.prices.row.charges.none': 'بلا سعر لهذه الوحدة',
+  'marketing.prices.row.charges.each': 'سعر لكل وحدة',
+  'marketing.prices.row.charges.firstThenEach': 'سعر للوحدات الأولى ثم لكل وحدة بعدها',
+  'marketing.prices.row.currency': 'عملة السعر',
+  'marketing.prices.row.price': 'سعر الوحدة',
+  'marketing.prices.row.firstUnits': 'عدد الوحدات الأولى',
+  'marketing.prices.row.firstPrice': 'سعر الوحدات الأولى معًا',
+  'marketing.prices.row.nextPrice': 'سعر كل وحدة بعدها',
+  'marketing.prices.row.minimumUnits': 'الحد الأدنى للوحدات',
+  'marketing.prices.row.minimumUnitsHint': 'تُحسب الشحنة الأقل بهذا العدد. فارغ: بلا حد أدنى.',
+  'marketing.prices.row.fixedAmount': 'مبلغ ثابت على الشحنة',
+  'marketing.prices.row.fixedAmountHint': 'اختياري، ويُحسب مرة واحدة مع الوحدات.',
+  'marketing.prices.row.fixedCurrency': 'عملة المبلغ الثابت',
+  'marketing.prices.remove.unit': 'حذف الوحدة',
+  'marketing.prices.remove.unitBody': 'تُحذف «{{name}}» من الجدول مع كل الأسعار المحسوبة بها.',
+  'marketing.prices.remove.row': 'حذف السطر',
+  'marketing.prices.remove.rowBody': 'يُحذف «{{name}}» من الجدول مع أسعاره.',
+  'marketing.prices.leave.title': 'أسعار غير محفوظة',
+  'marketing.prices.leave.body': 'ما غيّرته في الأسعار لم يُحفظ. هل تريد المغادرة دون حفظ؟',
+  'marketing.prices.leave.keep': 'البقاء',
+  'marketing.prices.leave.drop': 'المغادرة دون حفظ',
+  'marketing.prices.rebase.title': 'نسخ آخر أسعار العقد',
+  'marketing.prices.rebase.action': 'إعادة نسخ الأسعار',
+  'marketing.prices.rebase.body':
+    'تحل آخر أسعار للعقد في أول يوم لهذا الملحق محل كل ما في هذا الجدول.',
+  'marketing.prices.rebase.increase': 'زيادة الأسعار بنسبة %',
+  'marketing.prices.rebase.increaseHint': 'اتركها فارغة لنسخها كما هي.',
+  'marketing.prices.rebase.done': 'تم نسخ الأسعار',
+  'marketing.prices.problems.linesMeet':
+    'يحسب «{{row}}» و«{{otherRow}}» المال نفسه مرتين: «{{unit}}» و«{{otherUnit}}» على مناطق مشتركة بينهما.',
+  'marketing.prices.problems.linesMeetInRow':
+    'يحسب «{{row}}» المال نفسه مرتين: «{{unit}}» و«{{otherUnit}}».',
+  'marketing.prices.problems.fixedMeet':
+    'يضيف «{{row}}» و«{{otherRow}}» مبلغًا ثابتًا على مناطق مشتركة بينهما.',
+  'marketing.prices.problems.unitMissing': 'في «{{row}}» سعر لوحدة ليست في الجدول.',
+  'marketing.prices.problems.unitUnpriced': 'لا يوجد سعر للوحدة «{{unit}}» — سعّرها أو احذفها.',
+  'marketing.prices.problems.rowEmpty': 'لا يوجد سعر في «{{row}}».',
+  'marketing.prices.problems.serviceNotPriced':
+    '«{{row}}» لخدمة {{service}}، وهي ليست من خدمات العقد التي لها أسعار.',
+  'marketing.prices.problems.serviceGone':
+    '«{{row}}» لخدمة لم تعد في العقد — عدّل السطر واختر خدمته.',
+  'marketing.prices.problems.serviceUnpriced': 'لا توجد أسعار لخدمة {{service}} بعد.',
+  'marketing.prices.trial.title': 'تجربة السعر',
+  'marketing.prices.trial.hint': 'اختر المنطقتين وأدخل محتوى الشحنة لتظهر تكلفتها وطريقة حسابها.',
+  'marketing.prices.trial.from': 'من منطقة',
+  'marketing.prices.trial.to': 'إلى منطقة',
+  'marketing.prices.trial.pounds': 'المبلغ بالجنيه',
+  'marketing.prices.trial.cartons': 'عدد الكراتين',
+  'marketing.prices.trial.foreignCurrency': 'عملة أجنبية',
+  'marketing.prices.trial.noForeign': 'لا يوجد',
+  'marketing.prices.trial.foreign': 'المبلغ بهذه العملة',
+  'marketing.prices.trial.rate': 'سعر شراء {{currency}}',
+  'marketing.prices.trial.rateWrong': 'رقم أكبر من صفر بأربع خانات عشرية على الأكثر.',
+  'marketing.prices.trial.rateOf': '{{rate}} (سعر شراء {{currency}})',
+  'marketing.prices.trial.units': 'عدد الوحدات {{units}}',
+  'marketing.prices.trial.underMinimum': 'عدد الوحدات {{units}}، وتُحسب بالحد الأدنى {{billed}}',
+  'marketing.prices.trial.fixed': 'مبلغ ثابت على الشحنة',
+  'marketing.prices.trial.total': 'تكلفة الشحنة قبل الضريبة',
+  'marketing.prices.trial.cartonsNotRecorded': 'لا يشمل هذا الإجمالي سعر الكراتين: أدخل عددها.',
+  'marketing.prices.trial.unpriced.noRoute': 'لا يوجد سعر بين هاتين المنطقتين.',
+  'marketing.prices.trial.unpriced.severalServices':
+    'تغطي هذا الاتجاه أكثر من خدمة ({{about}}) — اختر إحداها.',
+  'marketing.prices.trial.unpriced.currencyNotCovered':
+    'لا توجد وحدة تُحسب على هذه العملة هنا: {{about}}.',
+  'marketing.prices.trial.unpriced.noRate': 'أدخل سعر شراء: {{about}}.',
+  'marketing.prices.trial.unpriced.cartonsNotRecorded': 'السعر هنا بالكرتونة — أدخل عدد الكراتين.',
+  'marketing.prices.trial.unpriced.nothingToCount': 'لا تحمل الشحنة ما له سعر بين هاتين المنطقتين.',
   // Administrative Affairs «الشئون الإدارية» — the Phase 1 screens (P1a.W).
   'administration.module.title': 'الشئون الإدارية',
   'administration.nav.home': 'الرئيسية',
@@ -41397,6 +43635,9 @@ const ar: Record<string, string> = {
   'administration.items.sections.identity': 'الصنف',
   'administration.items.sections.levels': 'حدود المخزون',
   'administration.items.levelsCaption': 'بوحدات صحيحة من وحدة الصنف',
+  'administration.items.sections.stock': 'الرصيد في المخازن',
+  'administration.items.stock.empty':
+    'لا توجد حركة لهذا الصنف بعد في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
   'administration.catalogs.tab.unit': 'وحدات القياس',
   'administration.catalogs.tab.category': 'تصنيفات الأصناف',
   'administration.catalogs.columns.actions': 'الإجراءات',
@@ -41501,7 +43742,9 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+    'هذا الصنف مذكور بوحدته المحفوظة في بند من طلب شراء أو طلب عروض أسعار أو أمر شراء، أو له حركة في المخزون — أعد اختيار تلك الوحدة، أو أغلق النافذة دون حفظ.',
+  'administration.refusals.kindLocked':
+    'لهذا الصنف حركة في المخزون، فيبقى صنفًا مخزنيًا — حدِّد هذه الخانة من جديد، أو أغلق النافذة دون حفظ.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -41651,6 +43894,7 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.fields.remainderCancelledAt': 'تاريخ إلغاء المتبقي للشراء',
   'administration.purchaseRequests.fields.remainderCancelledBy': 'ألغى المتبقي للشراء',
   'administration.purchaseRequests.fields.remainderCancelReason': 'سبب إلغاء المتبقي للشراء',
+  'administration.purchaseRequests.fields.closedAt': 'تاريخ الإغلاق',
   'administration.purchaseRequests.orderStatus.notOrdered': 'غير مدرج في أوامر الشراء',
   'administration.purchaseRequests.orderStatus.partiallyOrdered': 'مدرج جزئيًا في أوامر الشراء',
   'administration.purchaseRequests.orderStatus.fullyOrdered': 'مدرج بالكامل في أوامر الشراء',
@@ -41718,7 +43962,7 @@ const ar: Record<string, string> = {
     'يبقى الطلب الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseRequests.dialogs.withdraw.title': 'سحب الطلب',
   'administration.purchaseRequests.dialogs.cancelRemainder.body':
-    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله.',
+    'يبقى المدرج في أوامر الشراء كما هو. خفِّض الكمية لتُبقي جزءًا من البند، أو امسح الخانة لتُبقيه كله. ويُغلق الطلب معه إذا لم يبقَ منه ما يُشترى، ولم يبقَ مفتوحًا أي أمر شراء يشمل شيئًا منه.',
   'administration.purchaseRequests.dialogs.cancelRemainder.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع الطلب في هذه الصفحة.',
   'administration.purchaseRequests.outcomes.submitted': 'أُرسل الطلب للاعتماد',
@@ -41786,6 +44030,12 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.refusals.staleUnread':
     'تغيّر هذا الطلب بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» أعلى الصفحة لقراءته من جديد.',
   'administration.purchaseRequests.refusals.movedTitle': 'لم يعد هذا الإجراء متاحًا',
+  'administration.purchaseRequests.refusals.notDoneTitle': 'لم يتم: {{act}}',
+  'administration.purchaseRequests.refusals.movedBefore':
+    'تغيّر المستند قبل تنفيذ هذا الإجراء. راجع وضعه الحالي ثم أعد المحاولة.',
+  'administration.purchaseRequests.refusals.unconfirmedTitle': 'لم يؤكد الخادم: {{act}}',
+  'administration.purchaseRequests.refusals.unconfirmed':
+    'لم يصل رد من الخادم، فربما تم الإجراء وربما لم يتم. راجع حالة المستند قبل أن تعيد المحاولة.',
   'administration.purchaseRequests.refusals.moved':
     'تغيّر هذا الطلب بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.items.picker.placeholder': 'ابحث عن صنف بالكود أو الاسم أو الباركود',
@@ -41794,6 +44044,8 @@ const ar: Record<string, string> = {
     'تتطلب إضافة بند صلاحية إنشاء طلبات الشراء أو عرض الأصناف.',
   'administration.items.picker.clearPick': 'إزالة الصنف المختار',
   'administration.items.picker.nonStock': 'غير مخزني',
+  'administration.items.picker.noStocked': 'لا يوجد صنف مخزني مطابق.',
+  'administration.items.picker.noStockedActive': 'لا يوجد صنف مخزني نشط مطابق.',
   // طلبات الشراء (P2.W2): ما ينتظر القرار، وأرقام السجل، ومرفقات الطلب، وبطاقة الرئيسية وأعدادها، ونوع الصنف.
   'administration.purchaseRequests.awaiting.title': 'بانتظار القرار',
   'administration.purchaseRequests.awaiting.empty': 'لا يوجد طلب شراء ضمن نطاقك بانتظار قرار.',
@@ -41824,6 +44076,8 @@ const ar: Record<string, string> = {
   'administration.purchaseRequests.attachments.removeBody':
     'يُزال الملف من مرفقات هذا الطلب، ويبقى محفوظًا في سجلات النظام.',
   'administration.purchaseRequests.attachments.removed': 'تمت إزالة المرفق',
+  'administration.purchaseRequests.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع مرفقات الطلب في هذه الصفحة.',
   'administration.purchaseRequests.attachments.stillScanning':
     'ما زال هذا الملف قيد فحص الفيروسات — يمكن فتحه بعد انتهاء الفحص.',
   'administration.purchaseRequests.attachments.loadFailed': 'تعذّر فتح الملف.',
@@ -41837,6 +44091,7 @@ const ar: Record<string, string> = {
   'administration.home.pendingPurchaseRequests': 'طلبات شراء بانتظار الاعتماد',
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.home.ordersAwaitingDecision': 'أوامر شراء بانتظار قرار ضمن نطاقك',
+  'administration.home.adjustmentsAwaitingDecision': 'تسويات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
   // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
@@ -41995,6 +44250,7 @@ const ar: Record<string, string> = {
     'تغيّر طلب العروض بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
   'administration.paper.banner': 'الشئون الإدارية',
   'administration.paper.department.procurement': 'المشتريات',
+  'administration.paper.department.stores': 'المخازن',
   'administration.rfqs.paper.title': 'طلب عروض أسعار',
   'administration.rfqs.paper.draft': 'مسودة',
   'administration.rfqs.paper.cancelled': 'ملغى',
@@ -42261,6 +44517,10 @@ const ar: Record<string, string> = {
     'تُزال النسخة الموقّعة من طلب العروض ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
   'administration.rfqs.signedCopy.saved': 'حُفظت النسخة الموقّعة',
   'administration.rfqs.signedCopy.removed': 'تمت إزالة النسخة الموقّعة',
+  'administration.rfqs.signedCopy.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع النسخة الموقّعة في هذه الصفحة.',
+  'administration.rfqs.signedCopy.notSaved':
+    'لم يُحفظ الملف. أعد المحاولة، وإن رُفض مرة أخرى فراجع مسؤول النظام.',
   'administration.rfqs.paper.award.title': 'محضر ترسية عروض الأسعار',
   'administration.rfqs.paper.award.print': 'طباعة محضر الترسية',
   'administration.rfqs.paper.award.awardedOn': 'تاريخ الترسية',
@@ -42298,8 +44558,10 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.empty.none': 'لا توجد أوامر شراء بعد.',
   'administration.purchaseOrders.empty.noneCreate':
     'لا توجد أوامر شراء بعد — يُكتب أمر الشراء من طلب عروض أسعار تمت ترسيته.',
+  'administration.purchaseOrders.exportFailed': 'لم تُصدَّر أوامر الشراء',
   'administration.purchaseOrders.columns.number': 'الرقم',
   'administration.purchaseOrders.columns.status': 'الحالة',
+  'administration.purchaseOrders.columns.supply': 'التوريد',
   'administration.purchaseOrders.columns.supplier': 'المورد',
   'administration.purchaseOrders.columns.branch': 'الفرع',
   'administration.purchaseOrders.columns.rfq': 'رقم طلب عروض الأسعار',
@@ -42315,6 +44577,9 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.status.closed': 'مغلق',
   'administration.purchaseOrders.status.rejected': 'مرفوض',
   'administration.purchaseOrders.status.cancelled': 'ملغى',
+  'administration.purchaseOrders.receiptStatus.notReceived': 'لم يصل منه شيء',
+  'administration.purchaseOrders.receiptStatus.partiallyReceived': 'وصل جزء منه',
+  'administration.purchaseOrders.receiptStatus.fullyReceived': 'لم يبقَ منه ما يُورَّد',
   'administration.purchaseOrders.filters.from': 'تاريخ الإنشاء من',
   'administration.purchaseOrders.filters.to': 'إلى',
   'administration.purchaseOrders.filters.toLabel': 'تاريخ الإنشاء إلى',
@@ -42340,6 +44605,7 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.businessDate': 'تاريخ الأمر',
   'administration.purchaseOrders.fields.createdAt': 'تاريخ الإنشاء',
   'administration.purchaseOrders.fields.delivery': 'موعد التسليم',
+  'administration.purchaseOrders.fields.supply': 'التوريد',
   'administration.purchaseOrders.fields.deliveryTerms': 'شروط التسليم',
   'administration.purchaseOrders.fields.paymentTerms': 'شروط الدفع',
   'administration.purchaseOrders.fields.notes': 'ملاحظات',
@@ -42360,25 +44626,31 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.fields.remainderCancelledAt': 'تاريخ الإلغاء الجزئي',
   'administration.purchaseOrders.fields.remainderCancelledBy': 'ألغى جزءًا منه',
   'administration.purchaseOrders.fields.remainderCancelReason': 'سبب الإلغاء الجزئي',
+  'administration.purchaseOrders.fields.closedAt': 'تاريخ الإغلاق',
+  'administration.purchaseOrders.fields.closedBy': 'أنهاه',
+  'administration.purchaseOrders.fields.closeReason': 'سبب الإنهاء',
+  'administration.purchaseOrders.fields.printCount': 'عدد مرات الطباعة',
+  'administration.purchaseOrders.fields.lastPrintedAt': 'تاريخ آخر طباعة',
   'administration.purchaseOrders.totals.net': 'صافي قيمة الأمر قبل الضريبة',
   'administration.purchaseOrders.totals.adjustment': 'خصم أو إضافة على الأمر',
   'administration.purchaseOrders.totals.tax': 'ضريبة الأمر',
   'administration.purchaseOrders.totals.final': 'إجمالي الأمر',
   'administration.purchaseOrders.totals.adjustmentNote': 'سبب الخصم أو الإضافة',
   'administration.purchaseOrders.totals.cancelled': 'قيمة الكميات الملغاة قبل الضريبة',
-  'administration.purchaseOrders.totals.remaining': 'قيمة المتبقي في الأمر قبل الضريبة',
+  'administration.purchaseOrders.totals.remaining': 'قيمة الأمر بعد الإلغاء قبل الضريبة',
   'administration.purchaseOrders.lines.itemCode': 'كود الصنف',
   'administration.purchaseOrders.lines.item': 'الصنف',
   'administration.purchaseOrders.lines.unit': 'الوحدة',
   'administration.purchaseOrders.lines.qty': 'الكمية',
+  'administration.purchaseOrders.lines.received': 'المستلم: {{qty}}',
   'administration.purchaseOrders.lines.cancelled': 'الملغى: {{qty}}',
-  'administration.purchaseOrders.lines.left': 'المتبقي: {{qty}}',
+  'administration.purchaseOrders.lines.left': 'بعد الإلغاء: {{qty}}',
   'administration.purchaseOrders.lines.unitPrice': 'سعر الوحدة قبل الضريبة',
   'administration.purchaseOrders.lines.lineTotal': 'إجمالي البند قبل الضريبة',
   'administration.purchaseOrders.lines.warehouse': 'مخزن التسليم',
   'administration.purchaseOrders.lines.sources': 'من طلبات الشراء',
   'administration.purchaseOrders.lines.shares': 'كمية كل طلب',
-  'administration.purchaseOrders.lines.held': 'المتبقي له في الأمر: {{qty}}',
+  'administration.purchaseOrders.lines.held': 'نصيبه من الأمر الآن: {{qty}}',
   'administration.purchaseOrders.lines.notes': 'ملاحظات',
   'administration.purchaseOrders.lines.takenOffer': 'لم يتبقَّ من الكمية المعروضة إلا {{qty}}.',
   'administration.purchaseOrders.lines.takenOfferNone': 'لم يتبقَّ شيء من الكمية المعروضة.',
@@ -42398,8 +44670,14 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.award.others': 'أوامر الشراء الأخرى من الترسية نفسها',
   'administration.purchaseOrders.citations.title': 'أوامر الشراء',
   'administration.purchaseOrders.citations.none': 'لا يوجد أمر شراء ضمن نطاقك حتى الآن.',
+  'administration.purchaseOrders.receipts.none': 'لا يوجد إذن استلام على أمر الشراء هذا بعد.',
+  'administration.purchaseOrders.receipts.behind':
+    'تعذّرت قراءة أذون الاستلام من جديد — ما يظهر هنا من آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.returnedNotice': 'أُعيد أمر الشراء للتعديل',
   'administration.purchaseOrders.returnedQuantities': 'عادت كمياته إلى طلبات الشراء.',
+  'administration.purchaseOrders.closedByReceipt': 'أُغلق باكتمال توريده',
+  'administration.purchaseOrders.closedRequests':
+    'ما يُلغى من نصيب طلب شراء سبق إغلاقه ({{numbers}}) لا يمكن شراؤه من جديد.',
   'administration.purchaseOrders.unread':
     'تعذّرت قراءة أمر الشراء من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
   'administration.purchaseOrders.awaiting.empty': 'لا يوجد أمر شراء ضمن نطاقك بانتظار قرار.',
@@ -42408,7 +44686,10 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.acts.submit': 'تقديم أمر الشراء',
   'administration.purchaseOrders.acts.decide': 'البت في أمر الشراء',
   'administration.purchaseOrders.acts.return': 'إعادة للتعديل',
+  'administration.purchaseOrders.acts.print': 'طباعة أمر الشراء',
+  'administration.purchaseOrders.acts.issue': 'إصدار للمورد',
   'administration.purchaseOrders.acts.cancel': 'إلغاء أمر الشراء',
+  'administration.purchaseOrders.acts.close': 'إنهاء أمر الشراء',
   'administration.purchaseOrders.acts.cancelRemainder': 'إلغاء جزء من أمر الشراء',
   'administration.purchaseOrders.reasons.outOfReach':
     'لا تمتد صلاحيتك لهذا الإجراء إلى أمر الشراء هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
@@ -42418,6 +44699,10 @@ const ar: Record<string, string> = {
     'لست على خطوة ينتظرها أمر الشراء هذا في مسار الموافقة.',
   'administration.purchaseOrders.reasons.nothingLeft':
     'لم يتبقَّ في أمر الشراء إلا وحدة واحدة — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.reasons.nothingLeftClose':
+    'لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة واحدة — استخدم «إنهاء أمر الشراء».',
+  'administration.purchaseOrders.reasons.draftReceipt':
+    'على أمر الشراء مسودة إذن استلام — رحِّلها أو ألغِها أولًا.',
   'administration.purchaseOrders.dialogs.submit.title': 'تقديم أمر الشراء',
   'administration.purchaseOrders.dialogs.submit.body':
     'يُقدَّم أمر الشراء للاعتماد، ولا يمكن تعديله بعد ذلك إلا إذا أُعيد للتعديل.',
@@ -42436,25 +44721,65 @@ const ar: Record<string, string> = {
     'يعود أمر الشراء إلى المشتري مسودةً ويحتفظ برقمه، وتعود كمياته إلى طلبات الشراء، ثم تبدأ الموافقة عليه من جديد عند إعادة تقديمه.',
   'administration.purchaseOrders.dialogs.return.landed':
     'هذه الإعادة مسجَّلة باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.print.body':
+    'طُبع أمر الشراء هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
+  'administration.purchaseOrders.dialogs.print.unsure':
+    'ربما احتُسبت آخر طباعة مع أنها لم تصلك، فقد يكون العدد أدناه أقل من العدد الفعلي.',
+  'administration.purchaseOrders.dialogs.issue.title': 'إصدار أمر الشراء',
+  'administration.purchaseOrders.dialogs.issue.body':
+    'يُسجَّل أمر الشراء صادرًا للمورد. تُسلَّم إليه النسخة المطبوعة، ثم تُرفع في هذه الصفحة النسخة التي يوقّعها.',
+  'administration.purchaseOrders.dialogs.issue.notPrinted':
+    'لم يُطبع أمر الشراء هذا منذ اعتماده، ولا يمنع ذلك إصداره.',
+  'administration.purchaseOrders.dialogs.issue.printedBeforeCut':
+    'طُبع أمر الشراء هذا آخر مرة قبل إلغاء جزء منه — اطبعه من جديد. ولا يمنع ذلك إصداره.',
+  'administration.purchaseOrders.dialogs.issue.landed':
+    'هذا الإصدار مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.issue.overtaken':
+    'لم يؤكد الخادم إصدارك أمر الشراء هذا، وقد أصدره مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancel.title': 'إلغاء أمر الشراء',
   'administration.purchaseOrders.dialogs.cancel.body':
     'يبقى أمر الشراء الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
   'administration.purchaseOrders.dialogs.cancel.goesBack': 'تعود كمياته إلى طلبات الشراء.',
   'administration.purchaseOrders.dialogs.cancel.issued':
-    'صدر أمر الشراء هذا للمورد — أبلِغه بما سيُلغى.',
+    'صدر أمر الشراء هذا للمورد — اطبعه بعد الإلغاء وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
   'administration.purchaseOrders.dialogs.cancel.notArrived': 'لم يصل من المورد شيء مما سيُلغى.',
   'administration.purchaseOrders.dialogs.cancel.landed':
     'هذا الإلغاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
   'administration.purchaseOrders.dialogs.cancel.overtaken':
     'لم يؤكد الخادم إلغاءك أمر الشراء هذا، وقد ألغاه مستخدم آخر.',
+  'administration.purchaseOrders.dialogs.close.title': 'إنهاء أمر الشراء',
+  'administration.purchaseOrders.dialogs.close.body':
+    'لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.',
+  'administration.purchaseOrders.dialogs.close.issued':
+    'صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك النسخة، ففيها ما أُلغي.',
+  'administration.purchaseOrders.dialogs.close.landed':
+    'هذا الإنهاء مسجَّل باسمك — راجع أمر الشراء في هذه الصفحة.',
+  'administration.purchaseOrders.dialogs.close.overtaken':
+    'لم يؤكد الخادم إنهاءك أمر الشراء هذا، وقد أنهاه مستخدم آخر.',
   'administration.purchaseOrders.dialogs.cancelRemainder.body':
     'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغائه كله ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.dialogs.cancelRemainder.bodyClose':
+    'تعود الكميات الملغاة إلى طلبات الشراء، ويبقى أمر الشراء قائمًا بإجمالياته المعتمدة. ولإلغاء كل المتبقي توريده استخدم «إنهاء أمر الشراء».',
   'administration.purchaseOrders.dialogs.cancelRemainder.qty': 'كمية الإلغاء',
   'administration.purchaseOrders.updated': 'حُفظ أمر الشراء',
   'administration.purchaseOrders.outcomes.submitted': 'قُدِّم أمر الشراء',
+  'administration.purchaseOrders.outcomes.issued': 'صدر أمر الشراء',
   'administration.purchaseOrders.outcomes.cancelled': 'أُلغي أمر الشراء',
+  'administration.purchaseOrders.outcomes.closed': 'أُنهي أمر الشراء',
   'administration.purchaseOrders.outcomes.remainderCancelled': 'أُلغي جزء من أمر الشراء',
   'administration.purchaseOrders.outcomes.gone': 'لم يعد بإمكانك فتح أمر الشراء هذا.',
+  'administration.purchaseOrders.paper.title': 'أمر شراء',
+  'administration.purchaseOrders.paper.notApproved': 'غير معتمد',
+  'administration.purchaseOrders.paper.original': 'أصل',
+  'administration.purchaseOrders.paper.copy': 'نسخة رقم {{n}}',
+  'administration.purchaseOrders.paper.stamp': 'الختم',
+  'administration.purchaseOrders.paper.maybeCounted':
+    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في صفحة أمر الشراء {{number}} قبل أن تطبع من جديد.',
+  'administration.purchaseOrders.signedCopy.title': 'النسخة الموقّعة من المورد',
+  'administration.purchaseOrders.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من أمر الشراء ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.purchaseOrders.signedCopy.kept':
+    'أُغلق أمر الشراء، فلا يمكن إزالة النسخة الموقّعة، ويمكن استبدالها.',
   'administration.purchaseOrders.refusals.stale':
     'تغيّر أمر الشراء بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
   'administration.purchaseOrders.refusals.staleUnread':
@@ -42473,6 +44798,14 @@ const ar: Record<string, string> = {
   'administration.purchaseOrders.refusals.leftOnLineNone': 'لم يتبقَّ في هذا البند ما يُلغى.',
   'administration.purchaseOrders.refusals.nothingLeft':
     'لن يبقى في أمر الشراء شيء — ألغِ أمر الشراء نفسه.',
+  'administration.purchaseOrders.refusals.nothingLeftClose':
+    'لن يبقى في أمر الشراء ما يُورَّد — استخدم «إنهاء أمر الشراء».',
+  'administration.purchaseOrders.refusals.receiptPosted':
+    'رُحِّل على أمر الشراء هذا إذن استلام — استخدم «إنهاء أمر الشراء».',
+  'administration.purchaseOrders.refusals.receiptDraft':
+    'على أمر الشراء مسودة إذن استلام ({{receipt}}) — رحِّلها أو ألغِها أولًا.',
+  'administration.purchaseOrders.refusals.receiptNone':
+    'لم يُرحَّل على أمر الشراء هذا إذن استلام — استخدم «إلغاء أمر الشراء».',
   'administration.purchaseOrders.refusals.duplicateLine':
     'هذا البند مكرر في أمر الشراء — أبقِه مرة واحدة.',
   'administration.purchaseOrders.refusals.duplicateSource':
@@ -42493,6 +44826,8 @@ const ar: Record<string, string> = {
     'انقضى موعد التسليم — حدد موعدًا لاحقًا قبل تقديم أمر الشراء.',
   'administration.purchaseOrders.refusals.expiredNote':
     'انتهت صلاحية عرض المورد — عدّل أمر الشراء واذكر أن المورد ما زال ملتزمًا بأسعاره.',
+  'administration.purchaseOrders.refusals.paperNotAvailable':
+    'لا يمكن طباعة أمر الشراء في وضعه الحالي.',
   'administration.purchaseOrders.refusals.copyMoved':
     'لم تعد إدارة أمر الشراء تتبع فرعه، فلا يمكن تقديمه ولا البت فيه ولا إعادته للتعديل — راجع مسؤول النظام.',
   'administration.purchaseOrders.refusals.chain.noChain':
@@ -42544,6 +44879,791 @@ const ar: Record<string, string> = {
     'على العرض كله: {{amount}} — أدخل ضريبة هذا الأمر وحده، أو 0.',
   'administration.purchaseOrders.editor.draftKept':
     'لا تُحذف مسودة أمر الشراء. إن لم تعد هناك حاجة إليها، فاطلب إلغاءها من مدير المشتريات أو ممن يملك صلاحية إلغاء أوامر الشراء.',
+  // المخزون (P5.W1a): أرصدة المخازن وحركتها، وأسباب التسوية التي تظهر في الحركة.
+  'administration.nav.stock': 'المخزون',
+  'administration.home.cards.stock': 'رصيد كل صنف في كل مخزن، وكل حركة واردة أو صادرة.',
+  'administration.stock.issuedOnPaper':
+    'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
+  'administration.stock.searchPlaceholder': 'كود الصنف أو اسمه',
+  'administration.stock.columns.itemCode': 'كود الصنف',
+  'administration.stock.columns.item': 'الصنف',
+  'administration.stock.columns.warehouse': 'المخزن',
+  'administration.stock.columns.unit': 'الوحدة',
+  'administration.stock.columns.onHand': 'الرصيد',
+  'administration.stock.columns.minQty': 'الحد الأدنى',
+  'administration.stock.columns.lastMovement': 'آخر حركة',
+  'administration.stock.columns.onOrder': 'قيد التوريد',
+  'administration.stock.columns.actions': 'الإجراءات',
+  'administration.stock.belowMin': 'بلغ الحد الأدنى',
+  'administration.stock.filters.level': 'المستوى',
+  'administration.stock.filters.warehouse': 'مخزن محدَّد',
+  'administration.stock.filters.warehousePlaceholder': 'كود المخزن أو اسمه',
+  'administration.stock.filters.warehouseNone':
+    'لا يوجد مخزن مطابق ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+  'administration.stock.filters.item': 'صنف محدَّد',
+  'administration.stock.filters.itemIs': 'الصنف:',
+  'administration.stock.filters.itemNoAccess': 'تتطلب التصفية بالصنف صلاحية عرض الأصناف.',
+  'administration.stock.level.all': 'كل الأرصدة',
+  'administration.stock.level.low': 'بلغ الحد الأدنى',
+  'administration.stock.level.out': 'نفد الرصيد',
+  'administration.stock.empty.none':
+    'لا توجد أرصدة بعد — يدخل الصنف المخزن بإذن استلام أو رصيد افتتاحي أو تسوية مخزنية.',
+  'administration.stock.empty.filtered': 'لا توجد أرصدة مطابقة لعوامل التصفية.',
+  'administration.stock.empty.low':
+    'لا يوجد صنف بلغ حده الأدنى. لا يظهر هنا صنف بلا حد أدنى، ولا صنف لم يدخل المخزن بعد، ولا صنف موقوف أو في مخزن موقوف.',
+  'administration.stock.exportFailed': 'لم تُصدَّر أرصدة المخزون',
+  'administration.stock.cardChanged': 'تغيّر الكارت أثناء قراءته للطباعة. يمكن طباعته من جديد.',
+  'administration.stock.allWarehouses': 'كل المخازن',
+  'administration.stock.kind.openingBalance': 'رصيد افتتاحي',
+  'administration.stock.kind.goodsReceipt': 'توريد',
+  'administration.stock.kind.supplierReturn': 'مرتجع مشتريات',
+  'administration.stock.kind.adjustmentIn': 'تسوية بالزيادة',
+  'administration.stock.kind.adjustmentOut': 'تسوية بالنقص',
+  'administration.stock.kind.writeOff': 'هالك',
+  'administration.stock.movements.title': 'حركة المخزون',
+  'administration.stock.movements.allKinds': 'كل الحركات',
+  'administration.stock.movements.searchPlaceholder': 'رقم المستند',
+  'administration.stock.movements.filters.from': 'من تاريخ',
+  'administration.stock.movements.filters.to': 'إلى تاريخ',
+  'administration.stock.movements.columns.at': 'التاريخ',
+  'administration.stock.movements.columns.document': 'المستند',
+  'administration.stock.movements.columns.kind': 'الحركة',
+  'administration.stock.movements.columns.in': 'وارد',
+  'administration.stock.movements.columns.out': 'صادر',
+  'administration.stock.movements.columns.by': 'بواسطة',
+  'administration.stock.movements.columns.reason': 'السبب',
+  'administration.stock.movements.columns.unitCost': 'تكلفة الوحدة قبل الضريبة',
+  'administration.stock.movements.empty': 'لا توجد حركات في هذه الفترة.',
+  'administration.stock.movements.emptyFiltered': 'لا توجد حركات مطابقة لعوامل التصفية في هذه الفترة.',
+  'administration.stock.movements.rangeOrder':
+    'تاريخ البداية بعد تاريخ النهاية — اجعل تاريخ البداية سابقًا لتاريخ النهاية أو مساويًا له.',
+  'administration.stock.movements.rangeTooLong': 'الفترة أطول من {{max}} يومًا — ضيِّق الفترة.',
+  'administration.stock.movements.exportFailed': 'لم تُصدَّر حركة المخزون',
+  'administration.stock.itemCard.title': 'كارت صنف',
+  'administration.stock.itemCard.pickFirst': 'يُعرض الكارت بعد اختيار الصنف.',
+  'administration.stock.itemCard.itemNoAccess': 'يتطلب اختيار الصنف صلاحية عرض الأصناف.',
+  'administration.stock.itemCard.allWarehouses': 'كل المخازن ضمن نطاقك',
+  'administration.stock.itemCard.party': 'الطرف الآخر',
+  'administration.stock.itemCard.balance': 'الرصيد',
+  'administration.stock.itemCard.opening': 'رصيد أول المدة',
+  'administration.stock.itemCard.closing': 'رصيد آخر المدة',
+  'administration.stock.itemCard.fromStart':
+    'تُقرأ كل حركات الصنف في المخزن إذا تُركت خانة «من تاريخ» فارغة.',
+  'administration.stock.itemCard.sinceFirst': 'منذ أول حركة',
+  'administration.stock.itemCard.notMoved': 'لم يتحرك هذا الصنف في المخزن خلال هذه الفترة.',
+  'administration.stock.itemCard.notMovedAnywhere':
+    'لم يتحرك هذا الصنف خلال هذه الفترة في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+  'administration.stock.itemCard.neverMoved': 'لم يتحرك هذا الصنف في المخزن.',
+  'administration.stock.itemCard.paperReach': 'كل المخازن ضمن نطاق الحساب الذي طبع الكارت',
+  'administration.stock.itemCard.paperNotMoved':
+    'لم يتحرك هذا الصنف في هذه المخازن خلال هذه الفترة.',
+  'administration.stock.itemCard.before': 'حركات في الصفحات السابقة: {{count}}',
+  'administration.stock.itemCard.after': 'حركات في الصفحات التالية: {{count}}',
+  'administration.stock.itemCard.notFound': 'تعذّر العثور على الصنف أو المخزن.',
+  'administration.stock.itemCard.itemNotFound': 'تعذّر العثور على الصنف.',
+  'administration.stock.itemCard.exportFailed': 'لم يُصدَّر كارت الصنف',
+  'administration.stock.warehouseCard.title': 'كارت مخزن',
+  'administration.stock.warehouseCard.pickFirst': 'يُعرض الكارت بعد اختيار المخزن.',
+  'administration.stock.warehouseCard.opening': 'أول المدة',
+  'administration.stock.warehouseCard.closing': 'آخر المدة',
+  'administration.stock.warehouseCard.empty': 'لم يتحرك أي صنف في هذا المخزن حتى نهاية هذه الفترة.',
+  'administration.stock.warehouseCard.emptyCategory':
+    'لم يتحرك أي صنف من هذا التصنيف في هذا المخزن حتى نهاية هذه الفترة.',
+  'administration.stock.warehouseCard.notFound': 'تعذّر العثور على المخزن.',
+  'administration.stock.warehouseCard.exportFailed': 'لم يُصدَّر كارت المخزن',
+  'administration.stock.integrity.title': 'مطابقة الأرصدة',
+  'administration.stock.integrity.run': 'إجراء المطابقة',
+  'administration.stock.integrity.readsOnly': 'يعرض هذا التقرير الفروق ولا يصحّح شيئًا.',
+  'administration.stock.integrity.wholeCompany':
+    'لا يضيّق الفرع المختار في الشريط العلوي هذا التقرير.',
+  'administration.stock.integrity.notRun': 'لم تُجرَ المطابقة بعد.',
+  'administration.stock.integrity.running': 'تُقرأ حركات المخزون، وقد يستغرق ذلك بعض الوقت.',
+  'administration.stock.integrity.readAt': 'وقت القراءة: {{at}}',
+  'administration.stock.integrity.tooLong': 'استغرقت القراءة وقتًا أطول من المسموح.',
+  'administration.stock.integrity.oneWarehouse': 'يمكن إجراء المطابقة لمخزن واحد.',
+  'administration.stock.integrity.orgOnly':
+    'يتطلب هذا التقرير صلاحية عرض المخزون على مستوى الشركة كلها.',
+  'administration.stock.integrity.clean': 'كل الأرصدة مطابقة لحركاتها.',
+  'administration.stock.integrity.remedy':
+    'يُبحث سبب كل فرق أولًا، ثم يُصحَّح بأمر تشغيلي بعد موافقة صاحب النظام.',
+  'administration.stock.integrity.noAdjustment':
+    'لا تزيل التسوية المخزنية أي فرق هنا، لأنها تغيّر الرصيد والحركات معًا. وتلزم فقط إذا خالف جرد المخزن الرقم بعد تصحيحه.',
+  'administration.stock.integrity.notOfOne':
+    'لم يُجرَ هذا الفحص، لأنه لا يخص مخزنًا بعينه، ويُجرى عند مطابقة كل المخازن.',
+  'administration.stock.integrity.none': 'لا توجد فروق.',
+  'administration.stock.integrity.first': 'المعروض أول {{listed}} من {{found}}.',
+  'administration.stock.integrity.found': 'فروق',
+  'administration.stock.integrity.figureColumn': 'موضع الفرق',
+  'administration.stock.integrity.expected': 'المتوقع',
+  'administration.stock.integrity.actual': 'المسجّل',
+  'administration.stock.integrity.itemGone': 'صنف غير موجود',
+  'administration.stock.integrity.warehouseGone': 'مخزن غير موجود',
+  'administration.stock.integrity.check.balances': 'الأرصدة وحركاتها',
+  'administration.stock.integrity.check.documents': 'المستندات المُرحَّلة وحركاتها',
+  'administration.stock.integrity.check.counters': 'كميات البنود ومستنداتها',
+  'administration.stock.integrity.check.requests': 'طلبات شراء لم تُغلق',
+  'administration.stock.integrity.checkIs.balances':
+    'يُقارَن رصيد كل صنف في كل مخزن بمجموع حركاته وبعددها.',
+  'administration.stock.integrity.checkIs.documents':
+    'تُقارَن بنود المستندات المُرحَّلة بالحركات التي سجّلتها، ويُبحث عن كل حركة بلا مستند.',
+  'administration.stock.integrity.checkIs.counters':
+    'تُقارَن الكميات المسجّلة على البنود بما تجمعه المستندات التي غيّرتها.',
+  'administration.stock.integrity.checkIs.requests':
+    'يُبحث عن كل طلب شراء معتمد اكتمل ما يُشترى منه وكان يجب أن يُغلق.',
+  'administration.stock.integrity.compared.balances': 'أرصدة قورنت',
+  'administration.stock.integrity.compared.documents': 'بنود وحركات قورنت',
+  'administration.stock.integrity.compared.counters': 'بنود قورنت',
+  'administration.stock.integrity.compared.requests': 'طلبات قورنت',
+  'administration.stock.integrity.figure.moveSeq': 'عدد الحركات',
+  'administration.stock.integrity.figure.movedQty': 'الكمية المحرَّكة',
+  'administration.stock.integrity.figure.receivedQty': 'المستلم على أمر الشراء',
+  'administration.stock.integrity.figure.returnedQty': 'المرتجع من إذن الاستلام',
+  'administration.stock.integrity.purchaseRequest': 'طلب شراء',
+  'administration.stockAdjustments.lineReasons.samples': 'عينات أو تبرعات',
+  'administration.stockAdjustments.lineReasons.lateOpening': 'رصيد افتتاحي متأخر',
+  'administration.stockAdjustments.lineReasons.replacement': 'بدل مرتجع',
+  'administration.stockAdjustments.lineReasons.entryCorrection': 'تصحيح إدخال',
+  'administration.stockAdjustments.lineReasons.issuedOnPaper': 'صُرف على الورق',
+  'administration.stockAdjustments.lineReasons.damaged': 'تلف',
+  'administration.stockAdjustments.lineReasons.expired': 'انتهاء صلاحية',
+  'administration.stockAdjustments.lineReasons.lost': 'فقد',
+  'administration.stockAdjustments.lineReasons.other': 'أخرى',
+  // التسويات المخزنية (P5.W1b): السجل، وصفحة التسوية وإجراءاتها ومستنداتها، وما يقال عند الرفض؛
+  // ثم محرر المسودة (P5.W1c).
+  'administration.nav.stockAdjustments': 'التسويات المخزنية',
+  'administration.home.cards.stockAdjustments':
+    'تصحيح أرصدة المخازن بالزيادة أو النقص، وإثبات الهالك، واعتماد ذلك.',
+  'administration.stockAdjustments.create': 'تسوية مخزنية جديدة',
+  'administration.stockAdjustments.searchPlaceholder': 'رقم التسوية',
+  'administration.stockAdjustments.unnumbered': 'مسودة',
+  'administration.stockAdjustments.noNumber': 'بلا رقم',
+  'administration.stockAdjustments.status.draft': 'مسودة',
+  'administration.stockAdjustments.status.pendingApproval': 'بانتظار الاعتماد',
+  'administration.stockAdjustments.status.posted': 'مُرحَّلة',
+  'administration.stockAdjustments.status.rejected': 'مرفوضة',
+  'administration.stockAdjustments.status.cancelled': 'ملغاة',
+  'administration.stockAdjustments.columns.number': 'الرقم',
+  'administration.stockAdjustments.columns.status': 'الحالة',
+  'administration.stockAdjustments.columns.warehouse': 'المخزن',
+  'administration.stockAdjustments.columns.branch': 'الفرع',
+  'administration.stockAdjustments.columns.lines': 'البنود',
+  'administration.stockAdjustments.columns.writtenBy': 'كتبها',
+  'administration.stockAdjustments.columns.created': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.columns.waiting': 'بدء الانتظار',
+  'administration.stockAdjustments.filters.from': 'تاريخ الإنشاء من',
+  'administration.stockAdjustments.filters.to': 'إلى',
+  'administration.stockAdjustments.filters.toLabel': 'تاريخ الإنشاء إلى',
+  'administration.stockAdjustments.empty.filtered': 'لا توجد تسويات مخزنية مطابقة لعوامل التصفية.',
+  'administration.stockAdjustments.empty.none': 'لا توجد تسويات مخزنية بعد.',
+  'administration.stockAdjustments.empty.noneCreate':
+    'لا توجد تسويات مخزنية بعد — أنشئ تسوية من «تسوية مخزنية جديدة».',
+  'administration.stockAdjustments.awaiting.empty': 'لا توجد تسوية مخزنية ضمن نطاقك بانتظار قرار.',
+  'administration.stockAdjustments.sections.adjustment': 'بيانات التسوية',
+  'administration.stockAdjustments.sections.lines': 'البنود',
+  'administration.stockAdjustments.noLines': 'لا توجد بنود في هذه التسوية بعد.',
+  'administration.stockAdjustments.returnedNotice': 'أُعيدت التسوية للتعديل',
+  'administration.stockAdjustments.unread':
+    'تعذّرت قراءة التسوية من جديد — تعرضها الصفحة كما كانت عند آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.stockAdjustments.fields.warehouse': 'المخزن',
+  'administration.stockAdjustments.fields.warehouseCode': 'كود المخزن',
+  'administration.stockAdjustments.fields.branch': 'الفرع',
+  'administration.stockAdjustments.fields.writtenBy': 'كتبها',
+  'administration.stockAdjustments.fields.businessDate': 'تاريخ التسوية',
+  'administration.stockAdjustments.fields.createdAt': 'تاريخ الإنشاء',
+  'administration.stockAdjustments.fields.notes': 'ملاحظات',
+  'administration.stockAdjustments.fields.submittedAt': 'تاريخ التقديم',
+  'administration.stockAdjustments.fields.submittedBy': 'قدّمها',
+  'administration.stockAdjustments.fields.postedAt': 'تاريخ الترحيل',
+  'administration.stockAdjustments.fields.rejectedAt': 'تاريخ الرفض',
+  'administration.stockAdjustments.fields.decidedBy': 'صاحب القرار',
+  'administration.stockAdjustments.fields.rejectionReason': 'سبب الرفض',
+  'administration.stockAdjustments.fields.returnedAt': 'تاريخ الإعادة',
+  'administration.stockAdjustments.fields.returnedBy': 'أعادها',
+  'administration.stockAdjustments.fields.returnReason': 'سبب الإعادة',
+  'administration.stockAdjustments.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.stockAdjustments.fields.cancelledBy': 'ألغاها',
+  'administration.stockAdjustments.fields.cancelReason': 'سبب الإلغاء',
+  'administration.stockAdjustments.lines.kind': 'النوع',
+  'administration.stockAdjustments.lines.itemCode': 'كود الصنف',
+  'administration.stockAdjustments.lines.item': 'الصنف',
+  'administration.stockAdjustments.lines.unit': 'الوحدة',
+  'administration.stockAdjustments.lines.qty': 'الكمية',
+  'administration.stockAdjustments.lines.reasonCode': 'السبب',
+  'administration.stockAdjustments.lines.reason': 'توضيح السبب',
+  'administration.stockAdjustments.lines.notes': 'ملاحظات',
+  'administration.stockAdjustments.lines.onHandNow': 'الرصيد الحالي: {{qty}} {{unit}}',
+  'administration.stockAdjustments.lines.onHandNone': 'لا يظهر لك رصيد لهذا الصنف في هذا المخزن.',
+  'administration.stockAdjustments.lines.moreThanOnHand':
+    'أكبر من الرصيد المتاح لهذا البند: {{qty}} {{unit}}. يمكن حفظ التسوية، لكن اعتمادها الأخير يُرفض ما دام الرصيد على حاله.',
+  'administration.stockAdjustments.lines.qtyWas':
+    'كُتبت الكمية {{qty}} بوحدة {{unit}}، ووحدة الصنف الآن {{now}} — اكتبها بهذه الوحدة، أو احذف البند.',
+  'administration.stockAdjustments.lines.short': 'الرصيد لا يكفي — المتاح {{qty}}.',
+  'administration.stockAdjustments.lines.shortNone': 'الرصيد لا يكفي — لا يوجد منه شيء متاح.',
+  'administration.stockAdjustments.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل.',
+  'administration.stockAdjustments.acts.edit': 'تعديل التسوية',
+  'administration.stockAdjustments.acts.submit': 'تقديم التسوية',
+  'administration.stockAdjustments.acts.decide': 'البت في التسوية',
+  'administration.stockAdjustments.acts.return': 'إعادة للتعديل',
+  'administration.stockAdjustments.acts.print': 'طباعة التسوية',
+  'administration.stockAdjustments.acts.cancel': 'إلغاء التسوية',
+  'administration.stockAdjustments.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذه التسوية — إلى فرع مخزنها، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.stockAdjustments.reasons.separationOfDuties':
+    'أنت من كتب هذه التسوية أو قدّمها، أو سبق لك البت في خطوة أخرى من مسار الموافقة عليها في هذه الجولة.',
+  'administration.stockAdjustments.reasons.notYourStep':
+    'لست على خطوة تنتظرها هذه التسوية في مسار الموافقة.',
+  'administration.stockAdjustments.dialogs.submit.title': 'تقديم التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.submit.body':
+    'تُقدَّم التسوية للاعتماد، ولا يمكن تعديلها بعد ذلك إلا إذا أُعيدت للتعديل.',
+  'administration.stockAdjustments.dialogs.submit.landed':
+    'هذا التقديم مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.submit.overtaken':
+    'لم يؤكد الخادم تقديمك هذه التسوية، وقد قدّمها مستخدم آخر.',
+  'administration.stockAdjustments.dialogs.decide.title': 'البت في التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.decide.approving':
+    'الاعتماد الأخير يرحّل التسوية: تتغير أرصدة المخزن، ولا يمكن تعديل التسوية بعد ذلك أبدًا.',
+  'administration.stockAdjustments.dialogs.decide.rejecting':
+    'لا يمكن إعادة فتح التسوية المرفوضة، ولا تتغير أرصدة المخزن.',
+  'administration.stockAdjustments.dialogs.decide.amend':
+    'لم يُرحَّل شيء. أعد التسوية للتعديل أو ارفضها.',
+  'administration.stockAdjustments.dialogs.decide.unread':
+    'تعذّرت قراءة التسوية من جديد، فلا يمكن إرسال قرار عليها الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.stockAdjustments.dialogs.decide.landed':
+    'سُجِّل قرار باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.return.title': 'إعادة التسوية للتعديل',
+  'administration.stockAdjustments.dialogs.return.body':
+    'تعود التسوية مسودةً وتحتفظ برقمها، ثم تبدأ الموافقة عليها من جديد عند إعادة تقديمها.',
+  'administration.stockAdjustments.dialogs.return.landed':
+    'هذه الإعادة مسجَّلة باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.title': 'إلغاء التسوية المخزنية',
+  'administration.stockAdjustments.dialogs.cancel.body':
+    'تبقى التسوية الملغاة ظاهرة في السجل برقمها إن كان لها رقم، ولا يمكن إعادة فتحها.',
+  'administration.stockAdjustments.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع التسوية في هذه الصفحة.',
+  'administration.stockAdjustments.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذه التسوية، وقد ألغاها مستخدم آخر.',
+  'administration.stockAdjustments.updated': 'حُفظت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.submitted': 'قُدِّمت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.posted': 'رُحِّلت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.cancelled': 'أُلغيت التسوية المخزنية',
+  'administration.stockAdjustments.outcomes.gone': 'لم يعد بإمكانك فتح هذه التسوية.',
+  'administration.stockAdjustments.paper.title': 'تسوية مخزنية',
+  'administration.stockAdjustments.paper.signature.submittedBy': 'مقدِّم التسوية',
+  'administration.stockAdjustments.refusals.stale':
+    'تغيّرت التسوية بعد فتحها — تعرض الصفحة الآن وضعها الحالي. راجعها ثم أعد المحاولة.',
+  'administration.stockAdjustments.refusals.staleUnread':
+    'تغيّرت التسوية بعد فتحها، وتعذّرت قراءتها من جديد — لا تزال الصفحة تعرضها كما كانت، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءتها من جديد.',
+  'administration.stockAdjustments.refusals.moved':
+    'تغيّرت التسوية بعد فتحها ولم تعد تسمح بهذا الإجراء — تعرض الصفحة الآن حالتها.',
+  'administration.stockAdjustments.refusals.warehouseInactive':
+    'هذا المخزن موقوف، فلا تُكتب له تسوية مخزنية.',
+  'administration.stockAdjustments.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.notStocked':
+    'هذا الصنف غير مخزني — اختر صنفًا مخزنيًا.',
+  'administration.stockAdjustments.refusals.branchOutOfReach':
+    'فرع هذا المخزن خارج الفرع المختار في الشريط العلوي — اختره هناك، أو اختر «الشركة كلها» (أو «كل فروعي»)، ثم احفظ مرة أخرى.',
+  'administration.stockAdjustments.refusals.unknownLine': 'لم يعد هذا البند في التسوية.',
+  'administration.stockAdjustments.refusals.duplicateLine':
+    'هذا البند مكرر في التسوية — أبقِه مرة واحدة.',
+  'administration.stockAdjustments.refusals.reasonMissing':
+    'اكتب توضيح السبب — يلزم مع «أخرى» قبل تقديم التسوية.',
+  'administration.stockAdjustments.refusals.evidenceMissing':
+    'يلزم للهالك مستند مؤيد — أرفقه في هذه الصفحة ثم قدّم التسوية.',
+  'administration.stockAdjustments.refusals.paperNotAvailable':
+    'لا يمكن طباعة التسوية في وضعها الحالي.',
+  'administration.stockAdjustments.refusals.unitChanged':
+    'تغيَّرت وحدته بعد كتابة التسوية، فلم تعد الكمية المكتوبة صحيحة.',
+  'administration.stockAdjustments.refusals.copyMoved':
+    'الإدارة المحددة لهذا المخزن لم تعد تتبع فرعه — اطلب من المسؤول عن بيانات المخازن تحديد إدارة أخرى لهذا المخزن، ثم أعد تقديم التسوية.',
+  'administration.stockAdjustments.refusals.copyMovedPending':
+    'الإدارة التي قُدِّمت التسوية على أساسها لم تعد تتبع فرعها، فلا يمكن البت في التسوية ولا إعادتها للتعديل — اطلب ممن كتبها أو من أمين المخزن إلغاءها وكتابتها من جديد.',
+  'administration.stockAdjustments.refusals.chain.noChain':
+    'لا يوجد مسار موافقة مفعَّل يشمل هذه التسوية — اطلب من مسؤول النظام إعداده في صفحة «مسارات الموافقة»، لنوع الطلب «التسويات المخزنية».',
+  'administration.stockAdjustments.refusals.chain.unstaffed':
+    'لا يشغل أحد أي خطوة في مسار الموافقة «التسويات المخزنية» — اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لمن يتولى البت فيها.',
+  'administration.stockAdjustments.refusals.chain.noEligibleApprover':
+    'لا يوجد من يبت في الخطوة التي ستنتظرها هذه التسوية، إذ لا يجوز ذلك لمن كتبها أو قدّمها. اطلب من مسؤول النظام منح صلاحية «اعتماد التسويات المخزنية» لشخص آخر في هذه الخطوة، أو ليكتبها ويقدّمها من لا يبت فيها.',
+  'administration.stockAdjustments.attachments.title': 'المستندات المؤيدة',
+  'administration.stockAdjustments.attachments.none': 'لم تُرفق بهذه التسوية أي ملفات.',
+  'administration.stockAdjustments.attachments.needed':
+    'يلزم للهالك مستند مؤيد: أرفق ملفًا واحدًا على الأقل قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.neededOther':
+    'يلزم للهالك مستند مؤيد، ولا يمكن فتح أي من هذه الملفات: أرفق غيرها قبل تقديم التسوية.',
+  'administration.stockAdjustments.attachments.full':
+    'تضم التسوية عشرين ملفًا، وهو أقصى ما تتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.stockAdjustments.attachments.labelHint':
+    'ما هذا الملف — مثل صورة التلف أو محضر إثبات الفقد.',
+  'administration.stockAdjustments.attachments.removeBody':
+    'يُزال الملف من مستندات هذه التسوية، ويبقى محفوظًا في سجلات النظام.',
+  'administration.stockAdjustments.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع المستندات المؤيدة في هذه الصفحة.',
+  'administration.stockAdjustments.signedCopy.title': 'التسوية المخزنية الموقّعة',
+  'administration.stockAdjustments.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من التسوية المخزنية ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.stockAdjustments.signedCopy.stale':
+    'رُفعت هذه النسخة قبل آخر تقديم للتسوية، فقد لا تطابق ما قُدِّم بعدها.',
+  'administration.stockAdjustments.editor.newTitle': 'تسوية مخزنية جديدة',
+  'administration.stockAdjustments.editor.editTitle': 'تعديل التسوية المخزنية',
+  'administration.stockAdjustments.editor.noLines':
+    'لا توجد بنود بعد — أضف الأصناف المطلوب تسوية رصيدها.',
+  'administration.stockAdjustments.editor.linesFull': 'تتسع التسوية لمئة بند على الأكثر.',
+  'administration.stockAdjustments.editor.neededToSubmit': 'يلزم قبل تقديم التسوية.',
+  'administration.stockAdjustments.editor.notEditable': 'لا يمكن تعديل هذه التسوية الآن',
+  'administration.stockAdjustments.editor.movedOn':
+    'لم يعد تعديل هذه التسوية ممكنًا: حالتها الآن «{{status}}».',
+  'administration.stockAdjustments.editor.record': 'صفحة التسوية',
+  'administration.stockAdjustments.editor.pickAgain':
+    'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية بوحدته الحالية.',
+  'administration.stockAdjustments.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظت هذه التسوية. راجع التسويات المخزنية قبل الحفظ مجددًا.',
+  'administration.stockAdjustments.editor.stale':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا — يعرض النموذج الآن وضعها الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.stockAdjustments.editor.staleUnread':
+    'حُفظت هذه التسوية في مكان آخر بعد فتحها هنا، وتعذّرت قراءتها من جديد — لا يزال النموذج يعرضها كما فُتحت مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءتها من جديد، أو أعد تحميل الصفحة.',
+  'administration.stockAdjustments.editor.unread':
+    'تعذّرت قراءة التسوية من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّرت التسوية منذ آخر قراءة.',
+  // موضع إذن الاستلام ومرتجع المشتريات والرصيد الافتتاحي: مفردات واحدة للثلاثة.
+  'administration.postingStatus.draft': 'مسودة',
+  'administration.postingStatus.posted': 'مُرحَّل',
+  'administration.postingStatus.cancelled': 'ملغى',
+  // الأرصدة الافتتاحية (P5.W2): السجل، وصفحة الرصيد ومستنداته والترحيل والإلغاء، وما يقال عند الرفض،
+  // ثم محرر المسودة.
+  'administration.openingBalances.title': 'الأرصدة الافتتاحية',
+  'administration.openingBalances.create': 'رصيد افتتاحي جديد',
+  'administration.openingBalances.searchPlaceholder': 'رقم الرصيد الافتتاحي',
+  'administration.openingBalances.filters.from': 'تاريخ الترحيل من',
+  'administration.openingBalances.filters.to': 'إلى',
+  'administration.openingBalances.filters.toLabel': 'تاريخ الترحيل إلى',
+  'administration.openingBalances.empty.filtered': 'لا توجد أرصدة افتتاحية مطابقة لعوامل التصفية.',
+  'administration.openingBalances.empty.none': 'لا توجد أرصدة افتتاحية بعد.',
+  'administration.openingBalances.empty.noneCreate':
+    'لا توجد أرصدة افتتاحية بعد — أنشئ رصيدًا من «رصيد افتتاحي جديد».',
+  'administration.openingBalances.sections.opening': 'بيانات الرصيد الافتتاحي',
+  'administration.openingBalances.noLines': 'لا توجد بنود في هذا الرصيد الافتتاحي بعد.',
+  'administration.openingBalances.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.openingBalances.fields.asOfDate': 'تاريخ الجرد',
+  'administration.openingBalances.fields.preparedBy': 'أعدّه',
+  'administration.openingBalances.fields.postedBy': 'رحَّله',
+  'administration.openingBalances.lines.costHint': 'لكل {{unit}} — تُترك فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.costHintNoUnit': 'تُترك فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.costWas':
+    'كُتبت تكلفة الوحدة {{cost}} لكل {{unit}}، ووحدة الصنف الآن {{now}} — اكتب تكلفتها بهذه الوحدة، أو اتركها فارغة إن لم تُعرف.',
+  'administration.openingBalances.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}} — يجب كتابة كميته من جديد قبل الترحيل، ومعها تكلفة الوحدة إن عُرفت.',
+  'administration.openingBalances.acts.edit': 'تعديل الرصيد الافتتاحي',
+  'administration.openingBalances.acts.post': 'ترحيل',
+  'administration.openingBalances.acts.cancel': 'إلغاء الرصيد الافتتاحي',
+  'administration.openingBalances.reasons.outOfReach':
+    'لا يسري هذا الإجراء إلا بصلاحية على مستوى الشركة كلها.',
+  'administration.openingBalances.reasons.separationOfDuties':
+    'من يكتب الرصيد الافتتاحي أو يعدّله لا يرحّله — يرحّله شخص آخر.',
+  'administration.openingBalances.dialogs.post.title': 'ترحيل الرصيد الافتتاحي',
+  'administration.openingBalances.dialogs.post.body':
+    'تُضاف كميات هذه البنود إلى رصيد المخزن، ولا يمكن تعديل الرصيد الافتتاحي بعد ترحيله أبدًا — ويُصحَّح الخطأ فيه بتسوية مخزنية.',
+  'administration.openingBalances.dialogs.post.items': 'عدد الأصناف',
+  'administration.openingBalances.dialogs.post.totals': 'إجمالي الكميات بكل وحدة',
+  'administration.openingBalances.dialogs.post.amend':
+    'لم يُرحَّل شيء. من يعدّل هذا الرصيد لا يرحّله بعد ذلك، فاطلب تعديله ممن كتبه، أو ألغِه.',
+  'administration.openingBalances.dialogs.post.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.openingBalances.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع الرصيد الافتتاحي في هذه الصفحة.',
+  'administration.openingBalances.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا الرصيد، وقد رحَّله مستخدم آخر.',
+  'administration.openingBalances.dialogs.cancel.title': 'إلغاء الرصيد الافتتاحي',
+  'administration.openingBalances.dialogs.cancel.body':
+    'يبقى الرصيد الافتتاحي الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير رصيد المخزن.',
+  'administration.openingBalances.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع الرصيد الافتتاحي في هذه الصفحة.',
+  'administration.openingBalances.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا الرصيد، وقد ألغاه مستخدم آخر.',
+  'administration.openingBalances.updated': 'حُفظ الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.posted': 'رُحِّل الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.cancelled': 'أُلغي الرصيد الافتتاحي',
+  'administration.openingBalances.outcomes.gone': 'لم يعد بإمكانك فتح هذا الرصيد الافتتاحي.',
+  'administration.openingBalances.refusals.stale':
+    'تغيّر الرصيد الافتتاحي بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.openingBalances.refusals.staleUnread':
+    'تغيّر الرصيد الافتتاحي بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.openingBalances.refusals.moved':
+    'تغيّر الرصيد الافتتاحي بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.openingBalances.refusals.warehouseInactive':
+    'هذا المخزن موقوف، فلا يُكتب له رصيد افتتاحي.',
+  'administration.openingBalances.refusals.noLines':
+    'أضف بندًا واحدًا على الأقل قبل ترحيل الرصيد الافتتاحي.',
+  'administration.openingBalances.refusals.unitChanged':
+    'تغيَّرت وحدته بعد كتابة الرصيد الافتتاحي، فلم تعد الكمية ولا التكلفة المكتوبتان صحيحتين.',
+  'administration.openingBalances.refusals.duplicateItem':
+    'هذا الصنف مذكور في بند سابق — اكتبه مرة واحدة بكميته كلها.',
+  'administration.openingBalances.refusals.alreadyMoved':
+    'سبقت لهذا الصنف حركة في هذا المخزن، فلا يُكتب له رصيد افتتاحي — احذف البند، وأثبت كميته بتسوية مخزنية سببها «رصيد افتتاحي متأخر».',
+  'administration.openingBalances.refusals.future':
+    'تاريخ الجرد بعد اليوم — اختر اليوم أو يومًا قبله.',
+  'administration.openingBalances.attachments.none': 'لم تُرفق بهذا الرصيد الافتتاحي أي ملفات.',
+  'administration.openingBalances.attachments.full':
+    'يضم الرصيد الافتتاحي عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.openingBalances.attachments.labelHint': 'ما هذا الملف — مثل كشف الجرد الموقَّع.',
+  'administration.openingBalances.attachments.removeBody':
+    'يُزال الملف من مستندات هذا الرصيد الافتتاحي، ويبقى محفوظًا في سجلات النظام.',
+  'administration.openingBalances.editor.editTitle': 'تعديل الرصيد الافتتاحي',
+  'administration.openingBalances.editor.leaveOut':
+    'لا تُدرج ما ورد على أمر شراء لم يُرحَّل إذن استلامه بعد، فترحيله يضيفه إلى الرصيد.',
+  'administration.openingBalances.editor.noLines':
+    'لا توجد بنود بعد — أضف الأصناف التي جُردت في المخزن.',
+  'administration.openingBalances.editor.linesFull':
+    'يتسع الرصيد الافتتاحي لمئة بند على الأكثر — اكتب الباقي في رصيد افتتاحي ثانٍ للمخزن نفسه.',
+  'administration.openingBalances.editor.notEditable': 'لا يمكن تعديل هذا الرصيد الافتتاحي الآن',
+  'administration.openingBalances.editor.movedOn':
+    'لم يعد تعديل هذا الرصيد الافتتاحي ممكنًا: حالته الآن «{{status}}».',
+  'administration.openingBalances.editor.record': 'صفحة الرصيد الافتتاحي',
+  'administration.openingBalances.editor.pickAgain':
+    'تغيّرت وحدة هذا الصنف بعد اختياره — اختر الصنف من جديد، ثم اكتب الكمية وتكلفة الوحدة بوحدته الحالية.',
+  'administration.openingBalances.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا الرصيد الافتتاحي. راجع الأرصدة الافتتاحية قبل الحفظ مجددًا.',
+  'administration.openingBalances.editor.shortYear': 'اكتب السنة بأربعة أرقام.',
+  'administration.openingBalances.editor.stale':
+    'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك، إلا ما كان على بند حُذف هناك. راجعها ثم احفظ مجددًا.',
+  'administration.openingBalances.editor.staleUnread':
+    'حُفظ هذا الرصيد الافتتاحي في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.openingBalances.editor.unread':
+    'تعذّرت قراءة الرصيد الافتتاحي من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الرصيد منذ آخر قراءة.',
+  // أذون الاستلام (P5.W3، P5.W4): بانتظار التوريد، والسجل، وصفحة الإذن ومستنداته وترحيله وإلغاؤه، وما يقال
+  // فوق المسودة، ونموذج كتابتها.
+  'administration.nav.goodsReceipts': 'أذون الاستلام',
+  'administration.home.cards.goodsReceipts':
+    'ما وصل إلى المخازن من أوامر الشراء، وما قُبل منه وما رُفض.',
+  'administration.home.dueDeliveries': 'توريدات منتظرة إلى مخازنك',
+  'administration.goodsReceipts.receivable.title': 'بانتظار التوريد',
+  'administration.goodsReceipts.receivable.searchPlaceholder': 'رقم أمر الشراء أو الصنف',
+  'administration.goodsReceipts.receivable.late': 'متأخر',
+  'administration.goodsReceipts.receivable.ordered': 'المطلوب',
+  'administration.goodsReceipts.receivable.received': 'المستلم',
+  'administration.goodsReceipts.receivable.draftBy': 'مسودة كتبها {{name}} بتاريخ {{day}}',
+  'administration.goodsReceipts.receivable.draftOf': 'مسودة بتاريخ {{day}}',
+  'administration.goodsReceipts.receivable.empty':
+    'لا يوجد ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.receivable.emptyOrder':
+    'لم يبقَ في أمر الشراء هذا ما ينتظر توريده إلى مخازنك في حدود الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.receivable.emptyFiltered':
+    'لا يوجد ما ينتظر توريده مطابقًا لعوامل التصفية.',
+  'administration.goodsReceipts.receivable.record': 'تسجيل الاستلام',
+  'administration.goodsReceipts.receivable.recordOf':
+    'تسجيل الاستلام — أمر الشراء {{number}}، {{store}}',
+  'administration.goodsReceipts.searchPlaceholder': 'رقم الإذن أو الأمر أو إذن المورد',
+  'administration.goodsReceipts.rejected': 'به مرفوض',
+  'administration.goodsReceipts.filters.supplier': 'مورد محدَّد',
+  'administration.goodsReceipts.filters.itemNone': 'لا يوجد صنف مطابق.',
+  'administration.goodsReceipts.filters.orderIs': 'أمر الشراء:',
+  'administration.goodsReceipts.filters.order': 'أمر شراء محدَّد',
+  'administration.goodsReceipts.filters.clearOrder': 'إلغاء التصفية بأمر الشراء',
+  'administration.goodsReceipts.empty.filtered': 'لا توجد أذون استلام مطابقة لعوامل التصفية.',
+  'administration.goodsReceipts.empty.none': 'لا توجد أذون استلام بعد.',
+  'administration.goodsReceipts.empty.noneCreate':
+    'لا توجد أذون استلام بعد — ابدأ من «بانتظار التوريد».',
+  'administration.goodsReceipts.exportFailed': 'لم تُصدَّر أذون الاستلام',
+  'administration.goodsReceipts.sections.receipt': 'بيانات إذن الاستلام',
+  'administration.goodsReceipts.fields.deliveryNoteNo': 'رقم إذن تسليم المورد',
+  'administration.goodsReceipts.fields.writtenBy': 'كتبه',
+  'administration.goodsReceipts.noLines': 'لا توجد بنود في إذن الاستلام هذا بعد.',
+  'administration.goodsReceipts.unread':
+    'تعذّرت قراءة إذن الاستلام من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.goodsReceipts.lines.delivered': 'المُسلَّم من المورد',
+  'administration.goodsReceipts.lines.accepted': 'المقبول',
+  'administration.goodsReceipts.lines.refused': 'المرفوض',
+  'administration.goodsReceipts.lines.returned': 'المرتجع',
+  'administration.goodsReceipts.lines.value': 'قيمة المقبول قبل الضريبة',
+  'administration.goodsReceipts.lines.toCome': 'المتبقي توريده',
+  'administration.goodsReceipts.lines.toComeIs': 'المتبقي توريده: {{qty}}',
+  'administration.goodsReceipts.lines.reasonCode': 'سبب الرفض',
+  'administration.goodsReceipts.lines.overToCome': 'المقبول أكبر من المتبقي توريده الآن: {{qty}}.',
+  'administration.goodsReceipts.lines.reasonMissing':
+    'لم يُذكر سبب الرفض بعد، ويلزم قبل ترحيل الإذن.',
+  'administration.goodsReceipts.lines.reasonWordsMissing':
+    'لم يُوضَّح السبب «أخرى» بعد، ويلزم قبل ترحيل الإذن.',
+  'administration.goodsReceipts.lines.unitNow':
+    'أصبحت وحدة هذا الصنف {{unit}}، وكمية هذا البند بوحدة أمر الشراء، فلا يُرحَّل الإذن حتى تُعاد الوحدة كما كانت.',
+  'administration.goodsReceipts.lines.surplus':
+    'المُسلَّم أكثر من المتبقي توريده، ولا يُقبل ما زاد عليه، وسبب رفضه في القائمة «زائد عن المطلوب».',
+  'administration.goodsReceipts.rejectionReasons.damaged': 'تالف',
+  'administration.goodsReceipts.rejectionReasons.offSpec': 'مخالف للمواصفات',
+  'administration.goodsReceipts.rejectionReasons.expired': 'منتهي الصلاحية',
+  'administration.goodsReceipts.rejectionReasons.surplus': 'زائد عن المطلوب',
+  'administration.goodsReceipts.rejectionReasons.other': 'أخرى',
+  'administration.goodsReceipts.acts.edit': 'تعديل إذن الاستلام',
+  'administration.goodsReceipts.acts.post': 'ترحيل',
+  'administration.goodsReceipts.acts.cancel': 'إلغاء إذن الاستلام',
+  'administration.goodsReceipts.acts.print': 'طباعة إذن الاستلام',
+  'administration.goodsReceipts.acts.return': 'مرتجع إلى المورد',
+  'administration.goodsReceipts.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى إذن الاستلام هذا — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.reasons.separationOfDuties':
+    'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
+  'administration.goodsReceipts.reasons.notReceivable': 'لم يعد يُستلم شيء على أمر الشراء هذا.',
+  'administration.goodsReceipts.notes.approver':
+    'اعتمدت أمر الشراء هذا، فلا يجوز لك ترحيل إذن استلامه.',
+  'administration.goodsReceipts.notes.orderEnded':
+    'حالة أمر الشراء الآن «{{status}}»، فلا يُستلم عليه شيء. ألغِ هذه المسودة.',
+  'administration.goodsReceipts.notes.otherDraft':
+    'توجد مسودة أخرى لأمر الشراء نفسه وللمخزن نفسه، كتبها {{name}} بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.otherDraftOf':
+    'توجد مسودة أخرى لأمر الشراء نفسه وللمخزن نفسه، بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.sameNote':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، كتبه {{name}} بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteOf':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteClosed':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على إذن الاستلام {{number}}، وهو خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.notes.sameNoteDraft':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، كتبها {{name}} بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteDraftOf':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، بتاريخ {{day}}.',
+  'administration.goodsReceipts.notes.sameNoteDraftClosed':
+    'رقم إذن تسليم المورد هذا مكتوب أيضًا على مسودة إذن استلام أخرى، وهي خارج نطاق صلاحيتك أو خارج الفرع المختار في الشريط العلوي.',
+  'administration.goodsReceipts.notes.open': 'فتح إذن الاستلام',
+  'administration.goodsReceipts.dialogs.post.title': 'ترحيل إذن الاستلام',
+  'administration.goodsReceipts.dialogs.post.body':
+    'تُضاف الكميات المقبولة إلى رصيد المخزن وتُخصم من المتبقي توريده، ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا — وما قُبل فيه خطأً يُصحَّح بمرتجع نوعه «تصحيح خطأ في إدخال الاستلام».',
+  'administration.goodsReceipts.dialogs.post.nothingAccepted':
+    'لم يُقبل شيء من هذا التوريد، فلا يتغير رصيد المخزن ولا المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+  'administration.goodsReceipts.dialogs.post.notKept':
+    'ما لا يُحفظ له رصيد من هذه الأصناف يُسجَّل استلامه ولا يضيف إلى رصيد المخزن.',
+  'administration.goodsReceipts.dialogs.post.nothingKept':
+    'لا يُحفظ رصيد للأصناف المقبولة في هذا التوريد، فلا يتغير رصيد المخزن، وتُخصم الكميات من المتبقي توريده. ولا يمكن تعديل إذن الاستلام بعد ترحيله أبدًا.',
+  'administration.goodsReceipts.dialogs.post.unread':
+    'تعذّرت قراءة إذن الاستلام من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.goodsReceipts.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
+  'administration.goodsReceipts.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا الإذن، وقد رحَّله مستخدم آخر.',
+  'administration.goodsReceipts.dialogs.cancel.body':
+    'يبقى إذن الاستلام الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا المتبقي توريده.',
+  'administration.goodsReceipts.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع إذن الاستلام في هذه الصفحة.',
+  'administration.goodsReceipts.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا الإذن، وقد ألغاه مستخدم آخر.',
+  'administration.goodsReceipts.dialogs.print.body':
+    'طُبع إذن الاستلام هذا من قبل، وتحمل كل طباعة جديدة رقم نسختها.',
+  'administration.goodsReceipts.outcomes.posted': 'رُحِّل إذن الاستلام',
+  'administration.goodsReceipts.outcomes.cancelled': 'أُلغي إذن الاستلام',
+  'administration.goodsReceipts.outcomes.gone': 'لم يعد بإمكانك فتح إذن الاستلام هذا.',
+  'administration.goodsReceipts.paper.title': 'إذن استلام',
+  'administration.goodsReceipts.paper.signature.postedBy': 'القائم بالترحيل',
+  'administration.goodsReceipts.paper.signature.deliveredBy': 'القائم بالتسليم',
+  'administration.goodsReceipts.paper.maybeCounted':
+    'ربما احتُسبت هذه الطباعة مع أنها لم تصلك. راجع عدد مرات الطباعة في صفحة إذن الاستلام {{number}} قبل أن تطبع من جديد.',
+  'administration.goodsReceipts.refusals.stale':
+    'تغيّر إذن الاستلام بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.goodsReceipts.refusals.staleUnread':
+    'تغيّر إذن الاستلام بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.goodsReceipts.refusals.moved':
+    'تغيّر إذن الاستلام بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.goodsReceipts.refusals.noLines':
+    'أدخل ما وصل من بند واحد على الأقل قبل ترحيل إذن الاستلام.',
+  'administration.goodsReceipts.refusals.unitChanged':
+    'تغيَّرت وحدة هذا الصنف بعد كتابة أمر الشراء، فلا يُرحَّل الإذن حتى تُعاد كما كانت.',
+  'administration.goodsReceipts.refusals.notReceivable': 'لا يقبل أمر الشراء هذا استلامًا الآن.',
+  'administration.goodsReceipts.refusals.otherWarehouse':
+    'لا يُورَّد شيء من أمر الشراء هذا إلى هذا المخزن. ابدأ من «بانتظار التوريد».',
+  'administration.goodsReceipts.refusals.unknownLine': 'هذا البند لم يعد في أمر الشراء.',
+  'administration.goodsReceipts.refusals.duplicateLine':
+    'هذا البند مكرر في إذن الاستلام. أبقِه مرة واحدة.',
+  'administration.goodsReceipts.refusals.lineOtherWarehouse': 'هذا البند يُورَّد إلى مخزن آخر.',
+  'administration.goodsReceipts.refusals.qtyTooLarge':
+    'المتبقي توريده من هذا البند {{qty}}، فلا يُقبل أكثر منه.',
+  'administration.goodsReceipts.refusals.qtyNone':
+    'لم يبقَ من هذا البند ما يُورَّد، فلا يُقبل منه شيء.',
+  'administration.goodsReceipts.refusals.itemInactive':
+    'هذا الصنف موقوف، فلا يُقبل منه شيء. اكتب المقبول 0، أو اطلب إعادة تفعيله.',
+  'administration.goodsReceipts.refusals.paperNotAvailable':
+    'لا يمكن طباعة إذن الاستلام في وضعه الحالي.',
+  'administration.goodsReceipts.attachments.title': 'مستندات التوريد',
+  'administration.goodsReceipts.attachments.none': 'لم تُرفق بإذن الاستلام هذا أي ملفات.',
+  'administration.goodsReceipts.attachments.full':
+    'يضم إذن الاستلام عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.goodsReceipts.attachments.labelHint':
+    'ما هذا الملف — مثل إذن تسليم المورد أو قائمة التعبئة أو صورة بضاعة مرفوضة.',
+  'administration.goodsReceipts.attachments.removeBody':
+    'يُزال الملف من مستندات إذن الاستلام هذا، ويبقى محفوظًا في سجلات النظام.',
+  'administration.goodsReceipts.attachments.unconfirmed':
+    'لم يؤكد الخادم هذا الإجراء — راجع مستندات التوريد في هذه الصفحة.',
+  'administration.goodsReceipts.signedCopy.title': 'إذن الاستلام الموقّع',
+  'administration.goodsReceipts.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من إذن الاستلام ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.goodsReceipts.returns.title': 'مرتجعات هذا الإذن',
+  'administration.goodsReceipts.updated': 'حُفظ إذن الاستلام',
+  'administration.goodsReceipts.errors.delivered':
+    'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يصل منه شيء.',
+  'administration.goodsReceipts.errors.accepted': 'اكتب عددًا صحيحًا من 0 إلى 1,000,000.',
+  'administration.goodsReceipts.errors.acceptedOverDelivered':
+    'المقبول أكثر من المُسلَّم من المورد.',
+  'administration.goodsReceipts.editor.newTitle': 'إذن استلام جديد',
+  'administration.goodsReceipts.editor.startsFromOrder': 'يبدأ إذن الاستلام من أمر شراء ومخزن',
+  'administration.goodsReceipts.editor.linesHint':
+    'اترك البند الذي لم يصل منه شيء فارغًا، فلا يُحفظ في الإذن.',
+  'administration.goodsReceipts.editor.neededToPost': 'يلزم قبل ترحيل الإذن.',
+  'administration.goodsReceipts.editor.notEditable': 'لا يمكن تعديل إذن الاستلام هذا الآن',
+  'administration.goodsReceipts.editor.movedOn':
+    'لم يعد تعديل إذن الاستلام هذا ممكنًا: حالته الآن «{{status}}».',
+  'administration.goodsReceipts.editor.record': 'صفحة إذن الاستلام',
+  'administration.goodsReceipts.editor.orderEnded':
+    'لا يمكن حفظ هذه المسودة: حالة أمر الشراء الآن «{{status}}»، فلا يُستلم عليه شيء.',
+  'administration.goodsReceipts.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ إذن الاستلام هذا. راجع أذون الاستلام قبل الحفظ مجددًا.',
+  'administration.goodsReceipts.editor.drafts': 'مسودات أمر الشراء هذا',
+  'administration.goodsReceipts.editor.stale':
+    'حُفظ إذن الاستلام هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.goodsReceipts.editor.staleUnread':
+    'حُفظ إذن الاستلام هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.goodsReceipts.editor.unread':
+    'تعذّرت قراءة إذن الاستلام من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر الإذن منذ آخر قراءة.',
+  'administration.goodsReceipts.editor.dueUnread':
+    'تعذّرت قراءة المتبقي توريده من جديد — الأرقام الظاهرة في البنود من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.goodsReceipts.editor.dueNeverRead':
+    'تعذّرت قراءة بنود أمر الشراء المنتظر توريدها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.goodsReceipts.editor.emptyOrder':
+    'لا يوجد في أمر الشراء هذا ما يمكنك استلامه الآن لهذا المخزن.',
+  // مرتجعات المشتريات (P5.W4): السجل، وصفحة المرتجع ومستنداته وترحيله وإلغاؤه، ونموذج كتابته. ونوعه وأسبابه
+  // وأثره في أمر الشراء يقولها إذن الاستلام وأمر الشراء أيضًا (P5.W5a).
+  'administration.nav.supplierReturns': 'مرتجعات المشتريات',
+  'administration.home.cards.supplierReturns':
+    'ما أُعيد إلى الموردين من البضائع المستلمة، وما صُحِّح من أخطاء إدخال الاستلام.',
+  'administration.supplierReturns.searchPlaceholder': 'رقم المرتجع أو إذن الاستلام',
+  'administration.supplierReturns.columns.reasons': 'الأسباب',
+  'administration.supplierReturns.filters.receiptIs': 'إذن الاستلام:',
+  'administration.supplierReturns.filters.receipt': 'إذن استلام محدَّد',
+  'administration.supplierReturns.filters.clearReceipt': 'إلغاء التصفية بإذن الاستلام',
+  'administration.supplierReturns.empty.filtered': 'لا توجد مرتجعات مشتريات مطابقة لعوامل التصفية.',
+  'administration.supplierReturns.empty.none': 'لا توجد مرتجعات مشتريات بعد.',
+  'administration.supplierReturns.empty.noneCreate':
+    'لا توجد مرتجعات مشتريات بعد — ابدأ من إذن استلام مُرحَّل.',
+  'administration.supplierReturns.sections.return': 'بيانات المرتجع',
+  'administration.supplierReturns.fields.receipt': 'إذن الاستلام',
+  'administration.supplierReturns.fields.kind': 'نوع المرتجع',
+  'administration.supplierReturns.fields.effect': 'أثره على أمر الشراء',
+  'administration.supplierReturns.noLines': 'لا توجد بنود في هذا المرتجع بعد.',
+  'administration.supplierReturns.unread':
+    'تعذّرت قراءة المرتجع من جديد — تعرضه الصفحة كما كان عند آخر قراءة، وربما تغيّر بعدها.',
+  'administration.supplierReturns.kinds.goods': 'إرجاع بضاعة إلى المورد',
+  'administration.supplierReturns.kinds.correction': 'تصحيح خطأ في إدخال الاستلام',
+  'administration.supplierReturns.order.tookBack': 'خُصمت الكمية مما استُلم على أمر الشراء.',
+  'administration.supplierReturns.order.unchanged': 'لم يتغيّر ما استُلم على أمر الشراء.',
+  'administration.supplierReturns.reasonCodes.damaged': 'تالف',
+  'administration.supplierReturns.reasonCodes.offSpec': 'مخالف للمواصفات',
+  'administration.supplierReturns.reasonCodes.expired': 'منتهي الصلاحية',
+  'administration.supplierReturns.reasonCodes.entryError': 'خطأ في إدخال الاستلام',
+  'administration.supplierReturns.reasonCodes.other': 'أخرى',
+  'administration.supplierReturns.lines.qty': 'الكمية المرتجعة',
+  'administration.supplierReturns.lines.returnable': 'المتاح للإرجاع',
+  'administration.supplierReturns.lines.returnableIs': 'المتاح للإرجاع: {{qty}}',
+  'administration.supplierReturns.lines.reasonCode': 'سبب الإرجاع',
+  'administration.supplierReturns.lines.value': 'قيمة المرتجع قبل الضريبة',
+  'administration.supplierReturns.lines.reasonWordsMissing':
+    'لم يُوضَّح السبب «أخرى» بعد، ويلزم قبل ترحيل المرتجع.',
+  'administration.supplierReturns.lines.overReturnable':
+    'الكمية أكبر من المتاح للإرجاع الآن: {{qty}}.',
+  'administration.supplierReturns.effects.comesAgain':
+    'عند الترحيل تعود الكمية إلى المتبقي توريده على أمر الشراء.',
+  'administration.supplierReturns.effects.reopensOrder':
+    'أُغلق أمر الشراء باكتمال توريده، فيُعاد فتحه عند الترحيل وتعود الكمية إلى المتبقي توريده عليه.',
+  'administration.supplierReturns.effects.backToRequests':
+    'أُنهي أمر الشراء قبل اكتمال توريده، فيبقى مغلقًا وتعود الكمية عند الترحيل إلى طلبات الشراء.',
+  'administration.supplierReturns.effects.orderUnchanged':
+    'أمر الشراء مغلق، فلا يتغير بهذا المرتجع ولا يُنتظر عليه توريد بديل.',
+  'administration.supplierReturns.acts.edit': 'تعديل مرتجع المشتريات',
+  'administration.supplierReturns.acts.post': 'ترحيل',
+  'administration.supplierReturns.acts.cancel': 'إلغاء مرتجع المشتريات',
+  'administration.supplierReturns.acts.print': 'طباعة مرتجع المشتريات',
+  'administration.supplierReturns.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى هذا المرتجع — إلى فرع مخزنه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.supplierReturns.dialogs.post.title': 'ترحيل مرتجع المشتريات',
+  'administration.supplierReturns.dialogs.post.body':
+    'تُخصم كميات هذه البنود من رصيد المخزن لأنها تُعاد إلى المورد، ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.bodyCorrection':
+    'تُخصم كميات هذه البنود من رصيد المخزن لأنها سُجِّلت خطأً في إذن الاستلام، ولا يعود شيء إلى المورد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.nothingMoves':
+    'لم يدخل أي من هذه البنود رصيد المخزن عند استلامه، فلا يتغير الرصيد. ولا يمكن تعديل المرتجع بعد ترحيله أبدًا.',
+  'administration.supplierReturns.dialogs.post.notKept':
+    'ما لم يدخل رصيد المخزن عند استلامه من هذه البنود لا يُخصم منه.',
+  'administration.supplierReturns.dialogs.post.unread':
+    'تعذّرت قراءة المرتجع من جديد، فلا يمكن ترحيله الآن. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة.',
+  'administration.supplierReturns.dialogs.post.landed':
+    'هذا الترحيل مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.supplierReturns.dialogs.post.overtaken':
+    'لم يؤكد الخادم ترحيلك هذا المرتجع، وقد رحَّله مستخدم آخر.',
+  'administration.supplierReturns.dialogs.cancel.body':
+    'يبقى المرتجع الملغى ظاهرًا في السجل بلا رقم، ولا يمكن إعادة فتحه، ولا يتغير به رصيد المخزن ولا أمر الشراء.',
+  'administration.supplierReturns.dialogs.cancel.landed':
+    'هذا الإلغاء مسجَّل باسمك — راجع المرتجع في هذه الصفحة.',
+  'administration.supplierReturns.dialogs.cancel.overtaken':
+    'لم يؤكد الخادم إلغاءك هذا المرتجع، وقد ألغاه مستخدم آخر.',
+  'administration.supplierReturns.outcomes.posted': 'رُحِّل مرتجع المشتريات',
+  'administration.supplierReturns.outcomes.cancelled': 'أُلغي مرتجع المشتريات',
+  'administration.supplierReturns.outcomes.gone': 'لم يعد بإمكانك فتح هذا المرتجع.',
+  'administration.supplierReturns.paper.title': 'مرتجع مشتريات',
+  'administration.supplierReturns.paper.signature.supplier': 'مندوب المورد المستلم',
+  'administration.supplierReturns.refusals.stale':
+    'تغيّر المرتجع بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.supplierReturns.refusals.staleUnread':
+    'تغيّر المرتجع بعد فتحه، وتعذّرت قراءته من جديد — لا تزال الصفحة تعرضه كما كان، وستُرفض المحاولة الآن مرة أخرى. أغلق هذه النافذة ثم اضغط «إعادة المحاولة» في الصفحة لقراءته من جديد.',
+  'administration.supplierReturns.refusals.moved':
+    'تغيّر المرتجع بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.supplierReturns.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل ترحيل المرتجع.',
+  'administration.supplierReturns.refusals.qtyTooLarge':
+    'المتاح للإرجاع من هذا البند {{qty}}، فلا يُرجَع أكثر منه.',
+  'administration.supplierReturns.refusals.qtyNone': 'لم يبقَ من هذا البند ما يُرجَع.',
+  'administration.supplierReturns.refusals.unknownLine': 'هذا البند ليس في إذن الاستلام.',
+  'administration.supplierReturns.refusals.duplicateLine':
+    'هذا البند مكرر في المرتجع. أبقِه مرة واحدة.',
+  'administration.supplierReturns.refusals.mixed':
+    'لا يجتمع تصحيح إذن الاستلام وإرجاع البضاعة في مرتجع واحد.',
+  'administration.supplierReturns.refusals.notPosted':
+    'إذن الاستلام هذا غير مُرحَّل، فلا يُكتب عليه مرتجع.',
+  'administration.supplierReturns.refusals.unitChanged':
+    'تغيَّرت وحدة هذا الصنف بعد كتابة إذن الاستلام، فلا يُرحَّل المرتجع حتى تُعاد كما كانت.',
+  'administration.supplierReturns.refusals.paperNotAvailable':
+    'لا يمكن طباعة المرتجع في وضعه الحالي.',
+  'administration.supplierReturns.attachments.none': 'لم تُرفق بهذا المرتجع أي ملفات.',
+  'administration.supplierReturns.attachments.full':
+    'يضم المرتجع عشرين ملفًا، وهو أقصى ما يتسع له — أزِل أحدها لإرفاق غيره.',
+  'administration.supplierReturns.attachments.labelHint':
+    'ما هذا الملف — مثل صورة التلف أو إيصال المورد باستلام المرتجع.',
+  'administration.supplierReturns.attachments.removeBody':
+    'يُزال الملف من مستندات هذا المرتجع، ويبقى محفوظًا في سجلات النظام.',
+  'administration.supplierReturns.signedCopy.title': 'مرتجع المشتريات الموقّع',
+  'administration.supplierReturns.signedCopy.removeBody':
+    'تُزال النسخة الموقّعة من مرتجع المشتريات ولا يمكن فتحها بعد ذلك، ويمكن رفع نسخة أخرى بدلًا منها.',
+  'administration.supplierReturns.updated': 'حُفظ مرتجع المشتريات',
+  'administration.supplierReturns.errors.qty':
+    'اكتب عددًا صحيحًا من 1 إلى 1,000,000، أو اترك البند فارغًا إن لم يُرجَع منه شيء.',
+  'administration.supplierReturns.editor.newTitle': 'مرتجع مشتريات جديد',
+  'administration.supplierReturns.editor.startsFromReceipt':
+    'يبدأ مرتجع المشتريات من إذن استلام مُرحَّل',
+  'administration.supplierReturns.editor.nothingLeft': 'لم يبقَ في إذن الاستلام هذا ما يمكن إرجاعه.',
+  'administration.supplierReturns.editor.correctionIs':
+    'لا تعود بهذا المرتجع بضاعة إلى المورد: يصحح ما كُتب في إذن الاستلام، وينقص رصيد المخزن بما أضافه الإذن من هذه الكمية.',
+  'administration.supplierReturns.editor.linesHint':
+    'اترك البند الذي لا يُرجَع منه شيء فارغًا، فلا يُحفظ في المرتجع.',
+  'administration.supplierReturns.editor.neededToPost': 'يلزم قبل ترحيل المرتجع.',
+  'administration.supplierReturns.editor.recordUnknown':
+    'لم يؤكد الخادم الحفظ، وربما حُفظ هذا المرتجع. راجع مرتجعات المشتريات قبل الحفظ مجددًا.',
+  'administration.supplierReturns.editor.drafts': 'مسودات مرتجعات هذا الإذن',
+  'administration.supplierReturns.editor.notEditable': 'لا يمكن تعديل هذا المرتجع الآن',
+  'administration.supplierReturns.editor.movedOn':
+    'لم يعد تعديل هذا المرتجع ممكنًا: حالته الآن «{{status}}».',
+  'administration.supplierReturns.editor.record': 'صفحة المرتجع',
+  'administration.supplierReturns.editor.unread':
+    'تعذّرت قراءة هذا المرتجع من جديد — يبقى النموذج على حاله وفيه تعديلاتك، وربما تغيّر المرتجع منذ آخر قراءة.',
+  'administration.supplierReturns.editor.returnableUnread':
+    'تعذّرت قراءة المتاح للإرجاع من جديد — الأرقام الظاهرة في البنود من آخر قراءة، وربما تغيّرت بعدها.',
+  'administration.supplierReturns.editor.returnableNeverRead':
+    'تعذّرت قراءة بنود إذن الاستلام المتاح إرجاعها، فلا تظهر هنا إلا بنود هذه المسودة.',
+  'administration.supplierReturns.editor.stale':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.supplierReturns.editor.staleUnread':
+    'حُفظ هذا المرتجع في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
   // سياسة المشتريات (P3.W3): شرائح القيمة، وتوقيعات مستندات المشتريات.
   'administration.nav.procurementPolicy': 'سياسة المشتريات',
   'administration.home.cards.procurementPolicy':
@@ -42591,14 +45711,14 @@ const ar: Record<string, string> = {
     'يجب أن يزيد على مبلغ الشريحة السابقة ({{amount}}).',
   'administration.procurementPolicy.signatories.title': 'توقيعات مستندات المشتريات',
   'administration.procurementPolicy.signatories.hint':
-    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا.',
+    'يُطبع كل اسم تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد. وطلب العروض الذي صدر يبقى بالصفات والأسماء التي صدر بها، في محضر ترسيته أيضًا. ويبقى أمر الشراء بالصفات والأسماء التي كانت سارية عند آخر تقديم له.',
   'administration.procurementPolicy.signatories.roles.procurementOfficer': 'مسؤول المشتريات',
   'administration.procurementPolicy.signatories.roles.procurementManager': 'مدير المشتريات',
   'administration.procurementPolicy.signatories.roles.affairsManager': 'مدير الشئون الإدارية',
   'administration.procurementPolicy.signatories.signs.procurementOfficer':
-    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء',
   'administration.procurementPolicy.signatories.signs.procurementManager':
-    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها',
+    'يوقّع طلبات عروض الأسعار ومحاضر ترسيتها وأوامر الشراء',
   'administration.procurementPolicy.signatories.signs.affairsManager':
     'يوقّع محاضر ترسية عروض الأسعار',
   'administration.procurementPolicy.signatories.fields.title': 'الصفة',
@@ -42673,6 +45793,8 @@ const ar: Record<string, string> = {
   'executive.figure.purchaseRequestsAwaiting': 'طلبات شراء بانتظار الاعتماد',
   'executive.figure.purchaseRequestsSourcing': 'طلبات معتمدة بانتظار الشراء',
   'executive.figure.purchaseRequestsSubmitted': 'طلبات شراء مقدَّمة',
+  'executive.figure.purchaseOrdersAwaiting': 'أوامر شراء بانتظار الاعتماد',
+  'executive.figure.stockAdjustmentsAwaiting': 'تسويات مخزنية بانتظار الاعتماد',
   'executive.figure.suppliersActive': 'الموردون النشطون',
   'executive.level.critical': 'يحتاج إلى تدخل',
   'executive.level.warn': 'يحتاج إلى متابعة',
@@ -42720,18 +45842,22 @@ const ar: Record<string, string> = {
     'تعذرت قراءة بعض الطلبات الآن، وقد تكون هذه القائمة غير مكتملة.',
   'executive.tab.counted': '{{label}} ({{count}})',
   'executive.decision.purchaseRequest': 'طلب شراء، عدد الأصناف: {{count}}',
+  'executive.decision.purchaseOrder': 'أمر شراء، عدد البنود: {{count}}',
+  'executive.decision.stockAdjustment': 'تسوية مخزنية، عدد البنود: {{count}}',
   'executive.decision.leaveRequest': '{{type}}: {{name}}',
   'executive.decision.leave': 'إجازة',
   'executive.decision.neededBy': 'مطلوب بحلول {{day}}',
   'executive.decision.leaveDays': 'من {{from}} إلى {{to}}، عدد الأيام: {{days}}',
-  'executive.decide.approve': 'اعتماد الطلب',
-  'executive.decide.reject': 'رفض الطلب',
+  'executive.decision.marketingContract': 'عقد: {{title}}',
+  'executive.decision.marketingAnnex': 'ملحق عقد: {{title}}',
   'executive.decide.comment': 'ملاحظة',
   'executive.decide.reason': 'سبب الرفض',
-  'executive.decide.done.approved': 'تم اعتماد الطلب',
+  'executive.decide.done.approved': 'تم الاعتماد',
   'executive.decide.moved':
     'لم يعد هذا الطلب بانتظار القرار، أو أصبح قراره لدى شخص آخر. تم تحديث القائمة.',
-  'executive.decide.done.rejected': 'تم رفض الطلب',
+  'executive.decide.changed':
+    'تغيّر هذا الطلب بعد آخر قراءة للقائمة. تم تحديث القائمة، فافتحه منها من جديد.',
+  'executive.decide.done.rejected': 'تم الرفض',
   'executive.note.write': 'إرسال ملاحظة لصاحب القرار',
   'executive.note.title': 'ملاحظة لصاحب القرار',
   'executive.note.text': 'الملاحظة',
@@ -42812,12 +45938,12 @@ const ar: Record<string, string> = {
   'compliance.folder.edit': 'تعديل المجلد',
   'compliance.folder.delete': 'حذف المجلد',
   'compliance.folder.downloadAll': 'تنزيل الكل',
-  'compliance.folder.upload': 'رفع ملف',
+  'compliance.folder.upload': 'رفع ملفات',
   'compliance.folder.showMore': 'عرض مزيد من الملفات',
   'compliance.folder.sharedWith': 'مشارَك مع: {{names}}',
   'compliance.folder.notShared': 'لم يُشارَك مع أحد بعد — عدِّل المجلد لتحديد من يطّلع عليه.',
   'compliance.folder.empty': 'لا يحتوي هذا المجلد على ملفات بعد.',
-  'compliance.folder.emptyManager': 'لا يحتوي هذا المجلد على ملفات بعد — أضف ملفًا من «رفع ملف».',
+  'compliance.folder.emptyManager': 'لا يحتوي هذا المجلد على ملفات بعد — أضف ملفات من «رفع ملفات».',
   'compliance.folder.deleteTitle': 'حذف المجلد «{{name}}»؟',
   'compliance.folder.deleteBody':
     'يُحذف المجلد وملفاته ({{n}}) من الرف لكل من شورك معهم. ويبقى سجل من فتح كل ملف محفوظًا.',
@@ -42846,18 +45972,30 @@ const ar: Record<string, string> = {
   'compliance.people.accountActive': 'لديه حساب مفعل',
   'compliance.people.accountInactive': 'ليس لديه حساب مفعل',
   'compliance.people.exited': 'ترك العمل',
-  'compliance.upload.title': 'رفع ملف',
-  'compliance.upload.file': 'الملف',
-  'compliance.upload.fileHint': 'PDF أو Word أو Excel، حتى {{size}} ميجابايت.',
+  'compliance.upload.title': 'رفع ملفات',
+  'compliance.upload.file': 'الملفات',
+  'compliance.upload.fileHint':
+    'PDF أو Word أو Excel، حتى {{size}} ميجابايت لكل ملف. ويمكنك اختيار أكثر من ملف مرة واحدة.',
+  'compliance.upload.ownNames':
+    'PDF أو Word أو Excel، حتى {{size}} ميجابايت لكل ملف. ويُحفظ كل ملف باسمه، ويمكن تغييره لاحقًا.',
   'compliance.upload.pick': 'اختيار ملف',
   'compliance.upload.pickAnother': 'اختيار ملف آخر',
   'compliance.upload.name': 'الاسم المعروض',
   'compliance.upload.nameHint': 'اسم الملف نفسه ما لم تكتب غيره، ويمكن تغييره لاحقًا.',
-  'compliance.upload.wrongType': 'لا تُقبل إلا ملفات PDF وWord (.doc و.docx) وExcel (.xls و.xlsx).',
+  'compliance.upload.wrongType':
+    'لم يُضَف: {{names}}. لا تُقبل إلا ملفات PDF وWord (.doc و.docx) وExcel (.xls و.xlsx).',
   'compliance.upload.tooLarge': 'حجم الملف أكبر من {{size}} ميجابايت.',
   'compliance.upload.save': 'رفع',
   'compliance.upload.progress': 'تقدُّم الرفع',
   'compliance.upload.done': 'تم رفع الملف',
+  'compliance.upload.sentOf': 'تم رفع {{done}} من {{total}}',
+  'compliance.upload.stopping': 'جارٍ الإيقاف — بانتظار الملف الذي أُرسل بالفعل…',
+  'compliance.upload.stop': 'إيقاف',
+  'compliance.upload.stopped': 'توقّف الرفع. تأكَّد رفع {{done}} من {{total}}.',
+  'compliance.upload.partly': 'تأكَّد رفع {{done}} من {{total}}',
+  'compliance.upload.failedEach': '{{names}} — لكل ملف: {{reason}}',
+  'compliance.upload.unanswered':
+    'أُوقف الرفع قبل وصول رد الخادم، وقد يكون هذا الملف قد أُضيف إلى المجلد. راجع المجلد قبل رفعه مرة أخرى.',
   'compliance.rename.title': 'تغيير اسم الملف',
   'compliance.rename.name': 'الاسم المعروض',
   'compliance.rename.done': 'تم تغيير اسم الملف',

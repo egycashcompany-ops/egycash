@@ -1,10 +1,10 @@
 // Warehouses (design §2.3.5): the stores of each branch — «المخازن». A branch record, never
 // deleted: retiring a warehouse is an edit (`isActive: false`), and its code and name stay taken
-// while it is retired. It holds no quantity: from P5 its stock is the ledger's and its projection's
-// alone (ADR-024).
+// while it is retired. It holds no quantity: its stock is the ledger's and its projection's alone
+// (ADR-050).
 //
-// THE BRANCH IS THE STORE'S FOR GOOD. Set at the create and never written again: the ledger will
-// copy it onto every movement and never re-file one, so a store that moves branch is a new
+// THE BRANCH IS THE STORE'S FOR GOOD. Set at the create and never written again: the ledger copies it
+// onto every movement and never re-files one, so a store that moves branch is a new
 // warehouse (OD-10 A) — IT's "an item never changes branch".
 //
 // THE KEEPER IS AN ID ONLY. «أمين المخزن» is accountability, not authority (OD-10 keeper (i)): no

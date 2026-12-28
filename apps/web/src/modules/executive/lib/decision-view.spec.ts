@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { type ExecutiveDecisionDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
-import { decisionMeta, decisionTitle, waitedFor } from './decision-view';
+import { formatMoney } from '../../../shared/lib/format';
+import {
+  decisionInFull,
+  decisionMeta,
+  decisionName,
+  decisionTitle,
+  waitedFor,
+} from './decision-view';
 import { type Translate } from './figure-view';
 
 const t: Translate = (key, params) => translate('en', key, params);
@@ -33,11 +40,65 @@ const leave: ExecutiveDecisionDto = {
   },
 };
 
+const order: ExecutiveDecisionDto = {
+  ...purchase,
+  requestType: 'administration.purchaseOrder',
+  id: 'o1',
+  number: 'PO-9',
+  departmentName: null,
+  detail: {
+    kind: 'purchaseOrder',
+    lineCount: 2,
+    supplierName: { ar: 'النخيل للورق', en: 'Palm Paper' },
+    finalTotal: 5700,
+    currency: 'EGP',
+  },
+  path: '/administration/purchase-orders/o1',
+};
+
+const adjustment: ExecutiveDecisionDto = {
+  ...purchase,
+  requestType: 'administration.stockAdjustment',
+  id: 's1',
+  number: 'ADJ-4',
+  departmentName: null,
+  detail: {
+    kind: 'stockAdjustment',
+    lineCount: 2,
+    warehouseName: { ar: 'مخزن المطبوعات', en: 'Stationery warehouse' },
+  },
+  path: '/administration/stock-adjustments/s1',
+};
+
 describe('a request awaiting a decision', () => {
   it('names a purchase request by how much it asks for — it carries no amount', () => {
     expect(decisionTitle(t, 'en', purchase)).toBe('Purchase request, items: 3');
     const meta = decisionMeta(t, 'en', purchase, 'Cairo');
     expect(meta).toMatch(/^PR-7 · Sami · Fleet · Cairo · needed by /);
+  });
+
+  it('names a purchase order by its lines, then says its buyer, its supplier and its total', () => {
+    expect(decisionTitle(t, 'en', order)).toBe('Purchase order, lines: 2');
+    expect(decisionMeta(t, 'en', order, 'Cairo')).toBe(
+      `PO-9 · Sami · Cairo · Palm Paper · ${formatMoney(5700, 'EGP', 'en')}`,
+    );
+  });
+
+  it('says neither its supplier nor any amount to a reader who may not open it', () => {
+    const { detail } = order;
+    if (detail.kind !== 'purchaseOrder') throw new Error('not an order');
+    const hidden = { ...order, detail: { ...detail, supplierName: null, finalTotal: null } };
+    expect(decisionMeta(t, 'en', hidden, 'Cairo')).toBe('PO-9 · Sami · Cairo');
+  });
+
+  it('names a stock adjustment by its lines, then says who wrote it and the warehouse it puts right', () => {
+    expect(decisionTitle(t, 'en', adjustment)).toBe('Stock adjustment, lines: 2');
+    expect(decisionMeta(t, 'en', adjustment, 'Cairo')).toBe(
+      'ADJ-4 · Sami · Cairo · Stationery warehouse',
+    );
+    expect(decisionInFull((key, params) => translate('ar', key, params), 'ar', adjustment)).toBe(
+      'تسوية مخزنية، عدد البنود: 2 · ADJ-4 · Sami · مخزن المطبوعات',
+    );
   });
 
   it('names a leave by its type and its person, and says the person once', () => {
@@ -51,6 +112,42 @@ describe('a request awaiting a decision', () => {
     const past = { ...leave, waitingSince: '2026-12-28T09:00:00.000Z' };
     expect(decisionMeta(t, 'en', past, null)).toContain('Past period');
     expect(decisionMeta(t, 'en', leave, null)).not.toContain('Past period');
+  });
+});
+
+describe('a contract awaiting a decision', () => {
+  it('is named by its title and its client, and is no leave', () => {
+    const contract: ExecutiveDecisionDto = {
+      ...purchase,
+      requestType: 'marketing.contract',
+      number: 'MC-00007',
+      departmentName: null,
+      detail: {
+        kind: 'marketingContract',
+        title: 'Cash transport',
+        clientName: { ar: 'بنك تجريبي', en: 'Sample Bank' },
+      },
+    };
+    expect(decisionTitle(t, 'en', contract)).toBe('Contract: Cash transport');
+    expect(decisionMeta(t, 'en', contract, null)).toBe('MC-00007 · Sami · Sample Bank');
+    const annex = { ...contract, detail: { ...contract.detail, kind: 'marketingAnnex' } };
+    expect(decisionTitle(t, 'en', annex as ExecutiveDecisionDto)).toBe('Annex: Cash transport');
+  });
+});
+
+describe('a request away from its row', () => {
+  it('is told apart by its number where another has the same title', () => {
+    expect(decisionName(t, 'en', order)).toBe('Purchase order, lines: 2 · PO-9');
+    expect(decisionName(t, 'en', { ...order, number: 'PO-10' })).toMatch(/PO-10$/);
+    // A leave has no number: its title names its person.
+    expect(decisionName(t, 'en', leave)).toBe('Annual: Sami');
+  });
+
+  it('is said whole where it is decided: which one, whose, from whom and for how much', () => {
+    expect(decisionInFull(t, 'en', order)).toBe(
+      `Purchase order, lines: 2 · PO-9 · Sami · Palm Paper · ${formatMoney(5700, 'EGP', 'en')}`,
+    );
+    expect(decisionInFull(t, 'en', leave)).toMatch(/^Annual: Sami · .*days: 3$/);
   });
 });
 

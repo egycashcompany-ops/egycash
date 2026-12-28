@@ -1,14 +1,20 @@
 // How the purchase-order screens read an order (P4 plan §6.2, §7.5, §9.4), proven by its rules: the
 // pill each status wears, the words of an order without a number, whose cancel asks a reason, when a
 // list says the branch and how long an order has waited; the acts drawn here, as the server listed
-// them, and which of them stand in the approval panel; which decision or return on the record is this
-// reader's; what each request behind a line still holds, the newest losing first; what is still on
-// order; and what of a draft was taken since, over the whole order and by the submission's own two
-// rules.
+// them, and which of them stand in the approval panel; which act ends an order, and so how a held act is
+// worded (P5.W5b); what the issue warns of the paper, and when the signed copy has a card (P4.W4); which
+// orders say what has arrived of them, and which are late (P5.W5a); which decision or return on the record
+// is this reader's; what each request behind a line still holds, the newest losing first; what the order
+// comes to after a part of it was cancelled; and what of a draft was taken since, over the whole order and
+// by the submission's own two rules.
 import { describe, expect, it } from 'vitest';
 import {
+  ADMINISTRATION_PURCHASE_ORDER_ACTIONS,
+  ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS,
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   PO_COUNTS_AS_ORDERED,
+  PO_TAKES_SIGNED_COPY,
   type AdministrationPurchaseOrderStatus,
 } from '@ecms/contracts';
 import { act, pendingTrail } from '../purchase-request-fixtures';
@@ -19,16 +25,27 @@ import {
   orderLine,
   orderSource,
 } from '../purchase-order-fixtures';
+import { signedCopy } from '../rfq-fixtures';
 import {
+  PURCHASE_ORDER_RECORD_ACTS,
   PURCHASE_ORDER_STATUS_TONE,
   decidedByReader,
+  endingActOf,
   heldBySource,
+  holdsOrgWide,
+  issueWarning,
+  narrowingBranch,
   purchaseOrderActs,
   purchaseOrderCancelNeedsReason,
+  purchaseOrderIsLate,
+  purchaseOrderReasonKey,
+  purchaseOrderSupplyKey,
   purchaseOrderUnnumberedKey,
   remainingTotal,
   returnedByReaderSince,
   seesSeveralBranches,
+  showsSignedCopy,
+  showsSupply,
   stillOrdered,
   stillToOrder,
   takenSince,
@@ -39,7 +56,10 @@ import {
 const V = 'administrationPurchaseOrder.view';
 const APPROVE = 'administrationPurchaseOrder.approve';
 const EDIT = 'administrationPurchaseOrder.edit';
-const CANCEL = 'administrationPurchaseOrder.cancel';
+const PRINT = 'administrationPurchaseOrder.print';
+const ISSUE = 'administrationPurchaseOrder.issue';
+/** One key for the cancel, the short-close and the cancel of a part. */
+const CLOSE = 'administrationPurchaseOrder.close';
 
 describe('words and tones', () => {
   it('give each status its pill: one sent is not the green of one settled, one refused is red', () => {
@@ -96,6 +116,24 @@ describe('the branch of a row', () => {
     }
   });
 
+  it('is asked of a key held for the whole company, and of no narrower one (P5.W6b)', () => {
+    expect(holdsOrgWide(reader('organization', 'b-1', ['b-2']), V)).toBe(true);
+    for (const narrower of [reader('branch', 'b-1', ['b-1', 'b-2']), reader(null), null, undefined])
+      expect(holdsOrgWide(narrower, V)).toBe(false);
+    expect(holdsOrgWide(reader('organization'), APPROVE)).toBe(false);
+  });
+
+  it('is the one of the top bar alone where that narrows what is read, as the server folds it in (P5.W6b)', () => {
+    expect(narrowingBranch(reader('organization'), 'b-9', V)).toBe('b-9');
+    expect(narrowingBranch(reader('branch', 'b-1', ['b-2']), 'b-2', V)).toBe('b-2');
+    expect(narrowingBranch(reader('branch', 'b-1'), 'b-1', V)).toBe('b-1');
+    // One that another reader of the same computer left there is not theirs, by the key that is asked of.
+    expect(narrowingBranch(reader('branch', 'b-1', ['b-1']), 'b-9', V)).toBeNull();
+    expect(narrowingBranch(reader('organization', 'b-1'), 'b-9', APPROVE)).toBeNull();
+    for (const nobody of [null, undefined]) expect(narrowingBranch(nobody, 'b-1', V)).toBeNull();
+    expect(narrowingBranch(reader('organization'), null, V)).toBeNull();
+  });
+
   it('is judged by the key its list is read under: whoever approves the company’s orders may read none', () => {
     const approver = {
       permissions: { [APPROVE]: 'organization' },
@@ -106,6 +144,22 @@ describe('the branch of a row', () => {
     expect(seesSeveralBranches(approver, 'b-1', APPROVE)).toBe(false);
     expect(seesSeveralBranches(approver, null)).toBe(false);
     expect(seesSeveralBranches(reader('organization', 'b-1'), null, APPROVE)).toBe(false);
+  });
+
+  it('is judged so of a stock adjustment too, by its own two keys (P5.W1b)', () => {
+    const [view, approve] = [
+      'administrationStockAdjustment.view',
+      'administrationStockAdjustment.approve',
+    ];
+    const keeper = {
+      permissions: { [view]: 'branch', [approve]: 'organization' },
+      branchId: 'b-1',
+      branchIds: ['b-1'],
+    } as unknown as BranchReader;
+    expect(seesSeveralBranches(keeper, null, view)).toBe(false);
+    expect(seesSeveralBranches(keeper, null, approve)).toBe(true);
+    // Whoever reads the company's orders reads one branch's adjustments all the same.
+    expect(seesSeveralBranches(reader('organization', 'b-1'), null, view)).toBe(false);
   });
 });
 
@@ -128,14 +182,68 @@ describe('how long an order has waited', () => {
   });
 });
 
+describe('what has arrived of an order (P5.W5a)', () => {
+  it('is said once it was sent, and after it closed, and of no other', () => {
+    expect(
+      ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => showsSupply({ status })),
+    ).toEqual(['issued', 'closed']);
+  });
+
+  it('goes by the server’s own word, and by none where a row carries none', () => {
+    for (const receiptStatus of ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES) {
+      for (const status of ['issued', 'closed'] as const) {
+        expect(purchaseOrderSupplyKey({ status, receiptStatus })).toBe(
+          `administration.purchaseOrders.receiptStatus.${receiptStatus}`,
+        );
+      }
+      // The server keeps one on an order that was never sent too.
+      for (const status of ['draft', 'approved', 'cancelled'] as const) {
+        expect(purchaseOrderSupplyKey({ status, receiptStatus }), status).toBeNull();
+      }
+    }
+    // An RFQ's orders.
+    expect(purchaseOrderSupplyKey({ status: 'issued' })).toBeNull();
+  });
+});
+
+describe('an order that is late (P5.W5a)', () => {
+  const due = (
+    expectedDeliveryAt: string | null,
+    now: string,
+    status: AdministrationPurchaseOrderStatus = 'issued',
+  ): boolean => purchaseOrderIsLate({ status, expectedDeliveryAt }, new Date(now));
+
+  it('is so from the day after its delivery day, by the calendar in Cairo', () => {
+    expect(due('2027-01-10', '2027-01-09T12:00:00.000Z')).toBe(false);
+    // The day itself, to its last minute there.
+    expect(due('2027-01-10', '2027-01-10T12:00:00.000Z')).toBe(false);
+    expect(due('2027-01-10', '2027-01-10T21:59:00.000Z')).toBe(false);
+    // Half past midnight in Cairo, while it is still the day itself by UTC.
+    expect(due('2027-01-10', '2027-01-10T22:30:00.000Z')).toBe(true);
+    expect(due('2027-01-10', '2027-01-11T12:00:00.000Z')).toBe(true);
+  });
+
+  it('is never one that names no day, nor one that is not on its way', () => {
+    expect(due(null, '2027-01-11T12:00:00.000Z')).toBe(false);
+    expect(
+      ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) =>
+        due('2027-01-10', '2027-01-11T12:00:00.000Z', status),
+      ),
+    ).toEqual(['issued']);
+  });
+});
+
 describe('the acts drawn on a record', () => {
   const listed = [
     act('edit', EDIT),
     act('submit', EDIT),
     act('decide', APPROVE),
     act('return', APPROVE, 'separationOfDuties'),
-    act('cancel', CANCEL, 'outOfReach'),
-    act('cancelRemainder', CANCEL),
+    act('print', PRINT),
+    act('issue', ISSUE, 'outOfReach'),
+    act('cancel', CLOSE, 'outOfReach'),
+    act('close', CLOSE, 'draftReceipt'),
+    act('cancelRemainder', CLOSE),
   ];
   const acts = (approvalTrail: ReturnType<typeof pendingTrail> | null, availableActions = listed) =>
     purchaseOrderActs({ approvalTrail, availableActions });
@@ -144,26 +252,116 @@ describe('the acts drawn on a record', () => {
     expect(acts(null)).toEqual({ header: listed, panel: [] });
     expect(acts(null, [...listed].reverse())).toEqual({ header: listed, panel: [] });
     expect(acts(null, [])).toEqual({ header: [], panel: [] });
-    // Those whose screen has not come yet draw nothing.
-    const later = ['issue', 'print', 'attachSignedCopy', 'removeSignedCopy', 'withdraw'];
+    // The server's order is the contracts'.
+    const drawn: readonly string[] = PURCHASE_ORDER_RECORD_ACTS;
+    expect(ADMINISTRATION_PURCHASE_ORDER_ACTIONS.filter((key) => drawn.includes(key))).toEqual(
+      drawn,
+    );
+    // The signed copy's act is drawn by its own card, and one the module does not know by nothing.
+    const later = ['signedCopy', 'attachSignedCopy', 'removeSignedCopy', 'withdraw'];
     expect(
       acts(
         null,
-        later.map((key) => act(key, CANCEL)),
+        later.map((key) => act(key, CLOSE)),
       ),
     ).toEqual({ header: [], panel: [] });
   });
 
   it('stand in the approval panel for the decision and the return, while it offers them', () => {
-    const [edit, submit, decide, back, cancel, part] = listed;
+    const [edit, submit, decide, back, print, issue, cancel, close, part] = listed;
     for (const trail of [
       pendingTrail(),
       pendingTrail({ viewerMayDecide: false, viewerMayOverride: true }),
     ]) {
-      expect(acts(trail)).toEqual({ header: [edit, submit, cancel, part], panel: [decide, back] });
+      expect(acts(trail)).toEqual({
+        header: [edit, submit, print, issue, cancel, close, part],
+        panel: [decide, back],
+      });
     }
     // The panel draws nothing for a reader it takes no decision from: the header says why.
     expect(acts(pendingTrail({ viewerMayDecide: false }))).toEqual({ header: listed, panel: [] });
+  });
+});
+
+describe('the act that ends an order (P5.W5b)', () => {
+  const REASONS = 'administration.purchaseOrders.reasons';
+  const listing = (...availableActions: ReturnType<typeof act>[]) => ({ availableActions });
+
+  it('is its short-close where the record lists it, held or not, and else its cancel', () => {
+    expect(endingActOf(listing(act('close', CLOSE)))).toBe('close');
+    for (const reason of ['draftReceipt', 'outOfReach']) {
+      expect(endingActOf(listing(act('close', CLOSE, reason))), reason).toBe('close');
+    }
+    expect(endingActOf(listing(act('cancel', CLOSE)))).toBe('cancel');
+    // One that lists neither is worded as it always was.
+    expect(endingActOf(listing())).toBe('cancel');
+  });
+
+  it('goes by the acts alone: a receipt that accepted nothing leaves nothing received, and takes the cancel', () => {
+    const refusedWhole = orderDetail({
+      lines: [orderLine({ receivedQty: 0 })],
+      availableActions: [act('close', CLOSE), act('cancelRemainder', CLOSE)],
+    });
+    expect(endingActOf(refusedWhole)).toBe('close');
+    const partly = orderDetail({
+      lines: [orderLine({ receivedQty: 4 })],
+      availableActions: [act('cancel', CLOSE)],
+    });
+    expect(endingActOf(partly)).toBe('cancel');
+  });
+
+  it('is the one that a cancel of a part held for one unit points to, and changes no other reason', () => {
+    const cancelled = listing(act('cancel', CLOSE), act('cancelRemainder', CLOSE, 'nothingLeft'));
+    const ended = listing(
+      act('close', CLOSE, 'draftReceipt'),
+      act('cancelRemainder', CLOSE, 'nothingLeft'),
+    );
+    expect(purchaseOrderReasonKey(cancelled, 'nothingLeft')).toBe(`${REASONS}.nothingLeft`);
+    expect(purchaseOrderReasonKey(ended, 'nothingLeft')).toBe(`${REASONS}.nothingLeftClose`);
+    for (const reason of ADMINISTRATION_PURCHASE_ORDER_ACTION_REASONS) {
+      if (reason === 'nothingLeft') continue;
+      for (const order of [cancelled, ended]) {
+        expect(purchaseOrderReasonKey(order, reason)).toBe(`${REASONS}.${reason}`);
+      }
+    }
+  });
+});
+
+describe('the issue’s warning of the paper handed over (P4.W4)', () => {
+  const of = (
+    printCount: number,
+    lastPrintedAt: string | null = null,
+    remainderCancelledAt: string | null = null,
+  ) => issueWarning({ printCount, lastPrintedAt, remainderCancelledAt });
+  const PRINTED = '2026-12-20T09:00:00.000Z';
+
+  it('is that none was printed since the approval, whatever was cancelled since', () => {
+    expect(of(0)).toBe('notPrinted');
+    expect(of(0, null, '2026-12-21T09:00:00.000Z')).toBe('notPrinted');
+  });
+
+  it('is that the last one was printed before a part was cancelled, and nothing once it is printed again', () => {
+    expect(of(1, PRINTED)).toBeNull();
+    // A second later, then a second earlier: the paper says what was cut only in the second.
+    expect(of(1, PRINTED, '2026-12-20T09:00:01.000Z')).toBe('printedBeforeCut');
+    expect(of(2, PRINTED, '2026-12-20T08:59:59.000Z')).toBeNull();
+    expect(of(2, PRINTED, PRINTED)).toBeNull();
+    // A count with no day of its own says nothing of what came first.
+    expect(of(1, null, '2026-12-21T09:00:00.000Z')).toBeNull();
+  });
+});
+
+describe('the card of the supplier’s signed copy (P4.W4)', () => {
+  it('stands while the order takes one, filed or not, and after that for the one it kept', () => {
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      expect(showsSignedCopy({ status, signedCopy: null }), status).toBe(
+        PO_TAKES_SIGNED_COPY[status],
+      );
+      expect(showsSignedCopy({ status, signedCopy: signedCopy() }), status).toBe(true);
+    }
+    // "Not uploaded yet" is true of an issued order, and never of one cancelled with none.
+    expect(showsSignedCopy({ status: 'issued', signedCopy: null })).toBe(true);
+    expect(showsSignedCopy({ status: 'cancelled', signedCopy: null })).toBe(false);
   });
 });
 

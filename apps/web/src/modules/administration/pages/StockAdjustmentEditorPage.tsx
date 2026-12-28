@@ -1,0 +1,527 @@
+// A stock adjustment's editor (P5 plan §9.4; P5.W1c): the storekeeper writes what puts a store's balance
+// right. One form for the two routes, a new adjustment and a stored draft, written after the order's
+// editor with its form rules, its line cards after the purchase request's: Save stays enabled and names
+// what is missing, a refusal is said above the form and beside what it names, and a stale save rebases
+// the form on the draft as it now is.
+//
+// THE STORE IS CHOSEN ONCE. A new adjustment asks for it, among the stores the writer may write in, and
+// keeps its lines if another is chosen, for a line belongs to no store; a stored draft keeps its own for
+// good, so it is text there.
+//
+// WHAT IS ON HAND IS A HINT. It is said beside a line that takes out: the draft's own figure for an item
+// it already takes, else the stock's, for whoever may read it. Too much stops no save.
+//
+// A SAVE ASKS FOR LITTLE, FOR A DRAFT MOVES NOTHING: its evidence and the words of «other» are asked for at
+// the submission, which is an act on the record, where a write-off's papers are attached too.
+//
+// WHAT IS TYPED STAYS until a save is taken or the reader leaves. The form opens when it may be written, and
+// is kept: if the draft can no longer be edited, a red box says so, with a link to its record, and Save is
+// disabled under a short word of why.
+//
+// ONE PRESS SENDS ONE SAVE, and one answered after the reader left says what became of it, taken or refused,
+// and takes them nowhere (`editor-save.ts`).
+//
+// A NEW ADJUSTMENT WHOSE SAVE WAS NOT ANSWERED may be a draft already, which another press would write
+// twice: the alert says so, and links to the drafts in a tab of their own, so the form waits here. An
+// answer with no body (204) says the adjustment is out of the reader's reach, so they go to the
+// department's home.
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { type AdministrationStockAdjustmentDetailDto, type Locale } from '@ecms/contracts';
+import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { useCan } from '../../../platform/rbac/Can';
+import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
+import { formatNumber, localized } from '../../../shared/lib/format';
+import { Button } from '../../../shared/ui/Button';
+import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
+import { Field, Form, FormActions, Textarea } from '../../../shared/ui/form';
+import { PlusIcon } from '../../../shared/ui/icons';
+import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
+import { LoadingState } from '../../../shared/ui/states/LoadingState';
+import {
+  useCreateStockAdjustment,
+  useRereadStockAdjustment,
+  useStockAdjustment,
+  useUpdateStockAdjustment,
+} from '../api/stock-adjustments-queries';
+import { useStockOnHand } from '../api/stock-queries';
+import { isolatedLabel } from '../components/PurchaseRequestAttachments';
+import { RecordErrorState } from '../components/RecordErrorState';
+import { sayStockAdjustmentOutcome } from '../components/StockAdjustmentActionDialogs';
+import {
+  StockAdjustmentLineFields,
+  type AdjustmentLineWords,
+} from '../components/StockAdjustmentLineFields';
+import {
+  DraftAlert,
+  DraftShut,
+  DraftStore,
+  DraftUnread,
+  capTone,
+  whyNotEditable,
+  type Behind,
+} from '../components/StockDraftParts';
+import { WarehousePicker } from '../components/WarehousePicker';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
+import { MAX_LINES, REQUEST_TEXT_MAX } from '../lib/purchase-request-form';
+import { actOf } from '../lib/purchase-request-view';
+import {
+  adjustmentRefusalAlert,
+  adjustmentRefusalAt,
+  adjustmentRefusalSentence,
+  adjustmentRefusalWords,
+  isStaleRefusal,
+  maybeStored,
+  type AdjustmentRefusalPlace,
+} from '../lib/refusals';
+import {
+  adjustmentChanges,
+  adjustmentCreateBody,
+  adjustmentFormFrom,
+  adjustmentLineRequired,
+  adjustmentRefusalStands,
+  newAdjustmentLine,
+  rebaseAdjustmentAfterStale,
+  shortAdjustmentLines,
+  takesOut,
+  type AdjustmentForm,
+  type AdjustmentLineForm,
+  type SentAdjustment,
+} from '../lib/stock-adjustment-form';
+import { stockAdjustmentUnnumberedKey } from '../lib/stock-adjustment-view';
+
+const P = 'administration.stockAdjustments';
+const E = 'administration.stockAdjustments.editor';
+const REQUEST = 'administration.purchaseRequests';
+const REGISTER = '/administration/stock-adjustments';
+
+const EditorForm = ({
+  adjustment,
+  behind,
+}: {
+  /** The draft as it was last read; null for a new adjustment. */
+  adjustment: AdministrationStockAdjustmentDetailDto | null;
+  behind: Behind | null;
+}): JSX.Element => {
+  const t = useT();
+  const can = useCan();
+  const navigate = useNavigate();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  // The draft the next Save is judged against: the one the page opened, or the one a stale save re-read.
+  // A re-read underneath with no refusal (a realtime signal) leaves the typing alone.
+  const [base, setBase] = useState(adjustment);
+  const [form, setForm] = useState<AdjustmentForm>(() => adjustmentFormFrom(adjustment));
+  const [failure, setFailure] = useState<unknown>(null);
+  /** A stale save's re-read failed: the form still stands on the draft it was opened on. */
+  const [rereadFailed, setRereadFailed] = useState(false);
+  const [rereading, setRereading] = useState(false);
+  /** What each edit sent whose answer never came: the server may hold it all the same. */
+  const [unanswered, setUnanswered] = useState<readonly AdjustmentForm[]>([]);
+  /** What the refused save sent: its refusal names a line by its place there. */
+  const [sent, setSent] = useState<SentAdjustment>({ store: null, lines: [] });
+  const added = useRef(0);
+  const alertRef = useRef<HTMLDivElement | null>(null);
+  const capRef = useRef<HTMLParagraphElement | null>(null);
+  const create = useCreateStockAdjustment();
+  const update = useUpdateStockAdjustment();
+  const reread = useRereadStockAdjustment();
+  const { once, stillHere } = useEditorSave();
+
+  // Save is pressed at the form's foot, below up to a hundred lines: each new refusal is brought into
+  // view, as the missing-fields banner does for its own.
+  useEffect(() => {
+    if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
+
+  // The draft as it was last known: the page's reading, unless what this form was answered is newer.
+  const current =
+    base !== null && adjustment !== null && adjustment.version >= base.version ? adjustment : base;
+  const whyNot = whyNotEditable(current, {
+    notEditable: t(`${E}.notEditable`),
+    reason: (reason) => t(`${P}.reasons.${reason}`),
+    movedOn: (status) => t(`${E}.movedOn`, { status: t(`${P}.status.${status}`) }),
+  });
+
+  const setLines = (press: (lines: AdjustmentLineForm[]) => AdjustmentLineForm[]): void =>
+    setForm((prev) => ({ ...prev, lines: press(prev.lines) }));
+  const addLine = (): void => {
+    added.current += 1;
+    const line = newAdjustmentLine(added.current);
+    setLines((lines) => [...lines, line]);
+  };
+
+  // ── What is on hand of what the lines take out ──
+  const told = new Map(
+    (current?.lines ?? []).flatMap(({ itemId, onHandQty }) =>
+      onHandQty === null ? [] : [[itemId, onHandQty] as const],
+    ),
+  );
+  const asked = useStockOnHand(
+    form.store?.warehouseId ?? '',
+    form.lines
+      .filter((line) => takesOut(line) && line.itemId !== '' && !told.has(line.itemId))
+      .map(({ itemId }) => itemId),
+    can('administrationStock.view'),
+  );
+  const onHandOf = (itemId: string): number | 'none' | undefined =>
+    told.get(itemId) ?? asked.get(itemId);
+  const short = shortAdjustmentLines(form.lines, onHandOf);
+
+  const required = useRequiredFields([
+    ...(base === null
+      ? [{ key: 'store', label: t(`${P}.fields.warehouse`), ok: form.store !== null }]
+      : []),
+    ...form.lines.flatMap((line, index) => {
+      const filled = adjustmentLineRequired(line);
+      const n = formatNumber(index + 1, locale);
+      return (['kind', 'item', 'qty', 'reasonCode'] as const).map((box) => ({
+        key: `${box}-${line.key}`,
+        label: t('administration.rfqs.quotations.lines.box', {
+          n,
+          label: t(`${P}.lines.${box}`),
+        }),
+        ok: filled[box],
+      }));
+    }),
+  ]);
+
+  // ── What the last save was refused for ──
+  // What the reader has answered since is said no more, and once all of it is, neither is the alert:
+  // only the next save can say whether that was enough.
+  const stands = adjustmentRefusalStands(sent, form);
+  const refused = adjustmentRefusalWords(failure);
+  const words = refused.filter(({ place }) => place === null || stands(place));
+  const wordAt = (place: AdjustmentRefusalPlace): string | undefined => {
+    const word = adjustmentRefusalAt(words, place);
+    return word === undefined ? undefined : adjustmentRefusalSentence(word, locale, t);
+  };
+  const lineWords = (key: string): AdjustmentLineWords => {
+    const line = sent.lines.findIndex((one) => one.key === key);
+    const ofItem = { line, part: 'itemId' } as const;
+    return {
+      line: wordAt({ line, part: 'lineId' }),
+      item:
+        adjustmentRefusalAt(words, ofItem)?.key === `${P}.refusals.unitChanged`
+          ? t(`${E}.pickAgain`)
+          : wordAt(ofItem),
+    };
+  };
+  /** A new adjustment that may be saved already: the drafts show it. */
+  const lost = base === null && failure !== null && maybeStored(failure);
+  const alert = ((): string | null => {
+    if (whyNot !== null) return whyNot.whole;
+    if (failure === null || (refused.length > 0 && words.length === 0)) return null;
+    if (lost) return t(`${E}.recordUnknown`);
+    // A stale save says the form was rebased only once it was; a re-read that failed says that.
+    if (isStaleRefusal(failure)) return t(rereadFailed ? `${E}.staleUnread` : `${E}.stale`);
+    return adjustmentRefusalAlert(failure, locale, t, {
+      shown: (place) =>
+        'warehouse' in place ? base === null : place.part === 'lineId' || place.part === 'itemId',
+    });
+  })();
+
+  // ── The save ──
+  // Someone saved the draft since it was opened: lay the reader's own changes over it as it now is, so
+  // the next Save carries its version and never undoes the other save. The boxes stay open while the
+  // save and the re-read are out, so the form merged is the one held when the answer comes, not the one
+  // the press sent. "Someone" may be this reader, by a save whose answer never came. A re-read that
+  // fails leaves the form as it stands, and the alert offers it again.
+  const rebase = async (judgedOn: AdministrationStockAdjustmentDetailDto): Promise<void> => {
+    setRereading(true);
+    const fresh = await reread(judgedOn.id).catch(() => null);
+    setRereading(false);
+    setRereadFailed(fresh === null);
+    if (fresh === null) return;
+    setBase(fresh);
+    setForm((held) =>
+      rebaseAdjustmentAfterStale(
+        adjustmentFormFrom(judgedOn),
+        held,
+        adjustmentFormFrom(fresh),
+        unanswered,
+      ),
+    );
+    setUnanswered([]);
+  };
+
+  const done = (
+    outcome: string,
+    answered: AdministrationStockAdjustmentDetailDto | undefined,
+  ): void => {
+    sayStockAdjustmentOutcome(t, t(outcome), answered);
+    if (!stillHere()) return;
+    navigate(answered === undefined ? '/administration' : `${REGISTER}/${answered.id}`);
+  };
+  /**
+   * Why a save was refused: said on the page, or once the reader left it as any late refusal is. It names
+   * then the item of a line, as the record's dialogs do, for no card is left to say it beside.
+   */
+  const refuse = (error: unknown): false => {
+    if (stillHere()) setFailure(error);
+    else {
+      sayLateRefusal(t, error, {
+        act: t(base === null ? `${E}.newTitle` : `${E}.editTitle`),
+        of: base?.number ?? null,
+        words: adjustmentRefusalAlert(error, locale, t, {
+          itemName: (index) => {
+            const name = form.lines[index]?.itemName ?? null;
+            return name === null ? undefined : isolatedLabel(localized(name, locale));
+          },
+        }),
+        unknown: base === null ? t(`${E}.recordUnknown`) : undefined,
+        unanswered: unanswered.length > 0,
+      });
+    }
+    return false;
+  };
+  /** The two saves, each answering whether it was taken. */
+  const saveNew = async (): Promise<boolean> => {
+    setSent(form);
+    try {
+      done('administration.rfqs.created', await create.mutateAsync(adjustmentCreateBody(form)));
+      return true;
+    } catch (error) {
+      return refuse(error);
+    }
+  };
+  const saveStored = async (judgedOn: AdministrationStockAdjustmentDetailDto): Promise<boolean> => {
+    const changes = adjustmentChanges(form, judgedOn);
+    setSent({ store: form.store, lines: changes.lines === undefined ? [] : form.lines });
+    try {
+      const body = { ...changes, version: judgedOn.version };
+      done(`${P}.updated`, await update.mutateAsync({ id: judgedOn.id, body }));
+      return true;
+    } catch (error) {
+      if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
+      // The stale sentence is said once the re-read has answered, rebased or not.
+      if (isStaleRefusal(error) && stillHere()) await rebase(judgedOn);
+      return refuse(error);
+    }
+  };
+  // No press adds a line past the most a draft takes, but a stale save's merge can hold more, what each
+  // side added. The contract refuses such a save whole, with no word to say why, so none is sent.
+  const full = form.lines.length >= MAX_LINES;
+  const over = form.lines.length > MAX_LINES;
+  const save = async (): Promise<void> => {
+    if (whyNot !== null) return;
+    if (over) {
+      capRef.current?.focus();
+      return;
+    }
+    await once(() => {
+      setFailure(null);
+      setRereadFailed(false);
+      return base === null ? saveNew() : saveStored(base);
+    });
+  };
+
+  const storeWord = wordAt({ warehouse: true });
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title={t(base === null ? `${E}.newTitle` : `${E}.editTitle`)}
+        breadcrumbs={[
+          { label: t('administration.module.title'), to: '/administration' },
+          { label: t('administration.nav.stockAdjustments'), to: REGISTER },
+          {
+            label:
+              current === null
+                ? t(`${REQUEST}.editor.newCrumb`)
+                : (current.number ?? t(stockAdjustmentUnnumberedKey(current.status))),
+          },
+        ]}
+      />
+
+      <Form onSubmit={required.guard(save)}>
+        <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
+        {alert !== null && (
+          <DraftAlert
+            ref={alertRef}
+            words={alert}
+            links={[
+              // The register keeps its last filters on a bare address, and they may hide the draft.
+              ...(lost
+                ? [
+                    {
+                      to: `${REGISTER}?status=draft`,
+                      label: t('administration.nav.stockAdjustments'),
+                    },
+                  ]
+                : []),
+              ...(whyNot !== null && base !== null
+                ? [{ to: `${REGISTER}/${base.id}`, label: t(`${E}.record`) }]
+                : []),
+            ]}
+            retry={
+              rereadFailed && base !== null
+                ? { loading: rereading, press: () => void rebase(base) }
+                : null
+            }
+          />
+        )}
+        {behind !== null && !rereadFailed && (
+          <DraftUnread mark={{ 'data-adjustment-unread': '' }} behind={behind} />
+        )}
+
+        <Card>
+          <CardHeader title={t(`${P}.sections.adjustment`)} />
+          <CardBody className="space-y-4">
+            {base === null ? (
+              <Field
+                label={t(`${P}.fields.warehouse`)}
+                required
+                missing={required.isMissing('store')}
+                error={storeWord}
+              >
+                <WarehousePicker
+                  writableFor="stockAdjustment"
+                  value={form.store}
+                  error={storeWord !== undefined}
+                  searchLabel={t(`${P}.fields.warehouse`)}
+                  onChange={(store) => setForm((prev) => ({ ...prev, store }))}
+                />
+              </Field>
+            ) : (
+              <DraftStore mark={{ 'data-adjustment-store': '' }} store={base.warehouse} />
+            )}
+            <Field label={t(`${P}.fields.notes`)} htmlFor="adjustment-notes">
+              <Textarea
+                id="adjustment-notes"
+                dir="auto"
+                rows={2}
+                maxLength={REQUEST_TEXT_MAX}
+                value={form.notes}
+                onChange={(e) => {
+                  const notes = e.target.value;
+                  setForm((prev) => ({ ...prev, notes }));
+                }}
+              />
+            </Field>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title={t(`${P}.sections.lines`)} />
+          <CardBody className="space-y-3">
+            {form.lines.length === 0 ? (
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t(`${E}.noLines`)}</p>
+            ) : (
+              <ol className="space-y-3">
+                {form.lines.map((line, index) => (
+                  <StockAdjustmentLineFields
+                    key={line.key}
+                    line={line}
+                    n={formatNumber(index + 1, locale)}
+                    onHand={onHandOf(line.itemId)}
+                    left={short.get(line.key)}
+                    words={lineWords(line.key)}
+                    isMissing={(box) => required.isMissing(`${box}-${line.key}`)}
+                    onChange={(change) =>
+                      setLines((lines) =>
+                        lines.map((one) => (one.key === line.key ? { ...one, ...change } : one)),
+                      )
+                    }
+                    onRemove={() =>
+                      setLines((lines) => lines.filter(({ key }) => key !== line.key))
+                    }
+                  />
+                ))}
+              </ol>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<PlusIcon className="h-4 w-4" />}
+                disabled={full}
+                onClick={addLine}
+              >
+                {t(`${REQUEST}.editor.addLine`)}
+              </Button>
+              {full && (
+                <p ref={capRef} tabIndex={-1} className={capTone(over)}>
+                  {t(`${E}.linesFull`)}
+                </p>
+              )}
+            </div>
+          </CardBody>
+        </Card>
+
+        {whyNot !== null && (
+          <p className="text-end text-sm text-red-600 dark:text-red-400" data-adjustment-held="">
+            {whyNot.word}
+          </p>
+        )}
+        <FormActions>
+          <Button
+            variant="ghost"
+            onClick={() => navigate(base === null ? REGISTER : `${REGISTER}/${base.id}`)}
+          >
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            loading={create.isPending || update.isPending || rereading}
+            disabled={whyNot !== null}
+            {...(whyNot === null ? {} : { title: whyNot.word })}
+          >
+            {t('common.save')}
+          </Button>
+        </FormActions>
+      </Form>
+    </PageContainer>
+  );
+};
+
+const StoredAdjustment = ({ id }: { id: string }): JSX.Element => {
+  const t = useT();
+  const { data: adjustment, error, isFetching, refetch } = useStockAdjustment(id);
+  // The form opens when the edit is first offered, and is then kept with what was typed on it.
+  const [kept, setKept] = useState(false);
+
+  if (adjustment === undefined) {
+    return (
+      <PageContainer>
+        {error === null ? (
+          <LoadingState />
+        ) : (
+          <RecordErrorState error={error} onRetry={() => void refetch()} />
+        )}
+      </PageContainer>
+    );
+  }
+  const act = actOf(adjustment, 'edit');
+  // Fails closed: no form for what the server does not offer this reader.
+  if (act?.enabled !== true && !kept) {
+    return (
+      <DraftShut
+        title={t(`${E}.notEditable`)}
+        reason={act === undefined || act.reason === null ? null : t(`${P}.reasons.${act.reason}`)}
+        record={{
+          to: `${REGISTER}/${adjustment.id}`,
+          label: adjustment.number ?? t(stockAdjustmentUnnumberedKey(adjustment.status)),
+        }}
+      />
+    );
+  }
+  if (!kept) setKept(true);
+  return (
+    <EditorForm
+      adjustment={adjustment}
+      behind={
+        error === null
+          ? null
+          : { words: t(`${E}.unread`), fetching: isFetching, retry: () => void refetch() }
+      }
+    />
+  );
+};
+
+/** Keyed by the draft it changes, so nothing typed outlives the adjustment it was typed on. */
+export const StockAdjustmentEditorPage = (): JSX.Element => {
+  const { id } = useParams<{ id?: string }>();
+  if (id !== undefined) return <StoredAdjustment key={id} id={id} />;
+  return <EditorForm adjustment={null} behind={null} />;
+};

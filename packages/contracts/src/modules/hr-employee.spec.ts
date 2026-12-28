@@ -179,6 +179,19 @@ describe('the employees list and its Excel export ask the same question', () => 
     }
   });
 
+  it('takes the account and activation filters as lists of what their columns say', () => {
+    for (const schema of [ListEmployeesQuerySchema, ExportEmployeesQuerySchema]) {
+      expect(
+        schema.parse({ account: 'hasAccount,noAccount', activation: 'activated' }),
+      ).toMatchObject({
+        account: ['hasAccount', 'noAccount'],
+        activation: ['activated'],
+      });
+      expect(schema.parse({ account: '' }).account).toBeUndefined();
+      expect(schema.safeParse({ activation: 'noAccount' }).success).toBe(false);
+    }
+  });
+
   it('takes no page in the export: the file holds every match', () => {
     expect(ExportEmployeesQuerySchema.safeParse({ page: 2 }).success).toBe(false);
     expect(ExportEmployeesQuerySchema.safeParse({ pageSize: 25 }).success).toBe(false);

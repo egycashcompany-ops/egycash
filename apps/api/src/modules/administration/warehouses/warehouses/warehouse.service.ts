@@ -28,8 +28,11 @@ import {
   type AdministrationDuplicateField,
   type AdministrationWarehouseBranchOptionDto,
   type AdministrationWarehouseKeeperDto,
+  type AdministrationWritableWarehouseDocument,
+  type AdministrationWritableWarehouseDto,
   type CreateAdministrationWarehouse,
   type ListAdministrationWarehousesQuery,
+  type ListAdministrationWritableWarehousesQuery,
   type LocalizedString,
   type Paginated,
   type UpdateAdministrationWarehouse,
@@ -38,7 +41,13 @@ import { Types } from 'mongoose';
 import { departmentRepository } from '../../../../platform/organization';
 import { branchScopeBranches, narrowToBranch } from '../../../../shared/base/branch-scope';
 import { ForbiddenError, NotFoundError } from '../../../../shared/errors';
-import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../../shared/types';
+import {
+  hasPermission,
+  keyReachesBranch,
+  scopeOf,
+  scopeSelector,
+  type AuthContext,
+} from '../../../../shared/types';
 import { administrationPeopleService, peopleScopesOf } from '../../people/index';
 import { activeBranchIds } from '../../shared/branch-scope';
 import {
@@ -58,6 +67,21 @@ import { administrationWarehouseRepository as repository } from './warehouse.rep
 const VIEW = 'administrationWarehouse.view';
 const CREATE = 'administrationWarehouse.create';
 const EDIT = 'administrationWarehouse.edit';
+
+/** The key each document that is a store's own is written under. */
+const WRITE_KEYS: Readonly<Record<AdministrationWritableWarehouseDocument, string>> = {
+  stockAdjustment: 'administrationStockAdjustment.create',
+  openingBalance: 'administrationStock.openBalance',
+};
+
+/**
+ * Whether what `key` writes would be filed in this branch: the key reaches it, AND the top bar's
+ * choice files it there. "The same value decides where a new document is filed" (ADR-028).
+ */
+const filesIn = (ctx: AuthContext, key: string, branchId: string): boolean => {
+  const filable = branchScopeBranches(scopeSelector(ctx, key));
+  return keyReachesBranch(ctx, key, branchId) && (filable === 'all' || filable.includes(branchId));
+};
 
 /** The names a warehouse's DTO carries (§19.4): its branch's, and its keeper as HR answers now. */
 export interface WarehouseLabels {
@@ -142,16 +166,38 @@ class AdministrationWarehouseService {
   }
 
   /**
-   * Whether `create` would take a store in this branch: `.create` reaches it, AND the top bar's
-   * choice files it there. "The same value decides where a new document is filed" (ADR-028), so an
-   * organization creator narrowed to A opens stores in A, where the keeper picker, the keeper check
-   * and `canEdit` also work; to open one in B they choose B, or the whole company, in the top bar.
+   * Whether `create` would take a store in this branch, so an organization creator narrowed to A opens
+   * stores in A, where the keeper picker, the keeper check and `canEdit` also work; to open one in B
+   * they choose B, or the whole company, in the top bar.
    */
   canCreateIn(ctx: AuthContext, branchId: string): boolean {
-    const filable = branchScopeBranches(scopeSelector(ctx, CREATE));
-    return (
-      keyReachesBranch(ctx, CREATE, branchId) && (filable === 'all' || filable.includes(branchId))
+    return filesIn(ctx, CREATE, branchId);
+  }
+
+  /**
+   * The stores in use where this caller may write the document `for` names (P5 plan §4.1), by code and
+   * unpaged: the ones its own create would take, so its form never offers one that it then refuses.
+   * An opening's create takes none from a key held for less than the company (OD-69 A). They need no key
+   * to the stores themselves.
+   */
+  async writable(
+    query: ListAdministrationWritableWarehousesQuery,
+    ctx: AuthContext,
+  ): Promise<AdministrationWritableWarehouseDto[]> {
+    const key = WRITE_KEYS[query.for];
+    if (!hasPermission(ctx, key)) throw new ForbiddenError(`${key} is required`);
+    if (query.for === 'openingBalance' && scopeOf(ctx, key) !== 'organization') return [];
+    const stores = (await repository.activeIn(branchScopeBranches(scopeSelector(ctx, key)))).filter(
+      ({ branchId }) => filesIn(ctx, key, String(branchId)),
     );
+    const names = await branchNamesOf(stores.map(({ branchId }) => String(branchId)));
+    return stores.map(({ _id, code, name, branchId }) => ({
+      warehouseId: String(_id),
+      code,
+      name: { ar: name.ar, en: name.en },
+      branchId: String(branchId),
+      branchName: names.get(String(branchId)) ?? null,
+    }));
   }
 
   /**

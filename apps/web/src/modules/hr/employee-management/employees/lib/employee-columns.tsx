@@ -6,19 +6,23 @@
 // when they came, and status LAST — the reader asked for it at the end, where the coloured badge
 // closes the row rather than opening it. Origin is gone: whether somebody was hired through
 // recruitment or registered directly is a fact about the hiring process, not about the person,
-// and it earned its width on no reader's screen.
+// and it earned its width on no reader's screen. The login's two answers stand before the ID card,
+// which is where the owner asked for them (2026-12-28).
 import { type ReactNode } from 'react';
 import { type EmployeeDto, type EmployeePlacementUnitDto, type Locale } from '@ecms/contracts';
 import { type Column } from '../../../../../shared/ui/DataTable';
 import { formatDate } from '../../../../../shared/lib/format';
+import { AccountActivation, AccountBadge } from '../components/AccountState';
 import { EmployeeStatusBadge } from '../components/EmployeeStatusBadge';
 import { IdCardStatusButton } from '../id-card/IdCardStatusButton';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
+const DASH = <span className="text-slate-400">—</span>;
+
 /** A unit's name in the reader's language; a dash when the reference did not resolve. */
 const unitName = (unit: EmployeePlacementUnitDto | null, locale: Locale): ReactNode =>
-  unit === null ? <span className="text-slate-400">—</span> : unit.name[locale];
+  unit === null ? DASH : unit.name[locale];
 
 export const EMPLOYEE_COLUMN_ORDER = [
   'code',
@@ -28,6 +32,8 @@ export const EMPLOYEE_COLUMN_ORDER = [
   'department',
   'section',
   'jobTitle',
+  'account',
+  'activation',
   'idCard',
   'hiredAt',
   'status',
@@ -89,6 +95,23 @@ export const employeeColumns = (
     render: (e) => unitName(e.placement.jobTitle, locale),
   },
   {
+    // «ليه حساب ومفعل ولا لأ»: two questions, two columns. Nobody without an account can have
+    // activated one, so the second is a dash for them.
+    key: 'account',
+    header: t('employees.columns.account'),
+    render: (e) => (e.account === undefined ? DASH : <AccountBadge account={e.account} />),
+  },
+  {
+    key: 'activation',
+    header: t('employees.columns.activation'),
+    render: (e) =>
+      e.account === undefined || e.account.state === 'noAccount' ? (
+        DASH
+      ) : (
+        <AccountActivation account={e.account} />
+      ),
+  },
+  {
     key: 'idCard',
     header: t('employees.columns.idCard'),
     sortable: true,
@@ -105,6 +128,8 @@ export const employeeColumns = (
   {
     key: 'status',
     header: t('employees.columns.status'),
+    // One line: the account's chips keep theirs, and would break this one to make their room.
+    className: 'whitespace-nowrap',
     render: (e) => <EmployeeStatusBadge status={e.status} />,
   },
 ];

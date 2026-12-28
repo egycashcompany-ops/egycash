@@ -215,3 +215,5 @@ export * from './value-objects.js';
 export * from './field-rules.js';
 export * from './egypt-geography.js';
 export * from './fold-name.js';
+export * from './fold-text.js';
+export * from './currency-kind.js';

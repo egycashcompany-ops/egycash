@@ -9,13 +9,23 @@ import {
   employeeRepository,
   applyImportedHistory,
   applyImportedExit,
+  applyImportedPastPeriods,
   applyImportedUpdate,
+  type EmployeeDoc,
   type ImportedPeriod,
 } from '../modules/hr/employee-management/employees';
+import { punchRepository } from '../modules/hr/attendance/punches';
 import { applicantService } from '../modules/hr/recruitment/applicants';
 import { normalizeArabic } from '../modules/hr/shared/arabic';
+import {
+  addDays,
+  cairoCalendarDate,
+  dateOnlyIso,
+  toDateOnly,
+} from '../modules/hr/shared/business-date';
 import { raiseEmployeeSequenceTo } from '../modules/hr/employee-management/employees/employee-sequence';
 import { logger } from '../infrastructure/logging/logger';
+import { inBatches } from '../platform/approvals';
 import { auditService } from '../platform/audit';
 import { Types } from 'mongoose';
 import { type AuthContext } from '../shared/types';
@@ -27,7 +37,15 @@ import {
   type Rejection,
   type SourceRow,
 } from './plan';
-import { personReasons, refusalReasons } from './reasons';
+import { inTurn } from './in-turn';
+import {
+  endedOnRecord,
+  hiredAgainAfter,
+  leaverStanding,
+  missingPeriods,
+  servingSince,
+} from './past-employment';
+import { onDay, personReasons, refusalReasons } from './reasons';
 import { fileWeaponLicences, type WeaponLicenceOutcome } from './weapon-licences';
 import { OrgResolver, deriveBranchCodes, type OrgProblem, type OrgResolution } from './org';
 import { maritalStatus } from './vocabulary';
@@ -67,8 +85,13 @@ import {
  * company has hired them — its own workbook says so, with a code and a start date — and nobody closed
  * the file. «منهم ناس أصلاً فى دورة التوظيف .. عايزك تعديهم وتعينهم ببياناتهم»: adding them is a hire,
  * linked to that file and closing it, so it is counted and agreed to under its own name.
+ *
+ * `history` is somebody already in the registry with an earlier employment it has no record of: they
+ * left, and most of them came back. «ولو كانوا رجعوا طبعاً مش هينهي خدمتهم .. هيتضاف بس فى الـ History بتاعهم»:
+ * the old employment is added to their history and nothing else about them is touched.
  */
-export type ImportAction = 'added' | 'fromRecruitment' | 'addedExited' | 'updated' | 'exited';
+export type ImportAction =
+  'added' | 'fromRecruitment' | 'addedExited' | 'updated' | 'exited' | 'history';
 
 export const ALL_IMPORT_ACTIONS: readonly ImportAction[] = [
   'added',
@@ -76,6 +99,7 @@ export const ALL_IMPORT_ACTIONS: readonly ImportAction[] = [
   'addedExited',
   'updated',
   'exited',
+  'history',
 ];
 
 /** One person the file would change, and how — what the preview shows and the result confirms. */
@@ -99,6 +123,16 @@ export interface PersonExit {
   reason: string | null;
 }
 
+/** Somebody already in the registry whose earlier employment the file adds to their history. */
+export interface PastEmployment {
+  /** Their code in the registry, which is not the file's when they came back under a new one. */
+  code: string;
+  name: string;
+  /** On duty today: their service goes on. */
+  serving: boolean;
+  periods: { from: string; to: string }[];
+}
+
 export interface ImportReport {
   /** Which kinds of write actually happened. Empty is a preview: nothing was touched. */
   applied: ImportAction[];
@@ -116,8 +150,10 @@ export interface ImportReport {
     importedExited: number;
     /** New, on duty, and still in recruitment — hired by the upload. Not part of `imported`. */
     fromRecruitment: number;
-    /** Leavers the registry already holds as exited — nothing to record for them. */
+    /** Leavers whose exit the registry already holds — nothing to record for them. */
     alreadyExited: number;
+    /** Already in the registry, with an earlier employment to add to their history. */
+    history: number;
     /** Already in the registry AND identical to the file — read, compared, left alone. */
     unchanged: number;
     /** Already in the registry and differing — updated, or listed by a dry run. */
@@ -155,6 +191,8 @@ export interface ImportReport {
   recruitmentHires: RecruitmentHire[];
   /** Leavers whose exit the file would record. */
   exits: PersonExit[];
+  /** People whose earlier employment the file would add to their history. */
+  history: PastEmployment[];
   /** Changes the file asks for that this importer will not make, each with its reason. */
   refused: { code: string; path: string; from: string; to: string; reason: LocalizedString }[];
   orgProblems: OrgProblem[];
@@ -216,11 +254,15 @@ export const runImport = async (opts: {
   const additions: ImportReport['additions'] = [];
   const recruitmentHires: ImportReport['recruitmentHires'] = [];
   const exits: PersonExit[] = [];
+  const history: PastEmployment[] = [];
+  /** The Resignation rows that say where somebody stands today: the last of each leaver's, if it was used. */
+  const leaversRows = new Set<SourceRow>();
   const refusedChanges: ImportReport['refused'] = [];
   let imported = 0;
   let importedExited = 0;
   let fromRecruitment = 0;
   let alreadyExited = 0;
+  let historyCount = 0;
   let unchanged = 0;
   let updated = 0;
   let exitCount = 0;
@@ -232,10 +274,14 @@ export const runImport = async (opts: {
   });
   const namedWithState = (person: PersonPlan) => ({ ...named(person), serving: person.serving });
 
-  for (const person of plan.people) {
-    try {
-      const outcome = await importPerson(person, { preview, real }, opts);
+  const together: Together = { newcomers: new Map(), hireInTurn: inTurn() };
+  const outcomes = await outcomeOfEach(plan.people, (person) =>
+    importPerson(person, { preview, real }, opts, together),
+  );
+  for (const { person, outcome, error } of outcomes) {
+    if (outcome !== null) {
       for (const r of outcome.refused ?? []) refusedChanges.push({ code: person.code, ...r });
+      if (!person.serving && outcome.pastOnly !== true) leaversRows.add(person.current);
 
       switch (outcome.kind) {
         case 'added':
@@ -275,6 +321,20 @@ export const runImport = async (opts: {
             });
           }
           break;
+        case 'history':
+          historyCount += 1;
+          if (history.length < UPDATE_SAMPLE) {
+            history.push({
+              code: outcome.employee.code,
+              name: outcome.employee.personal.fullNameAr,
+              serving: outcome.employee.status !== 'exited',
+              periods: outcome.periods.map((p) => ({
+                from: dateOnlyIso(p.hiredAt),
+                to: dateOnlyIso(p.exitedAt),
+              })),
+            });
+          }
+          break;
         case 'exited':
           exitCount += 1;
           if (exits.length < UPDATE_SAMPLE) {
@@ -294,7 +354,7 @@ export const runImport = async (opts: {
             reason: outcome.reason,
           });
       }
-    } catch (error) {
+    } else {
       // One bad person must not end the run: 2,638 imported plus a named failure beats an
       // exception with 2,639 unknown outcomes behind it.
       failed += 1;
@@ -317,10 +377,15 @@ export const runImport = async (opts: {
 
   // «رخص السلاح» last, after every person the file names has been written: the pass resolves them
   // by code, so a person who was not created has no licence filed against them (SEC-3b, ADR-042).
-  const weaponLicences = await fileWeaponLicences(read.rows, {
-    write: writes,
-    actorId: opts.actorId,
-  });
+  // A licence is what somebody carries today, so a Resignation row files one only when it is the last of
+  // theirs and was used: not one that was refused, nor one about an employment before that.
+  const weaponLicences = await fileWeaponLicences(
+    read.rows.filter((row) => row.sheet === 'master' || leaversRows.has(row)),
+    {
+      write: writes,
+      actorId: opts.actorId,
+    },
+  );
 
   return {
     applied: [...opts.apply],
@@ -336,6 +401,7 @@ export const runImport = async (opts: {
       importedExited,
       fromRecruitment,
       alreadyExited,
+      history: historyCount,
       unchanged,
       updated,
       exits: exitCount,
@@ -350,6 +416,7 @@ export const runImport = async (opts: {
     additions,
     recruitmentHires,
     exits,
+    history,
     refused: refusedChanges,
     orgProblems: preview.problems,
     ambiguousSites: ambiguous,
@@ -366,27 +433,69 @@ export const runImport = async (opts: {
  * sheet has left, and that is the fact about them worth agreeing to; their field changes ride along
  * with it, because a record you are already writing should not be left half stale.
  */
-type Outcome =
-  | { kind: 'added'; refused?: RefusedChange[] }
-  | {
-      kind: 'fromRecruitment';
-      applicant: { code: string; name: string };
-      refused?: RefusedChange[];
-    }
-  | { kind: 'unchanged'; refused: RefusedChange[] }
-  | {
-      kind: 'updated';
-      changes: FieldChange[];
-      refused: RefusedChange[];
-      existing: ExistingEmployee;
-    }
+type Outcome = {
+  refused?: RefusedChange[];
+  /** Nothing their row says about today was used: it is about the past, or was not acted on. */
+  pastOnly?: true;
+} & (
+  | { kind: 'added' }
+  | { kind: 'fromRecruitment'; applicant: { code: string; name: string } }
+  | { kind: 'unchanged' }
+  | { kind: 'updated'; changes: FieldChange[]; existing: ExistingEmployee }
   | {
       kind: 'exited';
       changes: FieldChange[];
-      refused: RefusedChange[];
       exit: { type: EmployeeExitType; effectiveDate: Date; reason: string | null };
     }
-  | { kind: 'failed'; reason: LocalizedString; refused?: RefusedChange[] };
+  | { kind: 'history'; employee: EmployeeDoc; periods: ImportedPeriod[] }
+  | { kind: 'failed'; reason: LocalizedString }
+);
+
+/** What people handled at the same time have to know about each other. */
+interface Together {
+  /** Whoever this file adds, or would add, by the code they take: the next one with it is refused. */
+  newcomers: Map<string, string>;
+  /**
+   * Hires from recruitment go one at a time. Each publishes every event still waiting to go out, so several
+   * at once announced one hire several times.
+   */
+  hireInTurn: ReturnType<typeof inTurn>;
+}
+
+/**
+ * How many people are read or written at the same time.
+ *
+ * One person is some forty round trips to the database, one after another. On the live site that was over
+ * a second each: a list of eleven hundred leavers would have outlasted the browser waiting for it.
+ */
+const PEOPLE_AT_ONCE = 8;
+
+/**
+ * What came of everybody, in the file's order whoever finished first.
+ *
+ * Two people under ONE CODE are taken in turn: the first to be written holds it, and the second has to
+ * find it held to be told whose it is.
+ */
+const outcomeOfEach = async (
+  people: readonly PersonPlan[],
+  importOne: (person: PersonPlan) => Promise<Outcome>,
+): Promise<{ person: PersonPlan; outcome: Outcome | null; error?: unknown }[]> => {
+  const lastWithCode = new Map<string, Promise<unknown>>();
+  return inBatches(
+    people,
+    (person) => {
+      const mine = (lastWithCode.get(person.code) ?? Promise.resolve())
+        .then(() => importOne(person))
+        .then(
+          (outcome) => ({ person, outcome }),
+          (error: unknown) => ({ person, outcome: null, error }),
+        );
+      lastWithCode.set(person.code, mine);
+      return mine;
+    },
+    PEOPLE_AT_ONCE,
+  );
+};
 
 /**
  * The context the import acts as — the seed admin, so every audited write is attributable to a
@@ -477,7 +586,20 @@ const importPerson = async (
   person: PersonPlan,
   resolvers: { preview: OrgResolver; real: OrgResolver },
   opts: { apply: ReadonlySet<ImportAction>; actorId: string },
+  together: Together,
 ): Promise<Outcome> => {
+  const refuse = (reason: LocalizedString): Outcome => ({ kind: 'failed', reason, pastOnly: true });
+
+  // Asked before the registry: in a preview the first of the two is not there yet, and the answer would differ.
+  const newcomer = together.newcomers.get(person.code);
+  if (newcomer !== undefined) return refuse(personReasons.codeTwiceInFile(person.code, newcomer));
+
+  // A notice period or a slip of the pen: they are at work until then.
+  const leftAt = person.serving ? null : (person.current.exit?.effectiveDate ?? null);
+  if (leftAt !== null && toDateOnly(leftAt) > cairoCalendarDate(new Date())) {
+    return refuse(personReasons.exitNotYetDue(onDay(leftAt)));
+  }
+
   // Idempotence: the code is the identity, and a re-run must not create a second copy of anybody.
   //
   // Asked of EVERY state, not just the live ones, because that is what `ux_code` enforces: a
@@ -485,6 +607,18 @@ const importPerson = async (
   // and then fail the insert on the index, which is an unreadable `Duplicate resource` where a
   // named reason belongs.
   const existing = await employeeRepository.findByCodeAnyState(person.code);
+  if (!person.serving) {
+    const record = await leaverOnRecord(person, existing);
+    if (record !== null) return updateLeaver(record, person, resolvers, opts);
+    if (existing !== null && existing.isDeleted !== true) {
+      const { nationalId, fullNameAr } = existing.personal;
+      return refuse(
+        person.nationalId === null || nationalId == null
+          ? personReasons.codeUnderAnotherName(person.code, fullNameAr)
+          : personReasons.codeOfSomebodyElse(person.code),
+      );
+    }
+  }
   if (existing !== null && existing.isDeleted === true) {
     return {
       kind: 'failed',
@@ -515,6 +649,7 @@ const importPerson = async (
       previewed,
       resolvers.real,
       opts,
+      null,
     );
   }
 
@@ -523,65 +658,73 @@ const importPerson = async (
   const outcome: Outcome =
     applicant === null ? { kind: 'added' } : { kind: 'fromRecruitment', applicant };
   const kind = applicant !== null ? 'fromRecruitment' : person.serving ? 'added' : 'addedExited';
-  if (!opts.apply.has(kind)) return outcome;
+  const takesCode = (): Outcome => {
+    together.newcomers.set(person.code, person.current.fullNameAr ?? person.code);
+    return outcome;
+  };
+  if (!opts.apply.has(kind)) return takesCode();
 
   const row = person.current;
   const org = await resolvers.real.resolve(row);
   if (org === null) return { kind: 'failed', reason: personReasons.couldNotPlace() };
-  const { doc } = await employeeService.registerDirect(
-    importContext(opts.actorId),
-    {
-      personal: personalOf(row),
-      employment: {
-        jobTitleId: org.jobTitleId,
-        departmentId: org.departmentId,
-        sectionId: org.sectionId,
-        branchId: org.branchId,
-        employmentType: 'fullTime',
-        // Never from the insurance block: those figures are statutory brackets, not pay.
-        salary: null,
-        allowances:
-          row.incentive === null ? [] : [{ name: 'حافز', amount: row.incentive, currency: 'EGP' }],
-        benefits: [],
-        // Tenured staff are not on probation — they have been here for years.
-        probationMonths: 0,
-        startDate: row.hiredAt as Date,
+  const register = () =>
+    employeeService.registerDirect(
+      importContext(opts.actorId),
+      {
+        personal: personalOf(row),
+        employment: {
+          jobTitleId: org.jobTitleId,
+          departmentId: org.departmentId,
+          sectionId: org.sectionId,
+          branchId: org.branchId,
+          employmentType: 'fullTime',
+          // Never from the insurance block: those figures are statutory brackets, not pay.
+          salary: null,
+          allowances:
+            row.incentive === null
+              ? []
+              : [{ name: 'حافز', amount: row.incentive, currency: 'EGP' }],
+          benefits: [],
+          // Tenured staff are not on probation — they have been here for years.
+          probationMonths: 0,
+          startDate: row.hiredAt as Date,
+        },
+        hiringDate: row.hiredAt as Date,
+        entryStatus: 'active',
+        insurance: {
+          insuranceNumber: row.insurance.insuranceNumber,
+          occupation: row.insurance.occupation,
+          occupationCode: row.insurance.occupationCode,
+          grossWage: row.insurance.grossWage,
+          contributionWage: row.insurance.contributionWage,
+          basicWage: row.insurance.basicWage,
+          employerShare: row.insurance.employerShare,
+          employeeShare: row.insurance.employeeShare,
+          status: row.insurance.status,
+        },
+        officer: {
+          reserveOfficer: row.officer.reserveOfficer,
+          rank: row.officer.rank,
+          // The workbook's «رخصة السلاح» columns are still read — they are filed in the Security
+          // register by `fileWeaponLicences`, after everybody is written (SEC-3b, ADR-042).
+          professionPractice: row.officer.professionPractice,
+          retirementDate: row.officer.retirementDate,
+        },
       },
-      hiringDate: row.hiredAt as Date,
-      entryStatus: 'active',
-      insurance: {
-        insuranceNumber: row.insurance.insuranceNumber,
-        occupation: row.insurance.occupation,
-        occupationCode: row.insurance.occupationCode,
-        grossWage: row.insurance.grossWage,
-        contributionWage: row.insurance.contributionWage,
-        basicWage: row.insurance.basicWage,
-        employerShare: row.insurance.employerShare,
-        employeeShare: row.insurance.employeeShare,
-        status: row.insurance.status,
+      {
+        scope: 'organization',
+        userId: opts.actorId,
+        branchId: null,
+        departmentId: null,
+        sectionId: null,
       },
-      officer: {
-        reserveOfficer: row.officer.reserveOfficer,
-        rank: row.officer.rank,
-        // The workbook's «رخصة السلاح» columns are still read — they are filed in the Security
-        // register by `fileWeaponLicences`, after everybody is written (SEC-3b, ADR-042).
-        professionPractice: row.officer.professionPractice,
-        retirementDate: row.officer.retirementDate,
+      {
+        provisionLogin: false,
+        identity: { code: person.code, employeeNumber: person.employeeNumber },
+        ...(applicant === null ? {} : { applicantId: applicant.id }),
       },
-    },
-    {
-      scope: 'organization',
-      userId: opts.actorId,
-      branchId: null,
-      departmentId: null,
-      sectionId: null,
-    },
-    {
-      provisionLogin: false,
-      identity: { code: person.code, employeeNumber: person.employeeNumber },
-      ...(applicant === null ? {} : { applicantId: applicant.id }),
-    },
-  );
+    );
+  const { doc } = await (applicant === null ? register() : together.hireInTurn(register));
 
   const closed = closedPeriodsOf(person);
 
@@ -590,7 +733,7 @@ const importPerson = async (
     current: person.serving ? { hiredAt: person.current.hiredAt as Date } : null,
   });
 
-  return outcome;
+  return takesCode();
 };
 
 /** The closed spells behind somebody, oldest first — the same shape creation and exit both need. */
@@ -608,6 +751,139 @@ const closedPeriodsOf = (person: PersonPlan): ImportedPeriod[] =>
     }));
 
 /**
+ * The record of somebody on the Resignation sheet, under whatever code: the National ID is the person, and
+ * people who come back have come back under a new code. Where the record or the row has none, the code decides
+ * only if the name is the same too: this can end somebody's service, and a code may be somebody else's now.
+ */
+const leaverOnRecord = async (
+  person: PersonPlan,
+  byCode: EmployeeDoc | null,
+): Promise<EmployeeDoc | null> => {
+  const holder = byCode === null || byCode.isDeleted === true ? null : byCode;
+  const held = holder?.personal.nationalId ?? null;
+  if (person.nationalId !== null) {
+    if (held === person.nationalId) return holder;
+    const byId = await employeeRepository.findByNationalIdSystem(person.nationalId);
+    if (byId !== null) return byId;
+    if (held !== null) return null;
+  }
+  const sameName =
+    normalizeArabic(holder?.personal.fullNameAr ?? '') ===
+    normalizeArabic(person.current.fullNameAr ?? '');
+  return sameName ? holder : null;
+};
+
+/**
+ * Somebody the registry holds, and the file says left.
+ *
+ * Their service ends only when the employment that ended is the one they are serving here. Whoever came
+ * back keeps everything they have and gains the old employment in their history; whoever cannot be told
+ * apart is named, and left as they are (`past-employment.ts`).
+ */
+const updateLeaver = async (
+  record: EmployeeDoc,
+  person: PersonPlan,
+  resolvers: { preview: OrgResolver; real: OrgResolver },
+  opts: { apply: ReadonlySet<ImportAction>; actorId: string },
+): Promise<Outcome> => {
+  const closed = closedPeriodsOf(person);
+  // Never missing: a row of that sheet with no exit date or reason was refused by the plan.
+  const last = closed.at(-1) as ImportedPeriod;
+  const missing = missingPeriods(record, closed);
+  const serving = record.status !== 'exited';
+  const sameCode = record.code === person.code;
+
+  if (serving) {
+    const standing = leaverStanding(record, last);
+    if (standing === 'cameBack') return addPastEmployment(record, missing, opts);
+
+    const name = record.personal.fullNameAr;
+    const since = onDay(servingSince(record));
+    const leftAt = onDay(last.exitedAt);
+    const leftAsTheyAre = (reason: LocalizedString): Outcome => ({
+      kind: 'failed',
+      reason,
+      pastOnly: true,
+    });
+    if (!sameCode) {
+      return leftAsTheyAre(personReasons.onDutyUnderAnotherCode(name, record.code, since, leftAt));
+    }
+    if (standing === 'unsettled') {
+      return leftAsTheyAre(personReasons.onDutySinceEarlier(name, since, leftAt));
+    }
+    if (standing === 'alreadyEnded') {
+      const endedAt = onDay(endedOnRecord(record, last) as Date);
+      return leftAsTheyAre(personReasons.endedHereAlready(name, endedAt, since, leftAt));
+    }
+    const scannedAt = await scannedAfterLeaving(record, last.exitedAt);
+    if (scannedAt !== null) {
+      return leftAsTheyAre(
+        personReasons.scannedAfterLeaving(name, leftAt, onDay(cairoCalendarDate(scannedAt))),
+      );
+    }
+  } else {
+    if (missing.length > 0) return addPastEmployment(record, missing, opts);
+    // The row describes an employment before their last, or under a code they no longer have.
+    if (!sameCode || hiredAgainAfter(record, last)) return { kind: 'unchanged', pastOnly: true };
+  }
+
+  const previewed = await resolvers.preview.resolve(person.current);
+  if (previewed === null) return { kind: 'failed', reason: personReasons.couldNotPlace() };
+  return updatePerson(
+    record as unknown as ExistingEmployee & { _id: unknown },
+    person,
+    previewed,
+    resolvers.real,
+    opts,
+    serving ? { ...last, record, before: missing } : null,
+  );
+};
+
+/**
+ * The last scan of somebody who should have been gone by then, or null. The day after they left does not
+ * count: a night shift ends on it.
+ */
+const scannedAfterLeaving = async (record: EmployeeDoc, leftAt: Date): Promise<Date | null> =>
+  punchRepository.lastPunchIn([record._id], addDays(toDateOnly(leftAt), 2), addDays(new Date(), 1));
+
+/** Add the employments a record does not have to its history: nothing else of it is written. */
+const addPastEmployment = async (
+  record: EmployeeDoc,
+  missing: ImportedPeriod[],
+  opts: { apply: ReadonlySet<ImportAction>; actorId: string },
+): Promise<Outcome> => {
+  if (missing.length === 0) return { kind: 'unchanged', pastOnly: true };
+  if (opts.apply.has('history'))
+    await writePastEmployment(record, record.code, missing, opts.actorId);
+  return { kind: 'history', employee: record, periods: missing, pastOnly: true };
+};
+
+const writePastEmployment = async (
+  record: EmployeeDoc,
+  code: string,
+  missing: readonly ImportedPeriod[],
+  actorId: string,
+): Promise<void> => {
+  const newest = missing.at(-1);
+  if (newest === undefined) return;
+  // Gone, and the file knows of a later employment than the record does: that is the one they left last.
+  const latest = record.status === 'exited' && !hiredAgainAfter(record, newest) ? newest : null;
+  const id = String(record._id);
+  if (!(await applyImportedPastPeriods(id, missing, latest, actorId))) return;
+  await auditImportedUpdate(
+    id,
+    code,
+    missing.map((p) => ({
+      path: 'employmentPeriods',
+      from: '—',
+      to: `${dateOnlyIso(p.hiredAt)} → ${dateOnlyIso(p.exitedAt)} (${p.exitType})`,
+      value: p,
+    })),
+    actorId,
+  );
+};
+
+/**
  * Bring somebody already in the registry into line with the file.
  *
  * The history is deliberately NOT rewritten here. A roster export names where a person is today; it
@@ -622,6 +898,8 @@ const updatePerson = async (
   previewed: OrgResolution,
   real: OrgResolver,
   opts: { apply: ReadonlySet<ImportAction>; actorId: string },
+  /** The end of the employment they are serving, when that is what the file records — and any before it. */
+  leaving: (ImportedPeriod & { record: EmployeeDoc; before: readonly ImportedPeriod[] }) | null,
 ): Promise<Outcome> => {
   const diff = diffPerson(existing, person.current, previewed);
   /** The same changes with the real ids, once writing them was agreed to. */
@@ -630,7 +908,6 @@ const updatePerson = async (
     const org = await real.resolve(person.current);
     return org === null ? [] : diffPerson(existing, person.current, org).changes;
   };
-  const leaving = pendingExit(existing, person);
 
   // A REHIRE — exited here, serving in the file. Reported and not applied: bringing somebody back
   // is a decision with a start date, a job and a rehire eligibility check behind it, and the system
@@ -651,10 +928,16 @@ const updatePerson = async (
   }
 
   if (leaving !== null) {
+    const exit = {
+      type: leaving.exitType,
+      effectiveDate: leaving.exitedAt,
+      reason: leaving.reason,
+    };
     if (opts.apply.has('exited')) {
       const changes = await toWrite();
       await writeChanges(existing, person, changes, opts.actorId);
-      await applyImportedExit(String(existing._id), leaving, opts.actorId);
+      await applyImportedExit(String(existing._id), exit, opts.actorId);
+      await writePastEmployment(leaving.record, person.code, leaving.before, opts.actorId);
       await auditImportedUpdate(
         String(existing._id),
         person.code,
@@ -670,7 +953,7 @@ const updatePerson = async (
         opts.actorId,
       );
     }
-    return { kind: 'exited', changes: diff.changes, refused: diff.refused, exit: leaving };
+    return { kind: 'exited', changes: diff.changes, refused: diff.refused, exit };
   }
 
   if (diff.changes.length === 0) return { kind: 'unchanged', refused: diff.refused };
@@ -681,23 +964,6 @@ const updatePerson = async (
   await writeChanges(existing, person, changes, opts.actorId);
   await auditImportedUpdate(String(existing._id), person.code, changes, opts.actorId);
   return { kind: 'updated', changes, refused: diff.refused, existing };
-};
-
-/**
- * The exit this file records for somebody the registry still has on the books — or null.
- *
- * Null when the person is still serving in the file, when the registry has already exited them, or
- * when the Resignation row carries no usable exit date. The last is a cell to fill in, not a
- * departure to invent a date for.
- */
-const pendingExit = (
-  existing: ExistingEmployee,
-  person: PersonPlan,
-): { type: EmployeeExitType; effectiveDate: Date; reason: string | null } | null => {
-  if (person.serving || existing.status === 'exited') return null;
-  const last = closedPeriodsOf(person).at(-1);
-  if (last === undefined) return null;
-  return { type: last.exitType, effectiveDate: last.exitedAt, reason: last.reason };
 };
 
 /** Apply the field changes, casting the ids the document stores as ObjectIds. */

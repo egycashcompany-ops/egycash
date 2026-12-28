@@ -28,7 +28,10 @@ export interface TransitionDef<S extends string, A extends string> {
    * a decision (ADR-041 decision 6). Never a second key of the document's own.
    */
   substitute?: string;
-  /** The `<act>At` / `<act>ByUserId` pair the row writes (design §5.1.2 item 3). */
+  /**
+   * The `<act>At` / `<act>ByUserId` pair the row writes (design §5.1.2 item 3); a system row, which
+   * nobody asked for, writes the instant alone.
+   */
   stamps?: string;
   /** Refused without a reason, always (design §5.1.2 item 5). A conditional reason is the document's. */
   requiresReason?: true;

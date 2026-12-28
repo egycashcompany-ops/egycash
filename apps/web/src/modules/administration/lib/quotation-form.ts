@@ -295,7 +295,8 @@ export const saidAmount = (text: string): string => {
   const minor = amountMinor(text);
   return typeof minor === 'number' ? String(minor) : text.trim();
 };
-const saidCount = (text: string): string => String(wholeNumber(text) ?? text.trim());
+/** A whole number in one writing of it, `0` and its zeros in front too. */
+export const saidCount = (text: string): string => String(wholeNumber(text) ?? text.trim());
 export const saidText = (text: string): string => text.trim();
 export type Adjustment = Pick<QuotationForm, 'direction' | 'adjustment'>;
 /** The direction and the amount are one value: apart, one's sign would meet the other's figure. */

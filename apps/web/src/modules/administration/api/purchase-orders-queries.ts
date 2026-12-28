@@ -1,15 +1,24 @@
 // TanStack Query hooks for the purchase orders (ADR-013; P4 plan §9.4, §10). Every write re-reads the
 // `purchaseOrders` subtree, the register and each record alike; the `purchaseRequests` subtree, whose
-// lines say how much of them is ordered and whose queue says on which order; and the `rfqs` subtree,
-// whose record lists its award's orders. The branch signal of `administration.purchaseOrder` re-reads
-// the same three for every other reader.
+// lines say how much of them is ordered and whose queue says on which order; the `rfqs` subtree,
+// whose record lists its award's orders; and what waits on senior management (`executive/decisions`).
+// The branch signal of `administration.purchaseOrder` re-reads the same four for every other reader.
 //
 // An act refused because the order moved on — a stale version (409 `STALE_DOCUMENT`), a status that no
 // longer allows it (422 `ADMINISTRATION_INVALID_TRANSITION`), or a decision already settled (422
 // `ADMINISTRATION_APPROVAL_NOT_PENDING`) — re-reads them too, so the record behind its dialog shows the
 // order as it now is. So does a save, a submission or a cancel of a part refused for what the order
-// asks or holds: another act may have taken it since. And so does an act no answer came to, which may
-// have landed.
+// asks or holds, and an order's end refused for a goods receipt: another act may have taken it, or a
+// store recorded one, since. And so does an act no answer came to, which may have landed. The issue is
+// such an act (P4.W4); the signed copy's two add 404 `NOT_FOUND`, for another reader may have taken it
+// off already.
+//
+// THE PRINT IS A WRITE HERE, unlike the RFQ's: a paper of record is counted on the order, and the count
+// and its day come from the record alone. So it re-reads as every write does, and on each refusal of
+// its own too: no such paper now, no such order, or the key is out of its reach.
+//
+// No signal says that a file's scan has answered, so the record asks again on the module's scan wait
+// while its signed copy is pending, as the RFQ's does.
 //
 // WHOEVER HOLDS `.approve` ALONE JOINS NO ROOM (P4 plan §10.1), so no signal reaches them: what awaits
 // their decision and the record they decide on are read again on the return to the tab.
@@ -25,8 +34,10 @@ import {
   type AdministrationPurchaseOrderDetailDto,
   type CancelAdministrationPurchaseOrder,
   type CancelAdministrationPurchaseOrderRemainder,
+  type CloseAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
+  type IssueAdministrationPurchaseOrder,
   type ReturnAdministrationPurchaseOrder,
   type SubmitAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
@@ -47,6 +58,7 @@ import {
 } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import * as api from './purchase-orders-api';
+import { scanDelay } from './rfqs-queries';
 
 export const usePurchaseOrders = (params: AdministrationListParams) =>
   useQuery({
@@ -68,12 +80,18 @@ export const usePurchaseOrdersAwaitingDecision = (
     refetchOnWindowFocus: true,
   });
 
+/** One order's record; while its signed copy is being scanned, it asks again on the scan's own wait. */
 export const usePurchaseOrder = (id: string) =>
   useQuery({
     queryKey: purchaseOrderKey(id),
     queryFn: () => api.getPurchaseOrder(id),
     enabled: id !== '',
     retry: false,
+    refetchInterval: (query) => {
+      const copy = query.state.data?.signedCopy;
+      return scanDelay(query, copy ? [copy] : [], Date.now());
+    },
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
 
@@ -130,11 +148,18 @@ export const usePurchaseOrderAward = (
     meta: { pageShows: draftMoved },
   });
 
-/** What an order's write moves: the orders, the requests it buys for, and its RFQ's record. */
+/**
+ * What an order's write moves: the orders, the requests it buys for, its RFQ's record, what the stock's
+ * lists say is on order, what a draft receipt says is still to come of it, and what waits on senior
+ * management.
+ */
 export const PURCHASE_ORDER_SUBTREES = [
   administrationKeys.purchaseOrders,
   administrationKeys.purchaseRequests,
   administrationKeys.rfqs,
+  administrationKeys.stock,
+  administrationKeys.goodsReceipts,
+  ['executive', 'decisions'],
 ] as const;
 
 /** The refusals of an act that mean the order moved on, so it is re-read. */
@@ -151,6 +176,19 @@ export const PURCHASE_ORDER_JUDGED_REREADS = [
   ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
 ] as const;
 
+/** The signed copy's: another reader may have taken it off already (P4.W4). */
+export const PURCHASE_ORDER_SIGNED_COPY_REREADS = [
+  ...PURCHASE_ORDER_ACT_REREADS,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
+/** The print's, which goes by no version: each says that what the record offers is out of date. */
+export const PURCHASE_ORDER_PRINT_REREADS = [
+  ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+  ErrorCodes.FORBIDDEN,
+  ErrorCodes.NOT_FOUND,
+] as const;
+
 /** What a create does once it is answered; one that may have saved its draft re-reads as if it had. */
 export const createPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_JUDGED_REREADS));
@@ -161,9 +199,20 @@ export const submitPurchaseOrderCallbacks = createPurchaseOrderCallbacks;
 /** The same of the cancel of a part, which its lines' quantities can refuse. */
 export const cancelPurchaseOrderRemainderCallbacks = createPurchaseOrderCallbacks;
 
-/** What a decision, a return and a cancel do once answered; one that may have landed re-reads too. */
+/** The same of the two acts that end an order, which a goods receipt can refuse (P5.W5b). */
+export const endPurchaseOrderCallbacks = createPurchaseOrderCallbacks;
+
+/** What a decision, a return and an issue do once answered; one that may have landed re-reads too. */
 export const actPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
   orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_ACT_REREADS));
+
+/** The same of the signed copy filed or taken off, by its own refusals (P4.W4). */
+export const purchaseOrderSignedCopyCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_SIGNED_COPY_REREADS));
+
+/** The same of a print, which may have been counted though its paper never came (P4.W4). */
+export const printPurchaseOrderCallbacks = (qc: QueryClient): WriteCallbacks =>
+  orMaybeStored(writeCallbacks(qc, PURCHASE_ORDER_SUBTREES, PURCHASE_ORDER_PRINT_REREADS));
 
 export const useCreatePurchaseOrder = () => {
   const qc = useQueryClient();
@@ -208,12 +257,30 @@ export const useReturnPurchaseOrder = () => {
   });
 };
 
+export const useIssuePurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: IssueAdministrationPurchaseOrder }) =>
+      api.issuePurchaseOrder(id, body),
+    ...actPurchaseOrderCallbacks(qc),
+  });
+};
+
 export const useCancelPurchaseOrder = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrder }) =>
       api.cancelPurchaseOrder(id, body),
-    ...actPurchaseOrderCallbacks(qc),
+    ...endPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useClosePurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: CloseAdministrationPurchaseOrder }) =>
+      api.closePurchaseOrder(id, body),
+    ...endPurchaseOrderCallbacks(qc),
   });
 };
 
@@ -223,5 +290,32 @@ export const useCancelPurchaseOrderRemainder = () => {
     mutationFn: ({ id, body }: { id: string; body: CancelAdministrationPurchaseOrderRemainder }) =>
       api.cancelPurchaseOrderRemainder(id, body),
     ...cancelPurchaseOrderRemainderCallbacks(qc),
+  });
+};
+
+// ── The paper and the signed copy (P4.W4) ───────────────────────────────────
+
+/** A print. A preview is not counted, so its re-read finds the record as it was. */
+export const usePrintPurchaseOrder = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.printPurchaseOrder(id),
+    ...printPurchaseOrderCallbacks(qc),
+  });
+};
+
+export const useFilePurchaseOrderSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.filePurchaseOrderSignedCopy,
+    ...purchaseOrderSignedCopyCallbacks(qc),
+  });
+};
+
+export const useRemovePurchaseOrderSignedCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.removePurchaseOrderSignedCopy,
+    ...purchaseOrderSignedCopyCallbacks(qc),
   });
 };

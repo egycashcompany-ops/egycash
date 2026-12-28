@@ -1,9 +1,11 @@
 // What orders take of what they name (P4 plan §7.5) — PURE: how much of a line each of its sources
 // still holds, what the live orders of an award hold of each offer and of each request's line, what an
-// order gives back as it ends or as part of it is cancelled, and how a new draft shares a quantity out
-// between its sources. The claims themselves move on the purchase
-// requests, in the submission's transaction (`purchase-request-progress.ts`); this counts them.
+// order gives back as it ends or as part of it is cancelled, whose goods a receipt brought, and how a new
+// draft shares a quantity out between its sources; and where what an order holds is to go. The claims
+// themselves move on the purchase requests, in the submission's transaction
+// (`purchase-request-progress.ts`); this counts them.
 import { PO_COUNTS_AS_ORDERED, type AdministrationPurchaseOrderStatus } from '@ecms/contracts';
+import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** A line's quantity as its sources add up to it, and what was cancelled of it since. */
 export interface SourcedLine {
@@ -98,6 +100,62 @@ export const releasedSourcesOf = (
       heldBySource(line).map((qty, i) => qty - (after[i] ?? 0)),
     );
   });
+
+/** How far a line has come: what of its quantity arrived. */
+interface ReceivedOfLine {
+  _id: unknown;
+  qty: number;
+  receivedQty: number;
+  sources: readonly { purchaseRequestId: unknown; qty: number }[];
+}
+
+/**
+ * The requests a receipt brought goods for, each once: `lines` as the receipt left them, and what it
+ * `accepted` of each by its id. What has arrived of a line goes to its sources in their order, the oldest
+ * request first (OD-25 A), so one gained where its share of all that arrived grew.
+ */
+export const requestsReceivedFor = (
+  lines: readonly ReceivedOfLine[],
+  accepted: ReadonlyMap<string, number>,
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ _id, qty, receivedQty, sources }) => {
+      // What has not arrived is taken off the newest first, as what is cancelled is.
+      const shares = (received: number) => heldBySource({ sources, cancelledQty: qty - received });
+      const before = shares(receivedQty - (accepted.get(String(_id)) ?? 0));
+      const after = shares(receivedQty);
+      return sources.flatMap(({ purchaseRequestId }, i) =>
+        (after[i] ?? 0) > (before[i] ?? 0) ? [String(purchaseRequestId)] : [],
+      );
+    }),
+  ),
+];
+
+/** The purchase requests an order buys for, each once, those it holds nothing of any more among them. */
+export const citedRequestIds = (
+  lines: readonly { sources: readonly { purchaseRequestId: unknown }[] }[],
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ sources }) =>
+      sources.map(({ purchaseRequestId }) => String(purchaseRequestId)),
+    ),
+  ),
+];
+
+/**
+ * Where an order's goods are to go: the warehouses its lines name, or their branches, each once. A
+ * line cancelled in full before then brings nothing anywhere.
+ */
+export const deliveredTo = (
+  { lines }: Pick<AdministrationPurchaseOrderDoc, 'lines'>,
+  field: 'deliveryWarehouseId' | 'deliveryBranchId',
+): string[] => [
+  ...new Set(
+    lines.flatMap(({ [field]: id, qty, cancelledQty }) =>
+      id === null || cancelledQty >= qty ? [] : [String(id)],
+    ),
+  ),
+];
 
 /** An order as its award counts it. */
 export interface OrderOfAward {

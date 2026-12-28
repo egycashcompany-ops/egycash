@@ -1,7 +1,11 @@
 // The column order is the request, so it is the assertion.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
+import { configureStore } from '@reduxjs/toolkit';
 import { type EmployeeDto } from '@ecms/contracts';
+import { localeSlice } from '../../../../../store/localeSlice';
+import { translate } from '../../../../../platform/localization/i18n';
 import { EMPLOYEE_COLUMN_ORDER, employeeColumns } from './employee-columns';
 
 const t = (key: string): string => key;
@@ -26,8 +30,10 @@ const employee = (placement: Partial<EmployeeDto['placement']> = {}): EmployeeDt
   }) as unknown as EmployeeDto;
 
 describe('the employees list columns', () => {
-  it('are, in order: code, name, appointment branch, operating branch, department, section, job title, ID card, hire date, status', () => {
+  it('are, in order: code, name, appointment branch, operating branch, department, section, job title, account, activation, ID card, hire date, status', () => {
     expect(columns.map((c) => c.key)).toEqual([...EMPLOYEE_COLUMN_ORDER]);
+    // «قبل الكارنيه»: the owner named the place.
+    expect(EMPLOYEE_COLUMN_ORDER.slice(7, 10)).toEqual(['account', 'activation', 'idCard']);
   });
 
   it('no longer carry the hiring origin', () => {
@@ -56,6 +62,45 @@ describe('the employees list columns', () => {
   it('show a dash for an unresolved or absent unit', () => {
     const section = columns.find((c) => c.key === 'section');
     expect(renderToStaticMarkup(<>{section?.render(employee(), 0)}</>)).toContain('—');
+  });
+
+  /** «تعرفنى الراجل دا ليه حساب ومفعل ولا لأ» — two questions, answered apart. */
+  it('say who has an account, and who activated it', () => {
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer },
+      preloadedState: { locale: { locale: 'ar' as const, dir: 'rtl' as const } },
+    });
+    const cells = (over: Pick<EmployeeDto, 'account'>): string[] =>
+      ['account', 'activation'].map((key) =>
+        renderToStaticMarkup(
+          <Provider store={store}>
+            {columns.find((c) => c.key === key)?.render({ ...employee(), ...over }, 0)}
+          </Provider>,
+        ),
+      );
+    const ar = (key: string): string => translate('ar', key);
+
+    const [none, nothing] = cells({ account: { state: 'noAccount', accountStatus: null } });
+    expect(none).toContain(ar('employees.accountState.noAccount'));
+    expect(nothing).toContain('—');
+
+    const [has, waiting] = cells({ account: { state: 'notActivated', accountStatus: 'expired' } });
+    expect(has).toContain(ar('employees.accountState.hasAccount'));
+    expect(waiting).toContain(ar('employees.accountState.notActivated'));
+    expect(waiting).toContain(ar('employees.account.status.expired'));
+
+    const [, active] = cells({ account: { state: 'activated', accountStatus: 'activated' } });
+    expect(active).toContain(ar('employees.account.status.activated'));
+    expect(active).toContain('emerald');
+
+    // Suspended was activated, and does not open: said, and not in green.
+    const [, suspended] = cells({ account: { state: 'activated', accountStatus: 'locked' } });
+    expect(suspended).toContain(ar('employees.account.status.activated'));
+    expect(suspended).toContain(ar('employees.account.status.locked'));
+    expect(suspended).not.toContain('emerald');
+
+    // An answer that does not carry it claims neither.
+    for (const cell of cells({})) expect(cell).toContain('—');
   });
 
   it('keep code, ID card prints and hire date sortable, and nothing derived sortable', () => {

@@ -28,8 +28,8 @@ vi.mock('react-dom', async () => {
   return { ...actual, createPortal: (node: unknown) => node };
 });
 
-const PAPERS = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '../components/ClientPapers.tsx'),
+const PAPER_KINDS = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '../components/usePaperKinds.ts'),
   'utf8',
 );
 const VIEW = 'marketingClient.view';
@@ -197,10 +197,10 @@ describe('one client’s page', () => {
   });
 
   it('asks for a paper’s kind on a list that opens with the dialog, and again for one that failed', () => {
-    // The add dialog is drawn only once opened, so its words are read from the wrapper.
-    expect(PAPERS).toContain('if (kinds.isError) void kinds.refetch();');
-    expect(PAPERS).toContain("t('marketing.clients.papers.noKinds')");
-    expect(PAPERS).toContain("t('marketing.clients.papers.kindsFailed')");
+    // The add dialog is drawn only once opened, so its words are read from what gives it its kinds.
+    expect(PAPER_KINDS).toContain('if (kinds.isError) void kinds.refetch();');
+    expect(PAPER_KINDS).toContain('t(`${words}.noKinds`)');
+    expect(PAPER_KINDS).toContain('t(`${words}.kindsFailed`)');
   });
 
   it('warns that whoever sees the client opens its papers', () => {

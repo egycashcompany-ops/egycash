@@ -86,6 +86,9 @@ collections, events, folders). This glossary is the vocabulary contract; the
 | Cash Custody | العهدة النقدية | Accountable possession of cash value — separate entity from gold custody, same custody pattern ([BD-005](business-decisions.md#bd-005--cash-and-gold-custody-shared-pattern-separate-entities)) | Gold Custody |
 | Gold Custody | العهدة الذهبية | Accountable possession of precious items — separate entity from cash custody, same custody pattern (BD-005) | Cash Custody |
 | Contract | العقد | Signed agreement: services, sites, validity, tariffs | Offer (Recruitment) |
+| Annex | الملحق | A signed document that changes a contract from a day on: its prices, its end, or a term written in it. The contract itself is never edited once it is signed | A new contract; an attachment (a contract's documents are its papers) |
+| Accounting Unit | الوحدة المحاسبية | What a price is per: so much money of a currency, or so many cartons. Its name and size are entered with each price table | A Unit of Administrative Affairs (a branch or a department) |
+| Price Table | جدول الأسعار | The whole price list of a contract, or of an annex that changes prices: its accounting units, and a row for each group of areas. Complete, never a difference | Tariff (not used) |
 | SLA | اتفاقية مستوى الخدمة | A time/frequency commitment operational contexts must honor | Internal workflow SLA timers (Process context) |
 | Service Order | أمر الخدمة | A client's authorized request to move/handle value | Trip (the execution) |
 | Trip | الرحلة | One armored-vehicle run executing service orders with a crew | Route (the plan) |

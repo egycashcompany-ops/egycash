@@ -6,11 +6,15 @@
 // registered and every point does nothing.
 //
 // Each point sits outside any transaction, so the act the callback lands never waits on a lock the
-// paused one holds: a request's decision, its return and the cancel of what is left of it, a close of
-// bidding, an order's issue and its print, and a signed copy's link are one conditional write each, and
-// an order's submission, decision, return, cancel and the cancel of what is left of it, an RFQ's award
-// and cancel, a quotation's recording and withdrawal and its file's replacement stop before they open
-// theirs (P3 plan §1.4 item 13).
+// paused one holds: a request's decision and its return, a close of bidding, an order's issue and its
+// print, a stock adjustment's return and its cancel, a goods receipt's print, and a signed copy's link are
+// one conditional write each, as is an adjustment's decision that posts nothing; and the cancel of what is
+// left of a request, an order's submission, decision, return, cancel and short-close and the cancel of what
+// is left of it, an RFQ's award and cancel, a quotation's recording and withdrawal and its file's
+// replacement, an adjustment's submission and the decision that posts it, and the posting of an opening
+// balance, of a goods receipt and of a supplier return stop before they open theirs (P3 plan §1.4 item 13).
+// One point is before no write: the integrity report's stands between its two reads of the stock, where a
+// posting that lands looks like a difference (P5 plan §7.15).
 export type AdministrationHookPoint =
   | 'purchaseRequest.decide.beforeWrite'
   | 'purchaseRequest.return.beforeWrite'
@@ -22,6 +26,7 @@ export type AdministrationHookPoint =
   | 'purchaseOrder.print.beforeWrite'
   | 'purchaseOrder.signedCopy.beforeWrite'
   | 'purchaseOrder.cancel.beforeWrite'
+  | 'purchaseOrder.close.beforeWrite'
   | 'purchaseOrder.cancelRemainder.beforeWrite'
   | 'rfq.closeBidding.beforeWrite'
   | 'rfq.cancel.beforeWrite'
@@ -29,7 +34,19 @@ export type AdministrationHookPoint =
   | 'rfq.signedCopy.beforeWrite'
   | 'quotation.record.beforeWrite'
   | 'quotation.withdraw.beforeWrite'
-  | 'quotation.replaceFile.beforeWrite';
+  | 'quotation.replaceFile.beforeWrite'
+  | 'stockAdjustment.submit.beforeWrite'
+  | 'stockAdjustment.decide.beforeWrite'
+  | 'stockAdjustment.return.beforeWrite'
+  | 'stockAdjustment.signedCopy.beforeWrite'
+  | 'stockAdjustment.cancel.beforeWrite'
+  | 'openingBalance.post.beforeWrite'
+  | 'goodsReceipt.post.beforeWrite'
+  | 'goodsReceipt.print.beforeWrite'
+  | 'goodsReceipt.signedCopy.beforeWrite'
+  | 'supplierReturn.post.beforeWrite'
+  | 'supplierReturn.signedCopy.beforeWrite'
+  | 'stockIntegrity.balances.betweenReads';
 
 const hooks = new Map<AdministrationHookPoint, () => Promise<void>>();
 

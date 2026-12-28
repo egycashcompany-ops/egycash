@@ -114,17 +114,35 @@ answer. This ADR needs nothing else from that design.
      previews (`apps/web/src/modules/hr/contracts/api/contract-queries.ts`; a candidate's print
      keeps the toast) and the notification rule's check
      (`apps/web/src/modules/hr/notification-rules/components/RuleEditor.tsx`).
-   - **A sign-in is sent once more** (amended 2026-12-24). `POST /auth/login` and a passkey's
-     `authentication/verify` that met no answer are sent again, once and at once, if the API then
-     answers its probe (`resendUnanswered`, `apps/web/src/platform/auth/api.ts`). The person is
-     waiting on the button, so nothing is sent later than they meant. Its repeat harms nothing if
-     the first did arrive: a password opens another session, and a spent challenge is refused as
-     expired. It is not extended to the steps that take a code, a backup code being spent by the
-     first, nor to any other write. Why: a sign-in page left open while the phone changes network
-     sends its first request on a connection that no longer exists. In the morning rush of
-     2026-12-24 (07:28 to 08:12, Cairo) that is what the request log shows for at least 7 of some
-     120 password sign-ins from phones: the probe arrived alone, and the second tap, seconds later,
-     signed in.
+   - **A sign-in is kept trying for twenty seconds** (amended 2026-12-24, and again 2026-12-26).
+     `POST /auth/login`, a passkey's `authentication/verify`, and the `authentication/options` a tap
+     on the fingerprint asks for, that met no answer are sent again once the API answers its probe,
+     which is asked every two seconds until it does (`resendUnanswered`,
+     `apps/web/src/platform/auth/sign-in-resend.ts`).
+     - Each is sent three times at most, the first included: a mistyped password whose answer was
+       lost counts toward the account lockout each time it arrives. Each send of a sign-in takes its
+       own turn with a sign-out left pending (`signInTurn`).
+     - Nothing is sent later than the person meant. They are waiting on the button, and after three
+       seconds the page says it is still trying. A page that slept in the middle sends nothing when
+       it wakes. A tap is an attempt that can be withdrawn (`signInAttempts`): leaving the screen,
+       or signing in the other way, cuts its request, and no answer of it signs anybody in. A request
+       already out is still waited for as long as the browser holds it (decision 1).
+     - The return of the network also renews the old cookie (`reconnect.ts`, a sign-out left
+       pending). A refusal of it that comes after the sign-in has set its token is not that
+       session's, and signs nobody out (`rotateOnce`, `apps/web/src/shared/lib/api-client.ts`).
+     - The challenge the page asks for as it opens, whose answer brings the fingerprint button, is
+       kept trying as a tap is. The later ones, renewed while nobody waits, are sent once more at most.
+     - Its repeat harms nothing if the first did arrive: a password opens another session, a spent
+       challenge is refused as expired, and a challenge asked for twice expires unused. It is not
+       extended to the steps that take a code, a backup code being spent by the first, nor to any
+       other write.
+     - Why: a sign-in page left open while the phone changes network sends its first request on a
+       connection that no longer exists. In the morning rush of 2026-12-24 (07:28 to 08:12, Cairo)
+       that is what the request log shows for at least 7 of some 120 password sign-ins from phones:
+       the probe arrived alone, and the second tap, seconds later, signed in. The repeat was then
+       one, at once, and for the two sign-ins only. On 2026-12-26 the log shows the message met
+       still: a tap on the fingerprint, on a page open longer than its challenge lasts, asks for a
+       new challenge first, which was not sent again.
 
 ## Alternatives considered
 

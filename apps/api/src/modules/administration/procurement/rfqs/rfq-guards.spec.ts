@@ -342,6 +342,7 @@ describe('spec 10: every write is version-checked', () => {
       'this.moveMiss(',
       'auditRfqAwarded(',
       'auditQuotationStatusChanged(',
+      'notifyAwaitingOrder(after)',
       'announceRfqAwarded(',
     ]);
     // One instant judges the offers' expiry and stamps the award, which is read on its day later.

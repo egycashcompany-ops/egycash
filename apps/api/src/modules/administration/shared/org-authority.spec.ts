@@ -1,6 +1,7 @@
-// The authority over the master data and the procurement policy (design §6.7, OD-04 A; P3 plan
-// §4.2): only an organization-scope holder of the key passes; every narrower scope, and a key not held at all, is the shared check's 403 —
-// asserted by its exact message, so a module-local copy of the rule would fail here.
+// The authority over the master data, the procurement policy and the opening balances (design §6.7,
+// OD-04 A; P3 plan §4.2; P5 plan §9.3, OD-69 A): only an organization-scope holder of the key passes;
+// every narrower scope, and a key not held at all, is the shared check's 403 — asserted by its exact
+// message, so a module-local copy of the rule would fail here.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,12 +35,13 @@ const refusal = (run: () => void): ForbiddenError => {
 };
 
 describe('assertAdministrationOrgAuthority', () => {
-  it('names the master-data write keys, the catalog’s, the items’ and the suppliers’, and the procurement policy’s (P3.5)', () => {
+  it('names the master-data write keys, the catalog’s, the items’ and the suppliers’, the procurement policy’s (P3.5) and the opening balances’ (P5.4)', () => {
     expect(ADMINISTRATION_ORG_KEYS).toEqual([
       'administrationCatalog.manage',
       'administrationItem.create',
       'administrationItem.edit',
       'administrationProcurementPolicy.manage',
+      'administrationStock.openBalance',
       'administrationSupplier.create',
       'administrationSupplier.edit',
     ]);
@@ -102,6 +104,26 @@ describe('assertAdministrationOrgAuthority', () => {
     expect(error.message).toBe(
       `${KEY} must be held at organization scope — one register and one policy serve the whole company`,
     );
+  });
+
+  it('holds an opening balance to the same rule, though its store is a branch’s, and says why in words of its own (P5.4)', () => {
+    const KEY = 'administrationStock.openBalance';
+    expect(() =>
+      assertAdministrationOrgAuthority(context({ [KEY]: 'organization' }), KEY),
+    ).not.toThrow();
+    for (const held of [{ [KEY]: 'branch' as const }, {}]) {
+      const error = refusal(() => assertAdministrationOrgAuthority(context(held), KEY));
+      expect(error).toBeInstanceOf(ForbiddenError);
+      expect(error.message).toBe(
+        `${KEY} must be held at organization scope — a store's opening balance is set once for the company, by its central desk`,
+      );
+    }
+    // Every other key keeps the one reason they share.
+    for (const key of ADMINISTRATION_ORG_KEYS.filter((one) => one !== KEY)) {
+      expect(refusal(() => assertAdministrationOrgAuthority(context({}), key)).message, key).toBe(
+        `${key} must be held at organization scope — one register and one policy serve the whole company`,
+      );
+    }
   });
 
   it('refuses a key not held, through the shared check and its message', () => {

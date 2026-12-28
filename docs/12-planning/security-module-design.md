@@ -299,7 +299,8 @@ The owner's sheet splits this by ownership, and the two halves carry **different
 | `ownership` | `'company' \| 'personal'` | «عهدة الشركة» / «شخصى» |
 | `kind` | `'secured' \| 'temporary'` \| null | company only — مؤمنة / مؤقتة, and **two stages of one licence**: «مؤقتة» first, «مؤمنة» when the full one comes through, so the value MOVES on a row (owner, 2026-11-30) |
 | `expiresAt` | Date \| null | **both** — see below |
-| `issuedAt` / `renewedAt` | Date \| null | company only |
+| `issuedAt` | Date \| null | **both** — see below |
+| `renewedAt` | Date \| null | company only |
 | `militaryExemption` | boolean | personal only — «إعفاء ق م» |
 | `renewed` | boolean | personal only — «تم التجديد» |
 | `weaponRef` | string \| null | serial or company asset reference |
@@ -319,12 +320,25 @@ about whether the date exists. Owner confirmed 2026-11-30. Keeping it company-on
 dropped 123 real dates in the ADR-042 backfill and left the expiry sweep blind to three quarters of
 the register.
 
+**The issue date belongs to both halves too, and the owner's own sheets are why.** The same
+reasoning, learnt a second time and from the paper rather than the database. «تاريخ الاصدار» is
+printed under «عهدة الشركة» alone, so it was company-only — until the four «بيان كشف السلاح» sheets
+were counted for the import: of their **251 rows, 52 carry «إعفاء ق . م»** (or «إعفاء شرطة») in the
+expiry column, and **33 of those 52 also carry an issue date**. An exemption is a personal-half fact
+and the issue date was a company-half one, so those 33 rows could not be stored as written — one of
+the two had to be dropped. Asked which, the owner refused the question: «انا عاوزها زي مهي كدا دي
+مش اخطاء» (2026-12-28). He is right, and the sheet is not wrong: a weapon licence is *issued* on a
+day as surely as it *expires* on one, and the column's place on his sheet says who **filed** for it,
+not whether the date exists. `kind` and `renewedAt` stay company-only, because nothing refuses
+them — not one of those 52 rows carries «مؤمنة»/«مؤقتة», and the sheets have no renewal column at
+all. The rule earns its keep where the data does not argue with it.
+
 Three things the implementation settled that the table cannot show:
 
-- **A field of the wrong half is refused, not ignored** (400). A personal licence carrying an issue
-  date, or a company one carrying «إعفاء ق م», is a mistake somebody should see; storing it would
-  put a half-truth on a register. Correcting a row's `ownership` **clears** the half that no longer
-  applies — but never the expiry, which both halves carry.
+- **A field of the wrong half is refused, not ignored** (400). A personal licence carrying
+  «مؤمنة/مؤقتة», or a company one carrying «إعفاء ق م», is a mistake somebody should see; storing it
+  would put a half-truth on a register. Correcting a row's `ownership` **clears** the half that no
+  longer applies — but never the expiry or the issue date, which both halves carry.
 - **`employeeCode` and `branchId` are denormalized** from the directory at write time and refreshed
   on every write. The code is what the register prints and sorts; the branch is what scopes the
   read. Neither can be joined, because the employee lives in HR's collection and this module may not

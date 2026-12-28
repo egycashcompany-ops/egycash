@@ -40,6 +40,7 @@ import { buildGoldPortalRouter } from './portal';
 import { buildGoldPortalAccountsRouter } from './portal-accounts';
 import { registerGoldClientSource } from './client-source';
 import { registerGoldCompanyFigures } from './company-figures';
+import { buildGoldSignedPapersRouter, signedPaperFileAuthorizer } from './signed-papers';
 import { runGoldSeed } from './gold.seed';
 
 // The module's own numbers on the company-wide screens (docs/12-planning/executive-module-design.md §4).
@@ -167,7 +168,14 @@ const reportPermissions = declarePermissions(
   // ONE grant for the board and the printed statements: they answer the same question at two
   // resolutions, and the gold system gated both on its single `view_reports` permission.
   ['view'],
-  [],
+  [
+    {
+      // Filing the signed copy of a month's control report is a write, so it is not part of reading
+      // the reports (the owner, 2026-12-13).
+      action: 'fileSigned',
+      name: { en: 'File signed reports', ar: 'حفظ التقارير الموقّعة' },
+    },
+  ],
   'gold.dashboard',
 );
 
@@ -305,6 +313,7 @@ export const goldModule: ModuleManifest = {
     { prefix: '/gold/delivery', router: buildGoldDeliveryRouter() },
     { prefix: '/gold/transfers', router: buildGoldTransfersRouter() },
     { prefix: '/gold/keys', router: buildGoldKeysRouter() },
+    { prefix: '/gold/signed-papers', router: buildGoldSignedPapersRouter() },
     { prefix: '/gold/companies', router: buildGoldCompaniesRouter() },
     { prefix: '/gold/representatives', router: buildGoldRepresentativesRouter() },
     // The customer-facing surface. Its prefix is what the module registers with the platform as
@@ -323,7 +332,9 @@ export const goldModule: ModuleManifest = {
     'gold_delivery_receipts',
     'gold_transfers',
     'gold_key_handovers',
+    'gold_signed_papers',
   ],
+  fileEntityAuthorizers: [signedPaperFileAuthorizer],
   // The gold system emitted nothing and listened to nothing, and the port does not invent traffic
   // it never had. When the vault needs to react to an HR exit or announce a movement, that is a
   // decision to take on purpose, with a payload somebody designed.

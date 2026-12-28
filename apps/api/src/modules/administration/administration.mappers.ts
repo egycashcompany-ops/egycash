@@ -3,14 +3,22 @@
 // in, and nothing the server owns alone — `nameKey` above all — leaves it.
 import {
   cairoYmd,
+  directionOf,
   fromMinorUnits,
+  isBelowMin,
   scaleMinorUnits,
   sumMinorUnits,
   type AdministrationApprovalRoundDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
+  type AdministrationGoodsReceiptDetailDto,
+  type AdministrationGoodsReceiptDto,
+  type AdministrationItemCardDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationLineUnitDto,
+  type AdministrationOpeningBalanceDetailDto,
+  type AdministrationOpeningBalanceDto,
   type AdministrationPersonDto,
   type AdministrationPolicyChainDto,
   type AdministrationProcurementPolicyDto,
@@ -26,10 +34,13 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationPurchaseRequestLineRfqDto,
+  type AdministrationPurchaseRequestOrderDto,
   type AdministrationQuotationBand,
   type AdministrationQuotationDto,
   type AdministrationQuotationFileDto,
   type AdministrationQuotationSupplierDto,
+  type AdministrationReceivableOrderDto,
+  type AdministrationReturnableLinesDto,
   type AdministrationRfqAwardDto,
   type AdministrationRfqAwardFiguresDto,
   type AdministrationRfqComparisonDto,
@@ -37,8 +48,16 @@ import {
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
   type AdministrationRfqSupplierDto,
+  type AdministrationStockAdjustmentAwaitingDecisionDto,
+  type AdministrationStockAdjustmentDetailDto,
+  type AdministrationStockAdjustmentDto,
+  type AdministrationStockBalanceDto,
+  type AdministrationStockMovementDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
+  type AdministrationSupplierReturnDetailDto,
+  type AdministrationSupplierReturnDto,
+  type AdministrationWarehouseCardDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
@@ -65,11 +84,11 @@ import {
   type AdministrationPurchaseOrderDoc,
   type AdministrationPurchaseOrderLineSub,
 } from './procurement/purchase-orders/purchase-order.model';
-import type { PurchaseOrderRecord } from './procurement/purchase-orders/purchase-order.service';
-import {
-  type AdministrationPurchaseRequestAttachmentSub,
-  type AdministrationPurchaseRequestDoc,
-} from './procurement/purchase-requests/purchase-request.model';
+import type {
+  PurchaseOrderClosing,
+  PurchaseOrderRecord,
+} from './procurement/purchase-orders/purchase-order.service';
+import { type AdministrationPurchaseRequestDoc } from './procurement/purchase-requests/purchase-request.model';
 import { isExpired } from './procurement/quotations/quotation-lifecycle';
 import {
   type AdministrationQuotationDoc,
@@ -93,14 +112,41 @@ import {
   waitBeganAt,
   type AdministrationApprovalRoundSub,
 } from './shared/approval-trail';
+import { type AdministrationAttachmentSub } from './shared/file-link';
+import { signedCopyIsStale } from './warehouses/stock-adjustments/stock-adjustment-rules';
+// `import type`: each service loads what loads this file.
+import type { ReceivableOrder } from './warehouses/goods-receipts/goods-receipt-receivable';
+import type { AdministrationGoodsReceiptDoc } from './warehouses/goods-receipts/goods-receipt.model';
+import type { ReturnableReceipt } from './warehouses/goods-receipts/goods-receipt-returnable';
+import type { GoodsReceiptRecord } from './warehouses/goods-receipts/goods-receipt.service';
+import type { AdministrationOpeningBalanceDoc } from './warehouses/opening-balances/opening-balance.model';
+import type { OpeningBalanceRecord } from './warehouses/opening-balances/opening-balance.service';
+import type { AdministrationStockAdjustmentDoc } from './warehouses/stock-adjustments/stock-adjustment.model';
+import type { StockAdjustmentRecord } from './warehouses/stock-adjustments/stock-adjustment.service';
+import type { AdministrationSupplierReturnDoc } from './warehouses/supplier-returns/supplier-return.model';
+import type { SupplierReturnRecord } from './warehouses/supplier-returns/supplier-return.service';
+// `import type`: the ledger's index loads the lists' controller, which loads this file, and so do the reports.
+import type { CardSuppliers } from './reports/index';
+import type {
+  AdministrationStockMovementDoc,
+  StockBalanceLabels,
+  StockBalanceRow,
+  StockItemCard,
+  StockMovementLabels,
+  StockWarehouseCard,
+} from './warehouses/stock/index';
 import { type AdministrationWarehouseDoc } from './warehouses/warehouses/warehouse.model';
 import { type WarehouseLabels } from './warehouses/warehouses/warehouse.service';
-import type { AdministrationWarehouseSnap } from './warehouses/warehouses/warehouse-snapshots';
+import type {
+  AdministrationWarehouseSnap,
+  NamedWarehouse,
+} from './warehouses/warehouses/warehouse-snapshots';
 
 const iso = (d: Date): string => d.toISOString();
 const isoOrNull = (d: Date | null): string | null => (d === null ? null : iso(d));
 /** A date-only value, stored at UTC midnight, as its 'YYYY-MM-DD'. */
-const dayOrNull = (d: Date | null): string | null => (d === null ? null : iso(d).slice(0, 10));
+export const dayOrNull = (d: Date | null): string | null =>
+  d === null ? null : iso(d).slice(0, 10);
 const idOrNull = (id: unknown): string | null =>
   id === null || id === undefined ? null : String(id);
 
@@ -356,12 +402,12 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
 });
 
 /**
- * One file on a request's list, its scan state read at read time (null for a file gone or
- * archived, or one this reader may not open; design §11.5). The file id stays on the server: a
- * file is read through the request's own route, by `attachmentId`.
+ * One file on a draft's list, its scan state read at read time (null for a file gone or archived, or
+ * one this reader may not open; design §11.5). The file id stays on the server: a file is read through
+ * its document's own route, by `attachmentId`.
  */
-const toPurchaseRequestAttachmentDto = (
-  entry: AdministrationPurchaseRequestAttachmentSub,
+const toAttachmentDto = (
+  entry: AdministrationAttachmentSub,
   scanStates: ReadonlyMap<string, ScanStatus | null>,
 ): AdministrationPurchaseRequestAttachmentDto => ({
   attachmentId: String(entry.attachmentId),
@@ -400,7 +446,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   actions: AdministrationAvailableActionDto[],
   scanStates: ReadonlyMap<string, ScanStatus | null>,
   trail: ApprovalTrailDto | null,
-  orders: AdministrationPurchaseOrderRefDto[],
+  orders: AdministrationPurchaseRequestOrderDto[],
 ): AdministrationPurchaseRequestDetailDto => ({
   ...toAdministrationPurchaseRequestDto(doc),
   justification: doc.justification,
@@ -425,7 +471,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
     notes: line.notes,
     stockTracked: line.stockTracked ?? null,
   })),
-  attachments: doc.attachments.map((entry) => toPurchaseRequestAttachmentDto(entry, scanStates)),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
   approvalTrail: trail,
   approvalRounds: approvalRoundsOf(doc),
   submittedBy: idOrNull(doc.submittedBy),
@@ -442,6 +488,7 @@ export const toAdministrationPurchaseRequestDetailDto = (
   remainderCancelledAt: isoOrNull(doc.remainderCancelledAt ?? null),
   remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
   remainderCancelReason: doc.remainderCancelReason ?? null,
+  closedAt: isoOrNull(doc.closedAt ?? null),
   orders,
   availableActions: actions,
 });
@@ -820,12 +867,19 @@ const quotationMoneyOf = (quotation: RfqAwardView['quotations'][number]) => ({
 
 /**
  * The order's record (P4 plan §6.7), one for whoever views orders and whoever decides them: what
- * `record` says beside it, the scan of its signed copy among it, and the current round's `trail`, as
- * they were read for this reader, and their `actions`.
+ * is said beside it, of its award, of its end and of its signed copy's scan, and the current round's
+ * `trail`, as they were read for this reader, and their `actions`.
  */
 export const toAdministrationPurchaseOrderDetailDto = (
   doc: AdministrationPurchaseOrderDoc,
-  { award, aboveQuotation, otherOrders, scan }: PurchaseOrderRecord & { scan: ScanStatus | null },
+  {
+    award,
+    aboveQuotation,
+    otherOrders,
+    closedByName,
+    closedRequests,
+    scan,
+  }: PurchaseOrderRecord & PurchaseOrderClosing & { scan: ScanStatus | null },
   trail: ApprovalTrailDto | null,
   actions: AdministrationAvailableActionDto[],
 ): AdministrationPurchaseOrderDetailDto => ({
@@ -888,6 +942,11 @@ export const toAdministrationPurchaseOrderDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  closedAt: isoOrNull(doc.closedAt ?? null),
+  closedByUserId: idOrNull(doc.closedByUserId),
+  closedByName,
+  closeReason: doc.closeReason ?? null,
+  closedRequests,
   remainderCancelledAt: isoOrNull(doc.remainderCancelledAt),
   remainderCancelledByUserId: idOrNull(doc.remainderCancelledByUserId),
   remainderCancelReason: doc.remainderCancelReason,
@@ -942,4 +1001,533 @@ export const toAdministrationPurchaseOrderAwardDto = ({
       })),
     })),
   })),
+});
+
+// ── The stock (P5 plan §6.12) ───────────────────────────────────────────────
+
+/** What one store holds of one item, both named as they are now. */
+export const toAdministrationStockBalanceDto = (
+  row: StockBalanceRow,
+  { units, onOrder }: StockBalanceLabels,
+): AdministrationStockBalanceDto => ({
+  warehouseId: String(row.warehouseId),
+  warehouseCode: row.warehouse.code,
+  warehouseName: row.warehouse.name,
+  itemId: String(row.itemId),
+  itemCode: row.item.code,
+  itemName: row.item.name,
+  unitName: units.get(String(row.item.unitId)) ?? null,
+  onHandQty: row.onHandQty,
+  minQty: row.item.minQty,
+  belowMin: isBelowMin(row.onHandQty, row.item.minQty),
+  lastMovementAt: iso(row.lastMovementAt),
+  onOrderQty: onOrder(row),
+});
+
+/** What the movements' list and an item's card both say of a movement. */
+const movementOf = (
+  doc: StockItemCard['rows'][number] | AdministrationStockMovementDoc,
+  { stores, opens }: Pick<StockMovementLabels, 'stores' | 'opens'>,
+) => {
+  const store = stores.get(String(doc.warehouseId))?.snap;
+  return {
+    id: String(doc._id),
+    at: iso(doc.at),
+    warehouseId: String(doc.warehouseId),
+    warehouseCode: store?.code ?? null,
+    warehouseName: store?.name ?? null,
+    kind: doc.kind,
+    direction: doc.direction,
+    qty: doc.qty,
+    document: {
+      kind: doc.source.docType,
+      id: String(doc.source.docId),
+      number: doc.source.docNumber,
+      opens: opens(doc),
+    },
+    reasonCode: doc.reasonCode,
+    reason: doc.reason,
+  };
+};
+
+/** A movement as its list shows it: its cost held back from whoever may not see it. */
+export const toAdministrationStockMovementDto = (
+  doc: AdministrationStockMovementDoc,
+  { stores, items, opens, showsCosts }: StockMovementLabels,
+): AdministrationStockMovementDto => {
+  const item = items.get(String(doc.itemId))?.snap;
+  return {
+    ...movementOf(doc, { stores, opens }),
+    itemId: String(doc.itemId),
+    itemCode: item?.itemCode ?? null,
+    itemName: item?.itemName ?? null,
+    unitName: item?.unitName ?? null,
+    byUserId: String(doc.byUserId),
+    unitCost: showsCosts && doc.unitCostMinor !== null ? fromMinorUnits(doc.unitCostMinor) : null,
+    currency: showsCosts ? doc.currency : null,
+  };
+};
+
+/** The store that a card is of, as it is called now. */
+const cardWarehouseOf = ({
+  warehouseId,
+  snap,
+}: NamedWarehouse): AdministrationWarehouseCardDto['warehouse'] => ({
+  id: String(warehouseId),
+  code: snap.code,
+  name: snap.name,
+  branchName: snap.branchName,
+});
+
+/** An item's card, on the days it was asked for, its figures the whole range's. It says no cost (§9.3). */
+export const toAdministrationItemCardDto = (
+  { item, warehouse, openingQty, closingQty, rows, stores, opens }: StockItemCard,
+  suppliers: CardSuppliers,
+  { from, to }: { from?: string | undefined; to?: string | undefined },
+): AdministrationItemCardDto => ({
+  item: {
+    id: item.id,
+    code: item.snap.itemCode,
+    name: item.snap.itemName,
+    unitName: item.snap.unitName,
+  },
+  warehouse: warehouse === null ? null : cardWarehouseOf(warehouse),
+  from: from ?? null,
+  to: to ?? null,
+  openingQty,
+  closingQty,
+  rows: rows.map((row) => {
+    const of = suppliers.get(String(row.source.docId));
+    return {
+      ...movementOf(row, { stores, opens }),
+      supplier: of === undefined ? null : supplierOf({ supplierId: of.supplierId, ...of.supplier }),
+      balanceAfter: row.after,
+    };
+  }),
+});
+
+/** A store's card, on the days it was asked for: what each item of it did. */
+export const toAdministrationWarehouseCardDto = (
+  { warehouse, rows, categories, units }: StockWarehouseCard,
+  { from, to }: { from: string; to: string },
+): AdministrationWarehouseCardDto => ({
+  warehouse: cardWarehouseOf(warehouse),
+  from,
+  to,
+  rows: rows.map(({ itemId, item, openingQty, inQty, outQty, byKind, closingQty }) => ({
+    itemId: String(itemId),
+    itemCode: item.code,
+    itemName: item.name,
+    categoryName: categories.get(String(item.categoryId))?.name ?? null,
+    unitName: units.get(String(item.unitId)) ?? null,
+    openingQty,
+    inQty,
+    outQty,
+    byKind,
+    closingQty,
+  })),
+});
+
+// ── Opening balances (P5 plan §6.12) ────────────────────────────────────────
+
+/** A row of the openings' register, its store as the opening last copied it. */
+export const toAdministrationOpeningBalanceDto = (
+  doc: AdministrationOpeningBalanceDoc,
+): AdministrationOpeningBalanceDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  asOfDate: iso(doc.asOfDate).slice(0, 10),
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/** The unit an item is counted in now, where a line of it is written in another; null where it is not. */
+const unitSince = (
+  line: { itemId: unknown; unitId: unknown },
+  units: ReadonlyMap<string, AdministrationLineUnitDto> | null,
+): AdministrationLineUnitDto | null => {
+  const now = units?.get(String(line.itemId));
+  return now === undefined || now.unitId === String(line.unitId) ? null : now;
+};
+
+/**
+ * The record: the row, its lines, each of a draft with the unit its item is counted in now, where the
+ * line's is another, whoever prepared it, its evidence with its scan states, every act's stamp, and
+ * `actions`, the server's answer for this reader of what they may do now. A cost is null for a reader it
+ * is held back from, whom `showsCosts` tells.
+ */
+export const toAdministrationOpeningBalanceDetailDto = (
+  doc: AdministrationOpeningBalanceDoc,
+  {
+    showsCosts,
+    preparers,
+    units,
+    scanStates,
+  }: OpeningBalanceRecord & { scanStates: ReadonlyMap<string, ScanStatus | null> },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationOpeningBalanceDetailDto => ({
+  ...toAdministrationOpeningBalanceDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  currency: doc.currency,
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    unitCost: showsCosts && line.unitCostMinor !== null ? fromMinorUnits(line.unitCostMinor) : null,
+    notes: line.notes,
+    unitNow: unitSince(line, units),
+  })),
+  showsCosts,
+  preparedBy: preparers,
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
+// ── Goods receipts (P5 plan §6.12) ──────────────────────────────────────────
+
+/** A row of the receipts' register, its store as the receipt last copied it. It says no price. */
+export const toAdministrationGoodsReceiptDto = (
+  doc: AdministrationGoodsReceiptDoc,
+): AdministrationGoodsReceiptDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  purchaseOrderId: String(doc.purchaseOrderId),
+  purchaseOrderNumber: doc.purchaseOrderNumber,
+  supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  deliveryNoteNo: doc.deliveryNoteNo,
+  lineCount: doc.lines.length,
+  hasRejected: doc.lines.some(({ rejectedQty }) => rejectedQty > 0),
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its lines, each of a draft with what is to come of the order's line now, the
+ * unit its item is counted in now, where the order's is another, and whether a store keeps it now, and
+ * each of a posted receipt with what went back of it and what is left to return, what its order says,
+ * what else is in draft and what else came under the same note's number, its posted returns, its files
+ * and its signed copy with their scan states, every act's stamp, and `actions`, the server's answer for
+ * this reader of what they may do now. The prices and their currency are null together to whoever may
+ * not see them, and to everybody until it is posted (§9.3).
+ */
+export const toAdministrationGoodsReceiptDetailDto = (
+  doc: AdministrationGoodsReceiptDoc,
+  {
+    order,
+    units,
+    stockTracked,
+    otherDrafts,
+    sameNoteReceipts,
+    returnable,
+    returns,
+    showsPrices,
+    scanStates,
+    signedCopyScan,
+  }: GoodsReceiptRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationGoodsReceiptDetailDto => ({
+  ...toAdministrationGoodsReceiptDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  currency: showsPrices ? doc.currency : null,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    deliveredQty: line.qty,
+    acceptedQty: line.acceptedQty,
+    rejectedQty: line.rejectedQty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    toComeQty: order?.toCome.get(String(line.poLineId)) ?? null,
+    unitNow: unitSince(line, units),
+    stockTracked: stockTracked?.get(String(line.itemId)) ?? null,
+    movedStock: line.movedStock,
+    returnedQty: returnable === null ? null : line.returnedQty,
+    returnableQty: returnable?.get(String(line._id)) ?? null,
+    unitPrice: showsPrices ? fromMinorUnits(line.unitPriceMinor) : null,
+    lineValue: showsPrices
+      ? fromMinorUnits(scaleMinorUnits(line.unitPriceMinor, line.acceptedQty))
+      : null,
+  })),
+  purchaseOrderStatus: order?.status ?? null,
+  expectedDeliveryAt: dayOrNull(order?.expectedDeliveryAt ?? null),
+  mayPost: order?.mayPost ?? null,
+  otherDrafts,
+  sameNoteReceipts,
+  returns,
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  printCount: doc.printCount,
+  lastPrintedAt: isoOrNull(doc.lastPrintedAt),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
+/** What one order still brings to one store, both named as the order names them. It says no price. */
+export const toAdministrationReceivableOrderDto = (
+  due: ReceivableOrder,
+): AdministrationReceivableOrderDto => ({
+  purchaseOrderId: String(due.purchaseOrderId),
+  purchaseOrderNumber: due.number,
+  supplier: supplierOf({ supplierId: due.supplierId, ...due.supplier }),
+  expectedDeliveryAt: dayOrNull(due.expectedDeliveryAt),
+  isLate: due.isLate,
+  warehouse: {
+    warehouseId: String(due.warehouseId),
+    code: due.warehouse.code,
+    name: due.warehouse.name,
+    branchName: due.warehouse.branchName ?? null,
+  },
+  branchId: String(due.branchId),
+  lines: due.lines.map((line) => ({
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    orderedQty: line.qty,
+    receivedQty: line.receivedQty,
+    cancelledQty: line.cancelledQty,
+    toComeQty: line.toCome,
+  })),
+  drafts: due.drafts,
+  mayPost: due.mayPost,
+});
+
+/** What a return of one posted receipt starts from, each line as the receipt names it. It says no price. */
+export const toAdministrationReturnableLinesDto = ({
+  goodsReceiptId,
+  number,
+  outcome,
+  lines,
+}: ReturnableReceipt): AdministrationReturnableLinesDto => ({
+  goodsReceiptId: String(goodsReceiptId),
+  goodsReceiptNumber: number,
+  outcome,
+  lines: lines.map((line) => ({
+    grnLineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    returnableQty: line.returnable,
+  })),
+});
+
+// ── Supplier returns (P5 plan §6.12) ────────────────────────────────────────
+
+/** A row of the returns' register, its store as the return last copied it. It says no price. */
+export const toAdministrationSupplierReturnDto = (
+  doc: AdministrationSupplierReturnDoc,
+): AdministrationSupplierReturnDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  goodsReceiptId: String(doc.goodsReceiptId),
+  goodsReceiptNumber: doc.goodsReceiptNumber,
+  supplier: supplierOf({ supplierId: doc.supplierId, ...doc.supplier }),
+  reasons: [...new Set(doc.lines.map(({ reasonCode }) => reasonCode))],
+  lineCount: doc.lines.length,
+  postedAt: isoOrNull(doc.postedAt),
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/**
+ * The record: the row, its order, its lines, each of a draft with what is left to return of the receipt's
+ * line now, whether the order got the quantity back, its files and its signed copy with their scan states,
+ * every act's stamp, and `actions`, the server's answer for this reader of what they may do now. The prices
+ * and their currency are null together to whoever may not see them, and to everybody until it is posted
+ * (§9.3).
+ */
+export const toAdministrationSupplierReturnDetailDto = (
+  doc: AdministrationSupplierReturnDoc,
+  {
+    returnable,
+    showsPrices,
+    scanStates,
+    signedCopyScan,
+  }: SupplierReturnRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
+  actions: AdministrationAvailableActionDto[],
+): AdministrationSupplierReturnDetailDto => ({
+  ...toAdministrationSupplierReturnDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  purchaseOrderId: String(doc.purchaseOrderId),
+  purchaseOrderNumber: doc.purchaseOrderNumber,
+  gaveBack: doc.gaveBack,
+  currency: showsPrices ? doc.currency : null,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    grnLineId: String(line.grnLineId),
+    poLineId: String(line.poLineId),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    movedStock: line.movedStock,
+    returnableQty: returnable?.get(String(line.grnLineId)) ?? null,
+    unitPrice: showsPrices ? fromMinorUnits(line.unitPriceMinor) : null,
+    lineValue: showsPrices ? fromMinorUnits(scaleMinorUnits(line.unitPriceMinor, line.qty)) : null,
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  availableActions: actions,
+});
+
+// ── Stock adjustments (P5 plan §6.12) ───────────────────────────────────────
+
+/** A row of the adjustments' register, its store as the adjustment last copied it. */
+export const toAdministrationStockAdjustmentDto = (
+  doc: AdministrationStockAdjustmentDoc,
+): AdministrationStockAdjustmentDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  warehouse: {
+    warehouseId: String(doc.warehouseId),
+    code: doc.warehouse.code,
+    name: doc.warehouse.name,
+    branchName: doc.warehouse.branchName ?? null,
+  },
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  lineCount: doc.lines.length,
+  createdByUserId: idOrNull(doc.createdBy),
+  createdAt: iso(doc.createdAt),
+  version: doc.__v,
+});
+
+/** A row of what awaits a decision: the register's, with since when it waits. */
+export const toAdministrationStockAdjustmentAwaitingDecisionDto = (
+  doc: AdministrationStockAdjustmentDoc,
+): AdministrationStockAdjustmentAwaitingDecisionDto => ({
+  ...toAdministrationStockAdjustmentDto(doc),
+  waitingSince: isoOrNull(waitBeganAt(doc)),
+});
+
+/**
+ * The record: the row, its lines, each until the adjustment ends with the unit its item is counted in now,
+ * where the line's is another, and with what the store holds of it, where the line takes stock out, its
+ * evidence and its signed copy with their scan states, the current round's `trail` as the engine read it
+ * for this reader, the rounds a return archived as stored, every act's stamp, and `actions`, the server's
+ * answer for this reader of what they may do now.
+ */
+export const toAdministrationStockAdjustmentDetailDto = (
+  doc: AdministrationStockAdjustmentDoc,
+  {
+    onHand,
+    units,
+    scanStates,
+    signedCopyScan,
+  }: StockAdjustmentRecord & {
+    scanStates: ReadonlyMap<string, ScanStatus | null>;
+    signedCopyScan: ScanStatus | null;
+  },
+  trail: ApprovalTrailDto | null,
+  actions: AdministrationAvailableActionDto[],
+): AdministrationStockAdjustmentDetailDto => ({
+  ...toAdministrationStockAdjustmentDto(doc),
+  businessDate: dayOrNull(doc.businessDate),
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    kind: line.kind,
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    qty: line.qty,
+    reasonCode: line.reasonCode,
+    reason: line.reason,
+    notes: line.notes,
+    unitNow: unitSince(line, units),
+    onHandQty:
+      onHand !== null && directionOf(line.kind, 'onHand') === 'out'
+        ? (onHand.get(String(line.itemId)) ?? 0)
+        : null,
+  })),
+  attachments: doc.attachments.map((entry) => toAttachmentDto(entry, scanStates)),
+  approvalTrail: trail,
+  approvalRounds: approvalRoundsOf(doc),
+  submittedAt: isoOrNull(doc.submittedAt),
+  submittedBy: idOrNull(doc.submittedBy),
+  postedAt: isoOrNull(doc.postedAt),
+  postedByUserId: idOrNull(doc.postedByUserId),
+  rejectedAt: isoOrNull(doc.rejectedAt),
+  rejectedByUserId: idOrNull(doc.rejectedByUserId),
+  returnedAt: isoOrNull(doc.returnedAt),
+  returnedByUserId: idOrNull(doc.returnedByUserId),
+  returnReason: doc.returnReason,
+  signedCopy: doc.signedCopy === null ? null : fileOf(doc.signedCopy, signedCopyScan),
+  signedCopyStale: signedCopyIsStale(doc),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  availableActions: actions,
 });

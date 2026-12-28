@@ -41,10 +41,38 @@ describe('a notification about a record with a screen', () => {
   });
 
   it('opens an RFQ on its record, the route the administration screens declare', () => {
-    // P3.8: its two notices, awaiting its award and past its response day, open the record.
+    // P3.8: its two notices, awaiting its award and past its response day, open the record; P4.8:
+    // the one of an award whose order is still to be written.
     expect(
       notificationTargetPath({ moduleId: 'administration', entityType: 'rfq', entityId: ID }, 'n1'),
     ).toBe(`/administration/rfqs/${ID}`);
+  });
+
+  it('opens a purchase order on its record, the route the administration screens declare', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'purchaseOrder', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/purchase-orders/${ID}`);
+  });
+
+  it('opens a stock adjustment on its record, the route the administration screens declare', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'stockAdjustment', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/stock-adjustments/${ID}`);
+  });
+
+  it('opens a late delivery on what is due of its order, never the order, which a keeper may not open', () => {
+    expect(
+      notificationTargetPath(
+        { moduleId: 'administration', entityType: 'deliveryDue', entityId: ID },
+        'n1',
+      ),
+    ).toBe(`/administration/goods-receipts/receivable?purchaseOrderId=${ID}`);
   });
 
   it('opens an employee task on its own page, the route the IT screens declare', () => {
@@ -55,10 +83,19 @@ describe('a notification about a record with a screen', () => {
     ).toBe(`/it/employee-tasks/${ID}`);
   });
 
-  it('opens the leave request a substitute is named on', () => {
+  it('opens the leave request a notice is about, and one a substitute is named on', () => {
+    for (const entityType of ['leaveRequest', 'leaveSubstitute']) {
+      expect(notificationTargetPath({ moduleId: 'hr', entityType, entityId: ID }, 'n1')).toBe(
+        `/leave/requests/${ID}`,
+      );
+    }
+    // A colleague released can open the request no longer: theirs is read in the inbox.
     expect(
-      notificationTargetPath({ moduleId: 'hr', entityType: 'leaveSubstitute', entityId: ID }, 'n1'),
-    ).toBe(`/leave/requests/${ID}`);
+      notificationTargetPath(
+        { moduleId: 'hr', entityType: 'leaveSubstituteReleased', entityId: ID },
+        'n1',
+      ),
+    ).toBe(notificationInboxPath('n1'));
   });
 
   it('opens the board for a record that has no page of its own', () => {

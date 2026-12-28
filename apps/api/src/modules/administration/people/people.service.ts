@@ -18,10 +18,11 @@
 //     is, a leaver marked as one.
 // Beside them, the warehouse feature's two system reads: the keeper a write names, whom the write
 // then holds to the picker's own reach (`peopleScopesOf`, then `get`) before the rule that refuses
-// a leaver judges them, and the keepers a page of warehouses names. And the documents' two (P2.2):
-// the caller's own employee, and the snapshot a document copies of a person (design §2.1, D-22) —
+// a leaver judges them, and the keepers a page of warehouses names. And the documents' three: the
+// caller's own employee and the snapshot a document copies of a person (P2.2; design §2.1, D-22), and
+// the name of a store's keeper, for the paper of a document that moves its stock (P5). A copied name is
 // the one fact the module STORES of somebody, frozen once the document leaves draft, so a reprint
-// reproduces the signed paper; HR's permanent delete rewrites its name (§6.4 of the P2 plan).
+// reproduces the signed paper; HR's permanent delete rewrites it (§6.4 of the P2 plan).
 import {
   type AdministrationPersonDto,
   type AdministrationWarehouseKeeperDto,
@@ -199,6 +200,13 @@ class AdministrationPeopleService {
         toAdministrationKeeperDto(employee),
       ]),
     );
+  }
+
+  /** A store's keeper as HR names them now, for a paper; null where it has none, or HR names nobody. */
+  async nameOfKeeper(employeeId: Types.ObjectId | null): Promise<string | null> {
+    if (employeeId === null) return null;
+    const id = String(employeeId);
+    return (await this.keepers([id])).get(id)?.fullNameAr ?? null;
   }
 }
 

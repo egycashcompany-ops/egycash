@@ -90,6 +90,7 @@ import {
   EmployeeLoginLinkedPayloadV1,
   EmployeeLoginUnlinkedPayloadV1,
   EmployeeRosterAppliedPayloadV1,
+  ManagerLinesChangedPayloadV1,
   EmployeeRehiredPayloadV1,
   EmployeeStatusChangedPayloadV1,
   EmployeeTransferredPayloadV1,
@@ -288,18 +289,27 @@ import {
 import {
   AdministrationEvents,
   type AdministrationEventName,
+  AdministrationGoodsReceiptPostedPayloadV1,
+  AdministrationItemBelowMinPayloadV1,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderClosedPayloadV1,
   AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
+  AdministrationPurchaseRequestClosedPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
   AdministrationRfqAwardedPayloadV1,
   AdministrationRfqCancelledPayloadV1,
   AdministrationRfqIssuedPayloadV1,
+  AdministrationStockAdjustmentCancelledPayloadV1,
+  AdministrationStockAdjustmentPostedPayloadV1,
+  AdministrationStockAdjustmentRejectedPayloadV1,
+  AdministrationStockAdjustmentSubmittedPayloadV1,
+  AdministrationSupplierReturnPostedPayloadV1,
 } from '../modules/administration.js';
 
 // ── The shape a consumer sees ───────────────────────────────────────────────
@@ -890,10 +900,14 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   custody: { en: 'Vault custody', ar: 'عهدة الخزينة' },
   shipmentAssignment: { en: 'Shipment assignment', ar: 'تعيين شحنة' },
 
-  // administration (P2–P4): the purchasing cycle's documents, in its order.
+  // administration: the purchasing cycle's documents, in its order (P2–P4), then the stores' (P5).
   purchaseRequest: { en: 'Purchase request', ar: 'طلب شراء' },
   rfq: { en: 'Request for quotation', ar: 'طلب عروض أسعار' },
   purchaseOrder: { en: 'Purchase order', ar: 'أمر شراء' },
+  stockAdjustment: { en: 'Stock adjustment', ar: 'تسوية مخزنية' },
+  goodsReceipt: { en: 'Goods receipt', ar: 'إذن استلام' },
+  supplierReturn: { en: 'Supplier return', ar: 'مرتجع مشتريات' },
+  item: { en: 'Item', ar: 'صنف' },
 };
 
 export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -929,6 +943,7 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   rescheduled: { en: 'rescheduled', ar: 'إعادة جدولة' },
   started: { en: 'started', ar: 'بدء' },
   cancelled: { en: 'cancelled', ar: 'إلغاء' },
+  posted: { en: 'posted', ar: 'ترحيل' },
   evaluated: { en: 'evaluated', ar: 'تقييم' },
   completed: { en: 'completed', ar: 'إتمام' },
   // P-HR-TRN T4. Two words the lexicon had never needed: what happened to a seat on the day, and
@@ -973,6 +988,7 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   loginLinked: { en: 'login linked', ar: 'ربط حساب دخول' },
   loginUnlinked: { en: 'login unlinked', ar: 'فك ربط حساب دخول' },
   rosterApplied: { en: 'roster applied', ar: 'تطبيق كشف موظفين' },
+  managerLinesChanged: { en: 'direct managers changed', ar: 'تغيير المديرين المباشرين' },
   noteAdded: { en: 'note added', ar: 'إضافة ملاحظة' },
   documentUploaded: { en: 'document uploaded', ar: 'رفع مستند' },
   documentReplaced: { en: 'document replaced', ar: 'استبدال مستند' },
@@ -1409,6 +1425,7 @@ export const HR_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<HrCatalogEventName, z.Zod
   [HrEmployeeEvents.EmployeeLoginLinked]: EmployeeLoginLinkedPayloadV1,
   [HrEmployeeEvents.EmployeeLoginUnlinked]: EmployeeLoginUnlinkedPayloadV1,
   [HrEmployeeEvents.EmployeeRosterApplied]: EmployeeRosterAppliedPayloadV1,
+  [HrEmployeeEvents.ManagerLinesChanged]: ManagerLinesChangedPayloadV1,
 
   [HrEmployeeFileEvents.Created]: EmployeeFileEventPayloadV1,
   [HrEmployeeFileEvents.NoteAdded]: EmployeeFileEventPayloadV1,
@@ -1646,7 +1663,9 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 // a purchase request's submission first (P2.3), its approval and rejection with the decision that
 // settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3), and
 // its award (P3.6); a purchase order's approval, rejection and cancel (P4.5a), its submission (P4.5b)
-// and its issue (P4.6).
+// and its issue (P4.6); a stock adjustment's four, and an item gone down to its minimum (P5.3b); the
+// close of an order and of a request (P5.5); a supplier return's posting (P5.7b); and a goods
+// receipt's (P5.8).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1654,6 +1673,7 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
   [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
   [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
+  [AdministrationEvents.PurchaseRequestClosed]: AdministrationPurchaseRequestClosedPayloadV1,
   [AdministrationEvents.RfqIssued]: AdministrationRfqIssuedPayloadV1,
   [AdministrationEvents.RfqAwarded]: AdministrationRfqAwardedPayloadV1,
   [AdministrationEvents.RfqCancelled]: AdministrationRfqCancelledPayloadV1,
@@ -1662,6 +1682,14 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseOrderRejected]: AdministrationPurchaseOrderRejectedPayloadV1,
   [AdministrationEvents.PurchaseOrderIssued]: AdministrationPurchaseOrderIssuedPayloadV1,
   [AdministrationEvents.PurchaseOrderCancelled]: AdministrationPurchaseOrderCancelledPayloadV1,
+  [AdministrationEvents.PurchaseOrderClosed]: AdministrationPurchaseOrderClosedPayloadV1,
+  [AdministrationEvents.StockAdjustmentSubmitted]: AdministrationStockAdjustmentSubmittedPayloadV1,
+  [AdministrationEvents.StockAdjustmentPosted]: AdministrationStockAdjustmentPostedPayloadV1,
+  [AdministrationEvents.StockAdjustmentRejected]: AdministrationStockAdjustmentRejectedPayloadV1,
+  [AdministrationEvents.StockAdjustmentCancelled]: AdministrationStockAdjustmentCancelledPayloadV1,
+  [AdministrationEvents.SupplierReturnPosted]: AdministrationSupplierReturnPostedPayloadV1,
+  [AdministrationEvents.GoodsReceiptPosted]: AdministrationGoodsReceiptPostedPayloadV1,
+  [AdministrationEvents.ItemBelowMin]: AdministrationItemBelowMinPayloadV1,
 };
 
 export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {

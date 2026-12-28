@@ -8,14 +8,13 @@ import {
   type Locale,
   type MarketingClientDetailDto,
 } from '@ecms/contracts';
-import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
 import { localized } from '../../../shared/lib/format';
 import { RecordPapers } from '../../../shared/ui/RecordPapers';
 import { fetchClientPaper } from '../api/clients-api';
 import { useAddClientPaper, useRemoveClientPaper } from '../api/clients-queries';
-import { useWholeList } from '../api/lists-queries';
+import { usePaperKinds } from './usePaperKinds';
 
 const PAPER_RULES = {
   mimes: MARKETING_CLIENT_PAPER_MIMES,
@@ -32,12 +31,10 @@ export const ClientPapers = ({
   onScanPending: () => void;
   className?: string;
 }): JSX.Element => {
-  const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const mayEdit = can('marketingClient.edit');
-  const kinds = useWholeList('paperKinds', mayEdit);
-  const offered = (kinds.data ?? []).filter((kind) => kind.isActive);
+  const kinds = usePaperKinds('marketing.clients.papers', mayEdit);
   const add = useAddClientPaper();
   const remove = useRemoveClientPaper();
   return (
@@ -51,19 +48,7 @@ export const ClientPapers = ({
       }))}
       max={MARKETING_CLIENT_MAX_PAPERS}
       rules={PAPER_RULES}
-      kinds={{
-        options: offered.map((kind) => ({ value: kind.id, label: localized(kind.name, locale) })),
-        loading: kinds.data === undefined && kinds.isFetching,
-        problem:
-          kinds.data === undefined && kinds.isError && !kinds.isFetching
-            ? t('marketing.clients.papers.kindsFailed')
-            : kinds.data !== undefined && offered.length === 0
-              ? t('marketing.clients.papers.noKinds')
-              : undefined,
-        onOpen: () => {
-          if (kinds.isError) void kinds.refetch();
-        },
-      }}
+      kinds={kinds}
       words="marketing.clients.papers"
       mark="client"
       dialogMark="marketing"

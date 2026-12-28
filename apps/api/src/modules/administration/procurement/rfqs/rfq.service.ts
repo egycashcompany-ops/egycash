@@ -114,7 +114,7 @@ import {
   quotationToChange,
   rfqTakingQuotations,
 } from './rfq-files';
-import { notifyAwaitingAward } from './rfq-notices';
+import { notifyAwaitingAward, notifyAwaitingOrder } from './rfq-notices';
 import { awardSheetPaper, papersOf, requestPaper } from './rfq-papers';
 import {
   biddingDue,
@@ -481,6 +481,7 @@ class AdministrationRfqService {
         await auditQuotationStatusChanged(quotation, { status, withdrawReason: null });
       }
     }
+    await notifyAwaitingOrder(after);
     await announceRfqAwarded(after);
     return after;
   }

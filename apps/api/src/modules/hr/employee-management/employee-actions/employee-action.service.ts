@@ -243,6 +243,9 @@ class EmployeeActionService {
         String(employee._id),
         placeAfter(employee, input.type, asked),
         reportsChoiceOf(asked),
+        input.type === 'transfer' && input.managerId != null
+          ? await managerMovesService.employeeOfLogin(input.managerId)
+          : null,
       );
     }
     if (input.type === 'managerChange') {
@@ -612,8 +615,11 @@ class EmployeeActionService {
         const newHiredAt = new Date(String(p['hiringDate']));
         changes.push({ field: 'hiredAt', from: employee.hiredAt.toISOString(), to: newHiredAt.toISOString() });
         employee.hiredAt = newHiredAt;
-        const first = employee.employmentPeriods[0];
-        if (first !== undefined) first.hiredAt = newHiredAt;
+        // `hiredAt` is the current employment's, or the last one's: never an earlier one's.
+        const current =
+          employee.employmentPeriods.find((per) => per.exitedAt === null) ??
+          employee.employmentPeriods.at(-1);
+        if (current !== undefined) current.hiredAt = newHiredAt;
         break;
       }
       default:
@@ -649,6 +655,7 @@ class EmployeeActionService {
     // happened by now: a failure here is recorded and logged, never turned into a failed action.
     if (reports !== null) {
       let outcome: string | null;
+      let count = reports.under.sole.length;
       try {
         const settled = await managerMovesService.settle(
           String(employee._id),
@@ -657,6 +664,7 @@ class EmployeeActionService {
           actorId,
         );
         outcome = settled === null ? null : settled.outcome;
+        count = settled?.count ?? count;
       } catch (err) {
         outcome = 'failed';
         logger.error(
@@ -665,7 +673,7 @@ class EmployeeActionService {
         );
       }
       if (outcome !== null) {
-        changes.push({ field: 'directReports', from: String(reports.reportIds.length), to: outcome });
+        changes.push({ field: 'directReports', from: String(count), to: outcome });
       }
     }
     return changes;

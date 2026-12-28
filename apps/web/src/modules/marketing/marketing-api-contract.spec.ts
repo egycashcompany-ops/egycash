@@ -14,6 +14,7 @@ const own = (path: string): string => readFileSync(resolve(HERE, path), 'utf8');
 const MANIFEST = read('marketing.module.ts');
 const CLIENT_ROUTES = read('clients/client.routes.ts');
 const AREA_ROUTES = read('branch-areas/branch-area.routes.ts');
+const PRICE_ROUTES = read('price-tables/price-table.routes.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): string[] =>
@@ -33,10 +34,13 @@ const sortable = (service: string): string[] =>
   );
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the six routers it targets', () => {
+  it('mounts the nine routers it targets', () => {
     for (const prefix of [
       'clients',
       'client-sources',
+      'contracts',
+      'annexes',
+      'price-tables',
       'services',
       'areas',
       'paper-kinds',
@@ -76,6 +80,67 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     }
   });
 
+  it('contracts and annexes: their own calls, and the ones the two share', () => {
+    expect(declared(read('contracts/contract.routes.ts'))).toEqual([
+      'get /',
+      'get /export',
+      'post /',
+      'post /:id/annexes',
+      'post /:id/termination',
+    ]);
+    expect(declared(read('shared/agreement.routes.ts'))).toEqual([
+      'get /:id',
+      'patch /:id',
+      'delete /:id',
+      'post /:id/papers',
+      'get /:id/papers/:paperId',
+      'delete /:id/papers/:paperId',
+      'post /:id/submission',
+      'delete /:id/submission',
+      'post /:id/approval-decisions',
+      'post /:id/reopening',
+      'post /:id/signing',
+      'post /:id/registration',
+    ]);
+    const calls = own('api/agreements-api.ts');
+    for (const call of [
+      "contract: '/marketing/contracts',",
+      "annex: '/marketing/annexes',",
+      '`/marketing/contracts${buildQuery(params)}`',
+      '`/marketing/contracts/export${buildQuery({ ...params, locale })}`',
+      "post<MarketingContractDetailDto>('/marketing/contracts', body)",
+      'post<MarketingAnnexDetailDto>(`/marketing/contracts/${contractId}/annexes`, body)',
+      'post<MarketingContractDetailDto>(`/marketing/contracts/${id}/termination`, body)',
+      'patch<MarketingContractDetailDto>(`/marketing/contracts/${id}`, body)',
+      'patch<MarketingAnnexDetailDto>(`/marketing/annexes/${id}`, body)',
+      'get<AgreementDetails[K]>(`${BASES[kind]}/${id}`)',
+      'del<void>(`${pathOf(of)}${buildQuery({ version: of.version })}`)',
+      'post<AgreementDetails[K]>(`${pathOf(of)}/submission`',
+      'del<AgreementDetails[K]>(`${pathOf(of)}/submission${buildQuery({ version: of.version })}`)',
+      'post<AgreementDetails[K]>(`${pathOf(of)}/approval-decisions`',
+      'post<AgreementDetails[K]>(`${pathOf(of)}/reopening`',
+      "how: 'signing' | 'registration'",
+      'upload<AgreementDetails[K]>(`${pathOf(of)}/${how}`, form)',
+      'upload<AgreementDetails[K]>(`${pathOf(of)}/papers`, form)',
+      'fetchBlob(`${pathOf(of)}/papers/${paperId}`)',
+      '`${pathOf(of)}/papers/${paperId}${buildQuery({ version: of.version })}`',
+    ]) {
+      expect(calls, call).toContain(call);
+    }
+  });
+
+  it('price tables: read, saved whole, copied again', () => {
+    expect(declared(PRICE_ROUTES).slice(0, 3)).toEqual(['get /:id', 'put /:id', 'post /:id/base']);
+    const calls = own('api/price-tables-api.ts');
+    for (const call of [
+      'get<MarketingPriceTableDto>(`/marketing/price-tables/${id}`)',
+      'put<MarketingPriceTableDto>(`/marketing/price-tables/${id}`, body)',
+      'post<MarketingPriceTableDto>(`/marketing/price-tables/${id}/base`, body)',
+    ]) {
+      expect(calls, call).toContain(call);
+    }
+  });
+
   it('the three lists: read, add, edit — a row is retired, never deleted', () => {
     expect(declared(read('lists/list-row.routes.ts'))).toEqual(['get /', 'post /', 'patch /:id']);
     const calls = own('api/lists-api.ts');
@@ -104,6 +169,12 @@ describe('the headers a reader sorts by', () => {
     const clients = sorts('pages/ClientsPage.tsx');
     expect(clients).toEqual(['code', 'name.ar']);
     expect(sortable('clients/client.service.ts')).toEqual(expect.arrayContaining(clients));
+    const contracts = sorts('pages/ContractsPage.tsx');
+    expect(contracts).toEqual(['code', 'title', 'startsOn', 'termEndsOn']);
+    const keys = /SORT_KEYS: readonly SortKey\[\] = \[([^\]]*)\]/u.exec(
+      read('contracts/contract.service.ts'),
+    )?.[1];
+    for (const key of contracts) expect(keys, key).toContain(`'${key}'`);
     const lists = sorts('pages/SetupPage.tsx');
     expect(lists).toEqual(['sortOrder', 'name.ar']);
     expect(sortable('lists/list-row.service.ts')).toEqual(expect.arrayContaining(lists));

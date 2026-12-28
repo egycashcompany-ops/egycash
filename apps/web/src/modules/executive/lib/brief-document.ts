@@ -13,6 +13,7 @@ import {
   type ExecutiveDecisionDto,
   type ExecutiveDiarySummaryDto,
   type ExecutiveFiguresDto,
+  type LocalizedString,
 } from '@ecms/contracts';
 import { EGYCASH_LOGO } from '@ecms/contracts/egycash-logo';
 import { translate } from '../../../platform/localization/i18n';
@@ -208,6 +209,26 @@ const branchTable = (dto: ExecutiveFiguresDto): string => {
 const clipped = (text: string, most: number): string =>
   text.length <= most ? text : `${text.slice(0, most - 1).trimEnd()}…`;
 
+const shortName = ({ ar, en }: LocalizedString): LocalizedString => ({
+  ar: clipped(ar, 24),
+  en: clipped(en, 24),
+});
+
+/**
+ * A request as the paper names it: an order's supplier and an adjustment's warehouse go by a name that
+ * leaves its row one line.
+ */
+const onPaper = (request: ExecutiveDecisionDto): ExecutiveDecisionDto => {
+  const { detail } = request;
+  if (detail.kind === 'purchaseOrder' && detail.supplierName !== null) {
+    return { ...request, detail: { ...detail, supplierName: shortName(detail.supplierName) } };
+  }
+  if (detail.kind === 'stockAdjustment') {
+    return { ...request, detail: { ...detail, warehouseName: shortName(detail.warehouseName) } };
+  }
+  return request;
+};
+
 const more = (left: number): string[] =>
   left > 0
     ? [
@@ -259,7 +280,7 @@ export const briefDocument = ({ dto, decisions, appointments, diary }: BriefCont
                           (request) =>
                             `${esc(decisionTitle(t, 'ar', request))} <span class="muted">(${esc(
                               [
-                                decisionMeta(t, 'ar', request, nameOf(request.branchId)),
+                                decisionMeta(t, 'ar', onPaper(request), nameOf(request.branchId)),
                                 waitedFor(request.waitingSince, now, 'ar'),
                               ]
                                 .filter((part) => part !== '')

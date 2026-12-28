@@ -3,6 +3,7 @@
 import { Router, type Request, type Response } from 'express';
 import { z, type ZodType } from 'zod';
 import {
+  CreateMarketingAreaSchema,
   CreateMarketingListRowSchema,
   CreateMarketingServiceSchema,
   ListMarketingRowsQuerySchema,
@@ -16,7 +17,11 @@ import {
 import { authContext } from '../../../platform/auth';
 import { companyWide } from '../../../platform/rbac';
 import { asyncHandler, created, ok, okPage, validate, validated } from '../../../platform/web';
-import { toMarketingListRowDto, toMarketingServiceDto } from '../marketing.mappers';
+import {
+  toMarketingAreaDto,
+  toMarketingListRowDto,
+  toMarketingServiceDto,
+} from '../marketing.mappers';
 import { type MarketingListRowDoc } from './list-row.model';
 import {
   marketingAreas,
@@ -30,10 +35,12 @@ const IdParamSchema = z.object({ id: objectId() }).strict();
 const listRouter = <D extends MarketingListRowDoc, Create extends CreateMarketingListRow>(list: {
   service: MarketingListService<D, Create>;
   createSchema: ZodType<Create>;
-  toDto: (row: D) => MarketingListRowDto;
+  /** What answers these rows, once whatever else they name has been read. */
+  dtoOf: (rows: readonly D[]) => Promise<(row: D) => MarketingListRowDto>;
   readKeys: [string, ...string[]];
 }): Router => {
-  const { service, createSchema, toDto, readKeys } = list;
+  const { service, createSchema, dtoOf, readKeys } = list;
+  const one = async (row: D): Promise<MarketingListRowDto> => (await dtoOf([row]))(row);
   const router = Router();
   router.get(
     '/',
@@ -41,7 +48,8 @@ const listRouter = <D extends MarketingListRowDoc, Create extends CreateMarketin
     validate({ query: ListMarketingRowsQuerySchema }),
     asyncHandler(async (req: Request, res: Response) => {
       const { query } = validated<never, ListMarketingRowsQuery>(req);
-      okPage(res, await service.list(query), toDto);
+      const page = await service.list(query);
+      okPage(res, page, await dtoOf(page.items));
     }),
   );
   router.post(
@@ -50,7 +58,7 @@ const listRouter = <D extends MarketingListRowDoc, Create extends CreateMarketin
     validate({ body: createSchema }),
     asyncHandler(async (req: Request, res: Response) => {
       const { body } = validated<Create>(req);
-      created(res, toDto(await service.create(body, authContext(req))));
+      created(res, await one(await service.create(body, authContext(req))));
     }),
   );
   router.patch(
@@ -59,7 +67,7 @@ const listRouter = <D extends MarketingListRowDoc, Create extends CreateMarketin
     validate({ body: UpdateMarketingListRowSchema, params: IdParamSchema }),
     asyncHandler(async (req: Request, res: Response) => {
       const { body, params } = validated<UpdateMarketingListRow, never, { id: string }>(req);
-      ok(res, toDto(await service.update(params.id, body, authContext(req))));
+      ok(res, await one(await service.update(params.id, body, authContext(req))));
     }),
   );
   return router;
@@ -69,15 +77,21 @@ export const buildMarketingServicesRouter = (): Router =>
   listRouter({
     service: marketingServices,
     createSchema: CreateMarketingServiceSchema,
-    toDto: toMarketingServiceDto,
+    dtoOf: async () => toMarketingServiceDto,
     readKeys: ['marketingCatalog.view'],
   });
 
 export const buildMarketingAreasRouter = (): Router =>
   listRouter({
     service: marketingAreas,
-    createSchema: CreateMarketingListRowSchema,
-    toDto: toMarketingListRowDto,
+    createSchema: CreateMarketingAreaSchema,
+    dtoOf: async (rows) => {
+      const around = rows.flatMap((row) =>
+        row.insideAreaId == null ? [] : [String(row.insideAreaId)],
+      );
+      const names = await marketingAreas.names(around);
+      return (row) => toMarketingAreaDto(row, names);
+    },
     readKeys: ['marketingCatalog.view'],
   });
 
@@ -86,6 +100,6 @@ export const buildMarketingPaperKindsRouter = (): Router =>
   listRouter({
     service: marketingPaperKinds,
     createSchema: CreateMarketingListRowSchema,
-    toDto: toMarketingListRowDto,
+    dtoOf: async () => toMarketingListRowDto,
     readKeys: ['marketingCatalog.view', 'marketingClient.view'],
   });

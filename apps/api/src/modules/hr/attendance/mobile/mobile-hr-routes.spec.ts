@@ -68,9 +68,10 @@ describe('HR’s phone check-in routes are each behind their own key', () => {
     });
   });
 
-  it('reviews the refused attempts on `view`, and offers nothing else', () => {
+  it('reviews the refused attempts, and their summary by area, on `view` — and nothing else', () => {
     expect(gates(buildAttendancePunchAttemptsRouter())).toEqual({
       'GET /': [true, 'attendanceAttempt.view'],
+      'GET /by-area': [true, 'attendanceAttempt.view'],
     });
   });
 });

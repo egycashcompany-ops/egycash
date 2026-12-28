@@ -731,22 +731,33 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
 
   // ── Administrative Affairs ─────────────────────────────────────────────────
   // An item moves the item screens; a unit or a category moves the catalogs screen and every item
-  // screen that names one (administration-module-design-integration.md §9.4); `stock` joins in P5.
+  // screen that names one (administration-module-design-integration.md §9.4). An item and a unit move the
+  // stock's lists too, which show the item's name, its minimum and its unit (P5.2). An item moves the goods
+  // receipts as well: a draft says of its lines which of them a store keeps, and in what unit now (P5.W4b).
   // A category also moves the supplier screens, whose rows and records name the categories each
   // supplier supplies (P1b.W); no supplier names a unit.
-  'administration.item': [['administration', 'items']],
+  'administration.item': [
+    ['administration', 'items'],
+    ['administration', 'stock'],
+    ['administration', 'goodsReceipts'],
+  ],
   'administration.catalogItem': [
     ['administration', 'catalogs'],
     ['administration', 'items'],
+    ['administration', 'stock'],
   ],
   'administration.itemCategory': [
     ['administration', 'catalogs'],
     ['administration', 'items'],
     ['administration', 'suppliers'],
   ],
-  // A warehouse moves the warehouse register and the home's count. The branch options are their
-  // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
-  'administration.warehouse': [['administration', 'warehouses']],
+  // A warehouse moves the warehouse register and the home's count, and the stock's lists, which name
+  // it (P5.2). The branch options are their own subtree (`warehouseBranchOptions`): no warehouse write
+  // changes what a key reaches.
+  'administration.warehouse': [
+    ['administration', 'warehouses'],
+    ['administration', 'stock'],
+  ],
   // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
   // its papers included (§9.4) — the RFQs that invite it (P3.2), and the orders written to it (P4.4).
   'administration.supplier': [
@@ -776,11 +787,41 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'purchaseRequests'],
   ],
   // A purchase order moves its own screens, those of the requests it buys for — their record and the
-  // queue's hint — and its RFQ's record, which lists it (P4 plan §10.1).
+  // queue's hint — its RFQ's record, which lists it, the stock's list of what is low, which says what is
+  // on order (P5.2), the receipts written on it, whose drafts say what is still to come (P5.6), and
+  // senior management's page, where one at the company's rung waits (P4 plan §10.1).
   'administration.purchaseOrder': [
     ['administration', 'purchaseOrders'],
     ['administration', 'purchaseRequests'],
     ['administration', 'rfqs'],
+    ['administration', 'stock'],
+    ['administration', 'goodsReceipts'],
+    ['executive', 'decisions'],
+  ],
+  // What the stores hold moves the stock's lists (P5 plan §10.1).
+  'administration.stock': [['administration', 'stock']],
+  // A stock adjustment moves its own screens, and senior management's page, where one at the company's
+  // rung waits. What its posting does to the stock arrives on the stock's own signal (P5 plan §10).
+  'administration.stockAdjustment': [
+    ['administration', 'stockAdjustments'],
+    ['executive', 'decisions'],
+  ],
+  // An opening balance, the same.
+  'administration.openingBalance': [['administration', 'openingBalances']],
+  // A goods receipt moves its own screens, and the orders', where what stands on one is told (P5.6). It is
+  // also how a store's branch hears that what is due there changed, from an order it may not open; and what
+  // is left to return of a receipt is told on each draft return of it (P5.7).
+  'administration.goodsReceipt': [
+    ['administration', 'goodsReceipts'],
+    ['administration', 'purchaseOrders'],
+    ['administration', 'supplierReturns'],
+  ],
+  // A supplier return moves its own screens, its receipt's, which names what went back of it, and the
+  // orders', whose lines may bring again what was returned (P5.7).
+  'administration.supplierReturn': [
+    ['administration', 'supplierReturns'],
+    ['administration', 'goodsReceipts'],
+    ['administration', 'purchaseOrders'],
   ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
@@ -788,16 +829,27 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'compliance.document': [['compliance', 'folders']],
   // Marketing and Contracts (marketing-module-design.md §12.1): the clients subtree holds the rows
   // waiting to be linked too; a paper kind's name is on a client's papers, and an area's on the
-  // branches that are in it.
-  'marketing.client': [['marketing', 'clients']],
-  'marketing.service': [['marketing', 'lists']],
+  // branches that are in it. A contract and its annexes are read together, prices included (§12.2), and
+  // name its client, its services, the areas it prices and the kinds of its papers.
+  'marketing.client': [
+    ['marketing', 'clients'],
+    ['marketing', 'contracts'],
+  ],
+  'marketing.contract': [['marketing', 'contracts']],
+  'marketing.annex': [['marketing', 'contracts']],
+  'marketing.service': [
+    ['marketing', 'lists'],
+    ['marketing', 'contracts'],
+  ],
   'marketing.area': [
     ['marketing', 'lists'],
     ['marketing', 'branchAreas'],
+    ['marketing', 'contracts'],
   ],
   'marketing.paperKind': [
     ['marketing', 'lists'],
     ['marketing', 'clients'],
+    ['marketing', 'contracts'],
   ],
   'marketing.branchAreas': [['marketing', 'branchAreas']],
   // Senior management (executive-module-design.md §6): the diary subtree is the two registers and
@@ -923,7 +975,11 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'platform.application': [['me', 'applications']],
   'platform.applicationCategory': [['me', 'applications']],
   'platform.applicationSection': [['me', 'applications']],
-  'platform.setting': [['platform', 'settings']],
+  // The org chart too: the reporting lines' switch is a setting, and the chart says whether it is on.
+  'platform.setting': [
+    ['platform', 'settings'],
+    ['organization', 'org-chart'],
+  ],
   'platform.messagingConfig': [['platform', 'messaging']],
   'platform.scheduledTask': [['platform', 'scheduled-tasks']],
   'platform.notificationTemplate': [['platform', 'notification-templates']],

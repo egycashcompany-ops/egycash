@@ -357,7 +357,9 @@ runs — so the manager-relationship authorization, the approval machinery and t
 templates are reused rather than rebuilt. The manager step authorizes by **relationship** (the
 subject's current manager), the HR step by `attendance.decideRegularization` — the same split
 Leave's R9 established. HR direct edits (with a mandatory reason) remain available and are
-audited as such.
+audited as such. Each step tells whoever decides it: the manager when the request is filed, HR when
+there is no manager or once the manager has approved. A direct edit asks nobody, so it tells only
+the employee, of the result.
 
 Final approval applies the change and triggers a recompute of the day; rejection at either
 step leaves the record untouched with the reason stored. A regularization on a **frozen** day is
@@ -476,7 +478,7 @@ page, so the count was never going to hold. Six routed screens plus one profile 
 | 1 | **My attendance** (ESS) | index + `me` | none — own scope by construction | — |
 | 2 | **Daily sheet** | `daily` | `attendance.view` | `hr.attendance-daily` |
 | 3 | **Employee month** | `employees/:id` | `attendance.view` | — (same page as the daily sheet) |
-| 4 | **Regularization queue** | `regularizations` | `attendance.decideRegularization` | `hr.attendance-regularizations` |
+| 4 | **Regularization queue** | `regularizations` | its first tab none — what waits for the reader, by relationship; the others `attendance.decideRegularization` and `attendance.decideApprove` | `hr.attendance-regularizations` |
 | 5 | **Shifts catalog** | `shifts` | `attendance.manageShifts` | `hr.attendance-shifts` |
 | 6 | **Shift assignments** | `assignments` | `attendance.assign` | `hr.attendance-assignments` |
 | — | **Attendance tab on the employee profile** | (tab, not a route) | the profile's own gate | — |
@@ -771,9 +773,9 @@ employee's own phone, beside the fingerprint device. The contracts are
 
 | # | Ruling | What it means in the code |
 |---|---|---|
-| **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. | A phone whose browser asks for the desktop site is a phone (v1.9). `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
-| **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. A browser allowed an approximate location only gives about ±2,000 m however long it waits, so under «موقعك غير دقيق بما يكفي» the card opens the steps to turn precise location on, for an iPhone or an Android phone («كيف أفعّل الموقع الدقيق؟», `PreciseLocationHelp`). The limit itself does not move. |
-| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone, in the browser it was registered in, cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee. **The key is one browser's, the credential is the phone's**: the registered phone in a browser without its key — another browser, a private tab, an iPhone's home-screen app beside Safari, or the same one after its storage was cleared — confirms itself with the registration's fingerprint credential («هذا موبايلي المسجّل»), and that browser's key takes the old one's place. HR is needed for another phone only (v1.8). **A browser that cannot ask for a fingerprint** (some phone makers' own, a page inside another app) is offered neither: the card names the browser to open, Chrome or on an iPhone Safari, and names it too after a fingerprint that failed in any other browser (v1.10). |
+| **D13.1** | **From the phone only, for every employee, inside any active area HR draws** (an outline or a circle). Outside every area the punch is refused, and **every refused attempt is kept** for HR to review. **The card says before the press** whether the person is inside, and outside names the nearest area and how far it is (owner, 2026-12-27, v1.11). | The server answers the card (`…/place`) with the punch's own test (`placeAgainstAreas` over `areaForPunch`), so the two cannot disagree, no outline reaches a phone, and the position asked about is neither stored nor logged, nor sent with an error report. It never holds the button: a press from outside is how HR learns an area is drawn too tight. A phone whose browser asks for the desktop site is a phone (v1.9). `hr_attendance_areas` (organization-wide); `hr_attendance_punch_attempts`, append-only, kept `PUNCH_ATTEMPT_RETENTION_DAYS` — and never in `hr_attendance_punches`, which the engine reads as evidence of presence. |
+| **D13.2** | **The location must be on**; no fix, a refused permission or a fix too rough is a refusal (kept). | `positionRefusal`; an edge tolerance of `MOBILE_PUNCH_EDGE_TOLERANCE_M`, capped by the fix's own accuracy. A browser allowed an approximate location only gives about ±2,000 m however long it waits, so under «موقعك غير دقيق بما يكفي» the card opens the steps to turn precise location on, for an iPhone or an Android phone («كيف أفعّل الموقع الدقيق؟», `LocationHelp`). The limit itself does not move. A browser that was once answered «no» does not let the page ask again, and the phone may keep the location from the browser altogether, so under «استخدام الموقع محظور لهذه الصفحة» the same place opens the steps to allow it («كيف أسمح باستخدام الموقع؟»). |
+| **D13.3** | **«Record the phone so we know it is the person's phone»** — with **no HR approval**: «موضوع اعتماد الموبايل دا مش فعال قوي ! الغيه .. هو يسجل بالموبايل واحنا نسجل موبايله وخلاص». | A browser reads neither the SIM nor the MAC, so the phone is bound by a non-extractable P-256 key made on it and a WebAuthn credential made on it with user verification (the fingerprint). The first phone registered is `active` at once; one active phone a person is a unique index; HR's one action is to remove it, then the employee registers the new phone. A punch from any other phone is refused (`deviceMismatch`) and kept. **One phone serves one employee at a time**: the key is the phone's, one for the browser whoever signs in on it, and an active registration holds it (`ux_active_keyId`) — a colleague signed in on somebody's registered phone, in the browser it was registered in, cannot register it as theirs too (`MOBILE_DEVICE_TAKEN`) until HR removes that registration. This is what the approval step used to guarantee. **The key is one browser's, the credential is the phone's**: the registered phone in a browser without its key — another browser, a private tab, an iPhone's home-screen app beside Safari, or the same one after its storage was cleared — confirms itself with the registration's fingerprint credential («هذا موبايلي المسجّل»), and that browser's key takes the old one's place. HR is needed for another phone only (v1.8). **A browser that cannot ask for a fingerprint** (some phone makers' own, a page inside another app) is offered neither: the card names the browser to open, Chrome or on an iPhone Safari, and names it too after a fingerprint that failed in any other browser (v1.10). On an Android before 7 no browser can: the card says so, and names the fingerprint device or a newer phone (v1.12). |
 | **D13.4** | **One check-in and one check-out a day from the phone.** | A unique partial index on the punch, `{employeeId, workDate, direction}` where `source: 'mobile'`; a double tap answers `alreadyRecorded` with the day as it already is. The slot is held whether the punch counts or not, so **a punch the engine could never count is not written at all** (`punchHeldBack`, answered `held`): one less than the re-tap gap after the last scan the engine keeps, while the day still lacks what the punch is for. The gap is the organization setting the engine collapses re-taps by, `hr.attendance.minPunchGapMinutes` (10 minutes by default; 0 holds nothing back), carried on the card as `minPunchGapMinutes`. Inside it the engine folds the punch into that scan whatever its direction or source — the counted check-in, a reader's check-out pressed by mistake on arrival, a reader scan with no direction at the exit — so it could never count, and, written, it would take the day's one phone punch of that kind from the real one. The test is strictly less than the gap: exactly the gap apart is two visits, as the collapse measures it. The card holds the button until `retapOpensAt` (that scan + the gap) and says from when. A punch the day does not lack — a check-in after the reader's, a check-out after one — is written: recorded, not counted («بس هنسجلها عادى»). The card is told which of the date's phone punches are spent (`phoneRecorded`) and offers no punch of a spent kind: a phone check-out that a reader scan synced afterwards swallowed still holds its slot, and a press could only answer «already recorded»; nor does yesterday keep the card for a punch whose phone slot is spent. **The answer says what became of the punch** (`outcome`: `recorded` · `held` · `stale` · `alreadyRecorded`), and the card says «recorded» for `recorded` alone. |
 | **D13.5** | **Beside the device, not instead of it**: punched on the device is punched; punched on both, **the first counts**: «الاولى لان لو حسبت التانية هيتحسب متأخر ! بس هنسجلها عادى», and «لو بصم على الموبايل وبصم على البصمة احسب الاولى». | **A phone punch is one more scan, read by the engine's own counting** — `countedPunches` in `derive-day.ts`, the owner's rule of 19 November: the arrival is the first check-in, the departure the first check-out after it, and re-taps are collapsed first by `hr.attendance.minPunchGapMinutes`. The phone has no counting window of its own (the fifteen-minute `DUPLICATE_PUNCH_WINDOW_MINUTES` of v1.4 is gone, see the review trail), and `deriveDay` and the welcome card — through `countedPair`, the same collapse and the same pair, handed back as the card's own rows — read the same two scans, so the two cannot disagree. **Two additions are the phone's, both turning on `source: 'mobile'`.** (1) **A phone punch names its day**: it counts on the work date it was written for and on no other (`attributePunches`), whatever the overlapping windows of a night or a 24-hour shift say — which is why the card chooses that date inside the engine's own window (`punchWindowFor`): a date whose window does not hold the punch would count it on no day and spend its one phone punch of that kind, so the card never names one, and when no date's window holds the punch yet it writes nothing and says from when (`dayOpensAt`). (2) **A phone check-in never outranks an earlier scan at a reader**: when the arrival would be a phone check-in, an earlier scan that is not a check-out is the arrival instead — a presence-only reader's scan at 08:40 and the phone's check-in at 09:10 make an arrival at 08:40, not a late one at 09:10. The later check-in is «بس هنسجلها عادى»: recorded, flagged `repeatedPunches`, and never the departure either — the engine's «last scan» fallback skips a phone check-in, or 08:40 then 09:00 would read as a day that ended at nine. Whichever came second: after a phone check-in, a reader check-in within two hours (`PHONE_CHECK_IN_REPEAT_MS`) is the repeat, so the phone at 09:00 and the reader's «حضور» at 09:20 are an arrival and its repeat, not a twenty-minute day; a reader check-in later than that is read by `main`'s rule, so a reader left on «حضور» at the exit at 17:00 still ends the day (two reader check-ins keep `main`'s rule). The check-out takes no addition: the first check-out after the arrival is the departure, whichever recorded it (a phone check-out at 17:00 beats the reader's at 17:30, and the other way round). A reader scan with no direction is not a check-out — a lunch break reaches ECMS as one — so it does not close the day ahead of a phone check-out after it. The engine still reports such a last scan as the departure until somebody checks out, so the card carries each punch's `direction` and treats the day as checked out only on an `out`: over a last scan it keeps offering the check-out, and on a screen that shows both times it marks that scan «آخر بصمة حتى الآن». A check-in alone reads `checkedIn`. |
 
@@ -782,7 +784,7 @@ employee's own phone, beside the fingerprint device. The contracts are
 phone, re-taps collapsed by the setting and by nothing else.
 
 **The employee's own endpoints** (`/hr/attendance/mobile/me`, `…/device/options`, `…/device`,
-`…/device/confirm/options`, `…/device/confirm`, `…/punch/options`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
+`…/device/confirm/options`, `…/device/confirm`, `…/punch/options`, `…/place`, `…/punch`, `…/attempts`) authenticate and nothing more: the employee is the
 signed-in account's, never an id from the request. A punch is checked in one order — this
 session's challenge for this kind (409 when spent, nothing kept); a phone, a registered phone, that
 phone's key and credential; the fingerprint; the phone key's signature over the challenge, the kind
@@ -890,7 +892,7 @@ guard and its navigation row do:
 |---|---|---|---|
 | «مناطق الحضور» | `/attendance/areas` · `GET/POST /hr/attendance/areas`, `PATCH/DELETE …/:id` | `attendanceArea.view` reads; `attendanceArea.manage` draws, edits, pauses, removes | Organization-wide: an area is nobody's branch |
 | «موبايلات الحضور» | `/attendance/mobile-devices` · `GET /hr/attendance/mobile-devices`, `POST …/:id/revoke` | `attendanceMobileDevice.view` reads (`status`, `employeeId`, `q` by code or name); `attendanceMobileDevice.revoke` removes, with a required reason | The employee's branch, as on a punch |
-| «محاولات الحضور المرفوضة» | `/attendance/punch-attempts` · `GET /hr/attendance/punch-attempts` | `attendanceAttempt.view` (`from`, `to`, `reason`, `employeeId`; newest first) | The employee's branch |
+| «محاولات الحضور المرفوضة» | `/attendance/punch-attempts` · `GET /hr/attendance/punch-attempts`, `GET …/by-area` | `attendanceAttempt.view` (`from`, `to`, `reason`, `employeeId`, `areaId`; newest first). The summary by nearest area takes `from` and `to` | The employee's branch |
 
 **No approve key** on the phones — D13.3 withdrew the approval step, so HR's one power over a phone
 is to remove it. The five keys are held by super-admin (it tracks the whole registry) and granted
@@ -907,8 +909,12 @@ on their screen's read key; a refused attempt is not audited — it is itself th
 
 - **It only reads.** There is no write route behind it and no action on a row. Resending a link,
   resetting a password and suspending an account stay on «المستخدمون», behind `user.*`.
-- **Who is on it:** everybody employed now who has a login. An employee without one is on neither side
-  of the count, even if they punched at the reader: the roster upload, for one, makes no login.
+- **Who is on it:** everybody employed now, with a login or without one. It listed only those with one
+  until the owner asked for the rest (2026-12-28: «عايزك تزود الناس اللى معملتش ومفعلتش .. أنت ظاهرلى فقط
+  اللى عمل»).
+- **«بدون حساب»** is an employee no login is found for: the roster upload, for one, makes none, and a
+  deleted login counts as none even while its id is still on the employee. They come after everybody
+  else in the order the page opens on, the newest account first, so the figure is the way to them.
 - **«مُفعّل»** is a login whose owner chose a password. A login is made at the hire, waiting for that
   password, so «لم يُفعَّل بعد» includes people who never opened the link. A login HR reset waits again
   and counts there too; a suspended one keeps the state it had and says it cannot sign in.
@@ -918,8 +924,11 @@ on their screen's read key; a refused attempt is not audited — it is itself th
   is the daily sheet's (`loadDayInputs`), so a night shift's check-out counts on the evening it closes;
   a replaced scan belongs to the day that shows its replacement.
 - The people are today's, whatever the day: somebody hired after the day shown is under «لم يبصموا».
-- The five figures cover everybody the branch and the search match; the other filters narrow the rows
-  only.
+- The six figures cover everybody the branch and the search match; the other filters narrow the rows
+  only. «إجمالي الحسابات» is the activated and the waiting together; with «بدون حساب» it is everybody, and
+  so are «بصموا» and «لم يبصموا» together.
+- The employees list prints the same two answers in «حساب» and «التفعيل», from the same rule
+  (`employees/employee-account.ts`).
 
 ---
 
@@ -1152,3 +1161,35 @@ server's limit stopped them. A browser without WebAuthn (`canAskFingerprint`) no
 fail (OPPO's appears to), so after a fingerprint that failed in any browser but Chrome or Safari
 (`inMainBrowser`) the card says to try again and, if it goes on, to open that one. No browser is
 blocked by its name: one that works, like Samsung Internet 30, goes on working.
+
+v1.11 (2026-12-27) — **The card says inside or outside before the press, and the refusals are gathered by
+area (§18, D13.1).** Approved by the owner the same day («أيوه عدّل كارت الحضور وصفحة المحاولات المرفوضة»). On
+27 December, 06:30 to 07:50, about 234 people pressed and about 52 of them were refused `outsideAreas`,
+195 times between them; about 40 were accepted later that day. The people are estimated from the request
+log, which names nobody. A retry succeeded more often the longer it waited, as with somebody arriving and
+not as with a GPS settling, and the card had shown them all a green «تم تحديد موقعك».
+- **The card** asks the server about the position it would punch with (`shouldAskPlace`: when the
+  position has moved, at most once in four seconds, and not while the punch waits for its time) and
+  says «أنت داخل منطقة الحضور» or how far the nearest area is. Green now means inside. A person whose phone's
+  own error reaches the area is told to wait for a finer position, any other to walk. With no answer the
+  card says only that the location was found, in grey. A refusal stays on the card until the next press,
+  even once the person is inside: the press carried the position of the tap, and a green card alone
+  would send somebody who walked in under the fingerprint prompt away believing they had checked in.
+- **`GET /hr/attendance/punch-attempts/by-area`** counts people, not presses: each once for an area, at
+  the middle of their days' first attempts (`attemptsByArea`). Areas are ordered by the people refused
+  within `REFUSED_NEAR_METERS` (100 m) of the edge. The page marks «راجع حدودها» when they are three or
+  more, at least half of those refused there, and farther than their own phones' error. The mark asks
+  about the outline as it stands, so it reads only the attempts made since the area last changed, and
+  never marks a paused or removed one; the figures beside it are the whole period's, and a change made
+  inside the period is dated on the row. It is a prompt to open the map: people pressing at the gate
+  look the same.
+- **Unchanged:** what is accepted and what is refused. The 100 m accuracy limit and the 25 m edge
+  tolerance stand.
+
+v1.12 (2026-12-28) — **A phone no browser can help is told so (§18, D13.3).** The owner, over an OPPO F3
+(Android 6) whose card said to open Chrome: it was in Chrome. The last Chrome for Android 6 is 106, and it
+has no WebAuthn there, so v1.10's words sent the person round in a circle. They had tried Opera too. Where
+the browser cannot ask for a fingerprint and the phone's Android is before 7 (`isTooOld`), the card now
+says the phone cannot do it, and to use the fingerprint device or a newer phone. Asking for the desktop
+site, such a phone names no Android, and is known by a Chrome no later than 106. From 24 to 28 December
+one model on such an Android asked for the card, and one request had the desktop form.

@@ -30,6 +30,8 @@ import type { ApprovalChainPin } from './approval.service';
 const mocks = vi.hoisted(() => ({
   findActiveForType: vi.fn(),
   findForPlace: vi.fn(),
+  everWritten: vi.fn(),
+  ensureCollection: vi.fn(),
   create: vi.fn(),
   updateById: vi.fn(),
   approversFor: vi.fn(),
@@ -46,6 +48,8 @@ vi.mock('./workflow.repository', () => ({
   approvalWorkflowRepository: {
     findActiveForType: mocks.findActiveForType,
     findForPlace: mocks.findForPlace,
+    everWritten: mocks.everWritten,
+    ensureCollection: mocks.ensureCollection,
     create: mocks.create,
     updateById: mocks.updateById,
   },
@@ -1351,5 +1355,52 @@ describe('saving a chain (setWorkflow)', () => {
     mocks.updateById.mockRejectedValueOnce(lost);
     await expect(approvalService.setWorkflow(input({ basedOn }), actor())).rejects.toBe(lost);
     expect(mocks.record).not.toHaveBeenCalled();
+  });
+});
+
+describe('the chain a type starts with (ensureChain)', () => {
+  const steps = [rung('organization'), rung('organization', 'leave.approveFinal')];
+  const written = () => row(steps, { requestType: 'marketing.contract' });
+
+  it('is written for the whole company, and audited, while no chain of the type ever was', async () => {
+    mocks.everWritten.mockResolvedValue(false);
+    mocks.create.mockResolvedValue(written());
+    await approvalService.ensureChain('marketing.contract', steps);
+    expect(mocks.ensureCollection.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.create.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(mocks.create).toHaveBeenCalledExactlyOnceWith(
+      {
+        requestType: 'marketing.contract',
+        departmentCatalogId: null,
+        branchId: null,
+        steps,
+        isActive: true,
+      },
+      { by: null },
+    );
+    expect(auditedChanges()).toContainEqual({
+      field: 'steps',
+      old: null,
+      new: 'leave.approve@organization → leave.approveFinal@organization',
+    });
+  });
+
+  it('is left as an administrator made it, edited or deleted', async () => {
+    mocks.everWritten.mockResolvedValue(true);
+    await approvalService.ensureChain('marketing.contract', steps);
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it('is written by one of two processes that start together; any other failure is thrown', async () => {
+    mocks.everWritten.mockResolvedValue(false);
+    mocks.create.mockRejectedValueOnce(new ConflictError('E11000 duplicate key'));
+    await approvalService.ensureChain('marketing.contract', steps);
+    expect(mocks.record).not.toHaveBeenCalled();
+
+    const lost = new Error('connection lost');
+    mocks.create.mockRejectedValueOnce(lost);
+    await expect(approvalService.ensureChain('marketing.contract', steps)).rejects.toBe(lost);
   });
 });

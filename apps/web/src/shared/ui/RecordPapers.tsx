@@ -7,7 +7,8 @@
 // What a paper offers comes from its scan state, read on the record and never stored (§11.5): a clean
 // or unscanned file opens; one still being scanned waits, the record reading itself again with
 // backoff; a blocked file never opens; a file gone or archived says so. A writer removes one in any
-// state. Every word is the caller's, under `words`; so are the calls, which carry the record's version.
+// state, but one the record keeps (`kept`). Every word is the caller's, under `words`; so are the
+// calls, which carry the record's version.
 //
 // The shared picker checks a file's size and nothing else on a drop, so the add refuses a file of
 // another type itself, before it is sent: the server's own refusal names its category's key.
@@ -41,6 +42,8 @@ export interface RecordPaper {
   scanStatus: ScanStatus | null;
   /** What kind of paper it is, for a record whose papers have kinds, in the reader's language. */
   kindName?: string | null;
+  /** The record keeps it, so nobody is offered to remove it: a contract's signed copy. */
+  kept?: boolean;
 }
 
 /** A paper to file; `kindId` is '' on a record whose papers have no kinds. */
@@ -83,6 +86,7 @@ const AddPaperDialog = ({
   kinds,
   busy,
   onAdd,
+  fileProblem,
 }: {
   open: boolean;
   onClose: () => void;
@@ -93,6 +97,7 @@ const AddPaperDialog = ({
   kinds: PaperKinds | undefined;
   busy: boolean;
   onAdd: (paper: NewPaper) => Promise<unknown>;
+  fileProblem: ((failure: unknown) => string | undefined) | undefined;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -114,7 +119,10 @@ const AddPaperDialog = ({
     setOpening((n) => n + 1);
     kinds?.onOpen?.();
   }, [open]);
+  const refusedFile = failure === null ? undefined : fileProblem?.(failure);
   const pick = (files: File[]): void => {
+    // What was refused of the file goes with it.
+    if (refusedFile !== undefined) setFailure(null);
     const picked = files[0] ?? null;
     if (picked !== null && !paperTypeAllowed(rules.mimes, picked)) {
       setFile(null);
@@ -188,7 +196,7 @@ const AddPaperDialog = ({
         hint={t(`${words}.fileHint`)}
         required
         missing={required.isMissing('file')}
-        error={wrongType ? t(`${words}.wrongType`) : undefined}
+        error={wrongType ? t(`${words}.wrongType`) : refusedFile}
       >
         <FileUpload
           key={opening}
@@ -279,6 +287,7 @@ export const RecordPapers = ({
   adding: addBusy,
   removing: removeBusy,
   onAdd,
+  fileProblem,
   onRemove,
   load,
   onScanPending,
@@ -303,6 +312,8 @@ export const RecordPapers = ({
   adding: boolean;
   removing: boolean;
   onAdd: (paper: NewPaper) => Promise<unknown>;
+  /** What a refused add says of the file itself, said at its box too; without it, the alert says all. */
+  fileProblem?: (failure: unknown) => string | undefined;
   onRemove: (paperId: string) => Promise<unknown>;
   /** The record's own route for a paper's bytes. */
   load: (paperId: string) => Promise<Blob>;
@@ -398,7 +409,7 @@ export const RecordPapers = ({
                         <EyeIcon className="h-4 w-4" />
                       </Button>
                     )}
-                    {mayEdit && (
+                    {mayEdit && paper.kept !== true && (
                       <Button
                         size="icon"
                         variant="ghost"
@@ -428,6 +439,7 @@ export const RecordPapers = ({
           kinds={kinds}
           busy={addBusy}
           onAdd={onAdd}
+          fileProblem={fileProblem}
         />
       )}
       {mayEdit && (

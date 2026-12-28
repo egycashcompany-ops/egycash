@@ -65,7 +65,7 @@ export const CompanyDialog = ({
     }
     setUploading(true);
     try {
-      const uploaded = await uploadCompanyLogo(file, categoryId);
+      const uploaded = await uploadCompanyLogo(file, categoryId, company?.id);
       setLogoFileId(uploaded.id);
       toast.success(t('gold.companies.logoUploaded'));
     } catch (err) {

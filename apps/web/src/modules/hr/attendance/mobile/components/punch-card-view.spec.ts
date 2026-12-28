@@ -5,17 +5,22 @@
 // هيتحسب متأخر ! بس هنسجلها عادى»). Each case below names the day, the phone and the location, and
 // pins the one card that follows — no phone, no fingerprint and no GPS needed.
 import { describe, expect, it } from 'vitest';
-import { type MyMobileAttendanceDto, type MyPunchDto } from '@ecms/contracts';
+import {
+  type MobilePunchPlaceDto,
+  type MyMobileAttendanceDto,
+  type MyPunchDto,
+} from '@ecms/contracts';
 import { type FixResult } from '../lib/geolocation';
 import {
   cairoClock,
   checkOutOpensAt,
   derivePunchCard,
   locationOf,
+  locationStepsAfter,
   punchKindOf,
   retapHoldOf,
-  showsPreciseSteps,
   workDayText,
+  type LocationSteps,
   type PunchCardInput,
   type PunchCardView,
   type PunchLocation,
@@ -68,10 +73,12 @@ const input = (over: Partial<PunchCardInput> = {}): PunchCardInput => ({
   loadError: null,
   isPhone: true,
   canAskFingerprint: true,
+  isTooOld: false,
   localKeyId: KEY,
   permission: 'granted',
   locationRequested: false,
   fixResult: fix(12),
+  place: null,
   now: NOW,
   busy: null,
   refusal: null,
@@ -252,6 +259,20 @@ describe('a phone whose browser cannot ask for a fingerprint', () => {
     expect(
       derivePunchCard(input({ canAskFingerprint: false, data: { ...none, ...punched } })).state,
     ).toBe('otherBrowser');
+  });
+
+  it('on a phone too old for any browser to do it, does not send the person to another one', () => {
+    const old = { canAskFingerprint: false, isTooOld: true };
+    expect(derivePunchCard(input({ ...old, data: none }))).toMatchObject({
+      state: 'oldPhone',
+      registeredLabel: null,
+    });
+    expect(derivePunchCard(input(old))).toMatchObject({
+      state: 'oldPhone',
+      registeredLabel: 'Samsung SM-A546E · Chrome 131',
+    });
+    // The browser's word comes first: one that can ask is offered the punch, whatever the phone.
+    expect(derivePunchCard(input({ isTooOld: true }))).toEqual(derivePunchCard(input()));
   });
 
   it('a computer is still told to use a phone, not another browser', () => {
@@ -505,33 +526,108 @@ describe('the location — the button lives only when it is good', () => {
   });
 });
 
-describe('the steps to a precise location — there while they are needed', () => {
-  /** What the card shows after each state in turn. */
-  const through = (...states: PunchLocation['state'][]): boolean[] => {
-    let shown = false;
-    return states.map((state) => (shown = showsPreciseSteps(shown, state)));
+describe('inside an area or not, said before the press', () => {
+  const outside = (distanceMeters: number): MobilePunchPlaceDto => ({
+    inside: false,
+    area: { name: 'فرع المعادي', distanceMeters },
+  });
+  const inside: MobilePunchPlaceDto = {
+    inside: true,
+    area: { name: 'فرع المعادي', distanceMeters: 0 },
   };
 
-  it('come with a position that is too rough, and with nothing else', () => {
-    expect(through('imprecise')).toEqual([true]);
-    for (const state of ['needsPermission', 'locating', 'denied', 'unavailable', 'ok'] as const) {
-      expect(through(state)).toEqual([false]);
+  it('claims nothing until the server has said, and never holds the button for it', () => {
+    const view = ready(derivePunchCard(input()));
+    expect(view.place).toBeNull();
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('says inside, or how far outside — and a press from outside stays possible: HR keeps it', () => {
+    expect(ready(derivePunchCard(input({ place: inside }))).place).toEqual({
+      state: 'inside',
+      area: 'فرع المعادي',
+    });
+    const view = ready(derivePunchCard(input({ place: outside(340) })));
+    expect(view.place).toEqual({
+      state: 'outside',
+      area: 'فرع المعادي',
+      meters: 340,
+      mayBeInside: false,
+    });
+    expect(view.canPunch).toBe(true);
+  });
+
+  it('knows when the phone’s own error reaches the area: waiting may do, walking may not', () => {
+    const rough = (place: MobilePunchPlaceDto) =>
+      ready(derivePunchCard(input({ fixResult: fix(80), place }))).place;
+    expect(rough(outside(60))).toMatchObject({ mayBeInside: true });
+    expect(rough(outside(80))).toMatchObject({ mayBeInside: true });
+    expect(rough(outside(81))).toMatchObject({ mayBeInside: false });
+  });
+
+  it('says when there is no area to be inside of', () => {
+    const place: MobilePunchPlaceDto = { inside: false, area: null };
+    expect(ready(derivePunchCard(input({ place }))).place).toEqual({ state: 'noArea' });
+  });
+
+  it('says nothing over a position that is old or too rough: the location speaks first', () => {
+    for (const fixResult of [fix(900), fix(12, new Date(NOW.getTime() - 30 * 60_000)), null]) {
+      expect(ready(derivePunchCard(input({ fixResult, place: inside }))).place).toBeNull();
     }
   });
 
-  it('stay while the next position is looked for, and when none comes', () => {
-    expect(through('imprecise', 'locating', 'unavailable', 'locating', 'imprecise')).toEqual([
-      true,
-      true,
-      true,
-      true,
-      true,
-    ]);
+  it('goes on saying that a press recorded nothing, inside or not, until the next one', () => {
+    // Somebody who walks in while the fingerprint is asked for is refused for where they pressed:
+    // a green card alone would send them away believing they had checked in.
+    for (const place of [outside(30), null, inside]) {
+      expect(ready(derivePunchCard(input({ refusal: 'outsideAreas', place }))).problem).toEqual({
+        kind: 'refusal',
+        reason: 'outsideAreas',
+      });
+    }
+  });
+});
+
+describe('the steps under the location — there while they are needed', () => {
+  /** What the card offers after each state in turn. */
+  const through = (...states: PunchLocation['state'][]): (LocationSteps | null)[] => {
+    let offered: LocationSteps | null = null;
+    return states.map((state) => (offered = locationStepsAfter(offered, state)));
+  };
+
+  it('come with a location that is blocked or too rough, and with nothing else', () => {
+    expect(through('denied')).toEqual(['allow']);
+    expect(through('imprecise')).toEqual(['precise']);
+    for (const state of ['needsPermission', 'locating', 'unavailable', 'ok'] as const) {
+      expect(through(state)).toEqual([null]);
+    }
   });
 
-  it('go once the position is good, or the location is blocked, and do not come back by waiting', () => {
-    expect(through('imprecise', 'ok', 'locating')).toEqual([true, false, false]);
-    expect(through('imprecise', 'denied', 'locating')).toEqual([true, false, false]);
+  it.each([
+    ['denied', 'allow'],
+    ['imprecise', 'precise'],
+  ] as const)(
+    'stay while the next position is looked for, and when none comes — %s',
+    (state, steps) => {
+      expect(through(state, 'locating', 'unavailable', 'locating', state)).toEqual([
+        steps,
+        steps,
+        steps,
+        steps,
+        steps,
+      ]);
+    },
+  );
+
+  it('go once the position is good or can be asked for, and do not come back by waiting', () => {
+    expect(through('imprecise', 'ok', 'locating')).toEqual(['precise', null, null]);
+    expect(through('denied', 'ok', 'locating')).toEqual(['allow', null, null]);
+    expect(through('denied', 'needsPermission', 'locating')).toEqual(['allow', null, null]);
+  });
+
+  it('are the ones for what is wrong now', () => {
+    expect(through('imprecise', 'denied', 'locating')).toEqual(['precise', 'allow', 'allow']);
+    expect(through('denied', 'locating', 'imprecise')).toEqual(['allow', 'allow', 'precise']);
   });
 });
 

@@ -10,11 +10,11 @@ import {
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { codeFloorFrom, highestCodePipeline } from '../../../shared/base/code-floor';
 import { collectionReady } from '../../../shared/base/collection-ready';
+import { type MarketingPaperSub } from '../shared/papers';
 import {
   MarketingClientModel,
   type MarketingClientDoc,
   type MarketingClientLinkSub,
-  type MarketingClientPaperSub,
 } from './client.model';
 
 /** A list's last slot: while it is empty, the list is not full. */
@@ -44,6 +44,15 @@ class MarketingClientRepository extends BaseRepository<MarketingClientDoc> {
         $elemMatch: { source: link.source, sourceId: new Types.ObjectId(link.sourceId) },
       },
     });
+  }
+
+  async idsWhere(any: Record<string, RegExp>[]): Promise<Types.ObjectId[]> {
+    const rows = await this.model
+      .find(this.baseFilter(undefined, { $or: any }))
+      .select('_id')
+      .lean<Pick<MarketingClientDoc, '_id'>[]>()
+      .exec();
+    return rows.map((row) => row._id);
   }
 
   /** Every link any client holds: the clients are few, and the waiting rows are what these leave. */
@@ -76,7 +85,7 @@ class MarketingClientRepository extends BaseRepository<MarketingClientDoc> {
     return codeFloorFrom(rows, parseMarketingClientCode);
   }
 
-  async pushPaper(id: string, version: number, paper: MarketingClientPaperSub, by: string) {
+  async pushPaper(id: string, version: number, paper: MarketingPaperSub, by: string) {
     return this.listWrite(
       id,
       version,

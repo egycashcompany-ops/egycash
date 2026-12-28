@@ -1,12 +1,14 @@
 // What a purchase order emits (P4 plan §10.3, §12.1; design §8.4): each helper's payload parses
 // against its `…PayloadV1` and carries exactly the catalog's keys — the backstop of the one key per
 // line rule, which the platform's publisher scan reads only where each key starts a line. P4.5: the
-// submission, the approval, the rejection and the cancel; P4.6: the issue. The bus is mocked; the
-// catalog is the contracts' own.
+// submission, the approval, the rejection and the cancel; P4.6: the issue; P5.5: the close, short or by
+// the last goods receipt; P5.8: what a goods receipt did to its order. The bus is mocked, and the requests'
+// own helper; the catalog is the contracts' own.
 import {
   AdministrationEvents,
   AdministrationPurchaseOrderApprovedPayloadV1,
   AdministrationPurchaseOrderCancelledPayloadV1,
+  AdministrationPurchaseOrderClosedPayloadV1,
   AdministrationPurchaseOrderIssuedPayloadV1,
   AdministrationPurchaseOrderRejectedPayloadV1,
   AdministrationPurchaseOrderSubmittedPayloadV1,
@@ -15,14 +17,21 @@ import {
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
+import type { ReceivedOrder } from './purchase-order-receiving';
 
-const mocks = vi.hoisted(() => ({ emit: vi.fn() }));
+const mocks = vi.hoisted(() => ({ emit: vi.fn(), closedRequest: vi.fn() }));
 vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
+// The index loads its whole feature; the event of a request that closed is all that is asked of it here.
+vi.mock('../purchase-requests/index', () => ({
+  announcePurchaseRequestClosed: mocks.closedRequest,
+}));
 
 const {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderClosed,
   announcePurchaseOrderIssued,
+  announcePurchaseOrderReceived,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } = await import('./purchase-order-events');
@@ -132,7 +141,7 @@ describe('what a purchase order emits', () => {
     );
   });
 
-  it('a cancel: each delivery branch once, what had arrived, and never closed short in P4', async () => {
+  it('a cancel: each delivery branch once, what had arrived, and never closed short', async () => {
     await announcePurchaseOrderCancelled(order('cancelled'));
     const sent = emitted();
     expect(sent).toEqual({
@@ -147,6 +156,71 @@ describe('what a purchase order emits', () => {
     expect(AdministrationPurchaseOrderCancelledPayloadV1.parse(sent.payload)).toEqual(sent.payload);
     expect(Object.keys(sent.payload).sort()).toEqual(
       catalogKeys(AdministrationEvents.PurchaseOrderCancelled),
+    );
+  });
+
+  it('a short-close: the branches its goods were to go to before it, what the order now reads, and that it ended short', async () => {
+    const before = order('issued');
+    const after = {
+      ...order('closed'),
+      receiptStatus: 'fullyReceived' as const,
+      closeReason: 'توقف المورد',
+      // The other branch's line was cut whole by the close itself.
+      lines: before.lines.map((line) =>
+        line.deliveryWarehouseId === OTHER_STORE ? { ...line, cancelledQty: 5 } : line,
+      ),
+    };
+    await announcePurchaseOrderClosed(before, after);
+    const sent = emitted();
+    expect(sent).toEqual({
+      name: AdministrationEvents.PurchaseOrderClosed,
+      payload: {
+        ...FACTS,
+        deliveryBranchIds: [String(BRANCH), String(ELSEWHERE)],
+        receiptStatus: 'fullyReceived',
+        shortClosed: true,
+      },
+    });
+    expect(AdministrationPurchaseOrderClosedPayloadV1.parse(sent.payload)).toEqual(sent.payload);
+    expect(Object.keys(sent.payload).sort()).toEqual(
+      catalogKeys(AdministrationEvents.PurchaseOrderClosed),
+    );
+  });
+
+  it('a close by the last goods receipt, which gives no reason, did not end short', async () => {
+    const closed = { ...order('closed'), receiptStatus: 'fullyReceived' as const };
+    await announcePurchaseOrderClosed(order('issued'), { ...closed, closeReason: null });
+    expect(emitted().payload).toMatchObject({ receiptStatus: 'fullyReceived', shortClosed: false });
+  });
+
+  it('a goods receipt: nothing of an order with more to come; of one it completed, the close, and then each request that closed with it, in order', async () => {
+    const closedRequests = ['r1', 'r2'].map((_id) => ({ _id }));
+    const received = (status: string, requests: object[] = []) =>
+      ({
+        order: { ...order(status), receiptStatus: 'fullyReceived', closeReason: null },
+        closed: status === 'closed',
+        requests: [],
+        closedRequests: requests,
+      }) as unknown as ReceivedOrder;
+    await announcePurchaseOrderReceived(received('issued'));
+    expect(mocks.emit).not.toHaveBeenCalled();
+    expect(mocks.closedRequest).not.toHaveBeenCalled();
+
+    await announcePurchaseOrderReceived(received('closed', closedRequests));
+    const sent = emitted();
+    expect(sent).toEqual({
+      name: AdministrationEvents.PurchaseOrderClosed,
+      payload: {
+        ...FACTS,
+        deliveryBranchIds: [String(BRANCH), String(ELSEWHERE)],
+        receiptStatus: 'fullyReceived',
+        shortClosed: false,
+      },
+    });
+    expect(AdministrationPurchaseOrderClosedPayloadV1.parse(sent.payload)).toEqual(sent.payload);
+    expect(mocks.closedRequest.mock.calls).toEqual(closedRequests.map((request) => [request]));
+    expect(mocks.emit.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.closedRequest.mock.invocationCallOrder[0] ?? 0,
     );
   });
 
@@ -170,7 +244,12 @@ describe('what a purchase order emits', () => {
     await announcePurchaseOrderRejected(order('rejected'));
     await announcePurchaseOrderIssued(order('issued'));
     await announcePurchaseOrderCancelled(order('cancelled'));
+    await announcePurchaseOrderClosed(order('issued'), {
+      ...order('closed'),
+      closeReason: 'توقف المورد',
+    });
+    expect(mocks.emit).toHaveBeenCalledTimes(6);
     const said = JSON.stringify(mocks.emit.mock.calls);
-    for (const kept of ['مكتبة النخيل', '27930', 'اعتذر']) expect(said).not.toContain(kept);
+    for (const kept of ['مكتبة النخيل', '27930', 'اعتذر', 'توقف']) expect(said).not.toContain(kept);
   });
 });

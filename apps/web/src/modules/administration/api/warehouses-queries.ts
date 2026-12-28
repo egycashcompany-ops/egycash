@@ -4,9 +4,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type AdministrationWarehouseDto,
+  type AdministrationWritableWarehouseDocument,
+  type AdministrationWritableWarehouseDto,
   type CreateAdministrationWarehouse,
   type UpdateAdministrationWarehouse,
 } from '@ecms/contracts';
+import { foldIncludes } from '../../../shared/lib/fold';
 import {
   administrationKeys,
   departmentNamesKey,
@@ -14,6 +17,7 @@ import {
   warehouseBranchOptionsKey,
   warehouseKey,
   warehouseListKey,
+  writableWarehousesKey,
 } from './administration-keys';
 import { type AdministrationListParams } from './catalog-api';
 import { useAdministrationWrite } from './catalog-queries';
@@ -44,6 +48,64 @@ export const useWarehouseSearch = (search: string, enabled: boolean) =>
       }),
     enabled: enabled && search.trim() !== '',
     staleTime: 30_000,
+  });
+
+/**
+ * The search of a list's store filter (P5.W1a): the picker's, over retired warehouses too, since what
+ * moved in one stays. Under `warehouses`, as the picker's.
+ */
+export const useWarehouseFilterSearch = (search: string, enabled: boolean) =>
+  useQuery({
+    queryKey: warehouseListKey({ picker: search, all: true }),
+    queryFn: () => api.listWarehouses({ search, page: 1, pageSize: api.WAREHOUSE_PICKER_ROWS }),
+    enabled: enabled && search.trim() !== '',
+    staleTime: 30_000,
+  });
+
+/** The stores where the reader may write a document (P5.W1c), read whole, for the API pages none. */
+export const useWritableWarehouses = (
+  of: AdministrationWritableWarehouseDocument,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: writableWarehousesKey(of),
+    queryFn: () => api.listWritableWarehouses(of),
+    enabled,
+  });
+
+/**
+ * The store box's search over them (P5.W1c): read once, when something is typed, and narrowed here by
+ * code and either name, folded as the API folds a search. A letter more asks for nothing, so a read that
+ * failed is asked for again by the box's own button.
+ */
+export const useWritableStoreSearch = (
+  of: AdministrationWritableWarehouseDocument,
+  search: string,
+  enabled: boolean,
+): {
+  isPending: boolean;
+  isError: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+  data: { items: readonly AdministrationWritableWarehouseDto[] } | undefined;
+} => {
+  const { isPending, isError, isFetching, refetch, data } = useWritableWarehouses(
+    of,
+    enabled && search.trim() !== '',
+  );
+  const items = data?.filter(({ code, name }) =>
+    [code, name.ar, name.en].some((text) => foldIncludes(text, search.trim())),
+  );
+  return { isPending, isError, isFetching, refetch, data: items && { items } };
+};
+
+/** One warehouse, retired or not: what names the store a filter holds when no row does (P5.W1a). */
+export const useAdministrationWarehouse = (id: string) =>
+  useQuery({
+    queryKey: warehouseKey(id),
+    queryFn: () => api.getWarehouse(id),
+    enabled: id !== '',
+    retry: false,
   });
 
 /**
@@ -89,8 +151,14 @@ export const useRereadWarehouse = (): ((id: string) => Promise<AdministrationWar
     });
 };
 
-/** A warehouse is shown on its register and the home's count, both under `warehouses`. */
-export const WAREHOUSE_SUBTREES = [administrationKeys.warehouses] as const;
+/**
+ * A warehouse is shown on its register and the home's count, both under `warehouses`, and named in the
+ * stock's lists (P5.2).
+ */
+export const WAREHOUSE_SUBTREES = [
+  administrationKeys.warehouses,
+  administrationKeys.stock,
+] as const;
 
 export const useCreateWarehouse = () =>
   useAdministrationWrite(

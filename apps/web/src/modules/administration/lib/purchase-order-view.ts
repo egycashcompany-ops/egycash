@@ -2,18 +2,24 @@
 // rule without a browser, after `lib/rfq-view.ts`.
 //
 //   • THE ACTS COME FROM THE RECORD (design §13.4 rule 1), and a screen draws only those it can run:
-//     the edit, the submission, the decisions and the two cancels (P4.W1 to P4.W3). A decision and a
-//     return stand in the approval panel while it offers them, as a purchase request's do.
+//     the edit, the submission, the decisions, the print, the issue, the two cancels (P4.W1 to P4.W4)
+//     and the short-close (P5.W5b); the signed copy's is its card's. A decision and a return stand in the
+//     approval panel while it offers them, as a purchase request's do.
+//   • WHICH ACT ENDS AN ORDER is the server's word too, by the one of the two it lists: the words that send
+//     a reader to it go by that, and never by a quantity (P5.W5b).
+//   • WHAT HAS ARRIVED OF AN ORDER is the server's word for it, said only of one that was sent to its
+//     supplier; and whether it is late, which nobody sends, is the server's own test (P5.W5a).
 //   • WHAT EACH SOURCE OF A LINE STILL HOLDS is worked out here, as the server does (OD-25): what was
 //     cancelled is taken off the newest request first. No figure of the record gives it.
 //   • WHETHER A DRAFT CAN STILL BE SUBMITTED AS IT STANDS is two rules, the submission's own: an offer
 //     has what its live orders left of it, and a request's line what is still to buy of it. Both sum
 //     the whole order, since one offer may be split between warehouses. They only mark the lines: the
 //     submission judges them again.
-//   • THE BRANCH IS SHOWN to whoever reads more than one, by the reach of the key the register asks for
+//   • THE BRANCH IS SHOWN to whoever reads more than one, by the reach of the key the list asks for
 //     and the branch chosen in the top bar, as Fleet's boards do (`modules/fleet/lib/reader-branches.ts`).
 import {
   PO_COUNTS_AS_ORDERED,
+  PO_TAKES_SIGNED_COPY,
   cairoYmd,
   daysBetweenYmd,
   fromMinorUnits,
@@ -25,11 +31,12 @@ import {
   type AdministrationPurchaseOrderAwardOfferDto,
   type AdministrationPurchaseOrderDetailDto,
   type AdministrationPurchaseOrderLineDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderStatus,
   type MeDto,
 } from '@ecms/contracts';
 import { type Tone } from '../../../shared/ui/Badge';
-import { panelOffers } from './purchase-request-view';
+import { actOf, panelOffers } from './purchase-request-view';
 
 // ── Words and tones ─────────────────────────────────────────────────────────
 
@@ -58,44 +65,103 @@ export const purchaseOrderUnnumberedKey = (status: AdministrationPurchaseOrderSt
 export const purchaseOrderCancelNeedsReason = ({ number }: { number: string | null }): boolean =>
   number !== null;
 
-/** What the register needs of an account to say whose branches it reads. */
+/** What a list needs of an account to say whose branches it reads. */
 export type BranchReader = Pick<MeDto, 'permissions' | 'branchId' | 'branchIds'>;
 
+/** Whether an account holds `key` for the whole company, and not for its own branches alone. */
+export const holdsOrgWide = (
+  me: Pick<MeDto, 'permissions'> | null | undefined,
+  key: string,
+): boolean => me?.permissions[key] === 'organization';
+
+/** The branches that an account's grants reach, where the key asked of is not held for the whole company. */
+const ownBranches = ({ branchId, branchIds }: BranchReader): ReadonlySet<string> =>
+  new Set([...(branchId === null ? [] : [branchId]), ...branchIds]);
+
 /**
- * Whether a list may hold the orders of more than one branch, so a row says which: the register, which
- * the `.view` grant scopes, or what awaits a decision, which `.approve` does.
+ * The branch chosen in the top bar, where it narrows what an account reads under `key`, else null: one that
+ * the account does not reach, as another reader of the same computer left it, the server passes over.
+ */
+export const narrowingBranch = (
+  me: BranchReader | null | undefined,
+  activeBranch: string | null,
+  key: string,
+): string | null =>
+  me != null &&
+  activeBranch !== null &&
+  (holdsOrgWide(me, key) || ownBranches(me).has(activeBranch))
+    ? activeBranch
+    : null;
+
+/**
+ * Whether a list may hold the documents of more than one branch, so a row says which: by the key the list
+ * is read under, a register's `.view` or, of what awaits a decision, `.approve`. The stock's adjustments
+ * ask it too (P5.W1b).
  */
 export const seesSeveralBranches = (
   me: BranchReader | null | undefined,
   activeBranch: string | null,
-  key:
-    | 'administrationPurchaseOrder.approve'
-    | 'administrationPurchaseOrder.view' = 'administrationPurchaseOrder.view',
+  key = 'administrationPurchaseOrder.view',
 ): boolean => {
   if (me == null) return false;
-  if (me.permissions[key] === 'organization') {
-    return activeBranch === null;
-  }
-  const branches = new Set([...(me.branchId === null ? [] : [me.branchId]), ...me.branchIds]);
-  return branches.size > 1 && !(activeBranch !== null && branches.has(activeBranch));
+  if (narrowingBranch(me, activeBranch, key) !== null) return false;
+  return holdsOrgWide(me, key) || ownBranches(me).size > 1;
 };
 
 /**
- * How many days an order has waited, by the calendar in Cairo: one submitted last night has waited since
+ * How many days a document has waited, by the calendar in Cairo: one submitted last night has waited since
  * yesterday, whatever the hours between.
  */
 export const waitedDays = (since: string, now: Date): number =>
   Math.max(0, daysBetweenYmd(cairoYmd(new Date(since)), cairoYmd(now)));
 
+// ── What has arrived (P5.W5a) ───────────────────────────────────────────────
+
+/**
+ * Whether a screen says what has arrived of an order: once it was sent, and after it closed. The server
+ * keeps `notReceived` on one that was never sent, where it would read as goods still awaited.
+ */
+export const showsSupply = ({ status }: { status: AdministrationPurchaseOrderStatus }): boolean =>
+  status === 'issued' || status === 'closed';
+
+/** The word for what has arrived of an order, or null: too early to say, or a row that does not tell. */
+export const purchaseOrderSupplyKey = ({
+  status,
+  receiptStatus,
+}: {
+  status: AdministrationPurchaseOrderStatus;
+  /** An RFQ's orders carry none. */
+  receiptStatus?: AdministrationPurchaseOrderReceiptStatus;
+}): string | null =>
+  receiptStatus !== undefined && showsSupply({ status })
+    ? `administration.purchaseOrders.receiptStatus.${receiptStatus}`
+    : null;
+
+/**
+ * Whether an order's delivery day has passed, by the calendar in Cairo, with something still to come: once
+ * all of it came, it has closed. The day itself is not late, as the server judges what is due at a store.
+ */
+export const purchaseOrderIsLate = (
+  {
+    status,
+    expectedDeliveryAt,
+  }: Pick<AdministrationPurchaseOrderDetailDto, 'expectedDeliveryAt' | 'status'>,
+  now: Date,
+): boolean =>
+  status === 'issued' && expectedDeliveryAt !== null && expectedDeliveryAt < cairoYmd(now);
+
 // ── The acts ────────────────────────────────────────────────────────────────
 
-/** The acts the record draws, in the order the server lists them. */
+/** The acts the record draws, in the order the server lists them. Its card draws the signed copy's. */
 export const PURCHASE_ORDER_RECORD_ACTS = [
   'edit',
   'submit',
   'decide',
   'return',
+  'print',
+  'issue',
   'cancel',
+  'close',
   'cancelRemainder',
 ] as const satisfies readonly AdministrationPurchaseOrderAction[];
 
@@ -132,6 +198,61 @@ export const purchaseOrderActs = ({
     offers && (key === 'decide' || key === 'return');
   return { header: acts.filter((act) => !inPanel(act)), panel: acts.filter(inPanel) };
 };
+
+/**
+ * The act that ends an order: its short-close where the record lists it, held or not, else its cancel.
+ * Never by what was received: after a receipt that accepted nothing that is nothing, and the order is
+ * ended short all the same.
+ */
+export const endingActOf = (
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'availableActions'>,
+): 'cancel' | 'close' => (actOf(order, 'close') === undefined ? 'cancel' : 'close');
+
+/**
+ * The key that words why an act is held. That one unit is all that is to come has two wordings, since it
+ * sends the reader to the act that ends the order.
+ */
+export const purchaseOrderReasonKey = (
+  order: Pick<AdministrationPurchaseOrderDetailDto, 'availableActions'>,
+  reason: string,
+): string =>
+  `administration.purchaseOrders.reasons.${
+    reason === 'nothingLeft' && endingActOf(order) === 'close' ? 'nothingLeftClose' : reason
+  }`;
+
+// ── The issue and the signed copy (P4.W4) ───────────────────────────────────
+
+/**
+ * What to say to whoever issues an order about the paper they hand over, or null: none was printed
+ * since the approval, for a preview is not counted; or the last one was printed before a part of the
+ * order was cancelled, so it does not say what was. Neither ever holds the issue.
+ */
+export const issueWarning = ({
+  printCount,
+  lastPrintedAt,
+  remainderCancelledAt,
+}: Pick<
+  AdministrationPurchaseOrderDetailDto,
+  'lastPrintedAt' | 'printCount' | 'remainderCancelledAt'
+>): 'notPrinted' | 'printedBeforeCut' | null => {
+  if (printCount === 0) return 'notPrinted';
+  // Both are the server's ISO instants in UTC, so they compare as they are written.
+  return lastPrintedAt !== null &&
+    remainderCancelledAt !== null &&
+    lastPrintedAt < remainderCancelledAt
+    ? 'printedBeforeCut'
+    : null;
+};
+
+/**
+ * Whether the record has a card for the supplier's signed copy: while the order takes one, filed or
+ * not, and after that for the one it kept. A cancelled order with none is not one that still waits.
+ */
+export const showsSignedCopy = ({
+  status,
+  signedCopy,
+}: Pick<AdministrationPurchaseOrderDetailDto, 'signedCopy' | 'status'>): boolean =>
+  PO_TAKES_SIGNED_COPY[status] || signedCopy !== null;
 
 // ── An act no answer came to ────────────────────────────────────────────────
 
@@ -181,7 +302,10 @@ export const heldBySource = ({
     .reverse();
 };
 
-/** What is still on order, before tax: the approved net total less what was cancelled since. */
+/**
+ * What the order comes to after what was cancelled of it, before tax: the approved net total less that. What
+ * has come of it is in it still.
+ */
 export const remainingTotal = ({
   netTotal,
   cancelledTotal,

@@ -2,7 +2,7 @@
 // `administration-routes.spec.ts`: every route is gated on the key its endpoints take, the header
 // comment is the route table, the mount sits inside `RequireAuth`, and each sidebar row points at a
 // route that exists, on its guard, under the page's own title in both languages.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -13,9 +13,21 @@ const ROUTES = readFileSync(resolve(HERE, 'routes.tsx'), 'utf8');
 const APP = readFileSync(resolve(HERE, '../../platform/app/App.tsx'), 'utf8');
 const SEED = readFileSync(resolve(HERE, '../../../../api/src/seed-navigation.ts'), 'utf8');
 
+/** The module's screens; its API layer names the server's paths, which are not these. */
+const sources = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'api' ? [] : sources(full);
+    return entry.name.endsWith('.tsx') && !entry.name.includes('.spec.') ? [full] : [];
+  });
+
 const GUARDS = {
   clients: 'marketingClient.view',
   'clients/:id': 'marketingClient.view',
+  contracts: 'marketingContract.view',
+  'contracts/:id': 'marketingContract.view',
+  'contracts/annexes/:id': 'marketingContract.view',
+  'contracts/:id/prices/:tableId': 'marketingContract.view',
   'branch-areas': 'marketingCatalog.view',
   setup: 'marketingCatalog.view',
 } as const;
@@ -32,7 +44,7 @@ const NAV_ROWS = ((): { en: string; ar: string; route: string; permission: strin
 })();
 
 describe('the marketing routes', () => {
-  it('are these four, each on the key its endpoints take, and the 404', () => {
+  it('are these eight, each on the key its endpoints take, and the 404', () => {
     const declared = [
       ...ROUTES.matchAll(
         /path="([^"*]+)"\s*element=\{\s*<RequirePermission permission="([^"]+)">/gu,
@@ -50,6 +62,21 @@ describe('the marketing routes', () => {
     }
   });
 
+  it('are the only places the module’s own links and rows lead to', () => {
+    const shapes = Object.keys(GUARDS).map(
+      (path) => new RegExp(`^${path.replaceAll(/:\w+/gu, '\\$')}$`, 'u'),
+    );
+    const led = sources(HERE).flatMap((file) =>
+      [
+        ...readFileSync(file, 'utf8').matchAll(
+          /(?:navigate\(|to[=:]\s*\{?|\? |: )[`'"]\/marketing\/([^`'"?]+)[`'"?]/gu,
+        ),
+      ].map((m) => (m[1] ?? '').replaceAll(/\$\{[^}]+\}/gu, '$')),
+    );
+    expect(led.length).toBeGreaterThan(8);
+    expect(led.filter((path) => !shapes.some((shape) => shape.test(path)))).toEqual([]);
+  });
+
   it('are mounted lazily, inside RequireAuth, above the platform’s `/` and the catch-all', () => {
     expect(APP).toContain(
       "const MarketingRoutes = lazy(() => import('../../modules/marketing/routes'));",
@@ -65,16 +92,19 @@ describe('the marketing routes', () => {
 });
 
 describe('the sidebar rows', () => {
-  it('are the module’s three pages, each on its route’s guard', () => {
+  it('are the module’s four pages, each on its route’s guard', () => {
     expect(NAV_ROWS.map(({ route, permission }) => [route, permission])).toEqual([
       ['/marketing/clients', GUARDS.clients],
+      ['/marketing/contracts', GUARDS.contracts],
       ['/marketing/branch-areas', GUARDS['branch-areas']],
       ['/marketing/setup', GUARDS.setup],
     ]);
   });
 
   it('are called what their pages are, in both languages, as the category is the module', () => {
-    const titles = ['clients', 'branchAreas', 'setup'].map((page) => `marketing.nav.${page}`);
+    const titles = ['clients', 'contracts', 'branchAreas', 'setup'].map(
+      (page) => `marketing.nav.${page}`,
+    );
     expect(NAV_ROWS.map((row) => row.ar)).toEqual(titles.map((key) => translate('ar', key)));
     expect(NAV_ROWS.map((row) => row.en)).toEqual(titles.map((key) => translate('en', key)));
     expect(SEED).toContain(`en: '${translate('en', 'marketing.module.title')}',`);

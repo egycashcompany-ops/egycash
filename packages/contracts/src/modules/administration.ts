@@ -1,9 +1,9 @@
 // Administrative Affairs — what the whole module shares (docs/12-planning/administration-module-design.md
 // §2.8, §11.4, §19.4): the master codes (P1a.2, the supplier's in P1b.1), the yearly document
 // numbers (P2.1), the people it names (P1a.3), the bound every typed attachment list keeps
-// (P1b.1), what every document shares from P2.2 — its lines' cap, the acts its record offers and
-// the locks its lines put on an item — and from P2.3 why a document may not go to its approval
-// chain, the module's events and its notices. An item is «ITM-00001» and a supplier «SUP-00001»
+// (P1b.1), the one search of its lists, what every document shares from P2.2 — its lines' cap, the
+// acts its record offers and the locks its lines put on an item — and from P2.3 why a document may not
+// go to its approval chain, the module's events and its notices. An item is «ITM-00001» and a supplier «SUP-00001»
 // (OD-05 A), generated, global, permanent and never reused, the way IT's asset and consumable
 // codes are; a purchase request is «PR-2026-000001». The formatters and the parsers live here, not
 // in the API, because a screen reads a code or a number too (a scanned label, a search) — IT's
@@ -13,7 +13,7 @@
 // (`common/fold-name.ts`), so there is one fold for every module (PC-13).
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
-import { PaginationQuerySchema, objectId } from '../common/index.js';
+import { PaginationQuerySchema, isYmd, objectId } from '../common/index.js';
 
 /** Each master that takes a generated code: the item (P1a.2) and the supplier (P1b.1). */
 export const ADMINISTRATION_MASTER_KINDS = ['item', 'supplier'] as const;
@@ -79,8 +79,19 @@ export const parseAdministrationMasterCode = (
 // act's instant; the formatter takes it as given, so a screen and the server print one number
 // one way. More kinds join with their phases, each with its prefix.
 
-/** Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4). */
-export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest', 'rfq', 'purchaseOrder'] as const;
+/**
+ * Each document that takes a yearly number: the purchase request (P2), the RFQ (P3), the order (P4),
+ * and the documents that move stock, each with its slice of P5.
+ */
+export const ADMINISTRATION_DOCUMENT_KINDS = [
+  'purchaseRequest',
+  'rfq',
+  'purchaseOrder',
+  'stockAdjustment',
+  'openingBalance',
+  'goodsReceipt',
+  'supplierReturn',
+] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
 /** Each document's prefix: one per kind, and a kind without one does not compile. */
@@ -88,6 +99,10 @@ export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   purchaseRequest: 'PR',
   rfq: 'RFQ',
   purchaseOrder: 'PO',
+  stockAdjustment: 'ADJ',
+  openingBalance: 'OB',
+  goodsReceipt: 'GRN',
+  supplierReturn: 'SRN',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -146,6 +161,26 @@ export const parseAdministrationNumber = (
   return formatAdministrationNumber(kind, year, seq) === value ? { kind, year, seq } : null;
 };
 
+// ── Search — what a person types to find a row (§19.4) ─────────────────────
+//
+// Every search of the module ends in a pattern that MongoDB matches, and MongoDB refuses one that holds
+// a NUL, U+2028 or U+2029: the reader was answered a 500.
+
+/** Never part of what a person looks for: the control characters and the two separators. */
+const NOT_SEARCHED = /[\p{Cc}\u2028\u2029]+/gu;
+
+/**
+ * The `search` of each list and picker of the module, of `max` characters at most. A run of what nobody
+ * looks for reads as one space before the trim and the bound, so a search of nothing else is no search.
+ */
+export const administrationSearch = (max: number) =>
+  z
+    .string()
+    .overwrite((typed) => typed.replace(NOT_SEARCHED, ' '))
+    .trim()
+    .check(utf16Max(max))
+    .optional();
+
 // ── People — the employees the module names (design §7.8) ───────────────────
 //
 // A warehouse names its keeper (OD-10 keeper (i)), and from P2 documents name their requesters and
@@ -169,7 +204,7 @@ export type AdministrationPersonStatus = (typeof ADMINISTRATION_PERSON_STATUSES)
  * reference never names a leaver — so the query has no status. `branchId` narrows to one branch.
  */
 export const ListAdministrationPeopleQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(100)).optional(),
+  search: administrationSearch(100),
   branchId: objectId().optional(),
   sortBy: z.enum(['name', 'code']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
@@ -190,11 +225,12 @@ export interface AdministrationPersonDto {
 }
 
 /**
- * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers and
- * a purchase request's files now, a receipt's later. It bounds the record's size and keeps one list
- * inside a single read of its files' scan states (§11.5); the write that would add one more is
- * refused (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the bound so two racing adds
- * cannot both pass it.
+ * The most entries one typed attachment list holds (design §11.4, list B): a supplier's papers, a
+ * purchase request's files, the evidence of a stock adjustment (P5.3) and of an opening balance
+ * (P5.4), and what came with a goods receipt (P5.6). It bounds the record's size and keeps one list
+ * inside a single read of its files' scan states (§11.5); the write that would add one more is refused
+ * (`ADMINISTRATION_ATTACHMENT_LIMIT`), its filter carrying the bound so two racing adds cannot both
+ * pass it.
  */
 export const ADMINISTRATION_MAX_LIST_ATTACHMENTS = 20;
 
@@ -219,6 +255,35 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MIMES = [
 /** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it (§11.2). */
 export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
 
+// ── What shows why stock was put right — `administration-evidence` (design §11.2; P5.3) ──
+
+/**
+ * The file category of what a document that puts stock right rests on: a write-off's photograph, a
+ * handover note, the counted sheet of an opening balance (P5.4), and what shows why goods went back to
+ * their supplier (P5.7).
+ */
+export const ADMINISTRATION_EVIDENCE_FILE_CATEGORY = 'administration-evidence';
+
+/** PDF and images only (OD-76 (i)), as a request's own files. */
+export const ADMINISTRATION_EVIDENCE_MIMES = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_EVIDENCE_MAX_MB = 10;
+
+// ── What came with a delivery — `administration-delivery-documents` (design §11.2; P5.6) ──
+
+/**
+ * The file category of a goods receipt's papers, and of nothing else: the supplier's delivery note, the
+ * packing list, photographs of the goods that were refused.
+ */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_FILE_CATEGORY = 'administration-delivery-documents';
+
+/** PDF and images only (OD-76 (i)), as a request's own files. */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_MIMES = ADMINISTRATION_REQUEST_ATTACHMENT_MIMES;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_DELIVERY_DOCUMENT_MAX_MB = 10;
+
 // ── What every document shares (design §2.1, §5.1.4; P2.2) ─────────────────
 
 /**
@@ -227,6 +292,16 @@ export const ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB = 10;
  * first document to keep it; a count is the one exception (§2.6).
  */
 export const ADMINISTRATION_MAX_DOCUMENT_LINES = 100;
+
+/**
+ * A Cairo calendar date, 'YYYY-MM-DD', but 9999-12-31: a filter reads up to the start of the day after
+ * its last one, and after that one no four-digit year is left.
+ */
+export const AdministrationDaySchema = z
+  .string()
+  .refine((value) => isYmd(value) && value < '9999-12-31', {
+    message: 'must be a real YYYY-MM-DD date',
+  });
 
 /**
  * One act a document's record offers its reader (design §5.1.4), recruitment's `WorkflowActionDto`
@@ -244,14 +319,16 @@ export interface AdministrationAvailableActionDto {
 
 /**
  * Why an item's base unit may not change now (`ADMINISTRATION_ITEM_UNIT_LOCKED`'s detail `code`,
- * design §2.3.4): a document line names the item in that unit. A purchase request's line from
- * P2.2, an RFQ's from P3.2 and a purchase order's from P4.4; the receipt, issue and count lines join
- * with their phases, each as its checker registers.
+ * design §2.3.4): a document line names the item in that unit, or stock moved in it. A purchase
+ * request's line from P2.2, an RFQ's from P3.2, a purchase order's from P4.4, and from P5.2 a stock
+ * movement, whatever document wrote it. The last also keeps whether the item is a stock item
+ * (`ADMINISTRATION_ITEM_KIND_LOCKED`).
  */
 export const ADMINISTRATION_ITEM_UNIT_LOCKS = [
   'purchaseRequestLine',
   'rfqLine',
   'purchaseOrderLine',
+  'stockMovement',
 ] as const;
 export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)[number];
 
@@ -282,14 +359,16 @@ export type AdministrationApprovalUnitProblem =
   (typeof ADMINISTRATION_APPROVAL_UNIT_PROBLEMS)[number];
 
 /**
- * Which separation-of-duties pair keeps the caller off a decision or a return
+ * Which separation-of-duties pair keeps the caller off a decision, a return or a posting
  * (`ADMINISTRATION_SEPARATION_OF_DUTIES`' detail `code`, field 'actor'; design §6.6, OD-21 B): A1,
  * the document's requester, creator or submitter, on every decision and every return; B1, the
  * decider of another rung of the current round, on every decision; B3, whoever chose the offer that a
- * purchase order buys, on every decision of it (P4.5a). They bind override holders and delegates too.
- * A document's later pairs (A2, A3, B2, B4) join with the phases that check them.
+ * purchase order buys, on every decision of it (P4.5a); OB1, whoever wrote or edited an opening
+ * balance, on its posting (P5.4); A2, whoever approved a purchase order, in any round of it, on the
+ * posting of a goods receipt of it (P5.8). They bind override holders and delegates too. A document's
+ * later pairs (A3, B2, B4) join with the phases that check them.
  */
-export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3'] as const;
+export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1', 'B3', 'OB1', 'A2'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 
@@ -335,13 +414,17 @@ export interface AdministrationSignatoryDto {
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
 // and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
 // its cancel together (P3.3), its award with that act (P3.6); a purchase order's approval, rejection
-// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6).
+// and cancel together (P4.5a), then its submission (P4.5b) and its issue (P4.6). A stock adjustment's
+// four and an item gone down to its minimum come together, with the first posting (P5.3b); the close
+// of an order and of a request, with the act that ends an order short (P5.5); a supplier return's one,
+// with its posting (P5.7b); and a goods receipt's one, with its own (P5.8).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+  PurchaseRequestClosed: 'administration.purchaseRequest.closed',
   RfqIssued: 'administration.rfq.issued',
   RfqAwarded: 'administration.rfq.awarded',
   RfqCancelled: 'administration.rfq.cancelled',
@@ -350,6 +433,14 @@ export const AdministrationEvents = {
   PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
   PurchaseOrderIssued: 'administration.purchaseOrder.issued',
   PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  PurchaseOrderClosed: 'administration.purchaseOrder.closed',
+  StockAdjustmentSubmitted: 'administration.stockAdjustment.submitted',
+  StockAdjustmentPosted: 'administration.stockAdjustment.posted',
+  StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+  StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  SupplierReturnPosted: 'administration.supplierReturn.posted',
+  GoodsReceiptPosted: 'administration.goodsReceipt.posted',
+  ItemBelowMin: 'administration.item.belowMin',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -412,6 +503,20 @@ export const AdministrationPurchaseRequestCancelledPayloadV1 =
   });
 export type AdministrationPurchaseRequestCancelledPayload = z.infer<
   typeof AdministrationPurchaseRequestCancelledPayloadV1
+>;
+
+/**
+ * A purchase request closed (design §5.4 row 9; phase-5 §7.11): every line of it ordered or cancelled,
+ * and no order still holding an open claim on it. It closes with the order whose end settled it, or
+ * with the cancel of what was left of it. The order status is spelled out as the cancel's is.
+ */
+export const AdministrationPurchaseRequestClosedPayloadV1 =
+  AdministrationPurchaseRequestSubmittedPayloadV1.extend({
+    status: z.literal('closed'),
+    orderStatus: z.enum(['notOrdered', 'partiallyOrdered', 'fullyOrdered']),
+  });
+export type AdministrationPurchaseRequestClosedPayload = z.infer<
+  typeof AdministrationPurchaseRequestClosedPayloadV1
 >;
 
 /** What every event of an RFQ says of it: ids, its number, its branch and its line count. */
@@ -526,6 +631,130 @@ export type AdministrationPurchaseOrderCancelledPayload = z.infer<
   typeof AdministrationPurchaseOrderCancelledPayloadV1
 >;
 
+/**
+ * An issued order closed (rows 7 and 8; phase-5 §10.3): by the goods receipt that completed it, or
+ * short, which `shortClosed` says. The branches are those its goods were still to go to, or had come
+ * to, before that act; the receipt status is spelled out as the cancel's is.
+ */
+export const AdministrationPurchaseOrderClosedPayloadV1 = z.object({
+  ...purchaseOrderFacts,
+  deliveryBranchIds: z.array(objectId()),
+  receiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  shortClosed: z.boolean(),
+});
+export type AdministrationPurchaseOrderClosedPayload = z.infer<
+  typeof AdministrationPurchaseOrderClosedPayloadV1
+>;
+
+/** What every event of a stock adjustment says of it: ids, its number and its line count. */
+const stockAdjustmentFacts = {
+  stockAdjustmentId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+};
+
+/**
+ * A stock adjustment left draft for its chain (phase-5 §10.3). One submitted again after a return says
+ * so again.
+ */
+export const AdministrationStockAdjustmentSubmittedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentSubmittedPayload = z.infer<
+  typeof AdministrationStockAdjustmentSubmittedPayloadV1
+>;
+
+/**
+ * A stock adjustment's chain settled it: posted, its last approval having moved the stock, or rejected,
+ * which moved nothing. A rung that does not settle is no event, nor is a return.
+ */
+export const AdministrationStockAdjustmentPostedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentPostedPayload = z.infer<
+  typeof AdministrationStockAdjustmentPostedPayloadV1
+>;
+export const AdministrationStockAdjustmentRejectedPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentRejectedPayload = z.infer<
+  typeof AdministrationStockAdjustmentRejectedPayloadV1
+>;
+
+/** A stock adjustment cancelled while it awaited its decision. A draft's cancel is no event. */
+export const AdministrationStockAdjustmentCancelledPayloadV1 = z.object(stockAdjustmentFacts);
+export type AdministrationStockAdjustmentCancelledPayload = z.infer<
+  typeof AdministrationStockAdjustmentCancelledPayloadV1
+>;
+
+/**
+ * Goods went back to their supplier, or a receipt entered in error was put right: `reasonCodes` is then
+ * `entryError` alone (phase-5 §10.3). Each reason once, and none in words; `at` is the instant of the
+ * posting. No quantity and no price.
+ *
+ * The reasons are spelled out for the reason the request's order status is, above; the contracts' spec
+ * holds the two lists equal.
+ */
+export const AdministrationSupplierReturnPostedPayloadV1 = z.object({
+  supplierReturnId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  supplierId: objectId(),
+  goodsReceiptId: objectId(),
+  purchaseOrderId: objectId(),
+  reasonCodes: z.array(z.enum(['damaged', 'offSpec', 'expired', 'entryError', 'other'])),
+  at: z.string(),
+});
+export type AdministrationSupplierReturnPostedPayload = z.infer<
+  typeof AdministrationSupplierReturnPostedPayloadV1
+>;
+
+/**
+ * A goods receipt was posted: what it accepted is in its store, and its order counts it (phase-5 §10.3).
+ * `purchaseOrderReceiptStatus` is how far the order has come with it: 'notReceived' where all of it was
+ * refused and nothing had come before. `at` is the instant of the posting. No quantity and no price.
+ *
+ * The receipt status is spelled out for the reason the request's order status is, above; the contracts'
+ * spec holds the two lists equal.
+ */
+export const AdministrationGoodsReceiptPostedPayloadV1 = z.object({
+  goodsReceiptId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+  warehouseId: objectId(),
+  supplierId: objectId(),
+  purchaseOrderId: objectId(),
+  purchaseOrderReceiptStatus: z.enum(['notReceived', 'partiallyReceived', 'fullyReceived']),
+  at: z.string(),
+});
+export type AdministrationGoodsReceiptPostedPayload = z.infer<
+  typeof AdministrationGoodsReceiptPostedPayloadV1
+>;
+
+/**
+ * A posting took items out of a store, from above their minimum to it or below (OD-09; phase-5 §10.3):
+ * one event a posting, naming the store, the document and each such item with what is left of it.
+ *
+ * The document's kind is spelled out for the reason the request's order status is, above; the
+ * contracts' spec holds the two lists equal.
+ */
+export const AdministrationItemBelowMinPayloadV1 = z.object({
+  warehouseId: objectId(),
+  warehouseCode: z.string(),
+  branchId: objectId(),
+  docType: z.enum(['goodsReceipt', 'supplierReturn', 'openingBalance', 'stockAdjustment']),
+  docId: objectId(),
+  number: z.string(),
+  items: z.array(
+    z.object({
+      itemId: objectId(),
+      itemCode: z.string(),
+      onHandQty: zod3Number().check(integer()).min(0),
+      minQty: zod3Number().check(integer()).min(0),
+    }),
+  ),
+});
+export type AdministrationItemBelowMinPayload = z.infer<typeof AdministrationItemBelowMinPayloadV1>;
+
 // ── Notices (phase-2 §11.1; phase-3 §11) ────────────────────────────────────
 
 /**
@@ -535,7 +764,14 @@ export type AdministrationPurchaseOrderCancelledPayload = z.infer<
  * the requester's three and the stuck notice with the decision and the return (P2.4); the cancel's
  * with its act (P2.5); the reminder with the daily sweep (P2.7). The RFQ's two (P3.8; phase-3 §11):
  * bidding closed, to whoever may award it, and a response day over with bidding still open, to
- * whoever issued it.
+ * whoever issued it. The purchase order's seven (P4.8; phase-4 §11.1), as a request's; and with them
+ * what an award and an order tell the documents before them: an RFQ awarded, to whoever may write its
+ * order, and a request's requester of what was ordered or cancelled of it. The stock adjustment's seven
+ * (P5.11a; phase-5 §11.1), an order's in its own words: what asks for a decision goes to whom it waits
+ * on, or to whoever may step in when nobody is left, and what became of it to whoever wrote it. And what
+ * the deliveries of an order tell (P5.11b): its buyer, of each receipt and return posted on it and once its
+ * delivery date has passed; whoever receives at a store that something late is still to come to; and the
+ * requesters it bought for, of what arrived for them and of what will not.
  */
 export const AdministrationTemplates = {
   PurchaseRequestAwaitingDecision: 'administration.purchaseRequest.awaitingDecision',
@@ -550,6 +786,34 @@ export const AdministrationTemplates = {
   // P3.8: the close of bidding's, and the RFQs' daily sweep's.
   RfqAwaitingAward: 'administration.rfq.awaitingAward',
   RfqBiddingDue: 'administration.rfq.biddingDue',
+  // P4.8: the purchase order's own, on its chain and once it settles.
+  PurchaseOrderAwaitingDecision: 'administration.purchaseOrder.awaitingDecision',
+  PurchaseOrderReminder: 'administration.purchaseOrder.reminder',
+  PurchaseOrderStuck: 'administration.purchaseOrder.stuck',
+  PurchaseOrderApproved: 'administration.purchaseOrder.approved',
+  PurchaseOrderRejected: 'administration.purchaseOrder.rejected',
+  PurchaseOrderReturned: 'administration.purchaseOrder.returned',
+  PurchaseOrderCancelled: 'administration.purchaseOrder.cancelled',
+  // P4.8: an award whose order is still to be written, and what became of a request's items.
+  RfqAwaitingOrder: 'administration.rfq.awaitingOrder',
+  PurchaseRequestOrdered: 'administration.purchaseRequest.ordered',
+  PurchaseRequestOrderCancelled: 'administration.purchaseRequest.orderCancelled',
+  PurchaseRequestRemainderCancelled: 'administration.purchaseRequest.remainderCancelled',
+  // P5.11a: the stock adjustment's own, on its chain and once it settles.
+  StockAdjustmentAwaitingDecision: 'administration.stockAdjustment.awaitingDecision',
+  StockAdjustmentReminder: 'administration.stockAdjustment.reminder',
+  StockAdjustmentStuck: 'administration.stockAdjustment.stuck',
+  StockAdjustmentApproved: 'administration.stockAdjustment.approved',
+  StockAdjustmentRejected: 'administration.stockAdjustment.rejected',
+  StockAdjustmentReturned: 'administration.stockAdjustment.returned',
+  StockAdjustmentCancelled: 'administration.stockAdjustment.cancelled',
+  // P5.11b: what arrived of an order, what went back of it, and what is late.
+  PurchaseOrderGoodsReceived: 'administration.purchaseOrder.goodsReceived',
+  PurchaseOrderGoodsReturned: 'administration.purchaseOrder.goodsReturned',
+  PurchaseOrderDeliveryLate: 'administration.purchaseOrder.deliveryLate',
+  DeliveryDueLate: 'administration.deliveryDue.late',
+  PurchaseRequestGoodsReceived: 'administration.purchaseRequest.goodsReceived',
+  PurchaseRequestDeliveryEnded: 'administration.purchaseRequest.deliveryEnded',
 } as const;
 export type AdministrationTemplateKey =
   (typeof AdministrationTemplates)[keyof typeof AdministrationTemplates];

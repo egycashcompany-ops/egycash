@@ -100,11 +100,28 @@ describe('the request type (ADR-041 decision 7; design §6.4)', () => {
   });
 
   it('registers one type per band a purchase order may fall in, ten, each with the host audit (P4 plan §6.4)', () => {
-    const orders = registrations.slice(1) as [{ key: string }, unknown][];
+    const orders = (registrations as [{ key: string }, unknown][]).filter(([type]) =>
+      type.key.startsWith('administration.purchaseOrder.'),
+    );
     expect(orders.map(([type]) => type.key)).toEqual(
       Array.from({ length: 10 }, (_, i) => `administration.purchaseOrder.band${i + 1}`),
     );
     for (const [, options] of orders) expect(options).toEqual({ audit: 'host' });
+  });
+
+  it('registers the stock adjustment after them, one type for them all, offering its own `.approve` alone (P5 plan §7.3)', () => {
+    expect(registrations.slice(11)).toEqual([
+      [
+        {
+          key: 'administration.stockAdjustment',
+          moduleId: 'administration',
+          name: { ar: 'التسويات المخزنية', en: 'Stock adjustments' },
+          permissionKeys: ['administrationStockAdjustment.approve'],
+        },
+        { audit: 'host' },
+      ],
+    ]);
+    expect(adapter.STOCK_ADJUSTMENT_APPROVAL_TYPE).toBe('administration.stockAdjustment');
   });
 });
 

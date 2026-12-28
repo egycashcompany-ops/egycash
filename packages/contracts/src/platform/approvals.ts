@@ -24,6 +24,7 @@
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
+import { type LocalizedString } from '../common/localized.js';
 import { PermissionKeySchema } from '../permissions/def.js';
 
 /**
@@ -220,3 +221,17 @@ export const DecideApprovalSchema = z
   })
   .strict();
 export type DecideApproval = z.infer<typeof DecideApprovalSchema>;
+
+/** One rung's fate in a round, as the document that was decided keeps it. */
+export interface ApprovalEntryDto {
+  stepIndex: number;
+  outcome: Exclude<ApprovalOutcome, 'pending'>;
+  deciderUserId: string | null;
+  /** The decider's display name at the decision, null on an entry nobody decided. */
+  deciderName: string | null;
+  decidedAt: string;
+  comment: string | null;
+  overriddenWith: string | null;
+  /** The rung's caption from the pin, null when it has none. */
+  stepLabel: LocalizedString | null;
+}

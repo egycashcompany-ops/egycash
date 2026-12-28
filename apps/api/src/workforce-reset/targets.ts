@@ -366,6 +366,24 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'a need and a spending decision that later documents cite',
   },
+  // A stock adjustment names its store's keeper, as its paper was signed, and says why a store's
+  // figures were put right: the ledger's movements cite it. HR's permanent delete rewrites the name.
+  administration_stock_adjustments: {
+    action: 'keep',
+    why: 'why a store’s stock was put right, which the ledger’s movements cite',
+  },
+  // A goods receipt names its store's keeper, as its paper will be signed, and says what arrived of a
+  // purchase order: the order and the ledger's movements cite it. HR's permanent delete rewrites the name.
+  administration_goods_receipts: {
+    action: 'keep',
+    why: 'what a store took in of a purchase order, which the ledger’s movements cite',
+  },
+  // A supplier return names its store's keeper too, and says what went back of a goods receipt: the receipt
+  // and the ledger's movements cite it. HR's permanent delete rewrites the name.
+  administration_supplier_returns: {
+    action: 'keep',
+    why: 'what a store gave back of a goods receipt, which the ledger’s movements cite',
+  },
 
   // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
   // its viewers only say who may open it, like a status officers group's lists — a viewer who is

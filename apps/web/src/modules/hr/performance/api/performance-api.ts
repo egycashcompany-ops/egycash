@@ -16,6 +16,7 @@ import {
   type PerformanceCycleOpenResultDto,
   type PerformanceGoalDto,
   type PerformanceReviewDto,
+  type PerformanceReviewToWriteDto,
   type ProgressPerformanceGoal,
   type ReturnPerformanceReview,
   type SubmitPerformanceReview,
@@ -115,6 +116,10 @@ export const listMyPerformanceReviews = (
   params: QueryParams,
 ): Promise<Paginated<PerformanceReviewDto>> =>
   getPage<PerformanceReviewDto>(`${REVIEWS}/me${buildQuery(params)}`);
+
+/** What the caller has to write, as the evaluator a review names. No key, and every one of them. */
+export const listPerformanceReviewsToWrite = (): Promise<PerformanceReviewToWriteDto[]> =>
+  get<PerformanceReviewToWriteDto[]>(`${REVIEWS}/to-write`);
 
 // ── Goals ───────────────────────────────────────────────────────────────────
 

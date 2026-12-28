@@ -8,7 +8,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { Button } from '../../../shared/ui/Button';
 import { formatDateTime } from '../../../shared/lib/format';
-import { decisionMeta, decisionTitle, waitedFor } from '../lib/decision-view';
+import { decisionMeta, decisionName, decisionTitle, waitedFor } from '../lib/decision-view';
 import { type PendingDecision } from './DecisionDialogs';
 
 export const DecisionList = ({
@@ -37,6 +37,7 @@ export const DecisionList = ({
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {rows.map((request) => {
         const title = decisionTitle(t, locale, request);
+        const name = decisionName(t, locale, request);
         return (
           <li
             key={`${request.requestType}:${request.id}`}
@@ -75,7 +76,7 @@ export const DecisionList = ({
                 <>
                   <Button
                     size="sm"
-                    aria-label={`${t('common.approve')}: ${title}`}
+                    aria-label={`${t('common.approve')}: ${name}`}
                     onClick={() => onDecide({ request, decision: 'approved' })}
                   >
                     {t('common.approve')}
@@ -83,7 +84,7 @@ export const DecisionList = ({
                   <Button
                     size="sm"
                     variant="secondary"
-                    aria-label={`${t('common.reject')}: ${title}`}
+                    aria-label={`${t('common.reject')}: ${name}`}
                     onClick={() => onDecide({ request, decision: 'rejected' })}
                   >
                     {t('common.reject')}
@@ -94,7 +95,7 @@ export const DecisionList = ({
                   <Button
                     size="sm"
                     variant="secondary"
-                    aria-label={`${t('executive.note.write')}: ${title}`}
+                    aria-label={`${t('executive.note.write')}: ${name}`}
                     onClick={() => onNote(request)}
                   >
                     {t('executive.note.write')}

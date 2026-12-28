@@ -13,6 +13,10 @@
 // picked or the server refuses that one. An upload that failed recorded nothing, and says so; a
 // recording whose answer was lost, or was the server's own error, may have been stored, and says that.
 //
+// ONE PRESS SENDS ONE SAVE, both steps of it, and leaving stops neither: the quotation is recorded once its
+// file is up. One answered after the reader left says what became of it, taken or refused, and takes them
+// nowhere (`editor-save.ts`).
+//
 // A STORED ONE'S FILE HAS A ROUTE OF ITS OWN (`ReplaceQuotationFileDialog`), and never its supplier. The
 // replacement moves the version, so its answer is what the next save is judged against, and no box
 // changes. The dialog sends the version THIS FORM stands on, never a newer one a signal has brought to
@@ -73,8 +77,10 @@ import {
   QUOTATION_FILE_ACCEPT,
   ReplaceQuotationFileDialog,
   quotationFileAllowed,
+  quotationNamed,
 } from '../components/ReplaceQuotationFileDialog';
 import { sayRfqOutcome } from '../components/RfqActionDialogs';
+import { sayLateRefusal, useEditorSave } from '../components/editor-save';
 import { actOf } from '../lib/purchase-request-view';
 import {
   ADJUSTMENT_DIRECTIONS,
@@ -126,6 +132,22 @@ interface RefusedSave {
   upload: File | null;
 }
 
+/** What is said of an upload that failed: at the file's place, and above it what the server said of the file. */
+const uploadWords = (
+  error: unknown,
+  locale: Locale,
+  t: ReturnType<typeof useT>,
+): { place: string; above: string | null } => {
+  const missing = fileMissingKey(error);
+  return {
+    place: t(missing ?? `${P}.uploadFailed`),
+    above:
+      error instanceof ApiError && !maybeStored(error) && missing === undefined
+        ? errorMessage(error, locale)
+        : null,
+  };
+};
+
 const EditorForm = ({
   rfq,
   quotations,
@@ -171,6 +193,7 @@ const EditorForm = ({
   const record = useRecordQuotation();
   const update = useUpdateQuotation();
   const reread = useRereadQuotation();
+  const { once, stillHere } = useEditorSave();
 
   const recordPath = `${REGISTER}/${rfq.id}`;
 
@@ -301,24 +324,20 @@ const EditorForm = ({
     return { line: said(), qty: said('qty'), price: said('price') };
   };
   /** The upload that failed, while its file is still the one chosen. */
-  const uploadError =
-    failure !== null && failure.upload !== null && failure.upload === file ? failure.error : null;
+  const unsent =
+    failure !== null && failure.upload !== null && failure.upload === file
+      ? uploadWords(failure.error, locale, t)
+      : null;
   const fileWord = wrongType
     ? t('administration.suppliers.papers.wrongType')
-    : uploadError !== null
-      ? t(fileMissingKey(uploadError) ?? `${P}.uploadFailed`)
+    : unsent !== null
+      ? unsent.place
       : wordAt({ file: true });
   const lost = base === null && refusal !== null && maybeStored(refusal);
   const alert = ((): string | null => {
     if (whyNot !== null) return whyNot;
     // The file's place says that nothing was recorded; what the server said of it is said here.
-    if (uploadError !== null) {
-      return uploadError instanceof ApiError &&
-        !maybeStored(uploadError) &&
-        fileMissingKey(uploadError) === undefined
-        ? errorMessage(uploadError, locale)
-        : null;
-    }
+    if (unsent !== null) return unsent.above;
     if (refusal === null || (refused.length > 0 && words.length === 0)) return null;
     if (lost) return t(`${P}.recordUnknown`);
     // A stale save says the form was rebased only once it was; a re-read that failed says that.
@@ -341,6 +360,7 @@ const EditorForm = ({
   const rebase = async (judged: AdministrationQuotationDto): Promise<void> => {
     setRereading(true);
     const fresh = await reread(rfq.id, judged.id).catch(() => null);
+    if (!stillHere()) return;
     setRereading(false);
     setRereadFailed(fresh === null);
     if (fresh === null) return;
@@ -355,40 +375,84 @@ const EditorForm = ({
     );
     setUnanswered([]);
   };
-  /** The stale sentence is said once the re-read has answered, rebased or not. */
+  /** Its file's replacement met a newer quotation. One that comes late is said by its own dialog. */
   const staleOn = async (judged: AdministrationQuotationDto, error: unknown): Promise<void> => {
+    if (!stillHere()) return;
     await rebase(judged);
     setFailure({ error, upload: null });
   };
 
   const done = (outcome: string, answered: AdministrationQuotationDto | undefined): void => {
     sayRfqOutcome(t, t(`${R}.outcomes.${outcome}`), answered);
+    if (!stillHere()) return;
     navigate(answered === undefined ? '/administration' : recordPath);
   };
-  const saveNew = async (picked: File): Promise<void> => {
-    setSent(sentQuotation(form, picked, null));
+  /**
+   * Why a save came to nothing: said on the page, or once the reader left it as any late refusal is, by the
+   * RFQ and the supplier. A line has the number the form gave it then, and not its place among those judged
+   * (`lineIds`).
+   */
+  const refuse = (refused: RefusedSave, { lineIds }: SentQuotation): false => {
+    if (stillHere()) {
+      setFailure(refused);
+      return false;
+    }
+    const { error } = refused;
+    const act = t(base === null ? `${P}.editor.newTitle` : `${P}.editor.editTitle`);
+    const supplier =
+      base?.supplier ?? rfq.invitedSuppliers.find((one) => one.supplierId === form.supplierId);
+    const of = supplier ? quotationNamed({ rfqNumber: rfq.number, supplier }, locale) : rfq.number;
+    if (refused.upload !== null) {
+      // The recording waits for its file: nothing was recorded, though the upload itself went unanswered.
+      const { place, above } = uploadWords(error, locale, t);
+      const words = above === null ? place : `${place} ${above}`;
+      sayLateRefusal(t, error, { act, of, words, lost: false });
+      return false;
+    }
+    sayLateRefusal(t, error, {
+      act,
+      of,
+      words: quotationRefusalAlert(error, locale, t, {
+        lineNumber: (index) => {
+          const at = rfq.lines.findIndex(({ lineId }) => lineId === lineIds[index]);
+          return at === -1 ? undefined : at + 1;
+        },
+      }),
+      unknown: base === null ? t(`${P}.recordUnknown`) : undefined,
+      unanswered: unanswered.length > 0,
+    });
+    return false;
+  };
+  /** The two saves, each answering whether it was taken. */
+  const saveNew = async (picked: File): Promise<boolean> => {
+    const sending = sentQuotation(form, picked, null);
+    setSent(sending);
     let fileId = uploaded?.file === picked ? uploaded.fileId : null;
     if (fileId === null) {
       try {
         fileId = (await upload.mutateAsync({ rfqId: rfq.id, file: picked })).fileId;
-        setUploaded({ file: picked, fileId });
+        if (stillHere()) setUploaded({ file: picked, fileId });
       } catch (error) {
-        setFailure({ error, upload: picked });
-        return;
+        return refuse({ error, upload: picked }, sending);
       }
     }
+    // The reader may have left since the press: what they saved is recorded all the same.
     try {
       const body = quotationCreateBody(form, fileId);
       done('quotationRecorded', await record.mutateAsync({ rfqId: rfq.id, body }));
+      return true;
     } catch (error) {
       // The upload it named is no good to another press: the file is uploaded again.
-      if (quotationRefusalWords(error).some(({ place }) => place?.file === true)) setUploaded(null);
-      setFailure({ error, upload: null });
+      const unusable = quotationRefusalWords(error).some(({ place }) => place?.file === true);
+      if (unusable && stillHere()) setUploaded(null);
+      return refuse({ error, upload: null }, sending);
     }
   };
-  const saveStored = async (judged: AdministrationQuotationDto): Promise<void> => {
+  const saveStored = async (judged: AdministrationQuotationDto): Promise<boolean> => {
     const changes = quotationChanges(form, quotationFormFrom(rfq, judged));
-    setSent(sentQuotation(form, null, { lines: judged.lines, sent: changes.lines !== undefined }));
+    const stored = { lines: judged.lines, sent: changes.lines !== undefined };
+    const sending = sentQuotation(form, null, stored);
+    setSent(sending);
     try {
       const answered = await update.mutateAsync({
         rfqId: rfq.id,
@@ -396,10 +460,14 @@ const EditorForm = ({
         body: { ...changes, version: judged.version },
       });
       done('quotationSaved', answered);
+      return true;
     } catch (error) {
-      if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
-      if (isStaleRefusal(error)) await staleOn(judged, error);
-      else setFailure({ error, upload: null });
+      if (stillHere()) {
+        if (maybeStored(error)) setUnanswered((prev) => [...prev, form]);
+        // The stale sentence is said once the re-read has answered, rebased or not.
+        if (isStaleRefusal(error)) await rebase(judged);
+      }
+      return refuse({ error, upload: null }, sending);
     }
   };
   const save = async (): Promise<void> => {
@@ -408,10 +476,12 @@ const EditorForm = ({
       differenceRef.current?.focus();
       return;
     }
-    setFailure(null);
-    setRereadFailed(false);
-    if (base !== null) await saveStored(base);
-    else if (file !== null) await saveNew(file);
+    await once(async () => {
+      setFailure(null);
+      setRereadFailed(false);
+      if (base !== null) return saveStored(base);
+      return file !== null && saveNew(file);
+    });
   };
   const saving = upload.isPending || record.isPending || update.isPending || rereading;
 
@@ -835,6 +905,7 @@ const EditorForm = ({
             unread={rereadFailed}
             rereading={rereading}
             onReplaced={(answered) => {
+              if (!stillHere()) return;
               if (answered === undefined) navigate('/administration');
               else setBase(answered);
             }}

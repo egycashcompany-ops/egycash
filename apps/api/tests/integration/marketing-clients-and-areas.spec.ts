@@ -256,6 +256,30 @@ describe('the short lists', () => {
     const res = await desk.get('/areas').query({ search: 'اكتوبر' });
     expect(data<MarketingAreaDto[]>(res).map((row) => row.name.ar)).toEqual(['السادس من أكتوبر']);
   });
+
+  it('puts a smaller area inside an active one, and never moves it', async () => {
+    const larger = await area('منطقة كبرى');
+    expect(larger).toMatchObject({ insideAreaId: null, insideAreaName: null });
+    const body = (insideAreaId: string) => ({ name: fresh('منطقة صغرى'), insideAreaId });
+    const smaller = data<MarketingAreaDto>(await desk.post('/areas', body(larger.id)));
+    expect(smaller).toMatchObject({ insideAreaId: larger.id, insideAreaName: larger.name });
+    const res = await desk.get('/areas').query({ search: smaller.name.ar });
+    expect(data<MarketingAreaDto[]>(res)[0]).toMatchObject({ insideAreaName: larger.name });
+    refused(
+      await desk.patch(`/areas/${smaller.id}`, { version: 0, insideAreaId: null }),
+      400,
+      'VALIDATION_FAILED',
+    );
+
+    await desk.patch(`/areas/${larger.id}`, { version: 0, isActive: false });
+    refused(
+      await desk.post('/areas', body(larger.id)),
+      422,
+      'MARKETING_RETIRED_REFERENCE',
+      'insideAreaId',
+    );
+    expect((await desk.post('/areas', body(String(new Types.ObjectId())))).status).toBe(404);
+  });
 });
 
 describe('a client', () => {

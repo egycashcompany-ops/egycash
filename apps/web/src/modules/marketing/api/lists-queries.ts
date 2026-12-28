@@ -1,8 +1,9 @@
 // TanStack Query hooks for the three short lists (ADR-013). A row is named elsewhere too: a paper
-// kind on a client's papers, an area on the branches in it, so a write re-reads those as well, as its
-// realtime signal does for everyone else.
+// kind on a client's papers, an area on the branches in it, and all three on contracts and their prices,
+// so a write re-reads those as well, as its realtime signal does for everyone else.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  type CreateMarketingArea,
   type CreateMarketingListRow,
   type CreateMarketingService,
   type UpdateMarketingListRow,
@@ -31,14 +32,15 @@ export const useWholeList = (list: MarketingList, enabled = true) =>
 
 /** The subtrees each list's rows are named in. */
 export const LIST_SUBTREES: Readonly<Record<MarketingList, readonly (readonly unknown[])[]>> = {
-  services: [marketingKeys.lists],
-  areas: [marketingKeys.lists, marketingKeys.branchAreas],
-  paperKinds: [marketingKeys.lists, marketingKeys.clients],
+  services: [marketingKeys.lists, marketingKeys.contracts],
+  areas: [marketingKeys.lists, marketingKeys.branchAreas, marketingKeys.contracts],
+  paperKinds: [marketingKeys.lists, marketingKeys.clients, marketingKeys.contracts],
 };
 
 export const useCreateRow = (list: MarketingList) =>
   useRecordWrite(
-    (body: CreateMarketingListRow | CreateMarketingService) => api.createRow(list, body),
+    (body: CreateMarketingListRow | CreateMarketingService | CreateMarketingArea) =>
+      api.createRow(list, body),
     LIST_SUBTREES[list],
   );
 

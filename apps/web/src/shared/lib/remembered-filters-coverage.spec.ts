@@ -46,17 +46,33 @@ const pageFiles = (dir: string): string[] =>
 const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // `kind`: the catalogs' tab — a link to the categories opens the categories (as IT's catalogs).
   ['modules/administration/pages/CatalogsPage.tsx', ['kind']],
+  // A purchase order is what one link asked about, here and among what is still to come.
+  ['modules/administration/pages/GoodsReceiptsPage.tsx', ['purchaseOrderId']],
+  // The item is what a link asked about, and the days open on the last thirty every time.
+  ['modules/administration/pages/ItemCardPage.tsx', ['item', 'from', 'to']],
   ['modules/administration/pages/ItemsPage.tsx', []],
+  ['modules/administration/pages/OpeningBalancesPage.tsx', []],
   // An RFQ or a purchase request is what one link asked about: kept, it would narrow every later visit.
   ['modules/administration/pages/PurchaseOrdersPage.tsx', ['rfqId', 'purchaseRequestId']],
   ['modules/administration/pages/PurchaseRequestsPage.tsx', []],
+  ['modules/administration/pages/ReceivableLinesPage.tsx', ['purchaseOrderId']],
   ['modules/administration/pages/RfqsPage.tsx', []],
+  ['modules/administration/pages/StockAdjustmentsPage.tsx', []],
+  // The item is what a balance's row asked about, and the days open on the last thirty every time.
+  ['modules/administration/pages/StockMovementsPage.tsx', ['item', 'from', 'to']],
+  // An item is what one link asked about.
+  ['modules/administration/pages/StockPage.tsx', ['item']],
+  // A receipt is what one link asked about.
+  ['modules/administration/pages/SupplierReturnsPage.tsx', ['goodsReceiptId']],
   ['modules/administration/pages/SuppliersPage.tsx', []],
+  // The days open on the last thirty every time.
+  ['modules/administration/pages/WarehouseCardPage.tsx', ['from', 'to']],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
   // Marketing and Contracts: the register's tab and the reference lists' are the address's.
   ['modules/marketing/pages/BranchAreasPage.tsx', []],
   ['modules/marketing/pages/ClientsPage.tsx', ['tab']],
+  ['modules/marketing/pages/ContractsPage.tsx', []],
   ['modules/marketing/pages/SetupPage.tsx', ['tab']],
   // Senior management. The branch and the department read are remembered, one memory a page; the
   // period opens on «اليوم» every time, and so does the diary's day.
@@ -183,7 +199,11 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «الحسابات والبصمة»: `day` opens on today; `q` narrows the figures too, and one person's would be
   // read as the company's on the next visit.
   ['modules/hr/attendance/accounts/pages/EmployeeAccountsPage.tsx', ['day', 'q']],
-  ['modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx', ['from', 'to', 'employee']],
+  // `area`, like `employee`, is one question asked of the summary above the list.
+  [
+    'modules/hr/attendance/mobile/pages/RefusedAttemptsPage.tsx',
+    ['from', 'to', 'employee', 'area'],
+  ],
   ['modules/hr/attendance/pages/DailySheetPage.tsx', ['at']],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', ['tab']],
   ['modules/hr/contracts/pages/ContractsListPage.tsx', []],
@@ -302,6 +322,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/administration/pages/StockIntegrityPage.tsx',
+    '`warehouse` narrows one press of the check — kept, the next visit would check one warehouse and look like the whole company',
+  ],
+  [
     'modules/executive/pages/ExecutiveDecisionsPage.tsx',
     '`tab` is the half of the page being read \u2014 a remembered \u00abالتنبيهات\u00bb would open the page on the half that hides the requests awaiting a decision',
   ],
@@ -368,8 +392,8 @@ const MIGRATION_PENDING: readonly string[] = [];
  *
  * A second element is the note left by whoever looked: it is REQUIRED for any page the detector
  * below finds filter-shaped, so "the heuristic is wrong here" has to be written down by a person
- * rather than assumed. The sixteen that carry one are selects that edit a record, report windows
- * with no control on the page, and `page`-only lists.
+ * rather than assumed. Those that carry one are selects that edit a record, editors whose address or
+ * boxes only look like a filter, report windows with no control on the page, and `page`-only lists.
  */
 const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/executive/pages/ExecutiveBriefPage.tsx'],
@@ -382,7 +406,14 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
     'modules/administration/pages/AwaitingSourcingPage.tsx',
     'a `page`-only list: what is still to be bought takes a page and a page size, and offers no filter, sort or search',
   ],
+  ['modules/administration/pages/GoodsReceiptDetailPage.tsx'],
+  [
+    'modules/administration/pages/GoodsReceiptEditorPage.tsx',
+    'an editor: its address names the order and the store a new receipt is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/administration/pages/ItemDetailPage.tsx'],
+  ['modules/administration/pages/OpeningBalanceDetailPage.tsx'],
+  ['modules/administration/pages/OpeningBalanceEditorPage.tsx'],
   ['modules/administration/pages/ProcurementPolicyPage.tsx'],
   ['modules/administration/pages/PurchaseOrderDetailPage.tsx'],
   [
@@ -397,8 +428,18 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ],
   ['modules/administration/pages/RfqDetailPage.tsx'],
   ['modules/administration/pages/RfqEditorPage.tsx'],
+  ['modules/administration/pages/StockAdjustmentDetailPage.tsx'],
+  ['modules/administration/pages/StockAdjustmentEditorPage.tsx'],
   ['modules/administration/pages/SupplierDetailPage.tsx'],
+  ['modules/administration/pages/SupplierReturnDetailPage.tsx'],
+  [
+    'modules/administration/pages/SupplierReturnEditorPage.tsx',
+    'an editor: its address names the receipt a new return is of, and its `rows` is the notes box\u2019s height',
+  ],
   ['modules/marketing/pages/ClientDetailPage.tsx'],
+  ['modules/marketing/pages/AnnexDetailPage.tsx'],
+  ['modules/marketing/pages/ContractDetailPage.tsx'],
+  ['modules/marketing/pages/PriceTablePage.tsx'],
   ['modules/atm/pages/AtmOverviewPage.tsx'],
   // AT-D4 has no filters to remember, and the detector does not flag it — so no note either, which
   // this file's own rule calls a stale look. It is the WHOLE list of machine ids nothing in ECMS
@@ -430,7 +471,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/fleet/pages/VehicleContractEditorPage.tsx'],
   ['modules/fleet/pages/VehicleContractPage.tsx'],
   ['modules/fleet/pages/VehicleDetailPage.tsx'],
-  ['modules/gold/pages/GoldDashboardPage.tsx'],
+  [
+    'modules/gold/pages/GoldDashboardPage.tsx',
+    'a dashboard: its owner picker chooses which owners the chart draws, not rows of a list',
+  ],
   ['modules/gold/pages/GoldReportsPage.tsx'],
   ['modules/gold/pages/GoldVaultSettingsPage.tsx'],
   ['modules/gold/pages/GoldVaultsBoardPage.tsx'],
@@ -685,6 +729,14 @@ describe('every covered screen declares what it remembers', () => {
 
   it('never remembers `page`, which the app treats as derived everywhere', () => {
     expect(COVERED.filter(([p]) => declared(text(p)).includes('page')).map(([p]) => p)).toEqual([]);
+  });
+
+  it('remembers no param it names as excluded — the two lists decide the same param twice', () => {
+    const both = COVERED.flatMap(([path, excluded]) => {
+      const kept = declared(text(path));
+      return excluded.filter((p) => kept.includes(p)).map((p) => `${path}: ${p}`);
+    });
+    expect(both).toEqual([]);
   });
 
   it('excludes only params the screen actually reads — a stale exclusion is a stale decision', () => {

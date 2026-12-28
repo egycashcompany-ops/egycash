@@ -36,7 +36,7 @@ when they disagree.
 | **D1** | **A cycle is the unit of everything.** No review exists outside one; no goal exists outside one. "Continuous feedback with no cycle" is a different product, and building both would mean two answers to "how did they do this year". |
 | **D2** | **A cycle has an explicit lifecycle**: `draft → open → closed`. Opening MATERIALIZES the reviews (one per employee in scope) exactly as the recruitment materializer opens stage records — so the queue is real rows, not a computed list nobody can act on. |
 | **D3** | **Scope is stated, never inferred.** A cycle names branches and/or departments, or the whole company. There is no "everybody who was employed on date X" rule, because that is a rule about probation, transfers and leave that nobody has given. |
-| **D4** | **One evaluator per review, and they are ASSIGNED.** Defaulted from the employee's own direct manager (`hr/reporting-lines` `loadManagerFinder`, as an employee and never as a login) where there is one and from their department's manager otherwise, and changeable while the review is `draft`. Refined in P2 from «the department manager» alone: both fields exist, and the direct manager is who actually reviews somebody — the department's is the fallback for the people the chart was never filled in for. What D4 is ABOUT is unchanged: the evaluator is stored, never derived at read time, so a manager who leaves in October cannot silently change who reviewed somebody in June. |
+| **D4** | **One evaluator per review, and they are ASSIGNED.** Defaulted from the employee's own direct manager (`hr/reporting-lines` `loadManagerFinder`, as an employee and never as a login) where there is one and from their department's manager otherwise, and changeable while the review is `draft`. Refined in P2 from «the department manager» alone: both fields exist, and the direct manager is who actually reviews somebody — the department's is the fallback for the people the chart was never filled in for. What D4 is ABOUT is unchanged: the evaluator is stored, never derived at read time, so a manager who leaves in October cannot silently change who reviewed somebody in June. Being named is the whole permission: see §4.1. |
 | **D5** | **The evaluator may not be the subject.** The same shape as `trainingNomination.decide` and `employeeLoan.approve` — a key says what you may do, not who you are, so this lives in the service. |
 | **D6** | **The review's lifecycle is `draft → submitted → finalized`**, with `returned` from `submitted` back to `draft`. Finalizing is HR's act, not the evaluator's: the evaluator says what they think, and somebody else closes the round. |
 | **D7** | **A finalized review is immutable**, denormalized the way a training record is (D8 there): the employee's name and code, the evaluator's name, the cycle's name, all copied at the moment of finalizing. A department renamed in 2028 must not change what a 2026 review says. |
@@ -93,6 +93,27 @@ review is not `finalized` or explicitly `excused`.
 
 **Goal** — `active → achieved | missed | dropped`, set by whoever owns it. No automatic transition.
 
+### 4.1 How an evaluator reaches a review
+
+Opening a round names its evaluators by the org chart, so most of them hold no `performanceReview`
+key. They need none:
+
+- `GET /hr/performance/reviews/to-write` lists the reviews of open rounds that name the caller and are
+  still `draft`, each with its round's scale. One HR sent back is there again with its reason. It asks
+  for a login and nothing else, and the page is «أدائي» (`/performance/me`, which «ملفي» leads to), above the reader's own
+  reviews.
+- `POST /hr/performance/reviews/:id/submit` lets in the evaluator the review names and refuses anybody
+  else with 403, whatever they hold, before it says anything about the review.
+- The evaluator is told, in the app and by email: once when the round opens, with how many reviews wait
+  for them; when a review is assigned to them by hand; and when HR sends one back. The notices carry no
+  rating and no reason, and open «أدائي».
+- An evaluator with no active login can neither be told nor write. Opening a round counts those reviews
+  (`withoutLogin`) beside the ones with no evaluator, and HR assigns somebody else.
+
+`performanceReview.view` is still what opens everybody's reviews, and `performanceReview.finalize` is
+HR's three acts. The key `performanceReview.assess`, which an evaluator once needed on top of being
+named, is retired (`apps/api/src/platform/rbac/retired-permissions.ts`).
+
 ## 5. Events (ADR-008)
 
 `hr.performanceCycle.opened` · `.closed`
@@ -100,7 +121,7 @@ review is not `finalized` or explicitly `excused`.
 `hr.performanceGoal.created` · `.progressed` · `.closed`
 
 All standard-tier. None is consumed by another module — D10 and D12 restated: publishing a fact is
-not asking anybody to act on it.
+not asking anybody to act on it. The module reads one of its own: `.opened`, to tell the evaluators.
 
 ## 6. Realtime
 

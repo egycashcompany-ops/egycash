@@ -70,7 +70,9 @@ export const formatYmd = (day: string, locale: Locale): string =>
  * A person's name as the directory reads it now, Arabic first, then English, as the trail names a
  * decider; null — a fact's dash — for an account gone or a name not yet read.
  */
-export const nameOf = (profile: DirectoryProfileDto | null | undefined): string | null =>
+export const nameOf = (
+  profile: Pick<DirectoryProfileDto, 'displayName'> | null | undefined,
+): string | null =>
   profile === null || profile === undefined
     ? null
     : profile.displayName.ar.trim() || profile.displayName.en.trim() || null;

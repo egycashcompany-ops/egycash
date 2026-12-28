@@ -15,7 +15,7 @@ import {
   type RosterImportReportDto,
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../../store';
-import { localized, toReaderNumeral } from '../../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useT } from '../../../../../platform/localization/useT';
 import { RosterValue } from '../lib/roster-value';
 import { Dialog } from '../../../../../shared/ui/Dialog';
@@ -32,15 +32,17 @@ const MAX_MB = 20;
  * What is selected when the dialog opens.
  *
  * Adding somebody the file names and the registry does not is nearly always right, and so is
- * recording that a leaver has left. Rewriting the personal data of two thousand people already on
- * file is not obviously right — it depends on whether this export is more current than the registry
- * — so it is offered rather than assumed, and the operator turns it on when they mean it.
+ * recording that a leaver has left, or adding an earlier employment to the history of somebody who
+ * came back. Rewriting the personal data of two thousand people already on file is not obviously
+ * right — it depends on whether this export is more current than the registry — so it is offered
+ * rather than assumed, and the operator turns it on when they mean it.
  */
 const DEFAULT_ACTIONS: readonly RosterImportAction[] = [
   'added',
   'fromRecruitment',
   'addedExited',
   'exited',
+  'history',
 ];
 
 /**
@@ -204,6 +206,8 @@ export const RosterImportDialog = ({
         return counts.updated;
       case 'exited':
         return counts.exits;
+      case 'history':
+        return counts.history;
     }
   };
   /** A preview says what WILL happen; only an applied report may say it happened. */
@@ -214,11 +218,23 @@ export const RosterImportDialog = ({
       ? 'employees.roster.counts.fromRecruitmentDone'
       : 'employees.roster.recruitmentTitle',
   );
-  /** On the Resignation sheet and in none of the three groups the line names: refused, below. */
+  /** The people an earlier employment is added to: before the apply, after it, or left out of it. */
+  const historyTitle = !applied
+    ? t('employees.roster.counts.history')
+    : t(
+        report?.applied.includes('history') === true
+          ? 'employees.roster.counts.historyDone'
+          : 'employees.roster.historyLeftOut',
+      );
+  /** On the Resignation sheet and in none of the groups the line names: refused, below. */
   const leaversRefused =
     counts === undefined
       ? 0
-      : counts.leavers - counts.exits - counts.importedExited - counts.alreadyExited;
+      : counts.leavers -
+        counts.exits -
+        counts.importedExited -
+        counts.alreadyExited -
+        counts.history;
   // Nothing to agree to — either the file matches the registry, or every group that differs has
   // been turned off. Both mean the button would write nothing, so it is not offered.
   const selectedTotal = selected.reduce((sum, a) => sum + sizeOf(a), 0);
@@ -341,6 +357,16 @@ export const RosterImportDialog = ({
                 selected={selected.includes('exited')}
                 {...(applied ? {} : { onToggle: () => toggle('exited') })}
               />
+              {/* Only when there is somebody, as in recruitment: most files name nobody who came back. */}
+              {counts.history > 0 && (
+                <Count
+                  label={historyTitle}
+                  value={counts.history}
+                  tone="text-teal-600 dark:text-teal-400"
+                  selected={selected.includes('history')}
+                  {...(applied ? {} : { onToggle: () => toggle('history') })}
+                />
+              )}
               <Count
                 label={tense('employees.roster.counts.updated')}
                 value={counts.updated}
@@ -363,7 +389,7 @@ export const RosterImportDialog = ({
             </div>
 
             {/*
-              «واللي تم إخلاء طرفهم مفروض 60». The leavers are split across three cards by how the
+              «واللي تم إخلاء طرفهم مفروض 60». The leavers are split across four cards by how the
               registry stands on them, so no card shows the number on the Resignation sheet. This
               line does, and says where each of them went — including those whose exit is already
               on file, which this upload does not record a second time. Preview only: after an
@@ -377,6 +403,8 @@ export const RosterImportDialog = ({
                   added: counts.importedExited,
                   already: counts.alreadyExited,
                 })}
+                {counts.history > 0 &&
+                  ` ${t('employees.roster.leaversHistory', { n: counts.history })}`}
                 {leaversRefused > 0 &&
                   ` ${t('employees.roster.leaversRefused', { n: leaversRefused })}`}
               </p>
@@ -407,6 +435,7 @@ export const RosterImportDialog = ({
                     report.recruitmentHires.length,
                     report.updates.length,
                     report.exits.length,
+                    report.history.length,
                   ),
                 })}
               </p>
@@ -432,6 +461,54 @@ export const RosterImportDialog = ({
                     </tbody>
                   </table>
                 </div>
+              </Section>
+            )}
+
+            {report.history.length > 0 && (
+              <Section title={historyTitle}>
+                <div className="max-h-48 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                  <table className="w-full text-start text-xs">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {report.history.map((h) => (
+                        <tr key={h.code}>
+                          <td className="whitespace-nowrap p-2 font-mono" dir="ltr">
+                            {h.code}
+                          </td>
+                          <td className="p-2">
+                            {h.name}
+                            {h.periods.map((p) => (
+                              <div
+                                key={p.from}
+                                className="whitespace-nowrap text-slate-500 dark:text-slate-400"
+                              >
+                                {t('leave.columns.spanRange', {
+                                  from: formatDate(p.from, locale),
+                                  to: formatDate(p.to, locale),
+                                })}
+                              </div>
+                            ))}
+                          </td>
+                          <td className="p-2 text-end">
+                            {h.serving ? (
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                {t('employees.status.active')}
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 dark:text-slate-400">
+                                {t('employees.status.exited')}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {!applied && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t('employees.roster.historyHint')}
+                  </p>
+                )}
               </Section>
             )}
 

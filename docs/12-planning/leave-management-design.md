@@ -276,6 +276,7 @@ All scope-aware (own/section/department/branch/organization).
   (→ pending approver) · `leave.approvalReminder` · `leave.returnDue` (→ manager+HR) ·
   `leave.longLeaveStarted` (→ HR; affecting types) · `leave.balanceAdjusted` (→ employee).
   Employee/manager recipients user-directed; HR permission-scoped. The substitute's five are §17.4.
+  A notice of a request opens it (`notificationTargetPath`, `hr/leaveRequest`).
 - **Audit** (closed-enum additions): `leaveRequest`, `leaveDecision` (step + verdict in changes),
   `leaveCancellation`, `leaveBalanceAdjustment`; catalogs use existing create/update/delete.
   Requests immutable after decision; every ledger `adjust` pairs with an audit record. A
@@ -307,7 +308,10 @@ stepper on detail). A type with `requiresAttachment` (sick leave) shows «الم
 wizard: the file is uploaded once the request is filed, and a failed upload leaves the request
 filed with a toast to attach it from the request page. The detail page lists the request's files
 (name, upload date, download; «قيد الفحص» / «محظور» with no download), keeps «إرفاق مستند» while
-the request is pending, and says the type needs a document before approval while none is attached · **Approvals inbox** (manager + HR queues; approve/reject with comment;
+the request is pending, and says the type needs a document before approval while none is attached. It
+offers «اعتماد» and «رفض» by the server's answer alone (`viewer.mayDecide`: the rule `decide` applies,
+the configured chain's flags included, and never on one's own leave), says after a decision where the
+request went (HR, the next approval step, or approved), and says a refusal once, in its dialog · **Approvals inbox** (manager + HR queues; approve/reject with comment;
 balance context + team-overlap warning; above them, the requests waiting for the reader's answer as
 the substitute, §17) · **Team calendar** (scoped month grid) ·
 **HR administration** (all requests; balances with audited adjust dialog; Leave Types config;
@@ -851,6 +855,9 @@ The key and the cron stay.
   `hr`.
 - `:351`: `approvalTrail` is null when the request has no engine entries and is not on the chain.
 
+> **Since 2026-12-26** the page asks no rule of its own about the decision: `mayDecideOn` below is gone,
+> and the buttons follow `viewer.mayDecide`, which the server answers (§11). The two card conditions stand.
+
 **New: `apps/web/src/modules/hr/leave-management/lib/leave-request-view.ts`**, pure, so a spec proves
 the page's three conditions without a DOM: the web suite runs in node with no jsdom
 (`apps/web/vitest.config.ts`), and pure view helpers with a spec beside them are how other modules
@@ -1147,7 +1154,7 @@ whichever year they fall in.
 |---|---|---|---|---|
 | LR-1 | **The panel still reads "Waiting" on rungs nobody reached.** After HR decides a handed-over request, its chain panel shows those rungs as `pending`, as on a cancelled request today | H | L | The card's line says why (16.2 item 7). A new outcome would be a contract and engine change, outside this slice |
 | LR-2 | **The notice at a hand-over can find nobody.** It goes to organization-scope holders of `leave.approve`. If the rung left empty was an organization rung, there are none in force | M | M | As on the manager and HR path today. The HR queue lists the request to every holder of `leave.approve` whose scope covers the employee (`leave-request.repository.ts:117-127`). N7 pins the behavior |
-| LR-3 | **The page header offers Approve and Reject on HR's step to anybody who can open a pending request**, as on the manager and HR path today: the buttons are header actions gated by `mayDecide` only, not part of the card (`LeaveRequestDetailPage.tsx:61-70, 111-118`) | M | L | The server decides. The employee is refused under C7 (`:482-485`); anybody else without `leave.approve` over the employee gets 403 `this step requires leave.approve` (`:499-501`) |
+| LR-3 | *Closed 2026-12-26: the buttons follow `viewer.mayDecide` (§11).* **The page header offers Approve and Reject on HR's step to anybody who can open a pending request**, as on the manager and HR path today: the buttons are header actions gated by `mayDecide` only, not part of the card (`LeaveRequestDetailPage.tsx:61-70, 111-118`) | M | L | The server decides. The employee is refused under C7 (`:482-485`); anybody else without `leave.approve` over the employee gets 403 `this step requires leave.approve` (`:499-501`) |
 | LR-4 | **One person can decide a rung and HR's step** | L | M | LQ-2 |
 | LR-5 | **Managers receive requests they did not before.** A request on an `unstaffed` chain used to wait with no notice to anyone who could decide it; now it goes to the manager, then HR where the type asks | M | L | Intended by PXQ-1's answer. The CHANGELOG entry (16.7) says what managers and HR now receive, and LC1 is reported before the deploy (16.11 item 7) |
 | LR-6 | **Rollback hides HR's buttons** on handed-over requests | L | M | 16.13; LC2 sizes it |
@@ -1239,7 +1246,8 @@ approvals, the chain and the cancellation reason are left out by the server
 closed too. A colleague who may already read the request, a manager for example, reads it whole.
 
 `viewer` on `GET /leave-requests/:id`, and in the answers of the two substitute routes, says which of
-the two the reader is, and whether they may answer or name a substitute. It is null everywhere else.
+the two the reader is, whether they may answer or name a substitute, and whether the decision is theirs
+now (`mayDecide`, §11). It is null everywhere else.
 
 ### 17.4 Notices
 

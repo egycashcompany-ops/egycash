@@ -1,8 +1,8 @@
 // The purchase order's service (P4 plan §4.2, §7.8): a draft written from an RFQ's award and changed;
 // the register, as a file too, the record, and what may be ordered of an award now; its submission; its
-// decisions and its return; its paper and its issue to the supplier; and its cancel, or the cancel of
-// what is left of it. A draft holds no quantity and promises nothing: it is judged on what is read at
-// that moment, and its submission judges it again, for good, and claims.
+// decisions and its return; its paper and its issue to the supplier; and its cancel, the cancel of what
+// is left of it, or its short-close. A draft holds no quantity and promises nothing: it is judged on
+// what is read at that moment, and its submission judges it again, for good, and claims.
 //
 // WHAT AN AWARD FIXES, AN ORDER READS. The supplier, the prices, the items and the requests behind
 // each line are the award's; the buyer chooses the quotation, the quantities, the warehouses, the
@@ -11,14 +11,19 @@
 // answered of the award is their own quotation alone.
 //
 // WHAT AN ORDER HOLDS (§7.5) is claimed as it is submitted, and goes back as it is rejected, returned
-// or cancelled, whole or in part: each act writes the order and then, in the same transaction, the
-// requests it holds of, both or neither.
+// or cancelled, whole or in part, or as it ends short: each act writes the order and then, in the same
+// transaction, the requests it holds of, both or neither.
+//
+// WHAT ARRIVES (P5 plan §7.8, §7.10) is written by `purchase-order-receiving.ts`, in the transaction of
+// the goods receipt or the return that posts it. Whether one stands on the order is asked here of the
+// goods receipts, and decides which act ends it.
 import {
   PO_APPROVAL_PENDING,
   PO_CANCELLABLE,
   PO_CONTENT_EDITABLE,
   PO_COUNTS_AS_ORDERED,
   PO_ISSUABLE,
+  PO_RECEIVABLE,
   PO_REMAINDER_CANCELLABLE,
   cairoYmd,
   formatAdministrationNumber,
@@ -33,18 +38,21 @@ import {
   type ApprovalTrailDto,
   type CancelAdministrationPurchaseOrder,
   type CancelAdministrationPurchaseOrderRemainder,
+  type CloseAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
   type ExportAdministrationPurchaseOrdersQuery,
   type IssueAdministrationPurchaseOrder,
   type ListAdministrationPurchaseOrdersAwaitingDecisionQuery,
   type ListAdministrationPurchaseOrdersQuery,
+  type LocalizedString,
   type Paginated,
   type ReturnAdministrationPurchaseOrder,
   type SubmitAdministrationPurchaseOrder,
   type UpdateAdministrationPurchaseOrder,
 } from '@ecms/contracts';
 import { Types, type ClientSession } from 'mongoose';
+import { directoryProfileService } from '../../../../platform/directory';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
@@ -69,10 +77,11 @@ import {
   approvalUnitOf,
   chainForSubmission,
   decideOnChain,
+  firstUnsettledRung,
   purchaseOrderApprovalType,
   trailOnChain,
 } from '../../shared/approvals';
-import { grantsOver } from '../../shared/branch-scope';
+import { findsBranchOf, grantsOver } from '../../shared/branch-scope';
 import { addDaysYmd, cairoDayStart, isExpired } from '../../shared/cairo-day';
 import { APPROVAL_OVERRIDE } from '../../shared/chain-acts';
 import { nextNumber } from '../../shared/counter.model';
@@ -91,9 +100,18 @@ import {
 } from '../procurement-policy/index';
 import {
   administrationPurchaseRequestService,
+  announcePurchaseRequestClosed,
+  auditPurchaseRequestClosed,
   branchSnap,
   claimPurchaseRequestLines,
+  closedRequestNumbers,
   giveBackPurchaseRequestLines,
+  notifyDeliveryEnded,
+  notifyDeliveryEndedOfClosed,
+  notifyOrderCancelled,
+  notifyOrdered,
+  settlePurchaseRequests,
+  signalPurchaseRequests,
   sourceableLines,
   type SourceableLine,
 } from '../purchase-requests/index';
@@ -105,7 +123,11 @@ import {
   type WinningQuotation,
 } from '../rfqs/index';
 import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
-import { purchaseOrderSubject, purchaseOrderTrail } from './purchase-order-approval';
+import {
+  purchaseOrderApprovers,
+  purchaseOrderSubject,
+  purchaseOrderTrail,
+} from './purchase-order-approval';
 import {
   auditPurchaseOrderCancelled,
   auditPurchaseOrderCreated,
@@ -115,19 +137,32 @@ import {
   auditPurchaseOrderPrinted,
   auditPurchaseOrderRemainderCancelled,
   auditPurchaseOrderReturned,
+  auditPurchaseOrderShortClosed,
   auditPurchaseOrderSubmitted,
+  type CutLine,
   type MovedQuantities,
 } from './purchase-order-audit';
 import { orderableOffers, type OrderableOffer } from './purchase-order-award';
+import { openClaimsOf } from './purchase-order-citations';
 import {
   announcePurchaseOrderApproved,
   announcePurchaseOrderCancelled,
+  announcePurchaseOrderClosed,
   announcePurchaseOrderIssued,
   announcePurchaseOrderRejected,
   announcePurchaseOrderSubmitted,
 } from './purchase-order-events';
+import {
+  notifyApproved,
+  notifyAwaitingDecision,
+  notifyCancelled,
+  notifyRejected,
+  notifyReturned,
+  notifyStuck,
+} from './purchase-order-notices';
 import { purchaseOrderPaper } from './purchase-order-paper';
 import {
+  citedRequestIds,
   heldSourcesOf,
   holdingsOf,
   holdsMoreThanOffered,
@@ -135,15 +170,19 @@ import {
   releasedSourcesOf,
   type HeldSource,
 } from './purchase-order-progress';
-import { PURCHASE_ORDER_READ_KEYS, findsOrdersOf, opensOrdersOf } from './purchase-order-readers';
+import { PURCHASE_ORDER_READ_KEYS, opensOrdersOf } from './purchase-order-readers';
+import { NO_RECEIPTS, purchaseOrderReceiptsOf } from './purchase-order-receipts';
 import {
   PURCHASE_ORDER_SIGNATORIES,
   aboveQuotation,
   cancelReasonRefusal,
   creatorRefusal,
+  cutsToEnd,
   draftOf,
+  endRefusal,
   inactiveReferencesRefusal,
   invalidTransition,
+  leavesNothingToCome,
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
@@ -216,6 +255,14 @@ export interface PurchaseOrderRecord {
   otherOrders: AdministrationPurchaseOrderDoc[];
 }
 
+/** What the record says of the order's end (P5 plan §6.8), whoever reads it. */
+export interface PurchaseOrderClosing {
+  /** Who ended it short; null on any other order. */
+  closedByName: LocalizedString | null;
+  /** While it is still to receive, the numbers of the closed requests it holds something of. */
+  closedRequests: string[];
+}
+
 class AdministrationPurchaseOrderService {
   /** The register, newest first, within the reader's `.view` reach. */
   async list(
@@ -248,6 +295,7 @@ class AdministrationPurchaseOrderService {
   private registerFilter(query: ExportAdministrationPurchaseOrdersQuery): Record<string, unknown> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = { $in: query.status };
+    if (query.receiptStatus !== undefined) filter.receiptStatus = { $in: query.receiptStatus };
     if (query.supplierId !== undefined) filter.supplierId = new Types.ObjectId(query.supplierId);
     if (query.rfqId !== undefined) filter.rfqId = ofRfqFilter(query.rfqId);
     if (query.purchaseRequestId !== undefined) {
@@ -295,18 +343,36 @@ class AdministrationPurchaseOrderService {
   /** The current round as this reader sees it, or null while the order holds no pin. */
   readonly trailFor = purchaseOrderTrail;
 
-  /** What this reader may do with the order now (P4 plan §4.4), `trail` as `trailFor` answered it. */
-  actionsFor(
+  /**
+   * What this reader may do with the order now (P4 plan §4.4), `trail` as `trailFor` answered it. What
+   * stands on an issued order is asked of the goods receipts, for whoever may end it alone.
+   */
+  async actionsFor(
     doc: AdministrationPurchaseOrderDoc,
     ctx: AuthContext,
     trail: ApprovalTrailDto | null,
-  ): AdministrationAvailableActionDto[] {
+  ): Promise<AdministrationAvailableActionDto[]> {
+    const receipts =
+      PO_RECEIVABLE[doc.status] && hasPermission(ctx, CLOSE)
+        ? await purchaseOrderReceiptsOf(String(doc._id))
+        : NO_RECEIPTS;
     return purchaseOrderActions(doc, {
       userId: ctx.userId,
       ...grantsOver(ctx, String(doc.branchId)),
-      loads: (key) => findsOrdersOf(ctx, key)(doc.branchId),
+      loads: (key) => findsBranchOf(ctx, key)(doc.branchId),
       place: trail,
+      receipts,
     });
+  }
+
+  /** What the record says of the order's end: its requests are read unscoped, as its lines name them. */
+  async closingOf(doc: AdministrationPurchaseOrderDoc): Promise<PurchaseOrderClosing> {
+    const closedBy = doc.closedByUserId ?? null;
+    const [people, closedRequests] = await Promise.all([
+      directoryProfileService.resolve(idOf(closedBy)),
+      PO_RECEIVABLE[doc.status] ? closedRequestNumbers(requestsHeldBy(doc)) : [],
+    ]);
+    return { closedByName: people.get(String(closedBy))?.displayName ?? null, closedRequests };
   }
 
   /**
@@ -327,6 +393,13 @@ class AdministrationPurchaseOrderService {
       sortableFields: ['submittedAt'],
       scope: scopeSelector(ctx, APPROVE),
     });
+  }
+
+  /** Whom the order waits on now, or null once it waits on nobody (`purchase-order-desk.ts`). */
+  async awaitedApprovers(id: string): Promise<string[] | null> {
+    const doc = await repository.findById(id);
+    if (doc === null || !PO_APPROVAL_PENDING[doc.status]) return null;
+    return (await purchaseOrderApprovers(doc)) ?? [];
   }
 
   /**
@@ -559,7 +632,7 @@ class AdministrationPurchaseOrderService {
     const { award, quotation, entries, money, supplier } = await this.toSubmit(before, submittedAt);
     const band = bandFor(policyBandsOf(await policy.ensure()), money.totalMinor);
     const approvalRequestType = purchaseOrderApprovalType(band.approvalBand);
-    const { pin } = await chainForSubmission(
+    const { pin, approvers } = await chainForSubmission(
       approvalRequestType,
       await approvalUnitOf(before),
       barredFrom({ ...before, submittedBy: ctx.userId }, 'decide'),
@@ -620,6 +693,7 @@ class AdministrationPurchaseOrderService {
     }
     const { after, claimed } = done;
     await auditPurchaseOrderSubmitted(before, after, claimed, String(award.branchId));
+    await notifyAwaitingDecision(after, approvers);
     await announcePurchaseOrderSubmitted(after);
     return after;
   }
@@ -668,9 +742,34 @@ class AdministrationPurchaseOrderService {
       () => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),
     );
     await auditPurchaseOrderDecided(before, after, { ...decision, comment }, given);
-    if (after.status === 'approved') await announcePurchaseOrderApproved(after);
-    if (after.status === 'rejected') await announcePurchaseOrderRejected(after);
+    await this.tellAfterDecision(after);
     return after;
+  }
+
+  /**
+   * What follows a decision, after its commit: a settled order's buyer, and whoever may issue it, with
+   * its event; else the next rung's approvers, or, with nobody left to decide it, those who may step in.
+   * A failed read of who to tell tells nobody: the decision stands.
+   */
+  private async tellAfterDecision(doc: AdministrationPurchaseOrderDoc): Promise<void> {
+    if (doc.status === 'approved') {
+      await notifyApproved(doc);
+      await announcePurchaseOrderApproved(doc);
+      return;
+    }
+    if (doc.status === 'rejected') {
+      await notifyRejected(doc);
+      await announcePurchaseOrderRejected(doc);
+      return;
+    }
+    const approvers = await purchaseOrderApprovers(doc).catch(() => null);
+    if (approvers === null) return;
+    if (approvers.length > 0) {
+      await notifyAwaitingDecision(doc, approvers);
+      return;
+    }
+    const firstUnsettled = firstUnsettledRung(doc.approvalSteps);
+    await notifyStuck(doc, { firstUnsettled, cairoDay: cairoYmd(new Date()) });
   }
 
   /**
@@ -718,6 +817,7 @@ class AdministrationPurchaseOrderService {
       () => this.moveMiss(id, PO_APPROVAL_PENDING, scope, approvalNotPending),
     );
     await auditPurchaseOrderReturned(before, after, { reason: input.reason, round }, given);
+    await notifyReturned(after);
     return after;
   }
 
@@ -768,6 +868,7 @@ class AdministrationPurchaseOrderService {
     );
     if (after === null) throw await this.moveMiss(id, PO_ISSUABLE, scope);
     await auditPurchaseOrderIssued(before, after);
+    await notifyOrdered(requestsHeldBy(after));
     await announcePurchaseOrderIssued(after);
     return after;
   }
@@ -775,7 +876,8 @@ class AdministrationPurchaseOrderService {
   /**
    * A cancel (PO9 to PO12): of a draft, which held nothing, or of an order submitted, approved or
    * sent, which gives back all that it still held. One that took a number says why. A draft's is no
-   * event.
+   * event. One that was sent is cancelled only while no goods receipt, posted or in draft, stands on
+   * it, which is asked in the transaction (P5 plan §7.10).
    */
   async cancel(
     id: string,
@@ -791,8 +893,8 @@ class AdministrationPurchaseOrderService {
     await runAdministrationHook('purchaseOrder.cancel.beforeWrite');
     const { after, given } = await this.writeAndGiveBack(
       heldSourcesOf(before),
-      (session) =>
-        repository.moveStatus(
+      async (session) => {
+        const written = await repository.moveStatus(
           id,
           { version: input.version, from: PO_CANCELLABLE },
           {
@@ -804,19 +906,100 @@ class AdministrationPurchaseOrderService {
           ctx.userId,
           scope,
           session,
-        ),
+        );
+        // After the write, so that an order that ended or moved meanwhile is told that first (P4 plan §4.2).
+        if (written !== null && PO_RECEIVABLE[before.status]) {
+          refuseIf(endRefusal('cancel', await purchaseOrderReceiptsOf(id, session)));
+        }
+        return written;
+      },
       () => this.moveMiss(id, PO_CANCELLABLE, scope),
     );
     await auditPurchaseOrderCancelled(before, after, given);
-    if (!PO_CONTENT_EDITABLE[before.status]) await announcePurchaseOrderCancelled(after);
+    await this.tellAfterCancel(before, after);
+    return after;
+  }
+
+  /**
+   * What follows a cancel, after its commit: whom the order was waiting on, or, once it was sent, the
+   * requesters of what it still held, who were told of it then; and its event. A draft's is told to
+   * nobody, as it was sent to nobody.
+   */
+  private async tellAfterCancel(
+    before: AdministrationPurchaseOrderDoc,
+    after: AdministrationPurchaseOrderDoc,
+  ): Promise<void> {
+    if (PO_CONTENT_EDITABLE[before.status]) return;
+    if (PO_APPROVAL_PENDING[before.status]) {
+      await notifyCancelled(after, (await purchaseOrderApprovers(after).catch(() => null)) ?? []);
+    }
+    if (before.issuedAt !== null) await notifyOrderCancelled(requestsHeldBy(before));
+    await announcePurchaseOrderCancelled(after);
+  }
+
+  /**
+   * The short-close (PO8; OD-28 A; P5 plan §7.10): an issued order that a goods receipt was posted on
+   * ends with what has arrived. All that is still to come of it is cancelled and goes back to its
+   * requests, the newest first, in the one pass that also closes those it settles. Whether a receipt was
+   * posted, and whether one is in draft, is asked in the transaction.
+   */
+  async close(
+    id: string,
+    input: CloseAdministrationPurchaseOrder,
+    ctx: AuthContext,
+  ): Promise<AdministrationPurchaseOrderDoc> {
+    const { before, scope } = await this.loadFor(CLOSE, PO_RECEIVABLE, id, input, ctx);
+
+    const cut = cutsToEnd(before.lines);
+    const cuts = cutLines(before.lines, cut);
+    const givenBack = releasedSourcesOf(before.lines, cut);
+    await repository.ensureCollection();
+    await administrationPurchaseRequestService.ready();
+    await runAdministrationHook('purchaseOrder.close.beforeWrite');
+    const { after, closed } = await unitOfWork(async (session) => {
+      const at = new Date();
+      const written = await repository.cancelRemainderWrite(
+        id,
+        { version: input.version, from: PO_RECEIVABLE },
+        {
+          set: {
+            status: 'closed',
+            receiptStatus: 'fullyReceived',
+            closedAt: at,
+            closedByUserId: new Types.ObjectId(ctx.userId),
+            closeReason: input.reason,
+          },
+          cuts,
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (written === null) throw await this.moveMiss(id, PO_RECEIVABLE, scope);
+      // After the write, as the cancel asks it.
+      refuseIf(endRefusal('close', await purchaseOrderReceiptsOf(id, session)));
+      const settled = await settlePurchaseRequests(
+        { held: heldSourcesOf(before), givenBack },
+        { stillClaimed: openClaimsOf, at },
+        session,
+      );
+      return { after: written, closed: settled.closed };
+    });
+    await auditPurchaseOrderShortClosed(before, after, { reason: input.reason, cuts }, givenBack);
+    const purchaseOrder = { id: String(after._id), number: after.number };
+    for (const request of closed) await auditPurchaseRequestClosed(request, { purchaseOrder });
+    await signalPurchaseRequests(citedRequestIds(before.lines));
+    await notifyDeliveryEnded(requestsOf(givenBack));
+    await announcePurchaseOrderClosed(before, after);
+    for (const request of closed) await announcePurchaseRequestClosed(request);
     return after;
   }
 
   /**
    * A cancel of what is left of an order, or of a part of it (OD-26 A; P4 plan §4.2, §7.5): the order
    * stays where it is, its totals as approved, and what is cut goes back to its requests, the newest
-   * first (OD-25), in the same transaction. Before P5's receipts nothing here knows whether goods
-   * came: whoever cancels says so (§9.4).
+   * first (OD-25), in the same transaction. A draft goods receipt does not stop it, since the order
+   * still receives after it.
    */
   async cancelRemainder(
     id: string,
@@ -824,15 +1007,10 @@ class AdministrationPurchaseOrderService {
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseOrderDoc> {
     const { before, scope } = await this.loadFor(CLOSE, PO_REMAINDER_CANCELLABLE, id, input, ctx);
-    refuseIf(remainderRefusal(before.lines, input.lines));
+    refuseIf(remainderRefusal(before.lines, input.lines, await this.endsBy(before, input.lines)));
 
     const cut = remainderCuts(input.lines);
-    const cuts = before.lines.flatMap(({ _id, itemCode, deliveryWarehouse }) => {
-      const qty = cut.get(String(_id));
-      return qty === undefined
-        ? []
-        : [{ lineId: _id, itemCode, deliveryWarehouse: deliveryWarehouse?.code ?? null, qty }];
-    });
+    const cuts = cutLines(before.lines, cut);
     const set = {
       remainderCancelledAt: new Date(),
       remainderCancelledByUserId: new Types.ObjectId(ctx.userId),
@@ -854,8 +1032,27 @@ class AdministrationPurchaseOrderService {
         ),
       () => this.remainderMiss(id, input, scope),
     );
-    await auditPurchaseOrderRemainderCancelled(after, { reason: input.reason, cuts }, given);
+    await auditPurchaseOrderRemainderCancelled(
+      before,
+      after,
+      { reason: input.reason, cuts },
+      given,
+    );
+    await notifyDeliveryEndedOfClosed(requestsOf(given.held));
     return after;
+  }
+
+  /**
+   * The act that ends the order, for a cancel of a remainder that would leave nothing to come: asked of
+   * the goods receipts only then.
+   */
+  private async endsBy(
+    { _id, status, lines }: AdministrationPurchaseOrderDoc,
+    sent: CancelAdministrationPurchaseOrderRemainder['lines'],
+  ): Promise<'cancel' | 'close'> {
+    if (!PO_RECEIVABLE[status] || !leavesNothingToCome(lines, sent)) return 'cancel';
+    const { posted } = await purchaseOrderReceiptsOf(String(_id));
+    return posted === null ? 'cancel' : 'close';
   }
 
   /**
@@ -949,7 +1146,7 @@ class AdministrationPurchaseOrderService {
 
   /**
    * Why a remainder's cancel matched nothing: as any act, and, where the order still allows it, what
-   * its lines have left once another cancel of a remainder landed first.
+   * its lines have left once another cancel of a remainder, or a goods receipt, landed first.
    */
   private async remainderMiss(
     id: string,
@@ -959,7 +1156,8 @@ class AdministrationPurchaseOrderService {
     const current = await repository.findById(id, scope);
     if (current === null) return new NotFoundError('purchase order not found');
     if (!PO_REMAINDER_CANCELLABLE[current.status]) return invalidTransition(current.status);
-    return remainderRefusal(current.lines, lines) ?? new StaleDocumentError();
+    const endsBy = await this.endsBy(current, lines);
+    return remainderRefusal(current.lines, lines, endsBy) ?? new StaleDocumentError();
   }
 
   /** The award and the offer an order was written from, read as they stand and without a scope. */
@@ -1142,7 +1340,27 @@ class AdministrationPurchaseOrderService {
   }
 }
 
+/** The purchase requests that quantities of an order are, or were, held for. */
+const requestsOf = (held: readonly HeldSource[]): string[] =>
+  held.map(({ purchaseRequestId }) => purchaseRequestId);
+
+/** The requests an order holds something of: their requesters hear of it, and its record of their close. */
+const requestsHeldBy = (doc: AdministrationPurchaseOrderDoc): string[] =>
+  requestsOf(heldSourcesOf(doc));
+
 const idOf = (id: Types.ObjectId | null): string[] => (id === null ? [] : [String(id)]);
+
+/** What `cut` takes of the order's lines, by line id, each as the audit trail names it. */
+const cutLines = (
+  lines: readonly AdministrationPurchaseOrderLineSub[],
+  cut: ReadonlyMap<string, number>,
+): (CutLine & { lineId: Types.ObjectId })[] =>
+  lines.flatMap(({ _id, itemCode, deliveryWarehouse }) => {
+    const qty = cut.get(String(_id));
+    return qty === undefined
+      ? []
+      : [{ lineId: _id, itemCode, deliveryWarehouse: deliveryWarehouse?.code ?? null, qty }];
+  });
 
 /** A stored line as an edit would send it, unchanged. */
 const asSent = ({
@@ -1174,3 +1392,13 @@ const withTotals = (
 });
 
 export const administrationPurchaseOrderService = new AdministrationPurchaseOrderService();
+
+/**
+ * The order as its own record finds it for this reader, by either key that reads one and under the top
+ * bar's choice, or null: asked by a list of what stands on it, before it tells anything of the order.
+ */
+export const purchaseOrderWithin = async (
+  id: string,
+  ctx: AuthContext,
+): Promise<AdministrationPurchaseOrderDoc | null> =>
+  administrationPurchaseOrderService.readable(id, ctx);

@@ -1,10 +1,11 @@
 // The register of the purchase orders «أوامر الشراء» (P4 plan §9.4): what was ordered of whom, for how
-// much and by when, the newest first — the server's own order, the only one it answers. Written after
-// the module's RFQ register, in the board frame (OD-83 B): only the rows scroll. A row opens its
-// record; every act on an order is there.
+// much and by when, what has arrived of it and whether it is late, the newest first — the server's own
+// order, the only one it answers. Written after the module's RFQ register, in the board frame (OD-83 B):
+// only the rows scroll. A row opens its record; every act on an order is there.
 //
 // Its filters are the server's, URL-synced and remembered across visits: the start of a number or any
-// part of the supplier's name, several statuses at once, one supplier, and the days it was written.
+// part of the supplier's name, several statuses at once, what has arrived, one supplier, and the days it
+// was written.
 // THE RFQ AND THE PURCHASE REQUEST come from a link alone: they are the link's question, so each is a
 // chip that says which, taken off by its own button, and neither is remembered. A supplier an address
 // holds is such a chip too for whoever may not search suppliers, so no list is narrowed unsaid.
@@ -12,16 +13,22 @@
 // THE BRANCH IS SHOWN ONLY TO WHOEVER READS MORE THAN ONE (`seesSeveralBranches`): to anyone else it
 // would say their own on every row.
 //
-// NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's one
-// button opens the orders awaiting a decision, for whoever may decide them.
+// THE SUPPLY IS SAID OF AN ORDER THAT WAS SENT, and is a dash on any other (P5.W5a). Its filter answers as
+// the server keeps it, so "nothing has arrived" finds a draft and a cancelled order too, each with its dash.
+//
+// NO «NEW» HERE: an order starts from an award, on the request for quotation's record. The header's two
+// buttons open the orders awaiting a decision, for whoever may decide them, and write the register to a
+// file (P4.W4): every order its filters find, under the export's own key, so it may hold more than the
+// list or less of it, as that key reaches.
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES,
   ADMINISTRATION_PURCHASE_ORDER_STATUSES,
   type AdministrationPurchaseOrderDto,
+  type AdministrationPurchaseOrderReceiptStatus,
   type AdministrationPurchaseOrderStatus,
   type Locale,
-  type LocalizedString,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -33,29 +40,38 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { FilterBar } from '../../../shared/ui/FilterBar';
-import { Input } from '../../../shared/ui/form';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { CloseIcon, InboxIcon } from '../../../shared/ui/icons';
+import { DownloadIcon, InboxIcon } from '../../../shared/ui/icons';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { getActiveBranch } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatDate, formatMoney, localized } from '../../../shared/lib/format';
+import { useBackToLastPage } from '../../../shared/lib/useBackToLastPage';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { exportPurchaseOrders } from '../api/purchase-orders-api';
 import { usePurchaseOrders } from '../api/purchase-orders-queries';
 import { usePurchaseRequest } from '../api/purchase-requests-queries';
 import { useRfq } from '../api/rfqs-queries';
-import { useAdministrationSupplier, useSupplierFilterSearch } from '../api/suppliers-queries';
+import { DayBox } from '../components/DayBox';
+import { LinkChip } from '../components/LinkChip';
 import { PurchaseOrderStatusBadge } from '../components/PurchaseOrderStatusBadge';
 import { ReferencePicker } from '../components/ReferencePicker';
-import { SUPPLIER_PICKER_GRANT } from '../components/SupplierPicker';
-import { purchaseOrderUnnumberedKey, seesSeveralBranches } from '../lib/purchase-order-view';
+import { useSupplierFilter } from '../components/SupplierFilter';
+import {
+  purchaseOrderIsLate,
+  purchaseOrderSupplyKey,
+  purchaseOrderUnnumberedKey,
+  seesSeveralBranches,
+} from '../lib/purchase-order-view';
 import { formatYmd, nameOf } from '../lib/purchase-request-view';
 
 /**
  * Remembered across visits: this screen's filters and view preferences. `page` is derived, and an RFQ
  * or a purchase request is what one link asked about: none of them is kept.
  */
-const REMEMBERED_FILTERS = ['q', 'status', 'supplier', 'from', 'to', 'size'] as const;
+const REMEMBERED_FILTERS = ['q', 'status', 'supply', 'supplier', 'from', 'to', 'size'] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
 
@@ -63,54 +79,17 @@ const P = 'administration.purchaseOrders';
 
 const isStatus = (value: string): value is AdministrationPurchaseOrderStatus =>
   (ADMINISTRATION_PURCHASE_ORDER_STATUSES as readonly string[]).includes(value);
+const isSupply = (value: string): value is AdministrationPurchaseOrderReceiptStatus =>
+  (ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES as readonly string[]).includes(value);
 
-/** The buyer, by name: the row keeps the id alone, and the directory reads a page's names at once. */
+/**
+ * A person by name, such as an order's buyer or whoever wrote a stock adjustment: the row keeps the id
+ * alone, and the directory reads a page's names at once.
+ */
 export const BuyerName = ({ userId }: { userId: string | null }): JSX.Element => {
   const name = nameOf(useDirectoryProfile(userId).data);
   return name === null ? <>—</> : <span dir="auto">{name}</span>;
 };
-
-/** What the link that opened the register asked for, and the way to stop asking. */
-const LinkChip = ({
-  of,
-  label,
-  number,
-  clearLabel,
-  onClear,
-}: {
-  of: 'request' | 'rfq' | 'supplier';
-  label: string;
-  /** The document's number after the label, kept whole where a phone breaks the line. */
-  number?: string;
-  clearLabel: string;
-  onClear: () => void;
-}): JSX.Element => (
-  <span
-    data-order-chip={of}
-    className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-3 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
-  >
-    <span className="min-w-0">
-      {label}
-      {number !== undefined && (
-        <>
-          {' '}
-          <span dir="ltr" className="whitespace-nowrap">
-            {number}
-          </span>
-        </>
-      )}
-    </span>
-    <button
-      type="button"
-      onClick={onClear}
-      aria-label={clearLabel}
-      title={clearLabel}
-      className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
-    >
-      <CloseIcon className="h-3.5 w-3.5" />
-    </button>
-  </span>
-);
 
 export const PurchaseOrdersPage = (): JSX.Element => {
   const t = useT();
@@ -123,6 +102,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
 
   const search = sp.get('q') ?? '';
   const status = (sp.get('status') ?? '').split(',').filter(isStatus).join(',');
+  const supply = (sp.get('supply') ?? '').split(',').filter(isSupply).join(',');
   const supplierId = sp.get('supplier') ?? '';
   const from = sp.get('from') ?? '';
   const to = sp.get('to') ?? '';
@@ -131,54 +111,68 @@ export const PurchaseOrdersPage = (): JSX.Element => {
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
 
-  const patch = (updates: Record<string, string | null>, resetPage = true): void => {
+  const patch = (
+    updates: Record<string, string | null>,
+    resetPage = true,
+    options?: { replace: boolean },
+  ): void => {
     const next = new URLSearchParams(sp);
     for (const [key, val] of Object.entries(updates)) {
       if (val === null || val === '') next.delete(key);
       else next.set(key, val);
     }
     if (resetPage && !('page' in updates)) next.delete('page');
-    setSp(next);
+    setSp(next, options);
   };
-  const hasActiveFilters = [search, status, supplierId, from, to, rfqId, purchaseRequestId].some(
-    (value) => value !== '',
-  );
+  const hasActiveFilters = [
+    search,
+    status,
+    supply,
+    supplierId,
+    from,
+    to,
+    rfqId,
+    purchaseRequestId,
+  ].some((value) => value !== '');
 
-  const params = useMemo(
+  /** The filters by the server's own names: the list sends them with its page, and the file alone. */
+  const filters = useMemo(
     () => ({
-      page,
-      pageSize,
       ...(search === '' ? {} : { search }),
       ...(status === '' ? {} : { status }),
+      ...(supply === '' ? {} : { receiptStatus: supply }),
       ...(supplierId === '' ? {} : { supplierId }),
       ...(rfqId === '' ? {} : { rfqId }),
       ...(purchaseRequestId === '' ? {} : { purchaseRequestId }),
       ...(from === '' ? {} : { from }),
       ...(to === '' ? {} : { to }),
     }),
-    [page, pageSize, search, status, supplierId, rfqId, purchaseRequestId, from, to],
+    [search, status, supply, supplierId, rfqId, purchaseRequestId, from, to],
   );
-  const { data, isLoading, isError, error, refetch } = usePurchaseOrders(params);
+  const params = useMemo(() => ({ page, pageSize, ...filters }), [page, pageSize, filters]);
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error, refetch } =
+    usePurchaseOrders(params);
 
-  // A chip's words: the pick supplies the supplier's name, kept WITH the id it was picked for, so back
-  // and forward name the address and not the last pick, and in both languages, as the top bar changes
-  // them over an open page. A link or a remembered filter holds the id alone: a row of it says the name,
-  // and with no row its own record is asked, by whoever may read it. Until one says it, no name is said.
+  // A chip's words: a link or a remembered filter holds an id alone. A row of it says the name, and with
+  // no row its own record is asked, by whoever may read it. Until one says it, no name is said.
   const rows = data?.items ?? [];
   const noRow = data !== undefined && rows.length === 0;
-  const maySearchSuppliers = can(SUPPLIER_PICKER_GRANT);
-  const [picked, setPicked] = useState<{ id: string; name: LocalizedString | null }>({
-    id: '',
-    name: null,
+  const supplier = useSupplierFilter({
+    id: supplierId,
+    ofRow: rows.find((order) => order.supplier.supplierId === supplierId)?.supplier.name,
+    noRow,
+    unnamed: t(`${P}.filters.supplier`),
   });
-  const pickedName = picked.id === supplierId ? picked.name : null;
-  const ofRow = rows.find((order) => order.supplier.supplierId === supplierId);
-  const supplier = useAdministrationSupplier(
-    noRow && pickedName === null && maySearchSuppliers ? supplierId : '',
-  );
-  const supplierName = pickedName ?? ofRow?.supplier.name ?? supplier.data?.name;
-  const supplierLabel =
-    supplierName === undefined ? t(`${P}.filters.supplier`) : localized(supplierName, locale);
+
+  // Choosing a branch in the top bar keeps the page and leaves fewer: a page past the last one would say that
+  // there is no order. Replaced in the address, so that Back does not lead there again.
+  useBackToLastPage({
+    page,
+    rows: rows.length,
+    totalPages: data?.meta.totalPages ?? 1,
+    settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
+    onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
+  });
 
   const rfq = useRfq(noRow && can('administrationRfq.view') ? rfqId : '');
   const rfqNumber = rows.find((order) => order.rfqId === rfqId)?.rfqNumber ?? rfq.data?.number;
@@ -208,6 +202,15 @@ export const PurchaseOrdersPage = (): JSX.Element => {
       key: 'status',
       header: t(`${P}.columns.status`),
       render: (order) => <PurchaseOrderStatusBadge status={order.status} />,
+    },
+    {
+      key: 'supply',
+      header: t(`${P}.columns.supply`),
+      // In words alone: the status keeps the row's one colour.
+      render: (order) => {
+        const key = purchaseOrderSupplyKey(order);
+        return key === null ? '—' : t(key);
+      },
     },
     {
       key: 'supplier',
@@ -252,7 +255,14 @@ export const PurchaseOrdersPage = (): JSX.Element => {
         order.expectedDeliveryAt === null ? (
           '—'
         ) : (
-          <span className="whitespace-nowrap">{formatYmd(order.expectedDeliveryAt, locale)}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="whitespace-nowrap">{formatYmd(order.expectedDeliveryAt, locale)}</span>
+            {purchaseOrderIsLate(order, new Date()) && (
+              <Badge size="sm" tone="danger" className="whitespace-nowrap">
+                {t('administration.goodsReceipts.receivable.late')}
+              </Badge>
+            )}
+          </div>
         ),
     },
     {
@@ -268,6 +278,18 @@ export const PurchaseOrdersPage = (): JSX.Element => {
       ),
     },
   ];
+
+  const [exporting, setExporting] = useState(false);
+  const runExport = async (): Promise<void> => {
+    setExporting(true);
+    try {
+      await exportPurchaseOrders(filters);
+    } catch (failure) {
+      toast.error(t(`${P}.exportFailed`), errorMessage(failure, locale));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   /** Whoever may write an order is told where one starts: at an award, on its RFQ. */
   const startsOne = can('administrationPurchaseOrder.create') && can('administrationRfq.view');
@@ -285,16 +307,30 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             { label: t('administration.nav.purchaseOrders') },
           ]}
           actions={
-            <Can permission="administrationPurchaseOrder.approve">
-              <Button
-                size="sm"
-                variant="secondary"
-                leftIcon={<InboxIcon className="h-4 w-4" />}
-                onClick={() => navigate('/administration/purchase-orders/awaiting-decision')}
-              >
-                {t('administration.purchaseRequests.awaiting.title')}
-              </Button>
-            </Can>
+            <>
+              <Can permission="administrationPurchaseOrder.approve">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<InboxIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/purchase-orders/awaiting-decision')}
+                >
+                  {t('administration.purchaseRequests.awaiting.title')}
+                </Button>
+              </Can>
+              <Can permission="administrationPurchaseOrder.export">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={exporting}
+                  leftIcon={<DownloadIcon className="h-4 w-4" />}
+                  data-orders-export=""
+                  onClick={() => void runExport()}
+                >
+                  {t('administration.rfqs.comparison.export')}
+                </Button>
+              </Can>
+            </>
           }
         />
 
@@ -304,6 +340,7 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             patch({
               q: null,
               status: null,
+              supply: null,
               supplier: null,
               from: null,
               to: null,
@@ -327,78 +364,48 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             value={status === '' ? [] : status.split(',')}
             onChange={(values) => patch({ status: values.length === 0 ? null : values.join(',') })}
           />
+          <MultiSelect
+            label={t(`${P}.columns.supply`)}
+            options={ADMINISTRATION_PURCHASE_ORDER_RECEIPT_STATUSES.map((one) => ({
+              value: one,
+              label: t(`${P}.receiptStatus.${one}`),
+            }))}
+            value={supply === '' ? [] : supply.split(',')}
+            onChange={(values) => patch({ supply: values.length === 0 ? null : values.join(',') })}
+          />
           {/* A SEARCH, retired suppliers included: the orders placed with one stay. */}
-          {supplierId !== '' && !maySearchSuppliers ? (
+          {supplierId !== '' && !supplier.allowed ? (
             <LinkChip
               of="supplier"
-              label={supplierLabel}
+              label={supplier.label}
               clearLabel={t('administration.rfqs.suppliers.clearPick')}
               onClear={() => patch({ supplier: null })}
             />
           ) : (
             <div className="w-64">
               <ReferencePicker
-                inBar
-                value={supplierId}
-                valueLabel={supplierLabel}
-                onChange={(id, _label, row) => {
-                  setPicked({ id, name: row?.name ?? null });
-                  patch({ supplier: id || null });
-                }}
-                allowed={maySearchSuppliers}
-                useSearch={useSupplierFilterSearch}
+                {...supplier.box}
                 searchLabel={t(`${P}.columns.supplier`)}
-                rowId={(one) => one.id}
-                rowLabel={(one) => localized(one.name, locale)}
-                renderRow={(one) => (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span>{localized(one.name, locale)}</span>
-                      {!one.isActive && (
-                        <Badge size="sm">{t('administration.status.inactive')}</Badge>
-                      )}
-                    </span>
-                    <span
-                      className="shrink-0 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400"
-                      dir="ltr"
-                    >
-                      {one.code}
-                    </span>
-                  </>
-                )}
-                texts={{
-                  placeholder: `${P}.filters.supplierPlaceholder`,
-                  noResults: `${P}.filters.supplierNone`,
-                  noAccess: `${P}.filters.supplierNoAccess`,
-                  clearPick: 'administration.rfqs.suppliers.clearPick',
+                onChange={(id, _label, row) => {
+                  supplier.pick(id, row);
+                  patch({ supplier: id || null });
                 }}
               />
             </div>
           )}
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.from`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.from`)}
-              value={from}
-              {...(to === '' ? {} : { max: to })}
-              onChange={(e) => patch({ from: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-slate-500">
-            <span className="hidden whitespace-nowrap sm:inline">{t(`${P}.filters.to`)}</span>
-            <Input
-              type="date"
-              dir="ltr"
-              aria-label={t(`${P}.filters.toLabel`)}
-              value={to}
-              {...(from === '' ? {} : { min: from })}
-              onChange={(e) => patch({ to: e.target.value || null })}
-              className="w-auto"
-            />
-          </label>
+          <DayBox
+            label={t(`${P}.filters.from`)}
+            value={from}
+            {...(to === '' ? {} : { max: to })}
+            onPick={(day) => patch({ from: day })}
+          />
+          <DayBox
+            label={t(`${P}.filters.to`)}
+            name={t(`${P}.filters.toLabel`)}
+            value={to}
+            {...(from === '' ? {} : { min: from })}
+            onPick={(day) => patch({ to: day })}
+          />
           {rfqId !== '' && (
             <LinkChip
               of="rfq"
@@ -427,7 +434,8 @@ export const PurchaseOrdersPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(order) => order.id}
-            loading={isLoading}
+            // An empty answer is said only once it is this page's own, and is not being asked again.
+            loading={isLoading || (noRow && (isPlaceholderData || (isFetching && page > 1)))}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             onRowClick={(order) => navigate(`/administration/purchase-orders/${order.id}`)}

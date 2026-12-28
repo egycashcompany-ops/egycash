@@ -1576,6 +1576,42 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'cart',
         permission: 'administrationPurchaseOrder.view',
       },
+      // What each warehouse holds of each item (P5.W1a). The movements that made it so are opened from
+      // here and have no row (OD-62 A).
+      {
+        en: 'Stock',
+        ar: 'المخزون',
+        route: '/administration/stock',
+        icon: 'layers',
+        permission: 'administrationStock.view',
+      },
+      // The register of what came to each store on its purchase orders (P5.W3a). A receipt's record and
+      // what is still to come are opened from here.
+      {
+        en: 'Goods receipts',
+        ar: 'أذون الاستلام',
+        route: '/administration/goods-receipts',
+        icon: 'inbox',
+        permission: 'administrationGoodsReceipt.view',
+      },
+      // The register of what went back to a supplier off a receipt, or was entered wrongly on one and put
+      // right (P5.W4a). A return's record is opened from here.
+      {
+        en: 'Supplier returns',
+        ar: 'مرتجعات المشتريات',
+        route: '/administration/supplier-returns',
+        icon: 'undo',
+        permission: 'administrationSupplierReturn.view',
+      },
+      // The register of what puts a store's figures right (P5.W1b). A new adjustment, an adjustment's
+      // record and what awaits a decision are opened from here.
+      {
+        en: 'Stock adjustments',
+        ar: 'التسويات المخزنية',
+        route: '/administration/stock-adjustments',
+        icon: 'edit',
+        permission: 'administrationStockAdjustment.view',
+      },
       // The procurement policy (P3.W3) — how many quotations an award of each value needs, and who
       // signs the purchasing papers. One key reads and changes it, for the whole company.
       {
@@ -1859,7 +1895,7 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     // Marketing and Contracts — the department «إدارة التسويق والتعاقدات» (docs/12-planning/
     // marketing-module-design.md §10): whom the company contracts with, and the lists its contracts
     // and prices are written from. Last, after Security Administration (32), for the reason given
-    // there. A client's own page is opened from the register and has no row.
+    // there. A client's own page and a contract's are opened from their registers and have no row.
     en: 'Marketing and Contracts',
     ar: 'إدارة التسويق والتعاقدات',
     // Two hands: the contract the department exists to make.
@@ -1872,6 +1908,13 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/marketing/clients',
         icon: 'company',
         permission: 'marketingClient.view',
+      },
+      {
+        en: 'Contracts',
+        ar: 'العقود',
+        route: '/marketing/contracts',
+        icon: 'file',
+        permission: 'marketingContract.view',
       },
       {
         en: 'Branch areas',

@@ -3,7 +3,7 @@ export {
   MarketingPaperKindModel,
   MarketingServiceModel,
 } from './list-row.model';
-export { marketingAreas, marketingPaperKinds } from './list-row.service';
+export { marketingAreas, marketingPaperKinds, marketingServices } from './list-row.service';
 export {
   buildMarketingAreasRouter,
   buildMarketingPaperKindsRouter,

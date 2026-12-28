@@ -1696,6 +1696,45 @@ describe('a card read before a cut-over and pressed after it writes nothing', ()
   });
 });
 
+describe('«am I inside?», before the press', () => {
+  const place = (ctx: AuthContext, { lat, lng, accuracyMeters }: MobilePosition) =>
+    mobilePunchService.place(ctx, { lat, lng, accuracyMeters });
+
+  it('answers what a punch from there is then told, and keeps nothing', async () => {
+    const { ctx } = person();
+    const { phone } = await registerPhone(ctx);
+    const there = outside(new Date('2026-11-30T06:59:58.000Z'));
+    const here = inside(new Date('2026-11-30T06:59:58.000Z'));
+
+    const far = await place(ctx, there);
+    expect(far).toMatchObject({ inside: false, area: { name: 'المقر الرئيسي' } });
+    expect(await place(ctx, here)).toMatchObject({ inside: true });
+    expect(world.attempts).toEqual([]);
+    expect(world.punches).toEqual([]);
+
+    expect((await refusalOf(punch(ctx, phone, 'in', { position: there }))).reason).toBe(
+      'outsideAreas',
+    );
+    const kept = (world.attempts[0] as Row)['nearestArea'] as { distanceMeters: number };
+    expect(far.area?.distanceMeters).toBe(kept.distanceMeters);
+    expect((await punch(ctx, phone, 'in', { position: here })).outcome).toBe('recorded');
+  });
+
+  it('is an employee’s to ask: an account with none behind it is refused', async () => {
+    const { ctx } = person();
+    const stranger = { ...ctx, userId: new Types.ObjectId().toString() };
+    await expect(place(stranger, inside(new Date()))).rejects.toMatchObject({
+      code: ErrorCodes.NOT_FOUND,
+    });
+  });
+
+  it('says so when no area is active anywhere', async () => {
+    const { ctx } = person();
+    (world.areas[0] as Row)['isActive'] = false;
+    expect(await place(ctx, inside(new Date()))).toEqual({ inside: false, area: null });
+  });
+});
+
 describe('every refusal is kept, with what the phone sent', () => {
   it('outside every area: refused, and kept with the nearest area and its distance', async () => {
     const { ctx, employeeId } = person();

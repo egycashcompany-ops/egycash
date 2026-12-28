@@ -19,6 +19,20 @@
 // 2026-11-30. Keeping it company-only would have dropped 123 real dates in the ADR-042 backfill
 // and left the expiry sweep blind to three quarters of the register.
 //
+// `issuedAt` IS SHARED FOR THE SAME REASON, and the owner's own sheets are what settled it. Of the
+// 251 rows on his four «بيان كشف السلاح» sheets, 52 carry «إعفاء ق . م» (or «إعفاء شرطة») in the
+// expiry column — and 33 of those 52 ALSO carry «تاريخ الاصدار». An exemption is a personal-half
+// fact and an issue date was a company-half one, so those 33 rows could not be stored as written:
+// one of the two had to be dropped. Asked which to lose, the owner refused the question — «انا
+// عاوزها زي مهي كدا دي مش اخطاء» (2026-12-28). He is right, and the sheet is not wrong: a personal
+// weapon licence is issued on a date just as surely as it expires on one, and «تاريخ الإصدار»
+// sitting under «عهدة الشركة» says who FILED for it, not whether the date exists. So the register
+// holds it for both halves, and nothing on the paper has to be thrown away to be recorded.
+//
+// `kind` AND `renewedAt` STAY COMPANY-ONLY, because nothing refuses them: not one of those 52 rows
+// carries «مؤمنة»/«مؤقتة», and his sheets have no renewal column at all. The rule earns its keep
+// where the data does not argue with it.
+//
 // `Security`-PREFIXED NAMES, as SEC-1's `SecurityEmployeeDto` is. HR's employee record still
 // carries its own `WeaponLicenseDto` — the two fields this collection replaces — and will until
 // SEC-3c removes it (ADR-042). Two interfaces of one name in one barrel is a clash the build
@@ -64,9 +78,10 @@ const BaseInput = z.object({
   notes: z.string().trim().check(utf16Max(500)).nullish(),
   /** Both halves — every licence expires. See the header on why this is not company-only. */
   expiresAt: ymd().nullish(),
+  /** Both halves — every licence is issued. See the header: 33 of the owner's rows need both. */
+  issuedAt: ymd().nullish(),
   // ── عهدة الشركة ──
   kind: WeaponLicenseKindSchema.nullish(),
-  issuedAt: ymd().nullish(),
   renewedAt: ymd().nullish(),
   // ── شخصى ──
   /** «إعفاء ق م» — exempted from the relevant article. */
@@ -76,7 +91,7 @@ const BaseInput = z.object({
 });
 
 /** The fields that belong to exactly one half, by the half that owns them. */
-const COMPANY_ONLY = ['kind', 'issuedAt', 'renewedAt'] as const;
+const COMPANY_ONLY = ['kind', 'renewedAt'] as const;
 const PERSONAL_ONLY = ['militaryExemption', 'renewed'] as const;
 
 /** Only the fields the rule reads, so the SAME rule guards the update shape (no `employeeId`). */

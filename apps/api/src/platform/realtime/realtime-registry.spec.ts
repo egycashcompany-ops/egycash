@@ -66,7 +66,9 @@ const DYNAMIC_ENTITY_KEYS = [
 // The ID card's signature adds TWO sites for one entity: `idCardSignatureRef` in
 // `id-card-signature.files.ts` (where the picture is filed) and the audit ref in
 // `id-card-settings.service.ts` — both reach for the shared constant rather than retyping it.
-const EXPECTED_DYNAMIC_SITES = 18; // the sites above + workflow-consumers relaying hr event refs
+// Marketing's papers add ONE site and no entity type: `shared/papers.ts` files a paper under whichever of
+// `client`, `contract` and `annex` it keeps the papers of, each a literal where its audit ref is.
+const EXPECTED_DYNAMIC_SITES = 19; // the sites above + workflow-consumers relaying hr event refs
 
 const collectSources = (dir: string, files: string[] = []): string[] => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

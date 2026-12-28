@@ -3,9 +3,11 @@
 // that nothing arrived asked once it is issued, all by the order as it now stands; sent with the version
 // of the record on the page; a refusal said in the dialog, in the reader's words; a record not read
 // again yet, or that could not be, never called up to date; closed, saying why, once a refused press
-// finds the cancel gone, and as done where a press that was never confirmed landed; and a 204 said as
-// the outcome with what it means. The decision and the return have a spec of their own
-// (`purchase-order-decision-dialogs.spec.tsx`).
+// finds the cancel gone, in the server's words where a goods receipt is what took it, sent to the
+// short-close where one posted since has put that act in its place (P5.W5b), and as done where a press
+// that was never confirmed landed; and a 204 said as the outcome with what it means. The decision and the
+// return have a spec of their own (`purchase-order-decision-dialogs.spec.tsx`), and so has the short-close
+// (`close-purchase-order-dialog.spec.tsx`).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page. React's `useState` is replaced
 // by one that keeps the dialog's failure, reason and tick in `state`, and the frame and the reason's box are
@@ -86,7 +88,8 @@ vi.mock('../api/purchase-orders-api', async (importOriginal) => ({
 }));
 
 const P = 'administration.purchaseOrders';
-const CANCEL = 'administrationPurchaseOrder.cancel';
+/** One key for the cancel, the short-close and the cancel of a part. */
+const CLOSE = 'administrationPurchaseOrder.close';
 const frame = vi.mocked(AdministrationDialogFrame);
 const cancel = vi.mocked(ordersApi.cancelPurchaseOrder);
 const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
@@ -95,8 +98,8 @@ const told = vi.spyOn(toast, 'info').mockImplementation(() => 'toast');
 const onClose = vi.fn();
 
 /** A draft that never took a number, and one that did and was returned, each offering its cancel. */
-const DRAFT = orderDraft({ availableActions: [act('cancel', CANCEL)] });
-const RETURNED = orderReturned({ availableActions: [act('cancel', CANCEL)] });
+const DRAFT = orderDraft({ availableActions: [act('cancel', CLOSE)] });
+const RETURNED = orderReturned({ availableActions: [act('cancel', CLOSE)] });
 
 const drawn = (
   order: AdministrationPurchaseOrderDetailDto,
@@ -116,7 +119,7 @@ const drawn = (
     ),
     route: '/',
     path: '/',
-    keys: [CANCEL],
+    keys: [CLOSE],
   });
 };
 /** The dialog drawn over `order`, and what its drawing would run, run: how many times it closed. */
@@ -147,7 +150,7 @@ const standing = (
   status: AdministrationPurchaseOrderDetailDto['status'],
   over: Partial<AdministrationPurchaseOrderDetailDto> = {},
 ): AdministrationPurchaseOrderDetailDto =>
-  orderDetail({ status, availableActions: [act('cancel', CANCEL)], ...over });
+  orderDetail({ status, availableActions: [act('cancel', CLOSE)], ...over });
 
 describe('the cancel of a draft', () => {
   it('asks no reason of one that never took a number, and requires one of one returned', () => {
@@ -263,7 +266,7 @@ describe('a refused press', () => {
     await refusedWith(stale);
     expect(settled(DRAFT)).toBe(0);
     expect(failed).not.toHaveBeenCalled();
-    const taken = { ...DRAFT, version: 4, availableActions: [act('cancel', CANCEL, 'outOfReach')] };
+    const taken = { ...DRAFT, version: 4, availableActions: [act('cancel', CLOSE, 'outOfReach')] };
     expect(settled(taken)).toBe(1);
     expect(failed).toHaveBeenCalledWith(
       ar('administration.purchaseRequests.refusals.movedTitle'),
@@ -315,6 +318,90 @@ describe('the cancel of an order that left its draft (P4.W3)', () => {
     expect(settled({ ...RETURNED, version: 5 })).toBe(0);
     expect(failed).not.toHaveBeenCalled();
     expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cancel that a draft goods receipt stops (P5 plan §7.10)', () => {
+  const RECEIPT = 'WH-0001 · منى سعد · 2026-12-27';
+  const SAID = translate('ar', `${P}.refusals.receiptDraft`, { receipt: `\u2068${RECEIPT}\u2069` });
+  const TITLE = ar('administration.purchaseRequests.refusals.movedTitle');
+  const ISSUED = standing('issued', { version: 6 });
+  /** The order as it was: only what stands on it has changed. */
+  const HELD = { ...ISSUED, availableActions: [act('cancel', CLOSE, 'draftReceipt')] };
+  const refusedOn = async (order: AdministrationPurchaseOrderDetailDto): Promise<void> => {
+    cancel.mockRejectedValue(
+      new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'server english', 422, [
+        { field: 'receipts', code: 'draft', message: RECEIPT },
+      ]),
+    );
+    expect(await pressed(order)).toBe(0);
+  };
+
+  it('closes in the server’s words, which name the store, the writer and the day, and not as an order that changed', async () => {
+    // Read again under the open dialog, before anything was pressed in it.
+    expect(settled(HELD)).toBe(0);
+    await refusedOn(HELD);
+    expect(settled(HELD)).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, SAID]]);
+  });
+
+  it('says so in the dialog until the order is read again, and the same as it closes', async () => {
+    await refusedOn(ISSUED);
+    expect(alertBox(drawn(ISSUED))).toBe(SAID);
+    expect(settled(ISSUED)).toBe(0);
+    expect(settled(HELD)).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, SAID]]);
+  });
+
+  it('says that the order changed where it did: what refused the press may stand no more', async () => {
+    await refusedOn(ISSUED);
+    expect(settled({ ...HELD, version: 7 })).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, ar(`${P}.refusals.moved`)]]);
+  });
+});
+
+describe('a cancel that a posted goods receipt overtakes (P5.W5b)', () => {
+  const TITLE = ar('administration.purchaseRequests.refusals.movedTitle');
+  const POSTED = ar(`${P}.refusals.receiptPosted`);
+  const ISSUED = standing('issued', { version: 6 });
+  /** The order once goods came on it: a posting moves its version, and it is ended short from then on. */
+  const received = (reason?: string): AdministrationPurchaseOrderDetailDto => ({
+    ...ISSUED,
+    version: 7,
+    availableActions: [act('close', CLOSE, reason)],
+  });
+
+  it('sends the reader to the short-close, where the page had not read the posting', async () => {
+    cancel.mockRejectedValue(stale);
+    expect(await pressed(ISSUED)).toBe(0);
+    expect(settled(received())).toBe(1);
+    // Held in its turn, it is still the act that ends the order.
+    expect(settled(received('draftReceipt'))).toBe(2);
+    expect(failed.mock.calls).toEqual([
+      [TITLE, POSTED],
+      [TITLE, POSTED],
+    ]);
+  });
+
+  it('and in the same words where the page had read it, under the open dialog', async () => {
+    expect(settled(received())).toBe(0);
+    cancel.mockRejectedValue(
+      new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'server english', 422, [
+        { field: 'receipts', code: 'posted', message: 'server english' },
+      ]),
+    );
+    expect(await pressed(received())).toBe(0);
+    expect(cancel).toHaveBeenLastCalledWith('po-1', expect.objectContaining({ version: 7 }));
+    expect(settled(received())).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, POSTED]]);
+  });
+
+  it('but says only that the order moved on where it lists neither act: the last of it came, or it ended', async () => {
+    cancel.mockRejectedValue(stale);
+    await pressed(ISSUED);
+    const closed = { ...ISSUED, version: 7, status: 'closed' as const, availableActions: [] };
+    expect(settled(closed)).toBe(1);
+    expect(failed.mock.calls).toEqual([[TITLE, ar(`${P}.refusals.moved`)]]);
   });
 });
 

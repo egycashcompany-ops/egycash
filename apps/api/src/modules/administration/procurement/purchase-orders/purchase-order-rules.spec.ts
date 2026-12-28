@@ -1,20 +1,30 @@
 // A purchase order's pure rules (P4 plan §4.2, §4.4, §6.2, §12.1): what a draft may take of an award
 // and of the requests behind it, what it may name, what its money may be, when it stands above its
 // quotation, what its submission asks of it, when its cancel needs a reason, what of it may be cancelled
-// in part, what prints of it, and what its record offers, whose decision and return are
-// `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
-import { ADMINISTRATION_PURCHASE_ORDER_STATUSES, MONEY_MAX_AMOUNT } from '@ecms/contracts';
+// in part, what has arrived of it, what a goods receipt may add and what a return would do to it (P5 plan
+// §7.4, §7.8, §7.9), which act ends it, what prints of it, and what its record offers, whose decision and
+// return are `shared/chain-acts.spec.ts`'s to prove. No database and no clock.
+import {
+  ADMINISTRATION_PURCHASE_ORDER_STATUSES,
+  MONEY_MAX_AMOUNT,
+  PO_RECEIVABLE,
+} from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
-import { type AppError } from '../../../../shared/errors';
+import { InternalError, type AppError } from '../../../../shared/errors';
 import type { SourceableLine } from '../purchase-requests/index';
+import { NO_RECEIPTS, type PurchaseOrderReceipts } from './purchase-order-receipts';
 import {
   aboveQuotation,
   cancelReasonRefusal,
   creatorRefusal,
+  cutsToEnd,
   draftOf,
+  endRefusal,
+  endedShort,
   hasRemainder,
   inactiveReferencesRefusal,
   invalidTransition,
+  leavesNothingToCome,
   moneyOf,
   notAwardedRefusal,
   notSelectedRefusal,
@@ -22,8 +32,12 @@ import {
   printRefusal,
   printsAs,
   purchaseOrderActions,
+  receiptStatusOf,
+  receivingProblems,
+  receivingRefusal,
   remainderCuts,
   remainderRefusal,
+  returnOutcomeOf,
   type SentLine,
   type SentSource,
   submissionProblems,
@@ -402,35 +416,42 @@ describe('what prints of an order (P4 plan §8.3)', () => {
   });
 });
 
+const [ONE, TWO, OTHER] = [
+  '64a00000000000000000000a',
+  '64a00000000000000000000b',
+  '64a00000000000000000000c',
+];
+/** An order's line, its id the database's own object. */
+const line = (id: string, qty: number, cancelledQty = 0, receivedQty = 0) => ({
+  _id: { toString: () => id },
+  qty,
+  cancelledQty,
+  receivedQty,
+});
+const problems = (...details: [field: string, code: string, message?: string][]) => ({
+  code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+  status: 422,
+  details: details.map(([field, code, message]) => ({
+    field,
+    code,
+    ...(message !== undefined && { message }),
+  })),
+});
+
 describe('the cancel of what is left (OD-26 A; P4 plan §4.4)', () => {
-  const [ONE, TWO, OTHER] = [
-    '64a00000000000000000000a',
-    '64a00000000000000000000b',
-    '64a00000000000000000000c',
-  ];
-  const line = (id: string, qty: number, cancelledQty = 0, receivedQty = 0) => ({
-    _id: { toString: () => id },
-    qty,
-    cancelledQty,
-    receivedQty,
-  });
   const ordered = [line(ONE, 10, 2, 3), line(TWO, 4)];
-  const refusalOf = (sent: [string, number][], lines = ordered) => {
-    const refusal = remainderRefusal(
-      lines,
-      sent.map(([lineId, qty]) => ({ lineId, qty })),
+  const refusalOf = (
+    sent: [string, number][],
+    lines = ordered,
+    endsBy: 'cancel' | 'close' = 'cancel',
+  ) =>
+    answer(
+      remainderRefusal(
+        lines,
+        sent.map(([lineId, qty]) => ({ lineId, qty })),
+        endsBy,
+      ),
     );
-    return refusal === null ? null : answer(refusal);
-  };
-  const problems = (...details: [field: string, code: string, message?: string][]) => ({
-    code: 'ADMINISTRATION_TRANSITION_BLOCKED',
-    status: 422,
-    details: details.map(([field, code, message]) => ({
-      field,
-      code,
-      ...(message !== undefined && { message }),
-    })),
-  });
 
   it('takes of a line up to what neither arrived nor was cancelled, however its id is spelled', () => {
     expect(refusalOf([[ONE, 5]])).toBeNull();
@@ -461,17 +482,16 @@ describe('the cancel of what is left (OD-26 A; P4 plan §4.4)', () => {
     );
   });
 
-  it('refuses to leave nothing on order, which is the cancel, and counts what arrived as left', () => {
+  it('refuses to leave nothing to come, and names the act that ends the order', () => {
     const none = [line(ONE, 10, 6), line(TWO, 4)];
-    expect(
-      refusalOf(
-        [
-          [ONE, 4],
-          [TWO, 4],
-        ],
-        none,
-      ),
-    ).toMatchObject(problems(['lines', 'nothingLeft']));
+    const all: [string, number][] = [
+      [ONE, 4],
+      [TWO, 4],
+    ];
+    expect(refusalOf(all, none)).toMatchObject(problems(['lines', 'nothingLeft', 'cancel']));
+    expect(refusalOf(all, none, 'close')).toMatchObject(
+      problems(['lines', 'nothingLeft', 'close']),
+    );
     expect(
       refusalOf(
         [
@@ -481,27 +501,292 @@ describe('the cancel of what is left (OD-26 A; P4 plan §4.4)', () => {
         none,
       ),
     ).toBeNull();
-    // What arrived stays ordered, so all that is still to come may go.
-    expect(
-      refusalOf([
-        [ONE, 5],
-        [TWO, 4],
-      ]),
-    ).toBeNull();
   });
 
-  it('has a part to cancel where something is still to come and something would stay', () => {
+  it('counts nothing that arrived as left: all that is still to come is the order’s end (P5 plan §1.5)', () => {
+    const rest: [string, number][] = [
+      [ONE, 5],
+      [TWO, 4],
+    ];
+    expect(refusalOf(rest, ordered, 'close')).toMatchObject(
+      problems(['lines', 'nothingLeft', 'close']),
+    );
+    expect(refusalOf([[TWO, 4]], ordered, 'close')).toBeNull();
+    // A line cut too far is said by itself, and never as the end of the order.
+    expect(refusalOf([...rest.slice(0, 1), [TWO, 5]], ordered, 'close')).toMatchObject(
+      problems(['lines.1.qty', 'qtyTooLarge', '4']),
+    );
+  });
+
+  it('has a part to cancel where more than one unit is still to come, whatever arrived', () => {
     expect(hasRemainder([line(ONE, 2)])).toBe(true);
     expect(hasRemainder([line(ONE, 1), line(TWO, 1)])).toBe(true);
     expect(hasRemainder([line(ONE, 1)])).toBe(false);
     expect(hasRemainder([line(ONE, 5, 4), line(TWO, 3, 3)])).toBe(false);
     expect(hasRemainder([line(ONE, 5, 2, 3)])).toBe(false);
-    expect(hasRemainder([line(ONE, 5, 2, 2)])).toBe(true);
+    expect(hasRemainder([line(ONE, 5, 2, 2)])).toBe(false);
+    expect(hasRemainder([line(ONE, 5, 2, 1)])).toBe(true);
     expect(hasRemainder([])).toBe(false);
+  });
+
+  it('of an order nothing was received of, answers as it did before there were receipts', () => {
+    // P4's own two sums, over what stays ordered: nothing on order may be left at nought.
+    const leftOrdered = (lines: readonly ReturnType<typeof line>[], cut: number): number =>
+      lines.reduce((sum, { qty, cancelledQty }) => sum + qty - cancelledQty, 0) - cut;
+    const upTo = (most: number): number[] => Array.from({ length: most + 1 }, (_, n) => n);
+    const pairs = (left: readonly number[], right: readonly number[]): [number, number][] =>
+      left.flatMap((a) => right.map((b): [number, number] => [a, b]));
+    let judged = 0;
+    for (const [a, b] of pairs([1, 2, 3], [1, 2, 3])) {
+      for (const [gone, too] of pairs(upTo(a), upTo(b))) {
+        const lines = [line(ONE, a, gone), line(TWO, b, too)];
+        expect(hasRemainder(lines)).toBe(leftOrdered(lines, 1) > 0);
+        for (const [cut, more] of pairs(upTo(a - gone), upTo(b - too))) {
+          const both: [string, number][] = [
+            [ONE, cut],
+            [TWO, more],
+          ];
+          const sent = both.filter(([, qty]) => qty > 0);
+          if (sent.length === 0) continue;
+          judged += 1;
+          expect(refusalOf(sent, lines), JSON.stringify([a, b, gone, too, sent])).toEqual(
+            leftOrdered(lines, cut + more) > 0
+              ? null
+              : expect.objectContaining(problems(['lines', 'nothingLeft', 'cancel'])),
+          );
+        }
+      }
+    }
+    expect(judged).toBeGreaterThan(200);
   });
 
   it('keys what is cut by the order’s line, as the database spells it', () => {
     expect([...remainderCuts([{ lineId: ONE.toUpperCase(), qty: 2 }])]).toEqual([[ONE, 2]]);
+  });
+});
+
+describe('what has arrived of an order (P5 plan §7.4)', () => {
+  it.each([
+    ['nothing of it', [line(ONE, 5), line(TWO, 3)], 'notReceived'],
+    ['a part of one line', [line(ONE, 5, 0, 1), line(TWO, 3)], 'partiallyReceived'],
+    [
+      'one line whole, and none of the other',
+      [line(ONE, 5, 0, 5), line(TWO, 3)],
+      'partiallyReceived',
+    ],
+    ['all of it', [line(ONE, 5, 0, 5), line(TWO, 3, 0, 3)], 'fullyReceived'],
+    ['all that was not cancelled', [line(ONE, 5, 2, 3), line(TWO, 3, 3)], 'fullyReceived'],
+    [
+      'a line cancelled whole beside one with nothing yet',
+      [line(ONE, 5, 5), line(TWO, 3)],
+      'notReceived',
+    ],
+    // Ended short on a receipt that refused every unit: nothing came, and nothing is to come.
+    ['nothing, and all of it cancelled', [line(ONE, 5, 5), line(TWO, 3, 3)], 'fullyReceived'],
+    ['all but one that went back', [line(ONE, 5, 0, 4), line(TWO, 3, 0, 3)], 'partiallyReceived'],
+  ] as const)('%s', (_name, lines, status) => {
+    expect(receiptStatusOf(lines)).toBe(status);
+  });
+
+  it('is full when nothing is to come, by the same sum that a cancel of a remainder may not reach', () => {
+    const lines = [line(ONE, 5, 1, 2), line(TWO, 3)];
+    expect(leavesNothingToCome(lines, [{ qty: 4 }])).toBe(false);
+    expect(leavesNothingToCome(lines, [{ qty: 2 }, { qty: 3 }])).toBe(true);
+    const ended = [line(ONE, 5, 3, 2), line(TWO, 3, 3)];
+    expect([leavesNothingToCome(ended, []), receiptStatusOf(ended)]).toEqual([
+      true,
+      'fullyReceived',
+    ]);
+  });
+
+  it('what ends it short is all that is to come, by line, and no line that has nothing', () => {
+    expect([...cutsToEnd([line(ONE, 10, 2, 3), line(TWO, 4, 1, 3), line(OTHER, 6)])]).toEqual([
+      [ONE, 5],
+      [OTHER, 6],
+    ]);
+  });
+
+  it('it ended short where a reason was given; one a receipt closed has none, nor one of before P5.5', () => {
+    expect(endedShort({ closeReason: 'توقف المورد' })).toBe(true);
+    expect(endedShort({ closeReason: null })).toBe(false);
+    expect(endedShort({})).toBe(false);
+  });
+});
+
+describe('what ends an issued order (P5 plan §4.4, §7.10)', () => {
+  const draft = { warehouseCode: 'CAI-01', writtenBy: 'منى سمير', day: '2026-12-26' };
+  const later = { warehouseCode: 'ALX-02', writtenBy: 'كريم عادل', day: '2026-12-27' };
+  const said = 'CAI-01 · منى سمير · 2026-12-26';
+  const receipts = (over: Partial<PurchaseOrderReceipts> = {}) => ({ ...NO_RECEIPTS, ...over });
+  const posted = 'GRN-2026-000007';
+
+  it('the cancel, where no receipt was ever posted; the close, where one was', () => {
+    expect(endRefusal('cancel', receipts())).toBeNull();
+    expect(endRefusal('close', receipts({ posted }))).toBeNull();
+    expect(answer(endRefusal('cancel', receipts({ posted })))).toMatchObject(
+      problems(['receipts', 'posted', posted]),
+    );
+    expect(answer(endRefusal('close', receipts()))).toMatchObject(problems(['receipts', 'none']));
+  });
+
+  it('neither while a draft stands: one detail a draft, by its store, its writer and its day', () => {
+    const drafts = [draft, later];
+    const each: [string, string, string][] = [
+      ['receipts', 'draft', said],
+      ['receipts', 'draft', 'ALX-02 · كريم عادل · 2026-12-27'],
+    ];
+    expect(answer(endRefusal('cancel', receipts({ drafts })))).toMatchObject(problems(...each));
+    expect(answer(endRefusal('close', receipts({ posted, drafts })))).toMatchObject(
+      problems(...each),
+    );
+    // Both reasons in one answer, the act to take instead first.
+    expect(answer(endRefusal('cancel', receipts({ posted, drafts: [draft] })))).toMatchObject(
+      problems(['receipts', 'posted', posted], ['receipts', 'draft', said]),
+    );
+    expect(answer(endRefusal('close', receipts({ drafts: [draft] })))).toMatchObject(
+      problems(['receipts', 'none'], ['receipts', 'draft', said]),
+    );
+  });
+});
+
+describe('what a return would do to an order (P5 plan §7.9)', () => {
+  it('brings goods again to an order that still receives, corrects one that ended by how it ended, and leaves it to real goods', () => {
+    const short = 'توقف المورد';
+    expect(returnOutcomeOf({ status: 'issued', closeReason: null })).toEqual({
+      goods: 'comesAgain',
+      correction: 'comesAgain',
+    });
+    // One of before P5.5 says no reason at all.
+    for (const closed of [{ closeReason: null }, {}]) {
+      expect(returnOutcomeOf({ status: 'closed', ...closed })).toEqual({
+        goods: 'orderUnchanged',
+        correction: 'reopensOrder',
+      });
+    }
+    expect(returnOutcomeOf({ status: 'closed', closeReason: short })).toEqual({
+      goods: 'orderUnchanged',
+      correction: 'backToRequests',
+    });
+  });
+
+  it('is asked of no order that received nothing: none but an issued one and a closed one did', () => {
+    const received = ADMINISTRATION_PURCHASE_ORDER_STATUSES.filter((status) => {
+      try {
+        return returnOutcomeOf({ status, closeReason: null }) !== null;
+      } catch (thrown) {
+        expect(thrown, status).toBeInstanceOf(InternalError);
+        return false;
+      }
+    });
+    expect(received).toEqual(['issued', 'closed']);
+  });
+});
+
+describe('what a goods receipt may add to an order (P5 plan §4.4, §7.8)', () => {
+  const [STORE, ELSEWHERE] = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
+  const due = (id: string, qty: number, cancelledQty = 0, receivedQty = 0, store = STORE) => ({
+    ...line(id, qty, cancelledQty, receivedQty),
+    deliveryWarehouseId: { toString: () => store },
+  });
+  const issued = {
+    status: 'issued' as const,
+    lines: [due(ONE, 10, 2, 3), due(TWO, 4), due(OTHER, 6, 0, 0, ELSEWHERE)],
+  };
+  const refused = (
+    lines: [index: number, poLineId: string, acceptedQty: number][],
+    order: Parameters<typeof receivingRefusal>[0] = issued,
+    warehouseId = STORE,
+  ) =>
+    answer(
+      receivingRefusal(order, {
+        warehouseId,
+        lines: lines.map(([index, poLineId, acceptedQty]) => ({ index, poLineId, acceptedQty })),
+      }),
+    );
+
+  it('all that is to come of a line at the receipt’s store, however the ids are spelled, or nothing', () => {
+    expect(
+      refused(
+        [
+          [0, ONE.toUpperCase(), 5],
+          [1, TWO, 0],
+        ],
+        issued,
+        STORE.toUpperCase(),
+      ),
+    ).toBeNull();
+    expect(refused([[0, ONE, 6]])).toMatchObject(
+      problems(['lines.0.acceptedQty', 'qtyTooLarge', '5']),
+    );
+  });
+
+  it('refuses each line by its place in the receipt, all of them in one answer', () => {
+    expect(
+      refused([
+        [0, '64a00000000000000000000d', 1],
+        [2, TWO, 5],
+        [3, TWO.toUpperCase(), 1],
+        [5, OTHER, 1],
+        [6, ONE, 9],
+      ]),
+    ).toMatchObject(
+      problems(
+        ['lines.0.poLineId', 'unknownLine'],
+        ['lines.2.acceptedQty', 'qtyTooLarge', '4'],
+        ['lines.3.poLineId', 'duplicateLine'],
+        ['lines.5.poLineId', 'otherWarehouse'],
+        ['lines.6.acceptedQty', 'qtyTooLarge', '5'],
+      ),
+    );
+  });
+
+  it('asks the status first and alone: only an issued order receives', () => {
+    const none = problems(['purchaseOrderId', 'notReceivable']);
+    expect(refused([[0, OTHER, 99]], null)).toMatchObject(none);
+    for (const status of ADMINISTRATION_PURCHASE_ORDER_STATUSES) {
+      const told = refused([[0, ONE, 9]], { ...issued, status });
+      expect(told, status).toMatchObject(
+        PO_RECEIVABLE[status] ? problems(['lines.0.acceptedQty', 'qtyTooLarge', '5']) : none,
+      );
+      expect(told?.details, status).toHaveLength(1);
+    }
+  });
+
+  it('is told as details alone too, for a posting that says more beside them: the refusal’s own, word for word, and none where all of it is taken', () => {
+    const at = (
+      order: Parameters<typeof receivingProblems>[0],
+      lines: Parameters<typeof receivingProblems>[1]['lines'],
+    ) => {
+      const received = { warehouseId: STORE, lines };
+      return [receivingProblems(order, received), receivingRefusal(order, received)] as const;
+    };
+    const tooMuch = { index: 0, poLineId: ONE, acceptedQty: 9 };
+    expect(at(issued, [{ ...tooMuch, acceptedQty: 5 }])).toEqual([[], null]);
+    const notTaken = 'this purchase order does not take the goods receipt as it stands';
+    const notIssued = 'goods are received only on an issued purchase order';
+    const closed = { ...issued, status: 'closed' as const };
+    const elsewhere = { index: 2, poLineId: OTHER, acceptedQty: 1 };
+    for (const [order, message, told] of [
+      [
+        issued,
+        notTaken,
+        [
+          ['lines.0.acceptedQty', 'qtyTooLarge', '5'],
+          ['lines.2.poLineId', 'otherWarehouse', notTaken],
+        ],
+      ],
+      [closed, notIssued, [['purchaseOrderId', 'notReceivable', notIssued]]],
+      [null, notIssued, [['purchaseOrderId', 'notReceivable', notIssued]]],
+    ] as const) {
+      const [details, refusal] = at(order, [tooMuch, elsewhere]);
+      expect(details.map((one) => [one.field, one.code, one.message])).toEqual(told);
+      expect(refusal).toMatchObject({
+        httpStatus: 422,
+        code: 'ADMINISTRATION_TRANSITION_BLOCKED',
+        message,
+        details,
+      });
+    }
   });
 });
 
@@ -537,6 +822,7 @@ describe('what the record offers (P4 plan §4.4)', () => {
         reaches: (key) => reached.includes(key),
         loads: (key) => held.includes(key),
         place: { viewerMayDecide: true, viewerMayOverride: false },
+        receipts: NO_RECEIPTS,
         ...over,
       },
     ).map(({ key, permission, enabled, reason }) => ({ key, permission, enabled, reason }));
@@ -564,7 +850,7 @@ describe('what the record offers (P4 plan §4.4)', () => {
     const part = { ...cancel, key: 'cancelRemainder' };
     for (const status of ['approved', 'issued'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([cancel, part]);
-      // Of the last one still on order there is no part: that is the cancel. The key comes first.
+      // Of the last one still to come there is no part: that is the cancel. The key comes first.
       const last = { ...part, enabled: false, reason: 'nothingLeft' };
       expect(offers(status, [CLOSE], undefined, { left: 1 }), status).toEqual([cancel, last]);
       expect(offers(status, [CLOSE], [], { left: 1 }).at(-1), status).toEqual({
@@ -574,6 +860,46 @@ describe('what the record offers (P4 plan §4.4)', () => {
     }
     for (const status of ['closed', 'rejected', 'cancelled'] as const) {
       expect(offers(status, [EDIT, APPROVE, CLOSE]), status).toEqual([]);
+    }
+  });
+
+  it('of an issued order offers its cancel or its close, never both and never neither, by what was received', () => {
+    const drafts = [{ warehouseCode: 'CAI-01', writtenBy: 'منى سمير', day: '2026-12-26' }];
+    const posted = 'GRN-2026-000007';
+    const told = (receipts: PurchaseOrderReceipts, reached = [CLOSE], left = 5) =>
+      offers('issued', [CLOSE], reached, { receipts, left }).map(
+        ({ key, reason }) => `${key}: ${reason ?? 'on'}`,
+      );
+    expect(told({ posted: null, drafts: [] })).toEqual(['cancel: on', 'cancelRemainder: on']);
+    // A draft holds the end of the order, and not the cancel of a part, after which it still receives.
+    expect(told({ posted: null, drafts })).toEqual(['cancel: draftReceipt', 'cancelRemainder: on']);
+    expect(told({ posted, drafts: [] })).toEqual(['close: on', 'cancelRemainder: on']);
+    expect(told({ posted, drafts })).toEqual(['close: draftReceipt', 'cancelRemainder: on']);
+    // One unit to come: whichever act ends the order takes it.
+    expect(told({ posted, drafts: [] }, [CLOSE], 1)).toEqual([
+      'close: on',
+      'cancelRemainder: nothingLeft',
+    ]);
+    // The key comes before anything that stands on the order.
+    expect(told({ posted, drafts }, [], 1)).toEqual([
+      'close: outOfReach',
+      'cancelRemainder: outOfReach',
+    ]);
+    expect(told({ posted: null, drafts }, [])[0]).toBe('cancel: outOfReach');
+  });
+
+  it('lists the same acts before an order is sent, and none once it ended, whatever stands on it', () => {
+    const receipts = {
+      posted: 'GRN-2026-000007',
+      drafts: [{ warehouseCode: 'CAI-01', writtenBy: 'منى سمير', day: '2026-12-26' }],
+    };
+    for (const status of ['draft', 'pendingApproval', 'approved'] as const) {
+      const keys = offers(status, [CLOSE], undefined, { receipts }).map(({ key }) => key);
+      expect(keys, status).toContain('cancel');
+      expect(keys, status).not.toContain('close');
+    }
+    for (const status of ['closed', 'rejected', 'cancelled'] as const) {
+      expect(offers(status, [CLOSE], undefined, { receipts }), status).toEqual([]);
     }
   });
 

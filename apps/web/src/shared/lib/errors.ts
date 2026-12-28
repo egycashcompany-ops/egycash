@@ -30,6 +30,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'These jobs would report to one another in a circle. Choose another job.',
     REPORTING_SELF_APPOINTMENT:
       'This would make you the manager of other employees. Somebody else with this permission must set it.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'This employee cannot be chosen as a manager: they are suspended, or no longer work here.',
     ORG_CATALOG_ENTRY_IN_USE: 'Jobs are placed in this entry, so it cannot be deleted.',
     VALIDATION_FAILED: 'Some fields need your attention.',
     FORBIDDEN: 'You do not have permission to do that.',
@@ -253,11 +255,29 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'This cannot be done as the document stands — a rule of the document refuses it.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'This item’s unit cannot change: a purchase request, a request for quotation or a purchase order already names it in that unit.',
+      'This item’s unit cannot change: a purchase request, a request for quotation or a purchase order already names it in that unit, or stock of it has moved.',
+    ADMINISTRATION_ITEM_KIND_LOCKED:
+      'Stock of this item has moved, so it cannot change between a stock item and a non-stock one.',
+    // What a posting refuses of a store's stock (P5.1), and an opening balance's save of an item that
+    // has moved (P5.4): said of any document that moves it, each a receipt, a return, an opening balance
+    // or an adjustment. The screens name the lines.
+    ADMINISTRATION_INSUFFICIENT_STOCK:
+      'This takes more of an item than the warehouse holds, so nothing was posted.',
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST:
+      'An opening balance is an item’s first movement in a warehouse, and an item here has already moved in this one — put its stock right with an adjustment.',
+    ADMINISTRATION_ITEM_INACTIVE:
+      'An item on this document has been retired, so none of it can come into the warehouse — bring the item back first.',
+    ADMINISTRATION_WAREHOUSE_INACTIVE:
+      'This warehouse has been retired, so nothing can move in it — bring it back first.',
+    ADMINISTRATION_ITEM_UNIT_CHANGED:
+      'An item’s unit has changed since its quantity was written, so the quantity no longer holds and nothing was saved or posted — write it again in the unit the item has now. If the document awaits approval, return it for amendment first.',
+    ADMINISTRATION_STOCK_ROW_NOT_READY:
+      'The warehouse’s record of an item here was not ready yet, so nothing was posted — try again.',
     // The approval chain's refusals (P2.3): the request screens name each detail's remedy (P2.W1). An
-    // order's chain is its value band's, and more than its writer may not decide it (P4.5).
+    // order's chain is its value band's, and more than its writer may not decide it (P4.5); an
+    // adjustment's its store's department's, else its branch's, else the company's (P5.3b).
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'Nobody can approve this document now: no approval chain applies to its department or its value band, or nobody who may decide it holds the step it would wait on.',
+      'Nobody can approve this document now: no approval chain applies to its department, its branch or its value band, or nobody who may decide it holds the step it would wait on.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'This document is no longer awaiting a decision — reload it to see where it stands now.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
@@ -265,7 +285,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // The decision's refusals (P2.4): a rejection's reason, and the separation of duties.
     ADMINISTRATION_REASON_REQUIRED: 'This needs a reason — write why, then try again.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'You cannot take part in this decision: you raised or submitted this document, have already decided another of its approval steps in this round, or chose the offer this purchase order was written from.',
+      'You cannot do this on this document: you raised or submitted it, have already decided another of its approval steps in this round, chose the offer this purchase order was written from, wrote or edited the opening balance to be posted, or approved the purchase order whose goods receipt is to be posted.',
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
@@ -277,13 +297,29 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'Another row, active or retired, already has this name — bring that one back, or choose another name.',
     MARKETING_LINK_TAKEN: 'This name already belongs to another client.',
     MARKETING_LIMIT_REACHED:
-      'This client already holds 20 of these, as many as it takes — remove one before adding another.',
+      'This list already holds as many as it takes — remove one before adding another.',
     MARKETING_RETIRED_REFERENCE:
-      'An area or a document kind chosen has been retired — choose an active one.',
+      'Something chosen here has been retired since — choose an active one in its place.',
     MARKETING_SOURCE_ROW_UNKNOWN:
       'A name or a branch chosen is no longer in its own list — reload the page and choose again.',
     MARKETING_SOURCE_UNAVAILABLE:
       'The list this comes from is not answering now, so nothing was saved — try again in a moment.',
+    MARKETING_INVALID_TRANSITION:
+      'This is no longer possible in the document’s present state — reload the page to see it as it is now.',
+    MARKETING_DATES_INVALID:
+      'One of the dates does not fit the contract — check the start, the end and the signing day.',
+    MARKETING_PRICE_TABLE_INVALID:
+      'The price table is not complete — correct the lines it names, then try again.',
+    MARKETING_PRICE_TABLE_OUTDATED:
+      'Newer prices came into force after these were copied — copy the prices again, then go on.',
+    MARKETING_PERIOD_TAKEN:
+      'Another contract of this client covers the same service in the same period.',
+    MARKETING_APPROVAL_CHAIN_MISSING:
+      'Nobody can approve this yet — ask the system administrator to complete the approval steps and who stands on them.',
+    MARKETING_APPROVAL_REFUSED:
+      'You cannot decide this document: whoever submitted it, or already decided another step, may not decide it.',
+    MARKETING_REGISTRATION_CLOSED:
+      'This signing day may not be registered without approval — submit the document for approval instead.',
     // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
     // words of §4.10. Worded once here: the officer's dialog shows them in its alert box, and so
     // does any other surface they reach.
@@ -351,6 +387,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     REPORTING_LOOP: 'بهذا الاختيار تتبع الوظائف بعضها بعضًا في دائرة. اختر وظيفة أخرى.',
     REPORTING_SELF_APPOINTMENT:
       'هذا الاختيار يجعلك مديرًا لموظفين آخرين. يجب أن يحدده شخص آخر لديه هذه الصلاحية.',
+    REPORTING_MANAGER_NOT_SERVING:
+      'لا يمكن اختيار هذا الموظف مديرًا: هو موقوف عن العمل، أو لم يعد من العاملين بالشركة.',
     ORG_CATALOG_ENTRY_IN_USE: 'توجد وظائف موضوعة في هذا البند، فلا يمكن حذفه.',
     VALIDATION_FAILED: 'بعض الحقول تحتاج إلى مراجعة.',
     FORBIDDEN: 'ليس لديك صلاحية للقيام بذلك.',
@@ -483,16 +521,30 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     ADMINISTRATION_TRANSITION_BLOCKED:
       'لا يمكن تنفيذ هذا الإجراء على المستند في وضعه الحالي، لأن إحدى قواعده تمنعه.',
     ADMINISTRATION_ITEM_UNIT_LOCKED:
-      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو طلب عروض أسعار أو أمر شراء يذكره بهذه الوحدة.',
+      'لا يمكن تغيير وحدة هذا الصنف، لأن بندًا في طلب شراء أو طلب عروض أسعار أو أمر شراء يذكره بهذه الوحدة، أو لأن له حركة في المخزون.',
+    ADMINISTRATION_ITEM_KIND_LOCKED:
+      'لا يمكن تغيير نوع هذا الصنف بين مخزني وغير مخزني، لأن له حركة في المخزون.',
+    ADMINISTRATION_INSUFFICIENT_STOCK:
+      'الكمية المطلوب خصمها من أحد الأصناف أكبر من رصيده في المخزن، فلم يُرحَّل شيء.',
+    ADMINISTRATION_OPENING_BALANCE_NOT_FIRST:
+      'الرصيد الافتتاحي هو أول حركة للصنف في المخزن، وفي هذا المستند صنف سبقت له حركة في هذا المخزن — صحِّح رصيده بتسوية مخزنية.',
+    ADMINISTRATION_ITEM_INACTIVE:
+      'في هذا المستند صنف أُوقف، فلا يدخل منه شيء إلى المخزن — أعد تفعيل الصنف أولًا.',
+    ADMINISTRATION_WAREHOUSE_INACTIVE:
+      'هذا المخزن موقوف، فلا تُسجَّل فيه أي حركة — أعد تفعيله أولًا.',
+    ADMINISTRATION_ITEM_UNIT_CHANGED:
+      'تغيَّرت وحدة أحد الأصناف بعد كتابة كميته، فلم تعد الكمية صحيحة، ولم يُحفظ شيء ولم يُرحَّل — اكتبها من جديد بوحدة الصنف الحالية. وإن كان المستند بانتظار الاعتماد فأعِده للتعديل أولًا.',
+    ADMINISTRATION_STOCK_ROW_NOT_READY:
+      'لم يكن سجل رصيد أحد الأصناف في المخزن جاهزًا بعد، فلم يُرحَّل شيء — أعد المحاولة.',
     ADMINISTRATION_APPROVAL_CHAIN_MISSING:
-      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
+      'لا يوجد الآن من يعتمد هذا المستند: لا ينطبق على إدارته أو فرعه أو على شريحة قيمته مسار موافقة، أو لا يشغل مستوى الاعتماد المنتظر أحد ممن يجوز لهم البت فيه.',
     ADMINISTRATION_APPROVAL_NOT_PENDING:
       'لم يعد هذا المستند بانتظار قرار — أعد تحميله لترى حالته الآن.',
     ADMINISTRATION_APPROVAL_NOT_YOUR_STEP:
       'لست على مستوى اعتماد ينتظره هذا المستند، ولا تمتد إليه صلاحية التجاوز لديك.',
     ADMINISTRATION_REASON_REQUIRED: 'يتطلب هذا الإجراء ذكر سببه — اكتب السبب ثم أعد المحاولة.',
     ADMINISTRATION_SEPARATION_OF_DUTIES:
-      'لا يجوز لك المشاركة في هذا القرار: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه.',
+      'لا يجوز لك اتخاذ هذا الإجراء: فأنت من أنشأ هذا المستند أو قدّمه للاعتماد، أو سبق لك البت في مستوى آخر من مستويات اعتماده في هذه الجولة، أو أنت من اختار العرض الذي كُتب أمر الشراء على أساسه، أو من كتب الرصيد الافتتاحي المطلوب ترحيله أو عدّله، أو من اعتمد أمر الشراء المطلوب ترحيل إذن استلامه.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
       'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',
@@ -501,12 +553,26 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     MARKETING_DUPLICATE:
       'هذا الاسم مسجَّل من قبل، نشطًا أو موقوفًا — أعد تفعيل المسجَّل أو اختر اسمًا آخر.',
     MARKETING_LINK_TAKEN: 'هذا الاسم مربوط بعميل آخر بالفعل.',
-    MARKETING_LIMIT_REACHED: 'وصل هذا العميل إلى الحد الأقصى وهو 20 — أزِل واحدًا قبل إضافة غيره.',
-    MARKETING_RETIRED_REFERENCE: 'المنطقة أو نوع المستند المختار موقوف — اختر واحدًا نشطًا.',
+    MARKETING_LIMIT_REACHED: 'وصلت هذه القائمة إلى الحد الأقصى — أزِل واحدًا قبل إضافة غيره.',
+    MARKETING_RETIRED_REFERENCE: 'أُوقف أحد الاختيارات هنا بعد اختياره — اختر غيره.',
     MARKETING_SOURCE_ROW_UNKNOWN:
       'الاسم أو الفرع المختار لم يعد في قائمته — أعد تحميل الصفحة ثم اختر من جديد.',
     MARKETING_SOURCE_UNAVAILABLE:
       'القائمة المصدر لا تستجيب الآن، فلم يُحفظ شيء — حاول مرة أخرى بعد قليل.',
+    MARKETING_INVALID_TRANSITION:
+      'لم يعد هذا الإجراء متاحًا في حالة المستند الحالية — أعد تحميل الصفحة لعرض حالته الآن.',
+    MARKETING_DATES_INVALID:
+      'أحد التواريخ لا يتوافق مع العقد — راجع تاريخ البداية والنهاية والتوقيع.',
+    MARKETING_PRICE_TABLE_INVALID: 'جدول الأسعار غير مكتمل — صحّح السطور المذكورة ثم أعد المحاولة.',
+    MARKETING_PRICE_TABLE_OUTDATED:
+      'أصبحت أسعار أحدث سارية بعد نسخ هذه الأسعار — انسخ الأسعار من جديد ثم أكمل.',
+    MARKETING_PERIOD_TAKEN: 'يوجد عقد آخر للعميل نفسه يغطي الخدمة نفسها في الفترة نفسها.',
+    MARKETING_APPROVAL_CHAIN_MISSING:
+      'لا يوجد حاليًا من يعتمد هذا المستند — اطلب من مدير النظام استكمال خطوات الاعتماد ومن يتولاها.',
+    MARKETING_APPROVAL_REFUSED:
+      'لا يمكنك البتّ في هذا المستند: لا يبتّ فيه من أرسله ولا من سبق أن بتّ في خطوة أخرى.',
+    MARKETING_REGISTRATION_CLOSED:
+      'لا يمكن التسجيل بهذا التاريخ دون اعتماد — أرسل المستند للاعتماد بدلًا من ذلك.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
     STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس من الموظفين الذين تحدد مواقفهم.',
     STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',

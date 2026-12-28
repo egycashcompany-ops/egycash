@@ -206,6 +206,8 @@ describe('coverage', () => {
       'administration.purchaseRequest.rejected',
       // P2.5: the cancel of a request that left draft.
       'administration.purchaseRequest.cancelled',
+      // P5.5: its close, by whichever act settles the last of it.
+      'administration.purchaseRequest.closed',
       // P3.3: the RFQ's issue, and its cancel once issued; P3.6: its award between them.
       'administration.rfq.issued',
       'administration.rfq.awarded',
@@ -217,6 +219,19 @@ describe('coverage', () => {
       'administration.purchaseOrder.rejected',
       'administration.purchaseOrder.issued',
       'administration.purchaseOrder.cancelled',
+      // P5.5: its close, short or by its last goods receipt.
+      'administration.purchaseOrder.closed',
+      // P5.3b: an adjustment's submission, its chain settled, its cancel once submitted; and an item
+      // that a posting took down to its minimum.
+      'administration.stockAdjustment.submitted',
+      'administration.stockAdjustment.posted',
+      'administration.stockAdjustment.rejected',
+      'administration.stockAdjustment.cancelled',
+      // P5.7b: goods that went back to their supplier, or a receipt put right.
+      'administration.supplierReturn.posted',
+      // P5.8: goods that came into a store on an order.
+      'administration.goodsReceipt.posted',
+      'administration.item.belowMin',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

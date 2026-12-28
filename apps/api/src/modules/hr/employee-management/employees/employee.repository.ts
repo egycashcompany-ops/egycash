@@ -13,7 +13,7 @@ import {
 } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
-import { normalizeArabic } from '../../shared/arabic';
+import { normalizeArabic, westernDigits } from '../../shared/arabic';
 import {
   EmployeeModel,
   byLinkedUserId,
@@ -70,12 +70,21 @@ export interface EmployeeListFilter {
   phone?: string | undefined;
   /** The company ID card's states asked about, ORed. */
   idCard?: readonly ('received' | 'never' | 'awaiting' | 'receipt')[] | undefined;
+  /** The people whose login is as asked — or who have none (`accountClause`). */
+  login?: QueryFilter<EmployeeDoc> | undefined;
 }
 
 /** What the reporting lines read of an employed person (`findForReportingSystem`). */
 export type ReportingEmployeeFacts = Pick<
   EmployeeDoc,
-  '_id' | 'code' | 'status' | 'userId' | 'branchId' | 'operatingBranchId' | 'departmentId' | 'sectionId'
+  | '_id'
+  | 'code'
+  | 'status'
+  | 'userId'
+  | 'branchId'
+  | 'operatingBranchId'
+  | 'departmentId'
+  | 'sectionId'
 > & {
   personal: Pick<EmployeeDoc['personal'], 'fullNameAr'>;
   employment: Pick<
@@ -211,11 +220,16 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   /**
    * Every employed person as the reporting lines read them (`hr/reporting-lines`): where they are
    * placed and who their file names as manager. Company-wide whoever asks — a line is the company's
-   * rule, not the reader's grant — and projected, because the whole company is read at once.
+   * rule, not the reader's grant — and projected, because the whole company is read at once. An outside
+   * person («موظف خارجي») is on the list for custody only: they manage nobody and answer to nobody.
    */
   async findForReportingSystem(): Promise<ReportingEmployeeFacts[]> {
     return this.model
-      .find({ isDeleted: false, status: { $in: [...EMPLOYED_STATUSES] } })
+      .find({
+        isDeleted: false,
+        status: { $in: [...EMPLOYED_STATUSES] },
+        origin: { $ne: 'external' },
+      })
       .select({
         code: 1,
         status: 1,
@@ -289,9 +303,13 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
             $set: {
               'employment.personalManagerId': oid(line.personalManagerId),
               'employment.personalManagerFrom': line.from ?? null,
-              ...(line.managerId === undefined ? {} : { 'employment.managerId': oid(line.managerId) }),
+              ...(line.managerId === undefined
+                ? {}
+                : { 'employment.managerId': oid(line.managerId) }),
               updatedBy: new Types.ObjectId(by),
             },
+            // A form opened before this is stale, as after any other write to the file.
+            $inc: { __v: 1 },
           },
         },
       })),
@@ -382,7 +400,9 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (distinct.length === 0) return [];
     return this.model
       .find({ code: { $in: distinct } })
-      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .select(
+        'code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId',
+      )
       .lean<EmployeeDoc[]>()
       .exec();
   }
@@ -1128,6 +1148,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         },
       });
     if (f.managed !== undefined) clauses.push(f.managed);
+    if (f.login !== undefined) clauses.push(f.login);
     if (f.employmentType !== undefined)
       clauses.push({ 'employment.employmentType': f.employmentType } as QueryFilter<EmployeeDoc>);
     if (f.governorate !== undefined && f.governorate.trim() !== '') {
@@ -1207,6 +1228,17 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * Each word typed is any part of the code or of the name, in any order: «2815», «٢٨١٥», or a first
+   * and a family name without the one between them.
+   */
+  private everyWordOf(search: string): QueryFilter<EmployeeDoc>[] {
+    return westernDigits(normalizeArabic(search))
+      .split(' ')
+      .filter((word) => word !== '')
+      .map((word) => this.buildFilter({ search: word }));
+  }
+
+  /**
    * EVERY employee a filter and a scope reach, UNPAGED — the daily sheet's register.
    *
    * WHY IT EXISTS, and it is a bug fix rather than a convenience. The sheet called `listEmployees`
@@ -1249,8 +1281,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     cap: number,
     scope?: ScopeSelector,
   ): Promise<EmployeeDoc[]> {
+    const { search, ...rest } = filter;
     const clauses: QueryFilter<EmployeeDoc>[] = [
-      this.buildFilter(filter),
+      this.buildFilter(rest),
+      ...this.everyWordOf(search ?? ''),
       { isDeleted: false },
       // The one authority for the hierarchy — the same filter every paged read is scoped by.
       this.scopeFilter(scope),

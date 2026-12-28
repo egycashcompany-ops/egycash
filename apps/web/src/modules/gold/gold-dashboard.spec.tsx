@@ -1,9 +1,8 @@
-// The gold dashboard's top row and owner picker, held to the old `pages/Dashboard.jsx`:
+// The gold dashboard's hero and owner picker:
 //
-//   · seven counter cards in one wrapping flex row (not a four-column grid with an empty eighth
-//     cell), each with its icon;
-//   · gold, silver AND total weight read in GRAMS, each with its kilos on a small line beneath —
-//     the port had turned the total into kilos and dropped every kilo line;
+//   · the four counts (vaults, drawers, bars, owners), each a link to its list;
+//   · the total weight read in GRAMS with its kilos beneath, and gold and silver in grams on the
+//     metal doughnut — the port had turned the total into kilos and dropped every kilo line;
 //   · the owner picker shows the default eight ticked until it is used, and its placeholder once it
 //     has been cleared (`selCo || top8`), while the chart falls back to the eight either way.
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +58,13 @@ vi.mock('./api/gold-queries', () => {
   return {
     useGoldDashboardStats: () => settled(STATS),
     useGoldDashboardCharts: () => settled(CHARTS),
+    useGoldCompanies: () => settled({ items: [] }),
+    useGoldAttention: () => ({
+      draftReceipts: null,
+      draftDeliveries: null,
+      draftTransfers: null,
+      keysOut: null,
+    }),
   };
 });
 
@@ -92,21 +98,26 @@ afterEach(() => {
 });
 
 describe('GoldDashboardPage — the counter row', () => {
-  it('lays the seven cards out in one wrapping flex row, each with an icon', () => {
+  it('shows the four counts, each a link to its list', () => {
     const html = render();
-    expect(html).toContain('flex flex-wrap items-stretch gap-3');
-    // Four compact counts and three wide weight cards, sized as the old row sized them.
-    expect(html.match(/min-w-\[120px\] flex-1/gu)).toHaveLength(4);
-    expect(html.match(/min-w-\[230px\] flex-\[2\.2\]/gu)).toHaveLength(3);
-    // No hairline strip with an empty cell left over.
-    expect(html).not.toContain('gap-px');
+    const out = text(html);
+    // Each tile reads its number, then its label.
+    for (const pair of ['3 الخزائن', '40 الأدراج', '1,200 السبائك', '9 الشركات']) {
+      expect(out).toContain(pair);
+    }
+    expect(html).toContain('href="/gold/vaults"');
+    expect(html).toContain('href="/gold/bars"');
+    expect(html).toContain('href="/gold/companies"');
   });
 
-  it('reads gold, silver and total weight in grams with the kilos beneath', () => {
-    const out = text(render());
-    expect(out).toContain('وزن الذهب 1,234,567.89 جم 1,234.57 كجم');
-    expect(out).toContain('وزن الفضة 2,500 جم 2.50 كجم');
-    expect(out).toContain('الوزن الكلي 1,237,067.89 جم 1,237.07 كجم');
+  it('leads the counts with the total weight in grams, its kilos beneath', () => {
+    expect(text(render())).toContain('1,237,067.89 جم الوزن الكلي · 1,237.07 كجم');
+  });
+
+  it('reads gold and silver in grams from the metal doughnut', () => {
+    const html = render();
+    expect(html).toContain('ذهب 100% (1,234,567.89 جم)');
+    expect(html).toContain('فضة 0% (2,500 جم)');
   });
 });
 

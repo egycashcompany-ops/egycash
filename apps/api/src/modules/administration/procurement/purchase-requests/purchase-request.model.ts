@@ -40,6 +40,7 @@ import {
   type AdministrationApprovalEntrySub,
   type AdministrationApprovalRoundSub,
 } from '../../shared/approval-trail';
+import { attachmentSchema, type AdministrationAttachmentSub } from '../../shared/file-link';
 
 /**
  * One line (P2 plan §6.1): the item it names, the item's snapshot, the item's base unit — never
@@ -84,22 +85,6 @@ export interface AdministrationPurchaseRequestBranchSnap {
   name: LocalizedString;
 }
 
-/**
- * One request file on the typed list (list B, design §11.4), linked only while the request is a
- * draft (P2.6).
- */
-export interface AdministrationPurchaseRequestAttachmentSub {
-  attachmentId: Types.ObjectId;
-  fileId: Types.ObjectId;
-  categoryKey: string;
-  label: string;
-  fileName: string;
-  mime: string;
-  size: number;
-  addedByUserId: Types.ObjectId;
-  addedAt: Date;
-}
-
 export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   /** «PR-2026-000001», taken by the first submission; kept by a return and on every end. */
   number: string | null;
@@ -123,7 +108,7 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   /** The Cairo date of the first submission, at UTC midnight: the number's year (OD-57 A). */
   businessDate: Date | null;
   lines: AdministrationPurchaseRequestLineSub[];
-  attachments: AdministrationPurchaseRequestAttachmentSub[];
+  attachments: AdministrationAttachmentSub[];
   /** `administration.purchaseRequest`, stamped by each submission. */
   approvalRequestType: string | null;
   /** The engine's pin (ADR-041 decision 4): written by each submission, cleared by a return. */
@@ -154,6 +139,8 @@ export interface AdministrationPurchaseRequestDoc extends BaseDocFields {
   remainderCancelledAt?: Date | null;
   remainderCancelledByUserId?: Types.ObjectId | null;
   remainderCancelReason?: string | null;
+  /** When it closed, by the act that settled the last of it. Absent on a request saved before P5.5. */
+  closedAt?: Date | null;
 }
 
 /** A localized copy that is always there. */
@@ -177,21 +164,6 @@ const lineSchema = new Schema<AdministrationPurchaseRequestLineSub>({
   notes: { type: String, default: null },
   stockTracked: { type: Boolean },
 });
-
-const attachmentSchema = new Schema<AdministrationPurchaseRequestAttachmentSub>(
-  {
-    attachmentId: { type: Schema.Types.ObjectId, required: true },
-    fileId: { type: Schema.Types.ObjectId, required: true },
-    categoryKey: { type: String, required: true },
-    label: { type: String, required: true },
-    fileName: { type: String, required: true },
-    mime: { type: String, required: true },
-    size: { type: Number, required: true, min: 0 },
-    addedByUserId: { type: Schema.Types.ObjectId, required: true },
-    addedAt: { type: Date, required: true },
-  },
-  { _id: false },
-);
 
 const purchaseRequestSchema = new Schema<AdministrationPurchaseRequestDoc>(
   {
@@ -249,6 +221,7 @@ const purchaseRequestSchema = new Schema<AdministrationPurchaseRequestDoc>(
     remainderCancelledAt: { type: Date, default: null },
     remainderCancelledByUserId: { type: Schema.Types.ObjectId, default: null },
     remainderCancelReason: { type: String, default: null },
+    closedAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

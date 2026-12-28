@@ -3,14 +3,23 @@
 // the organization-wide room only, since it names no branch, and a buyer whose key is a branch's
 // joins that branch's room. The RFQ's shape. An act that claims or gives back also signals each request
 // it wrote, on the request's own branch: its requester holds no key to orders, and nothing else would
-// refresh what they see of it. A submission signals its RFQ too, whose version it raised.
-import { type AuditChange } from '@ecms/contracts';
+// refresh what they see of it. A submission signals its RFQ too, whose version it raised. And an act that
+// changes what an order sent is still to bring signals the branches of its stores (P5 plan §10.1), whose
+// keepers hold no key to orders either. What a goods receipt brought to an order, and what a supplier
+// return gave back to it, are told here too, for neither knows the order's stores or its requests.
+import { PO_RECEIVABLE, type AuditChange } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';
 import { diffChanges } from '../../../../shared/utils/diff';
-import { signalPurchaseRequest, type MovedPurchaseRequest } from '../purchase-requests/index';
+import {
+  auditPurchaseRequestClosed,
+  signalPurchaseRequest,
+  signalPurchaseRequests,
+  type MovedPurchaseRequest,
+} from '../purchase-requests/index';
 import { signalRfq } from '../rfqs/index';
-import type { HeldSource } from './purchase-order-progress';
+import { citedRequestIds, deliveredTo, type HeldSource } from './purchase-order-progress';
+import type { GivenBackOrder, ReceivedOrder } from './purchase-order-receiving';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The audited order — a LITERAL pair, so the realtime registry's scan can classify it. */
@@ -71,6 +80,43 @@ export const signalPurchaseOrder = (id: string, branchId: string): void => {
   });
 };
 
+/**
+ * One signal to each of these branches, on the goods receipts' topic. No receipt is named, so the branch
+ * stands for one, as in the stock's signal.
+ */
+const signalReceiptsOf = (branchIds: readonly string[]): void => {
+  for (const branchId of branchIds) {
+    publishAuditedChange({
+      // A LITERAL pair, so the realtime registry's scan can classify it.
+      entityRef: { moduleId: 'administration', entityType: 'goodsReceipt', entityId: branchId },
+      action: 'update',
+      at: new Date().toISOString(),
+      branchId,
+    });
+  }
+};
+
+/**
+ * What is due at an order's stores has changed (P5 plan §10.1): one signal to each branch its goods were
+ * to go to, whose screens list them. It is read from the order as it was BEFORE the act, for a line cut
+ * whole sends nothing anywhere after it, and its store is the one to tell. Whether anything was due, or is
+ * now, is asked by whoever calls it.
+ */
+export const signalDeliveries = (before: AdministrationPurchaseOrderDoc): void => {
+  signalReceiptsOf(deliveredTo(before, 'deliveryBranchId'));
+};
+
+/**
+ * The goods closed an order, or a return gave some back to one that had ended: each branch its lines name
+ * is told, that of a line cut whole before among them. Nothing is due there, but a draft begun before the
+ * cut may stand, and what may be done to it follows the order.
+ */
+const signalStoresOfOrder = ({ lines }: AdministrationPurchaseOrderDoc): void => {
+  signalReceiptsOf([
+    ...new Set(lines.flatMap(({ deliveryBranchId: id }) => (id === null ? [] : [String(id)]))),
+  ]);
+};
+
 /** A draft created: one `create` row, then its signal. */
 export const auditPurchaseOrderCreated = async (
   doc: AdministrationPurchaseOrderDoc,
@@ -127,7 +173,8 @@ const movedChange = (field: 'claimed' | 'givenBack', { held }: MovedQuantities):
 /** One row of an act, what it moved included, then its signal and each written request's. */
 const recordAct = async (
   after: AdministrationPurchaseOrderDoc,
-  action: 'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel',
+  action:
+    'approvalDecision' | 'statusChange' | 'administrationPrint' | 'update' | 'cancel' | 'complete',
   changes: AuditChange[],
   moved: MovedQuantities = { held: [], requests: [] },
   as: 'claimed' | 'givenBack' = 'givenBack',
@@ -218,7 +265,10 @@ export const auditPurchaseOrderReturned = async (
   );
 };
 
-/** An order sent to its supplier: one `statusChange` row — the status's move, and when. */
+/**
+ * An order sent to its supplier: one `statusChange` row — the status's move, and when. Its goods are due
+ * from then on.
+ */
 export const auditPurchaseOrderIssued = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
@@ -231,6 +281,7 @@ export const auditPurchaseOrderIssued = async (
       { status: after.status, issuedAt: after.issuedAt?.toISOString() ?? null },
     ),
   );
+  signalDeliveries(before);
 };
 
 /**
@@ -258,17 +309,25 @@ export const auditPurchaseOrderSignedCopy = async (
   ]);
 };
 
+/** What was cut of a line, named as the trail names it: an item may be split by warehouse. */
+export interface CutLine {
+  itemCode: string;
+  deliveryWarehouse: string | null;
+  qty: number;
+}
+
+const cutsOf = (cuts: readonly CutLine[]): CutLine[] =>
+  cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({ itemCode, deliveryWarehouse, qty }));
+
 /**
  * A cancel of what was left (P4 plan §10.2): one `cancel` row that says its scope, since the order's
  * status does not move — each line as its item's code, where it was to be delivered and the quantity
- * cut, since an item may be split by warehouse; the reason; and what went back to which request.
+ * cut; the reason; and what went back to which request. Of an order not sent yet, nothing was due.
  */
 export const auditPurchaseOrderRemainderCancelled = async (
+  before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
-  cancelled: {
-    reason: string;
-    cuts: readonly { itemCode: string; deliveryWarehouse: string | null; qty: number }[];
-  },
+  cancelled: { reason: string; cuts: readonly CutLine[] },
   given: MovedQuantities,
 ): Promise<void> => {
   await recordAct(
@@ -276,22 +335,44 @@ export const auditPurchaseOrderRemainderCancelled = async (
     'cancel',
     [
       { field: 'scope', old: null, new: 'remainder' },
-      {
-        field: 'lines',
-        old: null,
-        new: cancelled.cuts.map(({ itemCode, deliveryWarehouse, qty }) => ({
-          itemCode,
-          deliveryWarehouse,
-          qty,
-        })),
-      },
+      { field: 'lines', old: null, new: cutsOf(cancelled.cuts) },
       { field: 'reason', old: null, new: cancelled.reason },
     ],
     given,
   );
+  if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
 };
 
-/** An order cancelled: one `cancel` row — the status's move and the reason. */
+/**
+ * An order ended short (P5 plan §10.2): one `cancel` row, as a cancel of what was left, which also says
+ * that it ended the order, with the status's move. Its act signals the requests: every one the order
+ * cites, and not those alone that something went back to.
+ */
+export const auditPurchaseOrderShortClosed = async (
+  before: AdministrationPurchaseOrderDoc,
+  after: AdministrationPurchaseOrderDoc,
+  cancelled: { reason: string; cuts: readonly CutLine[] },
+  givenBack: readonly HeldSource[],
+): Promise<void> => {
+  await recordAct(
+    after,
+    'cancel',
+    [
+      { field: 'scope', old: null, new: 'remainder' },
+      { field: 'shortClosed', old: null, new: true },
+      ...diffChanges({ status: before.status }, { status: after.status }),
+      { field: 'lines', old: null, new: cutsOf(cancelled.cuts) },
+      { field: 'reason', old: null, new: cancelled.reason },
+    ],
+    { held: givenBack, requests: [] },
+  );
+  signalDeliveries(before);
+};
+
+/**
+ * An order cancelled: one `cancel` row — the status's move and the reason. Of one never sent, nothing was
+ * due.
+ */
 export const auditPurchaseOrderCancelled = async (
   before: AdministrationPurchaseOrderDoc,
   after: AdministrationPurchaseOrderDoc,
@@ -306,4 +387,59 @@ export const auditPurchaseOrderCancelled = async (
     ),
     given,
   );
+  if (PO_RECEIVABLE[before.status]) signalDeliveries(before);
+};
+
+/**
+ * What a posted goods receipt leaves on its order, after its commit (P5 plan §10.1, §10.2). One that is
+ * still to receive takes no row: its status did not change, and the receipt's own row says what came. One
+ * that the receipt completed takes one `complete` row, with the receipt's id and number, and so does each
+ * request that closed with it; then each branch its lines name is told, and every request it cites, for
+ * `requests` names those written alone.
+ */
+export const auditPurchaseOrderReceived = async (
+  { order, closed, closedRequests }: ReceivedOrder,
+  goodsReceipt: { id: string; number: string },
+): Promise<void> => {
+  const id = String(order._id);
+  if (!closed) {
+    signalPurchaseOrder(id, String(order.branchId));
+    return;
+  }
+  await recordAct(order, 'complete', [
+    // Goods are received on an issued order alone.
+    { field: 'status', old: 'issued', new: order.status },
+    { field: 'goodsReceipt', old: null, new: { ...goodsReceipt } },
+  ]);
+  const purchaseOrder = { id, number: order.number };
+  for (const request of closedRequests) {
+    await auditPurchaseRequestClosed(request, { purchaseOrder });
+  }
+  signalStoresOfOrder(order);
+  await signalPurchaseRequests(citedRequestIds(order.lines));
+};
+
+/**
+ * What a posted supplier return leaves on the order its goods came on, after its commit (P5 plan §10.1,
+ * §10.2). Its signal always, also where it got nothing back: the order's page names the returns of its
+ * receipts, and its buyer may be in no other room that hears of one. A reopened order takes one
+ * `statusChange` row, with the return's id and number; any other keeps its status, and the return's own
+ * row says what it did. An order that had ended and got its quantity back also tells each branch its
+ * lines name, and every request it cites, for `requests` names those written alone.
+ */
+export const auditReceivedLinesGivenBack = async (
+  { before, order, gaveBack, reopened }: GivenBackOrder,
+  supplierReturn: { id: string; number: string },
+): Promise<void> => {
+  if (reopened) {
+    await recordAct(order, 'statusChange', [
+      ...diffChanges({ status: before.status }, { status: order.status }),
+      { field: 'supplierReturn', old: null, new: { ...supplierReturn } },
+    ]);
+  } else {
+    signalPurchaseOrder(String(order._id), String(order.branchId));
+  }
+  if (!gaveBack || PO_RECEIVABLE[before.status]) return;
+  signalStoresOfOrder(before);
+  await signalPurchaseRequests(citedRequestIds(before.lines));
 };

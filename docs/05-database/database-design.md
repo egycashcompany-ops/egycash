@@ -875,11 +875,13 @@ Their indexes are built at boot (`modules/executive/executive-indexes.ts`), in e
   the day it was written.
 - `{ subjectId: 1, createdAt: -1 }`.
 
-## 4D. Administrative Affairs — purchase orders
+## 4D. Administrative Affairs — purchase orders and the stock ledger
 
 Module `administration` ([design](../12-planning/administration-module-design.md) §2.5; the fields one
-by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its collections are prefixed
-`administration_` and their indexes are built at boot
+by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6 and
+[Phase 5](../12-planning/administration-module-phase-5.md) §6;
+[ADR-050](../03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md)). Its collections are
+prefixed `administration_` and their indexes are built at boot
 (`modules/administration/administration-indexes.ts`), in every environment.
 
 ### administration_purchase_orders
@@ -888,24 +890,194 @@ by one in [Phase 4](../12-planning/administration-module-phase-4.md) §6). Its c
   rfqId, quotationId, awardedByUserId, supplierId, supplier (snapshot),
   lines: [{ quotationLineId, rfqLineId, sources: [{ purchaseRequestId, prLineId, qty }], itemId, qty,
             unitPriceMinor, lineTotalMinor, deliveryWarehouseId|null, receivedQty, cancelledQty }],
-  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor, …, + base fields }
+  totalMinor, adjustmentMinor, taxMinor, finalTotalMinor,
+  closedAt|null, closedByUserId|null, closeReason|null, …, + base fields }
 ```
 - Money is in minor units. `totalMinor` is the lines alone, which picks the approval band; what the
   supplier is paid is `finalTotalMinor`.
 - A draft that was never submitted has no number, and no draft holds anything of a purchase request.
   From its submission until it is returned or ends without buying, what its lines hold is counted in
   the requests' `lines.orderedQty`.
+- `lines.receivedQty` is what the stores accepted, less what a return gave back to the order: any return while the
+  order is issued, and once it has closed only one that corrects a receipt entered in error. So goods sent back after
+  the close stay counted in it. `purchase-order-receiving.ts` alone writes it, as goods receipts and returns are posted,
+  and `receiptStatus` with it: `notReceived`, `partiallyReceived`, or `fullyReceived` once nothing is to come on any
+  line (`qty − cancelledQty − receivedQty`).
+- An order closes when nothing more is to come. The receipt that brings the last of it leaves `closedByUserId` and
+  `closeReason` null; a person who ends it short is stored in them, what never came joins `lines.cancelledQty`, and
+  `receiptStatus` reads `fullyReceived`. All three are absent on an order saved before P5.5 (2026-12-26).
 - `ux_number` — unique, partial on `{ number: { $type: 'string' } }`, so any number of drafts has none.
 - `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ supplierId: 1, status: 1 }` a supplier's;
   `{ 'lines.sources.purchaseRequestId': 1 }` a request's; `{ rfqId: 1 }`, partial on an object id, an
-  award's.
+  award's; `{ 'lines.deliveryBranchId': 1, status: 1, receiptStatus: 1 }` what is still to come to a
+  branch's stores: how much of an item, for the stock list, and the lines due, for whoever receives
+  there. A reader of the whole company names no branch, so for them the lines due read every order.
 
-## 4E. Marketing and Contracts — clients, lists and the branches' areas
+### administration_stock_movements  *(append-only)*
+```
+{ warehouseId, itemId, branchId,
+  kind: openingBalance|goodsReceipt|supplierReturn|adjustmentIn|adjustmentOut|writeOff,
+  bucket: 'onHand', direction: in|out, qty,
+  source: { docType: goodsReceipt|supplierReturn|openingBalance|stockAdjustment, docId, docNumber, lineId },
+  at, moveSeq, byUserId, reasonCode|null, reason|null, unitCostMinor|null, currency|null, + base fields }
+```
+- One row for each quantity that came into a store or went out of it, written by the posting of a document
+  and never changed or deleted. `qty` is a whole number from 1, in the item's unit; `direction` follows
+  from the kind and the bucket.
+- `at` is the instant of the posting. `moveSeq` is the movement's place among those of its store and item,
+  from 1: the order of an item's card in one store, since the clocks of two servers may disagree.
+- `{ warehouseId: 1, itemId: 1, moveSeq: 1 }` an item's card in one store;
+  `{ warehouseId: 1, itemId: 1, at: 1, _id: 1 }` what it opens with; the store's own card goes by either;
+  `{ itemId: 1, at: 1 }` an item's card over several stores; `{ branchId: 1, at: -1 }` the list, and
+  `{ at: -1, _id: -1 }` the same for a reader of every branch;
+  `{ 'source.docType': 1, 'source.docId': 1 }` what a document moved. The last is not unique: a second
+  posting is refused by its document's own status.
 
-Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.4,
-[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md)). Its collections are
+### administration_stock_balances  *(the ledger's projection)*
+```
+{ warehouseId, itemId, branchId, onHandQty, lastMovementAt|null, moveSeq, createdAt, updatedAt }
+```
+- What a store holds of an item: the sum of its movements, moved in the transaction that writes them and
+  never edited, so it has no version and no base fields. A quantity going out is subtracted only while the
+  row holds that much, so `onHandQty` is never below 0.
+- `lastMovementAt: null`: the row was made before its first use and has never moved, so it still takes an
+  opening balance.
+- `ux_warehouse_item` — unique over the whole collection, `{ warehouseId: 1, itemId: 1 }`. `{ itemId: 1 }`
+  an item's stock everywhere; `{ branchId: 1, itemId: 1 }` the stock list.
+
+### administration_opening_balances
+```
+{ number: 'OB-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), asOfDate, currency, notes|null,
+  lines: [{ _id, itemId, itemCode, itemName, unitId, unitName|null, qty, unitCostMinor|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  preparedByUserIds, postedAt|null, postedByUserId|null, cancelledAt|null, cancelledByUserId|null,
+  + base fields }
+```
+- What a store held before its ledger began, as it was counted. A draft moves nothing: its lines become movements
+  in the transaction of its posting, which takes the number, for good, and whose instant is `postedAt` and every
+  movement's `at`. They never change afterwards.
+- `asOfDate` is the Cairo day of the count, at UTC midnight and today at the latest. No movement is dated by it.
+- `preparedByUserIds` is its writer, then whoever edited it, each once: none of them posts it.
+- `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope field.
+- An item stands on one line, and only as its first movement in the store: the ledger refuses any other. A store
+  may take several openings, each of other items, so no index is unique over the store.
+- `unitCostMinor` is what one unit cost before tax, in piasters; null when nobody knows it, and its movement then
+  names no currency either.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store.
+
+### administration_goods_receipts
+```
+{ number: 'GRN-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot),
+  purchaseOrderId, purchaseOrderNumber, purchaseOrderBranchId (reference only), supplierId, supplier (snapshot),
+  currency, deliveryNoteNo|null, notes|null,
+  lines: [{ _id, poLineId, itemId, itemCode, itemName, unitId, unitName|null, qty, acceptedQty, rejectedQty,
+            reasonCode|null, reason|null, notes|null, returnedQty, unitPriceMinor, movedStock|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, postedAt|null, postedByUserId|null, postedByName|null, keeperEmployeeId|null,
+  keeperName|null, printCount, lastPrintedAt|null, cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What one store took in of one purchase order, in one delivery. A draft moves nothing and holds nothing of its
+  order; it does hold its store from retiring, and its order from being cancelled or closed.
+- Its posting takes the number, for good, in the one transaction that raises what the order received, closes the order
+  once nothing more is to come of it, and with it each request that no order holds and that has nothing left to buy,
+  and writes the movements of what was accepted, at the line's price. Its instant is `postedAt`, every movement's `at`
+  and the `closedAt` of whatever it closed. The fields of the posting are null until then.
+- Each print of a posted receipt raises `printCount` by one and sets `lastPrintedAt`, in one write that raises no
+  version and names no editor; the preview of a draft writes nothing. `signedCopy` is null until the signed paper is
+  filed, which only a posted receipt takes; it is replaced or withdrawn from then on, and each of these raises the
+  version.
+- `movedStock` is said on every line by the posting: true where what was accepted entered the stock, false where
+  nothing was accepted or no store keeps the item. It is null on a draft, and on one that was cancelled.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. HR's
+  permanent delete of a person rewrites their name in both, and leaves the id beside it. A store without a keeper leaves
+  both fields of the keeper null.
+- `purchaseOrderId` and `warehouseId` are named at the create and never change. `branchId` is the store's branch, the
+  one scope field; `purchaseOrderBranchId` is the buyer's: it scopes nothing, and says who sees the prices.
+- A line is copied from the order's, `poLineId`, once in a receipt: its item, its unit and its price as they were
+  ordered. `qty` is what was delivered, `acceptedQty` what the store kept, and `rejectedQty` the difference, which the
+  server works out. Only the record of a posted receipt says the price, to whoever may read the orders of the buyer's
+  branch.
+- `reasonCode` says why units were refused: `damaged`, `offSpec`, `expired`, `surplus` or `other`. A draft may leave it
+  null, and is not posted so.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store; `{ purchaseOrderId: 1 }` what stands on an order; `{ supplierId: 1, postedAt: -1 }` a supplier's, by
+  which a delivery note entered twice is found too.
+- `returnedQty` is what posted supplier returns took back of a line, never more than its `acceptedQty`. The posting of
+  a return is its only writer, in its own transaction, and what is left to return is worked out from the two and stored
+  nowhere.
+
+### administration_supplier_returns
+```
+{ number: 'SRN-YYYY-NNNNNN'|null, businessDate|null, status: draft|posted|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), goodsReceiptId, goodsReceiptNumber,
+  purchaseOrderId, purchaseOrderNumber, purchaseOrderBranchId (reference only), supplierId, supplier (snapshot),
+  currency, notes|null,
+  lines: [{ _id, grnLineId, poLineId, itemId, itemCode, itemName, unitId, unitName|null, qty, reasonCode,
+            reason|null, notes|null, unitPriceMinor, movedStock }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, gaveBack|null, postedAt|null, postedByUserId|null, postedByName|null, keeperEmployeeId|null,
+  keeperName|null, cancelledAt|null, cancelledByUserId|null, + base fields }
+```
+- What goes back of one posted goods receipt: goods given to their supplier again, or a line of it that was entered
+  wrongly corrected. A draft moves nothing and holds nothing of the receipt or its order; it does hold its store from
+  retiring.
+- Its posting takes the number, for good, in the one transaction that raises the receipt's `returnedQty`, gives the
+  order back what it still can and its requests with it, and writes the movements, whose `at` is `postedAt`. The number,
+  `businessDate` and `gaveBack` never change afterwards, nor do the two names, except that HR's permanent delete of a
+  person rewrites theirs and leaves the id beside it. Until the posting they are null.
+- `signedCopy` is null until the signed paper is filed, which only a posted return takes; it is replaced or withdrawn
+  from then on, and each of these raises the version. A print is counted nowhere.
+- `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
+  store without a keeper leaves both fields of the keeper null.
+- `goodsReceiptId` is named at the create and never changes, and with it the store, the order, the supplier and the
+  currency. `branchId` is the store's branch, the one scope field; `purchaseOrderBranchId` is the buyer's: it scopes
+  nothing, and says who sees the prices.
+- A line is copied from the receipt's, `grnLineId`, once in a return: its item, its unit, its price and `movedStock`,
+  whether the receipt's posting moved the stock of it. What moved none in moves none out, whatever the item is now.
+- `reasonCode` is `damaged`, `offSpec`, `expired`, `entryError` or `other`. `entryError` corrects the receipt, and
+  stands on every line or on none.
+- `gaveBack`: whether the order's received quantities went down at the posting. Goods sent back of an order that has
+  closed change nothing of it; a correction always does.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the posting.
+  `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }` what was posted in
+  a store; `{ goodsReceiptId: 1 }` what went back of a receipt; `{ purchaseOrderId: 1 }` of an order.
+
+### administration_stock_adjustments
+```
+{ number: 'ADJ-YYYY-NNNNNN'|null, businessDate|null, status: draft|pendingApproval|posted|rejected|cancelled,
+  warehouseId, warehouse (snapshot), branchId, branch (snapshot), departmentId|null (reference only), notes|null,
+  lines: [{ _id, kind: adjustmentIn|adjustmentOut|writeOff, itemId, itemCode, itemName, unitId, unitName|null,
+            qty, reasonCode, reason|null, notes|null }],
+  attachments: [{ attachmentId, fileId, categoryKey, label, fileName, mime, size, addedByUserId, addedAt }],
+  signedCopy|null, approvalRequestType|null, approvalWorkflowId|null, approvalChainShape, approvalSteps,
+  approvalRounds, submittedAt|null, submittedBy|null, submittedByName|null, keeperEmployeeId|null,
+  keeperName|null, …, + base fields }
+```
+- What puts a store's figures right. A draft moves nothing: its lines become movements in the transaction of its
+  last approval, whose instant is `postedAt` and every movement's `at`, and never change afterwards.
+- A submission takes the number, for good, and pins the chain; a return clears the pin and moves the steps
+  into `approvalRounds`. The signed copy is filed while it waits and once it is posted, never on a draft.
+- `warehouseId` is named at the create and never changes; `branchId` is that store's branch, the one scope
+  field. `departmentId` is the store's, kept for the Unit its approval is read by.
+- An item may stand on several lines, so a line's `_id` is what an edit keeps it by. The attachments change
+  while it is a draft and never afterwards.
+- `ux_number` — unique, partial on `{ number: { $type: 'string' } }`: the number is taken by the first
+  submission. `{ branchId: 1, status: 1, createdAt: -1 }` the register; `{ warehouseId: 1, postedAt: -1 }`
+  what was posted in a store.
+
+## 4E. Marketing and Contracts — clients, lists, the branches' areas, contracts and prices
+
+Module `marketing` ([design](../12-planning/marketing-module-design.md) §5.1–§5.7,
+[ADR-048](../03-decisions/ADR-048-client-registry-in-marketing-with-a-seam.md),
+[ADR-049](../03-decisions/ADR-049-marketing-prices-the-work.md)). Its collections are
 prefixed `marketing_` and their indexes are built at boot (`modules/marketing/marketing-indexes.ts`), in
-every environment. Nothing in them is deleted: `isActive: false` retires a row.
+every environment. A client or a row of a list is never deleted: `isActive: false` retires it. Of the
+contracts and annexes only a draft is, softly, and its price table with it.
 
 ### marketing_clients
 ```
@@ -925,7 +1097,10 @@ every environment. Nothing in them is deleted: `isActive: false` retires a row.
 ### marketing_services / marketing_areas / marketing_paper_kinds
 ```
 { name: { ar, en }, nameKey, sortOrder, isActive, + base fields }   // a service also has its `line`
+                                                                    // an area, `insideAreaId`|null
 ```
+- `insideAreaId` is set when the area is added and never changes; a price for the area around it is this
+  one's too, unless a row names it.
 - `ux_name_key` in each, as above. The areas' fold also leaves out a leading «ال».
 
 ### marketing_branch_areas
@@ -935,8 +1110,52 @@ every environment. Nothing in them is deleted: `isActive: false` retires a row.
 - One row a branch, made when an area is first set; an area taken off leaves the row with none.
 - `ux_branch` — unique on `{ branchId: 1 }`.
 
+### marketing_contracts
+```
+{ code: 'MC-NNNNN', clientId, serviceIds[], title, clientReference|null,
+  startsOn, termMonths|null, endsOn, annexEndsOn|null, terminatedOn|null, terminationReason|null,
+  renewal: { mode, noticeDays|null, increaseBasisPoints|null, note|null }, vatBasisPoints|null,
+  paymentTerms|null, penalties|null, notes|null,
+  ourSignatory|null, clientSignatories: [{ name, role|null }],
+  // shared with an annex
+  status: draft|underApproval|approved|active|terminated, signedOn|null,
+  papers: [{ paperId, kindId|null, fileId, label, fileName, mime, size, isSignedCopy, … }],
+  submittedByUserId|null, submittedByName|null, submittedAt|null,
+  approvals[], approvalWorkflowId|null, approvalChainShape[], approvalRounds[],
+  activationNo|null, registered, version, + base fields }
+```
+- Days are `YYYY-MM-DD` text. Percentages are whole hundredths of a percent.
+- `activationNo` is the order in which documents became active, from one counter for both collections.
+  Taking it is what makes two activations wait for each other, so two contracts of a client never cover
+  one service on one day.
+- Every write is held to `version`; a save of the price table moves its document's version too.
+- `ux_code` — unique over every row. `ix_client_status`, `ix_status_submitted`.
+
+### marketing_annexes
+```
+{ contractId, no, kind, subject, notes|null, effectiveFrom, newEndsOn|null, + what a contract shares }
+```
+- `ux_contract_no` — unique on `{ contractId: 1, no: 1 }`, partial on `{ isDeleted: false }`, so a
+  deleted draft gives its number back. `ix_status_submitted`.
+
+### marketing_price_tables
+```
+{ contractId, annexId|null, basedOnTableId|null,
+  units: [{ key, name, roundUp, measure: amount|cartons, cartons|null, sizeMinor|null, currencyId|null,
+            covers|null, coveredCurrencyIds[] }],
+  rows: [{ key, name, serviceId, route: { fromAreaIds[], toAreaIds[], bothWays }|null,
+           fixed: { amountMinor, currencyId }|null,
+           lines: [{ unitKey, charge, priceMinor, currencyId, minimumUnits,
+                     first: { units, priceMinor }|null }] }], + base fields }
+```
+- One complete table a document, with no state and no date of its own: both are its document's.
+- Money is whole hundredths. A `route` of null is one price everywhere.
+- `currencyId` names a row of Operations' currencies, read through `platform/currencies`.
+- `ux_contract_annex` — unique on `{ contractId: 1, annexId: 1 }`, partial on `{ isDeleted: false }`.
+
 ### marketing_counters
-- The client code's counter, on the shared shape (`shared/base/counter.ts`).
+- The counters of the clients' and the contracts' codes and of `activationNo`, on the shared shape
+  (`shared/base/counter.ts`).
 
 ## 5. Data lifecycle & operations
 

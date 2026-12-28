@@ -9,6 +9,7 @@ import {
   type AdministrationPurchaseOrderSignedCopyVersion,
   type CancelAdministrationPurchaseOrder,
   type CancelAdministrationPurchaseOrderRemainder,
+  type CloseAdministrationPurchaseOrder,
   type CreateAdministrationPurchaseOrder,
   type DecideAdministrationPurchaseOrder,
   type ExportAdministrationPurchaseOrdersQuery,
@@ -40,16 +41,17 @@ const detail = async (
   doc: AdministrationPurchaseOrderDoc,
   ctx: AuthContext,
 ): Promise<AdministrationPurchaseOrderDetailDto> => {
-  const [record, trail, scan] = await Promise.all([
+  const [record, closing, trail, scan] = await Promise.all([
     service.recordOf(doc, ctx),
+    service.closingOf(doc),
     service.trailFor(doc, ctx),
     files.signedCopyScan(doc),
   ]);
   return toAdministrationPurchaseOrderDetailDto(
     doc,
-    { ...record, scan },
+    { ...record, ...closing, scan },
     trail,
-    service.actionsFor(doc, ctx, trail),
+    await service.actionsFor(doc, ctx, trail),
   );
 };
 
@@ -218,6 +220,15 @@ export const cancelAdministrationPurchaseOrder = async (
   const { body, params } = validated<CancelAdministrationPurchaseOrder, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+export const closeAdministrationPurchaseOrder = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<CloseAdministrationPurchaseOrder, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.close(params.id, body, ctx));
 };
 
 export const cancelAdministrationPurchaseOrderRemainder = async (

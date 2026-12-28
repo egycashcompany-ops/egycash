@@ -1,10 +1,15 @@
 // How far a purchase request has been bought (P4 plan §7.5; design §5.12): the one file that moves a
 // line's `orderedQty` once the request is approved, and `orderStatus` with it. A purchase order calls
 // it inside its own transaction — a claim as it is submitted, a give-back as it is rejected, returned
-// or cancelled, whole or in part — and signals each request once that commits.
+// or cancelled, whole or in part, and the settlement as it closes — and signals each request once that
+// commits. No act both gives back and settles, so two orders that share requests always take them in
+// one order.
 //
 // THE INVARIANT it keeps with the order: a line's `orderedQty` is the sum, over the orders that count
 // (`PO_COUNTS_AS_ORDERED`), of what each of their sources still holds of it.
+//
+// WHAT CLOSES A REQUEST (P5 plan §7.11): the settlement here, and its own cancel of what is left. What
+// comes back to one that is closed is not bought again, so it counts as cancelled there.
 //
 // A MISS THROWS. A null handed back inside `unitOfWork` would let it commit the number, the order and
 // the requests already written; the throw undoes them all, and the order then says, from a read
@@ -16,8 +21,9 @@ import { PR_SOURCEABLE } from '@ecms/contracts';
 import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { InternalError, StaleDocumentError } from '../../../../shared/errors';
 import { statusesWhere } from '../../shared/lifecycle';
-import { everyLineHasRoom, type LineMove } from '../../shared/line-moves';
-import { orderStatusOf } from './purchase-request-lifecycle';
+import { everyLineHasRoom, everyLineHolds, type LineMove } from '../../shared/line-moves';
+import { closeCondition, orderStatusOf } from './purchase-request-lifecycle';
+import { type PurchaseOrderClaimReader } from './purchase-request-orders';
 import { type AdministrationPurchaseRequestDoc } from './purchase-request.model';
 import { administrationPurchaseRequestRepository as repository } from './purchase-request.repository';
 
@@ -66,27 +72,47 @@ const movesByRequest = (
     ]);
 };
 
-/** That each line still holds at least what is given back. */
-const everyLineHolds = (
-  moves: readonly LineMove[],
-): QueryFilter<AdministrationPurchaseRequestDoc> => ({
-  $and: moves.map(({ lineId, qty }) => ({
-    lines: { $elemMatch: { _id: lineId, orderedQty: { $gte: qty } } },
-  })),
-});
-
-/** One request moved, and its physical status after it; null when the condition did not hold. */
-const move = async (
+/** The physical status that a request's lines give, stored right after they moved. */
+const restated = async (
   id: string,
-  condition: QueryFilter<AdministrationPurchaseRequestDoc>,
+  { lines, branchId }: AdministrationPurchaseRequestDoc,
+  session: ClientSession,
+): Promise<MovedPurchaseRequest> => {
+  await repository.storeOrderStatus(id, { orderStatus: orderStatusOf(lines) }, session);
+  return { id, branchId: String(branchId) };
+};
+
+/**
+ * What an order gives back to one request, or null when the request does not hold it. An approved one
+ * is asked first, and written even when nothing comes back to it; one that has closed takes the
+ * quantity as cancelled, and is left alone without any.
+ */
+const returnTo = async (
+  id: string,
   moves: readonly LineMove[],
   session: ClientSession,
-): Promise<MovedPurchaseRequest | null> => {
-  const after = await repository.moveOrdered(id, condition, moves, session);
-  if (after === null) return null;
-  await repository.storeOrderStatus(id, orderStatusOf(after.lines), session);
-  return { id, branchId: String(after.branchId) };
+): Promise<AdministrationPurchaseRequestDoc | null> => {
+  const holds = moves.length === 0 ? {} : everyLineHolds(moves, 'orderedQty');
+  const returned = await repository.moveOrdered(
+    id,
+    { status: { $in: statusesWhere(PR_SOURCEABLE) }, ...holds },
+    { orderedQty: -1 },
+    moves,
+    session,
+  );
+  if (returned !== null || moves.length === 0) return returned;
+  return repository.moveOrdered(
+    id,
+    { status: 'closed', ...holds },
+    { orderedQty: -1, cancelledQty: 1 },
+    moves,
+    session,
+  );
 };
+
+/** The invariant is broken, which no caller can mend: an internal error, and the order stays as it was. */
+const doesNotHold = (id: string): InternalError =>
+  new InternalError(new Error(`purchase request ${id} does not hold what an order gives back`));
 
 /**
  * An order's claim on its sources, in its submission's transaction: each request still approved, and
@@ -102,18 +128,17 @@ export const claimPurchaseRequestLines = async (
       status: { $in: statusesWhere(PR_SOURCEABLE) },
       ...everyLineHasRoom(moves, 'orderedQty', 'cancelledQty'),
     } as QueryFilter<AdministrationPurchaseRequestDoc>;
-    const request = await move(id, condition, moves, session);
+    const request = await repository.moveOrdered(id, condition, 'orderedQty', moves, session);
     if (request === null) throw new PurchaseRequestClaimMissed();
-    claimed.push(request);
+    claimed.push(await restated(id, request, session));
   }
   return claimed;
 };
 
 /**
  * What an order held, or the part of it that is cancelled, given back to its sources as it is
- * rejected, returned or cancelled, whatever their requests' status: what an order holds is its own to
- * return. A miss means that the invariant is broken, which no caller can mend, so it is an internal
- * error and the order stays as it was.
+ * rejected, returned or cancelled, or as a receipt of one ended short proves to be an error: to an
+ * approved request, or to one that has closed.
  */
 export const giveBackPurchaseRequestLines = async (
   quantities: readonly PurchaseRequestQuantity[],
@@ -121,14 +146,66 @@ export const giveBackPurchaseRequestLines = async (
 ): Promise<MovedPurchaseRequest[]> => {
   const returned: MovedPurchaseRequest[] = [];
   for (const [id, moves] of movesByRequest(quantities)) {
-    const down = moves.map(({ lineId, qty }) => ({ lineId, qty: -qty }));
-    const request = await move(id, everyLineHolds(moves), down, session);
-    if (request === null) {
-      throw new InternalError(
-        new Error(`purchase request ${id} does not hold what an order gives back`),
-      );
-    }
-    returned.push(request);
+    const request = await returnTo(id, moves, session);
+    if (request === null) throw doesNotHold(id);
+    returned.push(await restated(id, request, session));
   }
   return returned;
+};
+
+/**
+ * The requests an order held as it closed, by the receipt that completed it or short, each written
+ * once with what the act gives back to it, and closed when that settles the last of it. The order is
+ * written before this is called, so its own claim is no longer open.
+ *
+ * One that gets nothing back is written all the same: of two last receipts of two orders that buy for
+ * one request, each reads the other order open. They meet on the request, and the one that is run again
+ * closes it.
+ */
+export const settlePurchaseRequests = async (
+  {
+    held,
+    givenBack,
+  }: {
+    held: readonly { purchaseRequestId: string }[];
+    givenBack: readonly PurchaseRequestQuantity[];
+  },
+  { stillClaimed, at }: { stillClaimed: PurchaseOrderClaimReader; at: Date },
+  session: ClientSession,
+): Promise<{ written: MovedPurchaseRequest[]; closed: AdministrationPurchaseRequestDoc[] }> => {
+  const moves = new Map(movesByRequest(givenBack));
+  const ids = new Set(
+    [...held, ...givenBack].map(({ purchaseRequestId }) => purchaseRequestId.toLowerCase()),
+  );
+  const requests: AdministrationPurchaseRequestDoc[] = [];
+  for (const id of [...ids].sort()) {
+    const back = moves.get(id) ?? [];
+    const request = await returnTo(id, back, session);
+    if (request !== null) requests.push(request);
+    // Closed since, under an order that was reopened: it has nothing to settle.
+    else if (back.length > 0) throw doesNotHold(id);
+  }
+
+  const bought = requests
+    .filter(
+      ({ status, lines }) =>
+        PR_SOURCEABLE[status] && closeCondition({ lines, hasOpenClaim: false }),
+    )
+    .map(({ _id }) => String(_id));
+  const claimed = bought.length === 0 ? null : await stillClaimed(bought, session);
+  const settled = new Set(bought.filter((id) => claimed?.has(id) !== true));
+  const written: MovedPurchaseRequest[] = [];
+  const closed: AdministrationPurchaseRequestDoc[] = [];
+  for (const request of requests) {
+    const id = String(request._id);
+    const closes = settled.has(id);
+    const set = {
+      orderStatus: orderStatusOf(request.lines),
+      ...(closes && { status: 'closed' as const, closedAt: at }),
+    };
+    await repository.storeOrderStatus(id, set, session);
+    written.push({ id, branchId: String(request.branchId) });
+    if (closes) closed.push({ ...request, ...set });
+  }
+  return { written, closed };
 };

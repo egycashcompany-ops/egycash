@@ -2,6 +2,7 @@
 // holds as text, the body a create sends and the fields an edit changes. Pure.
 import {
   MASTER_NAME_MAX,
+  type CreateMarketingArea,
   type CreateMarketingListRow,
   type CreateMarketingService,
   type MarketingServiceLine,
@@ -19,6 +20,8 @@ export interface ListRowForm {
   sortOrder: string;
   /** A service's; '' until chosen, and on the other two lists. */
   line: MarketingServiceLine | '';
+  /** The area an area is inside; '' for none, and on the other two lists. */
+  insideAreaId: string;
   isActive: boolean;
 }
 
@@ -27,6 +30,7 @@ export const listRowFormFrom = (row: MarketingRow | null): ListRowForm => ({
   nameEn: row?.name.en ?? '',
   sortOrder: row === null ? '' : String(row.sortOrder),
   line: row?.line ?? '',
+  insideAreaId: row?.insideAreaId ?? '',
   isActive: row?.isActive ?? true,
 });
 
@@ -53,13 +57,17 @@ const nameOf = (form: ListRowForm) => ({ ar: form.nameAr.trim(), en: form.nameEn
 
 export const listRowCreateBody = (
   form: ListRowForm,
-): CreateMarketingListRow | CreateMarketingService => ({
+): CreateMarketingListRow | CreateMarketingService | CreateMarketingArea => ({
   name: nameOf(form),
   sortOrder: sortOrderOf(form.sortOrder),
   ...(form.line === '' ? {} : { line: form.line }),
+  ...(form.insideAreaId === '' ? {} : { insideAreaId: form.insideAreaId }),
 });
 
-/** What an edit changes, and nothing else. A service's line is not among them: it never changes. */
+/**
+ * What an edit changes, and nothing else. A service's line and the area an area is inside are not among
+ * them: they never change.
+ */
 export const listRowChanges = (
   form: ListRowForm,
   row: MarketingRow,

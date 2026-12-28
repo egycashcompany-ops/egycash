@@ -194,6 +194,122 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect([...new Set(importers)].sort()).toEqual(['', 'procurement/rfqs']);
   });
 
+  it('`stock` imports what a posting and its lists ask of, and no document that moves stock: each of those imports it (P5 plan §7.6, §12.3)', () => {
+    const STOCK = 'warehouses/stock';
+    const imported = internal
+      .filter((entry) => entry.from === STOCK && entry.to !== STOCK)
+      .map((entry) => entry.to);
+    // The posting asks the items and the stores. The lists ask the units and the categories too, and the
+    // orders for what is still to come; the module's root maps their rows (P5.2).
+    expect([...new Set(imported)].sort()).toEqual([
+      '',
+      'catalog/catalog-items',
+      'catalog/item-categories',
+      'catalog/items',
+      'procurement/purchase-orders',
+      'shared',
+      'warehouses/warehouses',
+    ]);
+    // No feature among them imports it back: they answer what they are asked, and know nothing of the
+    // ledger. The module's root alone does, for its routers and its topic.
+    const back = internal.filter(
+      (entry) => entry.to === STOCK && entry.from !== STOCK && imported.includes(entry.from),
+    );
+    expect([...new Set(back.map((entry) => entry.from))]).toEqual(['']);
+  });
+
+  it('…and of the orders one function alone: what is still to come of them', () => {
+    const named = internal.filter(
+      (entry) =>
+        entry.from === 'warehouses/stock' &&
+        entry.to === 'procurement/purchase-orders' &&
+        !entry.file.endsWith('.spec.ts'),
+    );
+    expect(named.map((entry) => entry.file)).toEqual(['warehouses/stock/stock.service.ts']);
+    expect(readFileSync(join(HERE, named[0]?.file ?? ''), 'utf8')).toContain(
+      "import { purchaseOrdersToCome } from '../../procurement/purchase-orders/index';",
+    );
+  });
+
+  it('`goods-receipts` imports the order, the supplier, the store, its keeper, the ledger and the items it copies, and none of them imports it: the order asks it through a registry (P5 plan §7.10, §12.3)', () => {
+    const RECEIPTS = 'warehouses/goods-receipts';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RECEIPTS && entry.to !== RECEIPTS)
+        .map((entry) => entry.to),
+    );
+    // The people and the ledger are its posting's: who keeps the store, and what enters it (P5.8).
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'people',
+      'procurement/purchase-orders',
+      'procurement/suppliers',
+      'shared',
+      'warehouses/stock',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RECEIPTS && entry.from !== RECEIPTS)
+      .map((entry) => entry.from);
+    // The module's root, for its router, its counter, its category and its files; and the returns, which
+    // are written on one (P5.7) and which it asks through a registry in its turn; and the reports, which
+    // name whom its goods came from (P5.10).
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports', 'warehouses/supplier-returns']);
+  });
+
+  it('`supplier-returns` imports the receipt it is written on, its order, its store, its keeper and the ledger, and nothing imports it but the root and the reports (P5 plan §7.9, §12.3)', () => {
+    const RETURNS = 'warehouses/supplier-returns';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === RETURNS && entry.to !== RETURNS)
+        .map((entry) => entry.to),
+    );
+    // The people and the ledger are its posting's: who keeps the store, and what leaves it (P5.7b).
+    expect([...imported].sort()).toEqual([
+      '',
+      'people',
+      'procurement/purchase-orders',
+      'shared',
+      'warehouses/goods-receipts',
+      'warehouses/stock',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === RETURNS && entry.from !== RETURNS)
+      .map((entry) => entry.from);
+    expect([...new Set(importers)].sort()).toEqual(['', 'reports']);
+  });
+
+  it('`reports` imports the ledger, the documents that move it, and those that a receipt moves; and nothing imports it but the root (P5 plan §2.2, §6.12, §7.15)', () => {
+    const REPORTS = 'reports';
+    const imported = new Set(
+      internal
+        .filter((entry) => entry.from === REPORTS && entry.to !== REPORTS)
+        .map((entry) => entry.to),
+    );
+    // They meet here, where all of them may be asked: the ledger imports none of them. The item and the
+    // store are asked for their names.
+    expect([...imported].sort()).toEqual([
+      '',
+      'catalog/items',
+      'procurement/purchase-orders',
+      'procurement/purchase-requests',
+      'shared',
+      'warehouses/goods-receipts',
+      'warehouses/opening-balances',
+      'warehouses/stock',
+      'warehouses/stock-adjustments',
+      'warehouses/supplier-returns',
+      'warehouses/warehouses',
+    ]);
+    const importers = internal
+      .filter((entry) => entry.to === REPORTS && entry.from !== REPORTS)
+      .map((entry) => entry.from);
+    // The manifest, for its router, and the mappers, for a type.
+    expect([...new Set(importers)]).toEqual(['']);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

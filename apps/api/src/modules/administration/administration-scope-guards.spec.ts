@@ -21,15 +21,23 @@
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
 //
-// A branch's documents (the RFQ, P3.2; the purchase order, P4.4) are read with the warehouses'
-// fail-closed rule: no department and no owner narrows them, so a department grant reads its branch's
-// and `own` nothing (P3 plan §6.7). The order names its creator's department copy, for whom a chain's
-// unit rung asks, and never narrows a read by it.
+// A branch's documents (the RFQ, P3.2; the purchase order, P4.4; the stock adjustment, P5.3a; the opening
+// balance, P5.4; the goods receipt, P5.6; the supplier return, P5.7) are read with the warehouses'
+// fail-closed rule: no department and no owner narrows them, so a department grant reads its branch's and
+// `own` nothing (P3 plan §6.7).
+// The order names its creator's department copy and the adjustment its store's, for whom a chain's unit
+// rung asks, and neither narrows a read by it. The opening is written by a key that counts at the
+// company's level alone (OD-69 A), and is still read by its store's branch. The receipt and its return
+// name their order's branch too, and neither is read by that one: it says who sees a return's prices.
 //
 // A document's children (the quotation, P3.4) have no reach of their own. Their branch is their
 // parent's, copied, and the parent's feature loads the parent under the caller's key before it asks
 // for one. So their reads name the parent and take no selector, and no other feature calls them. The
 // fail-closed rule still stands in the repository, for the day somebody hands it one.
+//
+// The ledger (P5.1) carries its store's branch and nobody's key: no service writes through its
+// repository and no act loads one of its rows. The same fail-closed rule stands in it, for the lists
+// and cards that read it (P5 plan §7.1).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +50,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
  * `branch`, options `{ branchField: 'branchId' }`: a branch record, read fail-closed (§7.2);
  * `document`: a document of a department copy, read over its branch, its copy and its requester;
  * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2);
- * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7).
+ * `child`: a document read only under its parent, whose branch it copies (P3 plan §6.7);
+ * `ledger`: the stock movements, read fail-closed by their stores' branch and never written again
+ * (P5 plan §6.1).
  */
 const REPOSITORIES = [
   {
@@ -110,6 +120,41 @@ const REPOSITORIES = [
     options: "{ branchField: 'branchId' }",
   },
   {
+    file: 'warehouses/goods-receipts/goods-receipt.repository.ts',
+    collection: 'administration_goods_receipts',
+    model: 'AdministrationGoodsReceiptModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/opening-balances/opening-balance.repository.ts',
+    collection: 'administration_opening_balances',
+    model: 'AdministrationOpeningBalanceModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/stock-adjustments/stock-adjustment.repository.ts',
+    collection: 'administration_stock_adjustments',
+    model: 'AdministrationStockAdjustmentModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/stock/stock-movement.repository.ts',
+    collection: 'administration_stock_movements',
+    model: 'AdministrationStockMovementModel',
+    kind: 'ledger',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
+    file: 'warehouses/supplier-returns/supplier-return.repository.ts',
+    collection: 'administration_supplier_returns',
+    model: 'AdministrationSupplierReturnModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
+  },
+  {
     file: 'warehouses/warehouses/warehouse.repository.ts',
     collection: 'administration_warehouses',
     model: 'AdministrationWarehouseModel',
@@ -131,6 +176,10 @@ const REFERENCE_ONLY_DEPARTMENTS = [
   {
     model: 'procurement/purchase-orders/purchase-order.model.ts',
     why: 'the unit of its approval chain, never of a read: one department buys for all (P3Q-2)',
+  },
+  {
+    model: 'warehouses/stock-adjustments/stock-adjustment.model.ts',
+    why: 'the unit of its approval chain, its store’s own, never of a read (OD-10 A)',
   },
 ] as const;
 
@@ -271,6 +320,172 @@ describe('branch records are read fail-closed (§7.2)', () => {
   });
 });
 
+describe('the stock ledger (P5 plan §6.1, §7.1)', () => {
+  const [ledger, ...others] = REPOSITORIES.filter((row) => row.kind === 'ledger');
+
+  it('is one, and no key writes it: its service only reads, each list, each file and each card under the key its route asks', () => {
+    expect(others).toEqual([]);
+    // The posting alone writes it (`stock-guards.spec.ts`), called by the documents.
+    const service = read('warehouses/stock/stock.service.ts');
+    expect(service).toContain("const VIEW = 'administrationStock.view';");
+    expect(service).toContain("const EXPORT = 'administrationStock.export';");
+    expect([...service.matchAll(/scopeSelector\(([^)]*)\)/g)].map(([, asked]) => asked)).toEqual([
+      'ctx, VIEW',
+      'ctx, EXPORT',
+      'ctx, VIEW',
+      'ctx, EXPORT',
+      // A card is one read for the screen and for its file, so the route hands it the key it asked.
+      'ctx, key',
+      'ctx, key',
+    ]);
+    // The store that a card is asked of is judged by that key too, before anything of it is read.
+    expect(service).toContain('!findsBranchOf(ctx, key)(store.branchId)');
+    expect(service.match(/key: typeof VIEW \| typeof EXPORT,/g)).toHaveLength(3);
+  });
+
+  it('is read for a person in two files, each read of the lists under the scope it is handed (P5.2)', () => {
+    // The balances have no repository to answer a scope for them, so each read says it itself.
+    const reads = read('warehouses/stock/stock-reads.ts');
+    const exported = [
+      ...reads.matchAll(
+        /export const (\w+) = [\s\S]*?\n(?:\};| {2}[^\n]*;| {2}\}\);|\): [^\n]*;)\n/g,
+      ),
+    ];
+    expect(exported.map(([, name]) => name)).toEqual([
+      'listStockBalances',
+      'stockBalancesToExport',
+      'listStockMovements',
+      'stockMovementsToExport',
+      'stockMovementTotals',
+    ]);
+    for (const [body, name] of exported) expect(body, name).toContain('scope: ScopeSelector');
+    // First of the balances' stages, before any join, for the list, its file and what the file names; and
+    // the ledger's own rule for its three reads.
+    expect(reads).toMatch(/return \[\s*\{\s*\$match: \{\s*\$and: \[\s*branchScopeMatch\(scope\),/);
+    expect(reads.match(/\.aggregate</g)).toHaveLength(3);
+    expect(reads.match(/^ +\.\.\.balanceStages\(filters, scope\),$/gm)).toHaveLength(1);
+    expect(reads).toContain('const found = balanceStages(filters, scope);');
+    expect(reads.match(/\.aggregate<\w+>\(\[\s*\.\.\.found,/g)).toHaveLength(2);
+    expect(reads.match(/movements\.(\w+)\(/g)).toEqual([
+      'movements.list(',
+      'movements.toExport(',
+      'movements.totalsByKind(',
+    ]);
+    expect(reads).toMatch(/sortableFields: \['at'\],\s*scope,\s*\}\)/);
+    expect(reads).toContain('movements.toExport(movementFilter(filters), scope)');
+    expect(reads).toContain('movements.totalsByKind(movementFilter(filters), scope)');
+  });
+
+  it('…and each read of the cards too, through the ledger’s own rule (P5.10)', () => {
+    const cards = read('warehouses/stock/stock-cards.ts');
+    // Whatever it exports that answers later is a read; the fold and the page are not.
+    const reading = cards
+      .split('\nexport const ')
+      .slice(1)
+      .filter((one) => one.slice(0, one.indexOf('=>')).includes('): Promise<'));
+    expect(reading.map((one) => one.slice(0, one.indexOf(' =')))).toEqual([
+      'itemCardOpening',
+      'itemCardRows',
+      'listWarehouseCard',
+    ]);
+    for (const one of reading) {
+      expect(one.slice(0, one.indexOf('): Promise<')), one).toContain('scope: ScopeSelector');
+    }
+    expect(cards.match(/movements\.(\w+)\(/g)).toEqual([
+      'movements.netQty(',
+      'movements.forCard(',
+      'movements.sumsByItem(',
+    ]);
+    const repository = read(ledger?.file ?? '');
+    const methods = repository.slice(
+      repository.indexOf('  async netQty('),
+      repository.indexOf('  async insertLegs('),
+    );
+    // Two sums and one list, and nothing of the ledger is met before the reader's reach is.
+    expect(methods.match(/this\.model\s*\./g)).toHaveLength(4);
+    expect(methods.match(/\{ \$match: this\.baseFilter\(scope, filter\) \}/g)).toHaveLength(2);
+    expect(methods.match(/\.find\(this\.baseFilter\(scope, filter\)\)/g)).toHaveLength(1);
+    expect(methods.match(/\[\s*\.\.\.found,/g)).toHaveLength(2);
+  });
+
+  it('answers every scoped read with the shared fail-closed rule, and narrows by nothing else', () => {
+    const source = read(ledger?.file ?? '');
+    expect(source).toContain('protected override scopeFilter(');
+    expect(source).toContain('return branchScopeMatch(selector)');
+    expect(source).toContain(
+      "import { branchScopeMatch } from '../../../../shared/base/branch-scope';",
+    );
+    for (const option of ['departmentField', 'sectionField', 'ownerUserField', 'hasAssignees']) {
+      expect(source, option).not.toContain(option);
+    }
+  });
+});
+
+describe('the integrity report is of the whole company (P5 plan §7.15)', () => {
+  const REPORT = 'reports/stock-integrity.ts';
+  /** What the ledger and the documents answer it, each with no reader's scope: its door, then its names. */
+  const ANSWERS = [
+    ['warehouses/stock', ['booksOfBalances', 'booksOfMovements', 'documentsThatMoved', 'legsOf']],
+    ['warehouses/goods-receipts', ['acceptedOfOrders', 'postedReceiptLines', 'returnedCounters']],
+    [
+      'warehouses/supplier-returns',
+      ['givenBackOfOrders', 'postedReturnLines', 'returnedOfReceipts'],
+    ],
+    ['warehouses/opening-balances', ['postedOpeningLines']],
+    ['warehouses/stock-adjustments', ['postedAdjustmentLines']],
+    ['procurement/purchase-orders', ['heldOfRequests', 'receivedCounters']],
+    ['procurement/purchase-requests', ['approvedRequests', 'orderedCounters', 'requestsLeftOpen']],
+  ] as const;
+
+  it('what each feature answers it with no scope is asked by the report alone', () => {
+    const files = sources().map((file) => ({ file, source: read(file) }));
+    for (const [feature, names] of ANSWERS) {
+      for (const name of names) {
+        const named = new RegExp(`\\b${name}`);
+        const naming = files.flatMap(({ file, source }) => (named.test(source) ? [file] : []));
+        expect(
+          naming.filter((file) => !file.startsWith(`${feature}/`)),
+          name,
+        ).toEqual([REPORT]);
+        expect(naming, name).toContain(`${feature}/index.ts`);
+      }
+    }
+    // Nor does a repository's own read for it serve anything else of its feature.
+    const reading = files.flatMap(({ file, source }) =>
+      source.includes('.forReport(') ? [file] : [],
+    );
+    expect(reading.sort()).toEqual([
+      'procurement/purchase-orders/purchase-order-reports.ts',
+      'procurement/purchase-requests/purchase-request-reports.ts',
+      'warehouses/goods-receipts/goods-receipt-reports.ts',
+      'warehouses/opening-balances/opening-balance-reports.ts',
+      'warehouses/stock-adjustments/stock-adjustment-reports.ts',
+      'warehouses/supplier-returns/supplier-return-reports.ts',
+    ]);
+  });
+
+  it('a person reaches it by one door, which asks for the key at the company’s level before it reads', () => {
+    const report = read(REPORT);
+    const door = report.slice(report.indexOf('export const stockIntegrityFor = '));
+    expect(door).toMatch(
+      /=> \{\s*assertOrganizationScope\(ctx, 'administrationStock\.view', '[^']+'\);\s*return administrationStockIntegrity\(query\);\s*\};\s*$/,
+    );
+    const callers = (name: string) =>
+      sources().filter((file) => file !== REPORT && read(file).includes(name));
+    expect(callers('stockIntegrityFor')).toEqual(['reports/report.controller.ts']);
+    // The one with no caller is for the integration files, by the index, and no route takes it.
+    expect(callers('administrationStockIntegrity')).toEqual(['reports/index.ts']);
+  });
+
+  it('it writes nothing, not even that it was read', () => {
+    for (const file of [REPORT, 'reports/stock-integrity-rules.ts', 'shared/report-read.ts']) {
+      expect(read(file), file).not.toMatch(
+        /auditService|publish|\.create\(|\.save\(|\.(update|insert|delete|replace)\w*\(|findOneAnd|bulkWrite|\$(merge|out)\b/,
+      );
+    }
+  });
+});
+
 describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
   const documents = REPOSITORIES.filter((row) => row.kind === 'document');
 
@@ -325,15 +540,35 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
 describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
   const RFQ = 'procurement/rfqs/rfq.repository.ts';
   const ORDER = 'procurement/purchase-orders/purchase-order.repository.ts';
+  const ADJUSTMENT = 'warehouses/stock-adjustments/stock-adjustment.repository.ts';
+  const OPENING = 'warehouses/opening-balances/opening-balance.repository.ts';
+  const RECEIPT = 'warehouses/goods-receipts/goods-receipt.repository.ts';
+  const RETURN = 'warehouses/supplier-returns/supplier-return.repository.ts';
   /**
-   * What each document's service does, in its order: its loads by id with the selector of each, the
-   * key of each act that writes one it loaded, and how many of its writes move a status.
+   * How a document's create and its acts are authorized (P5 plan §12.3): by their key's reach over the
+   * branch, or by a key that counts at the company's level alone, where it reaches every branch.
+   */
+  const REACH = {
+    createKey: 'CREATE',
+    create: 'if (!keyReachesBranch(ctx, CREATE, branchId)) {',
+    act: 'if (!keyReachesBranch(ctx, key, String(before.branchId))) {',
+  } as const;
+  const COMPANY = {
+    createKey: 'OPEN',
+    create: 'assertAdministrationOrgAuthority(ctx, OPEN);',
+    act: 'assertAdministrationOrgAuthority(ctx, key);',
+  } as const;
+  /**
+   * What each document's service does, in its order: how it is authorized, its loads by id with the
+   * selector of each, the key of each act that writes one it loaded, and how many of its writes move a
+   * status.
    */
   const ACTS = {
     // The reads' under `.view`, the comparison's file under the export key (P3.7); then what an act
     // loads, and what a missed write reads again, under the key the act names — the edit key's, from
     // P3.3 the create key's too, for the issue, and from P3.6 the award's.
     [RFQ]: {
+      authorized: REACH,
       loads: [
         'id, scopeSelector(ctx, VIEW)',
         'id, scopeSelector(ctx, EXPORT)',
@@ -346,30 +581,87 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       moves: 3,
     },
     // The record under each key that reads one, and the draft whose award its editor reads (P4.4);
-    // from P4.5a what a decision or a return is asked of, under `.approve`, then the override's.
+    // from P4.5a what a decision or a return is asked of, under `.approve`, then the override's. The one
+    // read by its id alone tells management's page whom to send a note to, and its answer never reaches
+    // the caller (P4.8).
     [ORDER]: {
+      authorized: REACH,
       loads: [
         'id, scopeSelector(ctx, key)',
+        'id',
         'purchaseOrderId, scopeSelector(ctx, EDIT)',
         'id, scope',
         'id, scope',
         'id, scope',
         'id, scope',
       ],
-      // A submission reads its order again when it lost to another act (P4.5b); the second cancel is
-      // of what is left (P4.7).
-      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE'],
+      // A submission reads its order again when it lost to another act (P4.5b); after the cancel, the
+      // short-close (P5.5) and the cancel of what is left (P4.7).
+      acts: ['EDIT', 'CREATE', 'CREATE', 'ISSUE', 'CLOSE', 'CLOSE', 'CLOSE'],
       moves: 3,
+    },
+    // The record under `.view`, then `.approve`; its form under `.view` alone (P5.9); what a decision or a
+    // return is asked of under `.approve`, then the override's; and its edit, its submission and its cancel
+    // under the one key that wrote it (P5 plan §7.3). The one read by its id alone tells management's page
+    // whom to send a note to, and its answer never reaches the caller (P5.11a).
+    [ADJUSTMENT]: {
+      authorized: REACH,
+      loads: [
+        'id, scopeSelector(ctx, key)',
+        'id',
+        'id, scopeSelector(ctx, VIEW)',
+        'id, scope',
+        'id, scope',
+        'id, scope',
+      ],
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The submission's runs in the transaction that takes its number (P5.3b).
+      moves: 2,
+    },
+    // The record under `.view` alone; its edit, its posting and its cancel under the one key that wrote
+    // it (P5 plan §7.2).
+    [OPENING]: {
+      authorized: COMPANY,
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['OPEN', 'OPEN', 'OPEN'],
+      // The posting's runs in the transaction that moves its stock.
+      moves: 2,
+    },
+    // The record under `.view` alone; its edit, its posting and its cancel under the one key that wrote it,
+    // in its store's branch (P5 plan §7.2; OD-10 A).
+    [RECEIPT]: {
+      authorized: REACH,
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its order and its stock (P5.8).
+      moves: 2,
+    },
+    // A return's, the same, and its posting: its receipt it loads through the receipts' index (P5.7). A
+    // posting that its lines or its receipt refuse loads it again first, to tell its own status before.
+    [RETURN]: {
+      authorized: REACH,
+      loads: ['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope'],
+      acts: ['CREATE', 'CREATE', 'CREATE', 'CREATE'],
+      // The posting's runs in the transaction that moves its receipt, its order and its stock (P5.7b).
+      moves: 2,
     },
   } as const;
   const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
 
-  it('there are two — the RFQ, which stores no department, and the purchase order', () => {
+  it('there are six — the purchase order and the stock adjustment, and the RFQ, the opening balance, the goods receipt and the supplier return, which store no department', () => {
     expect(documents.map((row) => row.collection)).toEqual([
       'administration_rfqs',
       'administration_purchase_orders',
+      'administration_goods_receipts',
+      'administration_opening_balances',
+      'administration_stock_adjustments',
+      'administration_supplier_returns',
     ]);
-    expect(read(RFQ.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
+    for (const file of [RFQ, OPENING, RECEIPT, RETURN]) {
+      expect(read(file.replace('.repository.ts', '.model.ts')), file).not.toContain(
+        'departmentId:',
+      );
+    }
   });
 
   it.each(documents)('$file answers every scoped read with the shared fail-closed rule', (row) => {
@@ -398,9 +690,10 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       const acts = [...service.matchAll(/this\.loadFor\((\w+), /g)].map((m) => m[1]);
       expect(acts).toEqual(expected.acts);
       expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
-      // Every write asks the key's reach over the branch, and carries its version and its scope.
-      expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
-      expect(service).toContain('if (!keyReachesBranch(ctx, key, String(before.branchId))) {');
+      // Every write asks what its key reaches, and carries its version and its scope.
+      const { createKey, create, act } = expected.authorized;
+      expect(service).toContain(create);
+      expect(service).toContain(act);
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
@@ -415,7 +708,7 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
       }
       // The create files under the top bar's choice, or not at all.
       expect(service).toContain(
-        "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",
+        `narrowToBranch(scopeSelector(ctx, ${createKey}), branchId, 'branchId');`,
       );
     },
   );
@@ -449,6 +742,252 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(files).toContain('keyReachesBranch(ctx, ISSUE, String(order.branchId))');
   });
 
+  it('an adjustment’s evidence is held to the act’s scope too (P5.3a)', () => {
+    const files = read(ADJUSTMENT.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(CREATE, ADJ_CONTENT_EDITABLE, id, {}, ctx);');
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, CREATE))');
+    expect(files).toContain('keyReachesBranch(ctx, CREATE, String(doc.branchId))');
+    // The edit keeps the store, its branch and its department for good.
+    const service = read(ADJUSTMENT.replace('.repository.ts', '.service.ts'));
+    const update = service.slice(service.indexOf('  async update('));
+    const body = update.slice(0, update.indexOf('\n  }\n'));
+    expect(body.length, 'the scan found the edit').toBeGreaterThan(100);
+    expect(body).not.toMatch(
+      /\b(?:warehouseId|branchId|departmentId):|set\.(?:warehouse|branch|dep)/,
+    );
+  });
+
+  it('an opening’s evidence is held to the act’s scope too, and its key to the company’s level (P5.4)', () => {
+    const files = read(OPENING.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain('await service.loadFor(OPEN, POSTING_CONTENT_EDITABLE, id, {}, ctx);');
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's for the whole company.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toMatch(
+      /if \(scopeOf\(ctx, OPEN\) !== 'organization'\) return false;\s*const doc = await repository\.findById\(entityId, scopeSelector\(ctx, OPEN\)\);/,
+    );
+  });
+
+  it('a receipt’s papers are held to the act’s scope too, and an edit keeps its order, its store and its branch (P5.6)', () => {
+    const files = read(RECEIPT.replace('.repository.ts', '-files.ts'));
+    expect(files).toMatch(
+      /await service\.loadFor\(\s*CREATE,\s*POSTING_CONTENT_EDITABLE,\s*id,\s*\{\},\s*ctx,\s*\)/,
+    );
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, CREATE))');
+    expect(files).toContain('keyReachesBranch(ctx, CREATE, String(doc.branchId))');
+    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
+    const update = service.slice(service.indexOf('  async update('));
+    const body = update.slice(0, update.indexOf('\n  }\n'));
+    expect(body.length, 'the scan found the edit').toBeGreaterThan(100);
+    expect(body).not.toMatch(
+      /\b(?:warehouseId|branchId|purchaseOrder\w*):|set\.(?:warehouse|branch|purchase)/,
+    );
+    // The buyer's branch is where their order is signalled (P5 plan §10.1), and where the key of orders
+    // must read for a price to be shown (§9.3), on the record and in the file: no reach of the receipt's
+    // own asks it.
+    const uses = sources()
+      .filter((name) => name.startsWith('warehouses/goods-receipts/'))
+      .flatMap((file) =>
+        [...read(file).matchAll(/^.*\.purchaseOrderBranchId\b.*$/gm)].map(
+          ([line]) => `${file}: ${line.trim()}`,
+        ),
+      );
+    expect(uses).toEqual([
+      'warehouses/goods-receipts/goods-receipt-audit.ts: signalPurchaseOrder(String(doc.purchaseOrderId), String(doc.purchaseOrderBranchId));',
+      'warehouses/goods-receipts/goods-receipt-export.ts: seesPricesOf(receipt.purchaseOrderBranchId)',
+      'warehouses/goods-receipts/goods-receipt.service.ts: showsPrices: seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
+    ]);
+  });
+
+  it('a receipt’s print is held to the act’s scope too, and the forms to their readers’ (P5.9)', () => {
+    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain('const { before, scope } = await this.reached(PRINT, id, ctx);');
+    expect(service).toContain('await repository.recordPrint(id, new Date(), scope);');
+    expect(read(RECEIPT)).toMatch(/async recordPrint\([\s\S]*?this\.baseFilter\(scope, \{/);
+    const form = (file: string): string => {
+      const source = read(file.replace('.repository.ts', '.service.ts'));
+      const from = source.slice(source.indexOf('  async print('));
+      const body = from.slice(0, from.indexOf('\n  }\n'));
+      expect(body.length, `the scan found the print of ${file}`).toBeGreaterThan(100);
+      return body;
+    };
+    // The return's own read is under `.view`; the adjustment's opens to whoever decides it too.
+    expect(form(RETURN)).toContain('const doc = await this.get(id, ctx);');
+    expect(form(ADJUSTMENT)).toContain('repository.findById(id, scopeSelector(ctx, VIEW))');
+    for (const file of [RETURN, ADJUSTMENT]) {
+      expect(form(file), file).not.toMatch(/keyReachesBranch|this\.loadFor/);
+    }
+    // Each route asks its one key, so whoever only decides an adjustment prints nothing of it; and its
+    // handler answers the paper alone, never the record, which may say a price, and tells nobody.
+    for (const [file, key] of [
+      [RECEIPT, 'administrationGoodsReceipt.print'],
+      [RETURN, 'administrationSupplierReturn.view'],
+      [ADJUSTMENT, 'administrationStockAdjustment.view'],
+    ] as const) {
+      const [, gate, name = 'none'] =
+        /'\/:id\/print',\s*authenticate,\s*(.*),\n(?:(?!router\.)[\s\S])*?asyncHandler\((\w+)\)/.exec(
+          read(file.replace('.repository.ts', '.routes.ts')),
+        ) ?? [];
+      expect(gate, file).toBe(`authorize('${key}')`);
+      const controller = read(file.replace('.repository.ts', '.controller.ts'));
+      const from = controller.slice(controller.indexOf(`export const ${name} = `));
+      const handler = from.slice(0, from.indexOf('\n};\n'));
+      expect(handler, file).toContain('ok(res, await service.print(params.id, authContext(req)));');
+      expect(
+        handler.match(/\bservice\.|\bok\(|\bres\.|\bdetail\(|\bsignal\w*\(|\bpublish\w*\(/g),
+        file,
+      ).toHaveLength(2);
+    }
+  });
+
+  it('a return’s evidence is held to the act’s scope too, its create finds its receipt under its own key, and an edit keeps that receipt and what it says (P5.7)', () => {
+    const files = read(RETURN.replace('.repository.ts', '-files.ts'));
+    expect(files).toMatch(
+      /await service\.loadFor\(\s*CREATE,\s*POSTING_CONTENT_EDITABLE,\s*id,\s*\{\},\s*ctx,\s*\)/,
+    );
+    for (const link of [
+      'pushAttachment(id, version, entry',
+      'pullAttachment(id, version, attachmentId',
+    ]) {
+      expect(files).toContain(`repository.${link}, by, scope)`);
+    }
+    expect(files).toContain('repository.findById(id, scope)');
+    // What Files asks: a read is the record's own, and a write the key's over the branch.
+    expect(files).toContain('(await service.readable(entityId, ctx)) !== null');
+    expect(files).toContain('repository.findById(entityId, scopeSelector(ctx, CREATE))');
+    expect(files).toContain('keyReachesBranch(ctx, CREATE, String(doc.branchId))');
+    const service = read(RETURN.replace('.repository.ts', '.service.ts'));
+    const act = (name: string): string => {
+      const from = service.slice(service.indexOf(`  async ${name}(`));
+      const body = from.slice(0, from.indexOf('\n  }\n'));
+      expect(body.length, `the scan found \`${name}\``).toBeGreaterThan(100);
+      return body;
+    };
+    // The receipt, found under the returns' key, says the branch that the key is asked over.
+    expect(act('create')).toMatch(
+      /const receipt = await goodsReceiptWithin\(input\.goodsReceiptId, scopeSelector\(ctx, CREATE\)\);[\s\S]*const branchId = String\(receipt\.branchId\);\s*if \(!keyReachesBranch\(ctx, CREATE, branchId\)\) \{/,
+    );
+    expect(act('update')).not.toMatch(
+      /\b(?:warehouseId|branchId|purchaseOrder\w*|goodsReceipt\w*|supplier\w*|currency):|set\.(?:warehouse|branch|purchase|goods|supplier|currency)/,
+    );
+    // The buyer's branch says who sees its prices (P5 plan §9.3), and no reach asks it.
+    const uses = sources()
+      .filter((name) => name.startsWith('warehouses/supplier-returns/'))
+      .flatMap((file) =>
+        [...read(file).matchAll(/^.*\.purchaseOrderBranchId\b.*$/gm)].map(
+          ([line]) => `${file}: ${line.trim()}`,
+        ),
+      );
+    expect(uses).toEqual([
+      'warehouses/supplier-returns/supplier-return.service.ts: showsPrices: POSTING_IS_POSTED[doc.status] && seesOrderPrices(ctx)(doc.purchaseOrderBranchId),',
+    ]);
+  });
+
+  it('an adjustment’s decision, its return and its signed copy are held to the act’s scope too (P5.3b)', () => {
+    const service = read(ADJUSTMENT.replace('.repository.ts', '.service.ts'));
+    for (const write of ['appendDecision', 'archiveRound']) {
+      const sent = [
+        ...service.matchAll(new RegExp(`repository\\.${write}\\(([\\s\\S]*?)\\);`, 'g')),
+      ];
+      expect(sent, write).toHaveLength(1);
+      expect(sent[0]?.[1], write).toMatch(/version: input\.version[\s\S]*|^\s*id,\s*read,/);
+      expect(sent[0]?.[1], write).toMatch(/ctx\.userId,\s*scope,\s*(session,\s*)?$/);
+    }
+    expect(service).toContain(
+      'const read = { version: input.version, entries: before.approvalSteps.length };',
+    );
+    // A rung may be held below the branch: the engine says whose it is, and neither key is asked to
+    // write to the branch.
+    const onChain = service.slice(service.indexOf('  private async loadOnChain('));
+    const body = onChain.slice(0, onChain.indexOf('\n  }\n'));
+    expect(body).toContain('for (const key of [APPROVE, APPROVAL_OVERRIDE]) {');
+    expect(body).not.toContain('keyReachesBranch');
+    const files = read(ADJUSTMENT.replace('.repository.ts', '-files.ts'));
+    expect(files).toMatch(
+      /await service\.loadFor\(\s*CREATE,\s*ADJ_TAKES_SIGNED_COPY,\s*id,\s*input,\s*ctx,\s*\)/,
+    );
+    expect(files).toContain('repository.linkSignedCopy(String(doc._id), read, link, by, scope)');
+  });
+
+  it.each([
+    ['a receipt', RECEIPT],
+    ['a return', RETURN],
+  ])('the signed copy of %s is held to the act’s scope too (P5.9)', (_, file) => {
+    const files = read(file.replace('.repository.ts', '-files.ts'));
+    expect(files).toContain(
+      'const { before, scope } = await service.loadFor(CREATE, POSTING_IS_POSTED, id, input, ctx);',
+    );
+    expect(files).toContain('repository.linkSignedCopy(String(doc._id), read, link, by, scope)');
+  });
+
+  it.each([
+    ['a receipt', RECEIPT, 'GoodsReceipt'],
+    ['a return', RETURN, 'SupplierReturn'],
+  ])(
+    'the signed copy of %s is opened by whoever opens the record, which says its scan state, and its writes answer a caller who may not with no body (P5.9)',
+    (_, file, name) => {
+      const routes = read(file.replace('.repository.ts', '.routes.ts'));
+      const controller = read(file.replace('.repository.ts', '.controller.ts'));
+      const named = (text: string): string => {
+        const from = controller.slice(controller.indexOf(`const ${text} = async (`));
+        const body = from.slice(0, from.indexOf('\n};\n'));
+        expect(body.length, `the scan found \`${text}\``).toBeGreaterThan(100);
+        return body;
+      };
+      const answers = {
+        get: 'sendFile(res, await signedCopy.content(ctx, await service.get(params.id, ctx)));',
+        file: 'await answerWrite(res, ctx, await signedCopy.file(ctx, params.id, body, uploadedFile(req)));',
+        withdraw: 'await answerWrite(res, ctx, await signedCopy.withdraw(ctx, params.id, query));',
+      };
+      for (const [method, act, asks] of [
+        ['get', 'get', ['signedCopy.', 'service.']],
+        ['post', 'file', ['signedCopy.']],
+        ['delete', 'withdraw', ['signedCopy.']],
+      ] as const) {
+        const handler = `${act}Administration${name}SignedCopy`;
+        expect(routes, method).toMatch(
+          new RegExp(
+            `router\\.${method}\\(\\s*'/:id/signed-copy',(?:(?!router\\.)[\\s\\S])*asyncHandler\\(${handler}\\)`,
+          ),
+        );
+        const body = named(handler);
+        expect(body, act).toContain(answers[act]);
+        expect(body.match(/\bservice\.|\bsignedCopy\.|\bdetail\(|\bok\(|\bres\./g), act).toEqual(
+          asks,
+        );
+      }
+      expect(named('detail')).toContain('signedCopy.scan(doc),');
+      expect(named('detail')).toContain('{ ...record, scanStates, signedCopyScan },');
+      expect(named('answerWrite')).toMatch(
+        /if \(\(await service\.readable\(String\(doc\._id\), ctx\)\) === null\) \{\s*noContent\(res\);\s*return;\s*\}/,
+      );
+    },
+  );
+
   it('an order’s cancel of what is left is held to the act’s scope, and its file to the export’s own (P4.7)', () => {
     const service = read(ORDER.replace('.repository.ts', '.service.ts'));
     expect(service).toMatch(
@@ -463,6 +1002,17 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     expect(repository).toMatch(
       /toExport\([\s\S]*?const found = this\.baseFilter\(scope, filter\);[\s\S]*?\.find\(found\)[\s\S]*?\.distinct\('createdBy', found\)/,
     );
+  });
+
+  it('a receipt’s file is held to the export’s own key too (P5.10)', () => {
+    const service = read(RECEIPT.replace('.repository.ts', '.service.ts'));
+    expect(service).toContain(
+      'cursor: () => repository.toExport(filter, scopeSelector(ctx, EXPORT)),',
+    );
+    // The register and its file, and nothing else, ask by the register's filters.
+    expect(service.match(/this\.registerFilter\(query\)/g)).toHaveLength(2);
+    expect(service.match(/repository\.toExport\(/g)).toHaveLength(1);
+    expect(read(RECEIPT)).toMatch(/toExport\([\s\S]*?\.find\(this\.baseFilter\(scope, filter\)\)/);
   });
 
   it('an order counts every order of its award, whoever may open them, and shows the reader theirs (P4 plan §6.2, §6.7)', () => {

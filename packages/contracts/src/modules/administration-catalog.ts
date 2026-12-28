@@ -5,12 +5,13 @@
 // Master data is organization-wide and never deleted: a row retires with `isActive: false` and keeps
 // its name and code, so a retired name is reactivated, never typed again. No schema here takes
 // `nameKey`: the service folds it from `name.ar` (`foldName`, §2.1), so a client cannot store two
-// spellings of one name as two keys. No schema takes a stock figure either (ADR-024).
+// spellings of one name as two keys. No schema takes a stock figure either (ADR-050).
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { MasterNameSchema } from '../common/master-name.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
+import { administrationSearch } from './administration.js';
 
 // ── Shared field shapes ─────────────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export type UpdateAdministrationCatalogItem = z.infer<typeof UpdateAdministratio
 /** `kind` is required: the list is always one catalog, so a screen never reads two by mistake. */
 export const ListAdministrationCatalogItemsQuerySchema = PaginationQuerySchema.extend({
   kind: AdministrationCatalogKindSchema,
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   isActive: booleanQuery().optional(),
 }).strict();
 export type ListAdministrationCatalogItemsQuery = z.infer<
@@ -155,7 +156,7 @@ export type UpdateAdministrationItemCategory = z.infer<
 export const ListAdministrationItemCategoriesQuerySchema = PaginationQuerySchema.extend({
   parentId: objectId().optional(),
   topLevel: booleanQuery().optional(),
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   isActive: booleanQuery().optional(),
 })
   .strict()
@@ -239,7 +240,7 @@ export interface AdministrationItemDto {
 
 /**
  * No `code`: the server takes it inside the create's transaction (OD-05 A). No stock figure: an
- * item carries none, its stock is the ledger's (ADR-024). The levels' order is the service's rule
+ * item carries none, its stock is the ledger's (ADR-050). The levels' order is the service's rule
  * (422), judged on the row a write leaves, which an update's schema alone cannot see. An item is a
  * stock item unless the desk says otherwise (`stockTracked`, OD-14 C).
  */
@@ -285,13 +286,15 @@ export type UpdateAdministrationItem = z.infer<typeof UpdateAdministrationItemSc
 /**
  * `search` reads the code, both names, the folded Arabic name and the barcode, so a scan finds
  * its item (§19.4). `categoryId` reads a category with its subcategories: the register's filter is
- * picked from the top level down, and a top-level category holds its subcategories' items. There
- * is no `stockTracked` filter: no screen asks for one in P2.
+ * picked from the top level down, and a top-level category holds its subcategories' items.
+ * `stockTracked` asks for the items the stores keep, or for the others: a document that moves stock
+ * offers the first alone (phase-5 §4.1). An item written before the field was added is a stock item.
  */
 export const ListAdministrationItemsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().check(utf16Max(200)).optional(),
+  search: administrationSearch(200),
   categoryId: objectId().optional(),
   unitId: objectId().optional(),
   isActive: booleanQuery().optional(),
+  stockTracked: booleanQuery().optional(),
 }).strict();
 export type ListAdministrationItemsQuery = z.infer<typeof ListAdministrationItemsQuerySchema>;

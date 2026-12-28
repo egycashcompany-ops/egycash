@@ -94,6 +94,13 @@ const primaryButton = (html: string): string => {
   return tag;
 };
 
+/** The location box's opening tag — its colours. */
+const locationBox = (html: string): string => {
+  const tag = /<div[^>]*data-location="[^>]*>/.exec(html)?.[0];
+  if (tag === undefined) throw new Error('no location box on the card');
+  return tag;
+};
+
 const readyView = (
   over: Partial<Extract<PunchCardView, { state: 'ready' }>> = {},
 ): PunchCardView => ({
@@ -101,6 +108,7 @@ const readyView = (
   ...DAY,
   kind: 'in',
   location: { state: 'ok', meters: 12 },
+  place: null,
   opensAt: null,
   opensFor: null,
   minPunchGapMinutes: 10,
@@ -169,6 +177,72 @@ describe('ready — the punch', () => {
     expect(primaryButton(html)).not.toContain('disabled=""');
   });
 
+  it('says which area the person is inside, in green, with how precise that is', () => {
+    const html = render(readyView({ place: { state: 'inside', area: 'المقر الرئيسي' } }));
+    expect(html).toContain('data-place="inside"');
+    expect(html).toContain(
+      ar('attendance.mobile.place.inside', { area: '\u2068المقر الرئيسي\u2069' }),
+    );
+    expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(locationBox(html)).toContain('emerald');
+    expect(primaryButton(html)).not.toContain('aria-describedby');
+  });
+
+  it('says how far outside, what to do, and keeps the button for HR to see the attempt', () => {
+    const place = {
+      state: 'outside',
+      area: 'فرع المعادي',
+      meters: 337,
+      mayBeInside: false,
+    } as const;
+    const html = render(readyView({ place }));
+    expect(html).toContain('data-place="outside"');
+    // To the ten: a phone does not know its place to the metre.
+    expect(html).toContain(
+      'أنت خارج مناطق الحضور، على بعد 340 م تقريبًا من \u2068فرع المعادي\u2069',
+    );
+    expect(html).toContain(ar('attendance.mobile.place.closer'));
+    expect(locationBox(html)).toContain('amber');
+    expect(locationBox(html)).not.toContain('emerald');
+    expect(primaryButton(html)).not.toContain('disabled=""');
+    expect(primaryButton(html)).toContain('aria-describedby');
+    expect(render(readyView({ place }), 'en')).toContain(
+      'about 340 m from \u2068فرع المعادي\u2069',
+    );
+  });
+
+  it('writes a short distance as it is, and a long one in kilometres', () => {
+    const at = (meters: number): string =>
+      render(readyView({ place: { state: 'outside', area: 'المقر', meters, mayBeInside: false } }));
+    expect(at(37)).toContain('37 م');
+    expect(at(4_812)).toContain('4.8 كم');
+  });
+
+  it('tells a person whose phone may be wrong to wait, not to walk', () => {
+    const html = render(
+      readyView({
+        location: { state: 'ok', meters: 80 },
+        place: { state: 'outside', area: 'المقر', meters: 60, mayBeInside: true },
+      }),
+    );
+    expect(html).toContain(ar('attendance.mobile.place.settle', { meters: '80' }));
+    expect(html).not.toContain(ar('attendance.mobile.place.closer'));
+  });
+
+  it('sends a person to HR when no area is active: there is nowhere to walk to', () => {
+    const html = render(readyView({ place: { state: 'noArea' } }));
+    expect(html).toContain(ar('attendance.mobile.place.noArea'));
+    expect(html).not.toContain('data-place-hint');
+  });
+
+  it('is not green over a position nobody has measured against the areas yet', () => {
+    const html = render(readyView());
+    expect(html).toContain(ar('attendance.mobile.location.ok', { meters: '12' }));
+    expect(html).not.toContain('data-place=');
+    expect(locationBox(html)).not.toContain('emerald');
+    expect(primaryButton(html)).not.toContain('disabled=""');
+  });
+
   it('holds the button while the position is being found', () => {
     const html = render(readyView({ location: { state: 'locating' }, canPunch: false }));
     expect(html).toContain(ar('attendance.mobile.location.locating'));
@@ -202,57 +276,90 @@ describe('ready — the punch', () => {
     ).toContain(ar('attendance.mobile.location.imprecise', { meters: '1,500' }));
   });
 
-  describe('the way to a precise location', () => {
+  describe('the way to a location that can be used', () => {
+    const blocked = readyView({
+      location: { state: 'denied' },
+      canPunch: false,
+      canRetryLocation: true,
+    });
     const rough = readyView({ location: { state: 'imprecise', meters: 2000 }, canPunch: false });
     const steps = (html: string): string[] =>
       [...(/<ol[^>]*>(.*)<\/ol>/.exec(html)?.[1] ?? '').matchAll(/<li>(.*?)<\/li>/g)].map(
         (match) => match[1] ?? '',
       );
-    const said = (locale: Locale, names: string[]): string[] =>
-      names.map((name) =>
+    const said = (locale: Locale, keys: readonly string[]): string[] =>
+      keys.map((key) =>
         // As React writes it into the page.
-        translate(locale, `attendance.mobile.precise.${name}`).replaceAll('&', '&amp;'),
+        translate(locale, `attendance.mobile.${key}`).replaceAll('&', '&amp;'),
       );
+    const kinds = [
+      {
+        kind: 'allow',
+        view: blocked,
+        android: [
+          'allow.android.site',
+          'allow.android.choose',
+          'allow.android.phone',
+          'allow.reopen',
+        ],
+        ios: ['allow.ios.services', 'allow.ios.browser', 'allow.ios.safari', 'allow.reopen'],
+      },
+      {
+        kind: 'precise',
+        view: rough,
+        android: [
+          'precise.android.appInfo',
+          'precise.android.permission',
+          'precise.android.site',
+          'precise.reopen',
+        ],
+        ios: [
+          'precise.ios.services',
+          'precise.ios.browser',
+          'precise.ios.turnOn',
+          'precise.reopen',
+        ],
+      },
+    ] as const;
 
-    it.each(['ar', 'en'] as const)('names an Android phone’s own settings — %s', (locale) => {
-      const html = render(rough, locale, false, 'android');
-      expect(html).toContain('data-precise-help="android"');
-      expect(steps(html)).toEqual(
-        said(locale, ['android.appInfo', 'android.permission', 'android.site', 'reopen']),
+    describe.each(kinds)('$kind', ({ kind, view, ...byPhone }) => {
+      it.each([
+        ['android', 'ar'],
+        ['android', 'en'],
+        ['ios', 'ar'],
+        ['ios', 'en'],
+      ] as const)('names the phone’s own settings — %s, %s', (phone, locale) => {
+        const html = render(view, locale, false, phone);
+        expect(html).toContain(`data-location-steps="${kind}"`);
+        expect(html).toContain(`data-phone="${phone}"`);
+        expect(steps(html)).toEqual(said(locale, byPhone[phone]));
+        // `translate` hands a missing key back, so the lists above would agree with a raw key.
+        expect(html).not.toContain(`attendance.mobile.${kind}.`);
+        expect(html).toContain(translate(locale, `attendance.mobile.${kind}.still`));
+      });
+
+      it('waits behind its question: the card stays short until somebody asks', () => {
+        const html = render(view);
+        expect(html).toContain(ar(`attendance.mobile.${kind}.show`));
+        expect(html).toContain('<details');
+        expect(html).not.toMatch(/<details[^>]* open/);
+      });
+    });
+
+    it('is offered above the button that tries again', () => {
+      const html = render(blocked);
+      expect(html.indexOf('data-location-steps')).toBeLessThan(
+        html.indexOf(ar('attendance.mobile.location.retry')),
       );
     });
 
-    it.each(['ar', 'en'] as const)('names an iPhone’s own settings — %s', (locale) => {
-      const html = render(rough, locale, false, 'ios');
-      expect(html).toContain('data-precise-help="ios"');
-      expect(steps(html)).toEqual(
-        said(locale, ['ios.services', 'ios.browser', 'ios.turnOn', 'reopen']),
-      );
-    });
-
-    it.each(['android', 'ios'] as const)('has words for all of it — %s', (phone) => {
-      // `translate` hands a missing key back, so the lists above would agree with a raw key.
-      for (const locale of ['ar', 'en'] as const) {
-        const html = render(rough, locale, false, phone);
-        expect(html).not.toContain('attendance.mobile.precise.');
-        expect(html).toContain(translate(locale, 'attendance.mobile.precise.still'));
-      }
-    });
-
-    it('waits behind its question: the card stays short until somebody asks', () => {
-      const html = render(rough);
-      expect(html).toContain(ar('attendance.mobile.precise.show'));
-      expect(html).toContain('<details');
-      expect(html).not.toMatch(/<details[^>]* open/);
-    });
-
-    it('is said only when the location is too rough', () => {
-      for (const state of ['needsPermission', 'locating', 'denied', 'unavailable'] as const) {
+    it('is said only when the location is blocked or too rough', () => {
+      for (const state of ['needsPermission', 'locating', 'unavailable'] as const) {
         expect(render(readyView({ location: { state }, canPunch: false }))).not.toContain(
-          'data-precise-help',
+          'data-location-steps',
         );
       }
-      expect(render(readyView())).not.toContain('data-precise-help');
+      expect(render(readyView())).not.toContain('data-location-steps');
     });
   });
 
@@ -376,7 +483,7 @@ describe('ready — the punch', () => {
     expect(primaryButton(html)).toContain('aria-busy="true"');
   });
 
-  it('shows a refusal in plain words, above the button — never a distance', () => {
+  it('shows a refusal in plain words, above the button — the distance is the location’s to say', () => {
     const html = render(readyView({ problem: { kind: 'refusal', reason: 'outsideAreas' } }));
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-refusal="outsideAreas"');
@@ -478,6 +585,21 @@ describe('the phone binding', () => {
         expect(html).not.toContain('<button');
         expect(html).not.toContain('data-registered-phone');
       }
+    }
+  });
+
+  it('a phone too old for any browser: sends the person to the fingerprint device, not to Chrome', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = render(
+        { state: 'oldPhone', ...DAY, checkIn: FROM_DEVICE, registeredLabel: null },
+        locale,
+      );
+      expect(html).toContain('data-punch-card="oldPhone"');
+      expect(html).toContain(translate(locale, 'attendance.mobile.oldPhone.title'));
+      expect(html).toContain(translate(locale, 'attendance.mobile.oldPhone.body'));
+      expect(html).toContain('17:05');
+      expect(html).not.toContain('Chrome');
+      expect(html).not.toContain('<button');
     }
   });
 
@@ -613,6 +735,7 @@ describe('the keys the card builds from a value', () => {
       `attendance.mobile.otherBrowser.${phone}`,
       `attendance.mobile.tryBrowser.${phone}`,
     ]),
+    ...['otherBrowser', 'oldPhone'].map((state) => `attendance.mobile.${state}.title`),
     ...['in', 'out', 'registered'].map((kind) => `attendance.mobile.toast.${kind}`),
     // `pluralKey` builds these from the organization's gap.
     ...PLURAL_FORMS.map((form) => `attendance.mobile.punch.outOpensAt.${form}`),
@@ -744,7 +867,8 @@ describe('not online — the correction request instead (`punchRegularize`)', ()
 
   it('is the only button the card draws offline: its action is the dialog, never a punch', () => {
     const otherBrowser: PunchCardView = { state: 'otherBrowser', ...DAY, registeredLabel: null };
-    for (const view of [readyView(), otherPhone(), otherBrowser]) {
+    const oldPhone: PunchCardView = { ...otherBrowser, state: 'oldPhone' };
+    for (const view of [readyView(), otherPhone(), otherBrowser, oldPhone]) {
       const html = offering(view);
       expect(action(html)).toBeDefined();
       expect(html.match(/<button/g)).toHaveLength(1);

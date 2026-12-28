@@ -3023,6 +3023,16 @@ describe('AT-6 — screens, self-service and export', () => {
     expect(await sheet(`departmentId=${b.departmentId}`)).toEqual([empB.id]);
     expect(await sheet(`departmentId=${a.departmentId}&sectionId=${b.sectionId}`)).toEqual([]);
 
+    // Any part of the code, in either keyboard's digits, or words of the name in any order.
+    const search = (text: string): Promise<string[]> =>
+      sheet(`departmentId=${a.departmentId},${b.departmentId}&search=${encodeURIComponent(text)}`);
+    const part = empA.code.slice(1);
+    const arabic = part.replace(/\d/g, (digit) => String.fromCharCode(0x0660 + Number(digit)));
+    expect(await search(part)).toEqual([empA.id]);
+    expect(await search(arabic)).toEqual([empA.id]);
+    expect(await search('الحضور موظف')).toEqual(both);
+    expect(await search('الحضور غيره')).toEqual([]);
+
     const csv = async (query: string): Promise<string> => {
       const res = await get(`hr/attendance/export?${range.replace('&pageSize=100', '')}&${query}`, adminToken);
       expect(res.status).toBe(200);

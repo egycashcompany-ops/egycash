@@ -318,6 +318,21 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // branch (`signalPurchaseOrder`), so a branch-scoped buyer's room hears it. An approver who holds
   // `.approve` alone joins no room, and refreshes on navigation until PC-7.
   'administration.purchaseOrder': { permission: 'administrationPurchaseOrder.view' },
+  // What the stores hold (P5 plan §10.1), by branch: a posting that moved stock sends one `update` for
+  // each branch it moved (`signalStock`), so a keeper's room hears it. No audit row names it: a
+  // movement is the record itself.
+  'administration.stock': { permission: 'administrationStock.view' },
+  // Stock adjustments (P5 plan §10.1), by their stores' branches, as an order's.
+  'administration.stockAdjustment': { permission: 'administrationStockAdjustment.view' },
+  // Opening balances (P5 plan §10.1), read under the stock's own key and signalled by their stores'
+  // branches too.
+  'administration.openingBalance': { permission: 'administrationStock.view' },
+  // Goods receipts (P5 plan §10.1), by their stores' branches, whoever bought the goods. An act that
+  // changes what an order sent is still to bring signals each of its stores' branches here too
+  // (`signalDeliveries`).
+  'administration.goodsReceipt': { permission: 'administrationGoodsReceipt.view' },
+  // Supplier returns (P5 plan §10.1), by their stores' branches, as their receipts.
+  'administration.supplierReturn': { permission: 'administrationSupplierReturn.view' },
 
   // ── Compliance and Risks ───────────────────────────────────────────────────
   // The files shelf (docs/12-planning/compliance-files-design.md §9): a folder's and a file's
@@ -335,6 +350,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'marketing.area': { permission: 'marketingCatalog.view' },
   'marketing.paperKind': { permission: 'marketingCatalog.view' },
   'marketing.branchAreas': { permission: 'marketingCatalog.view' },
+  // A price table has no topic: its save is written on its contract, or its annex.
+  'marketing.contract': { permission: 'marketingContract.view' },
+  'marketing.annex': { permission: 'marketingContract.view' },
 
   // ── Senior management ──────────────────────────────────────────────────────
   // The two registers and the notes (docs/12-planning/executive-module-design.md §6). The figures
@@ -443,6 +461,9 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // `hr.applicant` is the topic that fires.
   'hr.applicantOcr':
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
+  // One kind of paper per grant, and a topic has one permission: no single one fits. The screen that
+  // files a signed paper refreshes itself.
+  'gold.signedPaper': 'filed under four different grants; the filing screen refetches itself',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
   'hr.employeeExport': 'export artifact — no screen lists exports',
@@ -472,6 +493,16 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // worklist polls instead (attendance-status-officers-design.md §6).
   'hr.attendanceStatusDecisions':
     'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
+  // Two more references a notice names what it is about by, with nothing audited under them. A hire or a
+  // probation told to a direct manager is read in the inbox; the reviews an evaluator has to write are on
+  // «أدائي», whose list is under the reviews' own key and is read again when the page is opened.
+  'hr.employeeNews': 'a notification reference with no page — nothing is audited under it',
+  'hr.performanceReviewsToWrite':
+    'a notification reference to the evaluator’s own list — nothing is audited under it; the page reads it when opened',
+  // A late delivery's notice points a store's keeper at what is due of its purchase order; the order's own
+  // topic is the one that moves, and a keeper may not open an order.
+  'administration.deliveryDue':
+    'what a late delivery’s notice opens: the lines due on that order, no record of its own',
   // The ATM crew plan's notices point at their reader's own card with this reference; nothing is
   // audited under it (the day's stamp is, on `atm.crewBoard`), and a crew member joins no board room:
   // the card refetches when the app is opened (docs/12-planning/atm-crew-board.md §25).

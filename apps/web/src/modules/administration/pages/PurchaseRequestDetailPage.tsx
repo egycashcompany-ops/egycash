@@ -72,6 +72,9 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: request, isPending, isFetching, error, refetch } = usePurchaseRequest(id);
   const [open, setOpen] = useState<OpenAct>(null);
+  /** Closes the dialog of the act answered, and never another opened while its answer was out. */
+  const close = (answered: OpenAct) => (): void =>
+    setOpen((now) => (now === answered ? null : now));
   // Who returned it, who cancelled it (G2) and who cancelled its rest: the record stamps their ids
   // alone, so their names are read from the platform's directory, as a stream that recorded only who
   // names them.
@@ -436,6 +439,14 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
                   />
                 </>
               )}
+              {/* Nobody closes a request: it closes once nothing of it is left to buy and no order for it
+                  is open, so its day stands alone (P5.W5a). */}
+              {request.closedAt !== null && (
+                <Fact
+                  label={t(`${P}.fields.closedAt`)}
+                  value={formatDate(request.closedAt, locale)}
+                />
+              )}
               {request.cancelledAt !== null && (
                 <>
                   <Fact
@@ -508,28 +519,28 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
 
       <SubmitPurchaseRequestDialog
         open={open === 'submit'}
-        onClose={() => setOpen(null)}
+        onClose={close('submit')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <DecidePurchaseRequestDialog
         open={open === 'decide'}
-        onClose={() => setOpen(null)}
+        onClose={close('decide')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <ReturnPurchaseRequestDialog
         open={open === 'return'}
-        onClose={() => setOpen(null)}
+        onClose={close('return')}
         request={request}
         unread={unread}
         rereading={isFetching}
       />
       <CancelPurchaseRequestDialog
         open={open === 'cancel' || open === 'withdraw'}
-        onClose={() => setOpen(null)}
+        onClose={close(open === 'withdraw' ? 'withdraw' : 'cancel')}
         request={request}
         unread={unread}
         rereading={isFetching}
@@ -537,7 +548,7 @@ const PurchaseRequestRecord = ({ id }: { id: string }): JSX.Element => {
       />
       <CancelPurchaseRequestRemainderDialog
         open={open === 'cancelRemainder'}
-        onClose={() => setOpen(null)}
+        onClose={close('cancelRemainder')}
         request={request}
         unread={unread}
         rereading={isFetching}

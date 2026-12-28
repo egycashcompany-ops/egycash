@@ -4,13 +4,16 @@
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
 //      code of its own already given, and this Cairo year's series of each numbered document, the
-//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3) and the purchase order's (P4.4), raised to
-//      its highest number;
+//      purchase request's (OD-58 A, P2.2), the RFQ's (P3.3), the purchase order's (P4.4), the stock
+//      adjustment's (P5.3a), the opening balance's (P5.4), the goods receipt's (P5.6) and the supplier
+//      return's (P5.7), raised to its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A), the requests' files (OD-76 A, P2.6),
-//      the suppliers' quotations (P3.4) and the signed papers (P3.6), before any upload asks for one;
-//   4. its notification templates, the purchase request's (P2 plan §11.1) and the RFQ's (P3 plan §11,
-//      P3.8), before any act sends one — a send whose template is missing is swallowed, so it would
-//      tell nobody and say nothing (RK-22);
+//      the suppliers' quotations (P3.4), the signed papers (P3.6), the evidence of what puts stock
+//      right (P5.3a) and what comes with a delivery (P5.6), before any upload asks for one;
+//   4. its notification templates, the purchase request's (P2 plan §11.1), the RFQ's (P3 plan §11,
+//      P3.8), the purchase order's (P4 plan §11.1, P4.8), its deliveries' (P5 plan §11.1, P5.11b) and
+//      the stock adjustment's (P5.11a), before any act sends one — a send whose template is missing is
+//      swallowed, so it would tell nobody and say nothing (RK-22);
 //   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
 //      is never touched;
 //   6. its ready-made roles (OD-78 A), as managed roles.
@@ -39,7 +42,15 @@ import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
 } from './procurement/suppliers';
+import { ensureEvidenceCategory } from './shared/evidence';
 import { ensureSignedPapersCategory } from './shared/signed-papers';
+import {
+  ensureDeliveryDocumentsCategory,
+  ensureGoodsReceiptNumberCounter,
+} from './warehouses/goods-receipts/index';
+import { ensureOpeningBalanceNumberCounter } from './warehouses/opening-balances/index';
+import { ensureStockAdjustmentNumberCounter } from './warehouses/stock-adjustments/index';
+import { ensureSupplierReturnNumberCounter } from './warehouses/supplier-returns/index';
 
 /**
  * The purchase request's notices (P2 plan §11.1), in-app and email, each in both languages, its one
@@ -145,12 +156,81 @@ const ensurePurchaseRequestTemplates = async (): Promise<void> => {
     variables: ['number'],
     defaultExpiryHours: null,
   });
+  // P4.8: what became of it once it was approved. An order is told by the request it bought for alone,
+  // since its requester may not open it.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestOrdered,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'صدر أمر شراء لطلبك', en: 'A purchase order was issued for your request' },
+    body: {
+      ar: 'صدر أمر شراء لمورد ببنود من طلب الشراء {{number}}.',
+      en: 'A purchase order was issued to a supplier for items of your request {{number}}.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestOrderCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُلغي أمر شراء لطلبك', en: 'An order for your request was cancelled' },
+    body: {
+      ar: 'أُلغي أمر شراء كان يضم بنودًا من طلب الشراء {{number}}، ويمكن شراء هذه البنود من جديد.',
+      en: 'A purchase order that held items of your request {{number}} was cancelled. The items are available to order again.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestRemainderCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُلغيت كميات من طلبك', en: 'Quantities of your request were cancelled' },
+    body: {
+      ar: 'أُلغيت من طلب الشراء {{number}} كميات لم تُدرج في أمر شراء بعد.',
+      en: 'Quantities of your request {{number}} that had not been ordered yet were cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  // What became of the goods (P5 plan §11.1; P5.11b): some arrived, or will not.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestGoodsReceived,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'وصلت بنود من طلبك', en: 'Items of your request have arrived' },
+    body: {
+      ar: 'استلم المخزن بنودًا من طلب الشراء {{number}}.',
+      en: 'The warehouse received items of your request {{number}}.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseRequestDeliveryEnded,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'بنود من طلبك لن تصل', en: 'Items of your request will not arrive' },
+    body: {
+      ar: 'لن تصل بنود من طلب الشراء {{number}}. إن كان الطلب مغلقًا لزمها طلب جديد، وإلا أمكن شراؤها من جديد.',
+      en: 'Items of your request {{number}} will not arrive. If the request is closed they need a new one; otherwise they can be ordered again.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
 };
 
 /**
- * The RFQ's two notices (P3 plan §11; P3.8), in the same shape: the number is their one variable, and
- * no supplier or price goes with it. Bidding closed asks its audience to award (`approval`); a
- * response day that is over is the RFQ's own course, told to whoever issued it (`workflow`).
+ * The RFQ's notices (P3 plan §11; P3.8), in the same shape: the number is their one variable, and no
+ * supplier or price goes with it. Bidding closed asks its audience to award (`approval`); a response
+ * day that is over, told to whoever issued it, and an award whose order can be written (P4.8) are the
+ * RFQ's own course (`workflow`).
  */
 const ensureRfqTemplates = async (): Promise<void> => {
   await notificationTemplateService.ensure({
@@ -177,6 +257,283 @@ const ensureRfqTemplates = async (): Promise<void> => {
     body: {
       ar: 'انتهى موعد استلام العروض على الطلب {{number}} ولم يُغلق بعد.',
       en: 'The response time of {{number}} has passed and bidding is still open.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.RfqAwaitingOrder,
+    category: 'workflow',
+    priority: 'normal',
+    subject: {
+      ar: 'طلب عروض أسعار بانتظار أمر الشراء',
+      en: 'Request for quotation awaiting its purchase order',
+    },
+    body: {
+      ar: 'تمت ترسية طلب عروض الأسعار {{number}}، ويمكن الآن كتابة أمر شراء لكل مورد تمت الترسية عليه.',
+      en: '{{number}} was awarded. A purchase order can now be written for each supplier it was awarded to.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
+/**
+ * The purchase order's seven notices (P4 plan §11.1; P4.8), a request's in its own words, and the four of
+ * its deliveries (P5.11b): the number is their one variable, and no supplier, item or amount goes with it.
+ * What asks for a decision is an approver's notice (`approval`); what became of the order is its own course
+ * (`workflow`).
+ */
+const ensurePurchaseOrderTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderAwaitingDecision,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'أمر شراء بانتظار قرارك', en: 'Purchase order awaiting your decision' },
+    body: {
+      ar: 'أمر الشراء {{number}} بانتظار قرارك.',
+      en: 'Purchase order {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'أمر شراء ما زال بانتظار قرارك',
+      en: 'Purchase order still awaiting your decision',
+    },
+    body: {
+      ar: 'أمر الشراء {{number}} ما زال بانتظار قرارك.',
+      en: 'Purchase order {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'أمر شراء لا يوجد من يبت فيه', en: 'Purchase order with nobody to decide it' },
+    body: {
+      ar: 'أمر الشراء {{number}} متوقف، ولا يوجد الآن في مسار الموافقة عليه من يستطيع البت فيه.',
+      en: 'Purchase order {{number}} is waiting, and nobody on its approval chain can decide it now.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد أمر شراء', en: 'Purchase order approved' },
+    body: {
+      ar: 'تم اعتماد أمر الشراء {{number}}، ويمكن الآن إصداره للمورد.',
+      en: 'Purchase order {{number}} was approved. It can now be issued to the supplier.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض أمر شراء', en: 'Purchase order rejected' },
+    body: {
+      ar: 'تم رفض أمر الشراء {{number}}.',
+      en: 'Purchase order {{number}} was rejected.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيد أمر شراء للتعديل', en: 'Purchase order returned for amendment' },
+    body: {
+      ar: 'أُعيد إليك أمر الشراء {{number}} لتعديله.',
+      en: 'Purchase order {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم إلغاء أمر شراء', en: 'Purchase order cancelled' },
+    body: {
+      ar: 'تم إلغاء أمر الشراء {{number}} الذي كان بانتظار قرارك.',
+      en: 'Purchase order {{number}}, which was awaiting your decision, was cancelled.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  // What its deliveries tell it (P5 plan §11.1; P5.11b): its buyer, and whoever receives at its stores.
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderGoodsReceived,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'إذن استلام على أمر شراء', en: 'Goods receipt on a purchase order' },
+    body: {
+      ar: 'رُحِّل إذن استلام على أمر الشراء {{number}}، وتعرض صفحته ما وصل وما بقي توريده.',
+      en: 'A goods receipt was posted on purchase order {{number}}. Its record shows what arrived and what is still to come.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderGoodsReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'مرتجع مشتريات على أمر شراء', en: 'Supplier return on a purchase order' },
+    body: {
+      ar: 'رُحِّل مرتجع مشتريات على أمر الشراء {{number}}.',
+      en: 'A supplier return was posted on purchase order {{number}}.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.PurchaseOrderDeliveryLate,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أمر شراء تأخر توريده', en: 'Purchase order past its delivery date' },
+    body: {
+      ar: 'انقضى موعد تسليم أمر الشراء {{number}} ولم يُسجَّل استلام كل ما فيه بعد.',
+      en: 'The delivery date of purchase order {{number}} has passed, and not all of it is recorded as received.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.DeliveryDueLate,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'توريد تأخر وصوله إلى مخزنك', en: 'A delivery to your warehouse is late' },
+    body: {
+      ar: 'انقضى موعد تسليم أمر الشراء {{number}}، وما زالت فيه بنود لم يُسجَّل استلامها في المخزن.',
+      en: 'The delivery date of purchase order {{number}} has passed, and items on it are not recorded as received at the warehouse.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+};
+
+/**
+ * The stock adjustment's seven notices (P5 plan §11.1; P5.11a), an order's in its own words: the number is
+ * their one variable, and no store, item or quantity goes with it. What asks for a decision is an
+ * approver's notice (`approval`); what became of the adjustment is its own course (`workflow`).
+ */
+const ensureStockAdjustmentTemplates = async (): Promise<void> => {
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentAwaitingDecision,
+    category: 'approval',
+    priority: 'normal',
+    subject: { ar: 'تسوية مخزنية بانتظار قرارك', en: 'Stock adjustment awaiting your decision' },
+    body: {
+      ar: 'التسوية المخزنية {{number}} بانتظار قرارك.',
+      en: 'Stock adjustment {{number}} is awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentReminder,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'تسوية مخزنية ما زالت بانتظار قرارك',
+      en: 'Stock adjustment still awaiting your decision',
+    },
+    body: {
+      ar: 'التسوية المخزنية {{number}} ما زالت بانتظار قرارك.',
+      en: 'Stock adjustment {{number}} is still awaiting your decision.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentStuck,
+    category: 'approval',
+    priority: 'normal',
+    subject: {
+      ar: 'تسوية مخزنية لا يوجد من يبت فيها',
+      en: 'Stock adjustment with nobody to decide it',
+    },
+    body: {
+      ar: 'التسوية المخزنية {{number}} متوقفة، ولا يوجد الآن في مسار الموافقة عليها من يستطيع البت فيها.',
+      en: 'Stock adjustment {{number}} is waiting, and nobody on its approval chain can decide it now.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentApproved,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم اعتماد تسوية مخزنية', en: 'Stock adjustment approved' },
+    body: {
+      ar: 'تم اعتماد التسوية المخزنية {{number}} وتحديث أرصدة المخزن.',
+      en: "Stock adjustment {{number}} was approved, and the warehouse's balances were updated.",
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentRejected,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم رفض تسوية مخزنية', en: 'Stock adjustment rejected' },
+    body: {
+      ar: 'تم رفض التسوية المخزنية {{number}}، ولم تتغير أرصدة المخزن.',
+      en: "Stock adjustment {{number}} was rejected. The warehouse's balances did not change.",
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentReturned,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'أُعيدت تسوية مخزنية للتعديل', en: 'Stock adjustment returned for amendment' },
+    body: {
+      ar: 'أُعيدت إليك التسوية المخزنية {{number}} لتعديلها.',
+      en: 'Stock adjustment {{number}} was returned to you for amendment.',
+    },
+    channels: ['inApp', 'email'],
+    variables: ['number'],
+    defaultExpiryHours: null,
+  });
+  await notificationTemplateService.ensure({
+    key: AdministrationTemplates.StockAdjustmentCancelled,
+    category: 'workflow',
+    priority: 'normal',
+    subject: { ar: 'تم إلغاء تسوية مخزنية', en: 'Stock adjustment cancelled' },
+    body: {
+      ar: 'تم إلغاء التسوية المخزنية {{number}} التي كانت بانتظار قرارك.',
+      en: 'Stock adjustment {{number}}, which was awaiting your decision, was cancelled.',
     },
     channels: ['inApp', 'email'],
     variables: ['number'],
@@ -226,6 +583,38 @@ export const seedAdministration = async (): Promise<void> => {
     );
   }
   try {
+    await ensureStockAdjustmentNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the stock-adjustment number counter was not ensured',
+    );
+  }
+  try {
+    await ensureOpeningBalanceNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the opening-balance number counter was not ensured',
+    );
+  }
+  try {
+    await ensureGoodsReceiptNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the goods-receipt number counter was not ensured',
+    );
+  }
+  try {
+    await ensureSupplierReturnNumberCounter();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the supplier-return number counter was not ensured',
+    );
+  }
+  try {
     await ensureSupplierDocumentsCategory();
   } catch (err) {
     logger.warn({ module: 'administration', err }, 'the supplier papers category was not ensured');
@@ -249,6 +638,19 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn({ module: 'administration', err }, 'the signed-papers category was not ensured');
   }
   try {
+    await ensureEvidenceCategory();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the evidence category was not ensured');
+  }
+  try {
+    await ensureDeliveryDocumentsCategory();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the delivery documents category was not ensured',
+    );
+  }
+  try {
     await ensurePurchaseRequestTemplates();
   } catch (err) {
     logger.warn(
@@ -262,6 +664,22 @@ export const seedAdministration = async (): Promise<void> => {
     logger.warn(
       { module: 'administration', err },
       'the RFQ notification templates were not ensured',
+    );
+  }
+  try {
+    await ensurePurchaseOrderTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the purchase-order notification templates were not ensured',
+    );
+  }
+  try {
+    await ensureStockAdjustmentTemplates();
+  } catch (err) {
+    logger.warn(
+      { module: 'administration', err },
+      'the stock-adjustment notification templates were not ensured',
     );
   }
   try {

@@ -2,6 +2,7 @@
 // the list is narrowed, counted, ordered and cut into pages.
 import {
   OWN_PUNCH_SOURCES,
+  type EmployeeAccountDto,
   type EmployeeAccountPunchesDto,
   type EmployeeAccountsDto,
   type ListEmployeeAccountsQuery,
@@ -11,10 +12,10 @@ import { type AccountFacts } from '../../../../platform/users';
 import { type EnginePunch } from '../day-records/derive-day';
 import { type ReplacedPunch } from '../punches';
 
-/** One employee's login on the day shown, before anything is named. */
-export interface AccountLine<E> {
+/** One employee, their login if they have one, and their day, before anything is named. */
+export interface AccountLine<E> extends EmployeeAccountDto {
   employee: E;
-  account: AccountFacts;
+  account: AccountFacts | null;
   punches: EmployeeAccountPunchesDto | null;
 }
 
@@ -44,16 +45,19 @@ export const ownPunches = (
   };
 };
 
-/** Over every line: the two pairs each add up to `accounts`. */
+/** Over every line: the three states add up to all of them, and so does the pair of punches. */
 export const accountTotals = (
   lines: readonly AccountLine<unknown>[],
 ): EmployeeAccountsDto['totals'] => {
-  const activated = lines.filter((line) => line.account.activated).length;
+  const activated = lines.filter((line) => line.state === 'activated').length;
+  const noAccount = lines.filter((line) => line.state === 'noAccount').length;
   const punched = lines.filter((line) => line.punches !== null).length;
+  const accounts = lines.length - noAccount;
   return {
-    accounts: lines.length,
+    accounts,
     activated,
-    notActivated: lines.length - activated,
+    notActivated: accounts - activated,
+    noAccount,
     punched,
     notPunched: lines.length - punched,
   };
@@ -64,13 +68,14 @@ const instantOf = (
   by: Exclude<ListEmployeeAccountsQuery['sortBy'], 'employee'>,
 ): number | null => {
   if (by === 'punchedAt') return line.punches === null ? null : Date.parse(line.punches.firstAt);
-  return line.account[by]?.getTime() ?? null;
+  return line.account?.[by]?.getTime() ?? null;
 };
 
 /**
  * One page of what was asked for. `lines` arrive in employee-code order, which is therefore both
  * the «employee» order and what settles a tie. A line without the instant it is ordered by comes
- * last whichever way the column runs: «never signed in» is no date, not the earliest one.
+ * last whichever way the column runs: «never signed in» is no date, not the earliest one. So the
+ * people without a login close the list when it is ordered by one of the login's dates.
  */
 export const pageOfAccounts = <E>(
   lines: readonly AccountLine<E>[],
@@ -82,7 +87,7 @@ export const pageOfAccounts = <E>(
   const { sortBy, sortDir, page, pageSize } = query;
   const kept = lines.filter(
     (line) =>
-      (query.account === undefined || line.account.activated === (query.account === 'activated')) &&
+      (query.account === undefined || line.state === query.account) &&
       (query.punch === undefined || (line.punches !== null) === (query.punch === 'punched')),
   );
   if (sortBy === 'employee') {

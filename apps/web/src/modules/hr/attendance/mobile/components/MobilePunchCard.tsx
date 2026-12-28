@@ -12,6 +12,11 @@
 // and renewed before it expires, because a fingerprint prompt has to open in the tap itself — a
 // round trip in between can cost the browser's permission to show it. From the tap to its
 // answer no other is asked for: the server keeps the newest only (`shouldAskAhead`).
+//
+// Once there is a position, the server is asked whether it is inside an area (`shouldAskPlace`), and
+// the card says so before the press. It never holds the button: an answer that does not come leaves
+// the card as it was, and a press from outside is still kept for HR, who may have drawn the area too
+// tight.
 import { useEffect, useRef, useState } from 'react';
 import {
   type MobilePunchKind,
@@ -27,6 +32,7 @@ import { toast } from '../../../../../shared/ui/toast/toast-store';
 import {
   mobileDeviceConfirmOptions,
   mobilePunchOptions,
+  mobilePunchPlace,
   reportClientPunchRefusal,
   useAfterMyAttendanceWrite,
   useMyMobileAttendance,
@@ -39,7 +45,19 @@ import {
   type FixResult,
   type LocationPermission,
 } from '../lib/geolocation';
-import { canAskFingerprint, inMainBrowser, isPhone, phoneSystem } from '../lib/this-device';
+import {
+  PLACE_ANSWER_WITHIN_MS,
+  placeShown,
+  shouldAskPlace,
+  type PlaceAnswer,
+} from '../lib/punch-place';
+import {
+  canAskFingerprint,
+  inMainBrowser,
+  isPhone,
+  isTooOld,
+  phoneSystem,
+} from '../lib/this-device';
 import {
   confirmThisPhone,
   optionsExpired,
@@ -107,6 +125,8 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
   const [now, setNow] = useState(() => new Date());
   const [busy, setBusy] = useState<PunchBusy | null>(null);
   const [refusal, setRefusal] = useState<MobilePunchRefusal | null>(null);
+  /** What the server last said of where this phone is, and for which position. */
+  const [placeAnswer, setPlaceAnswer] = useState<PlaceAnswer | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   /** The challenge fetched ahead of the tap, for the kind it was asked for. */
@@ -117,6 +137,12 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     asked: Promise<MobilePunchOptionsDto>;
   } | null>(null);
   const optionsFailedAt = useRef(0);
+  /** The ask about the place still on its way, and when one last went out and last failed. */
+  const placeAsk = useRef<{ current: symbol | null; askedAt: number; failedAt: number }>({
+    current: null,
+    askedAt: 0,
+    failedAt: 0,
+  });
   const watchStartedAt = useRef(0);
   /** «إعادة المحاولة» was tapped: the next location failure is reported. */
   const retrying = useRef(false);
@@ -136,10 +162,15 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     serverOffsetMs,
     isPhone: phone,
     canAskFingerprint: fingerprint,
+    isTooOld: isTooOld(),
     localKeyId,
     permission,
     locationRequested,
     fixResult,
+    place:
+      fixResult !== null && fixResult.ok
+        ? placeShown(placeAnswer, fixResult.fix, now.getTime())
+        : null,
     now,
     busy,
     refusal,
@@ -243,6 +274,66 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
     setWatchRound((round) => round + 1);
   }, [fixStale, ready, visible, now]);
 
+  // ── Inside an area, or not ────────────────────────────────────────────────
+
+  // Not while the punch waits for its time (`opensAt`): somebody who has just checked in need not be
+  // told where they stand, and the card may stay open for hours. Not from the tap to its answer
+  // either: the punch itself is then asking.
+  const fix = fixResult !== null && fixResult.ok ? fixResult.fix : null;
+  const mayAskPlace =
+    view.state === 'ready' &&
+    view.location.state === 'ok' &&
+    view.opensAt === null &&
+    visible &&
+    online &&
+    busy === null;
+  useEffect(() => {
+    const at = Date.now();
+    const ask = placeAsk.current;
+    if (
+      fix === null ||
+      !shouldAskPlace({
+        ready: mayAskPlace,
+        asking: ask.current !== null,
+        fix,
+        answer: placeAnswer,
+        askedAt: ask.askedAt,
+        failedAt: ask.failedAt,
+        now: at,
+      })
+    ) {
+      return;
+    }
+    const mine = Symbol('place');
+    ask.current = mine;
+    ask.askedAt = at;
+    // Quiet: the card goes on without an answer, as it did before it asked.
+    const giveUp = (): void => {
+      if (ask.current !== mine) return;
+      ask.current = null;
+      ask.failedAt = at;
+    };
+    const timer = window.setTimeout(giveUp, PLACE_ANSWER_WITHIN_MS);
+    mobilePunchPlace({ lat: fix.lat, lng: fix.lng, accuracyMeters: fix.accuracyMeters })
+      .then((place) => {
+        // One that comes after it was given up, or after a refusal, answers nobody.
+        if (ask.current !== mine) return;
+        ask.current = null;
+        setPlaceAnswer({ fix, place, at });
+      }, giveUp)
+      .finally(() => window.clearTimeout(timer));
+  }, [mayAskPlace, fix, placeAnswer, now]);
+
+  /** A punch was refused as outside: what was said before it is out of date, and is asked again. */
+  const askPlaceAgain = (): void => {
+    const ask = placeAsk.current;
+    // One still on its way answers for before the refusal: its `mine` no longer matches.
+    ask.current = null;
+    ask.askedAt = 0;
+    ask.failedAt = 0;
+    setPlaceAnswer(null);
+  };
+
   // ── The challenge, ready before the tap ───────────────────────────────────
 
   useEffect(() => {
@@ -325,6 +416,7 @@ export const MobilePunchCard = ({ className }: { className?: string }): JSX.Elem
       return;
     }
     setRefusal(reason);
+    if (reason === 'outsideAreas') askPlaceAgain();
     if (DEVICE_REFUSALS.includes(reason)) rereadBinding();
   };
 

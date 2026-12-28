@@ -112,6 +112,8 @@ export const ErrorCodes = {
   REPORTING_LOOP: 'REPORTING_LOOP',
   /** 403 — the caller would become somebody's manager: another holder of the key must do it. */
   REPORTING_SELF_APPOINTMENT: 'REPORTING_SELF_APPOINTMENT',
+  /** 422 — the employee named as a manager is suspended, has left, or is not on the staff. */
+  REPORTING_MANAGER_NOT_SERVING: 'REPORTING_MANAGER_NOT_SERVING',
   /** 422 — the employee manages others, and the action does not say what happens to them; the detail
    *  counts them. */
   REPORTS_DECISION_REQUIRED: 'REPORTS_DECISION_REQUIRED',
@@ -963,7 +965,10 @@ export const ErrorCodes = {
    * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
    * issue the same two, `<i>` the place in the RFQ itself. On a purchase order's create, an edit that
    * sends its lines, or its submission: 'lines.<i>.deliveryWarehouseId', 'lines.<i>.itemId' or
-   * 'supplierId', `<i>` on a submission the place in the order itself.
+   * 'supplierId', `<i>` on a submission the place in the order itself. On a stock adjustment's create,
+   * draft edit or submission, 'warehouseId'; its items may be retired ones. On an opening balance's
+   * create or draft edit, 'warehouseId', or 'lines.<i>.itemId' for each line the body sends. On a goods
+   * receipt's, 'lines.<i>.itemId' alone, for each line the body sends that accepts any of the item.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -982,18 +987,21 @@ export const ErrorCodes = {
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
-   * 422 — a warehouse is retired while something still holds it (OD-70 B): stock on hand or in
-   * transit, or a document not yet ended that names it; nothing was written. One detail per hold,
-   * `field` 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' or
+   * 422 — a warehouse is retired while something still holds it (OD-70 B): stock on hand, or a
+   * document not yet ended that names it; nothing was written. One detail per hold, `field`
+   * 'isActive', `code` one of `ADMINISTRATION_DEACTIVATION_PROBLEMS`: 'holdsStock' (P5.2) or
    * 'openDocument'. A purchase order that has not ended holds the warehouses it is delivered to
-   * (P4.4); stock and its documents come with P5.
+   * (P4.4), a stock adjustment that has not ended the one it puts right (P5.3), a draft opening balance
+   * the one it opens (P5.4), a draft goods receipt the one it brings goods to (P5.6), and a draft
+   * supplier return the one it takes them from (P5.7).
    */
   ADMINISTRATION_DEACTIVATION_BLOCKED: 'ADMINISTRATION_DEACTIVATION_BLOCKED',
   /**
    * 422 — a typed attachment list already holds `ADMINISTRATION_MAX_LIST_ATTACHMENTS` (20) entries
-   * (a supplier's papers, a purchase request's files; design §11.4); the file was not linked and
-   * nothing of it is kept (an upload that raced past the check is withdrawn). One detail, `field`
-   * 'attachments', `code` 'limit'. Remove an entry first.
+   * (a supplier's papers, a purchase request's files, the evidence of a stock adjustment, of an
+   * opening balance or of a supplier return, what came with a goods receipt; design §11.4); the file
+   * was not linked and nothing of it is kept (an upload that raced past the check is withdrawn). One
+   * detail, `field` 'attachments', `code` 'limit'. Remove an entry first.
    */
   ADMINISTRATION_ATTACHMENT_LIMIT: 'ADMINISTRATION_ATTACHMENT_LIMIT',
 
@@ -1044,7 +1052,29 @@ export const ErrorCodes = {
    * its print, 'status' with 'notAvailable' (a paper the order does not have). On the cancel of what is
    * left of it, one of `ADMINISTRATION_PURCHASE_ORDER_REMAINDER_PROBLEMS`: 'lines.<i>.lineId' with
    * 'unknownLine' or 'duplicateLine', 'lines.<i>.qty' with 'qtyTooLarge' (`message` what is still to
-   * come), or 'lines' with 'nothingLeft'. Later acts add theirs as they ship.
+   * come), or 'lines' with 'nothingLeft' (`message` the act that ends the order, 'cancel' or 'close').
+   * On an issued order's cancel, one of `ADMINISTRATION_PURCHASE_ORDER_CANCEL_PROBLEMS`: 'receipts'
+   * with 'posted' (`message` a goods receipt's number) or 'draft' (`message` its store, who wrote it
+   * and the day). On its close, one of `ADMINISTRATION_PURCHASE_ORDER_CLOSE_PROBLEMS`: 'receipts' with
+   * 'none' or 'draft'. On a goods receipt's create or draft edit, one of
+   * `ADMINISTRATION_PURCHASE_ORDER_RECEIVE_PROBLEMS`, what its order says of it, as listed there; its
+   * create also answers `ADMINISTRATION_GOODS_RECEIPT_DRAFT_PROBLEMS`, 'warehouseId' with
+   * 'otherWarehouse'. Its posting asks the order again and, in the same answer, one of
+   * `ADMINISTRATION_GOODS_RECEIPT_POST_PROBLEMS`: 'lines' with 'noLines', 'lines.<i>.reasonCode' with
+   * 'missing', or 'lines.<i>.reason' with 'required'. On a supplier return's create or draft edit, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_DRAFT_PROBLEMS`, as listed there; the read of what a receipt has
+   * left to return also answers 'goodsReceiptId' with 'notPosted'; the return's posting, one of
+   * `ADMINISTRATION_SUPPLIER_RETURN_POST_PROBLEMS`. On a stock adjustment's create or draft edit, one of
+   * `ADMINISTRATION_STOCK_ADJUSTMENT_DRAFT_PROBLEMS`, as listed there; its submission answers
+   * 'notStocked' again, and one of `ADMINISTRATION_STOCK_ADJUSTMENT_SUBMIT_PROBLEMS`; it, a decision and
+   * a return also answer 'departmentId' with 'copyMoved', the store's department in place of a
+   * request's. On an opening balance's create or draft edit, one of
+   * `ADMINISTRATION_OPENING_BALANCE_DRAFT_PROBLEMS`, as listed there; on its posting, one of
+   * `ADMINISTRATION_OPENING_BALANCE_POST_PROBLEMS`. On the posting of an opening balance or of an
+   * adjustment, 'lines.<i>.itemId' with 'notStocked' (an item that no store keeps). On the print of a
+   * goods receipt, a supplier return or a stock adjustment, 'status' with 'notAvailable' (a paper it does
+   * not have).
+   * Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1057,8 +1087,9 @@ export const ErrorCodes = {
    * administrator writes a chain, and for 'unstaffed' gives a rung to someone; for
    * 'noEligibleApprover' an administrator gives that rung to a second person or removes it from the
    * department's chain, or another focal point of the department raises the request (P2 plan §8.2
-   * step 4). A purchase order's `message` is its band's approval number, which the procurement
-   * policy's page and the platform's page of chains name that chain by (P4 plan §6.4).
+   * step 4), or the stock adjustment is written and submitted by somebody who does not decide it. A
+   * purchase order's `message` is its band's approval number, which the procurement policy's page and
+   * the platform's page of chains name that chain by (P4 plan §6.4).
    */
   ADMINISTRATION_APPROVAL_CHAIN_MISSING: 'ADMINISTRATION_APPROVAL_CHAIN_MISSING',
   /**
@@ -1077,8 +1108,9 @@ export const ErrorCodes = {
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
-   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7) or of a
-   * purchase order that carries one (§5.6 rows 9–12); or a quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
+   * that carries a number (design §5.4 rows 6–8), of an RFQ past draft (§5.5 RF6 and RF7), or of a
+   * purchase order or a stock adjustment that carries one (§5.6 rows 9–12; phase-5 §7.3); or a
+   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
    * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
@@ -1087,17 +1119,70 @@ export const ErrorCodes = {
    * key, override or delegation they hold; nothing was written. One detail, `field` 'actor', `code`
    * one of `ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS`: 'A1' (the caller raised, created or
    * submitted the document, so decides and returns none of it), 'B1' (the caller already decided
-   * another rung of the current round) or 'B3' (the caller chose the offer a purchase order buys, so
-   * decides none of its rungs). Another person within reach decides it.
+   * another rung of the current round), 'B3' (the caller chose the offer a purchase order buys, so
+   * decides none of its rungs), 'OB1' (the caller wrote or edited the opening balance, so does not
+   * post it) or 'A2' (the caller approved the purchase order, in any round, so posts no goods receipt
+   * of it). Another person within reach decides or posts it.
    */
   ADMINISTRATION_SEPARATION_OF_DUTIES: 'ADMINISTRATION_SEPARATION_OF_DUTIES',
   /**
    * 422 — an item's edit changes its base unit while a document line names the item in it (design
-   * §2.3.4); nothing was written. A hint read before the write; from P5 a posting is the binding
-   * guard. One detail per lock, `field` 'unitId', `code` one of `ADMINISTRATION_ITEM_UNIT_LOCKS`:
-   * 'purchaseRequestLine', 'rfqLine' (P3.2) or 'purchaseOrderLine' (P4.4).
+   * §2.3.4), or once stock of it has moved; nothing was written. For a line it is a hint read before
+   * the write, and a posting is the binding guard. One detail per lock, `field` 'unitId', `code` one
+   * of `ADMINISTRATION_ITEM_UNIT_LOCKS`: 'purchaseRequestLine', 'rfqLine' (P3.2), 'purchaseOrderLine'
+   * (P4.4) or 'stockMovement' (P5.2).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
+  /**
+   * 422 — an item's edit makes it a stock item, or no longer one, once stock of it has moved (P5.2);
+   * nothing was written. What a store holds of it could no longer be moved out. One detail, `field`
+   * 'stockTracked', `code` 'stockMovement'.
+   */
+  ADMINISTRATION_ITEM_KIND_LOCKED: 'ADMINISTRATION_ITEM_KIND_LOCKED',
+
+  // ── Administrative Affairs: what a posting refuses of a store's stock, and what an opening
+  // balance's save already does of its items' first movement
+  // (docs/12-planning/administration-module-phase-5.md §4.4, §7.6; ADR-050). Each leaves nothing
+  // written, the document's number included. Those about a line name it by its place in the document,
+  // with every other line that fails the same test; `ADMINISTRATION_WAREHOUSE_INACTIVE` names the
+  // store, and `ADMINISTRATION_STOCK_ROW_NOT_READY` has no details. `code` is one of
+  // `ADMINISTRATION_STOCK_LEG_PROBLEMS`.
+  /**
+   * 422 — a line takes more than the store holds (OD-53 A: stock never goes below nought). One detail
+   * per line that is short, `field` 'lines.<i>.qty', `code` 'insufficientStock', `message` what is on
+   * hand at its turn: a line that fits is taken off before the next one of the same item is asked.
+   */
+  ADMINISTRATION_INSUFFICIENT_STOCK: 'ADMINISTRATION_INSUFFICIENT_STOCK',
+  /**
+   * 422 — an opening balance on an item that has already moved in that store: it is accepted as the
+   * item's first movement there and never after (ADR-050 decision 6). Said when the draft is saved and
+   * again when it is posted. One detail per line, `field` 'lines.<i>.itemId', `code` 'alreadyMoved'.
+   * Old stock found later enters by an adjustment, for the reason `lateOpening`.
+   */
+  ADMINISTRATION_OPENING_BALANCE_NOT_FIRST: 'ADMINISTRATION_OPENING_BALANCE_NOT_FIRST',
+  /**
+   * 422 — a receipt or an opening of an item retired since its document was written (OD-70 A). A
+   * return and an adjustment take one: what is left of it still has to go back or be put right. One
+   * detail per line, `field` 'lines.<i>.itemId', `code` 'inactive'.
+   */
+  ADMINISTRATION_ITEM_INACTIVE: 'ADMINISTRATION_ITEM_INACTIVE',
+  /**
+   * 422 — a document that moves stock in a store retired since it was written (OD-70 B), whatever it
+   * moves. One detail, `field` 'warehouseId', `code` 'inactive'.
+   */
+  ADMINISTRATION_WAREHOUSE_INACTIVE: 'ADMINISTRATION_WAREHOUSE_INACTIVE',
+  /**
+   * 409 — an item's unit is no longer the one its line was written in, so the quantity would mean
+   * something else (design §2.3.4). One detail per line, `field` 'lines.<i>.itemId', `code`
+   * 'unitChanged'. An opening's or an adjustment's line is written again in the new unit; a receipt's
+   * comes from its order. A save answers it too, of a line sent in a unit that is neither.
+   */
+  ADMINISTRATION_ITEM_UNIT_CHANGED: 'ADMINISTRATION_ITEM_UNIT_CHANGED',
+  /**
+   * 409 — the row that a store and an item are counted on is not there yet. Every posting makes the
+   * rows it needs before it begins, so the next press finds it. No details.
+   */
+  ADMINISTRATION_STOCK_ROW_NOT_READY: 'ADMINISTRATION_STOCK_ROW_NOT_READY',
 
   // ── Compliance and Risks: the files page (docs/12-planning/compliance-files-design.md §8)
   /**
@@ -1136,15 +1221,15 @@ export const ErrorCodes = {
    */
   MARKETING_LIMIT_REACHED: 'MARKETING_LIMIT_REACHED',
   /**
-   * 422 — a retired area or paper kind was chosen anew; nothing was written. What named it before
-   * it retired keeps it. One detail per row, `field` 'areaId' or 'kindId', `code` 'inactive',
-   * `message` its id.
+   * 422 — a retired client, service, area, paper kind or currency was chosen anew; nothing was
+   * written. What named it before it retired keeps it. One detail per row, `field` which of them,
+   * `code` 'inactive', `message` its id.
    */
   MARKETING_RETIRED_REFERENCE: 'MARKETING_RETIRED_REFERENCE',
   /**
-   * 422 — the list a client is linked to, or a bank's branches, answered and has no such row;
-   * nothing was written. One detail per row, `field` 'sourceId' or 'branchId', `code` 'unknown',
-   * `message` its id.
+   * 422 — the list a client is linked to, a bank's branches or the currencies answered and has no
+   * such row; nothing was written. One detail per row, `field` 'sourceId', 'branchId' or
+   * 'currencyId', `code` 'unknown', `message` its id.
    */
   MARKETING_SOURCE_ROW_UNKNOWN: 'MARKETING_SOURCE_ROW_UNKNOWN',
   /**
@@ -1152,6 +1237,48 @@ export const ErrorCodes = {
    * shown nor checked; nothing was written. One detail, `field` 'source', `code` the source's key.
    */
   MARKETING_SOURCE_UNAVAILABLE: 'MARKETING_SOURCE_UNAVAILABLE',
+  // … contracts, annexes and price tables (§12.2)
+  /**
+   * 422 — the act does not start from the document's state, or the annex's contract is neither
+   * active nor ended; nothing was written. One detail, `field` 'status', `code` the state.
+   */
+  MARKETING_INVALID_TRANSITION: 'MARKETING_INVALID_TRANSITION',
+  /**
+   * 422 — a day breaks a rule of a contract's or an annex's dates; nothing was written. One detail,
+   * `field` the day's, `code` one of `MARKETING_DATE_PROBLEMS`.
+   */
+  MARKETING_DATES_INVALID: 'MARKETING_DATES_INVALID',
+  /**
+   * 422 — the document cannot be put forward with this price table. One detail per problem, `code`
+   * the problem's kind, `field` the rows and units it names by their keys, joined by commas.
+   */
+  MARKETING_PRICE_TABLE_INVALID: 'MARKETING_PRICE_TABLE_INVALID',
+  /**
+   * 409 — the price table was copied from one that is no longer the contract's latest on its date;
+   * nothing was written. It is opened again from the one that is.
+   */
+  MARKETING_PRICE_TABLE_OUTDATED: 'MARKETING_PRICE_TABLE_OUTDATED',
+  /**
+   * 409 — another contract of the client covers one of the services on a day this one covers;
+   * nothing was written. One detail, `field` 'contract', `code` 'taken', `message` its code.
+   */
+  MARKETING_PERIOD_TAKEN: 'MARKETING_PERIOD_TAKEN',
+  /**
+   * 422 — nobody to put the document to; nothing was written. One detail, `field` the step's number
+   * from 0, or 'chain', `code` one of `MARKETING_CHAIN_PROBLEMS`.
+   */
+  MARKETING_APPROVAL_CHAIN_MISSING: 'MARKETING_APPROVAL_CHAIN_MISSING',
+  /**
+   * 422 — this reader may not decide the document now; nothing was written. One detail, `field`
+   * 'decision', `code` one of `MARKETING_DECISION_REFUSALS`.
+   */
+  MARKETING_APPROVAL_REFUSED: 'MARKETING_APPROVAL_REFUSED',
+  /**
+   * 422 — a document signed on this day may not be registered without approval; nothing was
+   * written. One detail, `field` 'signedOn', `code` 'closed' (no last day is set), 'afterLastDay'
+   * or 'contractNotRegistered'.
+   */
+  MARKETING_REGISTRATION_CLOSED: 'MARKETING_REGISTRATION_CLOSED',
 
   // ── Crew roster (B3) ──────────────────────────────────────────────────────────────────────────
   /** The employee holds no operations requirements row, so is not on the crew roster. */

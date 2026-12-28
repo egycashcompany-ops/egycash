@@ -1,7 +1,7 @@
 // Who an RFQ tells, and what it says (P3 plan §11; P3.8): each notice's template, audience, one
 // variable and record, whole; the close's sent only while an offer may still be awarded, and
-// swallowed when anything of it fails, so the act it follows stands; and the sweep's own, which
-// throws, keyed so that it is sent once. The platform and the quotations' read are mocked: who holds
+// swallowed when anything of it fails, so the act it follows stands; the award's, to whoever may write
+// its order (P4.8); and the sweep's own, which throws, keyed so that it is sent once. The platform and the quotations' read are mocked: who holds
 // a key at a scope, which files Files still has, and what a key already used does, are the
 // integration suite's.
 import type { AdministrationQuotationStatus, AdministrationRfqStatus } from '@ecms/contracts';
@@ -29,7 +29,7 @@ vi.mock('../quotations/index', async (importOriginal) => ({
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: vi.fn() } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: vi.fn() }));
 
-const { notifyAwaitingAward, sendBiddingDue } = await import('./rfq-notices');
+const { notifyAwaitingAward, notifyAwaitingOrder, sendBiddingDue } = await import('./rfq-notices');
 
 const RFQ = '64a0000000000000000000f9';
 const ISSUER = '64a0000000000000000000a1';
@@ -180,6 +180,36 @@ describe('bidding closed', () => {
   });
 });
 
+describe('awarded (P4 plan §11.1; P4.8)', () => {
+  it('tells the holders of the order’s `.create` at organization scope who may open the RFQ, whoever awarded it among them', async () => {
+    holding({
+      'administrationPurchaseOrder.create organization': [AWARDER, CLOSER, ISSUER],
+      [READERS]: [CLOSER, ISSUER],
+      // Writing the order is central: a holder over the branch alone cannot.
+      [`administrationPurchaseOrder.create branch ${BRANCH}`]: [AWARDER],
+    });
+    await notifyAwaitingOrder(rfq('awarded'));
+    expect(mocks.notify.mock.calls).toEqual([
+      [
+        {
+          template: 'administration.rfq.awaitingOrder',
+          to: { userIds: [CLOSER, ISSUER] },
+          ...said,
+        },
+      ],
+    ]);
+  });
+
+  it.each([
+    ['its audience cannot be read', mocks.holders],
+    ['it cannot be sent', mocks.notify],
+  ])('is swallowed when %s: the award it follows was rightly recorded', async (_, fails) => {
+    fails.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(notifyAwaitingOrder(rfq('awarded'))).resolves.toBeUndefined();
+    expect(fails).toHaveBeenCalled();
+  });
+});
+
 describe('a response day over with bidding still open', () => {
   it('tells whoever issued the RFQ alone, under a key with no day in it', async () => {
     await sendBiddingDue(rfq('issued'));
@@ -199,6 +229,7 @@ describe('a response day over with bidding still open', () => {
 
 it('an RFQ with no number tells nobody, nor does a reminder with nobody to tell', async () => {
   await notifyAwaitingAward(rfq('draft', { number: null }));
+  await notifyAwaitingOrder(rfq('draft', { number: null }));
   await sendBiddingDue(rfq('draft', { number: null }));
   await sendBiddingDue(rfq('issued', { issuedByUserId: null }));
   expect(mocks.notify).not.toHaveBeenCalled();

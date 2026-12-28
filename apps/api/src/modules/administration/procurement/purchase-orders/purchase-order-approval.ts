@@ -9,9 +9,11 @@ import {
   approvalSubjectOf,
   approvalUnitIfFiled,
   approvalUnitOf,
+  eligibleApproversOf,
   settledTrail,
   trailOnChain,
 } from '../../shared/approvals';
+import { barredFrom } from '../../shared/separation-of-duties';
 import type { AdministrationPurchaseOrderDoc } from './purchase-order.model';
 
 /** The type a submitted order is decided under. */
@@ -40,4 +42,19 @@ export const purchaseOrderTrail = async (
   if (unit === null) return null;
   const trail = await trailOnChain(approvalSubjectOf(requestTypeOf(doc), unit, doc), ctx);
   return PO_APPROVAL_PENDING[doc.status] ? trail : settledTrail(trail);
+};
+
+/**
+ * Whom the order waits on now: its live rung's holders, less those its pairs keep off a decision. Nobody
+ * when no rung left can be decided; null once its department left its branch, when no act on it is.
+ */
+export const purchaseOrderApprovers = async (
+  doc: AdministrationPurchaseOrderDoc,
+): Promise<string[] | null> => {
+  const unit = await approvalUnitIfFiled(doc);
+  if (unit === null) return null;
+  return eligibleApproversOf(
+    approvalSubjectOf(requestTypeOf(doc), unit, doc),
+    barredFrom(doc, 'decide'),
+  );
 };

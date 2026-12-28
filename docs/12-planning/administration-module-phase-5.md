@@ -2652,7 +2652,8 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
 their goods come?) and P5Q-9, logged in design §16.12. P5Q-1 and P5Q-9 were answered on 2026-12-27, and the fact of
 P5Q-2 on 2026-12-28: none was, for nobody has worked on the system in this department yet. An order issued from then on
 is met by steps 7 and 8. They are told of this list with the nine questions, and again at the close. Each step is theirs
-or an operator's, and P5.12 is merged at the end of step 5:
+or an operator's, and P5.12 is merged at the end of step 5. On 2026-12-28 they said that steps 3 to 5 are done (design
+§16.12):
 
 1. The API and the worker are deployed from one commit of `main` that holds all of P5 but P5.12.
 2. **Left out, by the owner's word of 2026-12-28** (design §16.12): the five postings of §12.4 are not timed, and no

@@ -22,6 +22,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { Types } from 'mongoose';
 import { logger } from '../infrastructure/logging/logger';
 import { employeeRepository } from '../modules/hr/employee-management/employees';
+import { BranchModel } from '../platform/organization/branches/branch.model';
 import { securityWeaponLicenseRepository } from '../modules/security/weapon-licenses';
 import { securityProfessionalLicenceRepository } from '../modules/security/professional-licences';
 import { normalizeArabic } from '../modules/hr/shared/arabic';
@@ -103,18 +104,31 @@ export const runLicenceImport = async (opts: {
 }): Promise<ImportReport> => {
   const rows = JSON.parse(await readFile(opts.file, 'utf8')) as SourceRow[];
 
+  // THE BRANCHES, so the tiebreak can work at all. A person carries a `branchId` and the sheets
+  // write a branch's NAME, so without this map every «محمد احمد محمد» of two branches would stay
+  // ambiguous and nothing would be written for either of them.
+  const branches = await BranchModel.find({ isDeleted: false })
+    .select({ name: 1 })
+    .lean<{ _id: unknown; name?: { ar?: string } }[]>()
+    .exec();
+  const branchNames = new Map(
+    branches.map((branch) => [String(branch._id), normalizeArabic(branch.name?.ar ?? '')]),
+  );
+
   // ONE read of the directory, however many rows the file has — and leavers are in it.
   const people = await employeeRepository.findNamesAnyStateSystem();
   const directory = indexDirectory(
-    people.map(
-      (person): DirectoryPerson => ({
+    people.map((person): DirectoryPerson => {
+      const branchId = person.branchId === null ? null : String(person.branchId);
+      const folded = branchId === null ? null : (branchNames.get(branchId) ?? null);
+      return {
         id: String(person._id),
         code: person.code,
         folded: normalizeArabic(person.personal.fullNameAr),
-        branchId: person.branchId === null ? null : String(person.branchId),
-        branchFolded: null,
-      }),
-    ),
+        branchId,
+        branchFolded: folded === '' ? null : folded,
+      };
+    }),
   );
 
   // Resolve every row first, so the registers are read once for the people that matched.
@@ -167,36 +181,32 @@ export const runLicenceImport = async (opts: {
       row.register === 'weapon'
         ? planWeaponRow(
             read,
-            (weapons.get(person.id) ?? []).map(
-              (doc): ExistingWeaponLicence => ({
-                id: String(doc._id),
-                ownership: doc.ownership,
-                licenseNumber: doc.licenseNumber,
-                issuedAt: ymdOf(doc.issuedAt),
-                expiresAt: ymdOf(doc.expiresAt),
-                kind: doc.kind,
-                militaryExemption: doc.militaryExemption,
-                notes: doc.notes,
-                // `__v`, which is what `updateById` checks: a row somebody edited between this
-                // read and the write is refused rather than overwritten.
-                version: (doc as { __v?: number }).__v ?? 0,
-              }),
-            ),
+            (weapons.get(person.id) ?? []).map((doc): ExistingWeaponLicence => ({
+              id: String(doc._id),
+              ownership: doc.ownership,
+              licenseNumber: doc.licenseNumber,
+              issuedAt: ymdOf(doc.issuedAt),
+              expiresAt: ymdOf(doc.expiresAt),
+              kind: doc.kind,
+              militaryExemption: doc.militaryExemption,
+              notes: doc.notes,
+              // `__v`, which is what `updateById` checks: a row somebody edited between this
+              // read and the write is refused rather than overwritten.
+              version: (doc as { __v?: number }).__v ?? 0,
+            })),
           )
         : planPracticeRow(
             read,
-            (practices.get(person.id) ?? []).map(
-              (doc): ExistingPracticeLicence => ({
-                id: String(doc._id),
-                status: doc.status,
-                licenceNumber: doc.licenceNumber,
-                issuedAt: ymdOf(doc.issuedAt),
-                expiresAt: ymdOf(doc.expiresAt),
-                kind: doc.kind,
-                notes: doc.notes,
-                version: (doc as { __v?: number }).__v ?? 0,
-              }),
-            ),
+            (practices.get(person.id) ?? []).map((doc): ExistingPracticeLicence => ({
+              id: String(doc._id),
+              status: doc.status,
+              licenceNumber: doc.licenceNumber,
+              issuedAt: ymdOf(doc.issuedAt),
+              expiresAt: ymdOf(doc.expiresAt),
+              kind: doc.kind,
+              notes: doc.notes,
+              version: (doc as { __v?: number }).__v ?? 0,
+            })),
           );
 
     for (const conflict of plan.conflicts) conflicts.push({ at, conflict });
@@ -267,7 +277,9 @@ export const runLicenceImport = async (opts: {
   };
   logger.info(
     report.counts,
-    report.mode === 'write' ? 'licence import complete' : 'licence import dry run — nothing written',
+    report.mode === 'write'
+      ? 'licence import complete'
+      : 'licence import dry run — nothing written',
   );
   return report;
 };

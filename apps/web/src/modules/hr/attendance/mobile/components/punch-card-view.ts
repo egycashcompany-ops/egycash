@@ -96,8 +96,9 @@ export type PunchCardView =
   /**
    * A phone whose browser cannot ask for a fingerprint (`canAskFingerprint`): neither a registration
    * nor a punch can be made in it, so the card says which browser to open instead of offering one.
+   * `oldPhone`: no browser on this phone can (`isTooOld`), so it says where else to punch.
    */
-  | ({ state: 'otherBrowser'; registeredLabel: string | null } & PunchDay)
+  | ({ state: 'otherBrowser' | 'oldPhone'; registeredLabel: string | null } & PunchDay)
   /** No phone registered yet: the one-time registration, this phone the person's at once. */
   | ({ state: 'unregistered' } & PunchDay & Doing)
   /**
@@ -156,6 +157,8 @@ export interface PunchCardInput {
   isPhone: boolean | null;
   /** This browser can ask the phone for a fingerprint at all; read with `isPhone`. */
   canAskFingerprint: boolean;
+  /** Nor can any other browser on this phone. */
+  isTooOld: boolean;
   /** The device key this browser holds: `undefined` until read, `null` when it holds none. */
   localKeyId: string | null | undefined;
   /** `null` until the browser has been asked. */
@@ -352,9 +355,10 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
   // Nothing the card could offer works in this browser. A registered person's finished day still
   // reads as done: there is nothing left to open another browser for.
   if (!input.canAskFingerprint) {
-    if (device.status === 'none') return { state: 'otherBrowser', ...day, registeredLabel: null };
+    const state = input.isTooOld ? 'oldPhone' : 'otherBrowser';
+    if (device.status === 'none') return { state, ...day, registeredLabel: null };
     if (kind === null) return { state: 'done', ...day };
-    return { state: 'otherBrowser', ...day, registeredLabel: device.label };
+    return { state, ...day, registeredLabel: device.label };
   }
 
   // On the phone, the binding comes before the day: a phone not registered yet is something to do

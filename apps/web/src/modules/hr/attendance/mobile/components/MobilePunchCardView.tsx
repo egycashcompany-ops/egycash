@@ -776,14 +776,19 @@ const Body = ({
       );
 
     case 'otherBrowser':
+    case 'oldPhone':
       return (
         <div className="space-y-3">
           <Note
             tone="warning"
             icon={<PhoneIcon className="h-5 w-5 text-amber-600 dark:text-amber-300" />}
-            title={t('attendance.mobile.otherBrowser.title')}
+            title={t(`attendance.mobile.${view.state}.title`)}
           >
-            <p>{t(`attendance.mobile.otherBrowser.${props.phone}`)}</p>
+            <p>
+              {view.state === 'oldPhone'
+                ? t('attendance.mobile.oldPhone.body')
+                : t(`attendance.mobile.otherBrowser.${props.phone}`)}
+            </p>
             {view.registeredLabel !== null && (
               <div className="mt-2">
                 <RegisteredPhone label={view.registeredLabel} />

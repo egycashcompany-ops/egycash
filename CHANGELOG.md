@@ -2019,6 +2019,9 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **An old Android phone is no longer told to open Chrome, in Chrome** (the owner, 2026-12-28, over an OPPO F3).
+  On Android 6 no browser can ask for a fingerprint, and the attendance card sent the person from one to
+  another. It now says the phone's Android is too old, and to use the fingerprint device or a newer phone.
 - **Switching working times on measures the previous days at once** (2026-12-27). A day worked while
   «احتساب الحضور وفق مواعيد العمل» was off kept its empty figures after it was switched on, so a late arrival
   read «تأخر وأكمل الوردية» with hours still missing. The daily sheet, the employee's record, the reports and the

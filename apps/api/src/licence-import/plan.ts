@@ -1,0 +1,181 @@
+// What to DO about a row, once it is read and its holder is known. Still no writing: this decides,
+// and `run.ts` carries it out.
+//
+// NEITHER REGISTER IS EMPTY, and that is the fact this file exists for. Counted on the live
+// database on 2026-12-28, before any of this ran:
+//
+//   · `security_weapon_licenses` holds 256 rows — every one of them from the ADR-042 backfill, which
+//     had only two fields of HR's old employee record to work from. All 256 carry an ownership, 186
+//     carry an expiry, and NOT ONE carries a licence number, an issue date or a kind.
+//   · `security_professional_licenses` holds 103 rows, every one `notStarted` and completely empty.
+//
+// So most of the owner's rows are about somebody the register already has a row for, and the right
+// move is to FILL that row rather than add a second one beside it. A holder with two weapon licences
+// of one ownership is a register that cannot answer «فين رخصة فلان؟», which is the question it
+// exists to answer.
+//
+// THREE RULES, and all three come from «عشان البيانات كلها تكون داخله صح مفهاش حاجه غلط» (owner,
+// 2026-12-28):
+//
+//   1. A BLANK NEVER OVERWRITES A VALUE. Where the register holds a date and the sheet's cell is
+//      empty, the date stays. The sheet is a snapshot of one day's paperwork, not a deletion order.
+//   2. A VALUE NEVER OVERWRITES A DIFFERENT VALUE. Where both sides hold something and they
+//      disagree — the backfill's expiry against the sheet's — nothing is written and the row is
+//      REPORTED. One of the two is out of date and this file cannot know which; a person can.
+//   3. Everything else is filled.
+//
+// Together they make the import IDEMPOTENT: run it twice and the second run writes nothing, because
+// every blank it filled is no longer blank and nothing it filled disagrees with itself.
+import { type LicenceKind, type RowReading, type WeaponOwnership } from './reading';
+
+/** A weapon licence the register already holds, as the planner needs it. */
+export interface ExistingWeaponLicence {
+  readonly id: string;
+  readonly ownership: WeaponOwnership;
+  readonly licenseNumber: string | null;
+  readonly issuedAt: string | null;
+  readonly expiresAt: string | null;
+  readonly kind: LicenceKind | null;
+  readonly militaryExemption: boolean | null;
+  readonly notes: string | null;
+  readonly version: number;
+}
+
+/** A practice-licence cycle the register already holds. */
+export interface ExistingPracticeLicence {
+  readonly id: string;
+  readonly status: string;
+  readonly licenceNumber: string | null;
+  readonly issuedAt: string | null;
+  readonly expiresAt: string | null;
+  readonly kind: LicenceKind | null;
+  readonly notes: string | null;
+  readonly version: number;
+}
+
+/** A field the plan would write, and what it would write there. */
+export type Fields = Readonly<Record<string, string | boolean | null>>;
+
+/** One row's verdict. */
+export type RowPlan =
+  /** Fill the blanks on a row the register already holds. */
+  | { kind: 'fill'; id: string; version: number; set: Fields; conflicts: readonly Conflict[] }
+  /** The holder has no row of this sort: open one. */
+  | { kind: 'create'; set: Fields; conflicts: readonly Conflict[] }
+  /** The register already says everything the sheet says. A second run lands here. */
+  | { kind: 'nothing'; id: string; conflicts: readonly Conflict[] };
+
+/** A field where the register and the sheet disagree. Neither is written; a person decides. */
+export interface Conflict {
+  readonly field: string;
+  readonly stored: string;
+  readonly sheet: string;
+}
+
+/** Fill a blank, keep a value, report a disagreement. The one rule, applied field by field. */
+const reconcile = (
+  field: string,
+  stored: string | boolean | null,
+  sheet: string | boolean | null,
+  set: Record<string, string | boolean | null>,
+  conflicts: Conflict[],
+): void => {
+  if (sheet === null || sheet === '') return; // the sheet says nothing: keep what is stored
+  if (stored === null || stored === '') {
+    set[field] = sheet;
+    return;
+  }
+  if (String(stored) !== String(sheet)) {
+    conflicts.push({ field, stored: String(stored), sheet: String(sheet) });
+  }
+};
+
+/**
+ * What to do about a weapon row.
+ *
+ * `existing` is every weapon licence the holder already has. The one of the SAME OWNERSHIP is the
+ * one this row is about: a man may hold a company weapon and his own, and they are two rows.
+ */
+export const planWeaponRow = (
+  read: RowReading,
+  existing: readonly ExistingWeaponLicence[],
+): RowPlan => {
+  const set: Record<string, string | boolean | null> = {};
+  const conflicts: Conflict[] = [];
+  const mine = existing.find((licence) => licence.ownership === read.ownership);
+
+  const sheetNotes = read.notes;
+  const exemption = read.exemption === null ? null : true;
+
+  if (mine === undefined) {
+    // A new row carries everything the sheet says, and the halves rule decides what may ride along:
+    // `kind` is company-only, `militaryExemption` personal-only, and the two dates belong to both.
+    const fresh: Record<string, string | boolean | null> = {
+      ownership: read.ownership,
+      licenseNumber: read.licenceNumber,
+      issuedAt: read.issuedAt,
+      expiresAt: read.expiresAt,
+      notes: sheetNotes,
+      kind: read.ownership === 'company' ? read.kind : null,
+      militaryExemption: read.ownership === 'personal' ? exemption : null,
+    };
+    return { kind: 'create', set: fresh, conflicts };
+  }
+
+  reconcile('licenseNumber', mine.licenseNumber, read.licenceNumber, set, conflicts);
+  reconcile('issuedAt', mine.issuedAt, read.issuedAt, set, conflicts);
+  reconcile('expiresAt', mine.expiresAt, read.expiresAt, set, conflicts);
+  reconcile('notes', mine.notes, sheetNotes, set, conflicts);
+  if (read.ownership === 'company') reconcile('kind', mine.kind, read.kind, set, conflicts);
+  else reconcile('militaryExemption', mine.militaryExemption, exemption, set, conflicts);
+
+  return Object.keys(set).length === 0
+    ? { kind: 'nothing', id: mine.id, conflicts }
+    : { kind: 'fill', id: mine.id, version: mine.version, set, conflicts };
+};
+
+/** A cycle that has not finished: the one a row is about. `issued` and `rejected` end a cycle. */
+const OPEN_STATUSES = new Set(['notStarted', 'documentsGenerated', 'filedWithStation', 'underCriminalCheck']);
+
+/**
+ * What to do about a practice row.
+ *
+ * THE STATUS IS NOT SET HERE. A practice licence moves along its chain through its own request, and
+ * the contract is emphatic that the transition map is the only thing allowed to move it. The plan
+ * says which cycle to fill and what to put in it; `run.ts` asks the service to move it afterwards,
+ * where the map can refuse.
+ */
+export const planPracticeRow = (
+  read: RowReading,
+  existing: readonly ExistingPracticeLicence[],
+): RowPlan => {
+  const set: Record<string, string | boolean | null> = {};
+  const conflicts: Conflict[] = [];
+  // The open cycle, or — where every cycle is finished — nothing, so a new one is opened. 103 of
+  // the live rows are `notStarted` and empty, which is exactly the cycle this fills.
+  const open = existing.find((licence) => OPEN_STATUSES.has(licence.status));
+
+  if (open === undefined) {
+    return {
+      kind: 'create',
+      set: {
+        licenceNumber: read.licenceNumber,
+        issuedAt: read.issuedAt,
+        expiresAt: read.expiresAt,
+        kind: read.kind,
+        notes: read.notes,
+      },
+      conflicts,
+    };
+  }
+
+  reconcile('licenceNumber', open.licenceNumber, read.licenceNumber, set, conflicts);
+  reconcile('issuedAt', open.issuedAt, read.issuedAt, set, conflicts);
+  reconcile('expiresAt', open.expiresAt, read.expiresAt, set, conflicts);
+  reconcile('kind', open.kind, read.kind, set, conflicts);
+  reconcile('notes', open.notes, read.notes, set, conflicts);
+
+  return Object.keys(set).length === 0
+    ? { kind: 'nothing', id: open.id, conflicts }
+    : { kind: 'fill', id: open.id, version: open.version, set, conflicts };
+};

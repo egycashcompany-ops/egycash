@@ -106,11 +106,13 @@ export const matchName = (
   const named = [cell.folded, cell.foldedWithoutBranch].filter(
     (form): form is string => form !== null && form !== '',
   );
-  const attempts: readonly { key: string; from: ReadonlyMap<string, readonly DirectoryPerson[]> }[] =
-    [
-      ...named.map((key) => ({ key, from: directory.byName })),
-      ...named.map((key) => ({ key: spaceless(key), from: directory.bySpaceless })),
-    ];
+  const attempts: readonly {
+    key: string;
+    from: ReadonlyMap<string, readonly DirectoryPerson[]>;
+  }[] = [
+    ...named.map((key) => ({ key, from: directory.byName })),
+    ...named.map((key) => ({ key: spaceless(key), from: directory.bySpaceless })),
+  ];
 
   const hit = attempts.find((attempt) => (attempt.from.get(attempt.key) ?? []).length > 0);
   const candidates = hit === undefined ? [] : (hit.from.get(hit.key) ?? []);

@@ -55,15 +55,7 @@ const UNITS = ['atm'] as const;
  * last word of the name with nothing between, «حامل تجريبي الشروق», 20 rows. Both are the owner's rule
  * at work: «اي حد جمبو اسم فرع حطو فالفرع دا» (2026-12-24).
  */
-const BRANCHES = [
-  'المهندسين',
-  'طنطا',
-  'اسيوط',
-  'اسكندريه',
-  'اكتوبر',
-  'بورسعيد',
-  'الشروق',
-] as const;
+const BRANCHES = ['المهندسين', 'طنطا', 'اسيوط', 'اسكندريه', 'اكتوبر', 'بورسعيد', 'الشروق'] as const;
 
 /**
  * Read one «الإسم» cell.
@@ -93,7 +85,10 @@ export const readNameCell = (raw: string | null | undefined): NameCell => {
   }
 
   // Digits are never part of a name: a serial or a date fragment that ran into the cell.
-  name = name.replace(/[0-9]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+  name = name
+    .replace(/[0-9]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
 
   // A branch is a word, not a date: «/ 5/2025» names no branch.
   const afterSlash = tail !== '' && !/\d/u.test(tail) ? tail : null;

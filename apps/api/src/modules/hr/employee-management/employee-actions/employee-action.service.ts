@@ -37,7 +37,7 @@ import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { cairoCalendarDate, cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { isActiveBranch, moveOperatingBranch } from '../../shared/operating-branch';
 import { auditService } from '../../../../platform/audit';
-import { emit } from '../../../../platform/kernel/event-bus';
+import { emit, nudgeOutboxRelay } from '../../../../platform/kernel/event-bus';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { notificationsService } from '../../../../platform/notifications';
 // No `branchService` here on purpose: nothing in the action vocabulary needs a branch's CODE.
@@ -88,6 +88,30 @@ const rehireMoveDate = (hiredAt: Date): Date => {
   const today = cairoToday();
   const hired = cairoCalendarDate(hiredAt);
   return hired.getTime() > today.getTime() ? today : hired;
+};
+
+/** The same calendar day in Cairo, whatever hour either was stored with. */
+const sameDay = (a: Date, b: Date): boolean =>
+  cairoCalendarDate(a).getTime() === cairoCalendarDate(b).getTime();
+
+const probationEndOf = (hiredAt: Date, months: number): Date => {
+  const endDate = new Date(hiredAt);
+  endDate.setMonth(endDate.getMonth() + months);
+  return endDate;
+};
+
+/** Somebody who left and came back was hired again on the day they left, or after it. */
+const assertAfterLastExit = (
+  employee: Pick<EmployeeDoc, 'employmentPeriods'>,
+  hiredAt: Date,
+): void => {
+  const day = cairoCalendarDate(hiredAt).getTime();
+  const overlaps = employee.employmentPeriods.some(
+    (period) => period.exitedAt !== null && day < cairoCalendarDate(period.exitedAt).getTime(),
+  );
+  if (overlaps) {
+    throw new BusinessRuleError('the hire date is before the end of an earlier employment here');
+  }
 };
 
 type AnyAction = EmploymentAction | CompensationAction | ExitAction | RehireAction;
@@ -353,6 +377,13 @@ class EmployeeActionService {
         }
         return;
       }
+      case 'dataCorrection': {
+        if (sameDay(input.hiringDate, employee.hiredAt)) {
+          throw new BusinessRuleError('this is already the hire date');
+        }
+        assertAfterLastExit(employee, input.hiringDate);
+        return;
+      }
       default:
         return;
     }
@@ -391,12 +422,22 @@ class EmployeeActionService {
           })),
         ],
       });
-      await emit(HrEmployeeEvents.EmployeeActionApplied, {
+      const applied = {
         employeeId: String(employee._id),
         actionId: String(action._id),
         code: employee.code,
         type: action.type,
-      });
+      };
+      if (action.type === 'dataCorrection') {
+        // Leave works the year's balance out again from this one, so it must survive a restart.
+        await emit(HrEmployeeEvents.EmployeeActionApplied, applied, { reliable: true })
+          .then(nudgeOutboxRelay)
+          .catch((emitErr: unknown) => {
+            logger.error({ err: emitErr, ...applied }, 'hire date change event not written');
+          });
+      } else {
+        await emit(HrEmployeeEvents.EmployeeActionApplied, applied);
+      }
       // After the save, on the reliable tier: attendance recomputes the days this moves (design
       // §5.4), and a consumer re-reading the employee must find the new branch already there.
       // The action is applied and saved by now: a failed emit is logged, never turned into a
@@ -613,8 +654,40 @@ class EmployeeActionService {
       }
       case 'dataCorrection': {
         const newHiredAt = new Date(String(p['hiringDate']));
-        changes.push({ field: 'hiredAt', from: employee.hiredAt.toISOString(), to: newHiredAt.toISOString() });
+        const oldHiredAt = employee.hiredAt;
+        assertAfterLastExit(employee, newHiredAt);
+        changes.push({
+          field: 'hiredAt',
+          from: oldHiredAt.toISOString(),
+          to: newHiredAt.toISOString(),
+        });
         employee.hiredAt = newHiredAt;
+        // What was taken from the hire date follows it; a date somebody set on its own stays.
+        const { startDate, probationMonths } = employee.employment;
+        if (sameDay(startDate, oldHiredAt)) {
+          changes.push({
+            field: 'employment.startDate',
+            from: startDate.toISOString(),
+            to: newHiredAt.toISOString(),
+          });
+          employee.employment.startDate = newHiredAt;
+        }
+        const { probation } = employee;
+        if (
+          probation != null &&
+          probation.confirmedAt === null &&
+          probation.extendedTo === null &&
+          probation.endDate !== null &&
+          sameDay(probation.endDate, probationEndOf(oldHiredAt, probationMonths))
+        ) {
+          const endDate = probationEndOf(newHiredAt, probationMonths);
+          changes.push({
+            field: 'probation.endDate',
+            from: probation.endDate.toISOString(),
+            to: endDate.toISOString(),
+          });
+          probation.endDate = endDate;
+        }
         // `hiredAt` is the current employment's, or the last one's: never an earlier one's.
         const current =
           employee.employmentPeriods.find((per) => per.exitedAt === null) ??
@@ -1070,8 +1143,7 @@ class EmployeeActionService {
     // Reset the lifecycle: probation-first (D1; 0 months ⇒ straight to active).
     employee.exit = null;
     if (employment.probationMonths > 0) {
-      const endDate = new Date(hiredAt);
-      endDate.setMonth(endDate.getMonth() + employment.probationMonths);
+      const endDate = probationEndOf(hiredAt, employment.probationMonths);
       employee.probation = { endDate, confirmedAt: null, confirmedBy: null, extendedTo: null, failed: false };
       await statusChange('probation');
     } else {

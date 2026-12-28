@@ -36,6 +36,8 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { EvaluationModel } from '../../src/modules/hr/recruitment/evaluations/evaluation.model';
+import { ScreeningModel } from '../../src/modules/hr/recruitment/screening/screening.model';
 import { type AuthContext } from '../../src/shared/types';
 import { mutated } from './helpers/workflow-envelope';
 import { nextNationalId } from './helpers/national-id';
@@ -105,11 +107,14 @@ const stageIdOf = async (key: string): Promise<string> => {
   return found.id;
 };
 
-const register = async (fullNameAr: string): Promise<ApplicantDto> => {
+const register = async (
+  fullNameAr: string,
+  nationalId = nextNationalId(),
+): Promise<ApplicantDto> => {
   const res = await asAdmin('post', '/hr/applicants').send({
     sourceId: await sourceId(),
     intakeChannel: 'internal',
-    identity: { nationalId: nextNationalId(), fullNameAr, nationality: 'Egyptian' },
+    identity: { nationalId, fullNameAr, nationality: 'Egyptian' },
     contact: { primaryPhone: nextPhone() },
   });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
@@ -378,6 +383,244 @@ describe('correcting a decision (D7) — allowed while nothing has been built on
       version: mutated<EvaluationDto>(decided).version,
     });
     expect(corrected.status, JSON.stringify(corrected.body)).toBe(200);
+  });
+});
+
+describe('changing the decision that rejected a candidate brings them back', () => {
+  const statusOf = async (id: string): Promise<string> =>
+    data<ApplicantDto>(await asAdmin('get', `/hr/applicants/${id}`)).status;
+  const stateOf = async (id: string): Promise<WorkflowStateDto> =>
+    data<WorkflowStateDto>(await workflowOf(id));
+
+  const decideScreening = (
+    id: string,
+    outcome: 'accepted' | 'rejected',
+    version: number,
+    first = false,
+  ) =>
+    first
+      ? asAdmin('post', `/hr/screenings/${id}/decide`).send({ outcome, reason: 'سبب', version })
+      : asAdmin('patch', `/hr/screenings/${id}/decision`).send({ outcome, reason: 'سبب', version });
+  const decideCheck = (id: string, decision: 'approved' | 'rejected', version: number) =>
+    asAdmin('patch', `/hr/evaluations/${id}/decision`).send({ decision, reason: 'سبب', version });
+
+  /** The check of this phase that is live now — the newest attempt. */
+  const checkOf = async (applicantId: string, phaseKey: string): Promise<EvaluationDto> => {
+    const rows = (await evaluationsOf(applicantId))
+      .filter((e) => e.phaseKey === phaseKey)
+      .sort((a, b) => b.attempt - a.attempt);
+    if (rows[0] === undefined) throw new Error(`no ${phaseKey} check`);
+    return rows[0];
+  };
+
+  it('a rejected screening turned accepted opens the first interview', async () => {
+    const applicant = await register('مُرشَّح مرفوض في الفرز');
+    const screening = await screeningOf(applicant.id);
+    const rejected = await decideScreening(screening.id, 'rejected', screening.version, true);
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
+    expect(await interviewsOf(applicant.id)).toEqual([]);
+
+    // The state names the decision and the version a correction needs, so the applicant's own page
+    // can offer it without reading the screening.
+    const out = await stateOf(applicant.id);
+    expect(out.rejections).toEqual([
+      {
+        kind: 'screening',
+        refId: null,
+        key: 'screening',
+        name: null,
+        recordId: screening.id,
+        version: mutated<ScreeningDto>(rejected).version,
+      },
+    ]);
+
+    const lifted = await decideScreening(screening.id, 'accepted', out.rejections[0]!.version);
+    expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+    // The same response already says they are back.
+    const workflow = (lifted.body as { data: { workflow: WorkflowStateDto } }).data.workflow;
+    expect(workflow.applicantStatus).toBe('new');
+    expect(workflow.stage?.kind).toBe('interview');
+    expect(workflow.rejections).toEqual([]);
+    expect((await interviewsOf(applicant.id)).map((i) => [i.stageKey, i.status])).toEqual([
+      ['firstInterview', 'waiting'],
+    ]);
+  });
+
+  it('a failed round turned passed opens the next one', async () => {
+    const applicant = await register('مُرشَّح راسب في المقابلة');
+    const screening = await screeningOf(applicant.id);
+    await decideScreening(screening.id, 'accepted', screening.version, true);
+    const passed = await passRound(applicant.id, 'firstInterview');
+    const decide = (outcome: 'passed' | 'failed', version: number) =>
+      asAdmin('patch', `/hr/interviews/${passed.id}/decision`).send({
+        outcome,
+        notes: 'سبب',
+        version,
+      });
+    const failed = await decide('failed', passed.version);
+    expect(failed.status, JSON.stringify(failed.body)).toBe(200);
+    expect(await statusOf(applicant.id)).toBe('rejected');
+
+    const lifted = await decide('passed', mutated<InterviewDto>(failed).version);
+    expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+    expect(await statusOf(applicant.id)).toBe('new');
+    const second = (await interviewsOf(applicant.id)).filter(
+      (i) => i.stageKey === 'secondInterview',
+    );
+    // The one the first pass opened was closed by the rejection; a fresh attempt replaces it.
+    expect(second.map((i) => i.status).sort()).toEqual(['cancelled', 'waiting']);
+  });
+
+  it('a rejected check turned approved re-opens the other check and the offer that ran beside it', async () => {
+    const { applicant } = await atTheChecks('مُرشَّح مرفوض في فحص');
+    const current = data<ApplicantDto>(await asAdmin('get', `/hr/applicants/${applicant.id}`));
+    const moved = await asAdmin('post', `/hr/applicants/${applicant.id}/move-to-offer`).send({
+      version: current.version,
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const security = await checkOf(applicant.id, 'securityCheck');
+    const rejected = await decideCheck(security.id, 'rejected', security.version);
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(200);
+    expect((await checkOf(applicant.id, 'medicalExam')).status).toBe('cancelled');
+
+    // The offer the rejection withdrew used to count as «somebody acted», so this was refused.
+    const lifted = await decideCheck(
+      security.id,
+      'approved',
+      mutated<EvaluationDto>(rejected).version,
+    );
+    expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+    expect(await statusOf(applicant.id)).toBe('new');
+    const medical = await checkOf(applicant.id, 'medicalExam');
+    expect([medical.status, medical.attempt]).toEqual(['waiting', 2]);
+    const live = (await stateOf(applicant.id)).stageRecords;
+    expect(
+      live
+        .filter((r) => r.key === 'jobOffer')
+        .map((r) => r.status)
+        .sort(),
+    ).toEqual(['waiting', 'withdrawn']);
+
+    // Out and back a second time: what they have passed since is not asked for again.
+    const again = await decideCheck(medical.id, 'rejected', medical.version);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    const back = await decideCheck(medical.id, 'approved', mutated<EvaluationDto>(again).version);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(await statusOf(applicant.id)).toBe('new');
+    expect((await evaluationsOf(applicant.id)).filter((e) => e.status === 'waiting')).toEqual([]);
+    expect((await interviewsOf(applicant.id)).filter((i) => i.status === 'waiting')).toEqual([]);
+  });
+
+  it('a round passed after an earlier way back is not opened again', async () => {
+    const applicant = await register('مُرشَّح عاد مرتين');
+    const screening = await screeningOf(applicant.id);
+    const accepted = await decideScreening(screening.id, 'accepted', screening.version, true);
+    const out = await decideScreening(
+      screening.id,
+      'rejected',
+      mutated<ScreeningDto>(accepted).version,
+    );
+    await decideScreening(screening.id, 'accepted', mutated<ScreeningDto>(out).version);
+    // The first round is now on its second attempt; the cancelled first attempt is still there.
+    await passRound(applicant.id, 'firstInterview');
+    await passRound(applicant.id, 'secondInterview');
+    const security = await checkOf(applicant.id, 'securityCheck');
+    const rejected = await decideCheck(security.id, 'rejected', security.version);
+    const lifted = await decideCheck(
+      security.id,
+      'approved',
+      mutated<EvaluationDto>(rejected).version,
+    );
+    expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+    expect((await interviewsOf(applicant.id)).filter((i) => i.status === 'waiting')).toEqual([]);
+  });
+
+  it('clearing the last check that way moves them to the Job Offer stage', async () => {
+    const { applicant } = await atTheChecks('مُرشَّح آخر فحص');
+    const security = await checkOf(applicant.id, 'securityCheck');
+    await decideCheck(security.id, 'approved', security.version);
+    const medical = await checkOf(applicant.id, 'medicalExam');
+    const rejected = await decideCheck(medical.id, 'rejected', medical.version);
+    const lifted = await decideCheck(
+      medical.id,
+      'approved',
+      mutated<EvaluationDto>(rejected).version,
+    );
+    expect(lifted.status, JSON.stringify(lifted.body)).toBe(200);
+    expect((await stateOf(applicant.id)).stage?.kind).toBe('jobOffer');
+  });
+
+  it('somebody rejected at two stages stays out until the second decision is changed too', async () => {
+    const { applicant } = await atTheChecks('مُرشَّح مرفوض مرتين');
+    const security = await checkOf(applicant.id, 'securityCheck');
+    const rejected = await decideCheck(security.id, 'rejected', security.version);
+    // Two people deciding the two checks at the same moment.
+    const medical = await checkOf(applicant.id, 'medicalExam');
+    await EvaluationModel.updateOne({ _id: medical.id }, { $set: { status: 'rejected' } }).exec();
+    expect((await stateOf(applicant.id)).rejections).toHaveLength(2);
+
+    await decideCheck(security.id, 'approved', mutated<EvaluationDto>(rejected).version);
+    expect(await statusOf(applicant.id)).toBe('rejected');
+    const left = (await stateOf(applicant.id)).rejections;
+    expect(left.map((r) => r.recordId)).toEqual([medical.id]);
+
+    await decideCheck(medical.id, 'approved', left[0]!.version);
+    expect(await statusOf(applicant.id)).toBe('new');
+  });
+
+  it('restores somebody an earlier correction left out, and nobody still rejected', async () => {
+    const applicant = await register('مُرشَّح عالق');
+    const screening = await screeningOf(applicant.id);
+    const rejected = await decideScreening(screening.id, 'rejected', screening.version, true);
+    const restore = async () => {
+      const { version } = data<ApplicantDto>(
+        await asAdmin('get', `/hr/applicants/${applicant.id}`),
+      );
+      return asAdmin('post', `/hr/applicants/${applicant.id}/restore`).send({ version });
+    };
+    expect((await restore()).status).toBe(422);
+
+    // How a corrected screening used to leave them: accepted, and still rejected as a person.
+    await ScreeningModel.updateOne({ _id: screening.id }, { $set: { status: 'accepted' } }).exec();
+    expect(mutated<ScreeningDto>(rejected).status).toBe('rejected');
+    expect((await stateOf(applicant.id)).rejections).toEqual([]);
+    const restored = await restore();
+    expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+    expect(await statusOf(applicant.id)).toBe('new');
+    expect((await interviewsOf(applicant.id)).map((i) => i.status)).toEqual(['waiting']);
+  });
+
+  it('and when every check was approved meanwhile, restoring leads to the Job Offer stage', async () => {
+    const { applicant } = await atTheChecks('مُرشَّح عالق بعد الفحوص');
+    const security = await checkOf(applicant.id, 'securityCheck');
+    await decideCheck(security.id, 'approved', security.version);
+    const medical = await checkOf(applicant.id, 'medicalExam');
+    await decideCheck(medical.id, 'rejected', medical.version);
+    // The correction before this change: the check approved, the person still rejected.
+    await EvaluationModel.updateOne({ _id: medical.id }, { $set: { status: 'approved' } }).exec();
+    const { version } = data<ApplicantDto>(await asAdmin('get', `/hr/applicants/${applicant.id}`));
+    const restored = await asAdmin('post', `/hr/applicants/${applicant.id}/restore`).send({
+      version,
+    });
+    expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+    expect((await stateOf(applicant.id)).stage?.kind).toBe('jobOffer');
+  });
+
+  it('refuses while the same person is active under another application', async () => {
+    const nationalId = nextNationalId();
+    const applicant = await register('مُرشَّح قدّم مرتين', nationalId);
+    const screening = await screeningOf(applicant.id);
+    const rejected = await decideScreening(screening.id, 'rejected', screening.version, true);
+    await register('مُرشَّح قدّم مرتين', nationalId);
+
+    const res = await decideScreening(
+      screening.id,
+      'accepted',
+      mutated<ScreeningDto>(rejected).version,
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect((res.body as { error: { code: string } }).error.code).toBe('APPLICANT_ALREADY_ACTIVE');
+    expect((await screeningOf(applicant.id)).status, 'nothing was changed').toBe('rejected');
   });
 });
 

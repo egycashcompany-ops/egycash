@@ -113,7 +113,7 @@ class EvaluationRepository extends BaseRepository<EvaluationDoc> {
     if (!Types.ObjectId.isValid(applicantId)) return [];
     return this.model
       .find({ applicantId: new Types.ObjectId(applicantId), isDeleted: false })
-      .sort({ phaseOrder: 1 })
+      .sort({ phaseOrder: 1, attempt: 1 })
       .lean<EvaluationDoc[]>()
       .exec();
   }

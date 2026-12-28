@@ -30,6 +30,7 @@ import {
   isCorrectable,
   isPassed,
   liveStageRows,
+  rejectionsIn,
   STAGE_KIND,
   type LiveStageRow,
 } from './stage-frontier';
@@ -122,13 +123,14 @@ export const buildWorkflowState = async (
   // A candidate who has left the pipeline (hired, rejected, withdrawn) stands nowhere: their rows
   // all carry terminal statuses, which is exactly how they left every queue (I10/I14).
   const live = currentOf(rows);
+  const rejected = applicant.status === 'rejected';
   const stageRecords: StageRecordStateDto[] = rows.map((row) => ({
     recordId: row.recordId,
     key: row.key,
     status: row.status,
     attempt: row.attempt,
     passed: isPassed(rows, row.rank),
-    correctable: isCorrectable(rows, row.rank),
+    correctable: isCorrectable(rows, row.rank) || (rejected && row.rejects),
   }));
 
   // Moving to the Job Offer stage is HR's explicit call (I11) and belongs with the other two
@@ -161,6 +163,13 @@ export const buildWorkflowState = async (
     placement: placementDto(applicant.placement ?? emptyPlacement()),
     placementLabel: labelDto(applicant.placementLabel ?? emptyPlacementLabel()),
     stageRecords,
+    rejections: rejected
+      ? rejectionsIn(rows).map((row) => ({
+          ...stageRef(row),
+          recordId: row.recordId,
+          version: row.version,
+        }))
+      : [],
     availableActions: availableActions(
       live === null ? 'applicant' : live.object,
       (live === null ? applicant.status : live.status) as WorkflowStatus,

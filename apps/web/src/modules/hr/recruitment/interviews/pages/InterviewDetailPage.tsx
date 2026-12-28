@@ -29,6 +29,7 @@ import { UserName } from '../components/UserName';
 import { ReassignPanelDialog } from '../components/ReassignPanelDialog';
 import { CancelInterviewDialog } from '../components/CancelInterviewDialog';
 import { DecideInterviewDialog } from '../components/DecideInterviewDialog';
+import { LiftRejectionDialog, type LiftedRejection } from '../../shared/LiftRejectionDialog';
 import { SkipInterviewerDialog } from '../components/SkipInterviewerDialog';
 import { DISPLAY, DocumentWall, FactBento, RoomHero, SHEET } from '../components/InterviewRoom';
 import { ProposedRole } from '../components/ProposedRole';
@@ -76,6 +77,7 @@ export const InterviewDetailPage = (): JSX.Element => {
   const [reassignOpen, setReassignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOutcome, setEditOutcome] = useState<InterviewDecision | null>(null);
+  const [lift, setLift] = useState<LiftedRejection | null>(null);
   const [skipTarget, setSkipTarget] = useState<string | null>(null);
 
   if (isLoading) {
@@ -104,6 +106,12 @@ export const InterviewDetailPage = (): JSX.Element => {
   const readOnly = authority.isPassed(iv.id);
   // A correction is still possible while nothing has been built on the outcome (D7).
   const correctable = authority.isCorrectable(iv.id);
+  // Changing the rejection that keeps the candidate out brings them back, so it says so.
+  const editDecision = (): void => {
+    const rejection = authority.state?.rejections.find((r) => r.recordId === iv.id);
+    if (rejection !== undefined) setLift(rejection);
+    else setEditOutcome(iv.outcome === 'passed' ? 'failed' : 'passed');
+  };
   const isLive = !readOnly && (iv.status === 'scheduled' || iv.status === 'inProgress');
   const open = isLive || (!readOnly && iv.status === 'waiting');
   const mine = me === null ? null : (iv.panel.find((p) => p.interviewerId === me.id) ?? null);
@@ -157,7 +165,7 @@ export const InterviewDetailPage = (): JSX.Element => {
               size="sm"
               variant="ghost"
               className="mt-3"
-              onClick={() => setEditOutcome(iv.outcome === 'passed' ? 'failed' : 'passed')}
+              onClick={editDecision}
             >
               {t('interviews.actions.editDecision')}
             </Button>
@@ -354,6 +362,13 @@ export const InterviewDetailPage = (): JSX.Element => {
           interviewId={iv.id}
           outcome={editOutcome}
           version={iv.version}
+        />
+      )}
+      {lift !== null && (
+        <LiftRejectionDialog
+          applicantId={iv.applicantId}
+          rejection={lift}
+          onClose={() => setLift(null)}
         />
       )}
       {skipTarget !== null && (

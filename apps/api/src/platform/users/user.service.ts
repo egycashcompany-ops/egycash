@@ -92,6 +92,13 @@ const auditSnapshot = (doc: UserDoc): Record<string, unknown> => ({
   'organization.jobTitleId': doc.organization.jobTitleId,
 });
 
+/**
+ * The person chose a password. The same test `accountStatusOf` makes, asked of a suspended or locked
+ * account too.
+ */
+const isActivated = (doc: Pick<UserDoc, 'status' | 'passwordHash'>): boolean =>
+  doc.status !== 'invited' && doc.passwordHash !== null;
+
 /** One login, as `accountFactsAmong` answers it. */
 export interface AccountFacts {
   username: string | null;
@@ -606,8 +613,7 @@ class UserService {
         {
           username: doc.username ?? null,
           phone: doc.phone ?? null,
-          // The same test `accountStatusOf` makes, asked of a suspended or locked account too.
-          activated: doc.status !== 'invited' && doc.passwordHash !== null,
+          activated: isActivated(doc),
           accountStatus: this.accountStatusOf(doc),
           createdAt: doc.createdAt,
           activatedAt: doc.security.activatedAt ?? null,
@@ -615,6 +621,17 @@ class UserService {
         },
       ]),
     );
+  }
+
+  /**
+   * The ids of every live login, apart by whether it was activated — for a list of people filtered by
+   * it. The same answer `accountFactsAmong` gives about each.
+   */
+  async loginIdsByActivation(): Promise<{ activated: string[]; notActivated: string[] }> {
+    const docs = await userRepository.listForActivation();
+    const idsOf = (activated: boolean): string[] =>
+      docs.filter((doc) => isActivated(doc) === activated).map((doc) => String(doc._id));
+    return { activated: idsOf(true), notActivated: idsOf(false) };
   }
 
   async findByEmail(email: string): Promise<UserDoc | null> {

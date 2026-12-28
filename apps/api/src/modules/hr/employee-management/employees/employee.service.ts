@@ -74,6 +74,7 @@ import { loadReportingRoutes, managersToTell } from '../../reporting-lines';
 import { type OfferTerms } from '../../recruitment/job-offers/job-offer.model';
 // File import (not the barrel) — the barrel would close an import cycle via the actions service.
 import { employeeActionRepository } from '../employee-actions/employee-action.repository';
+import { accountClause } from './employee-account';
 import { employeeRepository, type EmployeeListFilter } from './employee.repository';
 import { nextEmployeeNumber, raiseEmployeeSequenceTo } from './employee-sequence';
 import { buildEmployeeCode } from './employee-number';
@@ -1473,6 +1474,7 @@ class EmployeeService {
       address: query.address,
       phone: query.phone,
       idCard: query.idCard,
+      login: await accountClause(query),
     };
   }
 

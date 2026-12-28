@@ -306,6 +306,30 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the stock and the goods receipts, as files.** P5.10a of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §8.3): the system's API gives three files that open in Excel:
+  what each warehouse holds, every movement of the stock, and the goods receipts, «أذون الاستلام». **No page has a
+  button for them yet:** the buttons come with P5.W6.
+  - The file of the purchase orders, which «أوامر الشراء» has already, has a new column at once, «الكمية المستلمة»,
+    between the quantity ordered and the one cancelled: how much of each item was received, less what a return gave back
+    to the order.
+  - There are two new permissions. «تصدير أرصدة المخزون وحركته وكروته» takes the files of the stock, and the ready-made
+    roles «مدير الشئون الإدارية» and «المراجع الداخلي» get it with this update. «تصدير أذون الاستلام» takes the file of
+    the goods receipts, and «المراجع الداخلي» alone gets it. Whoever holds one of these roles has them at once.
+  - A file has every row that the filters find, in the language of whoever takes it, and only of the warehouses within
+    reach of that permission. The movements are taken for a year at most at a time, as on their page.
+  - The file of the balances says of each item in each warehouse how much is on hand, its minimum, whether it reached
+    the minimum or ran out, and when it last moved. Filtered by one of those two levels, it also says how much is on
+    order, to whoever may see purchase orders.
+  - In the file of the movements a quantity that left a warehouse is negative, so that the column adds up. What a unit
+    cost is there for whoever may see the purchase orders of the whole company, and for nobody else.
+  - The file of the goods receipts has a row for each item: how much was delivered, accepted and refused, and why, how
+    much was returned, and who posted the receipt. Drafts and cancelled receipts are in it, each with its status. Prices
+    are there for whoever may see the receipt's purchase order, once the receipt is posted.
+  - Each download has a row in the audit trail: who took which file, with which filters, how many rows, and whether it
+    was taken to its end.
+  - A code or a title that Excel would turn into a date, such as a warehouse coded OCT-01 or «May 2026», stays as it was
+    written. The files of the purchase orders, the comparison of quotations and Marketing's contracts gain this too.
 - **Administrative Affairs: the printed papers of the warehouses, and their signed copies.** P5.9 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.3, §8.1): the system's API gives everything that the paper of
   a goods receipt, «إذن استلام», of a supplier return, «مرتجع مشتريات», and of a stock adjustment, «تسوية مخزنية», says,

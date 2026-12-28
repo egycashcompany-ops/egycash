@@ -7412,6 +7412,57 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change while P5.W6, which prints and files by it, is not merged. The
     counts of prints and the links to the copies stay stored and are read by nothing, the filed copies stay in Files,
     and the key leaves the storekeeper's role at the next start.
+- **P5.10a built** (2026-12-28). The stock and the goods receipts as files, through the API alone, as the P5 re-detail's
+  §4.1, §7.14, §8.3 and §9.3 say. `GET /stock-balances/export`, `/stock-movements/export` and `/goods-receipts/export`
+  answer with a CSV file of all that their list's filters find, under two keys of their own:
+  `administrationStock.export`, which the affairs manager's role and the auditor's gain, and
+  `administrationGoodsReceipt.export`, the auditor's alone. The purchase orders' file, which people take already, says
+  how much of each line was received. No page has a button for the three before P5.W6. P5.10 is two pull requests (§3,
+  corrected there); the cards and the integrity report are the second. Where the code had to choose, or does other than
+  the re-detail says:
+  - *A file is its list without the pages, under a key of its own.* It takes the list's filters, refuses a page, and
+    finds what `.export` reaches, whatever `.view` does. The key opens no list, and a list's key opens no file.
+  - *What a reader may not see has no column:* a movement's cost, but for a reader of the whole company's orders; what
+    is on order, but with a level and for a reader of orders; a receipt's prices, but for a reader of orders. A price's
+    cell is empty where that key does not reach the branch that bought, and on a receipt that is not posted.
+  - *The names of a file of the stock are read once, before its first header,* so one that cannot be read is an error
+    and no file. A row that was posted meanwhile is kept, with an empty cell for each name that was not asked, and for
+    what is on order: 0 there would say that nothing is coming. The receipts' file has the names that each receipt
+    holds.
+  - *«المستوى» is one column:* «نفد الرصيد» at 0, with a minimum or without, before «بلغ الحد الأدنى».
+  - *What left a store is below zero in the movements' file,* so that its column adds up. A return that was `damaged` is
+    «تالف» and a write-off «تلف», so a reason has its words by the kind of its movement.
+  - *The receipts' file has every status,* a draft with no line as one row. A filter by item finds receipts, and gives
+    them with all their lines, as the register finds them. A range is of days of posting, so it leaves out what is not
+    posted. What came is «المُسلَّم من المورد» there: in the orders' file «الكمية المستلمة» is what was accepted.
+  - *A minute of MongoDB's work, and its disk to sort on* (`shared/whole-read.ts`; §8.3, added there), as Gold's report
+    has. The api's own ceiling of 30 seconds does not reach a cursor, and still holds the names read before it. There is
+    no cap on rows (C23 there).
+  - *A code that reads as a day stays text* (§8.3, added there): a store may be coded `OCT-01`, which a spreadsheet
+    turns into the first of October. The helper is shared, so the files of the orders, of the requests for quotation and
+    of Marketing's contracts have it too.
+  - *A download has its row of the trail once it is over,* with the rows handed over and whether it ended: one that
+    broke, or that its reader left, says that it did not. A row that cannot be written is alarmed and refuses nothing,
+    for the file has gone by then. A `HEAD` gets the headers alone and leaves no row.
+  - *One spec of the web turned over here and not in P5.W6* (§12.3, corrected there):
+    `administration-api-contract.spec.ts` counts the routes of the stock's file.
+  - *Working defaults, for the owner:* that a receipt's price is empty in the file until the receipt is posted, and on a
+    cancelled one; that the file has every status; that a filter by item gives whole receipts; and that a reader of the
+    whole company who chooses a branch in the top bar finds no price of an order that another branch bought, and still
+    every movement's cost, as on the screens.
+  - *Seen, and left as it is:* whoever reads the orders of one branch alone finds 0 on order of goods that another
+    branch bought for its store, in the file as in the list (P5.2); «رحَّله» of a receipt is the one name that the
+    receipt stored, the same in both languages; and the purchase orders' file has no limit of time.
+  - *Not measured on real data* (§12.4, added there): the company has no staging, and no store starts before P5.12. On a
+    developer's machine, shared with other work, a file of 40,000 movements took about five seconds.
+  - *The tests are one file more* (§12.2, corrected there), `administration-stock-exports.spec.ts`, 24 cases over the
+    returns' world, which read each file as Excel does: what it says in both languages, that it holds what its list
+    lists, who takes it and what is in theirs, and what the trail has of a download that was left, broken or refused.
+  - *Size:* about 1,050 lines of code and 2,990 of specs. A run of CI takes about 11 minutes.
+  - *Files §13 there did not name* (added there): `shared/whole-read.ts`, and the receipts' repository and lifecycle.
+  - *Rollback* (RK-30; §15 there): revert the change, after P5.10b and while P5.W6 is not merged. Nothing is stored but
+    rows of the trail, which stay. The two keys leave the ready-made roles at the next start, and the orders' file loses
+    its column.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

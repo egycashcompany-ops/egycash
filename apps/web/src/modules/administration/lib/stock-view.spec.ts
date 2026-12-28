@@ -15,9 +15,11 @@ import {
   type AdministrationStockMovementKind,
 } from '@ecms/contracts';
 import { balanceRow, movementRow } from '../stock-fixtures';
+import { stockItemCardPath } from './stock-card-view';
 import {
   STOCK_DOCUMENT_PATHS,
   STOCK_MOVEMENT_TONE,
+  daysOfBalance,
   defaultStockRange,
   isMovementKind,
   isStockLevel,
@@ -183,6 +185,21 @@ describe('where a balance’s row leads', () => {
       const moved = addDaysYmd(TODAY, -daysAgo);
       expect(stockRangeProblem(range), String(daysAgo)).toBeNull();
       expect(range.from <= moved && moved <= range.to, String(daysAgo)).toBe(true);
+    }
+  });
+
+  it('is on the same days whether it opens the movements or the item’s card (P5.W6b)', () => {
+    for (const daysAgo of [5, 30, 700]) {
+      const { lastMovementAt } = balanceRow({
+        lastMovementAt: `${addDaysYmd(TODAY, -daysAgo)}T10:00:00.000Z`,
+      });
+      const card = stockItemCardPath(
+        { itemId: 'i-1', warehouseId: 'w-1', ...daysOfBalance({ lastMovementAt }, TODAY) },
+        TODAY,
+      );
+      expect(Object.fromEntries(new URLSearchParams(card.split('?')[1])), String(daysAgo)).toEqual(
+        asked(daysAgo),
+      );
     }
   });
 

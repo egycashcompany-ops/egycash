@@ -1,9 +1,10 @@
-// What becomes of a print asked for on a record, for every paper of the module: the tab's own words, one print
+// What becomes of a print asked for on a page, for every paper of the module: the tab's own words, one print
 // at a time, and why none came, in a toast. A paper that printed says nothing: its tab does.
 //
 // TWO KINDS (P5 plan §8.1). A FORM is not counted: an RFQ's two papers, a supplier return's, a stock
-// adjustment's. A PAPER OF RECORD is: a purchase order's and a goods receipt's, whose print may have been
-// counted though its reader has no paper, and then the toast says that in place of the failure.
+// adjustment's, and the stock's two cards (§8.2), which are of no record. A PAPER OF RECORD is: a purchase
+// order's and a goods receipt's, whose print may have been counted though its reader has no paper, and then
+// the toast says that in place of the failure.
 import { useState } from 'react';
 import { type useT } from '../../../platform/localization/useT';
 import { toast } from '../../../shared/ui/toast/toast-store';

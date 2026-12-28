@@ -7590,6 +7590,87 @@ Repository-wide findings outside this module are listed for the owner in
   - *Size:* about 760 lines of code and words and 1,810 of specs.
   - *Rollback* (RK-30; §15 there): revert the change, after P5.W6b where it is merged, and whatever is posted: it holds
     no data, no setting and no permission. A copy that was filed stays filed, and opens through the API.
+- **P5.W6b built** (2026-12-28). The item card «كارت صنف» and the warehouse card «كارت مخزن», each with its print and
+  its file, and the integrity report «مطابقة الأرصدة» have their pages, as the P5 re-detail's §8.2, §8.3, §9.4 and §13.2
+  say. It stands on what P5.10b built: no route of the API, key, topic, contract or navigation row changes. P5.W6 is
+  whole with it. Where the code had to choose, or does other than the re-detail says:
+  - *The balances on a card are the server's.* The opening and the closing are the whole range's on every page, and
+    nothing is worked out from the rows of one. So on a card of several pages the first row does not follow from the
+    opening, and two quiet lines say how many movements stand on the earlier pages and on the later ones. The pager, and
+    the way back from a page past the last, count movements and never the lines drawn.
+  - *An item's whole history in one store has a word in the address,* `from=start`, for an address with no `from` means
+    the last 30 days. It is never sent to the server, means nothing without a store, and goes when the store does.
+  - *That nothing moved is said between the two balances,* in one of three sentences: over every store within reach, in
+    one during the days, or in one ever. The last is said only of a history read to today. The warehouse card's empty
+    sentence speaks of the end of the days and not of the days, since an item that moved before them alone has a row
+    with nothing in and nothing out; it names the category where one is chosen.
+  - *The store's column is on the card of every store alone,* and so on its paper, which is then turned wide: on an
+    upright sheet nine columns cut each number over three lines. Any other item's card is printed upright.
+  - *The card of one store says over its table which store that is,* by its name, its code and its branch, out of the
+    answer (`CardWarehouse`). The box of the bar has the name alone, and stores of two branches may share one.
+  - *An earlier answer is kept from page to page of one card, and never from card to card.* The rows of a card do not
+    say whose they are, so the last item's balances would stand under the next one's name while it is read.
+  - *Why goods went back is not said under «الطرف الآخر»,* though the answer has it: it is not whom they went back to.
+    Of a receipt and a return the supplier stands there, and of an adjustment the reason.
+  - *The tab opens first, then the card is read* (§8.2, corrected there): `openFleetReport`, and not `printFleetReport`,
+    whose tab a browser blocks once an answer has come in between. A card is read a hundred rows at a time, one page
+    after another, since the server folds the item's whole history for each. Where the count of rows changed between two
+    of them, or a page failed, the tab is closed and the toast says why: a part is never printed as the card. One of
+    more than two hundred such pages is not printed either, and the toast has the words of a read too long.
+  - *A posting of an item already on a warehouse card leaves the count as it was,* so its print may hold rows read
+    seconds apart, each right for its own moment.
+  - *A paper is read without its page,* so it says what stood around it. The card of every store is of every store for
+    whoever holds the key for the whole company, and otherwise of those within the reach of the account that printed it,
+    for «نطاقك» on a filed sheet is nobody's. Then comes the branch chosen in the top bar, where it narrows what this
+    reader reads (`narrowingBranch`: one that another account left on the same computer narrows nothing, and the server
+    passes it over); and, on a store's card, the category. A name that could not be read fails the print. In Arabic and
+    in Latin figures, whatever the reader's.
+  - *It is printed on Fleet's form,* the first file of another module that this one imports, as IT, ATM and Operations
+    do: §8.2 there settles it, and the composer's head says so. The module's own letterhead stays that of its documents.
+  - *Neither the print nor the file is offered before an item or a store is chosen.* While the days are refused both are
+    held, with the page's own sentence as their title, as the movements' file is.
+  - *The page names a card's file as the server does* (§8.3, added there), by the code that the card itself brought.
+    Before a card has come, or where it could not be read, the day alone names it, and never the code of the card before
+    it.
+  - *The integrity report runs on a press alone.* Its key is under no subtree that a write or a signal reads again. The
+    press is a fetch of its own and never `refetch()`: with an answer held and no connection that one waits, says
+    nothing, and reads the whole ledger by itself once the server is back. A failure is tried once, and is said on the
+    page and in no toast. An answer is kept for ten minutes, each store's by itself; while a check runs, or after it
+    failed, no older one stands under it.
+  - *Its page looks at the scope itself,* `holdsOrgWide`, since `can()` knows none: a narrower holder is told why, with
+    nothing asked, and has no button to it on the stock page.
+  - *What the report says of itself comes from the answer:* its store and when it was read, never the box. A check that
+    is not of one store says that it did not run, and its zeroes are not drawn. While a branch is chosen the page says
+    that it does not narrow the report.
+  - *A difference is said to need an operator's command that the owner approves,* and never an adjustment, which moves
+    the balance and the ledger alike (§1.5 C29 there). It has no button and no link to the item's card, which reads the
+    same movements and would seem to settle it. The count of a request's line has the words of the request's own page,
+    «المدرج في أوامر شراء». Its document opens for whoever holds a key of that document's record: of an adjustment, an
+    order or a request `.approve` alone serves.
+  - *What a hand wrote is drawn as the report tells it* (§7.15 there). A movement of no document has a dash in the
+    document's place, 0 expected and what it moved recorded, and the sentence of that check says that every such one is
+    looked for. An item or a store that is on file no more, or came by what is no id, is «صنف غير موجود» or «مخزن غير
+    موجود».
+  - *The ways in:* a button on each balance's row, whose press does not also open the movements, on the days that hold
+    the last of them; the item's record, for a stock item; the movements, once an item is chosen, on the same store and
+    days; the stock page's header; each row of the warehouses, for a closed one too. The seed's spec holds a link to
+    each of the three pages.
+  - *Lifted:* the cells of a movement and the refusal of its days (`components/StockMovementCells.tsx`), and the item's
+    filter of a list's bar (`useStockedItemFilter`, in `components/ItemPicker.tsx`), both from the movements' page,
+    which draws as it did; `daysOfBalance`, `wasNotFound`, `holdsOrgWide` and `narrowingBranch`, each out of a function
+    that had it inside.
+  - *Files that §13.2 did not name* (added there): the two `-view.ts` of the cards and the report, the cells, and those
+    that the lift touched.
+  - *Owed:* both cards on a real printer, and their two files opened in Excel (§12.4). On Fleet's form a code may break
+    after its hyphen where a column or the line under the title runs short, and a second sheet repeats the head of the
+    table but not whose card it is: both are of the form that other modules print on. The report is several reads of up
+    to a minute each, and a gateway may cut it before the server answers; the page then has the words of a lost
+    connection, and the press is free again. No row of the sidebar is lit on the report's page, for its address lies
+    under none: the crumb leads to the stock.
+  - *Size:* about 2,640 lines of code and words and 3,770 of specs. Half of the code is the three pages.
+  - *Rollback* (RK-30; §15 there): revert the change, by itself, at any time: it holds no data, no setting and no
+    permission. P5.10b is not reverted before it, or the three pages answer that nothing was found; nor are P5.W6a2 and
+    P5.W6a1.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

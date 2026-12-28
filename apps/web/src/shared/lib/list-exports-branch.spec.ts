@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportGoodsReceipts } from '../../modules/administration/api/goods-receipts-api';
 import { exportPurchaseOrders } from '../../modules/administration/api/purchase-orders-api';
+import { exportItemCard, exportWarehouseCard } from '../../modules/administration/api/reports-api';
 import {
   exportStockBalances,
   exportStockMovements,
@@ -31,6 +32,11 @@ const LIST_EXPORTS = [
   ['/administration/stock-balances/export', () => exportStockBalances({})],
   ['/administration/stock-movements/export', () => exportStockMovements(days)],
   ['/administration/goods-receipts/export', () => exportGoodsReceipts({})],
+  ['/administration/reports/item-card/export', () => exportItemCard({ itemId: 'i-1', ...days })],
+  [
+    '/administration/reports/warehouse-card/export',
+    () => exportWarehouseCard({ warehouseId: 'w-1', ...days }),
+  ],
 ] as const;
 
 describe('a list written to a file goes under the command bar’s branch', () => {

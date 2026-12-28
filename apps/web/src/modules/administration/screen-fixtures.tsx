@@ -138,6 +138,14 @@ export const withBranchChosen = <T,>(run: () => T): T => {
 /** Text without its markup. */
 export const text = (markup: string): string => markup.replace(/<[^>]*>/gu, '').trim();
 
+/** What a card says over its table of the store it is of, part by part. */
+export const storeOver = (html: string): string[] =>
+  [
+    ...(/data-card-warehouse="">([\s\S]*?)<\/p>/u.exec(html)?.[1] ?? '').matchAll(
+      /<span[^>]*>([\s\S]*?)<\/span>/gu,
+    ),
+  ].map((part) => text(part[1] ?? ''));
+
 /** The table's column headings, in order. */
 export const headings = (html: string): string[] =>
   [...html.matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/gu)].map((m) => text(m[1] ?? ''));

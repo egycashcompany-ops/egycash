@@ -306,6 +306,27 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the item card, the warehouse card and the integrity report, on screen.** P5.W6b of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §8.2, §9.4): «كارت صنف», «كارت مخزن» and «مطابقة الأرصدة», of
+  P5.10b below, have their pages. The two cards stay empty until the first document moves stock.
+  - «كارت صنف» opens on the last 30 days. It shows the movements, the oldest first, between «رصيد أول المدة» and «رصيد
+    آخر المدة». For one warehouse, leaving «من تاريخ» empty reads the item's whole history there.
+  - «كارت مخزن» opens on the last 30 days too, and can be narrowed to a category. A row opens the card of its item, on
+    the same warehouse and the same days.
+  - Either card of one warehouse says over its table which one that is, by its name, its code and its branch, for two
+    warehouses may share a name.
+  - The item's card opens from a button on each row of «المخزون», from the item's own page, and from «حركة المخزون» once
+    an item is chosen; the warehouse's from «المخزون» and from each row of «المخازن».
+  - «طباعة» prints the whole card, whatever page of it is open, on the company's report form, under «المخازن». Whoever
+    may open a card may print it; nobody signs it, and it is not counted. The paper says which warehouse, item and days
+    the card is of, and the category or the branch that it was narrowed to. **It does not say that goods handed out on
+    paper are missing from the balances,** nor at what time it was read: the page says the first.
+  - «تصدير CSV», beside it, takes the card's file, for whoever holds the permission of that file.
+  - «مطابقة الأرصدة» opens from «المخزون» and runs when «إجراء المطابقة» is pressed, for one warehouse or for all. Where
+    it finds nothing it says «كل الأرصدة مطابقة لحركاتها.» Of a difference the page says that its cause is looked into
+    first, and that an operator's command, which the system's owner approves, then puts it right: a stock adjustment
+    does not. Whoever may not see the stock of the whole company has no button to it, and the page tells them why.
+  - No permission is new.
 - **Administrative Affairs: the signed copies of the warehouses' papers, and the stock as files, on screen.** P5.W6a2 of
   Phase 5 (`docs/12-planning/administration-module-phase-5.md` §8.1, §8.3, §9.4): a goods receipt, a supplier return and
   a stock adjustment keep on their pages the copy of their paper that was signed, and three lists are exported to CSV.
@@ -340,7 +361,7 @@ its entry here in the same PR.
     line of the goods stands on the sheet that is signed.
 - **Administrative Affairs: the item card, the warehouse card and the integrity report.** P5.10b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.13, §7.15): the system's API gives «كارت صنف», «كارت مخزن» and
-  «مطابقة الأرصدة». **No page draws them yet:** the pages come with P5.W6.
+  «مطابقة الأرصدة». Their pages came with P5.W6b, above.
   - «كارت صنف» lists every movement of an item, in one warehouse or in all those within the reader's reach, with the
     balance after each: what was there at the start, who it came from or went back to, or why it was adjusted, and what
     is left. In one warehouse it may go back to the first movement; over several, a year at most.

@@ -1,8 +1,11 @@
 // The stock the specs read (P5.W1a), as the API answers it: a store, what it holds of an item, the
-// movements that made it so, the adjustments that put it right (P5.W1b) with their paper (P5.W6a), and the
-// balances it opened with (P5.W2). Imported by specs only. The names and numbers are invented: the
-// repository is public.
+// movements that made it so, the two cards and the integrity report that are read of them (P5.W6b), the
+// adjustments that put it right (P5.W1b) with their paper (P5.W6a), and the balances it opened with
+// (P5.W2). Imported by specs only. The names and numbers are invented: the repository is public.
 import {
+  ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
+  type AdministrationItemCardDto,
+  type AdministrationItemCardRowDto,
   type AdministrationOpeningBalanceDetailDto,
   type AdministrationOpeningBalanceDto,
   type AdministrationOpeningBalanceLineDto,
@@ -14,11 +17,15 @@ import {
   type AdministrationStockAdjustmentPaperLineDto,
   type AdministrationStockBalanceDto,
   type AdministrationStockDocumentFileDto,
+  type AdministrationStockIntegrityDto,
   type AdministrationStockMovementDto,
   type AdministrationStockMovementsMeta,
+  type AdministrationWarehouseCardDto,
+  type AdministrationWarehouseCardRowDto,
   type AdministrationWritableWarehouseDto,
   type ApprovalTrailDto,
 } from '@ecms/contracts';
+import { type CardPage } from './api/reports-api';
 import { type StockMovementsPage } from './api/stock-api';
 import { type OrderStore } from './lib/purchase-order-form';
 import { returnedRound } from './purchase-order-fixtures';
@@ -97,6 +104,148 @@ export const movementsPage = (
     totalPages: Math.max(1, Math.ceil(totalItems / 25)),
     totals,
   },
+});
+
+// ── The two cards and the integrity report (P5.W6b) ─────────────────────────
+
+/** Received from its supplier under a receipt the reader may open, over ten that were there. */
+export const itemCardRow = (
+  over: Partial<AdministrationItemCardRowDto> = {},
+): AdministrationItemCardRowDto => ({
+  id: 'mv-1',
+  at: '2026-12-01T09:00:00.000Z',
+  warehouseId: STORE.warehouseId,
+  warehouseCode: STORE.code,
+  warehouseName: STORE.name,
+  kind: 'goodsReceipt',
+  direction: 'in',
+  qty: 30,
+  document: { kind: 'goodsReceipt', id: 'gr-1', number: 'GRN-2026-000001', opens: true },
+  supplier: {
+    supplierId: 's-1',
+    code: 'SUP-00001',
+    name: { ar: 'المتحدة للتوريدات', en: 'United Supplies' },
+  },
+  reasonCode: null,
+  reason: null,
+  balanceAfter: 40,
+  ...over,
+});
+
+/** One item in one store over thirty days: received, five sent back, two written off. */
+export const itemCard = (
+  over: Partial<AdministrationItemCardDto> = {},
+): AdministrationItemCardDto => ({
+  item: { id: ITEM.itemId, code: ITEM.itemCode, name: ITEM.itemName, unitName: ITEM.unitName },
+  warehouse: {
+    id: STORE.warehouseId,
+    code: STORE.code,
+    name: STORE.name,
+    branchName: { ar: 'القاهرة', en: 'Cairo' },
+  },
+  from: '2026-11-19',
+  to: '2026-12-18',
+  openingQty: 10,
+  closingQty: 33,
+  rows: [
+    itemCardRow(),
+    itemCardRow({
+      id: 'mv-2',
+      at: '2026-12-05T09:00:00.000Z',
+      kind: 'supplierReturn',
+      direction: 'out',
+      qty: 5,
+      document: { kind: 'supplierReturn', id: 'sr-1', number: 'SRN-2026-000001', opens: true },
+      reasonCode: 'damaged',
+      reason: 'وصلت مبتلة',
+      balanceAfter: 35,
+    }),
+    itemCardRow({
+      id: 'mv-3',
+      at: '2026-12-10T09:00:00.000Z',
+      kind: 'writeOff',
+      direction: 'out',
+      qty: 2,
+      document: { kind: 'stockAdjustment', id: 'adj-1', number: 'ADJ-2026-000001', opens: false },
+      supplier: null,
+      reasonCode: 'expired',
+      reason: 'انتهت الصلاحية على الرف',
+      balanceAfter: 33,
+    }),
+  ],
+  ...over,
+});
+
+/** What the store did with one item: ten there before, thirty received, seven gone out. */
+export const warehouseCardRow = (
+  over: Partial<AdministrationWarehouseCardRowDto> = {},
+): AdministrationWarehouseCardRowDto => ({
+  itemId: ITEM.itemId,
+  itemCode: ITEM.itemCode,
+  itemName: ITEM.itemName,
+  categoryName: { ar: 'أوراق', en: 'Papers' },
+  unitName: ITEM.unitName,
+  openingQty: 10,
+  inQty: 30,
+  outQty: 7,
+  byKind: { goodsReceipt: 30, supplierReturn: 5, writeOff: 2 },
+  closingQty: 33,
+  ...over,
+});
+
+export const warehouseCard = (
+  over: Partial<AdministrationWarehouseCardDto> = {},
+): AdministrationWarehouseCardDto => ({
+  warehouse: {
+    id: STORE.warehouseId,
+    code: STORE.code,
+    name: STORE.name,
+    branchName: { ar: 'القاهرة', en: 'Cairo' },
+  },
+  from: '2026-11-19',
+  to: '2026-12-18',
+  rows: [
+    warehouseCardRow(),
+    warehouseCardRow({
+      itemId: 'i-2',
+      itemCode: 'ITM-00002',
+      itemName: { ar: 'أقلام جاف', en: 'Ballpoint pens' },
+      categoryName: { ar: 'أدوات مكتبية', en: 'Stationery' },
+      unitName: { ar: 'علبة', en: 'Box' },
+      openingQty: 6,
+      inQty: 0,
+      outQty: 0,
+      byKind: {},
+      closingQty: 6,
+    }),
+  ],
+  ...over,
+});
+
+/** One page of either card, `totalItems` of the rows it is a page of. */
+export const cardPage = <Card extends { rows: readonly unknown[] }>(
+  card: Card,
+  totalItems = card.rows.length,
+  page = 1,
+): CardPage<Card> => ({
+  card,
+  meta: { page, pageSize: 25, totalItems, totalPages: Math.max(1, Math.ceil(totalItems / 25)) },
+});
+
+/** Every store read, and nothing differs. */
+export const stockIntegrity = (
+  over: Partial<AdministrationStockIntegrityDto> = {},
+): AdministrationStockIntegrityDto => ({
+  checkedAt: STAMP,
+  warehouse: null,
+  checks: ADMINISTRATION_STOCK_INTEGRITY_CHECKS.map((check) => ({
+    check,
+    ran: true,
+    compared: 12,
+    found: 0,
+    differences: [],
+  })),
+  ...over,
 });
 
 // ── The stock adjustments (P5.W1b) ──────────────────────────────────────────

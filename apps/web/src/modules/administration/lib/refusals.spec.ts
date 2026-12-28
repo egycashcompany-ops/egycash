@@ -97,6 +97,7 @@ import {
   rfqRefusalAt,
   rfqRefusalWords,
   shortLineWord,
+  wasNotFound,
 } from './refusals';
 
 const refused = (
@@ -1455,6 +1456,18 @@ describe('a draft order’s award refused because the draft moved (P4.W1)', () =
     expect(of(ErrorCodes.INTERNAL, 503)).toBe(false);
     expect(draftMoved(new TypeError('offline'))).toBe(false);
     expect(draftMoved(null)).toBe(false);
+  });
+});
+
+describe('what was not found (P5.W6b)', () => {
+  it('is what the server says is not there, and no other failure', () => {
+    const of = (code: string, status: number): boolean =>
+      wasNotFound(new ApiError(code, 'server english', status));
+    expect(of(ErrorCodes.NOT_FOUND, 404)).toBe(true);
+    expect(of(ErrorCodes.FORBIDDEN, 403)).toBe(false);
+    expect(of(ErrorCodes.INTERNAL, 503)).toBe(false);
+    expect(wasNotFound(new TypeError('offline'))).toBe(false);
+    expect(wasNotFound(null)).toBe(false);
   });
 });
 

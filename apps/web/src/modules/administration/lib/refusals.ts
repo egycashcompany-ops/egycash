@@ -196,12 +196,16 @@ export const draftMoved = (error: unknown): boolean =>
   readRefused(error) ||
   (error instanceof ApiError && error.code === ErrorCodes.ADMINISTRATION_INVALID_TRANSITION);
 
+/** Whether what was asked for is not there, or is out of the reader's reach: the server says no more. */
+export const wasNotFound = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404;
+
 /**
  * Whether a record that was not found may be one of another branch: the top bar holds one branch, and
  * the server answers for a record outside it as for one that does not exist.
  */
 export const mayBeOfAnotherBranch = (error: unknown): boolean =>
-  error instanceof ApiError && error.status === 404 && getActiveBranch() !== null;
+  wasNotFound(error) && getActiveBranch() !== null;
 
 export { carryEdits } from '../../../shared/lib/form-edits';
 

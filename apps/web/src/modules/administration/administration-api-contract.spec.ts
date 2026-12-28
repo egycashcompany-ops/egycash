@@ -38,6 +38,7 @@ const ADJUSTMENT_CLIENT = client('stock-adjustments-api.ts');
 const OPENING_CLIENT = client('opening-balances-api.ts');
 const RECEIPT_CLIENT = client('goods-receipts-api.ts');
 const RETURN_CLIENT = client('supplier-returns-api.ts');
+const REPORTS_CLIENT = client('reports-api.ts');
 
 /** The verb + path pairs a router declares, e.g. `get /:id`. */
 const declared = (routes: string): Set<string> => {
@@ -55,7 +56,7 @@ const sortable = (service: string): string[] => {
 };
 
 describe('every endpoint the module’s client calls exists on the API', () => {
-  it('mounts the sixteen routers the client targets', () => {
+  it('mounts the seventeen routers the client targets', () => {
     for (const prefix of [
       '/administration/catalog-items',
       '/administration/item-categories',
@@ -91,6 +92,10 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     );
     expect(MANIFEST).toMatch(
       /prefix: '\/administration\/supplier-returns',\s*router: buildAdministrationSupplierReturnsRouter\(\)/u,
+    );
+    // The two cards and the integrity report (P5.W6b).
+    expect(MANIFEST).toMatch(
+      /prefix: '\/administration\/reports',\s*router: buildAdministrationReportsRouter\(\)/u,
     );
   });
 
@@ -557,6 +562,54 @@ describe('every endpoint the module’s client calls exists on the API', () => {
     expect(STOCK_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
   });
 
+  it('the reports: an item’s card and a store’s, the file of each, and the integrity report — read, and nothing else (P5.W6b)', () => {
+    const routes = read('reports/report.routes.ts');
+    expect([...declared(routes)]).toEqual([
+      'get /item-card',
+      'get /item-card/export',
+      'get /warehouse-card',
+      'get /warehouse-card/export',
+      'get /stock-integrity',
+    ]);
+    // The stock's own keys: a card is the stock read another way, and its file is under the export's.
+    expect([...routes.matchAll(/authorize\('([^']+)'\)/gu)].map((m) => m[1])).toEqual([
+      'administrationStock.view',
+      'administrationStock.export',
+      'administrationStock.view',
+      'administrationStock.export',
+      'administrationStock.view',
+    ]);
+    const flat = REPORTS_CLIENT.replace(/\s+/gu, '');
+    // A card is read with its own `meta`, for it is no list and `getPage` would lose the count.
+    expect(flat).toContain('awaitgetWithMeta<Card,PageMeta>(path)');
+    const files = read('reports/card-export.ts');
+    expect(files).toContain('${report}-${code}-${cairoYmd(new Date())}.csv');
+    for (const report of ['item-card', 'warehouse-card']) {
+      expect(flat, report).toContain(
+        `readCard(\`/administration/reports/${report}\${buildQuery(params)}\`)`,
+      );
+      // The server names the file so, and takes the card's question without its page.
+      expect(files, report).toContain(`report: '${report}'`);
+      expect(flat, report).toContain(
+        `downloadExport(\`/administration/reports/${report}/export\${buildQuery(question)}\`,cardFile('${report}',`,
+      );
+    }
+    // By whose card it is, once one has come, and by the day.
+    expect(flat).toContain(
+      '`${code===undefined?card:`${card}-${code}`}-${cairoYmd(newDate())}.csv`',
+    );
+    expect(flat).toContain(
+      'get<AdministrationStockIntegrityDto>(`/administration/reports/stock-integrity${buildQuery({warehouseId})}`,)',
+    );
+    // The branches' names are the platform's own reference read, as the departments' are.
+    expect(REPORTS_CLIENT).toContain(
+      "get<OrgUnitOptionDto[]>('/platform/branches/options?includeInactive=true')",
+    );
+    expect(REPORTS_CLIENT.match(/`\/administration\//gu)).toHaveLength(5);
+    expect(REPORTS_CLIENT).not.toMatch(/\b(post|patch|upload|fetchBlob)\b[<(]/u);
+    expect(REPORTS_CLIENT).not.toMatch(/modules\/(?!administration)/u);
+  });
+
   it('the stock adjustments: list, what awaits a decision, one, a draft written and edited, each act its screens draw, its paper and the paper’s signed copy (P5.W1b, P5.W1c, P5.W6a)', () => {
     const routes = read('warehouses/stock-adjustments/stock-adjustment.routes.ts');
     const served = declared(routes);
@@ -900,6 +953,7 @@ describe('every endpoint the module’s client calls exists on the API', () => {
       PEOPLE_CLIENT,
       POLICY_CLIENT,
       STOCK_CLIENT,
+      REPORTS_CLIENT,
     ]) {
       expect(source).not.toMatch(/\bdel</u);
     }

@@ -8,8 +8,8 @@
 // procurement policy, P4.W1 the purchase orders, P4.W2 their editor, P4.W3 those awaiting a decision,
 // P5.W1a the stock and its movements, P5.W1b the stock adjustments, with those awaiting a decision,
 // P5.W1c their editor, P5.W2 the opening balances, P5.W3a the goods receipts and what is still to come,
-// P5.W3b their editor, P5.W4a the supplier returns, P5.W4b their editor — each route behind the key its
-// endpoint takes:
+// P5.W3b their editor, P5.W4a the supplier returns, P5.W4b their editor, P5.W6b the cards of an item and of a
+// warehouse, and the integrity report — each route behind the key its endpoint takes:
 //   /administration                 none (the page decides what to show from the grants)  P1a.W
 //   /administration/warehouses      administrationWarehouse.view                          P1a.W
 //   /administration/items           administrationItem.view                               P1a.W
@@ -49,6 +49,11 @@
 //   /administration/stock                        administrationStock.view              P5.W1a
 //   /administration/stock/movements              administrationStock.view              P5.W1a
 //                                                (from the stock, an item's record)
+//   /administration/stock/item-card              administrationStock.view              P5.W6b
+//                                                (from a balance, an item's record, the movements,
+//                                                a warehouse's card)
+//   /administration/stock/warehouse-card         administrationStock.view              P5.W6b
+//                                                (from the stock, a warehouse)
 //   /administration/stock/opening-balances       administrationStock.view              P5.W2
 //                                                (from the stock)
 //   /administration/stock/opening-balances/new   administrationStock.view, nesting     P5.W2
@@ -57,6 +62,8 @@
 //                                                (from the register, a movement)
 //   /administration/stock/opening-balances/:id/edit  administrationStock.view, nesting P5.W2
 //                                                .openBalance (from the record)
+//   /administration/reports/stock-integrity      administrationStock.view              P5.W6b
+//                                                (from the stock; the page asks for the whole company's)
 //   /administration/goods-receipts               administrationGoodsReceipt.view       P5.W3a
 //   /administration/goods-receipts/receivable    administrationGoodsReceipt.create     P5.W3a
 //                                                (from the register, the home's count)
@@ -105,6 +112,7 @@ import { CatalogsPage } from './pages/CatalogsPage';
 import { GoodsReceiptDetailPage } from './pages/GoodsReceiptDetailPage';
 import { GoodsReceiptEditorPage } from './pages/GoodsReceiptEditorPage';
 import { GoodsReceiptsPage } from './pages/GoodsReceiptsPage';
+import { ItemCardPage } from './pages/ItemCardPage';
 import { ItemDetailPage } from './pages/ItemDetailPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { OpeningBalanceDetailPage } from './pages/OpeningBalanceDetailPage';
@@ -125,6 +133,7 @@ import { RfqsPage } from './pages/RfqsPage';
 import { StockAdjustmentDetailPage } from './pages/StockAdjustmentDetailPage';
 import { StockAdjustmentEditorPage } from './pages/StockAdjustmentEditorPage';
 import { StockAdjustmentsPage } from './pages/StockAdjustmentsPage';
+import { StockIntegrityPage } from './pages/StockIntegrityPage';
 import { StockMovementsPage } from './pages/StockMovementsPage';
 import { StockPage } from './pages/StockPage';
 import { SupplierDetailPage } from './pages/SupplierDetailPage';
@@ -132,6 +141,7 @@ import { SupplierReturnDetailPage } from './pages/SupplierReturnDetailPage';
 import { SupplierReturnEditorPage } from './pages/SupplierReturnEditorPage';
 import { SupplierReturnsPage } from './pages/SupplierReturnsPage';
 import { SuppliersPage } from './pages/SuppliersPage';
+import { WarehouseCardPage } from './pages/WarehouseCardPage';
 import { WarehousesPage } from './pages/WarehousesPage';
 
 export default function AdministrationRoutes(): JSX.Element {
@@ -359,6 +369,22 @@ export default function AdministrationRoutes(): JSX.Element {
           }
         />
         <Route
+          path="stock/item-card"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <ItemCardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="stock/warehouse-card"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <WarehouseCardPage />
+            </RequirePermission>
+          }
+        />
+        <Route
           path="stock/opening-balances"
           element={
             <RequirePermission permission="administrationStock.view">
@@ -392,6 +418,15 @@ export default function AdministrationRoutes(): JSX.Element {
               <RequirePermission permission="administrationStock.openBalance">
                 <OpeningBalanceEditorPage />
               </RequirePermission>
+            </RequirePermission>
+          }
+        />
+        {/* The guard knows the key and not its scope, so the page asks for the whole company's itself. */}
+        <Route
+          path="reports/stock-integrity"
+          element={
+            <RequirePermission permission="administrationStock.view">
+              <StockIntegrityPage />
             </RequirePermission>
           }
         />

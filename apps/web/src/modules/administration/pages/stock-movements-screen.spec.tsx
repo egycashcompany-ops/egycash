@@ -3,8 +3,9 @@
 // columns in order, and a unit's cost among them only where a row carries one; what went in and what
 // went out each in its own column; a document's number a link only where it opens; a period the server
 // would refuse said in words, with nothing asked and nothing kept from before; one item's totals, by
-// kind, as the server counted them; each filter sent to the server and written into the address; and the
-// file, for who holds its key, under the filters and the period the list was asked with (P5.W6a).
+// kind, as the server counted them; each filter sent to the server and written into the address; the item's
+// card, opened from here on the same item, store and days (P5.W6b); and the file, for who holds its key,
+// under the filters and the period the list was asked with (P5.W6a).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -57,9 +58,14 @@ import { StockMovementsPage } from './StockMovementsPage';
 const goTo = vi.hoisted(() =>
   vi.fn<(sp: URLSearchParams, options?: { replace: boolean }) => void>(),
 );
+const navigate = vi.hoisted(() => vi.fn<(to: string) => void>());
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof RouterModule>();
-  return { ...actual, useSearchParams: () => [actual.useSearchParams()[0], goTo] };
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+    useSearchParams: () => [actual.useSearchParams()[0], goTo],
+  };
 });
 vi.mock('../../../shared/lib/useBackToLastPage', async (importOriginal) => {
   const actual = await importOriginal<typeof LastPageModule>();
@@ -166,6 +172,7 @@ beforeAll(() => {
 afterAll(() => void vi.useRealTimers());
 beforeEach(() => {
   goTo.mockClear();
+  navigate.mockClear();
   Object.assign(held, { picks: [], typed: [], exporting: false });
   for (const watched of [Input, MultiSelect, Pagination, ReferencePicker, SearchInput, StatStrip])
     vi.mocked<(props: never) => unknown>(watched).mockClear();
@@ -281,7 +288,7 @@ describe('the movements of the stock', () => {
     expect(html).toContain('lg:min-h-[8rem]');
     expect(render('?item=i-1')).toContain('lg:min-h-[14rem]');
     expect(SOURCE).toContain('stickyHead');
-    // The header has nothing for the key that opens the page: the file has its own.
+    // Of the movements of every item the header has nothing for the key that opens the page.
     expect(html.split('</h1>')[1]?.split('<input')[0]).not.toContain('<button');
   });
 
@@ -717,6 +724,9 @@ describe('the store’s and the item’s filters', () => {
     expect(labels()).toEqual(['مخزن القاهرة الرئيسي', 'ورق تصوير']);
     render(at, [[BOTH, movementsPage([])], ...records], MAY);
     expect(labels()).toEqual(['مخزن بلا حركة', 'صنف بلا حركة']);
+    // A list on its way may name them yet, so neither record is asked for beside it.
+    render(at, records, MAY);
+    expect(labels()).toEqual([ar(`${P}.filters.warehouse`), ar(`${P}.filters.item`)]);
     // So they are over an empty page kept from before, and while a refused period keeps any from being read.
     kept(movementsPage([]));
     render(at, records, MAY);
@@ -835,6 +845,46 @@ describe('an empty list and a failed read', () => {
     expect(totals.map(({ value, loading }) => value ?? loading)).toEqual(Array(6).fill(false));
     // Nor while the first read is out.
     for (const html of [failed, render('', [])]) expect(text(html)).not.toContain(ar(`${M}.empty`));
+  });
+});
+
+describe('the item’s card (P5.W6b)', () => {
+  const card = '/administration/stock/item-card';
+  const words = ar(`${P}.itemCard.title`);
+  const button = (query: string) => {
+    vi.mocked(Button).mockClear();
+    render(query, []);
+    return vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => props.children === words);
+  };
+
+  it('opens on the item asked for, in the store and over the days that this page is on', () => {
+    for (const [query, address] of [
+      ['?item=i-1', 'item=i-1'],
+      ['?item=i-1&warehouse=w-1&q=ADJ&kind=writeOff', 'item=i-1&warehouse=w-1'],
+      ['?item=i-1&from=2026-10-01', 'item=i-1&from=2026-10-01'],
+      [
+        '?item=i-1&warehouse=w-1&from=2026-10-01&to=2026-11-01',
+        'item=i-1&warehouse=w-1&from=2026-10-01&to=2026-11-01',
+      ],
+    ] as const) {
+      const opens = button(query);
+      expect(opens?.variant, query).toBe('secondary');
+      opens?.onClick?.({} as never);
+      expect(navigate, query).toHaveBeenLastCalledWith(`${card}?${address}`);
+    }
+  });
+
+  it('is offered with one item asked for, and over days that the server takes', () => {
+    for (const query of ['', '?warehouse=w-1', '?item=i-1&from=2026-12-10&to=2026-12-01'])
+      expect(button(query), query).toBeUndefined();
+    // Under this page's own key, before the file, which has another.
+    const html = render('?item=i-1', [], [VIEW, 'administrationStock.export']);
+    const at = html.indexOf(`${words}</button>`);
+    expect(at).toBeGreaterThan(html.indexOf('</h1>'));
+    expect(at).toBeLessThan(html.indexOf('data-movements-export'));
   });
 });
 

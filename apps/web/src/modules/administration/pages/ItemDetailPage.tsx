@@ -6,7 +6,8 @@
 // `unitName`, resolved by the server, retired ones included), so the page asks nothing more of
 // them. An item outside the reader's reach, or one that does not exist, is the API's 404, shown as
 // the shared error panel. The item itself carries no stock (ADR-024): what each store in reach holds
-// of it is a card of its own, from the stock list's own read, for whoever may read the stock (P5.W1a).
+// of it is a card of its own, from the stock list's own read, for whoever may read the stock (P5.W1a). They
+// open its item card too, over every store (P5.W6b).
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -24,7 +25,7 @@ import { Button } from '../../../shared/ui/Button';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { Pagination } from '../../../shared/ui/Pagination';
-import { EditIcon } from '../../../shared/ui/icons';
+import { BoxIcon, EditIcon } from '../../../shared/ui/icons';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { formatNumber, localized } from '../../../shared/lib/format';
@@ -160,6 +161,7 @@ export const ItemDetailPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const navigate = useNavigate();
   const { id = '' } = useParams<{ id: string }>();
   const { data: item, isPending, isError, error, refetch } = useAdministrationItem(id);
   // The item as it was when its form opened: a re-read underneath (a realtime signal, another
@@ -182,6 +184,9 @@ export const ItemDetailPage = (): JSX.Element => {
     );
   }
 
+  // A non-stock item never enters a store: a card of it would say that it may.
+  const readsStock = can('administrationStock.view') && item.stockTracked;
+
   const level = (value: number | null): string | null =>
     value === null ? null : formatNumber(value, locale);
 
@@ -195,16 +200,28 @@ export const ItemDetailPage = (): JSX.Element => {
           { label: item.code },
         ]}
         actions={
-          can('administrationItem.edit') ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<EditIcon className="h-4 w-4" />}
-              onClick={() => setEditing(item)}
-            >
-              {t('administration.items.edit')}
-            </Button>
-          ) : undefined
+          <>
+            {can('administrationItem.edit') && (
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<EditIcon className="h-4 w-4" />}
+                onClick={() => setEditing(item)}
+              >
+                {t('administration.items.edit')}
+              </Button>
+            )}
+            {readsStock && (
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<BoxIcon className="h-4 w-4" />}
+                onClick={() => navigate(`/administration/stock/item-card?item=${item.id}`)}
+              >
+                {t('administration.stock.itemCard.title')}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -276,11 +293,8 @@ export const ItemDetailPage = (): JSX.Element => {
           </CardBody>
         </Card>
 
-        {/* A non-stock item never enters a store, and its empty card would say that it may. By its id, so
-            the stores of the item opened before never stand under another. */}
-        {can('administrationStock.view') && item.stockTracked && (
-          <ItemStock key={item.id} item={item} />
-        )}
+        {/* By its id, so the stores of the item opened before never stand under another. */}
+        {readsStock && <ItemStock key={item.id} item={item} />}
       </div>
 
       <ItemFormDialog open={editing !== null} onClose={() => setEditing(null)} item={editing} />

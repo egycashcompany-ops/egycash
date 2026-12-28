@@ -385,7 +385,9 @@ describe('the purchase order’s realtime row', () => {
 });
 
 // P5.2: the stock topic (P5 plan §10.1), which each posting sends for the branch whose stock it moved.
-// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a).
+// Both lists read under it: what each store holds, and the movements that made it so (P5.W1a). So do the
+// item's card and the store's (P5.W6b). The integrity report does not: it reads the whole ledger, and only
+// a press runs it.
 describe('the stock’s realtime row', () => {
   const stock = [...administrationKeys.stock];
 

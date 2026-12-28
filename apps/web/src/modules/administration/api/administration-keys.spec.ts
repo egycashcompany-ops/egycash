@@ -22,7 +22,10 @@ import {
   type AdministrationSupplierReturnDetailDto,
 } from '@ecms/contracts';
 import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
-import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
+import {
+  INVALIDATION_REGISTRY,
+  keysForTopic,
+} from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
 import { receiptDraft } from '../goods-receipt-fixtures';
 import { orderDetail } from '../purchase-order-fixtures';
@@ -39,6 +42,7 @@ import {
   departmentOptionsKey,
   goodsReceiptKey,
   goodsReceiptListKey,
+  itemCardKey,
   itemKey,
   itemListKey,
   openingBalanceKey,
@@ -62,11 +66,13 @@ import {
   stockAdjustmentListKey,
   stockAdjustmentsAwaitingDecisionKey,
   stockBalanceListKey,
+  stockIntegrityKey,
   stockMovementListKey,
   supplierListKey,
   supplierReturnKey,
   supplierReturnListKey,
   warehouseBranchOptionsKey,
+  warehouseCardKey,
   warehouseKey,
   warehouseListKey,
   wholeCatalogKey,
@@ -291,12 +297,17 @@ describe('the module’s query keys', () => {
         expect(reachedBy(topic, key), `${topic} ${JSON.stringify(key)}`).toBe(false);
       }
     }
-    // The stock's two lists are read under one subtree, by the same page and store, and never share an
-    // answer. A posting's signal reaches both, as does what their rows name, and an adjustment's own
-    // does not: what it moved is told on the stock's (P5.W1a).
+    // The stock's two lists and its two cards (P5.W6b) are read under one subtree, by the same page and
+    // store, and never share an answer. A posting's signal reaches the four, as does what their rows name,
+    // and an adjustment's own does not: what it moved is told on the stock's (P5.W1a).
     const page = { page: 1, warehouseId: 'w-1' };
-    expect(stockBalanceListKey(page)).not.toEqual(stockMovementListKey(page));
-    for (const key of [stockBalanceListKey(page), stockMovementListKey(page)]) {
+    const ofStock = [stockBalanceListKey, stockMovementListKey, itemCardKey, warehouseCardKey].map(
+      (key) => key(page),
+    );
+    expect(new Set(ofStock.map((key) => JSON.stringify(key))).size).toBe(4);
+    for (const key of ofStock) {
+      // Each names what it is of: one left bare would share with the next one left so.
+      expect(key).not.toContainEqual(page);
       for (const topic of [
         'administration.stock',
         'administration.item',
@@ -388,6 +399,20 @@ describe('the module’s query keys', () => {
     }
     // The retired departments' read refreshes with the active one's.
     expect(under(departmentNamesKey(), departmentOptionsKey())).toBe(true);
+  });
+
+  it('keep the integrity report out of every signal’s reach and every write’s: it reads the whole ledger (P5.W6b)', () => {
+    const reports = [stockIntegrityKey(null), stockIntegrityKey('w-1'), stockIntegrityKey('w-2')];
+    // Each store keeps an answer of its own, and so do all of them together.
+    expect(new Set(reports.map((key) => JSON.stringify(key))).size).toBe(3);
+    const topics = Object.keys(INVALIDATION_REGISTRY);
+    expect(topics).toContain('administration.stock');
+    for (const key of reports) {
+      expect(topics.filter((topic) => reachedBy(topic, key))).toEqual([]);
+      expect(Object.values(administrationKeys).filter((subtree) => under(key, subtree))).toEqual(
+        [],
+      );
+    }
   });
 
   it('re-read, on each write, exactly the subtrees its row is shown in', () => {

@@ -33,6 +33,7 @@ import {
   ADMINISTRATION_STOCK_ADJUSTMENT_STATUSES,
   ADMINISTRATION_STOCK_BALANCE_LEVELS,
   ADMINISTRATION_STOCK_DOCUMENT_ACTION_REASONS,
+  ADMINISTRATION_STOCK_INTEGRITY_CHECKS,
   ADMINISTRATION_STOCK_MOVEMENT_KINDS,
   ADMINISTRATION_SUPPLIER_RETURN_REASONS,
   ADMINISTRATION_WAREHOUSE_TYPES,
@@ -267,6 +268,13 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     name: 'stock movement kind',
     keys: ADMINISTRATION_STOCK_MOVEMENT_KINDS.map((kind) => `administration.stock.kind.${kind}`),
   },
+  // P5.W6b: a check's name, what it holds equal, and what it counts.
+  ...['check', 'checkIs', 'compared'].map((what) => ({
+    name: `stock integrity ${what}`,
+    keys: ADMINISTRATION_STOCK_INTEGRITY_CHECKS.map(
+      (check) => `administration.stock.integrity.${what}.${check}`,
+    ),
+  })),
   {
     name: 'stock adjustment reason',
     keys: ADMINISTRATION_STOCK_ADJUSTMENT_REASON_CODES.map(
@@ -768,6 +776,9 @@ describe('a toast’s title is read whole on a phone', () => {
       'stock.exportFailed',
       'stock.movements.exportFailed',
       'goodsReceipts.exportFailed',
+      // P5.W6b: a card's print is titled as the RFQ's.
+      'stock.itemCard.exportFailed',
+      'stock.warehouseCard.exportFailed',
       'procurementPolicy.bands.saved',
       'procurementPolicy.signatories.saved',
     ].map((key) => ({ key: `administration.${key}` })),
@@ -828,6 +839,134 @@ describe('the stock’s words that would mislead by another', () => {
       'لا يُخصم من الرصيد ما صُرف من المخزن بأذون ورقية حتى يُسجَّل بتسوية مخزنية.',
       'What was issued on paper is not taken off the balance until a stock adjustment records it.',
     ],
+    // An item's card, as the plan gives its words (P5.W6b): the balance it opens with is no opening
+    // balance, and each sentence of nothing moved is true of its own question alone.
+    ['stock.itemCard.title', 'كارت صنف', 'Item card'],
+    ['stock.itemCard.party', 'الطرف الآخر', 'Other party'],
+    ['stock.itemCard.balance', 'الرصيد', 'Balance'],
+    ['stock.itemCard.opening', 'رصيد أول المدة', 'Balance at start of period'],
+    ['stock.itemCard.closing', 'رصيد آخر المدة', 'Balance at end of period'],
+    ['stock.kind.openingBalance', 'رصيد افتتاحي', 'Opening balance'],
+    ['stock.itemCard.allWarehouses', 'كل المخازن ضمن نطاقك', 'All warehouses within your reach'],
+    ['stock.allWarehouses', 'كل المخازن', 'All warehouses'],
+    [
+      'stock.itemCard.paperReach',
+      'كل المخازن ضمن نطاق الحساب الذي طبع الكارت',
+      'All warehouses within the reach of the account that printed the card',
+    ],
+    [
+      'stock.itemCard.notMoved',
+      'لم يتحرك هذا الصنف في المخزن خلال هذه الفترة.',
+      'This item did not move in the warehouse in this period.',
+    ],
+    [
+      'stock.itemCard.neverMoved',
+      'لم يتحرك هذا الصنف في المخزن.',
+      'This item has not moved in the warehouse.',
+    ],
+    [
+      'stock.itemCard.notMovedAnywhere',
+      'لم يتحرك هذا الصنف خلال هذه الفترة في أي مخزن ضمن نطاقك وفي حدود الفرع المختار في الشريط العلوي.',
+      'This item did not move in this period in a warehouse within your reach and the branch chosen in the top bar.',
+    ],
+    [
+      'stock.itemCard.paperNotMoved',
+      'لم يتحرك هذا الصنف في هذه المخازن خلال هذه الفترة.',
+      'This item did not move in these warehouses in this period.',
+    ],
+    [
+      'stock.itemCard.before',
+      'حركات في الصفحات السابقة: {{count}}',
+      'Movements on earlier pages: {{count}}',
+    ],
+    [
+      'stock.itemCard.after',
+      'حركات في الصفحات التالية: {{count}}',
+      'Movements on later pages: {{count}}',
+    ],
+    ['stock.itemCard.sinceFirst', 'منذ أول حركة', 'From the first movement'],
+    [
+      'stock.itemCard.notFound',
+      'تعذّر العثور على الصنف أو المخزن.',
+      'The item or the warehouse could not be found.',
+    ],
+    ['stock.itemCard.itemNotFound', 'تعذّر العثور على الصنف.', 'The item could not be found.'],
+    // A store's card (P5.W6b): the two ends of the days, and what an empty one says of the category.
+    ['stock.warehouseCard.title', 'كارت مخزن', 'Warehouse card'],
+    ['stock.warehouseCard.opening', 'أول المدة', 'Start of period'],
+    ['stock.warehouseCard.closing', 'آخر المدة', 'End of period'],
+    [
+      'stock.warehouseCard.empty',
+      'لم يتحرك أي صنف في هذا المخزن حتى نهاية هذه الفترة.',
+      'No item has moved in this warehouse by the end of this period.',
+    ],
+    [
+      'stock.warehouseCard.emptyCategory',
+      'لم يتحرك أي صنف من هذا التصنيف في هذا المخزن حتى نهاية هذه الفترة.',
+      'No item of this category has moved in this warehouse by the end of this period.',
+    ],
+    [
+      'stock.warehouseCard.notFound',
+      'تعذّر العثور على المخزن.',
+      'The warehouse could not be found.',
+    ],
+    // The integrity report's (P5.W6b): who may run it, what a clean one says, and the two figures of a
+    // difference, which a swap would turn round.
+    ['stock.integrity.title', 'مطابقة الأرصدة', 'Stock integrity'],
+    [
+      'stock.integrity.readsOnly',
+      'يعرض هذا التقرير الفروق ولا يصحّح شيئًا.',
+      'This report shows differences and corrects nothing.',
+    ],
+    [
+      'stock.integrity.wholeCompany',
+      'لا يضيّق الفرع المختار في الشريط العلوي هذا التقرير.',
+      'The branch chosen in the top bar does not narrow this report.',
+    ],
+    [
+      'stock.integrity.orgOnly',
+      'يتطلب هذا التقرير صلاحية عرض المخزون على مستوى الشركة كلها.',
+      'This report needs the stock view permission for the whole company.',
+    ],
+    [
+      'stock.integrity.clean',
+      'كل الأرصدة مطابقة لحركاتها.',
+      'Every balance matches its movements.',
+    ],
+    ['stock.integrity.none', 'لا توجد فروق.', 'No differences.'],
+    [
+      'stock.integrity.notOfOne',
+      'لم يُجرَ هذا الفحص، لأنه لا يخص مخزنًا بعينه، ويُجرى عند مطابقة كل المخازن.',
+      'This check did not run, because it is not of one warehouse. It runs when all warehouses are checked.',
+    ],
+    [
+      'stock.integrity.tooLong',
+      'استغرقت القراءة وقتًا أطول من المسموح.',
+      'Reading took longer than allowed.',
+    ],
+    [
+      'stock.integrity.oneWarehouse',
+      'يمكن إجراء المطابقة لمخزن واحد.',
+      'The check can be run for one warehouse.',
+    ],
+    ['stock.integrity.found', 'فروق', 'Differences'],
+    ['stock.integrity.figureColumn', 'موضع الفرق', 'What differs'],
+    ['stock.integrity.expected', 'المتوقع', 'Expected'],
+    ['stock.integrity.actual', 'المسجّل', 'Recorded'],
+    ['stock.integrity.itemGone', 'صنف غير موجود', 'An item that is not there'],
+    ['stock.integrity.warehouseGone', 'مخزن غير موجود', 'A warehouse that is not there'],
+    ['stock.integrity.check.balances', 'الأرصدة وحركاتها', 'Balances and their movements'],
+    [
+      'stock.integrity.check.documents',
+      'المستندات المُرحَّلة وحركاتها',
+      'Posted documents and their movements',
+    ],
+    [
+      'stock.integrity.check.counters',
+      'كميات البنود ومستنداتها',
+      'Line quantities and their documents',
+    ],
+    ['stock.integrity.check.requests', 'طلبات شراء لم تُغلق', 'Purchase requests left open'],
     // An opening balance's, as the plan gives them (P5.W2).
     ['postingStatus.draft', 'مسودة', 'Draft'],
     ['postingStatus.posted', 'مُرحَّل', 'Posted'],
@@ -1226,6 +1365,15 @@ describe('the stock’s words that would mislead by another', () => {
         expect(say(key), key).toContain(say('receivable.title'));
       }
     }
+  });
+
+  it('name, of an item’s card, the box that is left empty for its whole history (P5.W6b)', () => {
+    expect(translate('ar', 'administration.stock.itemCard.fromStart')).toContain(
+      `«${translate('ar', 'administration.stock.movements.filters.from')}»`,
+    );
+    expect(translate('en', 'administration.stock.itemCard.fromStart')).toContain(
+      `Leave ${translate('en', 'administration.stock.movements.filters.from')} empty`,
+    );
   });
 
   it('say, of a receipt or a supplier return out of reach, that the top bar’s branch may be why (P5.W3a, P5.W4a)', () => {

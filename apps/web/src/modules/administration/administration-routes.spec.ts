@@ -74,7 +74,7 @@ const NAV_ROWS: NavRow[] = [
 describe('the Administrative Affairs routes', () => {
   const paths = declaredPaths();
 
-  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, the opening balances’, the goods receipts’, the supplier returns’ and the stock adjustments’ — no act as a route, and an editor route only for the eight documents', () => {
+  it('declare the Phase 1 surface, the purchase requests’, the RFQs’, the quotations’, the policy’s, the purchase orders’, the stock’s, its two cards’, the opening balances’, the integrity report’s, the goods receipts’, the supplier returns’ and the stock adjustments’ — no act as a route, and an editor route only for the eight documents', () => {
     expect([...paths].sort()).toEqual(
       [
         'catalogs',
@@ -102,10 +102,13 @@ describe('the Administrative Affairs routes', () => {
         'purchase-orders/:id/edit',
         'stock',
         'stock/movements',
+        'stock/item-card',
+        'stock/warehouse-card',
         'stock/opening-balances',
         'stock/opening-balances/new',
         'stock/opening-balances/:id',
         'stock/opening-balances/:id/edit',
+        'reports/stock-integrity',
         'goods-receipts',
         'goods-receipts/receivable',
         'goods-receipts/new',
@@ -246,9 +249,13 @@ describe('the Administrative Affairs routes', () => {
       'administrationPurchaseOrder.view',
       'administrationPurchaseOrder.edit',
     ]);
-    // The balances and the movements are two reads under one key (P5.W1a).
+    // The balances, the movements, the two cards and the integrity report are five reads under one key
+    // (P5.W1a, P5.W6b). The report asks for it at the whole company's scope, which no guard knows: its page does.
     expect(guardOf('stock')).toEqual(['administrationStock.view']);
     expect(guardOf('stock/movements')).toEqual(['administrationStock.view']);
+    expect(guardOf('stock/item-card')).toEqual(['administrationStock.view']);
+    expect(guardOf('stock/warehouse-card')).toEqual(['administrationStock.view']);
+    expect(guardOf('reports/stock-integrity')).toEqual(['administrationStock.view']);
     // The opening balances are read under it too, and written under a key of their own (P5.W2).
     expect(guardOf('stock/opening-balances')).toEqual(['administrationStock.view']);
     expect(guardOf('stock/opening-balances/:id')).toEqual(['administrationStock.view']);
@@ -328,13 +335,16 @@ describe('the pages that no guard tells apart', () => {
   const drawnAt = (path: string): string | undefined =>
     /<(\w+Page) \/>/u.exec(ROUTES.slice(ROUTES.indexOf(`path="${path}"`)))?.[1];
 
-  it('are each drawn at their own address: the stock, its movements and its opening balances, which one key guards, and the goods receipts and a receipt’s record, which another does, and the supplier returns and theirs, which a third does', () => {
+  it('are each drawn at their own address: the stock, its movements, its two cards, its opening balances and its integrity report, which one key guards, and the goods receipts and a receipt’s record, which another does, and the supplier returns and theirs, which a third does', () => {
     expect(
       [
         'stock',
         'stock/movements',
+        'stock/item-card',
+        'stock/warehouse-card',
         'stock/opening-balances',
         'stock/opening-balances/:id',
+        'reports/stock-integrity',
         'goods-receipts',
         'goods-receipts/:id',
         'supplier-returns',
@@ -343,8 +353,11 @@ describe('the pages that no guard tells apart', () => {
     ).toEqual([
       'StockPage',
       'StockMovementsPage',
+      'ItemCardPage',
+      'WarehouseCardPage',
       'OpeningBalancesPage',
       'OpeningBalanceDetailPage',
+      'StockIntegrityPage',
       'GoodsReceiptsPage',
       'GoodsReceiptDetailPage',
       'SupplierReturnsPage',
@@ -494,7 +507,7 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     },
   );
 
-  it('offers every routed screen a tile but the records, the editors, the five work lists, the movements and the opening balances, which their registers open', () => {
+  it('offers every routed screen a tile but the records, the editors, the five work lists, the movements, the two cards, the opening balances and the integrity report, which their registers open', () => {
     const tiled = new Set(ADMINISTRATION_SHORTCUTS.map((card) => card.to));
     const untiled = declaredPaths()
       .map((p) => `/administration/${p}`)
@@ -504,7 +517,10 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
     // orders' (P4.W3) and the stock adjustments' (P5.W1b). What is still to be bought has none either:
     // the requests' register and the RFQs' open it (P3.W1). What is still to come has none: the
     // receipts' register and the home's count open it (P5.W3a). The stock's movements open from the
-    // balances' header (P5.W1a), and so do the opening balances (P5.W2).
+    // balances' header (P5.W1a), and so do the opening balances (P5.W2). An item's card opens from its
+    // balance, from its record and from the movements, and says nothing until one names it; a store's from its
+    // row and from the balances' header, and so does the integrity report, for the few who may ask for it
+    // (P5.W6b).
     expect(untiled).toEqual([
       '/administration/items/:id',
       '/administration/suppliers/:id',
@@ -522,10 +538,13 @@ describe('the home’s tiles, the routes, the guards and the rows', () => {
       '/administration/purchase-orders/:id',
       '/administration/purchase-orders/:id/edit',
       '/administration/stock/movements',
+      '/administration/stock/item-card',
+      '/administration/stock/warehouse-card',
       '/administration/stock/opening-balances',
       '/administration/stock/opening-balances/new',
       '/administration/stock/opening-balances/:id',
       '/administration/stock/opening-balances/:id/edit',
+      '/administration/reports/stock-integrity',
       '/administration/goods-receipts/receivable',
       '/administration/goods-receipts/new',
       '/administration/goods-receipts/:id',

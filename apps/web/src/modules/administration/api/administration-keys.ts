@@ -11,9 +11,10 @@
 // `rfqs` too: the comparison shows the policy's bands (P3.W2). `purchaseOrders` is for the order topic
 // and the supplier topic (P4.4); the order topic reaches the requests an order buys for and its RFQ's
 // record too, which name it. `stock` is for the stock topic, and for the item, unit and warehouse topics,
-// whose names and minimums its lists show (P5.2). `stockAdjustments` is for the adjustment topic alone
-// (P5.3a): each one keeps its store's names as its last save or its submission copied them, and its items'
-// as its last save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
+// whose names and minimums its lists show (P5.2); the item's card and the store's are read under it too, and
+// the integrity report is not (P5.W6b). `stockAdjustments` is for the adjustment topic alone (P5.3a): each
+// one keeps its store's names as its last save or its submission copied them, and its items' as its last
+// save did. `openingBalances` is for the opening topic alone (P5.4), for the same reason.
 // `goodsReceipts` is for the receipt topic and the order topic (P5.6): a draft's record says what is still
 // to come of its order. The receipt topic reaches `purchaseOrders` in turn, where an order's record says
 // what stands on it. `supplierReturns` is for the return topic and the receipt topic (P5.7): a draft's
@@ -47,7 +48,7 @@ export const administrationKeys = {
   rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
   /** The purchase orders' register, each one's record, and what its draft may take (P4.W1). */
   purchaseOrders: featureKey(ADMINISTRATION_MODULE, 'purchaseOrders'),
-  /** What each store holds of each item, and the movements that made it so (P5.2). */
+  /** What each store holds of each item, the movements that made it so (P5.2), and the cards of both. */
   stock: featureKey(ADMINISTRATION_MODULE, 'stock'),
   /** The stock adjustments' register and each one's record (P5.3a). */
   stockAdjustments: featureKey(ADMINISTRATION_MODULE, 'stockAdjustments'),
@@ -169,8 +170,8 @@ export const purchaseOrderAwardKey = (
   listKey(ADMINISTRATION_MODULE, 'purchaseOrders', { award: rfqId, purchaseOrderId });
 
 /**
- * One page of what each store holds (P5.W1a). The stock is two lists under one subtree, so each key
- * names its own: the same page and store asked of both would share an answer.
+ * One page of what each store holds (P5.W1a). The stock is two lists and two cards under one subtree, so
+ * each key names its own: the same page and store asked of two would share an answer.
  */
 export const stockBalanceListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'stock', { balances: params });
@@ -178,6 +179,21 @@ export const stockBalanceListKey = (params: object): readonly unknown[] =>
 /** One page of the movements (P5.W1a), and one item's totals with it. */
 export const stockMovementListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'stock', { movements: params });
+
+/** One page of an item's card (P5.W6b), with its two balances. */
+export const itemCardKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { itemCard: params });
+
+/** One page of a store's card (P5.W6b). */
+export const warehouseCardKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stock', { warehouseCard: params });
+
+/**
+ * The integrity report, of one store or of all (P5.W6b). Under no subtree that a write or a signal reaches:
+ * it reads the whole ledger, and is run by a press alone.
+ */
+export const stockIntegrityKey = (warehouseId: string | null): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'stockIntegrity', { warehouseId });
 
 export const stockAdjustmentListKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'stockAdjustments', params);

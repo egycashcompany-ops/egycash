@@ -4,7 +4,7 @@
 // offered to the edit key alone, as the register's own form; a plain page that grows down, loading
 // through the shared panel, and a record outside reach or gone shown as the shared error panel. Under it
 // what each store holds of a stock item, for whoever may read the stock and asked for nobody else
-// (P5.W1a); that card waits and fails alone.
+// (P5.W1a); that card waits and fails alone. The same reader opens its item card from the header (P5.W6b).
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -160,6 +160,24 @@ describe('the item’s record', () => {
     expect(SOURCE).toContain('onClick={() => setEditing(item)}');
     expect(SOURCE).toContain('<ItemFormDialog open={editing !== null}');
     expect(SOURCE).toContain('item={editing}');
+  });
+
+  it('opens the item’s card for whoever reads the stock, beside the edit and without it, of a stock item alone (P5.W6b)', () => {
+    const button = ar('administration.stock.itemCard.title');
+    const offers = (keys: string[], record = TONER): boolean =>
+      render(['administrationItem.view', ...keys], [[itemKey('i-1'), record]]).includes(
+        `${button}</button>`,
+      );
+    expect(offers(['administrationStock.view'])).toBe(true);
+    expect(offers(['administrationStock.view', 'administrationItem.edit'])).toBe(true);
+    expect(offers([])).toBe(false);
+    expect(offers(['administrationItem.edit'])).toBe(false);
+    // What never enters a store has no card to open.
+    expect(offers(['administrationStock.view'], item({ stockTracked: false }))).toBe(false);
+    // On its item alone: over every store, and on the days a visit opens on.
+    expect(SOURCE).toContain(
+      'onClick={() => navigate(`/administration/stock/item-card?item=${item.id}`)}',
+    );
   });
 
   it('loads through the shared panel, and shows a record it cannot read as the shared error panel', () => {

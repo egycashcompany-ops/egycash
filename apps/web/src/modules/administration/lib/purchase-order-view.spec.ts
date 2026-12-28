@@ -32,7 +32,9 @@ import {
   decidedByReader,
   endingActOf,
   heldBySource,
+  holdsOrgWide,
   issueWarning,
+  narrowingBranch,
   purchaseOrderActs,
   purchaseOrderCancelNeedsReason,
   purchaseOrderIsLate,
@@ -112,6 +114,24 @@ describe('the branch of a row', () => {
     for (const nobody of [null, undefined]) {
       expect(seesSeveralBranches(nobody, null)).toBe(false);
     }
+  });
+
+  it('is asked of a key held for the whole company, and of no narrower one (P5.W6b)', () => {
+    expect(holdsOrgWide(reader('organization', 'b-1', ['b-2']), V)).toBe(true);
+    for (const narrower of [reader('branch', 'b-1', ['b-1', 'b-2']), reader(null), null, undefined])
+      expect(holdsOrgWide(narrower, V)).toBe(false);
+    expect(holdsOrgWide(reader('organization'), APPROVE)).toBe(false);
+  });
+
+  it('is the one of the top bar alone where that narrows what is read, as the server folds it in (P5.W6b)', () => {
+    expect(narrowingBranch(reader('organization'), 'b-9', V)).toBe('b-9');
+    expect(narrowingBranch(reader('branch', 'b-1', ['b-2']), 'b-2', V)).toBe('b-2');
+    expect(narrowingBranch(reader('branch', 'b-1'), 'b-1', V)).toBe('b-1');
+    // One that another reader of the same computer left there is not theirs, by the key that is asked of.
+    expect(narrowingBranch(reader('branch', 'b-1', ['b-1']), 'b-9', V)).toBeNull();
+    expect(narrowingBranch(reader('organization', 'b-1'), 'b-9', APPROVE)).toBeNull();
+    for (const nobody of [null, undefined]) expect(narrowingBranch(nobody, 'b-1', V)).toBeNull();
+    expect(narrowingBranch(reader('organization'), null, V)).toBeNull();
   });
 
   it('is judged by the key its list is read under: whoever approves the company’s orders may read none', () => {

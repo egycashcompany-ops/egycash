@@ -1,11 +1,12 @@
-// The department's paper: the letterhead every printed paper of Administrative Affairs stands under,
+// The department's paper: the letterhead that the documents of Administrative Affairs stand under,
 // the A4 sheet it is drawn on and the tab it opens in (P3 plan §8.2; design §11.6.3); below it the parts
 // its papers share, their words, their table, their signatures and the rules of each (P4 plan §8.3); and
 // the one print they all go through, start to finish.
 //
 // Six papers stand on it. Of procurement: the request for quotation, the award sheet and the purchase
 // order. Of the warehouses (P5 plan §8.1): the goods receipt, the supplier return and the stock adjustment,
-// which are one paper with lines of their own (`warehousePaper`).
+// which are one paper with lines of their own (`warehousePaper`). The stock's two cards are lists and no
+// documents: they print on the company's report form (`stock-card-print.ts`).
 //
 // The layout is the one the owner approved for the IT department's papers — the logo at the left, the
 // department's banner at the right, a black rule — rebuilt here, since that letterhead is IT's own

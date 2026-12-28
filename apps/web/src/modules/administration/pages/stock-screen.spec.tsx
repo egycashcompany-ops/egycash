@@ -2,9 +2,10 @@
 // row's title, and what the balance leaves out said whatever the list holds; its seven columns, and what
 // is on order only where the server says it; low by the server's own word, in colour and in words; each
 // filter sent by the server's names and written into the address; a store and an item named by whatever
-// can say them, each a chip where the reader has no box for it; a row that opens its movements; the three
-// empty lists, and a failed one; and the file, for who holds its key, under the filters the list was asked
-// with (P5.W6a).
+// can say them, each a chip where the reader has no box for it; a row that opens its movements, and its
+// button the item's card (P5.W6b); its header, which opens what is read beside it, and the integrity report
+// for whoever reads the whole company's stock (P5.W6b); the three empty lists, and a failed one; and the file,
+// for who holds its key, under the filters the list was asked with (P5.W6a).
 //
 // The suite runs in node with no DOM, so nothing is pressed in a page: the controls are watched, and a
 // case runs what a press on one would run and reads where it takes the address.
@@ -29,6 +30,7 @@ import {
   ErrorCodes,
   ListAdministrationStockBalancesQuerySchema,
   type AdministrationStockBalanceDto,
+  type MeDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -196,6 +198,7 @@ const render = (
   seed: Seed = [listed({}, [PAPER, TONER, RIBBON])],
   keys: string[] = [VIEW],
   failing: readonly (readonly unknown[])[] = [],
+  me: Partial<MeDto> = {},
 ): string =>
   renderScreen({
     element: <StockPage />,
@@ -205,6 +208,7 @@ const render = (
     seed,
     failing,
     failure: new ApiError(ErrorCodes.INTERNAL, 'x', 500),
+    me,
   });
 
 /** The first page of what was asked, holding `rows`. */
@@ -233,6 +237,8 @@ const addressAfter = (press: () => void): string => {
 const SEVEN = ['itemCode', 'item', 'warehouse', 'unit', 'onHand', 'minQty', 'lastMovement'].map(
   (column) => ar(`${P}.columns.${column}`),
 );
+/** After them all: the row's own button (P5.W6b). */
+const ACTIONS = ar(`${P}.columns.actions`);
 
 beforeEach(() => {
   list.over = {};
@@ -287,14 +293,45 @@ describe('the stock', () => {
     opens?.onClick?.({} as never);
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/administration/stock/opening-balances');
   });
+
+  /** The header's button that says `words`, as it was last drawn. */
+  const opener = (words: string) =>
+    vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .findLast((props) => props.children === words);
+
+  it('opens a store’s card beside them, of the store the list is narrowed to (P5.W6b)', () => {
+    const words = ar(`${P}.warehouseCard.title`);
+    render();
+    expect(opener(words)?.variant).toBe('secondary');
+    opener(words)?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/stock/warehouse-card');
+    render(`${PATH}?warehouse=w-1&q=ورق`, []);
+    opener(words)?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/stock/warehouse-card?warehouse=w-1');
+  });
+
+  it('opens the integrity report for whoever reads the stock of the whole company, and for no other (P5.W6b)', () => {
+    const words = ar(`${P}.integrity.title`);
+    render();
+    expect(opener(words)?.variant).toBe('secondary');
+    opener(words)?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith('/administration/reports/stock-integrity');
+    // The key at a branch's scope opens this page and both cards, and the server refuses the report.
+    vi.mocked(Button).mockClear();
+    const html = render(undefined, undefined, [VIEW], [], { permissions: { [VIEW]: 'branch' } });
+    expect(text(html)).not.toContain(words);
+    expect(opener(ar(`${P}.warehouseCard.title`))).toBeDefined();
+  });
 });
 
 describe('its columns', () => {
-  it('are seven, each cell in its own direction, and the last day is Cairo’s', () => {
+  it('are seven and the row’s button, each cell in its own direction, and the last day is Cairo’s', () => {
     // Past midnight in Cairo, and the day before it in Greenwich.
     const moved = { ...PAPER, lastMovementAt: '2026-12-17T22:30:00.000Z' };
     const html = render(PATH, [listed({}, [moved, RIBBON])]);
-    expect(headings(html)).toEqual(SEVEN);
+    expect(headings(html)).toEqual([...SEVEN, ACTIONS]);
     const cells = rowOf(html, 'ITM-00001');
     expect(cells[0]).toBe(
       '<span class="whitespace-nowrap font-mono text-xs" dir="ltr">ITM-00001</span>',
@@ -325,15 +362,16 @@ describe('its columns', () => {
         ]),
       ]);
     const html = under(0);
-    expect(headings(html)).toEqual([...SEVEN, ar(`${P}.columns.onOrder`)]);
+    expect(headings(html)).toEqual([...SEVEN, ar(`${P}.columns.onOrder`), ACTIONS]);
     expect(rowOf(html, 'ITM-00002')[7]).toBe(
       '<span class="whitespace-nowrap tabular-nums">0</span>',
     );
     expect(text(rowOf(html, 'ITM-00001')[7] ?? '')).toBe('12');
     // A reader who sees no order is sent null under a level too, and no level sends null to everybody.
-    expect(headings(under(null))).toEqual(SEVEN);
-    expect(under(null)).not.toContain('—');
-    expect(headings(render())).toEqual(SEVEN);
+    expect(headings(under(null))).toEqual([...SEVEN, ACTIONS]);
+    // What is drawn, for the button's name joins its words and the item's by a dash.
+    expect(text(under(null))).not.toContain('—');
+    expect(headings(render())).toEqual([...SEVEN, ACTIONS]);
   });
 
   it('mark what is low by the server’s word, at the minimum too, in colour and in words', () => {
@@ -589,6 +627,40 @@ describe('a row, an empty list and a failed read', () => {
     expect(table().rowKey(PAPER)).not.toBe(table().rowKey({ ...PAPER, warehouseId: 'w-2' }));
   });
 
+  it('opens the item’s card there by its own button, on the same days, and not its movements too (P5.W6b)', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T22:30:00.000Z') });
+    const old = { ...PAPER, lastMovementAt: '2024-05-31T22:30:00.000Z' };
+    const html = render(PATH, [listed({}, [RIBBON, old])]);
+    const words = ar(`${P}.itemCard.title`);
+    const buttons = vi
+      .mocked(Button)
+      .mock.calls.map(([props]) => props)
+      .filter((props) => props.title === words);
+    // An icon alone says nothing, so each is named by what it opens and of which item.
+    expect(buttons.map((props) => props['aria-label'])).toEqual([
+      `${words} — شريط طابعة`,
+      `${words} — ورق تصوير`,
+    ]);
+    expect(rowOf(html, 'ITM-00003')[7]).toContain('data-row-actions=');
+    const card = '/administration/stock/item-card';
+    buttons[0]?.onClick?.({} as never);
+    expect(navigate).toHaveBeenLastCalledWith(`${card}?item=i-3&warehouse=w-2`);
+    buttons[1]?.onClick?.({} as never);
+    const days = 'from=2024-06-01&to=2025-06-01';
+    expect(navigate).toHaveBeenLastCalledWith(`${card}?item=i-1&warehouse=w-1&${days}`);
+    table().onRowClick?.(old);
+    expect(navigate).toHaveBeenLastCalledWith(
+      `/administration/stock/movements?item=i-1&warehouse=w-1&${days}`,
+    );
+    // The press stays with the button: the row around it opens something else.
+    const cell = table()
+      .columns.find((column) => column.key === 'actions')
+      ?.render(PAPER, 0) as ReactModule.ReactElement<{ onClick: (e: unknown) => void }>;
+    const stopPropagation = vi.fn();
+    cell.props.onClick({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledOnce();
+  });
+
   it('says there is none yet, that nothing matches, or that none is low', () => {
     const said = (query: string, asked: Record<string, unknown>): string[] => {
       const html = text(render(`${PATH}${query}`, [listed(asked, [])], [VIEW, STORES, ITEMS]));
@@ -668,12 +740,19 @@ describe('the file (P5.W6a)', () => {
 
   beforeEach(() => void exportFile.mockReset());
 
-  it('is offered to who holds its key, after the two lists beside this one, and of an empty list too', () => {
+  it('is offered to who holds its key, after all that opens beside this list, and of an empty one too', () => {
     expect(render()).not.toContain(words);
     const html = render(undefined, undefined, [VIEW, EXPORT]);
-    const balances = html.indexOf(`${ar('administration.openingBalances.title')}</`);
-    expect(balances).toBeGreaterThan(-1);
-    expect(html.indexOf(words)).toBeGreaterThan(balances);
+    const inOrder = [
+      ar(`${P}.movements.title`),
+      ar('administration.openingBalances.title'),
+      ar(`${P}.warehouseCard.title`),
+      ar(`${P}.integrity.title`),
+    ].map((opens) => html.indexOf(`${opens}</`));
+    expect(inOrder).not.toContain(-1);
+    expect([...inOrder, html.indexOf(words)]).toEqual(
+      [...inOrder, html.indexOf(words)].sort((a, b) => a - b),
+    );
     // What the file holds of prices is its reader's keys to say, and no words of this page's.
     expect(html).not.toMatch(/سعر|أسعار/u);
     expect(render(PATH, [listed({}, [])], [VIEW, EXPORT])).toContain(words);

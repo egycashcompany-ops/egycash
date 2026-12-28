@@ -4,8 +4,8 @@
 //   • THE MOVEMENTS ARE ASKED FOR A RANGE, always: the server answers none without its two days. A visit
 //     opens on the last thirty, and a range the server would refuse is refused here first, by its own
 //     two rules, so the reader is told at once and in words.
-//   • A BALANCE'S ROW OPENS ITS MOVEMENTS. An item that last moved before those thirty days brings days
-//     of its own, or its row would open on an empty list.
+//   • A BALANCE'S ROW OPENS ITS MOVEMENTS, and its button the item's card (P5.W6b), on the same days. An
+//     item that last moved before those thirty brings days of its own, or its row would open on an empty list.
 //   • A DOCUMENT IS A LINK only when the reader may open it and its kind has a page: the API says the
 //     first (`opens`), which is true of a kind whose screens are not built yet.
 import {
@@ -155,24 +155,30 @@ export const stockRangeProblem = ({ from, to }: StockRange): StockRangeProblem |
 };
 
 /**
- * The movements of a balance, by its item and its store. One that last moved before the days a visit
- * opens on brings its own: from that movement on, for as long as one read takes.
+ * The days on which a balance's movements are opened, and none where the days a visit opens on hold the
+ * last of them: an older one brings its own, from that movement on, for as long as one read takes.
  */
+export const daysOfBalance = (
+  { lastMovementAt }: Pick<AdministrationStockBalanceDto, 'lastMovementAt'>,
+  today: string,
+): Partial<StockRange> => {
+  const from = cairoYmd(new Date(lastMovementAt));
+  if (from >= defaultStockRange(today).from) return {};
+  const to = addDaysYmd(from, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
+  return to < today ? { from, to } : { from };
+};
+
+/** The movements of a balance, by its item and its store. */
 export const stockMovementsPath = (
-  {
-    itemId,
-    warehouseId,
-    lastMovementAt,
-  }: Pick<AdministrationStockBalanceDto, 'itemId' | 'lastMovementAt' | 'warehouseId'>,
+  balance: Pick<AdministrationStockBalanceDto, 'itemId' | 'lastMovementAt' | 'warehouseId'>,
   today: string,
 ): string => {
-  const asked = new URLSearchParams({ item: itemId, warehouse: warehouseId });
-  const moved = cairoYmd(new Date(lastMovementAt));
-  if (moved < defaultStockRange(today).from) {
-    asked.set('from', moved);
-    const last = addDaysYmd(moved, ADMINISTRATION_STOCK_RANGE_MAX_DAYS - 1);
-    if (last < today) asked.set('to', last);
-  }
+  const { itemId, warehouseId } = balance;
+  const asked = new URLSearchParams({
+    item: itemId,
+    warehouse: warehouseId,
+    ...daysOfBalance(balance, today),
+  });
   return `/administration/stock/movements?${asked.toString()}`;
 };
 

@@ -68,6 +68,31 @@ export const purchaseOrderCancelNeedsReason = ({ number }: { number: string | nu
 /** What a list needs of an account to say whose branches it reads. */
 export type BranchReader = Pick<MeDto, 'permissions' | 'branchId' | 'branchIds'>;
 
+/** Whether an account holds `key` for the whole company, and not for its own branches alone. */
+export const holdsOrgWide = (
+  me: Pick<MeDto, 'permissions'> | null | undefined,
+  key: string,
+): boolean => me?.permissions[key] === 'organization';
+
+/** The branches that an account's grants reach, where the key asked of is not held for the whole company. */
+const ownBranches = ({ branchId, branchIds }: BranchReader): ReadonlySet<string> =>
+  new Set([...(branchId === null ? [] : [branchId]), ...branchIds]);
+
+/**
+ * The branch chosen in the top bar, where it narrows what an account reads under `key`, else null: one that
+ * the account does not reach, as another reader of the same computer left it, the server passes over.
+ */
+export const narrowingBranch = (
+  me: BranchReader | null | undefined,
+  activeBranch: string | null,
+  key: string,
+): string | null =>
+  me != null &&
+  activeBranch !== null &&
+  (holdsOrgWide(me, key) || ownBranches(me).has(activeBranch))
+    ? activeBranch
+    : null;
+
 /**
  * Whether a list may hold the documents of more than one branch, so a row says which: by the key the list
  * is read under, a register's `.view` or, of what awaits a decision, `.approve`. The stock's adjustments
@@ -79,11 +104,8 @@ export const seesSeveralBranches = (
   key = 'administrationPurchaseOrder.view',
 ): boolean => {
   if (me == null) return false;
-  if (me.permissions[key] === 'organization') {
-    return activeBranch === null;
-  }
-  const branches = new Set([...(me.branchId === null ? [] : [me.branchId]), ...me.branchIds]);
-  return branches.size > 1 && !(activeBranch !== null && branches.has(activeBranch));
+  if (narrowingBranch(me, activeBranch, key) !== null) return false;
+  return holdsOrgWide(me, key) || ownBranches(me).size > 1;
 };
 
 /**

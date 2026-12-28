@@ -1,7 +1,10 @@
 // The stock «المخزون» (P5 plan §9.4): what each store holds of each item that ever moved in it. Written
 // after the module's purchase-order register, in the board frame (OD-83 B): only the rows scroll. A row
-// opens the item's movements in that store, and the header opens all of them, and the opening balances
-// each store began with (P5.W2). Nothing is changed here: a balance moves when a document is posted.
+// opens the item's movements in that store, and its button the item's card there on the same days (P5.W6b).
+// The header opens all the movements, the opening balances each store began with (P5.W2), a store's card, and
+// the integrity report (P5.W6b): that one to whoever holds this page's key for the whole company, since the
+// server gives it to no other and `can()` knows no scope. Nothing is changed here: a balance moves when a
+// document is posted.
 //
 // THE HEADER WRITES THE BALANCES TO A FILE TOO (P5.W6a): every one the filters find, under the export's own
 // key, so it may hold more than the list or less of it, as that key reaches.
@@ -40,8 +43,16 @@ import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scro
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Select } from '../../../shared/ui/form';
 import { Pagination } from '../../../shared/ui/Pagination';
+import { RowActions } from '../../../shared/ui/RowActions';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { ClipboardIcon, DownloadIcon, HistoryIcon } from '../../../shared/ui/icons';
+import {
+  BoxIcon,
+  ClipboardIcon,
+  DownloadIcon,
+  HistoryIcon,
+  ShieldIcon,
+  WarehouseIcon,
+} from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -56,8 +67,10 @@ import { ITEM_PICKER_GRANTS } from '../components/ItemPicker';
 import { LinkChip } from '../components/LinkChip';
 import { ReferencePicker } from '../components/ReferencePicker';
 import { useWarehouseFilter } from '../components/WarehousePicker';
+import { holdsOrgWide } from '../lib/purchase-order-view';
 import { formatYmd } from '../lib/purchase-request-view';
-import { isStockLevel, stockEmptyKey, stockMovementsPath } from '../lib/stock-view';
+import { stockItemCardPath } from '../lib/stock-card-view';
+import { daysOfBalance, isStockLevel, stockEmptyKey, stockMovementsPath } from '../lib/stock-view';
 
 /**
  * Remembered across visits: this screen's filters and view preferences. `page` is derived, and the item
@@ -115,6 +128,7 @@ export const StockPage = (): JSX.Element => {
   const canAny = useHasAnyPermission();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const me = useAppSelector((state) => state.auth.me);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
 
@@ -179,6 +193,11 @@ export const StockPage = (): JSX.Element => {
     settled: data !== undefined && !isPlaceholderData && !isFetching && !isError,
     onPage: (next) => patch({ page: next === 1 ? null : String(next) }, false, { replace: true }),
   });
+
+  const openCard = (row: AdministrationStockBalanceDto): void => {
+    const today = cairoYmd(new Date());
+    navigate(stockItemCardPath({ ...row, ...daysOfBalance(row, today) }, today));
+  };
 
   const quantity = (qty: number | null): JSX.Element => (
     <span className="whitespace-nowrap tabular-nums">{formatNumber(qty, locale)}</span>
@@ -252,6 +271,27 @@ export const StockPage = (): JSX.Element => {
           },
         ]
       : []),
+    {
+      key: 'actions',
+      header: t(`${P}.columns.actions`),
+      align: 'end',
+      render: (row) => (
+        // The row opens the movements; its own button must not also open them.
+        <span className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+          <RowActions>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label={`${t(`${P}.itemCard.title`)} — ${localized(row.itemName, locale)}`}
+              title={t(`${P}.itemCard.title`)}
+              onClick={() => openCard(row)}
+            >
+              <BoxIcon className="h-4 w-4" />
+            </Button>
+          </RowActions>
+        </span>
+      ),
+    },
   ];
 
   const [exporting, setExporting] = useState(false);
@@ -276,7 +316,7 @@ export const StockPage = (): JSX.Element => {
             { label: t('administration.nav.stock') },
           ]}
           actions={
-            // The first two have no gate of their own: what they open is read under this page's key.
+            // The first three have no gate of their own: what they open is read under this page's key.
             <>
               <Button
                 size="sm"
@@ -294,6 +334,28 @@ export const StockPage = (): JSX.Element => {
               >
                 {t('administration.openingBalances.title')}
               </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<WarehouseIcon className="h-4 w-4" />}
+                onClick={() =>
+                  navigate(
+                    `/administration/stock/warehouse-card${warehouseId === '' ? '' : `?warehouse=${warehouseId}`}`,
+                  )
+                }
+              >
+                {t(`${P}.warehouseCard.title`)}
+              </Button>
+              {holdsOrgWide(me, 'administrationStock.view') && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<ShieldIcon className="h-4 w-4" />}
+                  onClick={() => navigate('/administration/reports/stock-integrity')}
+                >
+                  {t(`${P}.integrity.title`)}
+                </Button>
+              )}
               <Can permission="administrationStock.export">
                 <Button
                   size="sm"

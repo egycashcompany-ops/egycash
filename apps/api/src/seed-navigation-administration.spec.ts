@@ -128,6 +128,21 @@ const ROWLESS: Record<string, { page: string; link: RegExp }> = {
     page: 'pages/StockPage.tsx',
     link: /navigate\('\/administration\/stock\/movements'\)/u,
   },
+  // An item's card, opened from the item's record, and from its balance and the movements (P5.W6b).
+  '/administration/stock/item-card': {
+    page: 'pages/ItemDetailPage.tsx',
+    link: /navigate\(`\/administration\/stock\/item-card\?item=\$\{item\.id\}`\)/u,
+  },
+  // A store's card, opened from its row in the register, and from the balances' header (P5.W6b).
+  '/administration/stock/warehouse-card': {
+    page: 'pages/WarehousesPage.tsx',
+    link: /navigate\(`\/administration\/stock\/warehouse-card\?warehouse=\$\{row\.id\}`\)/u,
+  },
+  // The integrity report, opened from the balances' header by whoever reads the whole company's (P5.W6b).
+  '/administration/reports/stock-integrity': {
+    page: 'pages/StockPage.tsx',
+    link: /navigate\('\/administration\/reports\/stock-integrity'\)/u,
+  },
   // The opening balances, opened from the balances' header too (P5.W2).
   '/administration/stock/opening-balances': {
     page: 'pages/StockPage.tsx',

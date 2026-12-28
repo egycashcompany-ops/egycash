@@ -90,14 +90,17 @@ of P4's 13 the order register's file; an answer to P4Q-1…P4Q-9; and the list o
 phase widens, which P5 needs before its second slice (§3).
 
 **There is no staging** (corrected 2026-12-28, P5.11b: this plan asked for one, as the design and the plans of the four
-phases before it do). The company has production alone, by its owner's decision of 2026-12-02
-(`docs/12-planning/offline-mode-design.md`, "Decided on 2026-12-02";
+phases before it do). The company has production alone: its owner was told so on 2026-12-02, and decided then that the
+trial of offline use runs there (`docs/12-planning/offline-mode-design.md`, "Decided on 2026-12-02";
 `docs/03-decisions/ADR-043-offline-copy-on-an-enrolled-phone.md`, decision 11). So what they and this plan ask for there
 has no place yet, and each passage of this plan that named staging now says where the thing can be tried, or that it
 cannot be measured until the owner names a place. Every merge reaches production, where the owner can open the pages of
 all four phases; but what is submitted or posted there is real, and a part of it is for good. Whether to accept them
-there, with records they agree to, or in a place made for it, is theirs to say, and nothing here says it for them. The
-contention runs are never made there, and nor is the rehearsal: nothing is posted there before a store starts (§12.4).
+there, with records they agree to, or in a place made for it, is theirs to say; §16's criterion 25 proposes the first
+store's first real receipts. The contention runs are never made there, and nor is the rehearsal: nothing is posted there
+before a store starts (§12.4).
+On 2026-12-28 the owner chose to start the stores with neither (design §16.12): the first real receipts are the first
+trial, and the measurement is not made (§15).
 
 ### 1.1 What P5 builds
 
@@ -170,7 +173,7 @@ The first table holds those that leave P5 nothing to choose.
 | OD-78 A, the opening balance's key | **Departs** from design §6.5, which gives it to the master-data administrator alone. The affairs manager's role gets it too (P5Q-8) | One role: the second person OD-63 A asks for would have to hold the same one | One line in the role's list |
 | OD-73 A, an opening's cost | **Departs.** Whoever may write an opening sees its costs, for they type them; the master-data administrator holds no key of the orders | Null for a writer without the orders' key: they could neither check nor correct what was typed | One condition |
 | OD-84 B | A return with the reason `entryError` always gives the quantity back to the order, and reopens an order that the wrong receipt had closed. One return is either an entry error or a real one, never both | Both on one document: its paper would tell the supplier that goods came back which never came | Nothing stored; one rule |
-| OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting is to be measured, five receipts of a hundred lines at once (§12.4), once the owner names a place for it (corrected 2026-12-28, P5.11b: this said on staging, and there is none, §1); the other figures stay assumptions | Waiting for figures | If the measurement fails, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
+| OD-85 | No figures were given, so the design's stand: 30 stores, 5,000 items, 3,000 documents a month, 100 lines a document, 5 postings a minute in one series. Only the posting was to be measured, five receipts of a hundred lines at once (§12.4), and it is not: there is no staging (§1), and the owner starts the stores without it (2026-12-28, design §16.12; corrected that day: this said on staging); the other figures stay assumptions | Waiting for figures | If real postings turn out slow, the legs go in one `bulkWrite` first (C27), and a series per branch (OD-58 B) only if that is not enough |
 | Design §18.1 A11, adjustments in P5 | Recommended by the design. Built as a working default (P5Q-1), and adopted by the owner's answer of 2026-12-27 (design §16.12; corrected that day) | Counting it as adopted before that answer: the design asks for the owner's word | — |
 
 ### 1.3 Decisions taken here
@@ -260,8 +263,10 @@ Nine business questions arose. The owner started the phase before they were writ
 P5 builds the recommendation unless they answer otherwise. They are told of all nine as this plan merges, before the
 first code, and again at the close, and design §16.12 logs an answer when they give one. **No store starts until P5Q-1,
 P5Q-2 with its fact, and P5Q-9 are answered** (§15). P5Q-1 and P5Q-9 were answered on 2026-12-27, each with its
-recommendation (design §16.12). The fact that P5Q-2 asks for was asked again with them and is still owed, so no store
-starts yet.
+recommendation (design §16.12). The fact that P5Q-2 asks for was given on 2026-12-28: nobody has worked on the system in
+this department yet, so no real order was issued and no goods came on one. How such an order is received has no case
+today, and its recommendation stays the working default for an order issued before its store starts. The three no longer
+hold a store up; §15's steps 3 to 5 do.
 
 | # | Question, and why it arises | P5 builds: the recommendation | Rejected | Changing it later |
 |---|---|---|---|---|
@@ -286,8 +291,9 @@ Two documentation pull requests, then thirty of code: eighteen API slices and tw
 six until 2026-12-25, when P5.W1 was split in three, twenty-one until 2026-12-26, when P5.6 was split in two, twenty-two
 until 2026-12-27, when P5.W3, P5.W4, P5.7, P5.8 and P5.11 were, and twenty-seven until 2026-12-28, when P5.10 was and
 P5.W6 was split in three, as the order below says). The two rows of P5.W5 are one pull request (added 2026-12-27,
-P5.W5), and so is the one row of P5.9, built in two parts (added 2026-12-28, P5.9). An API slice comes before the
-screens that use it, and carries its contracts and tests.
+P5.W5), and so is the one row of P5.9, built in two parts (added 2026-12-28, P5.9). Two more, which mend what the module
+had before, came of the phase's reviews and are not counted here: its older editors (#1056) and its registers (#1065;
+added 2026-12-28). An API slice comes before the screens that use it, and carries its contracts and tests.
 
 | Pull request | Content | Depends on | Size (lines of code) |
 |---|---|---|---|
@@ -392,11 +398,11 @@ needs P5.3b alone, and merges as soon as it is ready.
 - **The code keeps the stores closed until the end.** An item that moved before its opening can never take one (§4.4),
   so an opening or a receipt posted early does harm that nothing undoes. The keys to post them are therefore declared
   with their routes, in P5.4 and P5.6, and join the ready-made roles in P5.12 alone. Until then only `super-admin`,
-  which holds every key, and a role made by hand can start a store; only §15 step 2 asks for such a role, in the place
-  that the owner names (corrected 2026-12-28, P5.11b: this said a role made by hand on staging). Until §15 step 4 no
-  other key can: a return needs a posted receipt, and an adjustment a chain. From there the order, opening first, is
-  kept by the storekeeper's role, which nobody holds in a branch before its openings are posted (§15 steps 4 and 7).
-  *Rejected:* a rule in words alone, which every merge would break by giving the keys out.
+  which holds every key, and a role made by hand can start a store; nothing here asks for such a role, since the
+  rehearsal that did is left out (§15 step 2; corrected 2026-12-28). Until §15 step 4 no other key can: a return needs a
+  posted receipt, and an adjustment a chain. From there the order, opening first, is kept by the storekeeper's role,
+  which nobody holds in a branch before its openings are posted (§15 steps 4 and 7). *Rejected:* a rule in words alone,
+  which every merge would break by giving the keys out.
 - **P5.W3's draft is the one exception** to "nobody can finish". Until P5.W4b is merged it can be edited and cancelled
   but not posted, and while it stands it refuses the buyer's cancel of that order. No ready-made role can write one
   before P5.12. Since P5.W4b a draft is posted on screen, and nothing is left of the exception (added 2026-12-27).
@@ -1445,9 +1451,9 @@ on it; an item, between two first movements of it in two stores, at the go-live.
 
 **The risk is RK-33:** the length of a posting of 100 lines, about 110 round trips, is not measured. The driver stops
 retrying after 120 seconds, and the server ends a transaction after 60 by its default; production's setting was not
-read. The measure is §12.4's, and has no place yet (§1; added 2026-12-28, P5.11b). If it is not met, the legs first go
-in one `bulkWrite`, their rows read once after it (§1.5 C27); then comes the design's answer, a series per branch before
-the first store starts (OD-58 B), which changes the numbers people see.
+read. The measure is §12.4's, and is not made: the owner starts the stores without it (2026-12-28, design §16.12). If
+real postings turn out slow, the legs first go in one `bulkWrite`, their rows read once after it (§1.5 C27); then comes
+the design's answer, a series per branch (OD-58 B), which changes the numbers people see.
 
 ## 8. Papers and exports
 
@@ -1702,7 +1708,7 @@ field for it: a dash would read as "no price".
 |---|---|---|
 | `unitPrice`, `lineValue`, `currency` | a posted receipt's record, from P5.8a, and a posted return's, whose rule is P5.7a's (§6.12; corrected 2026-12-26, P5.6a, and 2026-12-27, P5.7a: a draft of either says no price to anybody); the receipts' file | whose `administrationPurchaseOrder.view` reaches **the order's** branch, stored on both as `purchaseOrderBranchId`: one rule of the orders for the two, `seesOrderPrices` (added 2026-12-27, P5.7b) |
 | `unitCost`, `currency` of a movement, null also where it carries none | the movements and their file | whoever holds `administrationPurchaseOrder.view` at organization scope |
-| `unitCost` typed on an opening; `showsCosts` tells a cost nobody typed from one held back | its record and its editor | `administrationStock.openBalance` at organization scope, for they type it; or `administrationPurchaseOrder.view` at organization scope |
+| `unitCost` typed on an opening; `showsCosts` tells a cost nobody typed from one held back | its record and its editor | `administrationStock.openBalance` at organization scope, for they type it; or `administrationPurchaseOrder.view` at organization scope; and, in the trail's rows, whoever holds `auditLog.view` (OD-73, audit (i); §10.2; added 2026-12-28) |
 | none | the balances, the lines due, the returnable lines, `of-order`, both cards, every register's row, paper, notice and event | nobody |
 
 No page sums a cost (OD-37 A). **Why stock's own pages ask for the whole company:** an order of one branch may deliver
@@ -2485,14 +2491,14 @@ handlers (`administration.module.spec.ts:143, :151`); the policy's three signato
 
 | What | Slice | Where, and by whom | Passes when |
 |---|---|---|---|
-| **RK-33: five receipts of a hundred lines posted at once,** in one series, by keepers who approved none of their orders | P5.11b ships it, in `scripts/measure-purchase-request-contention.mjs` | nowhere yet: there is no staging (§1), so it cannot be measured until the owner names a place, and then whoever operates that place does it (corrected 2026-12-28, P5.11b: this said staging, before P5 closes). The script checks and stops unless it is given `--write`; with it, it writes for good, and it is never pointed at production. What a developer's machine took is in design §22, and settles nothing | all five commit, none runs out of the driver's 120 s, the slowest within 5 s. Otherwise the remedies of §7.16, in their order, before the first store starts |
-| P2's criterion 8, ten submissions of a hundred lines, still owed | — | the same place, once it is named; the same session, the same script | its own five seconds |
-| Three papers, on a real printer: the receipt with one line, with a hundred, a draft and a reprint; the return; the adjustment | P5.W6a1 | the lead, on a developer's machine, with invented data; then the owner, in the rehearsal or on the first papers of a store that works, for production is to hold none of the three posted before a store starts (corrected 2026-12-28, P5.11b: this said on staging, §1) | nothing cut, nothing on a page of its own; the owner accepts the words |
+| **RK-33: five receipts of a hundred lines posted at once,** in one series, by keepers who approved none of their orders | P5.11b ships it, in `scripts/measure-purchase-request-contention.mjs` | nowhere yet: there is no staging (§1), so it cannot be measured until the owner names a place, and then whoever operates that place does it (corrected 2026-12-28, P5.11b: this said staging, before P5 closes). The script checks and stops unless it is given `--write`; with it, it writes for good, and it is never pointed at production. What a developer's machine took is in design §22, and settles nothing. **Not made:** the owner starts the stores without it (2026-12-28, design §16.12) | all five commit, none runs out of the driver's 120 s, the slowest within 5 s. Otherwise the remedies of §7.16, in their order. They were to come before the first store starts; now they come if real postings turn out slow |
+| P2's criterion 8, ten submissions of a hundred lines, still owed | — | a place that is not production, if the owner names one; the same script | its own five seconds |
+| Three papers, on a real printer: the receipt with one line, with a hundred, a draft and a reprint; the return; the adjustment | P5.W6a1 | the lead, on a developer's machine, with invented data; then the owner, on the first papers of a store that works, since production is to hold none of the three posted before a store starts, and there is no rehearsal (corrected 2026-12-28: this said on staging, §1) | nothing cut, nothing on a page of its own; the owner accepts the words |
 | The two cards, on a real printer: an item's of every store and a warehouse's, each of more than a sheet (added 2026-12-28) | P5.W6b | the lead, on a developer's machine, with invented data; then the owner, as the papers above | both on a sheet turned wide, with nothing cut; the owner accepts the words |
-| Every export opened in Excel, with the order's, which P4 owes | P5.W6a2; P5.W6b, the cards' | the owner or a buyer, in production, for a file only reads, and leaves its row on the trail (corrected 2026-12-28, P5.11b: this said on staging, §1): the order's today, the others once the stores hold something | the Arabic reads, a number is a number, a code keeps its zeros |
-| The time of a whole file, of the card of an item that moved for years, and of the integrity report (added 2026-12-28, P5.10a) | P5.10a, P5.10b | nowhere yet. The company has no staging, by its owner's decision of 2026-12-02, and no store starts before P5.12; what a developer's machine took is in design §22 | read once the stores have worked for a while: each ends within the minute that §8.3 allows |
-| The minutes of CI, per pull request | each | the pull request's text | each job within its limit; the slowest shard is named |
-| The rehearsal of §15 | after P5.11 | a place that the owner names (corrected 2026-12-28, P5.11b: this said staging, §1), with the owner and one keeper | the integrity report is clean at its end |
+| Every export opened in Excel, with the order's, which P4 owes | P5.W6a2; P5.W6b, the cards' | the owner or a buyer, in production, for a file only reads, and leaves its row on the trail (corrected 2026-12-28, P5.11b: this said on staging, §1): the order's from the first real orders, for there is none yet (corrected 2026-12-28: this said today; design §16.12), the others once the stores hold something | the Arabic reads, a number is a number, a code keeps its zeros |
+| The time of a whole file, of the card of an item that moved for years, and of the integrity report (added 2026-12-28, P5.10a) | P5.10a, P5.10b | nowhere yet. The company has no staging (§1), and no store starts before P5.12; what a developer's machine took is in design §22 | read once the stores have worked for a while: each ends within the minute that §8.3 allows |
+| The minutes of CI, per pull request | each | the pull request's text, as an estimate; the measured ones in design §22, in the entry that says what is built (corrected 2026-12-28) | each job within its limit; the slowest shard is named |
+| The rehearsal of §15 | after P5.11 | none: the owner starts the stores without it (2026-12-28, design §16.12). The first store's first receipts take its place, with its keeper (§15 step 9) | the integrity report is clean after them |
 
 ## 13. The file list
 
@@ -2600,7 +2606,7 @@ says so.
 | this file; `docs/12-planning/administration-module-decisions-and-phases.md`: the row of design §16.12 for the start of P5, and a design §22 entry | new; changed | Docs 1 |
 | `docs/03-decisions/ADR-050-stock-is-a-movement-ledger-owned-by-warehouses.md`; `docs/03-decisions/README.md` | new; changed | Docs 2 |
 | `docs/05-database/database-design.md:866`, §4D, which holds the order alone: the ledger and the four documents, the order's and the request's new fields | changed | P5.1, then the slice of each |
-| `docs/01-domain/bounded-contexts.md:94`; `docs/01-business/module-hierarchy.md:75`. Both still say that Phase 4 is being built | changed | P5.1; P5.11 |
+| `docs/01-domain/bounded-contexts.md:94`; `docs/01-business/module-hierarchy.md:75`. Both still say that Phase 4 is being built | changed | P5.1; P5.11; the close |
 | `docs/12-planning/executive-module-design.md` | changed | P5.11a |
 
 Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22, any answer of the owner to design
@@ -2643,16 +2649,22 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
   2026-12-28, P5.11b).
 
 **Before the first store starts.** First the owner has answered P5Q-1, P5Q-2 (were real orders issued since P4, and have
-their goods come?) and P5Q-9, logged in design §16.12. P5Q-1 and P5Q-9 were answered on 2026-12-27; the fact of P5Q-2
-is still owed. They are told of this list with the nine questions, and again at the close. Each step is theirs or an
-operator's, and P5.12 is merged at the end of step 5:
+their goods come?) and P5Q-9, logged in design §16.12. P5Q-1 and P5Q-9 were answered on 2026-12-27, and the fact of
+P5Q-2 on 2026-12-28: none was, for nobody has worked on the system in this department yet. An order issued from then on
+is met by steps 7 and 8. They are told of this list with the nine questions, and again at the close. Each step is theirs
+or an operator's, and P5.12 is merged at the end of step 5:
 
 1. The API and the worker are deployed from one commit of `main` that holds all of P5 but P5.12.
-2. The five postings of §12.4 are timed, and one full rehearsal is run, in a place that the owner names, for there is no
-   staging (§1; corrected 2026-12-28, P5.11b: this said on staging). Until they name one this step cannot be done. The
-   rehearsal is run under a role made by hand with the two keys that wait for P5.12: an opening, a receipt in two parts,
-   a wrong receipt corrected, a real return, an adjustment approved, the integrity report clean.
-3. Each item's kind and unit are read once more. Both lock with the item's first movement.
+2. **Left out, by the owner's word of 2026-12-28** (design §16.12): the five postings of §12.4 are not timed, and no
+   rehearsal is run, for there is no staging (§1) and they chose to start without a place made for it. So the first real
+   receipt is the first trial. What the rehearsal was to go through is watched for in the first store instead: an
+   opening that leaves out goods which came on an order not received yet, if there is one, that order's receipt, a
+   receipt in two parts, a wrong receipt corrected, a real return, an adjustment approved, and the integrity report
+   clean (step 9). None of these is made up on production: a posting there is for good.
+3. Each item's kind and unit are read once more. Both lock with the item's first movement. Nobody has worked on the
+   system in this department yet (design §16.12), so what P4's plan lists before the first real order (its §15, steps 3
+   to 7) comes first where it is not done: the units, categories, items, warehouses and suppliers, the policy, the
+   chains and the roles.
 4. The storekeeper's role is first taken off whoever holds it, on the users' page: with a chain set, an approved
    adjustment could be an item's first movement. Then, on `/system/approvals`: a chain for stock adjustments, its last
    rung at the company's level (P5Q-7). Without a chain a submission is refused (OD-19 A), and an adjustment is the only
@@ -2677,9 +2689,13 @@ operator's, and P5.12 is merged at the end of step 5:
    left out of the opening, and is received as usual (P5Q-2); where goods were used, an approved adjustment
    `issuedOnPaper` takes off the difference. An order cancelled although its goods had come cannot be received: they
    enter by the count.
-9. The integrity report is read once, after the first store's first receipts.
+9. The integrity report is read after the first store's first receipts, and again after its first return and its first
+   adjustment, since no rehearsal went before (2026-12-28).
 
-Every branch may start at once (OD-80 A). Everybody who reads a balance is told what it does not show until P6 (P5Q-9).
+Every branch may start at once (OD-80 A). With no rehearsal the lead advises one small branch first, best one with a
+single store, since step 7 gives the keeper's role over a branch whose stores are all opened; and the rest once its
+report is clean. That is the owner's to take or leave. Everybody who reads a balance is told what it does not show until
+P6 (P5Q-9).
 
 **Rollback** (RK-30). Each pull request rolls back as a whole, by a revert, and not while one that depends on it stands
 (§3's table). The boot sync removes the rows of keys no longer declared, and the seed resets the bundles; a role made by
@@ -2706,35 +2722,36 @@ Design §18.3.2's nine, worded so that one test or one reading decides each, and
 work add. A test file is one of §12.2's; "the lead" reads it in the pull request or at the close. The files of 6, 7, 9,
 10, 14, 15 and 18 are corrected 2026-12-27, as P5.8a wrote them: what one file of the receipts was to hold is in four
 more; and, on 2026-12-28, those of 16 and 17 as P5.9 wrote them, of 15 and 20 as P5.10a did, of 19 as P5.10b did, and of
-22 as P5.11b did.
+22 as P5.11b did. The same day, as the phase was read against them at its close, the files of 3, 6, 7, 8, 19 and 20 are
+corrected, and the words of 4, 6, 8, 11, 15, 23 and 25, each to what the code does and the sections above say.
 
 | # | Holds when | Checked by |
 |---|---|---|
 | 1 | **The decision first.** ADR-050 is accepted and merged before P5.1 | the lead, in the order of merging |
 | 2 | **The ledger is the balance.** After concurrent postings Σ movements = Σ balances, per store, item and bucket. The rows are made outside the transaction and change only inside it; the first use of one row by two postings leaves one row | `administration-stock`, and the invariant after every case of the files of §12.2 |
-| 3 | **Never below zero.** Two postings out of one row, together over what is there, end as one 200 and one 422, and no balance is negative at any time | `administration-stock-adjustments`, `administration-supplier-return-races` |
-| 4 | **One door, one way.** Movements have no update and no delete path; no file outside `warehouses/stock` imports the ledger's models, but for `administration-indexes.ts`, which lists every model | `stock-guards.spec.ts`, `stock-door.spec.ts` |
+| 3 | **Never below zero.** Two postings out of one row, together over what is there, end as one 200 and one 422, and no balance is negative at any time | `administration-stock-adjustment-decisions`, `administration-supplier-return-races`; the ledger's own part `administration-stock` |
+| 4 | **One door, one way.** Movements have no update and no delete path; no source file outside `warehouses/stock` imports the ledger's models, but for `administration-indexes.ts`, which lists every model; the tests read them | `stock-guards.spec.ts`, `stock-door.spec.ts` |
 | 5 | **An opening is first.** A second opening, or one on a row that has moved, is refused whole, concurrent ones included. Its movements carry the instant of posting; the day of the count is shown and never dates a movement. Whoever wrote or edited it cannot post it | `administration-stock` for the ledger's own part, `administration-opening-balance-postings` for the rest |
-| 6 | **A receipt is one act.** It moves the order, the requests and the ledger in one transaction, or nothing. An order it closes has one audit row more; each branch whose stock moved is signaled once; its movements, and an opening's, carry `unitCostMinor` and `currency` | `administration-goods-receipt-postings`, and the invariant after every case of the receipts' files |
-| 7 | **Never more than ordered.** Receipts at once never pass a line's quantity to come; a receipt against its order's end either commits whole or is refused | `administration-goods-receipt-posting-races`, `administration-goods-receipt-order-races`, `administration-order-closing` |
-| 8 | **An order can always end.** In every state, with no receipt, a draft one or a posted one, the cancel, the short-close and the remainder's cancel agree. An order with something to come has an act that ends it, once no draft receipt is in the way; a cancel never ends an order on which a receipt was posted; each refusal names the act to use, or the draft | `administration-order-closing`; `purchase-order-rules.spec.ts` |
+| 6 | **A receipt is one act.** It moves the order, the requests and the ledger in one transaction, or nothing. An order it closes has one audit row more; each branch whose stock moved is signaled once; its movements, and an opening's, carry `unitCostMinor` and `currency`, both empty together on an opening's line whose cost nobody typed | `administration-goods-receipt-postings`, and the invariant after every case of the receipts' files; an opening's cost, `administration-opening-balance-postings` and the invariant of the openings' files |
+| 7 | **Never more than ordered.** Receipts at once never pass a line's quantity to come; a receipt against its order's end either commits whole or is refused | `administration-goods-receipt-posting-races`, `administration-goods-receipt-order-races`, `administration-order-receiving-races` |
+| 8 | **An order can always end.** In every state, with no receipt, a draft one or a posted one, the cancel, the short-close and the remainder's cancel agree. An order with something to come has an act that ends it, once no draft receipt is in the way; a cancel never ends an order on which a receipt was posted; each refusal over its receipts, or because nothing would be left to come, names the act to use, or the draft; one asked of an order in another state names that state | `administration-order-closing`; `purchase-order-rules.spec.ts`; the page's words `administration-i18n.spec.ts` |
 | 9 | **A request closes, once:** by the last receipt, by a short-close, by its own remainder's cancel, and by the last of two such acts at once, with one event | `administration-order-closing`, `administration-goods-receipt-order-races` |
 | 10 | **Corrections.** A real return gives the quantity back to an open order alone; `entryError` always does, reopens an order that a receipt closed, and leaves a short-closed one closed | `administration-supplier-return-postings`, `administration-goods-receipt-corrections` |
-| 11 | **The pairs.** A2, OB1, and A1 and B1 on an adjustment, are refused by the service, through the override and a delegated key too | the file of each document |
+| 11 | **The pairs.** A2, OB1, and A1 and B1 on an adjustment, are refused by the service; A2, A1 and B1 through the override and a delegated key too, neither of which an opening has: its key counts at organization scope alone, which no delegate holds (§9.3) | the file of each document |
 | 12 | **Races.** Each row of §12.2's table ends as it says | the files of §12.2 |
-| 13 | **The hundred lines.** §12.4's first row passes | nobody yet: it cannot be measured until the owner names a place (§1; corrected 2026-12-28, P5.11b: this said whoever operates staging). Its output then goes to design §22, where what a developer's machine took stands already, and does not meet it |
-| 14 | **The keeper alone.** A login with the storekeeper's role and no key of the order does the whole of receiving, and no answer it gets holds a price | `administration-goods-receipt-corrections`; then a keeper, in the rehearsal |
-| 15 | **Who reads a price.** Each figure of §9.3 reaches whoever that table names, and nobody else, in an answer, a notice, an event or a file; the case of an order of one branch delivered to another among them | the file of each document; a receipt's prices `administration-goods-receipt-corrections`, a file's `administration-stock-exports` |
+| 13 | **The hundred lines.** §12.4's first row passes | nobody: **not met, and not waited for.** The owner starts the stores without the measurement (2026-12-28, design §16.12; §1). What a developer's machine took is in design §22, and does not meet it; RK-33 stays open, with the remedies of §7.16 behind it |
+| 14 | **The keeper alone.** A login with the storekeeper's role and no key of the order does the whole of receiving, and no answer it gets holds a price | `administration-goods-receipt-corrections`; then a keeper, at the first store's first receipt |
+| 15 | **Who reads a price.** Each figure of §9.3 reaches whoever that table names, and nobody else, in an answer, a notice, an event or a file (the audit trail says an opening's cost in clear, §10.2); the case of an order of one branch delivered to another among them | the file of each document; a receipt's prices `administration-goods-receipt-corrections`, a file's `administration-stock-exports` |
 | 16 | **The papers.** A receipt's print is counted and audited once, two at once never carry one copy number, a draft's preview is neither; the return's and the adjustment's are not counted. Formal Arabic, Latin digits, the one print door | `administration-stock-papers`, the adjustment's `administration-stock-adjustments`, the web's print specs; then §12.4's third row |
 | 17 | **The files.** An adjustment that writes goods off is not submitted without its evidence; a draft receipt takes its delivery papers and a posted one no more; the signed copies follow each document's own guard sets | the file of each document; the copies of a receipt and of a return `administration-stock-signed-copies`, an adjustment's `administration-stock-adjustment-decisions` |
-| 18 | **Goods that came first.** An order whose goods came before their receipt ends closed, with the balance equal to the count (P5Q-2) | `administration-goods-receipt-corrections`; then the rehearsal |
-| 19 | **The cards and the report.** Opening plus in less out is closing; the card of an item's whole history in one store never shows a balance below zero (§7.13 says when one of some days may); `stock-integrity` finds nothing over all that the files of §12.2 wrote but what their worlds planted, and finds one planted drift of each of its checks | `administration-stock-reports`, `administration-stock-integrity` and the invariant |
-| 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-exports`, the two cards' `administration-stock-reports`; the owner or a buyer, for Excel |
+| 18 | **Goods that came first.** An order whose goods came before their receipt ends closed, with the balance equal to the count (P5Q-2) | `administration-goods-receipt-corrections`; then the first such order, if there is one |
+| 19 | **The cards and the report.** Opening plus in less out is closing; the card of an item's whole history in one store never shows a balance below zero (§7.13 says when one of some days may); `stock-integrity` finds nothing over all that the files of §12.2 wrote but what their worlds planted, and finds one planted drift of each of its checks | `administration-stock-reports`, `administration-stock-integrity` and the invariant; then §12.4's fourth row, for the cards on paper |
+| 20 | **The exports.** One audit row per download, within the key's own scope; each opens in Excel with its Arabic, the order's among them, which P4 owes | `administration-stock-exports`, the two cards' `administration-stock-reports`, the orders' `administration-purchase-orders`; the owner or a buyer, for Excel |
 | 21 | **Nothing out of reach.** Each of the twelve keys is in a ready-made role once P5.12 is merged, and the two that start a store in none before it; each page has a row, or a page that links to it | `administration.module.spec.ts`, `seed-navigation-administration.spec.ts` |
 | 22 | **The notices.** Each act tells the audience §11.1 names, and nobody else; a late order is told once | `administration-stock-adjustment-notices`, `administration-delivery-notices`, `administration-late-deliveries` |
-| 23 | **The gates.** Every pin of §12.3 is moved in its slice; the CI jobs are green, each within its limit; CI minutes in each pull request (RK-01) | the lead, in each pull request |
+| 23 | **The gates.** Every pin of §12.3 is moved in its slice; the CI jobs are green, each within its limit; about how many CI minutes in each pull request, and the measured ones in design §22, in the entry that says what is built (RK-01) | the lead, in each pull request |
 | 24 | **The records.** A "built" entry per slice in design §22 with its rollback note; CHANGELOG bullets; the owner's answers in design §16.12 | the lead, at the close |
-| 25 | **The owner's acceptance.** They are told of §1.2's readings and departures, §2's working defaults and §15's list, and accept in the rehearsal, in the place that they name (§15 step 2; corrected 2026-12-28, P5.11b: this said on staging); a "P5 closed" entry records it, with what §1 lists as owed by earlier phases, met or still owed | the owner |
+| 25 | **The owner's acceptance.** They are told of §1.2's readings and departures, §2's working defaults, those that design §22's entries of P5 name, and §15's list, and accept after the first store's first real receipts (§15 step 9; corrected 2026-12-28: this said in the rehearsal, which there is none of); a "P5 closed" entry records it, with what §1 lists as owed by earlier phases, met or still owed | the owner |
 
 ## 17. Risks
 
@@ -2750,7 +2767,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R6 | **A forgotten draft receipt blocks the buyer,** who can neither close nor cancel the order, nor cancel the draft | M | M | the refusal names the store, who wrote the draft and its day; anybody with the receipts' key in that store cancels it |
 | P5-R7 | **Two people are needed at one time,** in a branch that has one: the opening, the adjustment, and a receipt whose order the keeper approved | H | M | P5Q-7, P5Q-8 and §15 step 5 say it before the roles are given; the draft says it before the press |
 | P5-R8 | **A balance is read as what is on the shelf** while goods leave on paper until P6 | H | M | P5Q-9; the words of the stock page; no notice and no tile is built on such a balance (OD-61 A); each store is put right before P6's first issue (§14) |
-| P5-R9 | **Postings wait on one another.** One counter, one order and up to a hundred balance rows and requests in one transaction (RK-33) | M | H | the counter and the rows are not written when they need not be (P5.1); legs in one order; §12.4's measure, with the remedies of §7.16 behind it, which waits for a place (§1; added 2026-12-28, P5.11b) |
+| P5-R9 | **Postings wait on one another.** One counter, one order and up to a hundred balance rows and requests in one transaction (RK-33) | M | H | the counter and the rows are not written when they need not be (P5.1); legs in one order; §12.4's measure is not made, by the owner's word of 2026-12-28 (design §16.12), so the first real postings are its only one; the remedies of §7.16 stand behind it |
 | P5-R10 | **A posting that got no answer is pressed again** | M | H | the head's status and version: the second is refused, and nothing posts twice; the dialog reads the record again before it offers the button |
 | P5-R11 | **A name outlives its person** on a document that nothing deletes | L | M | each name stands at the top level beside its id, and the keeper's employee id brings the document into HR's census, which refuses a name nobody classified (§6.9, §6.13); an opening stores none |
 | P5-R12 | **P5.5 changes P4's machine under live orders** | M | H | a slice of its own, before any receipt exists; the old specs, changed only as §12.3 says; an order nothing was received of behaves as P4 left it |
@@ -2759,7 +2776,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P5-R15 | **Pull requests above 500 lines,** twenty-seven of thirty by §3's estimate; P4's came to 1.65 times theirs, and the first slice of a new document to 2.6 times | H | L | a feature's coupled files travel together (design §18.4); each states its size; P5.W1 is split in three (2026-12-25, §3), P5.6, the next one that would pass what a review can hold, in two (2026-12-26, §3), P5.W3, P5.W4, P5.7, P5.8 and P5.11 in two each (2026-12-27, §3), and P5.10 in two and P5.W6 in three (2026-12-28, §3) |
 | P5-R16 | **CI time.** The heaviest suites of the module arrive | M | M | the files by act of §12.2; the slowest shard named in each pull request (RK-01) |
 | P5-R17 | **The owner answers one of the nine defaults otherwise** after it is built | M | M | §2 says what each costs to change; none needs a migration |
-| P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; one rehearsal answers all; the holders are read before P5.2 (§3) |
+| P5-R18 | **P1's to P4's acceptances stay owed** while P5 builds on them, and a role's holders are not known when it widens | H | M | §1 lists them, and criterion 25 asks for them; the first store's first receipts are the place to look at all five; the holders were to be read before P5.2 (§3) and were not: the storekeeper's and the opening's are read at §15 steps 4 and 5, and the list of the rest is still owed by the owner (design §22, "P5 built") |
 | P5-R19 | **A store retires as goods enter it.** The retirement asks what holds the store and then writes, and a posting reads the store and writes no field of it: an opening both written and posted between the two leaves stock in a retired store | L | M | documents are asked before stock (§7.5), so a draft that stood when it asked is always seen, and an open order holds the store of its receipts; the store can be opened again, and its stock is on the list |
 | P5-R20 | **A requester was told that goods came which did not,** and the wrong receipt had closed their request: what never came can no longer be ordered on it | L | M | the notice `deliveryEnded` goes to closed requests too and says that a new one is needed; the short-close and the remainder's cancel name those requests before the press (§9.4) |
 | P5-R21 | **Goods missing from a store are booked as a return or as a typing error,** by one keeper alone, since a return has no pair | L | H | the buyer is told of every return of their orders, and the order's page says which of the two it is and why; the auditor and the affairs manager see every return; the owner is told (§2) |

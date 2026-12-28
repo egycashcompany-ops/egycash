@@ -1963,8 +1963,11 @@ words in «». An answer that changes this design is applied as a revision (§22
 | The secrets gate's allowlist (P4.1) | one entry: a made-up card number that a spec needs to show how a file's cells are written | 2026-12-24 | «سجّل الرقم وادمج P4.1» |
 | Delivery (Status, §18), the start of Phase 5 | P5 starts, its re-detail first, with Phase 1's criterion 9, P2's criteria 8 (the contention run on staging) and 15, P3's criterion 15 and P4's criterion 17 (the owner's acceptance on staging) still owed | 2026-12-24 | «أه كمل» |
 | P5Q-1 (P5 re-detail §2) | its recommendation (a): stock adjustments ship in P5, so that a balance recorded wrongly can be corrected. This adopts design §18.1 A11 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
-| P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it and is still owed, so no store starts yet (P5 re-detail §15) | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| P5Q-9 (P5 re-detail §2) | its recommendation (a): stores start at P5, and a balance does not take off what leaves on paper until an adjustment records it. The fact that P5Q-2 asks for (were real orders issued since P4, and have their goods come?) was asked again with it, and answered on 2026-12-28, below | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
 | Delivery (Status, §18), the rest of Phase 5 | every slice of P5 is built and merged one after another, and the work then stops until the owner's next word: P6 is not started. P5.12, the start of the stores, waits for §15's list as far as step 5 | 2026-12-27 | «موافق على اقتراحاتك، كمّل المرحلة الخامسة واستنى بعدها» |
+| P5Q-2's fact (P5 re-detail §2) | nobody has worked on the system in Administrative Affairs yet: no real order was issued from ECMS, so no goods came on one. How goods that came before their receipt are received has no case today; its recommendation (a) stays the working default for an order issued before its store starts. P5.12 still waits for the rest of the re-detail's §15 | 2026-12-28 | «لامحدش اشتعل السيستم فى الإدارة دى», to the question «هل طلع أي أمر شراء حقيقي من السيستم؟ ولو آه، بضاعته وصلت ولا لسه؟» |
+| Delivery (Status, §18), the start of the stores | they start with no rehearsal and with the postings not timed, so the first real receipt is the first trial: step 2 of the P5 re-detail's §15 is left out, and its criterion 13 is not met and not waited for, nor is this design's §18.3.2, criterion 8, with RK-33's gate for P5 (§17), which 13 carries: the remedies come if real postings turn out slow. P5.12 is built now, and merged when the owner says that steps 3 to 5 there are done: each item's kind and unit read, the storekeeper's role taken off its holders and the adjustments' chain set, and the opening's two holders and each store's keeper settled | 2026-12-28 | «نبدا من غير تجربه», to the question «نجرّب على نسخة منفصلة، ولا نبدأ من غير تجربة؟», told that the first real receipt would then be the first trial |
+| There is no staging: production alone (`docs/12-planning/offline-mode-design.md`, OM10; ADR-043, decision 11) | every measurement and rehearsal that this design and the re-details of P2 to P5 put on staging has no place until the owner names one, and the start of the stores waits for none (above). The acceptances are proposed at the first store's first real receipts (P5 re-detail §16, criterion 25), unless the owner names another place | 2026-12-02, recorded here 2026-12-28 | none quoted there: both tell the decision in their own words |
 
 ---
 
@@ -6987,8 +6990,8 @@ Repository-wide findings outside this module are listed for the owner in
     The orders' figure did the same. The guard against it is the page's owners' (row 29 of the findings below).
   - *Until a chain is set on `/system/approvals` nothing of this is sent:* no adjustment can be submitted (P5 re-detail
     §15).
-  - *Still owed:* the fact that P5Q-2 asks for, before any store starts. P5Q-1 and P5Q-9 were answered on 2026-12-27
-    (§16.12), and the re-detail's §2 and §15 say so.
+  - *Still owed:* the fact that P5Q-2 asks for, before any store starts (given on 2026-12-28, §16.12). P5Q-1 and P5Q-9
+    were answered on 2026-12-27 (§16.12), and the re-detail's §2 and §15 say so.
   - *Rollback* (RK-30): revert the change. The approvers find the adjustments on the awaiting page, as before. The
     templates stay seeded and nothing sends them; notices already sent stay, and their link opens nothing until the
     change is back.
@@ -7737,11 +7740,12 @@ Repository-wide findings outside this module are listed for the owner in
     hundred lines into one store, 1.2. All committed, and their numbers followed one another. The mark is five seconds.
     They show that the script works and that the postings do not stand in one another's way there; they settle neither
     criterion 13 of the re-detail nor criterion 8 of P2.
-  - *There is no staging* (§1 there, corrected). The company has production alone, by its owner's decision of 2026-12-02
-    (ADR-043, decision 11), and the re-detail, like this design (§18.3.2), the plans of P2 to P4 and the entries above,
-    asked for the measurement, the rehearsal and the owner's acceptance there. Each place of the re-detail that did now
-    says where the thing can be tried, or that it cannot be measured until the owner names a place. *Still owed by the
-    owner:* that place.
+  - *There is no staging* (§1 there, corrected). The company has production alone, as its owner was told on 2026-12-02
+    when they decided where the trial of offline use runs (ADR-043, decision 11), and the re-detail, like this design
+    (§18.3.2), the plans of P2 to P4 and the entries above, asked for the measurement, the rehearsal and the owner's
+    acceptance there. Each place of the re-detail that did now says where the thing can be tried, or that it cannot be
+    measured until the owner names a place. *Still owed by the owner:* that place (no longer waited for: on 2026-12-28
+    they chose to start the stores without the measurement and the rehearsal, §16.12).
   - *Working defaults, for the owner:* that a requester is not told that their request has closed; that one whose goods
     went back and came again hears twice that goods arrived; that a keeper who gets the key later is told of each order
     that is late at their store by then; that a keeper who approved an order, and so may not post its receipt, is told
@@ -7761,6 +7765,73 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30; §15 there): revert the change, and not while P5.12 stands, which arms the late deliveries' task.
     Nobody is told of a delivery then, as before it. The templates stay seeded and nothing sends them; notices already
     sent stay, and a keeper's, if any was sent, opens nothing until the change is back.
+- **P5 built, its start and its acceptance owed** (2026-12-28). Goods receipts, supplier returns, opening balances,
+  stock adjustments and the ledger behind them are merged, in twenty-nine of the thirty pull requests of code of the
+  re-detail's §3 ([administration-module-phase-5.md](administration-module-phase-5.md)): from the count that opens a
+  store to the receipt that closes an order and the requests it ends, with their papers, files and notices. The
+  thirtieth, P5.12, starts the stores: the owner gave the word on 2026-12-28, without a rehearsal, and it is merged when
+  they say that §15's steps 3 to 5 there are done. Until then no ready-made role but the system administrator's can post
+  an opening or a receipt, and no late delivery is told of. A "P5 closed" entry records the owner's acceptance here,
+  with their words, when it is given.
+  - *The criteria* (§16 there), as they now read. 1 to 12, 15, 17 and 22 to 24 are met, but for what P5.12 brings: the
+    late deliveries' notice, which it arms (22), the pins of §12.3 that move with it (23), and its own entry here (24).
+    14, 16, 18, 19 and 20 are met as far as a test can say, and each waits for a person: a keeper and the owner at the
+    first store's first receipts, whoever prints the papers and the cards on a real printer, and whoever opens the files
+    in Microsoft Excel. 14 waits for P5.12 too, for its case adds to the storekeeper's role the key that receives, which
+    the role has only then. 21 is met as it reads before P5.12. 13, the hundred lines, is not met: it cannot be measured
+    without a place for it, and the owner starts the stores without it. 25 is the owner's.
+  - *How they were checked.* Five readers read the code and the specs against each criterion's own words, 169 clauses,
+    and one more tried to refute what they questioned: 128 held as they stood, and 41 were questioned. None is a fault
+    of the API. Six were held by a test weaker than the clause. Three of them, the ledger's one door, are closed by a
+    scan of every write call in its folder and of the whole API for whoever reaches it from outside; one, the sentences
+    that say which act ends an order, by their words held in both languages. The five seconds of the contention script
+    have had their case in its own spec since P5.11b's last mends, which came after the readers looked; and that the
+    report of the events is a report and fails nothing is accepted, for each event of the module is held where it is
+    sent. The rest are words, corrected, or owed by a person or to P5.12, as told below.
+  - *The one fault that is mended* was on a page. No reader raised it, and P5.11b's documents had noted it as owed
+    before P5.12: «بانتظار التوريد» said that nothing was still to come to the reader's warehouses while another branch
+    was chosen in the top bar. It is mended with P5.11b, above.
+  - *What the check corrected in the words,* for the most part. Two criteria named a file that does not hold them
+    (3, 7), and four not all that does (6, 8, 19, 20). An opening's line whose cost nobody typed has no currency either
+    (6); an act asked of an order in another state is answered with that state (8); an opening's pair has neither
+    override nor delegate to be refused through (11); the audit trail says an opening's cost in clear (15); and the
+    rehearsal had no goods that came before their receipt (18; §15 there).
+  - *Two pull requests beside the thirty:* the module's older editors after a late answer (#1056), and its registers
+    mended (#1065), each with its entry above.
+  - *Size,* as added and removed lines over the thirty-three merges: +47,518/−4,959 of code and words, +94,086/−3,758 of
+    tests, about two lines for each of code, and +6,085/−858 of documents. Each pull request states its own, and which
+    files hold it together.
+  - *CI* (RK-01), from the check runs on each merged head, as minutes from the first job's start to the last one's end /
+    minutes of all the jobs together: the re-detail (#1040) 10.8 / 58.7, ADR-050 (#1041) 10.6 / 55.9, P5.1 (#1042) 11.1
+    / 54.5, P5.2 (#1043) 11.0 / 56.9, P5.3a (#1048) 10.2 / 60.1, P5.3b (#1049) 9.5 / 53.6, P5.W1a (#1051) 11.0 / 54.7,
+    P5.W1b (#1053) 10.2 / 63.5, P5.W1c (#1054) 10.6 / 53.4, P5.4 (#1055) 10.8 / 60.0, the older editors (#1056) 9.9 /
+    56.6, P5.5 (#1058) 11.2 / 66.0, P5.W2 (#1059) 11.9 / 64.6, P5.6a (#1060) 11.6 / 63.9, P5.6b (#1061) 11.9 / 62.9,
+    P5.W3a (#1062) 10.9 / 58.4, P5.W3b (#1063) 9.4 / 55.5, P5.7a (#1064) 10.9 / 58.1, the registers (#1065) 9.9 / 54.2,
+    P5.11a (#1066) 11.2 / 55.0, P5.7b (#1068) 11.7 / 64.2, P5.8a (#1069) 9.3 / 55.0, P5.8b (#1070) 11.5 / 65.6, P5.W5
+    (#1071) 14.6 / 65.7, P5.W4a (#1072) 12.1 / 66.0, P5.W4b (#1073) 12.0 / 66.6, P5.9 (#1074) 11.9 / 64.5, P5.10a
+    (#1075) 11.8 / 65.8, P5.10b (#1076) 21.5 / 62.1, P5.W6a1 (#1077) 12.0 / 63.0, P5.W6a2 (#1078) 15.9 / 74.5, P5.W6b
+    (#1079) 12.3 / 68.7 and P5.11b (#1080) 12.7 / 68.5. A run stays near eleven minutes. #1076's is long because of its
+    one re-run: the gold portal's database elected no primary, and the shard passed the second time. The slowest job is
+    a shard of the API's integration specs in all but three: the second of the four in seventeen, the first in nine, the
+    third in three and the fourth in one. The three are the API's unit specs in #1049, the web's in #1063, and the
+    static gates and the build in #1078.
+  - *The owner's answers* (§16.12). P5Q-1 and P5Q-9, on 2026-12-27, each its recommendation; and on 2026-12-28 the fact
+    that P5Q-2 asks for: nobody has worked on the system in this department yet, so no real order was issued from ECMS
+    and no goods came on one. The same day they chose to start the stores with no rehearsal and with nothing timed. None
+    yet to P5Q-3 to P5Q-8, nor to P4Q-1 to P4Q-9: what was built on the recommendation stands.
+  - *To put to the owner with the close's report:* the working defaults of the re-detail's §2 and those that the entries
+    above name; the readings of its §1.2, with the four that depart; that one keeper alone can lower a store's stock by
+    a return; that whoever reads the audit trail reads an opening's cost there; what a balance does not show until P6;
+    and that the first run of the late deliveries tells of every order that is late by then.
+  - *Owed before a store starts* (§15 there, steps 3 to 5; step 2 is left out by the owner's word): each item's kind and
+    unit read once more; the storekeeper's role taken off whoever holds it, and then the chain of the adjustments; and
+    the opening's two holders, and who keeps the stores of each branch. *Owed beside those steps:* the list of who holds
+    the ready-made roles, which §3 there wanted read before P5.2, asked for since 2026-12-22 and not recorded, though
+    roles have widened since, six of them in this phase. P5.12 widens three of the six again.
+  - *Still owed from before.* The owner's acceptance of Phase 1 (criterion 9), P2 (15), P3 (15) and P4 (17); P2's 8, the
+    contention run, which has no place either; and P3's comparison and P4's register opened in Microsoft Excel. Neither
+    has a file to open yet, for nothing real is written in them (§16.12): the first real ones will be opened.
+  - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -42,17 +42,6 @@ import {
 } from './helpers/stock-integrity-world';
 import { returnsHeldAfterEach } from './helpers/supplier-return-world';
 
-const emits = vi.hoisted(() => ({
-  toBranch: vi.fn(),
-  toOrganization: vi.fn(),
-  toUser: vi.fn(),
-  toUsers: vi.fn(),
-}));
-vi.mock('../../src/infrastructure/notifications/socket-server', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  getRealtimeEmitter: () => emits,
-}));
-
 const PATH = '/reports/stock-integrity';
 const AT_THE_BALANCES = 'stockIntegrity.balances.betweenReads';
 

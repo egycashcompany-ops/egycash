@@ -44,6 +44,7 @@ import { buildAdministrationPeopleRouter } from './people/index';
 import { buildAdministrationProcurementPolicyRouter } from './procurement/procurement-policy/index';
 import {
   buildAdministrationPurchaseOrdersRouter,
+  lateDeliverySweeps,
   purchaseOrderFileAuthorizer,
   purchaseOrderSweeps,
   registerPurchaseOrderDesk,
@@ -561,9 +562,10 @@ export const administrationModule: ModuleManifest = {
   // the notices' idempotency keys skip what it already sent. The second (P3 plan §11; P3.8), at the
   // same hour: whoever issued an RFQ is reminded, once, when its response day is over and its
   // bidding still open. The third (P4 plan §11.2; P4.8): the orders' approvers, as the requests' are;
-  // and the fourth (P5 plan §11.2; P5.11a), the stock adjustments'. Each a task of its own, so a failure
-  // in one holds back nothing of another. The late deliveries' is not here: it is armed with the key that
-  // records a receipt (P5.12), for until then every order past its date would be told of as late.
+  // and the fourth (P5 plan §11.2; P5.11a), the stock adjustments'. The fifth (P5.12) tells of each order
+  // whose delivery date has passed with something still to come, once: it was armed with the key that records
+  // a receipt, for before it every order past its date would have been told of as late. Each a task of its
+  // own, so a failure in one holds back nothing of another.
   scheduledTasks: [
     {
       key: 'administration.purchaseRequestApprovals',
@@ -603,6 +605,16 @@ export const administrationModule: ModuleManifest = {
       ownerService: 'administration',
       handler: async () => {
         await stockAdjustmentSweeps.run();
+      },
+    },
+    {
+      key: 'administration.lateDeliveries',
+      description:
+        'Tell the buyer and the keepers, once, of a purchase order whose delivery date has passed with something still to come',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+      handler: async () => {
+        await lateDeliverySweeps.run();
       },
     },
   ],

@@ -322,6 +322,15 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the warehouses can start.** P5.12 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.1, §11.2, §15), by the owner's word of 2026-12-28.
+  - «أمين المخزن» may write and post goods receipts, «إذن استلام». Opening balances, «الأرصدة الافتتاحية», are open to
+    two roles, «مسؤول البيانات الأساسية» and «مدير الشئون الإدارية», for whoever wrote one does not post it.
+  - Each warehouse is counted and its opening balance posted before anything else is posted there: an item that moved
+    first can no longer be given an opening balance in that warehouse. So «أمين المخزن» is given in a branch only once
+    the opening balances of all its warehouses are posted.
+  - A late delivery is told of, once for each order, on the first morning after its date: to whoever wrote the order,
+    and to whoever receives goods at the warehouse, with a link to that order in «بانتظار التوريد».
 - **Administrative Affairs: who is told that goods came, went back or will not come.** P5.11b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §11.1, §11.2): notices in the system and by e-mail.
   - Whoever wrote a purchase order, «أمر شراء», is told of each goods receipt, «إذن استلام», and of each supplier
@@ -335,7 +344,7 @@ its entry here in the same PR.
   - A notice names its order or its request by the number alone, with no price and no supplier, and whoever asked for
     goods is not told the order's number. All of these follow a posted goods receipt, and before the warehouses start no
     ready-made role but the system administrator's can post one.
-  - **A late delivery is not told of yet.** Its notice is ready, and is not sent before the warehouses start (P5.12):
+  - **A late delivery was not told of with this.** Its notice was ready, and waited for the warehouses to start (P5.12):
     until receipts are recorded, every order past its delivery date would look late, whatever came of it. On its first
     morning then it will tell whoever wrote each issued order that is past its delivery date and not recorded as
     received in full, once for each order, even where the goods came and were noted on paper; and whoever may post goods
@@ -381,8 +390,8 @@ its entry here in the same PR.
     the page. It is there for whoever holds the permission of that file.
 - **Administrative Affairs: the papers of the warehouses, on screen.** P5.W6a1 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §8.1, §9.4): a goods receipt, a supplier return and a stock
-  adjustment are printed from their pages. **No ready-made role but the system administrator's can post a goods receipt
-  yet,** and until it is posted its paper is a preview.
+  adjustment are printed from their pages. Until a goods receipt is posted, which «أمين المخزن» may do since P5.12,
+  above, its paper is a preview.
   - «طباعة إذن الاستلام», on a goods receipt's page, opens the paper «إذن استلام»: its purchase order, the supplier and
     the number of their delivery note, the warehouse, and how much of each item was delivered, accepted and refused, and
     why. The warehouse's keeper signs it, then whoever posted it, then whoever delivered the goods.
@@ -458,13 +467,11 @@ its entry here in the same PR.
     for each. The files that were attached to the draft can still not be changed.
   - An empty file, one that a scanner had not finished writing for instance, is no longer taken. This holds wherever
     Administrative Affairs takes a file: a supplier's papers, a quotation, an attachment, a signed copy.
-  - No ready-made role but the system administrator's can file the signed copy of a goods receipt yet, as none can post
-    one.
+  - Of the ready-made roles, «أمين المخزن» files the signed copy of a goods receipt, since P5.12, above.
 - **Administrative Affairs: goods receipts posted, and supplier returns written, on screen.** P5.W4b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): a goods receipt, «إذن استلام», is posted from its page,
-  which puts its goods into the stock; and a supplier return, «مرتجع مشتريات», is written and edited on screen. **No
-  ready-made role but the system administrator's can post a goods receipt yet:** none has «تسجيل أذون الاستلام وترحيلها»
-  before the stores start, and a return starts from a receipt that was posted.
+  which puts its goods into the stock; and a supplier return, «مرتجع مشتريات», is written and edited on screen.
+  «أمين المخزن» may post a goods receipt since P5.12, above, and a return starts from a receipt that was posted.
   - Before a receipt is posted, a window says how much is added to the warehouse's balance, by unit and item by item,
     and that it is taken off what is still to come. What was refused is not listed. Where nothing was accepted, or no
     warehouse keeps the items that were, it says that the balance does not change. It names again another draft of the
@@ -562,7 +569,7 @@ its entry here in the same PR.
 - **Administrative Affairs: goods receipts, posted.** P5.8a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.8, §9.3, §10): a draft goods receipt, «إذن استلام», can
   be posted through the system's API, which puts its goods into the store's stock. The button «ترحيل» came with P5.W4b,
-  above. **No ready-made role but the system administrator's can write or post one yet.**
+  above, and «أمين المخزن» may write and post one since P5.12, above.
   - Whoever may write goods receipts for a store may post its drafts, their own among them, but never one of a purchase
     order that they approved. The receipt then takes its number, `GRN-2026-000001`, what was accepted enters the stock,
     and the purchase order counts it as received, in the same step: all of it is done, or none of it. A posted receipt
@@ -592,7 +599,7 @@ its entry here in the same PR.
 - **Administrative Affairs: supplier returns, posted.** P5.7b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §7.7, §7.9, §10): a draft return, «مرتجع مشتريات», can be posted.
   Its page came with P5.W4a, above, and its form with P5.W4b. A return starts from a goods receipt that was posted,
-  which **no ready-made role but the system administrator's can do yet**.
+  which «أمين المخزن» may do since P5.12, above.
   - Whoever may write returns in a store may post its drafts, their own among them. The return then takes its number,
     `SRN-2026-000001`, and its goods leave the stock in the same step: all of it is done, or none of it. A posted return
     is never changed or cancelled.
@@ -637,8 +644,7 @@ its entry here in the same PR.
 - **Administrative Affairs: supplier returns, as drafts.** P5.7a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.5, §7.9): what a store gives back to the
   supplier of a goods receipt that was posted, «مرتجع مشتريات». Its page came with P5.W4a, above, and its form with
-  P5.W4b. A return starts from a goods receipt that was posted, which **no ready-made role but the system
-  administrator's can do yet**.
+  P5.W4b. A return starts from a goods receipt that was posted, which «أمين المخزن» may do since P5.12, above.
   - A return is written on one posted goods receipt. For each line that goes back it says how much, and why: damaged,
     not as ordered, expired, or another reason in words.
   - A line that was entered wrongly on the receipt is corrected in the same way, with a reason of its own. That reason
@@ -660,8 +666,8 @@ its entry here in the same PR.
     internal auditor now have; and «تسجيل مرتجعات المشتريات وترحيلها», which the storekeeper now has.
 - **Administrative Affairs: goods receipts, written on screen.** P5.W3b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4): the form that writes a goods receipt, «إذن استلام», and
-  edits it while it is a draft. The button that posts one came with P5.W4b, above. **No ready-made role but the system
-  administrator's can write one yet.**
+  edits it while it is a draft. The button that posts one came with P5.W4b, above, and «أمين المخزن» may write one since
+  P5.12, above.
   - «تسجيل الاستلام», beside each order and store in «بانتظار التوريد», opens the form on the two, for whoever may both
     read goods receipts and write them. «تعديل إذن الاستلام», on a draft's page, opens the same form. While there is no
     goods receipt yet, the page «أذون الاستلام» tells whoever may write one to start from «بانتظار التوريد».
@@ -698,13 +704,13 @@ its entry here in the same PR.
     reason for a refusal is missing, or when its item is now counted in another unit.
   - «بانتظار التوريد» opens from the page «أذون الاستلام», or from its count on the home page, for whoever may write
     goods receipts: under each order and store, the items still to come, with how much was ordered, received, cancelled
-    and is still to come, «متأخر» once the delivery day has passed, and the drafts already written. No ready-made role
-    but the system administrator's has that permission yet.
+    and is still to come, «متأخر» once the delivery day has passed, and the drafts already written. «أمين المخزن» has
+    that permission since P5.12, above.
   - In «حركة المخزون» the number of a goods receipt opens it, for whoever may read it.
 - **Administrative Affairs: what is due at a store.** P5.6b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1, §10.1): the goods that a store still waits for, of the
-  purchase orders sent to their suppliers. Its page came with P5.W3a, above. **No ready-made role can read it**: it
-  needs the permission to write a goods receipt, which no ready-made role holds before the stores start.
+  purchase orders sent to their suppliers. Its page came with P5.W3a, above. It needs the permission to write a goods
+  receipt, which «أمين المخزن» has since P5.12, above.
   - Whoever receives for a store sees each order that still brings something to it, whichever branch bought the goods:
     its number, its supplier, the day it is to come and whether that day has passed, and for each item how much was
     ordered, how much arrived, how much was cancelled and how much is still to come.
@@ -716,8 +722,8 @@ its entry here in the same PR.
     list refreshes by itself.
 - **Administrative Affairs: goods receipts, as drafts.** P5.6a of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §4.1 to §4.4, §6.4): what a store took in of a purchase order,
-  in one delivery, «إذن استلام». Its pages came with P5.W3a and P5.W3b, above. **No ready-made role can write one**:
-  until the stores start, only an account that holds every permission can, or a role made by hand.
+  in one delivery, «إذن استلام». Its pages came with P5.W3a and P5.W3b, above, and «أمين المخزن» may write one since
+  P5.12, above.
   - A goods receipt is written on one purchase order that was sent to its supplier, and on one store that the order
     delivers to. For each line that came it says how much was delivered, how much was accepted, and why the rest was
     refused: damaged, not as ordered, expired, more than was ordered, or another reason in words.
@@ -731,12 +737,12 @@ its entry here in the same PR.
     Any colleague who may write in that store can change it or cancel it.
   - Posting a receipt, which puts the goods into the stock, came with P5.8a, above.
   - Two new permissions: «عرض أذون الاستلام», which the storekeeper, the procurement officer and manager, the
-    Administrative Affairs manager and the internal auditor now have; and «تسجيل أذون الاستلام وترحيلها», which no role
-    has yet.
+    Administrative Affairs manager and the internal auditor now have; and «تسجيل أذون الاستلام وترحيلها», which the
+    storekeeper has since P5.12, above.
 - **Administrative Affairs: opening balances, on screen.** P5.W2 of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.2 to §9.4). What a store held before the system began to
-  count it can now be written, checked and posted on the screens. **Only the system administrator can write one yet:**
-  no other role has the permission «تسجيل الأرصدة الافتتاحية وترحيلها», and it takes two people who have it.
+  count it can now be written, checked and posted on the screens. «مسؤول البيانات الأساسية» and «مدير الشئون الإدارية»
+  have the permission «تسجيل الأرصدة الافتتاحية وترحيلها» since P5.12, above, and it takes two people who have it.
   - «الأرصدة الافتتاحية» opens from the page «المخزون», for whoever may read the stock: each one with its status, its
     store, the day it was counted, how many lines it has and the day it was posted. It is searched by its number,
     and filtered by status, by store or by the days it was posted on.
@@ -788,7 +794,8 @@ its entry here in the same PR.
   - When an item's unit is changed after it was counted, the opening balance is refused until its quantities are
     entered again: a count of pieces is never taken for one of boxes.
   - One new permission, «تسجيل الأرصدة الافتتاحية وترحيلها». It works only when it is given for «الشركة كلها», and
-    no role but the system administrator's has it yet. Two people need it: one writes, the other posts.
+    «مسؤول البيانات الأساسية» and «مدير الشئون الإدارية» have it since P5.12, above. Two people need it: one writes,
+    the other posts.
 - **Administrative Affairs: stock adjustments, written on screen.** P5.W1c of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §9.4). An adjustment now goes from its first line to
   its last approval on the screens. **Nothing can be submitted before an approval chain for stock

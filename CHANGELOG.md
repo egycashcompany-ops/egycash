@@ -11,6 +11,16 @@ its entry here in the same PR.
 
 ### Added
 
+- **Several files at once into a Compliance folder** (owner, 2026-12-28: «عايز إمكانية إن يكون فى رفع لأكثر من ملف مره
+  واحده بدل ملف ملف»). «رفع ملفات» in a folder of «الملفات» takes as many PDF, Word and Excel files as are picked or
+  dropped, up to 20 MB each.
+  - They go one after another under one bar, «تم رفع n من m». Each keeps its own name; one file alone can still be given
+    another.
+  - A file that is refused does not stop the rest. It stays in the list with the reason, to be sent again.
+  - While files are going up, «إلغاء» reads «إيقاف»: it stops the upload and keeps what was not sent in the list. It used
+    to close the dialog and leave the file going up behind it. Leaving the page stops the upload too.
+  - A file whose upload was cut off after it had all left says it may already be in the folder, and the folder is read
+    again behind the dialog, to be checked before the file is sent again.
 - **Who has an account and who activated it, on the employees list** (owner, 2026-12-28: «قبل الكارنيه تعرفنى الراجل دا ليه
   حساب ومفعل ولا لأ»). Two columns before «الكارنيه»: «حساب» (له حساب / بدون حساب) and «التفعيل» (مُفعّل / لم يُفعَّل بعد),
   with the reason under it when somebody cannot sign in. Whoever may open the list sees them.

@@ -976,7 +976,8 @@ const rawUploadWithProgress = <T>(
 /**
  * Multipart upload that REPORTS ITS PROGRESS — `fetch` cannot, so this one rides an
  * `XMLHttpRequest`. Same headers, credentials and one-shot silent-refresh retry as `upload`; the
- * retry starts the bytes again from 0%.
+ * retry starts the bytes again from 0%, and says so as soon as the server has refused them: a caller
+ * who cancels while the sign-in is renewed knows that nothing was taken.
  */
 export const uploadWithProgress = async <T>(
   path: string,
@@ -990,10 +991,8 @@ export const uploadWithProgress = async <T>(
       error instanceof ApiError &&
       (error.code === 'AUTH_TOKEN_EXPIRED' || error.code === 'AUTH_TOKEN_INVALID')
     ) {
-      if (await tryRefresh()) {
-        options.onProgress?.(0);
-        return rawUploadWithProgress<T>(path, form, options);
-      }
+      options.onProgress?.(0);
+      if (await tryRefresh()) return rawUploadWithProgress<T>(path, form, options);
     }
     throw error;
   }

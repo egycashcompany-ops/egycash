@@ -18,7 +18,7 @@ import {
   type CreateComplianceFolder,
   type UpdateComplianceFolder,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, unansweredAs, type UploadProgressOptions } from '../../../shared/lib/api-client';
 import {
   complianceKeys,
   folderDocumentsKey,
@@ -29,17 +29,25 @@ import {
 } from './compliance-keys';
 import * as api from './compliance-api';
 
-/** A success re-reads the shelf; so does a refusal for a moved version; any other changed nothing. */
+/**
+ * A success re-reads the shelf; so does a refusal for a moved version; any other refusal changed
+ * nothing. A write that left and met no answer, or was cancelled on its way, may have been done
+ * (ADR-044): the shelf is read again for whoever checks before repeating it.
+ */
 export const complianceWriteCallbacks = (
   qc: QueryClient,
 ): { onSuccess: () => void; onError: (error: unknown) => void } => {
-  const reread = (): void => {
+  const readAgain = (): void => {
     void qc.invalidateQueries({ queryKey: complianceKeys.folders });
   };
   return {
-    onSuccess: reread,
+    onSuccess: readAgain,
     onError: (error) => {
-      if (error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT) reread();
+      const reread =
+        error instanceof ApiError
+          ? error.code === ErrorCodes.STALE_DOCUMENT
+          : unansweredAs(error) !== 'notSent';
+      if (reread) readAgain();
     },
   };
 };
@@ -153,13 +161,9 @@ export const useAddDocument = () =>
       folderId,
       file,
       name,
-      onProgress,
-    }: {
-      folderId: string;
-      file: File;
-      name: string;
-      onProgress?: (percent: number) => void;
-    }) => api.addDocument(folderId, file, name, onProgress === undefined ? {} : { onProgress }),
+      ...options
+    }: { folderId: string; file: File; name: string } & UploadProgressOptions) =>
+      api.addDocument(folderId, file, name, options),
   );
 
 export const useRenameDocument = () =>

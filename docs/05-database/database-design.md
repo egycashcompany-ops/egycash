@@ -972,8 +972,11 @@ prefixed `administration_` and their indexes are built at boot
 - Its posting takes the number, for good, in the one transaction that raises what the order received, closes the order
   once nothing more is to come of it, and with it each request that no order holds and that has nothing left to buy,
   and writes the movements of what was accepted, at the line's price. Its instant is `postedAt`, every movement's `at`
-  and the `closedAt` of whatever it closed. The fields of the posting are null until then. `signedCopy` and the count of
-  prints keep their defaults before P5.9.
+  and the `closedAt` of whatever it closed. The fields of the posting are null until then.
+- Each print of a posted receipt raises `printCount` by one and sets `lastPrintedAt`, in one write that raises no
+  version and names no editor; the preview of a draft writes nothing. `signedCopy` is null until the signed paper is
+  filed, which only a posted receipt takes; it is replaced or withdrawn from then on, and each of these raises the
+  version.
 - `movedStock` is said on every line by the posting: true where what was accepted entered the stock, false where
   nothing was accepted or no store keeps the item. It is null on a draft, and on one that was cancelled.
 - `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. HR's
@@ -1013,8 +1016,9 @@ prefixed `administration_` and their indexes are built at boot
 - Its posting takes the number, for good, in the one transaction that raises the receipt's `returnedQty`, gives the
   order back what it still can and its requests with it, and writes the movements, whose `at` is `postedAt`. The number,
   `businessDate` and `gaveBack` never change afterwards, nor do the two names, except that HR's permanent delete of a
-  person rewrites theirs and leaves the id beside it. Until the posting they are null, as `signedCopy` is until the
-  paper is signed.
+  person rewrites theirs and leaves the id beside it. Until the posting they are null.
+- `signedCopy` is null until the signed paper is filed, which only a posted return takes; it is replaced or withdrawn
+  from then on, and each of these raises the version. A print is counted nowhere.
 - `postedByName` is whoever posted it and `keeperName` whoever kept the store that day, as they were called then. A
   store without a keeper leaves both fields of the keeper null.
 - `goodsReceiptId` is named at the create and never changes, and with it the store, the order, the supplier and the

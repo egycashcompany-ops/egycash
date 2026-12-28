@@ -18,7 +18,7 @@ import { goodsReceiptReturnsOf } from './goods-receipt-returns';
 import { receiptOnOrderOf, returnOf } from './goods-receipt-rules';
 import { administrationGoodsReceiptRepository as repository } from './goods-receipt.repository';
 
-/** The drafts and the posted receipts of an order, the oldest first; none of those cancelled. */
+/** The drafts and the posted receipts of an order, the first begun first; none of those cancelled. */
 export const receiptsOfOrder = async (
   purchaseOrderId: string,
   ctx: AuthContext,

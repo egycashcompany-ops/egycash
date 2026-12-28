@@ -719,10 +719,15 @@ describe('a posting (P5 plan §7.7, §7.9)', () => {
         CROSSED,
       ],
     ]);
-    // Nothing of what moved nothing.
+    // Nothing of the stock where nothing moved; its order and its receipt are told of it all the same, though
+    // the order got nothing back either.
     mocks.postLegs.mockResolvedValue({ branches: [], crossed: [], posted: new Set() });
+    mocks.giveBack.mockResolvedValue(given({ gaveBack: false }));
     await post();
     expect(mocks.signalStock).toHaveBeenCalledTimes(1);
+    for (const told of [mocks.orderTold, mocks.signalReceipt]) {
+      expect(told).toHaveBeenCalledTimes(2);
+    }
   });
 
   it('tells its order of it though it gave nothing back to it: that order’s page names its returns', async () => {

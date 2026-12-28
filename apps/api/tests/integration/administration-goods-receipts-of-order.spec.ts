@@ -20,6 +20,7 @@ import {
   begun,
   came,
   change,
+  edit,
   got,
   letGo,
   nowhere,
@@ -109,6 +110,8 @@ beforeAll(async () => {
   const on = (ymd: string, begins: () => Promise<Receipt>) => onDay(cairoDayStart(ymd), begins);
   // The last begun is the first written; and the first begun is the last posted.
   draft = await on('2026-05-07', () => begun(order, [came(order, 0, 2)], {}, storeA, karim));
+  // Whoever saved it last did not begin it, nor on that day.
+  draft = await on('2026-05-08', async () => got(await edit(mona, draft, { notes: 'x' })));
   there = await on('2026-05-01', () => begun(order, [came(order, 1, 3)], {}, storeB, hala));
   dropped = await on('2026-05-02', () => begun(order, [came(order, 0, 1)]));
   got(await letGo(mona, dropped));

@@ -7778,8 +7778,8 @@ Repository-wide findings outside this module are listed for the owner in
     14, 16, 18, 19 and 20 are met as far as a test can say, and each waits for a person: a keeper and the owner at the
     first store's first receipts, whoever prints the papers and the cards on a real printer, and whoever opens the files
     in Microsoft Excel. 14 waits for P5.12 too, for its case adds to the storekeeper's role the key that receives, which
-    the role has only then. 21 is met as it reads before P5.12. 13, the hundred lines, is not met: it cannot be measured
-    without a place for it, and the owner starts the stores without it. 25 is the owner's.
+    the role has only then (P5.12's entry, below). 21 is met as it reads before P5.12. 13, the hundred lines, is not
+    met: it cannot be measured without a place for it, and the owner starts the stores without it. 25 is the owner's.
   - *How they were checked.* Five readers read the code and the specs against each criterion's own words, 169 clauses,
     and one more tried to refute what they questioned: 128 held as they stood, and 41 were questioned. None is a fault
     of the API. Six were held by a test weaker than the clause. Three of them, the ledger's one door, are closed by a
@@ -7832,6 +7832,30 @@ Repository-wide findings outside this module are listed for the owner in
     contention run, which has no place either; and P3's comparison and P4's register opened in Microsoft Excel. Neither
     has a file to open yet, for nothing real is written in them (§16.12): the first real ones will be opened.
   - *Rollback* (RK-30): this entry comes with tests and documents alone, so a revert changes nothing that runs.
+- **P5.12 built** (2026-12-28), the start of the stores, on the owner's word of that day (§16.12). It is merged when
+  they say that §15's steps 3 to 5 of the re-detail are done, and their words go to §16.12 then. Two keys join the
+  ready-made roles: `administrationGoodsReceipt.create` the storekeeper's, and `administrationStock.openBalance` the
+  affairs manager's and the master-data administrator's. And the fifth daily task is armed,
+  `administration.lateDeliveries`, at the hour of the other four.
+  - *Why it waits for those steps.* The boot sync gives a role's new key at once to whoever holds the role. A keeper who
+    receives before the store is counted moves the item, and its opening is then refused for good. No code keeps the two
+    in order: the storekeeper's role does, which nobody holds in a branch before the openings of its stores are posted
+    (§15 there, steps 4 and 7).
+  - *What stands in the rehearsal's place* (`administration-store-start.spec.ts`): people who hold one ready-made role
+    each and no other key start a store as §15 there says. The master-data administrator writes the count less what came
+    on an open order, and may not post it; the affairs manager posts it. The keeper receives that delivery and the next,
+    which was typed one too many and closed the order; an entry error opens it again and the last one closes it; a
+    damaged one goes back; what left on paper leaves by an adjustment that the manager approves. The balances end as the
+    shelf does and the integrity report finds nothing. At each step the others are refused. It is a test's data on a
+    test's database: what a person makes of the pages, of the papers and of a real count is still not tried.
+  - *The first run of the task* finds no order today, for none was issued (§16.12). It tells of whatever is late by
+    then.
+  - *Tests.* The spec of the manifest holds who has the two keys, that no key of the module is out of every bundle, and
+    the task; the case of the keeper alone (criterion 14 there) signs in with the role and no key beside it; and the
+    late deliveries' last case has the scheduler run the task by its name.
+  - *Rollback* (RK-30; §15 there): a revert takes the two keys off the roles at the next boot and disarms the task. It
+    leaves what was posted, and a store that has begun can then receive nothing: so once a store has begun, a fault is
+    mended forward, and to stop one the storekeeper's role is taken off its keepers.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

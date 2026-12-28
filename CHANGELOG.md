@@ -306,6 +306,15 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the warehouses can start.** P5.12 of Phase 5
+  (`docs/12-planning/administration-module-phase-5.md` §9.1, §11.2, §15), by the owner's word of 2026-12-28.
+  - «أمين المخزن» may write and post goods receipts, «إذن استلام». Opening balances, «الأرصدة الافتتاحية», are open to
+    two roles, «مسؤول البيانات الأساسية» and «مدير الشئون الإدارية», for whoever wrote one does not post it.
+  - Each warehouse is counted and its opening balance posted before anything else is posted there: an item that moved
+    first can no longer be given an opening balance in that warehouse. So «أمين المخزن» is given in a branch only once
+    the opening balances of all its warehouses are posted.
+  - A late delivery is told of, once for each order, on the first morning after its date: to whoever wrote the order,
+    and to whoever receives goods at the warehouse, with a link to that order in «بانتظار التوريد».
 - **Administrative Affairs: who is told that goods came, went back or will not come.** P5.11b of Phase 5
   (`docs/12-planning/administration-module-phase-5.md` §11.1, §11.2): notices in the system and by e-mail.
   - Whoever wrote a purchase order, «أمر شراء», is told of each goods receipt, «إذن استلام», and of each supplier
@@ -319,7 +328,7 @@ its entry here in the same PR.
   - A notice names its order or its request by the number alone, with no price and no supplier, and whoever asked for
     goods is not told the order's number. All of these follow a posted goods receipt, and before the warehouses start no
     ready-made role but the system administrator's can post one.
-  - **A late delivery is not told of yet.** Its notice is ready, and is not sent before the warehouses start (P5.12):
+  - **A late delivery was not told of with this.** Its notice was ready, and waited for the warehouses to start (P5.12):
     until receipts are recorded, every order past its delivery date would look late, whatever came of it. On its first
     morning then it will tell whoever wrote each issued order that is past its delivery date and not recorded as
     received in full, once for each order, even where the goods came and were noted on paper; and whoever may post goods

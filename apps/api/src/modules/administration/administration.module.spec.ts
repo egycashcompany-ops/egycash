@@ -29,9 +29,9 @@
 // keys, their router and collection, their topic, their evidence's authorizer, the keys three bundles
 // gain (P5 plan §9.1), the item reads opened to the key that writes one, and the stores it may name;
 // P5.3b: their third key, in the Affairs manager's bundle, their approval type, and seven more routes;
-// P5.4: the opening balances' key, which no bundle holds yet, their router and collection, their topic,
+// P5.4: the opening balances' key, in two bundles since P5.12, their router and collection, their topic,
 // their evidence's authorizer, and the item reads and the writable stores opened to that key;
-// P5.6a: the goods receipts' page and their two keys, the one that writes in no bundle yet, their router
+// P5.6a: the goods receipts' page and their two keys, the one that writes since P5.12, their router
 // and collection, their topic, their files' authorizer, and what a receipt answers its store and its order.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,6 +41,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { platformSatisfies, validateManifest } from '../../platform/kernel/module-registry';
 import { REALTIME_TOPICS } from '../../platform/realtime';
 import {
+  lateDeliverySweeps,
   purchaseOrderFileAuthorizer,
   purchaseOrderSweeps,
 } from './procurement/purchase-orders/index';
@@ -188,12 +189,14 @@ describe('administration module manifest (Administrative Affairs)', () => {
     ]);
     expect(administrationModule.eventSubscriptions).toEqual([]);
     // P2.7: the purchase requests' daily sweep (P2 plan §11.2); P3.8: the RFQs' (P3 plan §11); P4.8:
-    // the purchase orders' (P4 plan §11.2); P5.11a: the stock adjustments' (P5 plan §11.2).
+    // the purchase orders' (P4 plan §11.2); P5.11a: the stock adjustments' (P5 plan §11.2); P5.12: the
+    // late deliveries'.
     expect((administrationModule.scheduledTasks ?? []).map((task) => task.key)).toEqual([
       'administration.purchaseRequestApprovals',
       'administration.rfqBiddingDue',
       'administration.purchaseOrderApprovals',
       'administration.stockAdjustmentApprovals',
+      'administration.lateDeliveries',
     ]);
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
@@ -282,8 +285,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
     run.mockRestore();
   });
 
-  it('schedules the stock adjustments’ daily sweep last: its key, owner and hour, retried by default, run by the sweep (P5.11a; P5 plan §11.2)', async () => {
-    const task = administrationModule.scheduledTasks?.at(-1);
+  it('schedules the stock adjustments’ daily sweep after them: its key, owner and hour, retried by default, run by the sweep (P5.11a; P5 plan §11.2)', async () => {
+    const [, , , task] = administrationModule.scheduledTasks ?? [];
     expect(task).toMatchObject({
       key: 'administration.stockAdjustmentApprovals',
       description:
@@ -298,10 +301,23 @@ describe('administration module manifest (Administrative Affairs)', () => {
     run.mockRestore();
   });
 
-  it('arms no late deliveries’ sweep before the key that records a receipt is given (P5 plan §11.2, §15; P5.12)', () => {
-    expect(
-      (administrationModule.scheduledTasks ?? []).filter(({ key }) => /deliver/i.test(key)),
-    ).toEqual([]);
+  it('schedules the late deliveries’ daily sweep last, with the key that records a receipt: its key, owner and hour, retried by default, run by the sweep (P5.12; P5 plan §11.2)', async () => {
+    const task = administrationModule.scheduledTasks?.at(-1);
+    expect(task).toMatchObject({
+      key: 'administration.lateDeliveries',
+      description:
+        'Tell the buyer and the keepers, once, of a purchase order whose delivery date has passed with something still to come',
+      cron: '0 6 * * *',
+      ownerService: 'administration',
+    });
+    expect(task?.retry).toBeUndefined();
+    const run = vi.spyOn(lateDeliverySweeps, 'run').mockResolvedValue();
+    const approvals = vi.spyOn(purchaseOrderSweeps, 'run').mockResolvedValue();
+    await task?.handler();
+    expect(run).toHaveBeenCalledOnce();
+    expect(approvals, 'the orders’ other sweep is another task').not.toHaveBeenCalled();
+    run.mockRestore();
+    approvals.mockRestore();
   });
 
   it('labels the supplier keys in formal Arabic, the resource genitive after its verbal noun', () => {
@@ -641,6 +657,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.view',
       'administrationStock.view',
       'administrationGoodsReceipt.view',
+      'administrationGoodsReceipt.create',
       'administrationGoodsReceipt.print',
       'administrationSupplierReturn.view',
       'administrationSupplierReturn.create',
@@ -676,6 +693,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.edit',
       'administrationProcurementPolicy.manage',
       'administrationStock.view',
+      'administrationStock.openBalance',
     ]);
   });
 
@@ -737,17 +755,31 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     ]);
   });
 
-  it('starts no store in any bundle yet, and receives in none: the openings’ key and the receipts’ wait for the owner’s word (P5 plan §3; P5.12; P5Q-8)', () => {
-    // An item that moved before its opening was posted can never take one, so a role that received
-    // first would leave its store with no opening for ever.
-    for (const key of ['administrationStock.openBalance', 'administrationGoodsReceipt.create']) {
-      expect(declared.has(key), key).toBe(true);
-      const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key));
-      expect(
-        holders.map((b) => b.key),
-        key,
-      ).toEqual([]);
+  it('starts a store by two bundles that open it and one that receives, and each stands with what it needs to (P5 plan §9.1; P5.12; P5Q-8)', () => {
+    const holders = (key: string): string[] =>
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
+    // Two, for whoever wrote an opening does not post it; and neither keeps a store, whose keeper would
+    // then count it and say what it held.
+    expect(holders('administrationStock.openBalance')).toEqual([
+      'administration-affairs-manager',
+      'administration-master-data',
+    ]);
+    expect(holders('administrationGoodsReceipt.create')).toEqual(['administration-storekeeper']);
+    // Whoever approves an order does not receive on it (A2), so no bundle holds both.
+    expect(holders('administrationPurchaseOrder.approve')).toEqual([
+      'administration-affairs-manager',
+    ]);
+    for (const [key, view] of [
+      ['administrationStock.openBalance', 'administrationStock.view'],
+      ['administrationGoodsReceipt.create', 'administrationGoodsReceipt.view'],
+    ] as const) {
+      for (const one of holders(key)) expect(bundle(one)?.permissionKeys, one).toContain(view);
     }
+  });
+
+  it('leaves no key of the module out of every bundle: what is declared, somebody may be given (P5 plan §16, criterion 21)', () => {
+    const given = new Set(ADMINISTRATION_ROLE_BUNDLES.flatMap((b) => b.permissionKeys));
+    expect([...declared].filter((key) => !given.has(key))).toEqual([]);
   });
 
   it('gives a department’s focal point the request’s three draft keys, and nothing else (OD-16 A, P2.2)', () => {

@@ -5,9 +5,9 @@
 // on a chain shares (`shared/approval-sweep.ts`), over the orders.
 //
 // THE LATE DELIVERIES (P5 plan §11.2; P5.11b): an order whose delivery date has passed with something still
-// to come, told once to its buyer and to whoever receives at the stores it is to come to. NOTHING RUNS IT
-// YET: its manifest entry comes with the key that records a receipt (P5.12), for until receipts are
-// recorded every order past its date would be called late, and its one notice used up.
+// to come, told once to its buyer and to whoever receives at the stores it is to come to. The module's
+// scheduled task `administration.lateDeliveries`, armed with the key that records a receipt (P5.12): before
+// receipts were recorded every order past its date would have been called late, and its one notice used up.
 //
 // THE LATE ONE IS JUDGED TWICE, as the RFQs' sweep judges its own: its pages are read ahead of their sends,
 // and the notice says that something is still to come, so an order found late is read once more just before

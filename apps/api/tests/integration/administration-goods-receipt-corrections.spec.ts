@@ -442,14 +442,14 @@ describe('what is told of its prices (P5 plan §9.3, exit criterion 14)', () => 
     ]);
   });
 
-  it('whoever holds the storekeeper’s bundle and the key that receives does all of it, from what is due to what is in store, and is told no price', async () => {
+  it('whoever holds the storekeeper’s bundle and no other key does all of it, from what is due to what is in store, and is told no price', async () => {
     const { atA, paper, toner, world } = here;
     const store = await storeOf();
     const order = await orderOf([
       [paper, 5, store],
       [toner, 2, store],
     ]);
-    const signed = await signIn('storekeeper', [RECEIVE], 'branch', atA);
+    const signed = await signIn('storekeeper', [], 'own', atA);
     const bundle = await RoleModel.findOne({ key: 'administration-storekeeper' }).lean().exec();
     await rbacService.ensureAssignment(signed.id, String(bundle?._id), 'branch');
     const keeper = { ...signed, token: await world.login(signed.email) };

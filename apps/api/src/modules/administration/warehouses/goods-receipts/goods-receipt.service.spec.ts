@@ -1227,7 +1227,7 @@ describe('the record (P5 plan §6.12)', () => {
       [VIEW]: 'organization',
       'administrationPurchaseOrder.view': 'organization',
     });
-    const record = { ...(await opened(doc, ctx)), scanStates: new Map() };
+    const record = { ...(await opened(doc, ctx)), scanStates: new Map(), signedCopyScan: null };
     const { currency, lines } = toAdministrationGoodsReceiptDetailDto(doc, record, []);
     expect(currency).toBe('EGP');
     expect(lines.map(({ unitPrice, lineValue }) => [unitPrice, lineValue])).toEqual([

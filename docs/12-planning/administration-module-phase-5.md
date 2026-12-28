@@ -274,8 +274,9 @@ store starts before the whole phase is deployed, which P5.12 holds in code (§3,
 
 Two documentation pull requests, then twenty-six of code: seventeen API slices and nine web slices (OD-81 A; nineteen
 and six until 2026-12-25, when P5.W1 was split in three, twenty-one until 2026-12-26, when P5.6 was split in two, and
-twenty-two until 2026-12-27, when P5.W3, P5.7, P5.8 and P5.11 were, as the order below says). An API slice comes before
-the screens that use it, and carries its contracts and tests.
+twenty-two until 2026-12-27, when P5.W3, P5.7, P5.8 and P5.11 were, as the order below says). The two rows of P5.W5 are
+one pull request (added 2026-12-27, P5.W5). An API slice comes before the screens that use it, and carries its contracts
+and tests.
 
 | Pull request | Content | Depends on | Size (lines of code) |
 |---|---|---|---|
@@ -304,7 +305,8 @@ the screens that use it, and carries its contracts and tests.
 | **P5.W3a** receipts on screen | The lines due, the register, the record, its attachments, a draft's cancel. No post button | P5.6, P5.W1c | ~2,150 |
 | **P5.W3b** receipts written | Their editor, opened from the lines due and from a draft's record | P5.W3a | ~1,700 |
 | **P5.W4** posting and returns | The post button and the supplier returns with it, the entry error included | P5.8, P5.W3, P5.W5 | ~1,800 |
-| **P5.W5** the order's side | The order's receipts, its received quantities, its short-close, the request's close | P5.8, P5.W3 | ~1,100 |
+| **P5.W5a** what has arrived | An order's supply and lateness, its received quantities, how it closed, its receipts with their returns; the request's side; why a closed order's signed copy stays. One pull request with P5.W5b | P5.8, P5.W3 | ~520 |
+| **P5.W5b** how an order ends | The short-close; the words of the two cancels once goods came; the requests that have closed already. One pull request with P5.W5a | P5.W5a | ~510 |
 | **P5.W6** papers and cards | The papers, previews and copies, the signed copies, the two cards, the integrity report, the export buttons | P5.9, P5.10, P5.W4 | ~1,750 |
 | **P5.12** the start | The two keys that start a store, `administrationStock.openBalance` and `administrationGoodsReceipt.create`, join the ready-made roles (§9.1); the late deliveries' task is armed (§11.2). Merged on the owner's word, once §15's list is done as far as step 5 | every other slice | ~80 |
 
@@ -337,6 +339,11 @@ it is ready.
 - **P5.8 is two pull requests** (split 2026-12-27; "P5.8" alone means the two). The posting goes first: about 600 lines
   of code, and over 4,000 of tests. The prices of a posted receipt go with it, or the first receipt posted would name
   none to whoever may see them. The receipts of an order read what it writes, and nothing reads them before P5.W5.
+- **P5.W5 was built in two parts and merged as one pull request** (2026-12-27; "P5.W5" alone means the two). What has
+  arrived of an order was built first: it only reads, and the rows of the short-close say «المتبقي توريده» as its lines
+  do. The two merge before P5.W4, whose receipt's record draws its returns with a piece of the first. The first came to
+  about 520 lines of code and words and 1,020 of specs, the second to about 510 and 980, and what their review mended to
+  80 and 115, against the 1,100 of code that this plan gave the two (added 2026-12-27, P5.W5).
 - **P5.11 is two pull requests** (split 2026-12-27; "P5.11" alone means the two). What an adjustment tells needs nothing
   of a receipt, so it came ahead of its place: until then its approvers saw it on the awaiting page alone, and whoever
   wrote it was never told what became of it (§1.5 C21). What a delivery tells keeps the place P5.11 had, after the acts
@@ -1715,38 +1722,63 @@ share:**
 - *The order's record.* A fact, supply «التوريد»: «لم يصل منه شيء», «وصل جزء منه», «لم يبقَ منه ما يُورَّد». The last is
   true of an order received in full and of one ended short. Lines gain, under the quantity, «المستلم: {{qty}}» beside
   «الملغى: {{qty}}»; «المتبقي: {{qty}}» (`pages/PurchaseOrderDetailPage.tsx:638`) becomes «المتبقي توريده: {{qty}}» and
-  takes the received quantity off. The register gains the filter and the column of supply. An issued order whose
-  delivery date has passed is marked «متأخر» in both places (P5Q-5), from what they show already.
+  takes the received quantity off. (Added 2026-12-27, P5.W5a: the supply is said of an order that is issued or closed,
+  for the server keeps `notReceived` on one that was never sent. «المتبقي توريده» stands under a line of which something
+  came or was cancelled, until the order closes.) The register gains the filter and the column of supply. An issued
+  order whose delivery date has passed is marked «متأخر» in both places (P5Q-5), from what they show already. (Added
+  2026-12-27, P5.W5a: by the calendar in Cairo, and the day itself is not late. The filter answers as the server keeps
+  the word, so «لم يصل منه شيء» finds drafts and cancelled orders too, whose cell is a dash.) *Two labels change their
+  words and not their figures* (added 2026-12-27, P5.W5a), for they turn untrue once goods came: `totals.remaining` is
+  «قيمة الأمر بعد الإلغاء قبل الضريبة» ("Order value after the cancellation, before tax"), on the supplier's paper too,
+  and `lines.held` «نصيبه من الأمر الآن: {{qty}}» ("Its part of the order now: {{qty}}"). A third does on the paper
+  alone (added 2026-12-27, P5.W5b): `lines.left` is «بعد الإلغاء: {{qty}}» ("After the cancellation: {{qty}}"), what was
+  ordered less what was cancelled, whatever has come of it.
 - *The card* «أذون الاستلام» lists the order's posted and draft receipts, with the store, the status and the day, and
   under each its returns: the day, whether it is goods sent back or a correction, with its reasons, and whether the
   order took the quantity back. It is where the buyer sees what a keeper took off the stock (§1.2, OD-21 B). A row links
-  only where the reader's key of that document reaches it. *The steps* gain closed «تاريخ الإغلاق»: by whom and why for
-  a short-close «سبب الإنهاء», and «أُغلق باكتمال توريده» for a receipt's.
+  only where the reader's key of that document reaches it. (Added 2026-12-27, P5.W5a: one out of reach is listed all the
+  same. A return's number is text until P5.W4 gives it a page.) *The steps* gain closed «تاريخ الإغلاق»: by whom and why
+  for a short-close «سبب الإنهاء», and «أُغلق باكتمال توريده» for a receipt's. (Added 2026-12-27, P5.W5a: whoever ended
+  it stands under «أنهاه», as the server names them. A receipt's closing names nobody.)
 - *Short-close* «إنهاء أمر الشراء», a ninth button beside the record's eight (`lib/purchase-order-view.ts:95-104`). The
   dialog lists what is still to come by line, and asks for the reason: «لن يصل المتبقي توريده. يُلغى ويعود إلى طلبات
   الشراء، ويُغلق أمر الشراء ولا يمكن إعادة فتحه.» ("What is still to come will not arrive. It is cancelled and goes back
   to the purchase requests, and the order closes for good"). It names the requests that have closed already
   (`closedRequests`, §6.12), whose part cannot be ordered again. The dialog of an order's remainder names them too.
+  (Added 2026-12-27, P5.W5b: both name only those with something of theirs still to come, `closedRequestsToLose` in
+  `lib/remainder-form.ts`; one that no line names is kept. The short-close asks no tick, for its body says it. It says
+  that the supplier is owed the paper, in words of its own: «صدر أمر الشراء هذا للمورد — اطبعه بعد إنهائه وأرسل إليه تلك
+  النسخة، ففيها ما أُلغي.»)
 - *Cancel and the remainder's cancel keep their tick* «لم يصل من المورد شيء مما سيُلغى.»
   (`components/PurchaseOrderActionDialogs.tsx:427-444, :546`; `components/CancelRemainderDialog.tsx:378`), for the
   server knows only what was recorded: goods that came and have no receipt yet are known to the reader alone (§1.5 C32).
   What the server does know it refuses: an order with a posted receipt cannot be cancelled, «رُحِّل على أمر الشراء هذا
   إذن استلام — استخدم «إنهاء أمر الشراء».» ("A goods receipt was posted on this order: end the order instead"); one with
-  a draft receipt is held, and the refusal names its store and its writer. The remainder dialog's own count
-  (`lib/remainder-form.ts:64-74`) follows the server's (§1.5 C2).
+  a draft receipt is held, and the refusal names its store and its writer. (Added 2026-12-27, P5.W5b: a cancel overtaken
+  by a posting that its page had not read is refused for its version alone. The dialog says the first sentence all the
+  same, wherever the record then lists the short-close.) The remainder dialog's own count
+  (`lib/remainder-form.ts:64-74`) follows the server's (§1.5 C2). (Added 2026-12-27, P5.W5b: `remainderLeavesNothing`,
+  over what is still to come of each line. While its own press is out the remainder's dialog, an order's and a
+  request's, judges no box and says nothing of what is left. From P4.W3 until now it did both, and the live signal may
+  have the record read again before the answer comes.)
 - *Three sentences of the remainder's cancel* tell the reader to cancel the order itself: why the act is held back, its
   dialog's body and its refusal (`apps/web/src/platform/localization/i18n.ts:43180`, `:43226`, `:43261`; in English
   `:21450`, `:21498`, `:21535`). Each gets a second wording in both languages for an order that ends by a short-close,
   with «استخدم «إنهاء أمر الشراء»» in place of «ألغِ أمر الشراء نفسه». The first two follow the act the record offers
-  (§4.4), the refusal the act its `message` names.
+  (§4.4), the refusal the act its `message` names. (Corrected 2026-12-27, P5.W5b: the reason and the refusal change
+  their first half too, for something is left of an order that goods came on: «لم يبقَ في أمر الشراء ما يُورَّد إلا وحدة
+  واحدة» and «لن يبقى في أمر الشراء ما يُورَّد».) *Held acts* (added 2026-12-27, P5.W5b): every act of the record's
+  header says why in words under the buttons, each reason once; no phone shows a title.
 - *A signed copy filed wrong* can no longer be taken off once the order closes (`PO_SIGNED_COPY_WITHDRAWABLE`,
   `modules/administration-procurement.ts:2162`), by a receipt too. It can still be replaced, and the card says so.
+  (Added 2026-12-27, P5.W5a: to whoever may replace it now, and to nobody else.)
 - *The request's* orders' card shows beside each order's status its supply. It holds only the orders the reader may open
   (`procurement/purchase-requests/purchase-request.service.ts:481-486`; `components/OrderCitations.tsx:132-135`): **a
   requester with no order key sees no order and no receipt,** is told by notice (§11.1), and sees the request close,
-  «مغلق», with its day. The dialog that cancels what is left says the condition, not a forecast: the request closes with
-  it if nothing is then left to buy and no order that holds any of it is still open. It does not work this out, for it
-  may not see every order; the answer to the press shows the status.
+  «مغلق», with its day. (Added 2026-12-27, P5.W5a: the day alone, for nobody closes a request.) The dialog that cancels
+  what is left says the condition, not a forecast: the request closes with it if nothing is then left to buy and no
+  order that holds any of it is still open. It does not work this out, for it may not see every order; the answer to the
+  press shows the status.
 
 **Around them.**
 
@@ -1792,7 +1824,7 @@ Ten topics become fifteen. A topic and its row in the web's registry land togeth
 
 - **Who joins which room.** A holder at branch scope joins that branch's room, one at organization scope the
   organization's. Whoever holds `.approve` alone joins none, and an adjustment they may decide is read again when they
-  return to the tab, as an order is.
+  return to the tab, as an order is. So are the goods receipts of an order, on its own page (added 2026-12-27, P5.W5a).
 - **No document's row lists `stock` but an order's,** which posts nothing and is what the figure on order is made of
   (corrected 2026-12-25, P5.2): a posting's effect on stock arrives on `administration.stock`, which also reaches a
   reader with no key on the document. The cards sit under `stock`, the lines due under `goodsReceipts`.
@@ -2188,16 +2220,18 @@ write and lets the other finish; "together" is `Promise.all`.
 | Web module `administration-routes.spec.ts:74-145, :254-359` | 23 paths; `new` three times, `edit` four; 9 rows; 15 screens without a tile | 46; seven and eight; 13; 34, slice by slice in §9.2 | P5.W1 to P5.W6 |
 | Web module `administration-api-contract.spec.ts:50-67, :398-458` | 10 routers; the order's 17 routes | 17; 18 | P5.W1 to P5.W6; P5.W5 |
 | Web module `administration-api-contract.spec.ts:107-116` | the warehouse router's five routes, exactly | six, with `/writable` before `/:id` as `/branch-options` is | P5.3a |
-| Web module `administration-realtime.spec.ts:264-391`; `apps/web/src/platform/realtime/realtime.spec.ts:186-199` | the order's row reaches orders, requests, RFQs and the decisions (`:329-337`), and two topics reach the orders (`:339-344`); the order's acts by callback, 4 (`:292`) | and receipts; four topics, with the receipt's and the return's; 5, with the short-close; the new topics' rows and write hooks | P5.2 to P5.7; the web slice of each hook |
+| Web module `administration-realtime.spec.ts:264-391`; `apps/web/src/platform/realtime/realtime.spec.ts:186-199` | the order's row reaches orders, requests, RFQs and the decisions (`:329-337`), and two topics reach the orders (`:339-344`); the order's acts by callback, 4 (`:292`) | and receipts; four topics, with the receipt's and the return's; 5, with the short-close (corrected 2026-12-27, P5.W5b: 3, for the cancel leaves them; it and the short-close read the order again on what a draft receipt refuses, as the cancel of a part does); the new topics' rows and write hooks | P5.2 to P5.7; the web slice of each hook |
 | Web module `api/administration-keys.spec.ts:232-258` | 8 subtrees | 13; stock among the item's and the warehouse's | P5.2 to P5.7 |
-| Web module `administration-i18n.spec.ts:50-255`, `api/act-rereads.spec.ts:31-53`, `lib/purchase-order-view.spec.ts:154-158`, `pages/purchase-order-detail-screen.spec.tsx:350-400, :731-757` | the vocabularies; 11 acts re-read; 8 acts drawn on an order | and the new; 9 on an order, with its receipts' card | P5.W1 to P5.W5 |
+| Web module `administration-i18n.spec.ts:50-255`, `api/act-rereads.spec.ts:31-53`, `lib/purchase-order-view.spec.ts:154-158`, `pages/purchase-order-detail-screen.spec.tsx:350-400, :731-757` | the vocabularies; 11 acts re-read; 8 acts drawn on an order | and the new; 9 on an order, with its receipts' card (corrected 2026-12-27, P5.W5a: P5.W5 moves nothing in `act-rereads.spec.ts`, which leaves an order's acts to `api/administration-keys.spec.ts`; the card is P5.W5a's, the ninth act P5.W5b's) | P5.W1 to P5.W5 |
 | Web module `components/item-picker.spec.tsx:95-100`, `administration-api-contract.spec.ts:498-507`; `components/item-picker.spec.tsx:111-117`; `pages/awaiting-decision-screen.spec.tsx:64, :166` | 2 keys open the item box, the list the API's; the search's key and its call; two documents await a decision | 3, then 4; and `stockTracked`; three | P5.3a, P5.4; P5.W1c; P5.W1b |
 | Web module `pages/purchase-request-detail-screen.spec.tsx:117-134, :1225-1462`; `components/purchase-request-file-dialogs.spec.tsx:52-68, :126-149`; `components/act-dialogs-late.spec.tsx:195-203` | they mount the request's card of attachments, read its source, and start its state by the component's name | the cases over the source and the state's names follow the code into `DocumentAttachments.tsx` | P5.W1b |
 | Web module `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`, `components/item-picker.spec.tsx`, `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx` (added 2026-12-26) | 22 dialogs say a refusal that came after they were left; the files' card serves two documents; the item box has two offers; an opening's number is text among the movements | 24; three; three; it opens the opening | P5.W2 |
 | Web module `components/act-dialogs-late.spec.tsx`, `components/document-attachments.spec.tsx`, `lib/stock-view.spec.ts`, `pages/stock-movements-screen.spec.tsx`; `pages/purchase-orders-screen.spec.tsx` (added 2026-12-27) | 24 dialogs say a refusal that came after they were left; the files' card serves three documents; a receipt's number is text among the movements; two lines on the supplier's filter are read in the page's source | 25; four; it opens the receipt; they are read in `components/SupplierFilter.tsx` | P5.W3a |
-| Web module `lib/remainder-form.spec.ts:104-107` | taking all that is left "is not one of an order that something of has arrived" | **it turns over**, with the API's rule | P5.W5 |
-| Web module `components/cancel-remainder-dialog.spec.tsx:336-355`, `components/purchase-order-action-dialogs.spec.tsx:287-304` | both dialogs ask the tick «لم يصل من المورد شيء مما سيُلغى.» | the tick stays; the server's refusal is worded beside it | P5.W5 |
+| Web module `lib/remainder-form.spec.ts:104-107` | taking all that is left "is not one of an order that something of has arrived" | **it turns over**, with the API's rule | P5.W5b |
+| Web module `components/cancel-remainder-dialog.spec.tsx:336-355`, `components/purchase-order-action-dialogs.spec.tsx:287-304` | both dialogs ask the tick «لم يصل من المورد شيء مما سيُلغى.» | the tick stays; the server's refusal is worded beside it | P5.W5b |
 | Web module `pages/receivable-lines-screen.spec.tsx`, `pages/goods-receipts-screen.spec.tsx`, `pages/goods-receipt-detail-screen.spec.tsx`, `lib/goods-receipt-view.spec.ts` (added 2026-12-27) | what is due offers no way to record a receipt; an empty register says only that there is none; the record draws one act of a draft | «تسجيل الاستلام» for whoever holds both keys; whoever may write one is sent to what is due; two acts, the edit and the cancel | P5.W3b |
+| Web module `pages/purchase-orders-screen.spec.tsx`; `pages/purchase-order-detail-screen.spec.tsx`; `administration-i18n.spec.ts`; `administration-api-contract.spec.ts`, `administration-realtime.spec.ts`, `api/administration-keys.spec.ts`; `lib/purchase-order-print.spec.ts` (added 2026-12-27) | the register has 8 columns, 9 with the branch, 7 filters and 11 changes of address; an order says nothing of what came of it; 19 names of its steps; 9 of the receipts' routes, 3 of their reads and 3 of their keys, and 2 hooks that read again on the return to the tab; the paper's sum after a cancel is what is left | 9 and 10, 8 and 13; its supply, its lateness, its closing and its card; 22; 10, 4 and 4, and 3; it is what the order comes to. The two pages' specs fix the day, for the fixtures' delivery day passes on 2027-01-11 | P5.W5a |
+| Web module `administration-api-contract.spec.ts`, `administration-realtime.spec.ts`, `api/administration-keys.spec.ts`; `administration-i18n.spec.ts`, `lib/refusals.spec.ts`, `lib/purchase-order-view.spec.ts`; `pages/purchase-order-detail-screen.spec.tsx`, `components/act-dialogs-late.spec.tsx`; `lib/purchase-order-print.spec.ts`; `pages/purchase-request-detail-screen.spec.tsx`, for the frame (added 2026-12-27) | 17 routes of the orders and 7 acts by address; 4 hooks on the acts' callbacks; 8 acts drawn on an order, 5 of them quiet; 7 dialogs told that it was not read, 6 opened from the page; a held act's reason in its title; the paper says what is left; a dialog opens on its first box, or on its heading where it has none | 18 and 8; 3, and 2 on the callbacks that end an order; 9 and 6; 8 and 7; in words too, once; it says what the line comes to after the cancel; or on its heading where it asks for that | P5.W5b |
 | Web module `pages/home-screen.spec.tsx:199-337` | 8 tiles, 6 links from a count | 12; 8; the policy's tile stays last | P5.W1a, P5.W1b, P5.W3a, P5.W4 |
 | Web module `pages/item-detail-screen.spec.tsx:121-123`; `pages/items-screen.spec.tsx:276-300`, `lib/refusals.spec.ts`; `pages/purchase-orders-screen.spec.tsx:431-484` (added 2026-12-25) | an item's page asks for the item alone; the unit is the one box a movement locks; a chip is marked as the orders' | it asks for the item's stock too, under the stock's key; the kind's box is refused beside it; the chip is marked as a link's | P5.W1a |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:46-55, :375-401` | 7 pages covered, 13 with nothing to remember | each new page in one of the two; and no page remembers what it names as left out (added 2026-12-27, P5.W3a) | each web slice |
@@ -2304,7 +2338,9 @@ elsewhere.
 | `api/supplier-returns-api.ts`, `-queries.ts`; `pages/SupplierReturnsPage.tsx`, `SupplierReturnDetailPage.tsx`, `SupplierReturnEditorPage.tsx`; `components/SupplierReturnLineFields.tsx`; `lib/supplier-return-form.ts` | new | P5.W4 | the return with its evidence |
 | `lib/goods-receipt-view.ts` (added 2026-12-27) | changed | P5.7a, P5.W4; its comment P5.8a | the acts that a receipt's record draws, `GOODS_RECEIPT_RECORD_ACTS`: the server lists `return`, and then `post`, before they have a screen |
 | `pages/GoodsReceiptDetailPage.tsx`; `components/GoodsReceiptActionDialogs.tsx`; `api/goods-receipts-api.ts`, `-queries.ts` | changed | P5.W4 | the button that posts, the act «مرتجع إلى المورد», the receipt's returns |
-| `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5 | the order's receipts and quantities, the short-close, the request's close |
+| `pages/PurchaseOrderDetailPage.tsx`, `PurchaseOrdersPage.tsx`, `PurchaseRequestDetailPage.tsx`; `components/PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `OrderCitations.tsx`; `lib/purchase-order-view.ts`, `remainder-form.ts`; `api/purchase-orders-api.ts`, `purchase-orders-queries.ts`, `goods-receipts-api.ts`, `goods-receipts-queries.ts` | changed | P5.W5a; `PurchaseOrderActionDialogs.tsx`, `CancelRemainderDialog.tsx`, `remainder-form.ts` and the two files of the orders' calls P5.W5b, which changes `PurchaseOrderDetailPage.tsx` and `purchase-order-view.ts` too | the order's receipts and quantities, the short-close, the request's close |
+| `components/OrderReceipts.tsx`, `GoodsReceiptReturns.tsx`; `components/SignedCopyCard.tsx`; `api/administration-keys.ts` (added 2026-12-27) | new; changed | P5.W5a | the card of an order's receipts; the returns of one, which its own record draws from P5.W4; why a closed order's copy stays; the key of an order's receipts |
+| `components/ClosePurchaseOrderDialog.tsx`, `OrderLineFacts.tsx`; `lib/refusals.ts`; `apps/web/src/shared/ui/FormDialog.tsx` (added 2026-12-27) | new; changed | P5.W5b | the short-close; one line's figures and its warehouse, for it and for the remainder; the refusals that name the act which ends an order; the option to open on the heading, which the short-close alone takes |
 | `lib/goods-receipt-print.ts`, `supplier-return-print.ts`, `stock-adjustment-print.ts`; `lib/administration-letterhead.ts`; `components/SignedCopyCard.tsx`; `PrintOrderDialog.tsx`, by document | new; changed | P5.W6 | the three papers under the office «المخازن»; the signed copies |
 | `pages/GoodsReceiptDetailPage.tsx`, `SupplierReturnDetailPage.tsx`, `StockAdjustmentDetailPage.tsx`; `StockPage.tsx`, `StockMovementsPage.tsx`, `GoodsReceiptsPage.tsx`; the `-api.ts` and `-queries.ts` of stock, receipts, returns and adjustments | changed | P5.W6 | the paper and the signed copy on each record; the file and the cards from each list |
 | `pages/ItemCardPage.tsx`, `WarehouseCardPage.tsx`, `StockIntegrityPage.tsx`; `api/reports-api.ts`, `reports-queries.ts`; `lib/stock-card-print.ts`; `pages/ItemDetailPage.tsx`, `WarehousesPage.tsx` | new; changed | P5.W6 | cards and integrity; the cards' print; each list's file beside its filters; the links to a card |

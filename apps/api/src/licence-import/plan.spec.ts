@@ -125,6 +125,50 @@ describe('planPracticeRow', () => {
       issuedAt: '2024-02-11',
       expiresAt: '2029-12-31',
       kind: 'secured',
+      // The row names a licence with a number and a day of issue, so the cycle it fills is one that
+      // has reached the end of its chain — see the owner's «ب» (2026-12-29).
+      status: 'issued',
+    });
+  });
+
+  describe('the stage, for a licence that already exists on paper', () => {
+    it('marks the cycle «صادرة» when the row carries a number AND a day of issue', () => {
+      const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: '605/1' }), [practice()]);
+      expect(plan.kind === 'fill' && plan.set['status']).toBe('issued');
+    });
+
+    it('leaves the stage alone for a number with no day of issue', () => {
+      // A number with no date is a packet somebody has started filing, not a licence.
+      const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: '605/1', issued: null }), [
+        practice(),
+      ]);
+      expect(plan.kind === 'fill' && plan.set['status']).toBeUndefined();
+    });
+
+    it('leaves the stage alone for a day of issue with no number', () => {
+      // A date with no number is a cell nobody finished.
+      const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: null }), [practice()]);
+      expect(plan.kind === 'fill' && plan.set['status']).toBeUndefined();
+    });
+
+    it('opens a NEW cycle already «صادرة» rather than at the start of the chain', () => {
+      // Every cycle the holder has is finished, so a row about an issued licence opens one that
+      // says so — opening it at «لم يبدأ» would show a licence in his hand as paperwork nobody has
+      // begun.
+      const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: '605/1' }), [
+        practice({ status: 'rejected' }),
+      ]);
+      expect(plan.kind).toBe('create');
+      expect(plan.kind === 'create' && plan.set['status']).toBe('issued');
+    });
+
+    it('moves a cycle part-way along the chain, forwards', () => {
+      // «تحت الفحص الجنائي» is still open, and a sheet naming the issued licence is evidence the
+      // check came back.
+      const plan = planPracticeRow(readRow({ ...sheet, licenceNumber: '605/1' }), [
+        practice({ status: 'underCriminalCheck' }),
+      ]);
+      expect(plan.kind === 'fill' && plan.set['status']).toBe('issued');
     });
   });
 

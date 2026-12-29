@@ -259,8 +259,8 @@ describe('the seeded navigation catalog', () => {
   });
 
   it('offers «مهمات الموظفين» right after the fingerprint machines, on the view key', () => {
-    // FR-23: the view key every employee login holds through self-service, so the row reaches every
-    // employee; the briefcase, which no other IT row wears.
+    // FR-23: on the view key, so the row reaches the people with a use for the page and nobody else
+    // (it-employee-tasks-design.md §15); the briefcase, which no other IT row wears.
     const itRows = rows.filter((row) => row.route.startsWith('/it'));
     const tasks = itRows.find((row) => row.route === '/it/employee-tasks');
     expect(tasks).toMatchObject({

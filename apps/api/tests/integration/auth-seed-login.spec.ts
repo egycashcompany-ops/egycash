@@ -256,7 +256,7 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/it/vehicle-checks/new');
     // …and IT's dashboard over its reports, «فحص أجهزة السيارات» (2026-11-10).
     expect(routes).toContain('/it/vehicle-checks');
-    // FR-23 — «مهمات الموظفين», on the view key every employee login holds through self-service.
+    // FR-23 — «مهمات الموظفين», on its view key.
     expect(routes).toContain('/it/employee-tasks');
     // SA-1 appends the System Administration users screen to the Administration group; SA-3 adds
     // the roles and permission-registry screens beside it; P8 adds system settings; P10 adds the

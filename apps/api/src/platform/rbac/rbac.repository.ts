@@ -75,6 +75,21 @@ class RoleRepository extends BaseRepository<RoleDoc> {
     };
   }
 
+  /**
+   * Take `keys` out of the ONE role with this key, and answer the ones it held. `$pull`, for the
+   * reason `pullPermissionKeys` gives: a boot widening the same role at the same moment loses nothing.
+   */
+  async pullPermissionKeysByKey(key: string, keys: readonly string[]): Promise<RoleDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        { key, isDeleted: false, permissionKeys: { $in: [...keys] } },
+        { $pull: { permissionKeys: { $in: [...keys] } } },
+        { returnDocument: 'before' },
+      )
+      .lean<RoleDoc>()
+      .exec();
+  }
+
   async findGrantingPermission(permissionKey: string): Promise<RoleDoc[]> {
     return this.model
       .find({ permissionKeys: permissionKey, isDeleted: false })

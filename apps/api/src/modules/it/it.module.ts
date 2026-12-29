@@ -14,9 +14,16 @@
 // a phone form and IT's dashboard over its reports, three grants and their own page, reading
 // Fleet's car list through the one boundary file (it-vehicle-checks-design.md §5). FR-23 adds the
 // employee tasks («مهمات الموظفين») — a manager gives work to the people under them and confirms it,
-// each assignee on their own step (it-employee-tasks-design.md); every employee login reads its own
-// through self-service, which IT's seed widens with the view key.
-import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
+// each assignee on their own step (it-employee-tasks-design.md); IT staff, whoever gives tasks and
+// whoever is on an open one hold the view key through a role the module keeps (§15 there).
+import {
+  declarePermissions,
+  HrEmployeeEvents,
+  ItSettingKeys,
+  PlatformEvents,
+  type PageDef,
+  type PermissionDef,
+} from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildItCatalogRouter } from './catalog-items';
@@ -63,6 +70,7 @@ import {
   buildItEmployeeTasksRouter,
   employeeTaskFileAuthorizer,
   seedItEmployeeTasks,
+  syncEmployeeTaskGrants,
 } from './employee-tasks';
 import { expirySweep } from './shared/expiry-sweeps';
 import { registerItCompanyFigures } from './company-figures';
@@ -380,7 +388,7 @@ const fingerprintPermissions = declarePermissions(
 );
 
 // FR-23 — the employee tasks («مهمات الموظفين»). `view` opens the tasks one created or is assigned,
-// at any scope — every employee login holds it at `own` through self-service — and above `own`
+// at any scope — the people with a use for the page hold it at `own` (design §15) — and above `own`
 // also every task with an assignee in that scope; it reports one's own step and comments as a
 // participant. `assign` gives tasks to the employees it covers and manages them — the creator's,
 // and a stand-in's at the creator's level or wider (design §5). Two decisions, two keys: reading
@@ -523,7 +531,7 @@ export const itPages: PageDef[] = [
     sortOrder: 110,
   },
   {
-    // FR-23, after the fingerprint machines: the board every employee login reaches.
+    // FR-23, after the fingerprint machines.
     id: 'it.employee-tasks',
     moduleId: 'it',
     name: { en: 'Employee tasks', ar: 'مهمات الموظفين' },
@@ -639,6 +647,19 @@ export const itModule: ModuleManifest = {
       },
     },
     {
+      // Who has the employee tasks' page (`employee-tasks/employee-task-grants.ts`), for the changes no
+      // event tells: the assign key delegated, a grant whose window opens, closes or is renewed, a task
+      // that closed. The same comparison the events ask for; with nothing to change it writes nothing.
+      key: 'it.employeeTaskGrantsSweep',
+      description:
+        'Give the employee tasks’ page to IT staff, whoever gives tasks and whoever is on an open one; take it back from the rest',
+      cron: '*/10 * * * *',
+      ownerService: 'it',
+      handler: async () => {
+        await syncEmployeeTaskGrants();
+      },
+    },
+    {
       // §4.4 — close tickets that have sat `resolved` past the window. 0 days disables it.
       key: 'it.autoCloseSweep',
       description: 'Close resolved tickets older than it.ticket.autoCloseDays (§4.4)',
@@ -721,8 +742,9 @@ export const itModule: ModuleManifest = {
     // open, deleted by a manager or as the poster's own removal through IT's route.
     employeeTaskFileAuthorizer,
   ],
-  // FR-23 — the employee tasks' notification templates, and Employee Self-Service widened with
-  // `itEmployeeTask.view`, on every start. HR boots first and creates that role.
+  // FR-23 — the employee tasks' notification templates, and `itEmployeeTask.view` held by the people
+  // with a use for the page and not by Employee Self-Service (design §15), on every start. HR boots
+  // first: it creates that role and answers who works in IT.
   seed: async () => {
     await seedItEmployeeTasks();
   },
@@ -794,6 +816,40 @@ export const itModule: ModuleManifest = {
         const payload = envelope.payload as { employeeId?: string; code?: string };
         if (typeof payload.employeeId === 'string' && typeof payload.code === 'string') {
           await itFpLeaversService.onEmployeeRehired({ employeeId: payload.employeeId, code: payload.code });
+        }
+      },
+    },
+    // WHO HAS THE EMPLOYEE TASKS' PAGE (FR-23, `employee-tasks/employee-task-grants.ts`): IT's people,
+    // whoever gives tasks and whoever is on an open one. Each of these can change that for people the
+    // event does not name, so each asks for the whole set to be compared again; the runs are coalesced
+    // and never throw, and `it.employeeTaskGrantsSweep` puts right within minutes what no event says or
+    // a process missed.
+    //
+    // `actionApplied`, not `hr.employee.exited` or `.transferred`: those are emitted before the employee
+    // is saved, and a handler would read the old department.
+    ...(
+      [
+        [HrEmployeeEvents.EmployeeActionApplied, 'OnPersonnelAction'],
+        [HrEmployeeEvents.EmployeeRosterApplied, 'OnRoster'],
+        [HrEmployeeEvents.EmployeeLoginLinked, 'OnLoginLinked'],
+        [PlatformEvents.RoleChanged, 'OnRole'],
+        [PlatformEvents.RoleAssignmentChanged, 'OnRoleAssignment'],
+      ] as const
+    ).map(([event, when]) => ({
+      event,
+      handlerId: `it.employeeTaskGrant${when}`,
+      handler: async (): Promise<void> => {
+        await syncEmployeeTaskGrants();
+      },
+    })),
+    {
+      // «فنيو الدعم الفني» — a department ticked or unticked there is one whose people are, or are no
+      // longer, IT staff.
+      event: PlatformEvents.SettingsChanged,
+      handlerId: 'it.employeeTaskGrantOnItDepartments',
+      handler: async (envelope) => {
+        if ((envelope.payload as { key?: string }).key === ItSettingKeys.TechnicianDepartmentIds) {
+          await syncEmployeeTaskGrants();
         }
       },
     },

@@ -2,7 +2,7 @@
 // `/api/v1/it/employee-tasks`.
 //
 // Two keys. READS and the acts every participant has ride EITHER — `itEmployeeTask.view`, which
-// every employee login holds through self-service, or `itEmployeeTask.assign` — and the service
+// IT staff and whoever is on an open task hold (§15), or `itEmployeeTask.assign` — and the service
 // applies the read rule (§5.1), answering 404 for a task the caller may not open. The manager's
 // acts (edit, confirm, return, cancel) and the people picker ride `itEmployeeTask.assign`; the
 // service then checks the caller manages THIS task (§5.2). A step rides the view key: only an

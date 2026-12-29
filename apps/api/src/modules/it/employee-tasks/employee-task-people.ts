@@ -108,6 +108,29 @@ const itStaff = async (): Promise<ItStaff> => {
   return { configured: true, employeeIds: people.map((employee) => employee.employeeId) };
 };
 
+/** How many employees one read of their logins asks about — the list's largest page. */
+const LOGINS_PER_READ = 100;
+
+/**
+ * The logins of IT staff, of any account status — who holds the page's key as IT staff
+ * (`employee-task-grants.ts`). A company-wide SYSTEM read: ids only, and nobody is shown them.
+ */
+export const itStaffLogins = async (): Promise<string[]> => {
+  const { employeeIds } = await itStaff();
+  const logins: string[] = [];
+  for (let at = 0; at < employeeIds.length; at += LOGINS_PER_READ) {
+    const page = await userService.list(
+      ListUsersQuerySchema.parse({ page: 1, pageSize: LOGINS_PER_READ }),
+      everywhere(''),
+      undefined,
+      undefined,
+      employeeIds.slice(at, at + LOGINS_PER_READ),
+    );
+    logins.push(...page.items.map((user) => String(user._id)));
+  }
+  return logins;
+};
+
 /**
  * The picker's read: one page of the active employee logins of `staff` the caller's assign key
  * reaches at its held scope, without the caller — narrowed to `userIds` when given.
@@ -243,7 +266,7 @@ export const chooseItEmployeeTaskAssignees = async (
       })),
     );
   }
-  // 5. …who can open it: the view key, which every employee login holds through self-service and
+  // 5. …who can open it: the view key, which IT staff hold through the module's own role (§15) and
   //    an account confined to HR does not.
   for (const user of people) {
     const effective = await rbacService.getEffectivePermissions(

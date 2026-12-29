@@ -703,7 +703,7 @@ describe('deciding a day (stage 3)', () => {
     expect(en).toContain('Substitute day recorded');
     expect(en).toContain('Mission recorded');
     // «أخرى» says what it was in its reason, beside it.
-    expect(en).toContain('Other');
+    expect(en).toContain('Other status recorded');
     expect(en).toContain('Training at the bank');
     expect(en).toContain(
       `Substitute day recorded<span class="block text-xs text-slate-500">In place of <span dir="ltr">${formatDate('2026-12-05', 'en')}</span></span>`,
@@ -713,7 +713,7 @@ describe('deciding a day (stage 3)', () => {
     expect(ar).toContain('تسجيل راحة');
     expect(ar).toContain('تسجيل يوم بدل');
     expect(ar).toContain('تسجيل مأمورية');
-    expect(ar).toContain('أخرى');
+    expect(ar).toContain('تسجيل «أخرى»');
     expect(ar).toContain('بدلًا من يوم');
     expect(ar).toContain(`<span dir="ltr">${formatDate('2026-12-05', 'ar')}</span>`);
   });
@@ -1104,8 +1104,6 @@ describe('the employee period', () => {
     expect(text).toContain('7:40');
   });
 
-  // The round-2 pictures caught «{{n}} يومًا» on the period picker: the preset was handed no
-  // days. They come from the window itself, a count in the reader's digits («الأرقام»).
   it('writes what an «أخرى» day was on a line of its own, scanned or not', () => {
     const written = { status: 'other', comment: 'Training at the bank' } as const;
     const line = /<p class="basis-full[^"]*">Training at the bank<\/p>/g;
@@ -1114,6 +1112,8 @@ describe('the employee period', () => {
       expect(month([resolved({ ...written, ...over })]).match(line)).toHaveLength(1);
   });
 
+  // The round-2 pictures caught «{{n}} يومًا» on the period picker: the preset was handed no
+  // days. They come from the window itself, a count in the reader's digits («الأرقام»).
   it('names every period preset with its figure filled in, in the reader’s digits', () => {
     for (const locale of ['ar', 'en'] as const) {
       const html = month([resolved()], { locale });

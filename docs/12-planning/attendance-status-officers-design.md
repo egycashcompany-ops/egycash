@@ -561,11 +561,11 @@ named «التعليق أو السبب» once it is chosen:
 inputs (§2). The live inputs must therefore carry the new types, or a `markRest` day would show
 «لا يوجد تسجيل» while payroll counts it as a rest day. The places:
 
-- `day-records/day-inputs.ts`: the runtime filter that keeps three decision types keeps the three new
+- `day-records/day-inputs.ts`: the runtime filter that keeps three decision types keeps the four new
   ones too. The compiler does not catch this one.
 - `decisions/live-decision.ts` and `DeriveDayInput.decision.type`: the new types (the compiler catches
   these).
-- `derive-day.ts`: the three branches.
+- `derive-day.ts`: the four branches.
 
 **The rest of the places that list statuses** gain `substituteDay` and `mission`. The
 `Record<AttendanceDayStatus, …>` tables are found by the compiler. The plain lists and sets below are

@@ -20,6 +20,12 @@
 // module: `import { connection } from 'mongoose'` type-checks, passes under vitest, builds — and Node
 // refuses to link the bundle (found by the review of 2026-12-22, before it shipped). So the bundle's
 // own imports from packages are linked here by Node, from the bundle's folder, with none of its code.
+//
+// AND A THIRD: our own modules loaded in another order. One `await import()` of a file that reaches a
+// model gives that model a chunk of its own, and the bundle then loads the models before the helpers
+// they call as they load — `addOrgUnitIndexes is not a function`, on 2026-12-29, in both processes,
+// with every check green. Under tsx and vitest the order is another one, so only the bundle shows it:
+// each entrypoint is loaded here by itself, as Node loads it on the server, and stopped there.
 import { execFile } from 'node:child_process';
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -100,8 +106,52 @@ try {
   await rm(probe, { force: true });
 }
 
+// esbuild ends the name of every chunk with a hash of eight characters; an entrypoint has none.
+const entrypoints = files.filter((file) => !/-[A-Z0-9]{8}\.js$/u.test(file));
+const NOT_LOADED = 99;
+const failures = await Promise.all(
+  entrypoints.map(async (file) => {
+    try {
+      // `main()` has only begun when the import resolves, and it is given nowhere to connect to. A
+      // command that ends by itself (its usage line, exit 1) has loaded: only NOT_LOADED is a failure.
+      await promisify(execFile)(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `try { await import('./${file}'); } catch (error) { console.error(error); process.exit(${NOT_LOADED}); } process.exit(0);`,
+        ],
+        {
+          cwd: DIST,
+          env: {
+            ...process.env,
+            NODE_ENV: 'test',
+            MONGO_URI: 'mongodb://127.0.0.1:1/none',
+            REDIS_URL: 'redis://127.0.0.1:1',
+          },
+        },
+      );
+      return null;
+    } catch (error) {
+      if (error.code !== NOT_LOADED) return null;
+      return {
+        file,
+        message: String(error.stderr || error)
+          .trim()
+          .split('\n')
+          .slice(0, 8),
+      };
+    }
+  }),
+);
+for (const failure of failures.filter((one) => one !== null)) {
+  console.error(`${failure.file} does not load — the process would not start:\n`);
+  console.error(`  ${failure.message.join('\n  ')}\n`);
+  process.exitCode = 1;
+}
+
 if (process.exitCode !== 1) {
   console.log(
-    `bundle OK — ${files.length} output files, no dynamic-require shim, imports from ${imported.size} packages link`,
+    `bundle OK — ${files.length} output files, no dynamic-require shim, imports from ${imported.size} packages link, ${entrypoints.length} entrypoints load`,
   );
 }

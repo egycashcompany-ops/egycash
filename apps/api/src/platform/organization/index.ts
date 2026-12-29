@@ -39,6 +39,7 @@ export {
   toBranchDto,
   buildBranchesRouter,
   branchRepository,
+  markHeadOffice,
   type BranchDoc,
 } from './branches';
 export {

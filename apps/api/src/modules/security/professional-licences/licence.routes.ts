@@ -16,6 +16,7 @@ import {
   SecurityProfessionalLicenceIdParamSchema,
   UpdateSecurityProfessionalLicenceSchema,
 } from '@ecms/contracts';
+import { importLicenceSheets, licenceSheetUpload } from '../licence-import/licence-import.handler';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
 import { asyncHandler, validate } from '../../../platform/web';
@@ -51,6 +52,17 @@ export const buildSecurityProfessionalLicencesRouter = (): Router => {
     authorize('professionalLicence.create'),
     validate({ body: OpenSecurityProfessionalLicenceSchema }),
     asyncHandler(openProfessionalLicence),
+  );
+  // «بيان كشف المزاولة», uploaded. ITS OWN KEY, not `create`: one upload writes across every branch
+  // in the register at once, which is a different amount of authority from opening one cycle.
+  // Declared before '/:id', as the register's other helpers are, and no `validate` because the body
+  // is a multipart upload rather than JSON — `decisions` is checked inside the handler.
+  router.post(
+    '/import',
+    authenticate,
+    authorize('professionalLicence.import'),
+    licenceSheetUpload(),
+    asyncHandler(importLicenceSheets('practice')),
   );
   router.get(
     '/:id',

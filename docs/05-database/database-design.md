@@ -307,7 +307,8 @@ which is harmless until `INDEX_SYNC_MODE=apply` builds them.
 { "code": "BR-0007",                       // sequence-generated
   "name": {"ar":"…","en":"…"}, "status": "active",
   "parentId": "…", "path": "comp1/br7",    // fast subtree queries
-  /* branches add: */ "companyId": "…", "address": {…}, "geo": {…} }
+  /* branches add: */ "companyId": "…", "address": {…}, "geo": {…},
+  "isHeadOffice": false }                  // true on one branch: it has an org chart of its own (org-chart §12)
 ```
 
 ### department_catalog / section_catalog  *(organization-wide, ADR-031)*
@@ -338,11 +339,12 @@ never linked by any write except the operator command.
 ### job_title_places  *(organization-wide, ADR-038)*
 ```jsonc
 // A job title's place in the company structure. Descriptive: no headcount, no seat.
-{ "jobTitleId": "…", "departmentCatalogId": "…",
+{ "jobTitleId": "…", "structure": "headOffice|branches", // whose chart it is in (org-chart §12)
+  "departmentCatalogId": "…",
   "sectionCatalogId": "…" | null,         // null = directly under the department
   "position": 0 | null }                  // where it stands in its column; null until ordered (org-chart §5.7)
 ```
-Indexes: `ux_jobTitleId_departmentCatalogId_sectionCatalogId` (unique, partial on `isDeleted:false`),
+Indexes: `ux_jobTitleId_departmentCatalogId_sectionCatalogId_structure` (unique, partial on `isDeleted:false`),
 `ix_departmentCatalogId`, `ix_sectionCatalogId` — built at boot (`migrateJobPlaceIndexes`).
 
 ### job_title_place_fills  *(organization-wide, ADR-038)*
@@ -351,6 +353,13 @@ Indexes: `ux_jobTitleId_departmentCatalogId_sectionCatalogId` (unique, partial o
 { "departmentCatalogId": "…", "at": "<Date>", "placed": 0 }
 ```
 Index: `ux_departmentCatalogId` (unique) — the fill's race guard, built at boot.
+
+### job_title_place_locks  *(organization-wide, ADR-047)*
+```jsonc
+// Two documents. "places": written by every change of a place or a line, so that two at once conflict.
+// "divided": the places were divided between the head office and the branches, once (org-chart §12.4).
+{ "_id": "places|divided", "writes": 12 }
+```
 
 ### settings_values
 ```jsonc

@@ -27,6 +27,7 @@ export const orgChartService = {
       const list = out.get(place.jobTitleId) ?? [];
       list.push({
         id: place.id,
+        structure: input.headOfficeBranchId === null ? null : place.structure,
         department: {
           departmentCatalogId: place.departmentCatalogId,
           name: departmentNames.get(place.departmentCatalogId) ?? { ar: '', en: '' },
@@ -45,6 +46,8 @@ export const orgChartService = {
     for (const list of out.values()) {
       list.sort(
         (a, b) =>
+          // The head office's first, as the page's switch puts them.
+          (b.structure ?? '').localeCompare(a.structure ?? '') ||
           a.department.name.ar.localeCompare(b.department.name.ar, 'ar') ||
           (a.section?.name.ar ?? '').localeCompare(b.section?.name.ar ?? '', 'ar'),
       );

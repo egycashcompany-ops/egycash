@@ -68,7 +68,7 @@ import {
 import { migrateEmployeeFiles } from './employee-management/employee-file';
 import { env } from '../../infrastructure/config/env';
 import { logger } from '../../infrastructure/logging/logger';
-import { fillJobPlacesFromHolders } from '../../platform/organization';
+import { fillJobPlacesFromHolders, splitJobPlaces } from '../../platform/organization';
 import { employeeRepository } from './employee-management/employees/employee.repository';
 import { jobOfferRepository } from './recruitment/job-offers/job-offer.repository';
 import { migrateRecruitmentLegacy } from './recruitment/recruitment.migration';
@@ -774,14 +774,31 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // I5 — drop the re-derived recruitment milestones from legacy Employee Files; the canonical
   // recruitment timeline is now the only history (idempotent).
   await migrateEmployeeFiles();
+  const readHolders = async () => [
+    ...(await employeeRepository.jobUnitsHeldSystem()),
+    ...(await jobOfferRepository.jobUnitsAcceptedSystem()),
+  ];
+  // P-ORG-3 §12: the head office and the branches each get a structure, ONCE, by where each job's
+  // holders work. Before the fill, which writes the structure of what it places: where this failed,
+  // the fill waits for it.
+  let isDivided = true;
+  try {
+    const divided = await splitJobPlaces(readHolders);
+    if (divided !== null)
+      logger.info(divided, 'org chart: the head office and the branches now have a structure each');
+  } catch (error) {
+    isDivided = false;
+    // Error, not warn: until it runs, the head office's structure is empty.
+    logger.error(
+      { err: error },
+      'org chart: the chart could not be divided between the head office and the branches; it will be tried again next start',
+    );
+  }
   // P-ORG-3 §7 (D-ORG3-2): each company department gets the job places where its holders sit, ONCE.
   // The platform owns the places and the marks; HR only hands over where people sit. Returns at once
   // on every start where every department is already marked — no employee is read then.
   try {
-    const filled = await fillJobPlacesFromHolders(async () => [
-      ...(await employeeRepository.jobUnitsHeldSystem()),
-      ...(await jobOfferRepository.jobUnitsAcceptedSystem()),
-    ]);
+    const filled = isDivided ? await fillJobPlacesFromHolders(readHolders) : null;
     if (filled !== null) logger.info(filled, 'org chart: job places filled from where holders sit');
   } catch (error) {
     // Error, not warn: a fill that never commits leaves the org chart empty.

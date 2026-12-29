@@ -23,7 +23,14 @@ const box = (
   sectionCatalogId: string | null,
   line: ReportingLine | null = null,
   departmentCatalogId = IT,
-): ReportingBox => ({ id, jobTitleId, departmentCatalogId, sectionCatalogId, line });
+): ReportingBox => ({
+  id,
+  jobTitleId,
+  structure: 'branches',
+  departmentCatalogId,
+  sectionCatalogId,
+  line,
+});
 
 let seq = 0;
 const person = (
@@ -65,7 +72,7 @@ const tech = (id = 'tech1', extra: Partial<ReportingPerson> = {}) =>
 
 describe('an employee’s own box', () => {
   const own = (people: ReportingPerson[], list = boxes()) => {
-    const tree = resolveReporting({ boxes: list, people });
+    const tree = resolveReporting({ headOfficeBranchId: null, boxes: list, people });
     const found = tree.boxOf(people[0]?.id ?? '');
     return found === null ? null : 'box' in found ? found.box.id : found.gap;
   };
@@ -96,6 +103,7 @@ describe('an employee’s own box', () => {
     expect(own([person('m', 'itm', null, unknown)])).toBe('b-itm');
     // …and so they manage nobody through a box that is not theirs.
     const tree = resolveReporting({
+      headOfficeBranchId: null,
       boxes: boxes(),
       people: [person('h', 'head', null, unknown), tech()],
     });
@@ -113,7 +121,7 @@ describe('an employee’s own box', () => {
 
 describe('the chart’s answer', () => {
   const answer = (people: ReportingPerson[], id: string, list = boxes()) =>
-    resolveReporting({ boxes: list, people }).answerFor(id);
+    resolveReporting({ headOfficeBranchId: null, boxes: list, people }).answerFor(id);
 
   it('is the holder of the box above, working in the same branch', () => {
     const people = [gm(), itm(), head('cairo-head'), head('alex-head', { branchId: ALEX }), tech()];
@@ -226,7 +234,7 @@ describe('a box that answers to several', () => {
   /** The support technicians answer to their head and to the IT manager alike. */
   const both = boxes({ 'b-tech': to(['b-head', 'b-itm']) });
   const answer = (people: ReportingPerson[], id: string, list = both) =>
-    resolveReporting({ boxes: list, people }).answerFor(id);
+    resolveReporting({ headOfficeBranchId: null, boxes: list, people }).answerFor(id);
 
   it('has the holders of all of them as managers, in code order, and any one decides', () => {
     const people = [gm(), itm(), head('h1'), head('h2'), tech()];
@@ -237,7 +245,7 @@ describe('a box that answers to several', () => {
       direct: ['itm1', 'h1', 'h2'],
       deciders: ['itm1', 'h1', 'h2'],
     });
-    const tree = resolveReporting({ boxes: both, people });
+    const tree = resolveReporting({ headOfficeBranchId: null, boxes: both, people });
     expect(tree.directReportsOf('itm1')).toEqual(['h1', 'h2', 'tech1']);
     expect(tree.decidedBy('h1')).toEqual(['tech1']);
   });
@@ -303,7 +311,7 @@ describe('a box that answers to several', () => {
 
 describe('a personal line, and the manager on the file', () => {
   const answer = (people: ReportingPerson[], id: string, list = boxes()) =>
-    resolveReporting({ boxes: list, people }).answerFor(id);
+    resolveReporting({ headOfficeBranchId: null, boxes: list, people }).answerFor(id);
 
   it('a personal line wins over the chart, and says so', () => {
     const people = [
@@ -381,7 +389,7 @@ describe('the other way round', () => {
         );
       }
     }
-    const tree = resolveReporting({ boxes: boxes(), people });
+    const tree = resolveReporting({ headOfficeBranchId: null, boxes: boxes(), people });
     for (const manager of people) {
       const named = (list: 'direct' | 'deciders') =>
         people.filter((p) => tree.answerFor(p.id)?.[list].includes(manager.id)).map((p) => p.id);
@@ -397,5 +405,83 @@ describe('the other way round', () => {
       expect.arrayContaining(['tech-alex-0', 'tech-tanta-0', 'tech-cairo-4']),
     );
     expect(tree.holdersOf('b-head')).toEqual(['head-cairo', 'head-alex']);
+  });
+});
+
+// «المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف» (org-chart design §12).
+describe('two structures: the head office’s, and the one the branches share', () => {
+  const HQ = 'hq';
+  const TANTA = 'tanta';
+  const inHeadOffice = (one: ReportingBox): ReportingBox => ({ ...one, structure: 'headOffice' });
+  // The support head is in both; the IT manager is at the head office alone.
+  const list = [
+    inHeadOffice(box('hq-itm', 'itm', null, top)),
+    inHeadOffice(box('hq-head', 'head', SUPPORT, to('hq-itm'))),
+    inHeadOffice(box('hq-tech', 'tech', SUPPORT, to('hq-head'))),
+    box('br-head', 'head', SUPPORT, to('hq-itm')),
+    box('br-tech', 'tech', SUPPORT, to('br-head')),
+  ];
+  const people = [
+    person('manager', 'itm', null, { branchId: HQ }),
+    person('hqHead', 'head', SUPPORT, { branchId: HQ }),
+    person('hqTech', 'tech', SUPPORT, { branchId: HQ }),
+    person('tantaHead', 'head', SUPPORT, { branchId: TANTA }),
+    person('tantaTech', 'tech', SUPPORT, { branchId: TANTA }),
+    person('alexTech', 'tech', SUPPORT, { branchId: 'alex' }),
+  ];
+  const tree = resolveReporting({ headOfficeBranchId: HQ, boxes: list, people });
+  const boxOf = (id: string): string | null => {
+    const own = tree.boxOf(id);
+    return own !== null && 'box' in own ? own.box.id : null;
+  };
+
+  it('puts each person in the structure of the branch they work in', () => {
+    expect(['hqTech', 'tantaTech', 'alexTech'].map(boxOf)).toEqual([
+      'hq-tech',
+      'br-tech',
+      'br-tech',
+    ]);
+    expect(tree.answerFor('hqTech')?.direct).toEqual(['hqHead']);
+    expect(tree.answerFor('tantaTech')?.direct).toEqual(['tantaHead']);
+  });
+
+  it('lets a branch’s job answer to one at the head office, whose holder serves every branch', () => {
+    expect(tree.answerFor('tantaHead')?.direct).toEqual(['manager']);
+  });
+
+  const without = (...gone: string[]) =>
+    resolveReporting({
+      headOfficeBranchId: HQ,
+      boxes: list,
+      people: people.filter(({ id }) => !gone.includes(id)),
+    });
+
+  it('never takes the head office’s holder of a title for the branches’ one', () => {
+    expect(without('tantaHead').answerFor('alexTech')).toMatchObject({
+      gap: 'vacant',
+      direct: [],
+      deciders: ['manager'],
+    });
+  });
+
+  it('never takes a branch’s holder for another branch’s while the head office has one too', () => {
+    // Nobody in Alexandria heads support. Tanta’s head and the head office’s are two of one title, as
+    // they were before the chart was divided: neither is Alexandria’s, and the level above decides.
+    expect(tree.answerFor('alexTech')).toMatchObject({
+      gap: 'vacant',
+      direct: [],
+      deciders: ['manager'],
+    });
+    // With Tanta’s the only one in the company, that one serves everybody.
+    expect(without('hqHead').answerFor('alexTech')?.direct).toEqual(['tantaHead']);
+  });
+
+  it('has no box for a title that is only in the other structure', () => {
+    const moved = resolveReporting({
+      headOfficeBranchId: HQ,
+      boxes: list,
+      people: [person('itInTanta', 'itm', null, { branchId: TANTA })],
+    });
+    expect(moved.boxOf('itInTanta')).toEqual({ gap: 'notOnChart' });
   });
 });

@@ -11,13 +11,16 @@
 // know what is shown and what is editable, so a request can never be judged by a different rule than
 // the screen that made it.
 import {
+  ORG_STRUCTURES,
   orgUnitGroupKeys,
+  structureOfBranch,
   type LocalizedString,
   type OrgChartBoxDto,
   type OrgChartDepartmentDto,
   type OrgChartDto,
   type OrgChartJobDto,
   type OrgChartSectionDto,
+  type OrgStructure,
   type ReportingLine,
   type ReportingLineDto,
 } from '@ecms/contracts';
@@ -64,6 +67,8 @@ export interface ChartJob {
 export interface ChartPlace {
   id: string;
   jobTitleId: string;
+  /** The head office's structure, or the one the other branches share (design §12). */
+  structure: OrgStructure;
   departmentCatalogId: string;
   sectionCatalogId: string | null;
   /** Where the job stands in its column; null until the column is ordered (design §5.7). */
@@ -78,6 +83,8 @@ export interface ChartInput {
   departmentEntries: readonly ChartEntry[];
   sectionEntries: readonly ChartSectionEntry[];
   branches: readonly ChartBranch[];
+  /** The branch with a structure of its own; null while none is marked, and everyone shares one. */
+  headOfficeBranchId: string | null;
   /**
    * Every job, stopped ones included — a line may still name one (P-ORG-4). The chart lists only the
    * ACTIVE ones, and each reader here filters on `status`.
@@ -95,6 +102,8 @@ export interface ChartGroup {
   rows: ChartRow[];
   /** At least one row is active (§4.2). */
   shown: boolean;
+  /** The structures with an active row of it (§12): where its places are shown and may be written. */
+  runsIn: ReadonlySet<OrgStructure>;
   /** A catalog group whose entry is active (§4.2). */
   editable: boolean;
   name: LocalizedString;
@@ -115,8 +124,10 @@ export interface ChartIndex {
   departmentByEntry: Map<string, ChartDepartmentGroup>;
   /** Section groups by their catalog entry id. */
   sectionByEntry: Map<string, { department: ChartDepartmentGroup; section: ChartSectionGroup }>;
-  /** Is this place's department (and section, if any) shown? */
-  placeShown: (place: Pick<ChartPlace, 'departmentCatalogId' | 'sectionCatalogId'>) => boolean;
+  /** Is this place's department (and section, if any) shown in its own structure? */
+  placeShown: (
+    place: Pick<ChartPlace, 'structure' | 'departmentCatalogId' | 'sectionCatalogId'>,
+  ) => boolean;
 }
 
 const byCreatedAt = <T extends { createdAt: Date; id: string }>(a: T, b: T): number =>
@@ -145,14 +156,20 @@ const describe = <R extends ChartRow, E extends ChartEntry>(
   key: string,
   rows: R[],
   entries: ReadonlyMap<string, E>,
-): { entry: E | null; shown: boolean; editable: boolean; name: LocalizedString } => {
+  headOfficeBranchId: string | null,
+): Pick<ChartGroup, 'shown' | 'runsIn' | 'editable' | 'name'> & { entry: E | null } => {
   const entryId = entryIdOf(key);
   const entry = entryId === null ? null : (entries.get(entryId) ?? null);
-  const shown = rows.some((row) => row.status === 'active');
+  const runsIn = new Set(
+    rows
+      .filter((row) => row.status === 'active')
+      .map((row) => structureOfBranch(row.branchId, headOfficeBranchId)),
+  );
   const oldestActive = rows.find((row) => row.status === 'active') ?? rows[0];
   return {
     entry,
-    shown,
+    shown: runsIn.size > 0,
+    runsIn,
     editable: entry !== null && entry.status === 'active',
     name: entry?.name ?? oldestActive?.name ?? { ar: '', en: '' },
   };
@@ -165,13 +182,18 @@ export const indexOrgChart = (input: ChartInput): ChartIndex => {
 
   const departments: ChartDepartmentGroup[] = [];
   for (const [key, rows] of fold(input.departmentRows)) {
-    const facts = describe(key, rows, departmentEntries);
+    const facts = describe(key, rows, departmentEntries, input.headOfficeBranchId);
     const rowIds = new Set(rows.map((row) => row.id));
     const sections: ChartSectionGroup[] = [];
     for (const [sectionKey, sectionRows] of fold(
       input.sectionRows.filter((row) => rowIds.has(row.departmentId)),
     )) {
-      const sectionFacts = describe(sectionKey, sectionRows, sectionEntries);
+      const sectionFacts = describe(
+        sectionKey,
+        sectionRows,
+        sectionEntries,
+        input.headOfficeBranchId,
+      );
       // A section entry that belongs to another department's entry is not this department's section,
       // whatever its rows say — the rule a section row's create already enforces.
       const misfiled =
@@ -208,10 +230,14 @@ export const indexOrgChart = (input: ChartInput): ChartIndex => {
 
   const placeShown: ChartIndex['placeShown'] = (place) => {
     const department = departmentByEntry.get(place.departmentCatalogId);
-    if (department === undefined || !department.shown) return false;
+    if (department === undefined || !department.runsIn.has(place.structure)) return false;
     if (place.sectionCatalogId === null) return true;
     const section = sectionByEntry.get(place.sectionCatalogId);
-    return section !== undefined && section.department === department && section.section.shown;
+    return (
+      section !== undefined &&
+      section.department === department &&
+      section.section.runsIn.has(place.structure)
+    );
   };
 
   return { departments, departmentByEntry, sectionByEntry, placeShown };
@@ -259,6 +285,20 @@ export const placementEntries = (
   };
 };
 
+/**
+ * The structures the place somebody holds belongs to: the one they work in and, when they were lent to
+ * a branch without their department or section, the one where it runs too. In theirs alone the chart
+ * would show it nowhere.
+ */
+export const structuresHeldIn = (
+  index: ChartIndex,
+  entries: PlacementEntries,
+  working: OrgStructure,
+): OrgStructure[] => {
+  const runsIn = ORG_STRUCTURES.filter((structure) => index.placeShown({ ...entries, structure }));
+  return runsIn.includes(working) ? [working] : [working, ...runsIn];
+};
+
 /** Each place as a named box, by its id (P-ORG-4 §4.4) — a stopped job's included. */
 export const boxesOf = (
   input: ChartInput,
@@ -282,6 +322,7 @@ export const boxesOf = (
             place.sectionCatalogId === null
               ? null
               : (sections.get(place.sectionCatalogId) ?? nameless),
+          structure: input.headOfficeBranchId === null ? null : place.structure,
           shown: job?.status === 'active' && index.placeShown(place),
         },
       ];
@@ -365,6 +406,7 @@ export const toOrgChartDto = (
       version: job.version,
       places: (placesByJob.get(job.id) ?? []).map((place) => ({
         id: place.id,
+        structure: place.structure,
         departmentCatalogId: place.departmentCatalogId,
         sectionCatalogId: place.sectionCatalogId,
         shown: index.placeShown(place),
@@ -373,5 +415,5 @@ export const toOrgChartDto = (
       })),
     }));
 
-  return { departments, jobs };
+  return { headOfficeBranchId: input.headOfficeBranchId, departments, jobs };
 };

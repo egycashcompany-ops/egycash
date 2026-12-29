@@ -72,7 +72,14 @@ export const movedAway = (
   const tree = resolveReporting(after);
   const mover = people.get(moverId);
   const newBox = boxIdOf(tree, moverId);
-  const isNewJob = newBox !== null && newBox !== boxBefore;
+  // The head office and the branches each have a box for the same job: that is one job.
+  const jobAt = (boxId: string | null): string | null => {
+    const box = after.boxes.find(({ id }) => id === boxId);
+    return box === undefined
+      ? null
+      : [box.jobTitleId, box.departmentCatalogId, box.sectionCatalogId ?? ''].join('|');
+  };
+  const isNewJob = newBox !== null && jobAt(newBox) !== jobAt(boxBefore);
   const byChart =
     mover === undefined || newBox === null
       ? null

@@ -51,6 +51,9 @@ title still belongs to no unit, but it may NAME where it is found: a company dep
 entry), optionally one of that department's sections — several places allowed, in
 `job_title_places`. The places describe the structure the org chart draws; nothing checks a person's
 registration against them, and they carry no headcount. The job form and the chart write the same rows.
+Since 2026-12-29 the head office has one structure and the other branches share another: each place says
+which it is in, and `branches.isHeadOffice` says which branch the head office is
+([design](../12-planning/org-chart-design.md) §12).
 
 ### Job Titles vs Job Positions — merged 2026-08-24 (P-ORG-1)
 

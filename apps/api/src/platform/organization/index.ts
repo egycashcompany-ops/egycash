@@ -107,5 +107,6 @@ export {
   JobPlaceFillModel,
   migrateJobPlaceIndexes,
   fillJobPlacesFromHolders,
+  splitJobPlaces,
   type HeldUnit,
 } from './job-places';

@@ -376,7 +376,7 @@ beforeEach(async () => {
         code: nextCode('J-'),
         name: { ar, en: key },
         jobGrade: 'G1',
-        places: [{ departmentCatalogId: itEntry, sectionCatalogId }],
+        places: [{ structure: 'branches', departmentCatalogId: itEntry, sectionCatalogId }],
       },
       adminId,
     );
@@ -587,6 +587,7 @@ describe('a box and the save of its job', () => {
     });
   };
   const at = (sectionCatalogId: string | null) => ({
+    structure: 'branches',
     departmentCatalogId: itEntry,
     sectionCatalogId,
   });
@@ -678,7 +679,9 @@ describe('making oneself a manager without setting a line', () => {
     const drag = (token: string) =>
       call('patch', `/platform/job-titles/${jobId.head}`, token).send({
         version: job.version,
-        places: [{ departmentCatalogId: itEntry, sectionCatalogId: supportEntry }],
+        places: [
+          { structure: 'branches', departmentCatalogId: itEntry, sectionCatalogId: supportEntry },
+        ],
       });
     const own = await drag(editor.token);
     expect(own.status, JSON.stringify(own.body)).toBe(403);

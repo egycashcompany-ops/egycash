@@ -61,6 +61,8 @@ export const refreshAfterJobWrite = (qc: QueryClient, job?: JobTitleDto): void =
                       const kept = entry.places.find((old) => old.id === place.id);
                       return {
                         id: place.id,
+                        // Unsaid while the company has one structure (§12).
+                        structure: place.structure ?? 'branches',
                         departmentCatalogId: place.department.departmentCatalogId,
                         sectionCatalogId,
                         shown: place.shown,

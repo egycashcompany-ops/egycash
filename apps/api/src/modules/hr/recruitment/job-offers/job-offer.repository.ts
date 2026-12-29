@@ -188,15 +188,18 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
    * fill (P-ORG-3 §7). Accepted, not hired, and NOT superseded (a re-offer replaces the old one); the
    * accepted terms first, else the offer's own. One row per distinct (department, section, job).
    */
-  async jobUnitsAcceptedSystem(): Promise<{ departmentId: string; sectionId: string | null; jobTitleId: string }[]> {
+  async jobUnitsAcceptedSystem(): Promise<
+    { branchId: string; departmentId: string; sectionId: string | null; jobTitleId: string }[]
+  > {
     const rows = await this.model
       .aggregate<{
-        _id: { departmentId: Types.ObjectId | null; sectionId: Types.ObjectId | null; jobTitleId: Types.ObjectId | null };
+        _id: { branchId: Types.ObjectId | null; departmentId: Types.ObjectId | null; sectionId: Types.ObjectId | null; jobTitleId: Types.ObjectId | null };
       }>([
         { $match: { isDeleted: false, status: 'accepted', hiredEmployeeId: null, supersededAt: null } },
         {
           $group: {
             _id: {
+              branchId: { $ifNull: ['$acceptedSnapshot.terms.branchId', '$terms.branchId'] },
               departmentId: { $ifNull: ['$acceptedSnapshot.terms.departmentId', '$terms.departmentId'] },
               sectionId: { $ifNull: ['$acceptedSnapshot.terms.sectionId', '$terms.sectionId'] },
               jobTitleId: { $ifNull: ['$acceptedSnapshot.terms.jobTitleId', '$terms.jobTitleId'] },
@@ -206,8 +209,9 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
       ])
       .exec();
     return rows
-      .filter((row) => row._id.departmentId != null && row._id.jobTitleId != null)
+      .filter((row) => row._id.branchId != null && row._id.departmentId != null && row._id.jobTitleId != null)
       .map((row) => ({
+        branchId: String(row._id.branchId),
         departmentId: String(row._id.departmentId),
         sectionId: row._id.sectionId == null ? null : String(row._id.sectionId),
         jobTitleId: String(row._id.jobTitleId),

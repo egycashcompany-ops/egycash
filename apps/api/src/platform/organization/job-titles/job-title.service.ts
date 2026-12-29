@@ -6,6 +6,7 @@ import {
   type JobTitleDto,
   type JobTitleOptionDto,
   type JobTitlePlaceDto,
+  type OrgStructure,
   type OrgUnitOptionDto,
   type Paginated,
   type UpdateJobTitle,
@@ -59,6 +60,7 @@ const snapshot = (doc: JobTitleDoc, places: readonly string[]) => ({
 });
 
 const keyed = (place: JobPlaceInput | PlaceKeyed): PlaceKeyed => ({
+  structure: place.structure,
   departmentCatalogId: place.departmentCatalogId,
   sectionCatalogId: place.sectionCatalogId,
 });
@@ -75,23 +77,37 @@ const refuse = (reasons: readonly string[]): never => {
  * A place that other jobs answer to is not removed (P-ORG-4 §4.1): their people's requests would go
  * to HR with nobody told. Their lines change first.
  */
-const refuseWhileAnsweredTo = async (ids: readonly string[], session: ClientSession): Promise<void> => {
-  const jobIds = await jobPlaceRepository.jobsAnsweringTo(ids, session);
-  if (jobIds.length === 0) return;
+const refuseWhileAnsweredTo = async (
+  places: readonly { id: string; structure: OrgStructure }[],
+  session: ClientSession,
+): Promise<void> => {
+  const answering = await jobPlaceRepository.jobsAnsweringTo(
+    places.map((place) => place.id),
+    session,
+  );
+  if (answering.size === 0) return;
+  // A line may cross from the branches' structure to the head office's: then each job says where it is.
+  const concerned = new Set([
+    ...places.map((place) => place.structure),
+    ...[...answering.values()].flatMap((structures) => [...structures]),
+  ]);
   // Named, the stopped ones marked: a stopped job is not on the chart, so nobody could otherwise tell
   // whose line is in the way. Put back to work, its line can be changed there.
-  const jobs = await JobTitleModel.find({ _id: { $in: jobIds } }, { name: 1, status: 1 })
+  const jobs = await JobTitleModel.find({ _id: { $in: [...answering.keys()] } }, { name: 1, status: 1 })
     .session(session)
     .lean()
     .exec();
   throw new BusinessRuleError(
-    `${String(jobIds.length)} job(s) report to this place; change their reporting lines first`,
+    `${String(answering.size)} job(s) report to this place; change their reporting lines first`,
     ErrorCodes.JOB_PLACE_HAS_REPORTS,
-    jobs.flatMap(({ name, status }) =>
-      jobDetails(
-        status === 'active' ? name : { ar: `${name.ar} (موقوفة)`, en: `${name.en} (stopped)` },
-      ),
-    ),
+    jobs.flatMap(({ _id, name, status }) => {
+      const named =
+        status === 'active' ? name : { ar: `${name.ar} (موقوفة)`, en: `${name.en} (stopped)` };
+      const structures = [...(answering.get(String(_id)) ?? [])];
+      return concerned.size === 1
+        ? jobDetails(named)
+        : structures.flatMap((structure) => jobDetails(named, structure));
+    }),
   );
 };
 
@@ -214,6 +230,7 @@ class JobTitleService {
       const chart = await loadOrgChart({ session });
       const stored = (await jobPlaceRepository.findLiveByJob(id, session)).map((place) => ({
         id: String(place._id),
+        structure: place.structure,
         departmentCatalogId: String(place.departmentCatalogId),
         sectionCatalogId: place.sectionCatalogId === null ? null : String(place.sectionCatalogId),
       }));
@@ -227,7 +244,7 @@ class JobTitleService {
         // A form sends the places it was given back with every save: nothing to judge then.
         if (removed.length + plan.toMove.length + plan.toAdd.length > 0) {
           await lockJobPlaces(session);
-          await refuseWhileAnsweredTo(removed, session);
+          await refuseWhileAnsweredTo(plan.toRemove, session);
           await askChartGuard({ before: chart, after: chartAfter(chart, plan, id), by });
         }
         await jobPlaceRepository.softDeleteByIds(removed, by, session);
@@ -258,7 +275,10 @@ class JobTitleService {
     await unitOfWork(async (session) => {
       const places = await jobPlaceRepository.findLiveByJob(id, session);
       if (places.length > 0) await lockJobPlaces(session);
-      await refuseWhileAnsweredTo(places.map((place) => String(place._id)), session);
+      await refuseWhileAnsweredTo(
+        places.map((place) => ({ id: String(place._id), structure: place.structure })),
+        session,
+      );
       await jobTitleRepository.softDeleteById(id, { by, session });
       await jobPlaceRepository.softDeleteByJob(id, by, session);
     });
@@ -328,15 +348,22 @@ class JobTitleService {
   async placedOptions(): Promise<JobTitleOptionDto[]> {
     const options = await this.options();
     const places = await orgChartService.placesOf(options.map((option) => option.id));
-    return options.map((option) => ({
-      ...option,
-      places: (places.get(option.id) ?? [])
-        .filter((place) => place.shown)
-        .map((place) => ({
-          departmentCatalogId: place.department.departmentCatalogId,
-          sectionCatalogId: place.section?.sectionCatalogId ?? null,
-        })),
-    }));
+    return options.map((option) => {
+      // Once each: a filter by department asks whether the job is there, not in which structure.
+      const shown = new Map(
+        (places.get(option.id) ?? [])
+          .filter((place) => place.shown)
+          .map((place) => {
+            const departmentCatalogId = place.department.departmentCatalogId;
+            const sectionCatalogId = place.section?.sectionCatalogId ?? null;
+            return [
+              `${departmentCatalogId}|${sectionCatalogId ?? ''}`,
+              { departmentCatalogId, sectionCatalogId },
+            ] as const;
+          }),
+      );
+      return { ...option, places: [...shown.values()] };
+    });
   }
 
   async list(query: ListJobTitlesQuery, scope: ScopeSelector): Promise<Paginated<JobTitleDoc>> {

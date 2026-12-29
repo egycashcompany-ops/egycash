@@ -5,9 +5,9 @@ import { useMemo, useState } from 'react';
 import {
   JOB_PLACES_MAX,
   type Locale,
-  type OrgChartDepartmentDto,
   type OrgChartDto,
   type OrgChartSectionDto,
+  type OrgStructure,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui/Button';
@@ -16,7 +16,7 @@ import { Checkbox, Field } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
 import { localized } from '../../../../shared/lib/format';
 import { LocalizedNameFields, type LocalizedValue } from '../../shared/form-fields';
-import { isPlacedAt, otherPlaceLabels } from '../lib/chart-model';
+import { isPlacedAt, otherPlaceLabels, type StructureDepartment } from '../lib/chart-model';
 
 const Footer = ({
   onClose,
@@ -71,7 +71,7 @@ export const AddSectionDialog = ({
   onClose,
   onSubmit,
 }: {
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   locale: Locale;
   pending: boolean;
   onClose: () => void;
@@ -191,12 +191,15 @@ export const RenameSectionDialog = ({
 /** «إيقاف القسم»: a confirmation, worded as the job delete's (JobTitleDetailPage). */
 export const StopSectionDialog = ({
   section,
+  structure,
   locale,
   pending,
   onClose,
   onConfirm,
 }: {
   section: OrgChartSectionDto;
+  /** Whose section stops; null while the company has one structure, and it stops everywhere. */
+  structure: OrgStructure | null;
   locale: Locale;
   pending: boolean;
   onClose: () => void;
@@ -220,7 +223,7 @@ export const StopSectionDialog = ({
       }
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        {t('organization.chart.stopBody')}
+        {t(`organization.chart.stopBody${structure === null ? '' : `.${structure}`}`)}
       </p>
     </Dialog>
   );
@@ -237,7 +240,7 @@ export const AddJobDialog = ({
   onSubmit,
 }: {
   chart: OrgChartDto;
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   sectionCatalogId: string | null;
   locale: Locale;
   pending: boolean;
@@ -247,7 +250,7 @@ export const AddJobDialog = ({
   const t = useT();
   const [jobId, setJobId] = useState('');
   const departmentCatalogId = department.departmentCatalogId ?? '';
-  const here = { departmentCatalogId, sectionCatalogId };
+  const here = { structure: department.structure, departmentCatalogId, sectionCatalogId };
   const placeName =
     sectionCatalogId === null
       ? `${localized(department.name, locale)} › ${t('organization.chart.direct')}`
@@ -260,11 +263,7 @@ export const AddJobDialog = ({
         )}`;
   const options = chart.jobs
     // A job already at the most places it may have cannot take one more (JOB_PLACES_MAX).
-    .filter(
-      (job) =>
-        !isPlacedAt(job, departmentCatalogId, sectionCatalogId) &&
-        job.places.length < JOB_PLACES_MAX,
-    )
+    .filter((job) => !isPlacedAt(job, here) && job.places.length < JOB_PLACES_MAX)
     .map((job) => {
       const elsewhere = otherPlaceLabels(job, chart, locale, here);
       const name = `${localized(job.name, locale)} (${job.code})`;

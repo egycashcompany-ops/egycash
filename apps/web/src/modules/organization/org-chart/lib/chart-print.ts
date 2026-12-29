@@ -14,10 +14,10 @@
 //
 // No script in the document: the tab inherits the app's Content-Security-Policy (see
 // `shared/lib/print-window.ts`), which opens the dialog from the app's own script.
-import { type Locale, type OrgChartDepartmentDto, type OrgChartJobDto } from '@ecms/contracts';
+import { type Locale, type OrgChartJobDto } from '@ecms/contracts';
 import { EGYCASH_LOGO } from '@ecms/contracts/egycash-logo';
 import { formatDate, localized, withLatinFigures } from '../../../../shared/lib/format';
-import { columnsOf, type DepartmentColumns } from './chart-model';
+import { columnsOf, type DepartmentColumns, type StructureDepartment } from './chart-model';
 
 /** Up to this many columns a department prints as a tree; more, as rows of columns. */
 export const TREE_COLUMNS = 7;
@@ -75,6 +75,8 @@ export interface ChartPrintLabels {
   /** «الهيكل التنظيمي لإدارة {name}» */
   structureOf: (name: string) => string;
   inBranches: (n: number) => string;
+  /** In place of the branches, on the head office's own structure. */
+  headOffice: string;
   sectionsCount: (n: number) => string;
   noSections: string;
   jobsCount: (n: number) => string;
@@ -87,7 +89,7 @@ export interface ChartPrintLabels {
 }
 
 export interface ChartPrintPage {
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   columns: DepartmentColumns;
 }
 
@@ -112,7 +114,9 @@ const pageHtml = (
 ): string => {
   const name = localized(department.name, locale);
   const facts = [
-    labels.inBranches(department.branches.length),
+    department.structure === 'headOffice'
+      ? labels.headOffice
+      : labels.inBranches(department.branches.length),
     department.sections.length === 0
       ? labels.noSections
       : labels.sectionsCount(department.sections.length),
@@ -281,6 +285,7 @@ const chartPrintLabels = (t: Translate): ChartPrintLabels => ({
   company: t('organization.chart.printCompany'),
   structureOf: (name) => t('organization.chart.structureOf', { name }),
   inBranches: (n) => t('organization.chart.inBranches', { n }),
+  headOffice: t('organization.chart.structure.headOffice'),
   sectionsCount: (n) => t('organization.chart.sectionsCount', { n }),
   noSections: t('organization.chart.noSections'),
   jobsCount: (n) => t('organization.chart.jobsCount', { n }),
@@ -304,7 +309,7 @@ export const chartPaperHtml = ({
   t,
   now = new Date(),
 }: {
-  chosen: readonly OrgChartDepartmentDto[];
+  chosen: readonly StructureDepartment[];
   jobs: readonly OrgChartJobDto[];
   locale: Locale;
   t: Translate;

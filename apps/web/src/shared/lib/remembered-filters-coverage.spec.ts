@@ -590,7 +590,10 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // agreed with each other and with the wrong thing. No note on the entry: the controls live in
   // `components/fp-leavers.tsx`, so the detector does not flag the page, and this file's own rule
   // calls a note it would not flag a stale look.
-  ['modules/it/pages/FingerprintLeaversPage.tsx'],
+  [
+    'modules/it/pages/FingerprintLeaversPage.tsx',
+    'a check read afresh on every visit: its filters and its person search narrow that one reading, and start empty with it',
+  ],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],

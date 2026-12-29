@@ -104,7 +104,8 @@ surfaces as a failed reveal naming the missing key.
 5. **No fingerprint removal backup sealed under it is still wanted.** IT's fingerprint transfers
    (`it_fp_transfers.payload`) and removal backups (`it_fp_removals.backup`) are sealed with
    `cryptoService` directly, and no sweep re-wraps them. A transfer's payload lives 24 hours at most;
-   a removal backup is kept, and dropping the key it was sealed under strands it.
+   a removal backup is kept, one for each removal of the same person, and dropping the key it was
+   sealed under strands it.
 
 ### Keep every key that was ever active
 

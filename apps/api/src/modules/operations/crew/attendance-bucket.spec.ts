@@ -33,6 +33,8 @@ describe('attendance buckets (B5)', () => {
     expect(attendanceBucket('noSchedule')).toBe('notScheduled');
     // A «بدل» is a day off given in place of a worked one — a rest day as far as the board cares.
     expect(attendanceBucket('substituteDay')).toBe('notScheduled');
+    // «أخرى» is neither at work nor absent.
+    expect(attendanceBucket('other')).toBe('notScheduled');
   });
 
   it('treats "no answer" and "attendance could not decide" the same, and never as present', () => {

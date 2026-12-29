@@ -26,6 +26,7 @@ export const SHEET_BUCKETS = [
   'noRecord',
   'noSchedule',
   'offDay',
+  'other',
 ] as const;
 export type SheetBucket = (typeof SHEET_BUCKETS)[number];
 
@@ -89,6 +90,8 @@ export const bucketQueries = (live: boolean): Record<SheetPick, BucketQuery> => 
   noSchedule: { status: ['noSchedule'] },
   // «بدل» is a day off that is not deducted (D-SO-3), which the owner keeps apart from leave.
   offDay: { status: ['weekend', 'holiday', 'dayOff', 'substituteDay'] },
+  // «أخرى» is not a rest day anybody gave: its own tile, so whoever reads the comments finds them.
+  other: { status: ['other'] },
   // The home page's own parts of the day (`HR_DAY_PARTS`), so its figure and this list are one count.
   came: { status: [...HR_DAY_PARTS.came] },
   anyLate: { status: [...HR_DAY_PARTS.came], arrival: 'anyLate' },

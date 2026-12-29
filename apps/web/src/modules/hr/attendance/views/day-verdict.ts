@@ -22,6 +22,7 @@ const COLOUR: Record<ViewStatus, SheetBucket> = {
   dayOff: 'offDay',
   holiday: 'offDay',
   substituteDay: 'offDay',
+  other: 'other',
 };
 
 /** `live`: the day is not over, so a check-out nobody made yet is not missing. */

@@ -77,6 +77,7 @@ const QUIET: readonly ViewStatus[] = [
   'dayOff',
   'holiday',
   'substituteDay',
+  'other',
   'noRecord',
   'noSchedule',
   'notYetIn',
@@ -298,6 +299,8 @@ const DayLine = ({ day: d, live }: { day: EmployeeDay; live: boolean }): JSX.Ele
       <td>
         <span style={{ '--lamp': STATUS_LIGHT[said.colour] } as CSSProperties}>{said.text}</span>
         {completed !== null && <small>{completed}</small>}
+        {/* What was written of it: «أخرى» alone does not say what the day was. */}
+        {d.status === 'other' && d.tags.length > 0 && <small>{d.tags.join(' · ')}</small>}
       </td>
     </tr>
   );

@@ -26,7 +26,8 @@ export interface AttendanceDecisionDoc extends BaseDocFields {
   type: AttendanceDecisionType;
   /**
    * The times a `markPresent` or `editTimes` vouches for; both null on `revoke` and on the types
-   * that decide the day outright (`markAbsent`, `markRest`, `markSubstitute`, `markMission`).
+   * that decide the day outright (`markAbsent`, `markRest`, `markSubstitute`, `markMission`,
+   * `markOther`).
    */
   inAt: Date | null;
   outAt: Date | null;

@@ -33,7 +33,7 @@ export const ATTENDED_STATUSES: readonly AttendanceDayStatus[] = [
 
 /**
  * The statuses that were never a day at work: the two the calendar gives, the rest day a shift
- * or a decision gives, a «بدل» given in place of a worked day, and a covered leave. They are the
+ * or a decision gives, a «بدل» given in place of a worked day, a covered leave, and an «أخرى». They are the
  * days «من 24 يوم عمل» leaves out — counting Fridays against somebody's attendance would put a full
  * month out of reach by construction.
  */
@@ -48,6 +48,7 @@ const NOT_EXPECTED: readonly AttendanceDayStatus[] = [
   'dayOff',
   'substituteDay',
   'onLeave',
+  'other',
   'noRecord',
   'pending',
 ];

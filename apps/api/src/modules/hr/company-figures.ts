@@ -34,6 +34,7 @@ const NOT_DUE: readonly AttendanceDayStatus[] = [
   'dayOff',
   'substituteDay',
   'onLeave',
+  'other',
   'noSchedule',
 ];
 

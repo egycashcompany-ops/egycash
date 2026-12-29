@@ -48,6 +48,7 @@ const STATUS_ORDER: readonly AttendanceDayStatus[] = [
   'dayOff',
   // A «بدل» is a day off in place of a worked one, so it sits beside the rest day.
   'substituteDay',
+  'other',
   'noSchedule',
   'noRecord',
 ];

@@ -73,12 +73,21 @@ describe('the outcome body', () => {
       'substitute',
       'mission',
       'leave',
+      'other',
     ]);
     for (const outcome of STATUS_OFFICER_OUTCOMES) {
       expect(RecordStatusOfficerOutcomeSchema.safeParse(bodyFor(outcome)).success, outcome).toBe(
         true,
       );
     }
+  });
+
+  it('refuses «أخرى» with no comment: it would say nothing', () => {
+    expect(
+      issuesOf(
+        RecordStatusOfficerOutcomeSchema.safeParse({ ...base, outcome: 'other', reason: ' ' }),
+      ),
+    ).toEqual(['reason']);
   });
 
   it('requires a reason of 3 to 500 characters, counted after trimming', () => {
@@ -121,7 +130,7 @@ describe('the outcome body', () => {
         RecordStatusOfficerOutcomeSchema.safeParse({ ...bodyFor('leave'), leaveTypeId: 'ANNUAL' }),
       ),
     ).toEqual(['leaveTypeId']);
-    for (const outcome of ['present', 'absent', 'rest', 'substitute', 'mission']) {
+    for (const outcome of ['present', 'absent', 'rest', 'substitute', 'mission', 'other']) {
       expect(
         issuesOf(
           RecordStatusOfficerOutcomeSchema.safeParse({
@@ -135,7 +144,7 @@ describe('the outcome body', () => {
   });
 
   it('takes times on «حاضر» only', () => {
-    for (const outcome of ['absent', 'rest', 'substitute', 'mission', 'leave']) {
+    for (const outcome of ['absent', 'rest', 'substitute', 'mission', 'leave', 'other']) {
       expect(
         issuesOf(
           RecordStatusOfficerOutcomeSchema.safeParse({
@@ -279,7 +288,7 @@ describe('the outcome body', () => {
     expect(
       issuesOf(RecordStatusOfficerOutcomeSchema.safeParse({ ...base, outcome: 'substitute' })),
     ).toEqual(['substituteFor']);
-    for (const outcome of ['absent', 'rest', 'mission', 'leave']) {
+    for (const outcome of ['absent', 'rest', 'mission', 'leave', 'other']) {
       expect(
         issuesOf(
           RecordStatusOfficerOutcomeSchema.safeParse({

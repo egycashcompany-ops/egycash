@@ -90,6 +90,7 @@ const STATUS_TONE: Record<ViewStatus, Tone> = {
   // company and counts with present (E-1), so it takes present's tone.
   substituteDay: 'muted',
   mission: 'ok',
+  other: 'muted',
 };
 /**
  * «انصراف مبكر» — not a `Tone`, deliberately.
@@ -120,9 +121,10 @@ export const StatusText = ({ status, label }: { status: ViewStatus; label: strin
 /**
  * A status's glyph. Status is never colour alone (colour-blind readers, print): each family has its
  * own shape — a tick for present, a clock for late/early, a half-filled dot for «arrived only», a
- * cross for absent, a sun for leave, a dash for days nobody was due. Two of those days carry their
+ * cross for absent, a sun for leave, a dash for days nobody was due. Three of those days carry their
  * own shape all the same: a briefcase for «مأمورية», which is work rather than absence, and two
- * crossing arrows for «بدل», so a day exchanged for another is not read as a plain rest day.
+ * crossing arrows for «بدل», so a day exchanged for another is not read as a plain rest day, and a
+ * speech bubble for «أخرى», which is what somebody wrote.
  */
 export const StatusIcon = ({ status, className }: { status: ViewStatus; className?: string }): JSX.Element => {
   const common = { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, className: cn('h-3.5 w-3.5 shrink-0', className) };
@@ -145,6 +147,12 @@ export const StatusIcon = ({ status, className }: { status: ViewStatus; classNam
       return <svg {...common}><rect x="2" y="5" width="12" height="9" rx="1.5" /><path d="M6 5V3.8a1.2 1.2 0 0 1 1.2-1.2h1.6A1.2 1.2 0 0 1 10 3.8V5M2 9h12" /></svg>;
     case 'substituteDay':
       return <svg {...common}><path d="M4.5 5h9M11 2.5l2.5 2.5-2.5 2.5M11.5 11h-9M5 8.5l-2.5 2.5 2.5 2.5" /></svg>;
+    case 'other':
+      return (
+        <svg {...common}>
+          <path d="M2.5 3.5h11v7.5H8L5 13.5V11H2.5z" />
+        </svg>
+      );
     default:
       return <svg {...common}><path d="M4.5 8h7" /></svg>;
   }

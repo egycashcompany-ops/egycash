@@ -35,6 +35,7 @@ import {
   readDecisions,
   repeatedRows,
   type DecisionProblem,
+  type OwnerDecision,
   type RepeatedRow,
   type RowIdentity,
 } from './decisions';
@@ -61,6 +62,30 @@ export interface SourceRow {
   readonly leaver?: boolean;
 }
 
+/** One employee a holding row might be about, as a person reads them. */
+export interface HoldingCandidate {
+  readonly code: string;
+  readonly nameAr: string;
+  readonly branchAr: string | null;
+}
+
+/** A row the import will not write until somebody says who it is about. */
+export interface HoldingRow {
+  readonly at: number;
+  /** Nobody answered to the name, or several did and the branch did not settle it. */
+  readonly hold: 'unmatched' | 'ambiguous';
+  readonly register: string;
+  /** The name exactly as the sheet wrote it — elongations, branch word and all. */
+  readonly sheetName: string;
+  /** The branch the row belongs to, as the sheet or its file name said. */
+  readonly sheetBranchAr: string | null;
+  readonly licenceNumber: string | null;
+  readonly issuedAt: string | null;
+  readonly expiresAt: string | null;
+  /** What the directory offers. A SUGGESTION: the row is written only if a person ticks one. */
+  readonly candidates: readonly HoldingCandidate[];
+}
+
 /** What a run says about itself, written to a JSON file whichever mode it ran in. */
 export interface ImportReport {
   readonly mode: 'dry-run' | 'write';
@@ -80,8 +105,17 @@ export interface ImportReport {
     readonly conflicts: number;
     readonly unreadableCells: number;
   };
-  readonly ambiguous: readonly { readonly at: number; readonly candidates: readonly string[] }[];
-  readonly unmatched: readonly { readonly at: number; readonly register: string }[];
+  /**
+   * Every row waiting for a person to say who it is about, with what the directory offers.
+   *
+   * ONE LIST FOR BOTH KINDS, because the screen asks one question of all of them — «who is this?» —
+   * and a reader does not care whether the matcher found nobody or found three. `hold` says which,
+   * for whoever is counting.
+   *
+   * IT CARRIES NAMES, AND `writeReport` TAKES THEM OFF AGAIN. The screen cannot ask «is this the
+   * same man?» without them; the report file is a thing people pass around and must not.
+   */
+  readonly holding: readonly HoldingRow[];
   readonly conflicts: readonly { readonly at: number; readonly conflict: Conflict }[];
   readonly unreadable: readonly { readonly at: number; readonly cells: readonly string[] }[];
   /** Decisions that could not be used, and why. Nothing was guessed in their place. */
@@ -115,16 +149,29 @@ const storedFields = (
 
 /** Run the import. `write` false reads, resolves and plans, and writes nothing at all. */
 export const runLicenceImport = async (opts: {
-  readonly file: string;
+  /**
+   * TWO WAYS IN, and the same run behind both. The command is handed a FILE of rows, because an
+   * operator at a machine has one; the screen is handed ROWS, because `sheets.ts` has just read
+   * them out of the Word documents somebody uploaded and writing them to disk to read them back
+   * would leave a copy of the sheet lying around for no gain.
+   */
+  readonly file?: string;
+  readonly rows?: readonly SourceRow[];
   readonly write: boolean;
   readonly actorId: string;
   /**
    * The operator's own answers for the rows the matcher could not settle — `decisions.ts` says what
-   * one is and what it is refused. Omitted, the run resolves by the name alone.
+   * one is and what it is refused. A file for the command, a list for the screen; omit both and the
+   * run resolves by the name alone.
    */
   readonly decisionsFile?: string;
+  readonly decisions?: readonly OwnerDecision[];
 }): Promise<ImportReport> => {
-  const rows = JSON.parse(await readFile(opts.file, 'utf8')) as SourceRow[];
+  if (opts.rows === undefined && (opts.file === undefined || opts.file === '')) {
+    throw new Error('licence import: give it rows or a file of them');
+  }
+  const rows =
+    opts.rows ?? (JSON.parse(await readFile(opts.file as string, 'utf8')) as SourceRow[]);
 
   // THE BRANCHES, so the tiebreak can work at all. A person carries a `branchId` and the sheets
   // write a branch's NAME, so without this map every «محمد احمد محمد» of two branches would stay
@@ -135,6 +182,11 @@ export const runLicenceImport = async (opts: {
     .exec();
   const branchNames = new Map(
     branches.map((branch) => [String(branch._id), normalizeArabic(branch.name?.ar ?? '')]),
+  );
+  // The same names UNFOLDED, for the screen: a candidate is only useful to a reader if the branch
+  // beside it is the branch as the company writes it.
+  const branchWritten = new Map(
+    branches.map((branch) => [String(branch._id), branch.name?.ar ?? '']),
   );
 
   // ONE read of the directory, however many rows the file has — and LEAVERS ARE IN IT, which is the
@@ -147,12 +199,15 @@ export const runLicenceImport = async (opts: {
     people.map((person): DirectoryPerson => {
       const branchId = person.branchId === null ? null : String(person.branchId);
       const folded = branchId === null ? null : (branchNames.get(branchId) ?? null);
+      const written = branchId === null ? null : (branchWritten.get(branchId) ?? null);
       return {
         id: String(person._id),
         code: person.code,
         folded: normalizeArabic(person.personal.fullNameAr),
         branchId,
         branchFolded: folded === '' ? null : folded,
+        nameAr: person.personal.fullNameAr,
+        branchAr: written === '' ? null : written,
       };
     }),
   );
@@ -175,9 +230,10 @@ export const runLicenceImport = async (opts: {
   // `match.ts` is not loosened by them. A decision that cannot be used is reported, never guessed
   // around, and the other decisions still land.
   const decisions =
-    opts.decisionsFile === undefined || opts.decisionsFile === ''
+    opts.decisions ??
+    (opts.decisionsFile === undefined || opts.decisionsFile === ''
       ? []
-      : readDecisions(JSON.parse(await readFile(opts.decisionsFile, 'utf8')));
+      : readDecisions(JSON.parse(await readFile(opts.decisionsFile, 'utf8'))));
   const decided = applyDecisions({ decisions, matches, byCode: indexByCode(directory) });
 
   // Resolve every row, so the registers are read once for the people that matched.
@@ -187,21 +243,47 @@ export const runLicenceImport = async (opts: {
     person: DirectoryPerson;
     by: 'match' | 'decision';
   }[] = [];
-  const ambiguous: { at: number; candidates: string[] }[] = [];
-  const unmatched: { at: number; register: string }[] = [];
+  const holding: HoldingRow[] = [];
   let noName = 0;
 
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at] as SourceRow;
     const found = matches.get(at) as NameMatch;
     const operator = decided.resolved.get(at);
-    if (found.kind === 'matched') resolved.push({ at, row, person: found.person, by: 'match' });
-    else if (operator !== undefined) {
+    if (found.kind === 'matched') {
+      resolved.push({ at, row, person: found.person, by: 'match' });
+      continue;
+    }
+    if (operator !== undefined) {
       resolved.push({ at, row, person: operator, by: 'decision' });
-    } else if (found.kind === 'ambiguous') {
-      ambiguous.push({ at, candidates: found.candidates.map((person) => person.code) });
-    } else if (found.kind === 'unmatched') unmatched.push({ at, register: row.register });
-    else noName++;
+      continue;
+    }
+    if (found.kind === 'no-name') {
+      noName += 1;
+      continue;
+    }
+    // READ IT ANYWAY, though nothing will be written for it: the screen asks «who is this?» beside
+    // the licence number and the dates, and a row stripped to its name is a question nobody can
+    // answer. Reading costs nothing here and the reading is thrown away with the response.
+    const read = readRow(row);
+    holding.push({
+      at,
+      hold: found.kind,
+      register: row.register,
+      sheetName: row.name,
+      sheetBranchAr: row.branch,
+      licenceNumber: read.licenceNumber,
+      issuedAt: read.issuedAt,
+      expiresAt: read.expiresAt,
+      candidates:
+        found.kind === 'ambiguous'
+          ? found.candidates.map((person) => ({
+              code: person.code,
+              nameAr: person.nameAr,
+              branchAr: person.branchAr,
+            }))
+          : [],
+    });
   }
 
   const ids = [...new Set(resolved.map((entry) => entry.person.id))];
@@ -349,14 +431,13 @@ export const runLicenceImport = async (opts: {
       filled,
       created,
       alreadyRight,
-      ambiguous: ambiguous.length,
-      unmatched: unmatched.length,
+      ambiguous: holding.filter((row) => row.hold === 'ambiguous').length,
+      unmatched: holding.filter((row) => row.hold === 'unmatched').length,
       noName,
       conflicts: conflicts.length,
       unreadableCells,
     },
-    ambiguous,
-    unmatched,
+    holding,
     conflicts,
     unreadable,
     decisionProblems: decided.problems,
@@ -371,7 +452,26 @@ export const runLicenceImport = async (opts: {
   return report;
 };
 
-/** Write the report beside the run, as the workforce import does. */
+/**
+ * Write the report beside the run, as the workforce import does — WITHOUT THE NAMES.
+ *
+ * `holding` carries the sheet's own wording and the candidates' names because the screen cannot ask
+ * «is this the same man?» without them. This file is the other thing: a report somebody attaches to
+ * a message or leaves in a folder. A row keeps its position and a candidate keeps its employee
+ * code, which is everything needed to act on it and nothing that names anybody.
+ */
 export const writeReport = async (report: ImportReport, path: string): Promise<void> => {
-  await writeFile(path, JSON.stringify(report, null, 2), 'utf8');
+  const nameless = {
+    ...report,
+    holding: report.holding.map((row) => ({
+      at: row.at,
+      hold: row.hold,
+      register: row.register,
+      licenceNumber: row.licenceNumber,
+      issuedAt: row.issuedAt,
+      expiresAt: row.expiresAt,
+      candidates: row.candidates.map((candidate) => candidate.code),
+    })),
+  };
+  await writeFile(path, JSON.stringify(nameless, null, 2), 'utf8');
 };

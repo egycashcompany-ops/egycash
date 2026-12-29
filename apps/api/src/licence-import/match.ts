@@ -34,6 +34,16 @@ export interface DirectoryPerson {
   readonly branchId: string | null;
   /** The branch's own name, folded — what a sheet writes when it names one. */
   readonly branchFolded: string | null;
+  /**
+   * The name and the branch AS THEY ARE WRITTEN, beside the folded forms the matching uses.
+   *
+   * Nothing in this file reads them: folding is what matches, and a folded name is hard for a
+   * person to read. They are carried because the import screen has to put a candidate in front of
+   * somebody and ask «is this the same man?» — and that reader needs the name HR actually holds,
+   * and the branch it holds him in, which is the strongest corroboration the screen can offer.
+   */
+  readonly nameAr: string;
+  readonly branchAr: string | null;
 }
 
 /** What became of one row's name. */

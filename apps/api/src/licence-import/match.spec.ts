@@ -9,6 +9,10 @@ const person = (over: Partial<DirectoryPerson> & { folded: string }): DirectoryP
   code: '9900001',
   branchId: '65b000000000000000000011',
   branchFolded: 'طنطا',
+  // Carried for the import screen and never read by the matching; a case here that cared about
+  // them would be testing the wrong file.
+  nameAr: over.folded,
+  branchAr: 'طنطا',
   ...over,
 });
 

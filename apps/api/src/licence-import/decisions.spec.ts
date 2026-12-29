@@ -19,6 +19,8 @@ const person = (over: Partial<DirectoryPerson> & { folded: string }): DirectoryP
   code: '9900001',
   branchId: '65b000000000000000000011',
   branchFolded: 'طنطا',
+  nameAr: over.folded,
+  branchAr: 'طنطا',
   ...over,
 });
 

@@ -9,6 +9,7 @@ import {
   type CreateHoliday,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
+  type HandLeaveToManager,
   type ReturnLeaveRequest,
   type UpdateHoliday,
   type UpdateLeaveSubstituteDepartment,
@@ -163,6 +164,17 @@ export const useDecideLeaveRequest = () => {
     // Refused too: somebody moved the request since the page was opened, so it is read again.
     onSettled: invalidate,
     // Said in the dialog, in place of the toast.
+    onError: () => undefined,
+  });
+};
+
+export const useHandLeaveToManager = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: HandLeaveToManager }) =>
+      api.handLeaveToManager(vars.id, vars.body),
+    onSuccess: invalidate,
+    // Said in the dialog, in place of the toast; the page is read again when the dialog closes.
     onError: () => undefined,
   });
 };

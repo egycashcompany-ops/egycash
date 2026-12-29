@@ -8,6 +8,7 @@ import {
   type CreateHoliday,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
+  type HandLeaveToManager,
   type HolidayDto,
   type LeaveAttachmentDto,
   type LeaveBalanceDto,
@@ -88,6 +89,11 @@ export const approveLeaveRequest = (id: string, body: DecideLeaveRequest): Promi
   post<LeaveRequestDto>(`/hr/leave-requests/${id}/approve`, body);
 export const rejectLeaveRequest = (id: string, body: DecideLeaveRequest): Promise<LeaveRequestDto> =>
   post<LeaveRequestDto>(`/hr/leave-requests/${id}/reject`, body);
+export const handLeaveToManager = (
+  id: string,
+  body: HandLeaveToManager,
+): Promise<LeaveRequestDto> =>
+  post<LeaveRequestDto>(`/hr/leave-requests/${id}/hand-to-manager`, body);
 export const cancelLeaveRequest = (id: string, body: CancelLeaveRequest): Promise<LeaveRequestDto> =>
   post<LeaveRequestDto>(`/hr/leave-requests/${id}/cancel`, body);
 export const returnLeaveRequest = (id: string, body: ReturnLeaveRequest): Promise<LeaveRequestDto> =>

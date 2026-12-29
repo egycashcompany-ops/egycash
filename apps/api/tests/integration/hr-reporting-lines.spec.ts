@@ -2172,6 +2172,31 @@ describe('requests while the lines are in use', () => {
       const approved = await approve(managerLogin.token);
       expect(approved.status, JSON.stringify(approved.body)).toBe(200);
     });
+
+    it('takes a request HR hands over, though it was filed before the group (leave design §18)', async () => {
+      const filed = await ask();
+      // As it stands when nobody decided for the employee on the day they filed it.
+      await LeaveRequestModel.updateOne(
+        { _id: filed.id },
+        { $set: { status: 'pendingHr' } },
+      ).exec();
+      await newGroup({ officerJobTitleIds: [jobId.manager], coversLeave: true });
+      expect(await waiting(managerLogin.token)).toEqual([]);
+
+      const read = await call('get', `/hr/leave-requests/${filed.id}`, adminToken);
+      const names = (read.body.data as LeaveRequestDto).viewer?.handsTo;
+      expect(names).toHaveLength(1);
+      const handed = await call(
+        'post',
+        `/hr/leave-requests/${filed.id}/hand-to-manager`,
+        adminToken,
+      ).send({ version: filed.version });
+      expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+      expect(handed.body.data).toMatchObject({ status: 'pendingManager' });
+      // To the group's officer, who stands in for the manager the lines name.
+      expect(await waiting(managerLogin.token)).toEqual([filed.id]);
+      expect(await waiting(hrHeadToken)).toEqual([]);
+    });
   });
 });
 

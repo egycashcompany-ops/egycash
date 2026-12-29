@@ -8,9 +8,16 @@ import {
   LEAVE_APPROVAL_STEP_NAMES,
   type ApprovalTrailDto,
   type LeaveRequestDto,
+  type LeaveRequestViewerDto,
 } from '@ecms/contracts';
 import { translate } from '../../../../platform/localization/i18n';
-import { decidedToast, showsDeskCard, showsHandedToHr } from './leave-request-view';
+import {
+  decidedToast,
+  handOverNames,
+  showsDeskCard,
+  showsHandedToHr,
+  showsNoManager,
+} from './leave-request-view';
 
 /** Two rungs, the first approved and the second never reached, read by somebody on neither. */
 const trail = (flags: Partial<ApprovalTrailDto> = {}): ApprovalTrailDto => ({
@@ -182,6 +189,7 @@ describe('(h) the colleague named as the substitute (leave design §17)', () => 
         mayDecide: false,
         mayAnswerSubstitute: true,
         mayAssignSubstitute: false,
+        handsTo: null,
       },
     });
     expect(showsDeskCard(asked)).toBe(false);
@@ -192,9 +200,42 @@ describe('(h) the colleague named as the substitute (leave design §17)', () => 
         mayDecide: true,
         mayAnswerSubstitute: false,
         mayAssignSubstitute: true,
+        handsTo: null,
       },
     });
     expect(showsDeskCard(reader)).toBe(true);
+  });
+});
+
+describe('(i) a request HR may hand to the manager (leave design §18)', () => {
+  const read = (handsTo: LeaveRequestViewerDto['handsTo']): LeaveRequestDto =>
+    leave({
+      status: 'pendingHr',
+      viewer: {
+        as: 'reader',
+        mayDecide: true,
+        mayAnswerSubstitute: false,
+        mayAssignSubstitute: false,
+        handsTo,
+      },
+    });
+  const nadia = { ar: 'نادية رمزي', en: 'Nadia Ramzy' };
+
+  it('names who would receive it, in the reader’s language', () => {
+    expect(handOverNames(read([nadia]), 'ar')).toBe('نادية رمزي');
+    expect(handOverNames(read([nadia, { ar: 'سامي فؤاد', en: '' }]), 'en')).toBe(
+      'Nadia Ramzy, سامي فؤاد',
+    );
+    expect(showsNoManager(read([nadia]))).toBe(false);
+  });
+
+  it('says that nobody is the manager, and only to whoever would hand it over', () => {
+    expect(handOverNames(read([]), 'ar')).toBeNull();
+    expect(showsNoManager(read([]))).toBe(true);
+    for (const request of [read(null), leave({ status: 'pendingHr' })]) {
+      expect(handOverNames(request, 'ar')).toBeNull();
+      expect(showsNoManager(request)).toBe(false);
+    }
   });
 });
 

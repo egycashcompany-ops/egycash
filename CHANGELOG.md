@@ -26,6 +26,14 @@ its entry here in the same PR.
   - The day counts as neither attended nor absent: nothing is deducted.
   - The daily sheet counts these days by themselves, in a button that is there when somebody has one. The HR home page
     counts them with leave and days off, now named «إجازة أو راحة أو أخرى».
+- **«تحويل إلى المدير» on a leave request that waits for HR** (owner, 2026-12-29: «ضيف زرار التحويل»). A request filed
+  while the employee had no manager goes to HR and stays there, though a manager is set later. HR now hands it to the
+  manager from the request's page, in place of cancelling it and filing it again.
+  - The question before it goes names who receives it, and says whether their approval is final. They are notified, and
+    it appears in their «الاعتمادات». HR can still decide it while it waits.
+  - When the employee still has no manager who can decide, the page says so and has no button.
+  - A request a manager has already approved, or that came to HR from «مسار الموافقة», stays with HR. So does one
+    whose employee has a «مسار الموافقة» of their own by now, with somebody to decide on it.
 - **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
   then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
   and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each

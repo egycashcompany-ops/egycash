@@ -10,6 +10,7 @@ import {
   HrLeaveSettingKeys,
   HrLeaveTemplates,
   LEAVE_PENDING_STATUSES,
+  ListUsersQuerySchema,
   MAX_PAGE_SIZE,
   type AnswerLeaveSubstitute,
   type AssignLeaveSubstitute,
@@ -17,12 +18,14 @@ import {
   type CancelLeaveRequest,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
+  type HandLeaveToManager,
   type LeaveEligibilityDto,
   type LeaveRecordedBy,
   type LeaveRequestViewerDto,
   type LeaveRuleViolationDto,
   type LeaveSubstituteCandidateDto,
   type ListLeaveRequestsQuery,
+  type LocalizedString,
   type Paginated,
   type ApprovalTrailDto,
   type ReturnLeaveRequest,
@@ -53,6 +56,7 @@ import {
 import { departmentRepository } from '../../../../platform/organization/departments/department.repository';
 import { settingsService } from '../../../../platform/settings';
 import { fileService, type FileDoc, type UploadedBinary } from '../../../../platform/files';
+import { userService, type UserDoc } from '../../../../platform/users';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { employeeActionRepository, employeeActionService } from '../../employee-management/employee-actions';
 import {
@@ -81,7 +85,11 @@ import {
   type LeaveSubstitute,
 } from './leave-request.model';
 import { leaveRequestRepository } from './leave-request.repository';
-import { initialStatusFor, statusAfterChainDecision } from './leave-request.routing';
+import {
+  canHandToManager,
+  initialStatusFor,
+  statusAfterChainDecision,
+} from './leave-request.routing';
 import {
   awaitsSubstitute,
   coversLeave,
@@ -157,6 +165,31 @@ const managersOrHrNow = async (
     return HR_DESK;
   }
 };
+
+/** Every account, for a read of accounts already chosen by id. */
+const EVERYWHERE: ScopeSelector = {
+  scope: 'organization',
+  userId: '',
+  branchId: null,
+  departmentId: null,
+  sectionId: null,
+};
+
+/** Those of `userIds` who can sign in now: a request handed to anybody else would wait unseen. */
+const activeAccounts = async (userIds: readonly string[]): Promise<UserDoc[]> => {
+  if (userIds.length === 0) return [];
+  const page = await userService.list(
+    ListUsersQuerySchema.parse({ page: 1, pageSize: 100, status: 'active' }),
+    EVERYWHERE,
+    userIds,
+  );
+  return page.items;
+};
+
+const accountName = ({ profile }: Pick<UserDoc, 'profile'>): LocalizedString => ({
+  ar: `${profile.firstName.ar} ${profile.lastName.ar}`.trim(),
+  en: `${profile.firstName.en} ${profile.lastName.en}`.trim(),
+});
 
 /** What a notice about the substitute points at: acting on it opens the request (`notificationTargetPath`). */
 const substituteRef = (id: string) => ({ ...requestRef(id), entityType: 'leaveSubstitute' });
@@ -464,8 +497,9 @@ class LeaveRequestService {
     // the request would wait, and nobody who could decide it would be told (leave design §16,
     // PXQ-1).
     // A request on that path finishes on it even if somebody staffs the chain or writes one
-    // tomorrow. The only later move is one way: a request on the chain whose remaining rungs nobody
-    // holds goes to HR's step and keeps its trail (`decideOnChain`).
+    // tomorrow. Two moves come later, each one way: a request on the chain whose remaining rungs
+    // nobody holds goes to HR's step and keeps its trail (`decideOnChain`), and HR may hand one that
+    // had no manager to the manager there is by then (`handToManager`).
     //
     // A request on the chain keeps that chain's shape because the create below pins it: the chain's
     // row and rungs are written in the same create that stamps `pendingApproval`, and the engine
@@ -1086,6 +1120,88 @@ class LeaveRequestService {
     // R4 — synchronous catch-up: late approvals and backdated spans transition immediately.
     await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(id)) ?? updated;
+  }
+
+  // ── HR hands a waiting request to the manager (§18) ───────────────────────
+
+  /** Whether this caller may hand the employee's requests over: HR, and nobody their own (C7). */
+  private async mayHandOver(
+    employee: EmployeeDoc,
+    ctx: AuthContext,
+    flags: LeaveCallerFlags,
+  ): Promise<boolean> {
+    return !isOwnLeave(employee, ctx) && (await this.approveCoversEmployee(employee, flags));
+  }
+
+  /**
+   * Who the request would go to; nobody when the employee has no manager who can sign in, and null
+   * when it is not to be handed over at all: it is past that, its only taker is the one who would
+   * hand it, or a chain is configured and staffed for the employee's place by now. That chain is the
+   * path of a new request, and the manager alone would pass its other rungs by, so HR decides.
+   */
+  private async handOverTo(
+    request: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    ctx: AuthContext,
+  ): Promise<UserDoc[] | null> {
+    if (!canHandToManager(request)) return null;
+    const chain = await approvalService.chainFor(LEAVE_REQUEST_TYPE, await this.unitOf(employee));
+    if (chain.status === 'pending') return null;
+    const accounts = await activeAccounts((await loadLeaveDeciders()).of(employee));
+    return accounts.length > 0 && accounts.every(({ _id }) => String(_id) === ctx.userId)
+      ? null
+      : accounts;
+  }
+
+  /**
+   * A request filed while the employee had no manager waits at HR's step for good (`submit`: the path
+   * is chosen once). HR gives it the step it missed, once somebody is there to take it. From then on
+   * it is any request at the manager's step: they decide it, HR still may, and it is reminded.
+   */
+  async handToManager(
+    ctx: AuthContext,
+    id: string,
+    input: HandLeaveToManager,
+    flags: LeaveCallerFlags,
+  ): Promise<void> {
+    const request = await leaveRequestRepository.findRawById(id);
+    if (request === null) throw new NotFoundError('leave request not found');
+    const employee = await employeeRepository.findById(String(request.employeeId));
+    if (employee === null) throw new NotFoundError('employee not found');
+    if (!(await this.mayHandOver(employee, ctx, flags))) {
+      throw new ForbiddenError('only HR hands a request over, and nobody their own');
+    }
+    const accounts = await this.handOverTo(request, employee, ctx);
+    if (accounts === null) {
+      throw violationsRefusal([
+        {
+          rule: 'handOverClosed',
+          severity: 'hard',
+          detail: 'the request is not HR’s to hand over',
+        },
+      ]);
+    }
+    if (accounts.length === 0) {
+      throw violationsRefusal([
+        { rule: 'noManager', severity: 'hard', detail: 'nobody decides for this employee now' },
+      ]);
+    }
+    // Asked last: a request somebody moved meanwhile has a new version too, and its reason says more.
+    if (input.version !== request.__v) throw new StaleDocumentError();
+
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      { _id: request._id, status: 'pendingHr', __v: input.version, isDeleted: false },
+      { $set: { status: 'pendingManager' }, $inc: { __v: 1 } },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new StaleDocumentError();
+
+    await auditService.record({
+      entityRef: requestRef(id),
+      action: 'update',
+      changes: [{ field: 'status', old: 'pendingHr', new: 'pendingManager' }],
+    });
+    await this.notifyPendingApprover(updated, employee);
   }
 
   /**
@@ -1993,6 +2109,10 @@ class LeaveRequestService {
         mayAnswerSubstitute: isSubstitute && awaitsSubstitute(request),
         mayAssignSubstitute:
           employee !== null && (await this.mayAssignSubstitute(request, employee, ctx, flags)),
+        handsTo:
+          reads && employee !== null && (await this.mayHandOver(employee, ctx, flags))
+            ? ((await this.handOverTo(request, employee, ctx))?.map(accountName) ?? null)
+            : null,
       },
     };
   }

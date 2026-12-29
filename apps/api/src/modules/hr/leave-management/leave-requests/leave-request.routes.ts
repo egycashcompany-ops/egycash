@@ -2,7 +2,8 @@
 // route-authorize idiom (frozen design R9): decide/cancel/return/attach/pending-approvals
 // authenticate only — the primary actor is the employee's CURRENT MANAGER, matched by
 // relationship, not permission; the service authorizes (relationship OR scoped leave.approve)
-// and denials are audited. The substitute's routes authenticate only for the same reason: the
+// and denials are audited. Handing a request to the manager is HR's own act (§18), and carries
+// `leave.approve` on the route. The substitute's routes authenticate only for the same reason: the
 // service matches the colleague named on the request, and whoever may name one (leave design §17).
 // Literal paths are declared before `/:id`.
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
@@ -19,6 +20,7 @@ import {
   attachToLeaveRequest,
   cancelLeaveRequest,
   getLeaveRequest,
+  handLeaveToManager,
   leaveCalendar,
   leaveSubstituteAsks,
   leaveSubstituteCandidates,
@@ -37,6 +39,7 @@ import {
   CancelLeaveRequestSchema,
   CreateLeaveRequestSchema,
   DecideLeaveRequestSchema,
+  HandLeaveToManagerSchema,
   LeaveAttachmentParamSchema,
   LeaveCalendarQuerySchema,
   LeaveRequestIdParamSchema,
@@ -112,6 +115,13 @@ export const buildLeaveRequestsRouter = (): Router => {
     authenticate,
     validate({ body: DecideLeaveRequestSchema, params: LeaveRequestIdParamSchema }),
     asyncHandler(rejectLeaveRequest),
+  );
+  router.post(
+    '/:id/hand-to-manager',
+    authenticate,
+    authorize('leave.approve'),
+    validate({ body: HandLeaveToManagerSchema, params: LeaveRequestIdParamSchema }),
+    asyncHandler(handLeaveToManager),
   );
   router.post(
     '/:id/cancel',

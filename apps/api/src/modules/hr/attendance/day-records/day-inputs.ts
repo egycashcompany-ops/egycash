@@ -313,15 +313,17 @@ export const loadDayInputs = async (
       if (!employedOn(employee, workDate)) return null;
       const expectation = expectationFor(employee, workDate);
       const punches = punchesFor(employee, workDate, expectation);
+      const weekend = weekendDays.includes(isoWeekday(workDate));
       return {
-        expectation,
+        // Whoever came on the weekly rest day was due at no hour (`deriveDay`).
+        expectation: weekend && punches.length > 0 ? null : expectation,
         punches,
         input: {
           workDate,
           employed: true,
           leave: leaveByDay.get(leaveKey(String(employee._id), workDate)) ?? null,
           holiday: holidayDates.has(dateOnlyIso(workDate)),
-          weekend: weekendDays.includes(isoWeekday(workDate)),
+          weekend,
           shift: expectation === null ? null : expectation.shift,
           punches,
           employeeBranchId: String(employee.employment.branchId),

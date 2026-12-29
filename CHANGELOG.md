@@ -2059,6 +2059,39 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Every date in «الأمن» reads `31/01/2027`, instead of «312027/01/»** (owner, 2026-12-28: «اي تواريخ
+  مكتوبه هتبقا مكتوبه بال english رجعها تاني»). The expiry on both licence registers, and every other
+  date in the module, printed its day, then its year, then a stray slash — «بتكون ملغبطه بس تاريخ نفسو
+  صح», as he put it. The date itself was never wrong.
+  - The cause was invisible in the text: an Arabic-locale date carries a right-to-left mark before each
+    separator, and the left-to-right cell the registers put it in re-orders the parts around those
+    marks. Rather than fight them, the module's 15 dates are now written day-first in Latin, which
+    carries no such mark and reads the same in either direction.
+  - A security date is now the same for every reader, whoever picked الأرقام العربية under «الأرقام».
+    Every other module still follows that choice.
+- **The security registers space their columns evenly, and no cell breaks over two lines** (owner,
+  2026-12-28: «اظبط المسافات بين ال columns بس ميكنش فيه حاجه مكتوبه سطر و تكملتو سطر تحت»). On a board
+  wider than the register, the width left over was shared out in proportion to what each column held, so
+  the gaps ran from 32px to about 70px — on «رخص مزاولة المهنة», 200px split eight ways. The last column
+  takes it all now and the rest sit at the width of what they hold.
+  - The holder's name on «رخص مزاولة المهنة» is no longer clipped to «…» when the board narrows, and the
+    two badges of «الرخصة الشخصية» on «رخص السلاح» no longer stack one under the other.
+  - «المرفقات» and «خطابات الرخص» keep every cell on one line too, as the other registers already did.
+  - The action buttons stay at the far edge of the row, where they have always been (owner,
+    2026-12-28: «دول لا فالشمال خالص زي مكانو») — widening the last column had pulled them in beside the
+    data. They also sit further apart, after «زرار التعديل و حذف قريب اوي كدا … و متشابك».
+  - The holder's name no longer carries a dotted underline on either licence register («و الاسم تحتيه نقط
+    ليه»). A rule under every row is noise in the one column a reader's eye runs down; the name underlines
+    and takes the brand colour under the pointer instead.
+- **Whoever works a Friday or a Saturday is no longer told it is a rest day** (owner, 2026-12-28: «فى موظفين بيبصموا جمعة
+  وسبت بيقولهم انهم اجازة !»). Their punches were recorded, but the day itself read «يوم راحة» with no times: the weekly rest
+  day was decided before the punches were looked at.
+  - A punch now makes it a day at work, on the daily sheet, in the employee's record, in the reports and the Excel file:
+    «حاضر», «حضر فقط» or «انصراف فقط», with its times and hours. Earlier days read the same way at once, except in a month
+    payroll has closed.
+  - Nobody is due on a rest day, so nobody is late or short on it, and whoever did not punch still reads «يوم راحة».
+  - It counts as a day attended, so an allowance payroll pays per attended day pays for it.
+  - An approved leave and a public holiday are still shown as they were.
 - **«الإجراءات» on an employee's profile opens inside the screen on a phone** (owner, 2026-12-28: «بص الإجرائات بتظهر
   ازاى ؟ على الموبايل»). The list opened away from the screen, so most of it could not be read or pressed, in Arabic
   and in English. «يحتاج انتباهك» on the vault dashboard had the same fault and the same fix.

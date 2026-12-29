@@ -399,17 +399,15 @@ describe('the four accounts are resolved and confined', () => {
     expect([...new Set(modules.values())]).toEqual(['hr']);
   });
 
-  it('replaces the self-service SYSTEM role — a mixed one since IT widened it — keeping its HR half', async () => {
+  it('replaces the self-service SYSTEM role with an ordinary one, keeping every key', async () => {
     // `employee-self-service` grants leave.view + leave.request: HR's own keys, and yet keeping it
     // would leave the holder privileged and back inside the mandatory-enrollment flow. Any of these
     // four who is also an employee gets it from the Leave module's boot migration, so this is the
-    // realistic case, not a contrived one. It also carries one IT key since IT's seed widened it
-    // (`itEmployeeTask.view`, employee tasks), which makes it MIXED — replaced for that alone,
-    // whatever `isSystem` says — and the HR-only copy below drops that key. The all-HR system role
-    // is the next case.
+    // realistic case, not a contrived one. From 2026-12-07 to 2026-12-29 it also carried one IT key
+    // (`itEmployeeTask.view`), which made it mixed; it carries HR's keys alone again.
     const ess = await roleRepository.findByKey('employee-self-service');
     expect(ess?.isSystem, 'employee-self-service should be a system role').toBe(true);
-    expect(ess?.permissionKeys).toContain('itEmployeeTask.view');
+    expect(ess?.permissionKeys).not.toContain('itEmployeeTask.view');
 
     const victimId = userIds.get(CONFINED[0]?.email ?? '') ?? '';
     await rbacService.ensureAssignment(victimId, String(ess?._id), 'organization');
@@ -434,8 +432,7 @@ describe('the four accounts are resolved and confined', () => {
     expect(derived?.isSystem).toBe(false);
     // The whole HR half of the ESS grant set, copied verbatim — AT-6 added the two attendance
     // self-service keys and self-service added `employeeLoan.create`, and the confinement's job is
-    // to drop the system-ness, never the HR access. IT's `itEmployeeTask.view` is not here: it is
-    // outside HR, so the copy drops it. Asserted as the EXACT set rather than a subset: a confined
+    // to drop the system-ness, never the HR access. Asserted as the EXACT set rather than a subset: a confined
     // user silently losing one of these would be the failure, and a subset match would pass.
     expect(derived?.permissionKeys.sort()).toEqual([
       'attendance.requestRegularization',

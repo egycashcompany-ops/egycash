@@ -23665,6 +23665,8 @@ const en: Record<string, string> = {
   'security.employees.allBranches': 'All branches',
   'security.employees.nationalIdMaskedHint':
     'National ID numbers are shown partly hidden. Seeing them in full needs a separate permission.',
+  'security.holderDetails.title': 'Licence holder',
+  'security.holderDetails.notFound': 'HR no longer has a record for this person',
   'security.employees.columns.code': 'Employee code',
   'security.employees.columns.name': 'Name',
   'security.employees.columns.status': 'Status',
@@ -46688,6 +46690,8 @@ const ar: Record<string, string> = {
   'security.employees.allBranches': 'كل الفروع',
   'security.employees.nationalIdMaskedHint':
     'أرقام البطاقة تظهر مخفيّة جزئيًا. إظهارها كاملة يحتاج صلاحية منفصلة.',
+  'security.holderDetails.title': 'بيانات صاحب الرخصة',
+  'security.holderDetails.notFound': 'لم يعد لدى الموارد البشرية سجل لهذا الشخص',
   'security.employees.columns.code': 'كود الموظف',
   'security.employees.columns.name': 'اسم الموظف',
   'security.employees.columns.status': 'الحالة',

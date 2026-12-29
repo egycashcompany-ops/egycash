@@ -265,7 +265,7 @@ export const floatingSpot = (
 };
 
 /** The boxes that clip an element: every ancestor whose overflow is not `visible`. */
-const scrollBoxes = (element: HTMLElement): DOMRect[] => {
+export const scrollBoxes = (element: HTMLElement): DOMRect[] => {
   const boxes: DOMRect[] = [];
   for (let at = element.parentElement; at !== null && at !== document.body; at = at.parentElement) {
     const style = getComputedStyle(at);

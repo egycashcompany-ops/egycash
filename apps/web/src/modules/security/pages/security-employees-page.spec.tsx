@@ -28,7 +28,7 @@ import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
 import { SecurityEmployeesPage } from './SecurityEmployeesPage';
-import { formatDate } from '../../../shared/lib/format';
+import { securityDate } from '../lib/security-date';
 import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -262,14 +262,16 @@ describe('«بيانات الموظفين» — the hire date', () => {
     expect(head.slice(hired)).not.toMatch(/<th\b/);
   });
 
-  it('prints the day on the row, in the reader’s digits', () => {
-    // The register's own date formatting, the same the birth date gets: Latin by default,
-    // Arabic-Indic for a reader who chose them («الأرقام»).
+  it('prints the day on the row in English, for every reader', () => {
+    // The register's own date writing, the same the birth date gets: `01/03/2019`, Latin for
+    // everyone. It followed the reader's «الأرقام» choice until 2026-12-28, when the owner asked
+    // for the opposite — «اي تواريخ مكتوبه هتبقا مكتوبه بال english».
     const html = render();
-    expect(formatDate('2019-03-01', 'ar')).toContain('2019');
-    expect(html).toContain(formatDate('2019-03-01', 'ar'));
+    expect(securityDate('2019-03-01')).toBe('01/03/2019');
+    expect(html).toContain('01/03/2019');
     expect(html).not.toContain('٢٠١٩');
-    expect(withReaderDigits('arab', () => render())).toContain('٢٠١٩');
+    expect(withReaderDigits('arab', () => render())).toContain('01/03/2019');
+    expect(withReaderDigits('arab', () => render())).not.toContain('٢٠١٩');
   });
 
   it('offers the two day boxes on the filter bar', () => {

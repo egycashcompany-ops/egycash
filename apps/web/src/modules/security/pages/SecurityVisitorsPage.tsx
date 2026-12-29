@@ -25,7 +25,8 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Checkbox, Field, Input, Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatDateTime, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { securityDateTime } from '../lib/security-date';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useExitVisitorVisit,
@@ -142,9 +143,7 @@ export const SecurityVisitorsPage = (): JSX.Element => {
     {
       key: 'enteredAt',
       header: t('security.visitors.enteredAt'),
-      render: (row) => (
-        <span className="tabular-nums">{formatDateTime(row.enteredAt, locale)}</span>
-      ),
+      render: (row) => <span className="tabular-nums">{securityDateTime(row.enteredAt)}</span>,
     },
     {
       key: 'exitedAt',
@@ -155,7 +154,7 @@ export const SecurityVisitorsPage = (): JSX.Element => {
             {t('security.visitors.inside')}
           </span>
         ) : (
-          <span className="tabular-nums">{formatDateTime(row.exitedAt, locale)}</span>
+          <span className="tabular-nums">{securityDateTime(row.exitedAt)}</span>
         ),
     },
     {

@@ -1,7 +1,8 @@
 export { buildItEmployeeTasksRouter } from './employee-task.routes';
 export { itEmployeeTaskService } from './employee-task.service';
 export { employeeTaskFileAuthorizer, employeeTaskImageCategory } from './employee-task-images';
-export { seedItEmployeeTasks, ESS_EMPLOYEE_TASK_GRANTS } from './employee-task.seed';
+export { seedItEmployeeTasks } from './employee-task.seed';
+export { EMPLOYEE_TASK_MEMBER_ROLE, syncEmployeeTaskGrants } from './employee-task-grants';
 export {
   itEmployeeTaskEventRepository,
   itEmployeeTaskRepository,

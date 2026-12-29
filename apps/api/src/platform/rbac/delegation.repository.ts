@@ -89,6 +89,14 @@ class DelegatedGrantRepository extends BaseRepository<DelegatedGrantDoc> {
     return ids.map(String);
   }
 
+  /** Everybody holding `permissionKey` through a live delegated grant, in whatever unit. */
+  async distinctUserIdsHoldingAnywhere(permissionKey: string): Promise<string[]> {
+    const ids = await this.model
+      .distinct('userId', { permissionKeys: permissionKey, isDeleted: false })
+      .exec();
+    return ids.map(String);
+  }
+
   /** Live grants carrying any of `keys`, read inside the caller's transaction (`grantAlongside`). */
   async findHoldingAny(
     keys: readonly string[],

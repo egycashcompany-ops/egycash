@@ -36,7 +36,8 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
 import { Input, Select } from '../../../shared/ui/form';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { securityDate } from '../lib/security-date';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useSecurityBranchOptions,
@@ -272,7 +273,7 @@ export const SecurityEmployeesPage = (): JSX.Element => {
         row.birthDate === null ? (
           DASH
         ) : (
-          <span className="tabular-nums">{formatDate(row.birthDate, locale)}</span>
+          <span className="tabular-nums">{securityDate(row.birthDate)}</span>
         ),
     },
     {
@@ -303,7 +304,7 @@ export const SecurityEmployeesPage = (): JSX.Element => {
         row.hiredAt === null ? (
           DASH
         ) : (
-          <span className="tabular-nums">{formatDate(row.hiredAt, locale)}</span>
+          <span className="tabular-nums">{securityDate(row.hiredAt)}</span>
         ),
     },
   ];

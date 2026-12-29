@@ -140,8 +140,8 @@ describe('IT routes', () => {
     expect(guard(form)).toContain('<RequirePermission permission="itVehicleCheck.create">');
   });
 
-  // FR-23 — «مهمات الموظفين»: both pages on the view key every employee login holds through
-  // self-service, inside the console; the assign key opens nothing here — the server judges it.
+  // FR-23 — «مهمات الموظفين»: both pages on the view key, which the API keeps with the people
+  // who have a use for them (design §15), inside the console; the assign key opens nothing here — the server judges it.
   it('opens the employee tasks board and one task on the view key, inside AppShell', () => {
     const shellEnd = ROUTES.indexOf('<Route path="*" element={<NotFoundPage />} />');
     for (const path of ['employee-tasks', 'employee-tasks/:id']) {

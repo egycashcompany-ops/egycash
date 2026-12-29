@@ -238,6 +238,14 @@ describe('«رخص السلاح»', () => {
     expect(html).toContain('9900001');
   });
 
+  it('makes the holder’s name open their details, and leaves an unnamed row alone', () => {
+    // «عاوز اعرض ليهم كل حاجتهم مش اسم بس او كود بس» (owner, 2026-12-28). A row HR cannot name has
+    // nobody to open, so it stays plain text rather than becoming a button that leads nowhere.
+    const html = renderWeaponLicences();
+    expect(html).toMatch(/<button[^>]*>حامل تجريبي/u);
+    expect(html).not.toMatch(/<button[^>]*>—/u);
+  });
+
   it('keeps the code on a row whose holder HR can no longer name', () => {
     // The code is STORED on the licence and the name is resolved per page: that is what makes
     // this row still readable rather than a dash with an expiry date beside it.
@@ -278,13 +286,35 @@ describe('«رخص مزاولة المهنة»', () => {
     expect(renderProfessionalLicences()).toContain('حامل تجريبي');
   });
 
-  it('writes the expiry as a date a reader reads, not as the stored string', () => {
-    // It printed `2027-01-31` — the stored form — while every other register ran its dates through
-    // `formatDate`. On an Arabic screen that reads backwards, and the expiry is the one field on
-    // this register a clerk checks at a glance (owner, 2026-12-28: «لما حد يجي يشوفها ع سيستم
-    // بتكون ملغبطه بس تاريخ نفسو صح» — the date was right, the writing of it was not).
+  it('writes the expiry as 31/01/2027', () => {
+    // The owner read «312027/01/» off this column and answered, asked which shape he wanted,
+    // `31/01/2027` (2026-12-28). Neither the stored `2027-01-31` nor the Arabic formatter's
+    // string is that.
     const html = renderProfessionalLicences();
+    expect(html).toContain('31/01/2027');
     expect(html).not.toContain('2027-01-31');
-    expect(html).toContain(formatDate('2027-01-31', 'ar'));
+  });
+
+  it('puts no direction mark in the expiry, which is what garbled it', () => {
+    // THE BUG, pinned where it happened. `formatDate(…, 'ar')` is `31\u200F/01\u200F/2027`; those
+    // marks tell the browser the separators run right to left, and the `dir="ltr"` span around
+    // them renders «312027/01/». A date with no marks in it cannot be re-ordered by any cell.
+    expect(renderProfessionalLicences()).not.toMatch(/[\u200e\u200f\u061c]/u);
+    expect(renderWeaponLicences()).not.toMatch(/[\u200e\u200f\u061c]/u);
+    expect(formatDate('2027-01-31', 'ar')).toMatch(/[\u200f]/u);
+  });
+
+  it('never clips the holder’s name to fit the column', () => {
+    // «لا خلي الكلمه مفروده عادي متتضغطش العمود لا خليها تاخد مساحتها» (2026-12-13). The name
+    // carried `truncate`, which ends a three-word name in «…» as soon as the board narrows.
+    const html = renderProfessionalLicences();
+    expect(html).toContain('حامل تجريبي');
+    expect(html).not.toMatch(/<button[^>]*class="[^"]*truncate/u);
+  });
+});
+
+describe('both registers write their dates the same way', () => {
+  it('writes the weapon licence’s expiry in English too', () => {
+    expect(renderWeaponLicences()).toContain('09/01/2027');
   });
 });

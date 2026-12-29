@@ -31,7 +31,9 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Checkbox, Field, Input, Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatDateTime, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { evenGaps } from '../lib/register-columns';
+import { securityDateTime } from '../lib/security-date';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useEquipmentMovements,
@@ -163,7 +165,7 @@ export const SecurityEquipmentPage = (): JSX.Element => {
     {
       key: 'movedAt',
       header: t('security.equipment.movedAt'),
-      render: (row) => <span className="tabular-nums">{formatDateTime(row.movedAt, locale)}</span>,
+      render: (row) => <span className="tabular-nums">{securityDateTime(row.movedAt)}</span>,
     },
     {
       key: 'returnedAt',
@@ -176,7 +178,7 @@ export const SecurityEquipmentPage = (): JSX.Element => {
             {t('security.equipment.stillOut')}
           </span>
         ) : (
-          <span className="tabular-nums">{formatDateTime(row.returnedAt, locale)}</span>
+          <span className="tabular-nums">{securityDateTime(row.returnedAt)}</span>
         ),
     },
     {
@@ -227,6 +229,8 @@ export const SecurityEquipmentPage = (): JSX.Element => {
     {
       key: 'actions',
       header: t('common.actions'),
+      // At the far edge of the row, as in every security register — «دول لا فالشمال خالص زي
+      // مكانو» (the owner, 2026-12-28).
       align: 'end',
       render: (row) =>
         row.direction === 'out' && row.returnedAt === null && mayEdit ? (
@@ -374,7 +378,9 @@ export const SecurityEquipmentPage = (): JSX.Element => {
 
       <DataTable
         rows={rows}
-        columns={columns}
+        /* The last column takes the width the others did not need, so the gap between every pair
+           of columns is the same one — «اظبط المسافات», 2026-12-28. */
+        columns={evenGaps(columns)}
         rowKey={(row) => row.id}
         loading={list.isLoading}
         error={list.error}

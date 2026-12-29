@@ -37,7 +37,8 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Field, Input, Select, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatDateTime, localized } from '../../../shared/lib/format';
+import { localized } from '../../../shared/lib/format';
+import { securityDateTime } from '../lib/security-date';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useMoveSecurityIncident,
@@ -158,9 +159,7 @@ export const SecurityIncidentsPage = (): JSX.Element => {
     {
       key: 'occurredAt',
       header: t('security.incidents.occurredAt'),
-      render: (row) => (
-        <span className="tabular-nums">{formatDateTime(row.occurredAt, locale)}</span>
-      ),
+      render: (row) => <span className="tabular-nums">{securityDateTime(row.occurredAt)}</span>,
     },
     {
       key: 'kind',

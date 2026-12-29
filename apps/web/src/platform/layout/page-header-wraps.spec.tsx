@@ -59,3 +59,32 @@ describe('the page header’s title line', () => {
     }
   });
 });
+
+describe('a record’s name beside its picture', () => {
+  // «اسم الموظف»: beside the photo a phone leaves room for a word or two, and the rest of the
+  // employee's name was cut («…») — the first name itself, in the English page.
+  const titleOf = (markup: string): string[] =>
+    (/<h1 [^>]*class="([^"]*)"/u.exec(markup)?.[1] ?? '').split(' ');
+
+  it('goes on to the next line instead of being cut', () => {
+    const name = titleOf(
+      renderToStaticMarkup(<PageHeader title="Name" leading={<span data-face="true" />} />),
+    );
+    expect(name.join(' ')).not.toContain('truncate');
+    // `break-words` would keep a word longer than the line whole, and widen the page with it.
+    expect(name).toContain('[overflow-wrap:anywhere]');
+  });
+
+  it('still claims its whole width from sm up, so the actions move before it breaks', () => {
+    const markup = renderToStaticMarkup(
+      <PageHeader title="Name" leading={<span data-face="true" />} />,
+    );
+    const column = (/<div class="([^"]*)"><span data-face/u.exec(markup)?.[1] ?? '').split(' ');
+    expect(column).toContain('sm:min-w-[fit-content]');
+    expect(column).not.toContain('sm:min-w-[auto]');
+  });
+
+  it('leaves the other pages’ titles as they were', () => {
+    expect(titleOf(html)).toContain('truncate');
+  });
+});

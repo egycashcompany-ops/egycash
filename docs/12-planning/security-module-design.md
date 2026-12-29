@@ -859,6 +859,7 @@ as defects: Q9 as 123 lost dates, Q10 as the same fact recorded in two places.
 | D5 | **Operations' `hasWeapon` / `hasLicense` / `hasTemporaryLicense` become reads of this module, not stored flags.** | 2026-11-30 (owner) | §2.3. Needs a seam entry per fact; `hasWeapon` can land as soon as SEC-3 deploys, the licences with SEC-2. |
 | D6 | **No scan of a visitor's ID card is ever stored.** | 2026-11-30 (owner) | «رفع البطاقة» is a boolean (§3.3). The gate log therefore holds names and times, and no images of non-employees' documents. |
 | D7 | **Retention is enforced by a sweep, not documented as a policy.** | 2026-11-30 (owner) | One year for the gate log, and the relatives form dies with the licence it was filed for (§3.3, §4.1). A retention rule nobody runs is a sentence in a document. |
+| D8 | **Every date in this module is written `31/01/2027` — Latin, day first, for every reader.** | 2026-12-28 (owner) | «اي تواريخ مكتوبه هتبقا مكتوبه بال english», and asked where, «فال security فكل الجداول اللي موجوده و اي تاريخ موجود». The module's 15 date call sites leave `shared/lib/format` for `lib/security-date.ts`. The shared helper writes an `ar-EG` date, which carries a right-to-left mark (U+200F) before each separator; inside the `dir="ltr"` span every register wraps a date in, the browser re-orders that to «312027/01/», and without the span to «2027/01/31». `en-GB` carries no such mark, so the date reads the same in either. The reader's «الأرقام» choice no longer reaches a security date — the rest of the app is unaffected. |
 
 ---
 

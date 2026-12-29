@@ -44,6 +44,7 @@ export const VIEW_LABEL_KEYS = [
   'noSchedule',
   'noRecord',
   'offDay',
+  'other',
   'unlinkedScans',
   'ofEmployees',
   'rate',

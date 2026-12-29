@@ -19,6 +19,13 @@ its entry here in the same PR.
   - When the employee still has no manager who can decide, the page says so and has no button.
   - A request a manager has already approved, or that came to HR from «مسار الموافقة», stays with HR. So does one
     whose employee has a «مسار الموافقة» of their own by now, with somebody to decide on it.
+- **«أخرى» with a comment, in «تحديد موقف الموظفين»** (owner, 2026-12-29: «عايز إمكانية إضافة أخري ومعاها Comment أو
+  التعليق أو السبب»). An officer who finds none of the other answers fits chooses «أخرى» and writes what the day was.
+  - The comment is required, and HR reads it beside «أخرى» on the daily sheet, on the employee's record, in the PDF and in
+    the notes column of the Excel file. The employee sees «أخرى» only.
+  - The day counts as neither attended nor absent: nothing is deducted.
+  - The daily sheet counts these days by themselves, in a button that is there when somebody has one. The HR home page
+    counts them with leave and days off, now named «إجازة أو راحة أو أخرى».
 - **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
   then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
   and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each

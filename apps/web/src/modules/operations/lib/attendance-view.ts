@@ -35,6 +35,7 @@ export const attendanceTone = (status: AttendanceDayStatus): AttendanceTone => {
     case 'holiday':
     case 'dayOff':
     case 'substituteDay':
+    case 'other':
       return 'neutral';
     default:
       return 'neutral';

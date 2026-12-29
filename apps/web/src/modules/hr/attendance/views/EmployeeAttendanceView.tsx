@@ -84,7 +84,17 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
     {
       tone: 'muted' as const,
       label: t('legendOther'),
-      count: days.filter((d) => ['dayOff', 'holiday', 'noSchedule', 'noRecord', 'notYetIn', 'substituteDay'].includes(d.status)).length,
+      count: days.filter((d) =>
+        [
+          'dayOff',
+          'holiday',
+          'noSchedule',
+          'noRecord',
+          'notYetIn',
+          'substituteDay',
+          'other',
+        ].includes(d.status),
+      ).length,
     },
   ];
 

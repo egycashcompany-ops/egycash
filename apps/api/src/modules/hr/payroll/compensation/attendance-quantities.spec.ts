@@ -117,7 +117,9 @@ describe('day sources', () => {
   // ruling, and most of them sit in frozen months whose payslips are paid. Counting them now would
   // restate those months. A closed month keeps the figures it closed with; an unfrozen day picks
   // up the new rule when it is next recomputed.
-  it('puts incomplete, weekend, holiday, dayOff, substituteDay and noSchedule in no group', () => {
+  //
+  // `other` («أخرى») is a sentence an officer wrote, which prices nothing.
+  it('puts incomplete, weekend, holiday, dayOff, substituteDay, other and noSchedule in no group', () => {
     const unruled = [
       row('2026-03-11', 'incomplete'),
       row('2026-03-07', 'weekend'),
@@ -125,6 +127,7 @@ describe('day sources', () => {
       row('2026-03-12', 'dayOff'),
       row('2026-03-13', 'noSchedule'),
       row('2026-03-14', 'substituteDay'),
+      row('2026-03-15', 'other'),
     ];
     expect(quantityFor(unruled, 'attendedDays', MARCH, ALWAYS_EMPLOYED)).toBe(0);
     expect(quantityFor(unruled, 'absentDays', MARCH, ALWAYS_EMPLOYED)).toBe(0);

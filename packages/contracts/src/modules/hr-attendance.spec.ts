@@ -62,6 +62,9 @@ describe('closed vocabularies', () => {
     // gives for a day nobody punched (P-ATT-SO). «بدل» is a day off in place of a worked one,
     // payroll-neutral like `dayOff`; «مأمورية» is work away from the post, an attended day by the
     // owner's ruling (E-1). Both come only from a decision, never from the punches.
+    //
+    // `other` is the eighteenth: «أخرى», an officer's answer that only its written comment explains
+    // (owner, 2026-12-29). Payroll-neutral like `dayOff`.
     expect([...ATTENDANCE_DAY_STATUSES]).toEqual([
       'present',
       'checkedIn',
@@ -80,10 +83,11 @@ describe('closed vocabularies', () => {
       'noRecord',
       'substituteDay',
       'mission',
+      'other',
     ]);
   });
 
-  it('pins the decision types — the three outright answers sit before `revoke`', () => {
+  it('pins the decision types — the outright answers sit before `revoke`', () => {
     expect([...ATTENDANCE_DECISION_TYPES]).toEqual([
       'markPresent',
       'markAbsent',
@@ -91,11 +95,12 @@ describe('closed vocabularies', () => {
       'markRest',
       'markSubstitute',
       'markMission',
+      'markOther',
       'revoke',
     ]);
   });
 
-  it('shows the two new statuses as themselves, in both languages', () => {
+  it('shows the officers’ statuses as themselves, in both languages', () => {
     // A «بدل» is not folded into «يوم راحة» the way `weekend` is: the owner keeps the two apart.
     expect(displayStatusOf('substituteDay')).toBe('substituteDay');
     expect(displayStatusOf('mission')).toBe('mission');
@@ -103,6 +108,8 @@ describe('closed vocabularies', () => {
     expect(ATTENDANCE_DISPLAY_STATUSES).toContain('mission');
     expect(ATTENDANCE_DISPLAY_LABELS.substituteDay).toEqual({ ar: 'بدل', en: 'Substitute day' });
     expect(ATTENDANCE_DISPLAY_LABELS.mission).toEqual({ ar: 'مأمورية', en: 'Mission' });
+    expect(displayStatusOf('other')).toBe('other');
+    expect(ATTENDANCE_DISPLAY_LABELS.other).toEqual({ ar: 'أخرى', en: 'Other' });
   });
 
   it('pins sources, directions and flags', () => {
@@ -446,6 +453,12 @@ describe('the day decision body', () => {
       });
       expect(departure.success, type).toBe(false);
     }
+  });
+
+  it('does not take «أخرى»: a status officer alone records it', () => {
+    expect(
+      issuesOf(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'markOther' })),
+    ).toEqual(['type']);
   });
 
   it('still requires an arrival on markPresent and editTimes', () => {

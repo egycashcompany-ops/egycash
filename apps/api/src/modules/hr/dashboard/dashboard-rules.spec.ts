@@ -71,8 +71,11 @@ describe('the parts of a day', () => {
   });
 
   it('never calls somebody who came unregistered, or somebody off', () => {
-    const { total } = splitDay([row('1', 'mission'), row('2', 'holiday')], new Set());
-    expect(total).toMatchObject({ came: 1, off: 1, unregistered: 0, notCome: 0 });
+    const { total } = splitDay(
+      [row('1', 'mission'), row('2', 'holiday'), row('3', 'other')],
+      new Set(),
+    );
+    expect(total).toMatchObject({ came: 1, off: 2, unregistered: 0, notCome: 0 });
   });
 });
 

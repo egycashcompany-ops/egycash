@@ -22,9 +22,12 @@ import {
   ItFpPeopleQuerySchema,
   ItFpRecordsQuerySchema,
   ItFpRemovalParamSchema,
+  ItFpRemovalsLiveQuerySchema,
   ItFpRemovalsQuerySchema,
   RemoveItFpLeaversSchema,
+  RetryItFpRemovalsSchema,
   SkipItFpRemovalSchema,
+  StopItFpRemovalsSchema,
   UpdateItFpLeaverPolicySchema,
   ItFpSearchPeopleQuerySchema,
   ItFpServerParamSchema,
@@ -52,14 +55,17 @@ import {
   getLeaverPolicy,
   getLeaversCheck,
   getRemovals,
+  getRemovalsLive,
   removeLeavers,
   restoreRemoval,
+  retryFailedRemovals,
   retryRemoval,
   runLeaversDryRun,
   searchPeople,
   setLeaverPolicy,
   setServerSchedule,
   skipRemoval,
+  stopRemovals,
 } from './fleet.controller';
 
 export const buildItFingerprintFleetRouter = (): Router => {
@@ -130,6 +136,15 @@ export const buildItFingerprintFleetRouter = (): Router => {
   router.post('/leavers/dry-run', authenticate, authorize(IT_FP_MANAGE), asyncHandler(runLeaversDryRun));
   router.get('/removals', authenticate, authorize(IT_FP_VIEW), validate({ query: ItFpRemovalsQuerySchema }), asyncHandler(getRemovals));
   router.post('/removals', authenticate, authorize(IT_FP_MANAGE), validate({ body: RemoveItFpLeaversSchema }), asyncHandler(removeLeavers));
+  router.get('/removals/live', authenticate, authorize(IT_FP_VIEW), validate({ query: ItFpRemovalsLiveQuerySchema }), asyncHandler(getRemovalsLive));
+  router.post(
+    '/removals/retry-failed',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ body: RetryItFpRemovalsSchema }),
+    asyncHandler(retryFailedRemovals),
+  );
+  router.post('/removals/stop', authenticate, authorize(IT_FP_MANAGE), validate({ body: StopItFpRemovalsSchema }), asyncHandler(stopRemovals));
   router.post(
     '/removals/:id/retry',
     authenticate,

@@ -11,6 +11,14 @@ its entry here in the same PR.
 
 ### Added
 
+- **A public holiday can be edited, and switched on or off** (owner, 2026-12-29: «إمكانية تغيير التواريخ والمسميات مع
+  تفعيل أو عدم تفعيل»). «العطلات الرسمية» has «تعديل» for the date and the two names, and «تعطيل» / «تفعيل».
+  - A holiday switched off stays on the list and counts nowhere else: in attendance, in the days of a leave and on the
+    team calendar it is an ordinary day.
+  - Adding, moving, switching or deleting one corrects the attendance days already recorded for its dates. A day frozen
+    for payroll stays as it was, and so do the days of a leave request already filed.
+  - Two holidays on one date are refused, in the reader's language. «حذف» asks first; it used to delete at once.
+  - The same permission as before, «إدارة تقويم العمل».
 - **«أخرى» with a comment, in «تحديد موقف الموظفين»** (owner, 2026-12-29: «عايز إمكانية إضافة أخري ومعاها Comment أو
   التعليق أو السبب»). An officer who finds none of the other answers fits chooses «أخرى» and writes what the day was.
   - The comment is required, and HR reads it beside «أخرى» on the daily sheet, on the employee's record, in the PDF and in
@@ -2073,6 +2081,9 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
+  هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
+  The dates themselves were right.
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

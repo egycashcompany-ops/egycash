@@ -1370,6 +1370,48 @@ class DayRecordService {
     }
   }
 
+  /**
+   * Event subscriber (a public holiday added, moved, switched or removed): derive again the days
+   * already written for these dates. Only those: a date with no row is read live, and writing one
+   * here would give everybody a day in a past the system did not cover. Frozen days stay as paid.
+   */
+  async recomputeWrittenDays(dates: readonly string[]): Promise<void> {
+    for (const date of dates) {
+      const workDate = toDateOnly(new Date(date));
+      const employeeIds = await AttendanceDayModel.distinct('employeeId', {
+        workDate,
+        frozenAt: null,
+        isDeleted: false,
+      }).exec();
+      let computed = 0;
+      for (const id of employeeIds) {
+        const employeeId = String(id);
+        try {
+          const outcome = await this.computeDay(employeeId, workDate);
+          if (outcome !== null && outcome !== 'frozen') computed += 1;
+        } catch (error) {
+          // One employee's bad data must not leave the rest on the old calendar.
+          logger.error(
+            { err: error, employeeId },
+            'attendance: recompute after a holiday change failed',
+          );
+        }
+      }
+      if (computed === 0) continue;
+      // The trace of what moved, and what tells the attendance screens already open to read again.
+      await auditService.record({
+        entityRef: { moduleId: 'hr', entityType: 'attendanceDays', entityId: date },
+        action: 'attendanceRecompute',
+        changes: [
+          { field: 'from', old: null, new: date },
+          { field: 'to', old: null, new: date },
+          { field: 'employeeId', old: null, new: 'all' },
+          { field: 'computed', old: null, new: String(computed) },
+        ],
+      });
+    }
+  }
+
   /** Everyone the engine may owe a row: the not-yet-exited, plus anyone exited (their past days). */
   private async allComputableEmployeeIds(): Promise<string[]> {
     const rows = await employeeRepository.listIdsForAttendance();

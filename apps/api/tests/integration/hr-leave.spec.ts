@@ -9,12 +9,13 @@
 // onLeave and back (R5/§1.2), holiday-aware day counting, and exit settlement (R12).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   platformPermissions,
   SettingKeys,
   type EmployeeDto,
+  type HolidayDto,
   type LeaveAttachmentDto,
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
@@ -43,6 +44,8 @@ import {
 } from '../../src/modules/hr/shared/business-date';
 import { migrateLeaveModule } from '../../src/modules/hr/leave-management/leave.migration';
 import { LeaveTypeModel } from '../../src/modules/hr/leave-management/leave-types/leave-type.model';
+import { HolidayModel } from '../../src/modules/hr/work-calendar/holiday.model';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -461,6 +464,132 @@ describe('grants (§4, L3) + eligibility preflight', () => {
     await request(app)
       .delete(`/api/v1/hr/holidays/${(created.body as { data: { id: string } }).data.id}`)
       .set('Authorization', `Bearer ${adminToken}`);
+  });
+});
+
+describe('the holidays page: editing one, and switching it on and off (§5)', () => {
+  // A year no other test reads. 7 and 8 June 2033 are a Tuesday and a Wednesday.
+  const range = 'from=2033-01-01&to=2033-12-31';
+  const send = (
+    method: 'post' | 'patch' | 'delete',
+    path: string,
+    body?: object,
+    token = adminToken,
+  ) => {
+    const agent = request(app);
+    return agent[method](`/api/v1/hr/holidays${path}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+  };
+  const read = async (path: string): Promise<unknown> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/${path}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    return (res.body as { data: unknown }).data;
+  };
+  const listed = async (): Promise<HolidayDto[]> =>
+    (await read(`holidays?${range}`)) as HolidayDto[];
+  const inForce = async (): Promise<string[]> =>
+    ((await read(`work-calendar?${range}`)) as WorkCalendarDto).holidays.map((h) => h.date);
+  const add = async (date: string, en: string): Promise<HolidayDto> => {
+    const res = await send('post', '', { date, name: { ar: `عطلة ${en}`, en } });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return (res.body as { data: HolidayDto }).data;
+  };
+
+  afterEach(async () => {
+    await HolidayModel.deleteMany({ date: { $gte: new Date('2033-01-01') } }).exec();
+  });
+
+  it('moves the date and rewrites both names, and audits each', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    expect(holiday.active).toBe(true);
+    const res = await send('patch', `/${holiday.id}`, {
+      date: '2033-06-08',
+      name: { ar: 'العيد', en: 'Feast' },
+      version: holiday.version,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((res.body as { data: HolidayDto }).data).toMatchObject({
+      date: '2033-06-08',
+      name: { ar: 'العيد', en: 'Feast' },
+      active: true,
+    });
+    expect(await inForce()).toEqual(['2033-06-08']);
+    const entry = await AuditLogModel.findOne({
+      'entityRef.entityId': holiday.id,
+      action: 'update',
+    })
+      .lean<{ changes: { field: string }[] }>()
+      .exec();
+    expect(entry?.changes.map((c) => c.field)).toEqual(['date', 'name.ar', 'name.en']);
+  });
+
+  it('keeps a switched-off holiday on the list and off every calendar, until it is switched on', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    const off = await send('patch', `/${holiday.id}`, { active: false, version: holiday.version });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect(await listed()).toMatchObject([{ id: holiday.id, active: false }]);
+    expect(await inForce()).toEqual([]);
+    const span = { typeId: typeId('REGULAR'), start: '2033-06-07', end: '2033-06-07' };
+    expect((await eligibility(manager.id, span)).days).toBe(1);
+
+    const version = (off.body as { data: HolidayDto }).data.version;
+    const on = await send('patch', `/${holiday.id}`, { active: true, version });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(await inForce()).toEqual(['2033-06-07']);
+    expect((await eligibility(manager.id, span)).days).toBe(0);
+  });
+
+  it('reads a holiday written before the switch existed as in force', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    await HolidayModel.collection.updateOne(
+      { date: new Date(holiday.date) },
+      { $unset: { active: '' } },
+    );
+    expect(await listed()).toMatchObject([{ id: holiday.id, active: true }]);
+    expect(await inForce()).toEqual(['2033-06-07']);
+  });
+
+  it('refuses a date another holiday holds, switched off included, and a stale version', async () => {
+    const first = await add('2033-06-07', 'First');
+    const second = await add('2033-06-08', 'Second');
+    await send('patch', `/${first.id}`, { active: false, version: first.version });
+    const moved = await send('patch', `/${second.id}`, {
+      date: first.date,
+      version: second.version,
+    });
+    expect(moved.status).toBe(409);
+    expect((moved.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+    const again = await send('post', '', { date: first.date, name: { ar: 'أ', en: 'A' } });
+    expect((again.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+    // Saved with its own date unchanged, it does not collide with itself.
+    const same = await send('patch', `/${second.id}`, {
+      date: second.date,
+      name: { ar: 'ب', en: 'B' },
+      version: second.version,
+    });
+    expect(same.status, JSON.stringify(same.body)).toBe(200);
+    const stale = await send('patch', `/${second.id}`, { active: false, version: second.version });
+    expect((stale.body as { error: { code: string } }).error.code).toBe('STALE_DOCUMENT');
+  });
+
+  it('lets one of two people moving a holiday to the same date at once through', async () => {
+    const both = [await add('2033-06-07', 'First'), await add('2033-06-08', 'Second')];
+    const answers = await Promise.all(
+      both.map((h) => send('patch', `/${h.id}`, { date: '2033-06-09', version: h.version })),
+    );
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409]);
+    const refused = answers.find((res) => res.status === 409);
+    expect((refused?.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+  });
+
+  it('is refused to somebody without «workCalendar.manage»', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    const body = { active: false, version: holiday.version };
+    expect((await send('patch', `/${holiday.id}`, body, managerAuth.token)).status).toBe(403);
+    expect(await inForce()).toEqual(['2033-06-07']);
   });
 });
 

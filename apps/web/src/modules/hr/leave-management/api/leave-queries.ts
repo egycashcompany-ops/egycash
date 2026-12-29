@@ -10,6 +10,7 @@ import {
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type ReturnLeaveRequest,
+  type UpdateHoliday,
   type UpdateLeaveSubstituteDepartment,
   type UpdateLeaveType,
 } from '@ecms/contracts';
@@ -103,6 +104,13 @@ export const useWorkCalendar = (from: string, to: string) =>
     queryKey: [...ROOT, 'workCalendar', from, to],
     queryFn: () => api.getWorkCalendar(from, to),
     staleTime: 5 * 60_000,
+  });
+
+/** Every holiday of the range, the ones switched off included. */
+export const useHolidays = (from: string, to: string) =>
+  useQuery({
+    queryKey: [...ROOT, 'holidays', from, to],
+    queryFn: () => api.listHolidays(from, to),
   });
 
 /** One employee's balances, shared with the offline prefetch (the caller's own, current year). */
@@ -243,6 +251,15 @@ export const useUpdateLeaveType = () => {
 export const useCreateHoliday = () => {
   const invalidate = useLeaveInvalidation();
   return useMutation({ mutationFn: (body: CreateHoliday) => api.createHoliday(body), onSuccess: invalidate });
+};
+
+export const useUpdateHoliday = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: UpdateHoliday }) =>
+      api.updateHoliday(vars.id, vars.body),
+    onSuccess: invalidate,
+  });
 };
 
 export const useDeleteHoliday = () => {

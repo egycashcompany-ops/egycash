@@ -8,12 +8,15 @@ import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shar
 export interface HolidayDoc extends BaseDocFields {
   date: Date;
   name: LocalizedString;
+  /** Switched off, it is an ordinary day. Absent on the ones written before 29 December 2026: in force. */
+  active?: boolean;
 }
 
 const holidaySchema = new Schema<HolidayDoc>(
   {
     date: { type: Date, required: true },
     name: { ar: { type: String, required: true }, en: { type: String, required: true } },
+    active: { type: Boolean, default: true },
     ...baseFields,
   },
   baseSchemaOptions,

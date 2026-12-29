@@ -3,6 +3,15 @@
 //   npm run import:licences -- --file ./licences.json             # dry run: reads, plans, reports
 //   npm run import:licences -- --file ./licences.json --write     # the same run, actually writing
 //
+// AND, for the rows the name alone cannot settle, the operator's own answers:
+//
+//   npm run import:licences -- --file ./licences.json --decisions ./decisions.json
+//
+// `decisions.ts` says what one is: `[{ "at": <row>, "code": "<employee code>" }, …]`, where `at` is
+// the row's position as the report prints it. A decision fills a gap the matcher left and NOTHING
+// else — one aimed at a row that matched, or naming a code the directory does not hold, is reported
+// and ignored. Both files stay off the machine's repository; see below.
+//
 // A CLI AND NOT A BOOT MIGRATION, for the reason `import-workforce.cli.ts` gives: `server.ts` and
 // `worker.ts` both call `bootPlatform` with no leader election between them, so a migration would
 // run twice against one database and race itself. This runs once, when a person decides it should.
@@ -48,13 +57,16 @@ const main = async (): Promise<void> => {
   const file = flag('file');
   if (file === null || file === '') {
     throw new Error(
-      'usage: import:licences -- --file <path to the rows> [--write] [--report <path>]',
+      'usage: import:licences -- --file <path to the rows> [--decisions <path>] [--write] [--report <path>]',
     );
   }
   // Read it here so a bad path fails before the platform boots rather than after.
   await readFile(file);
 
   const write = process.argv.includes('--write');
+  const decisions = flag('decisions');
+  // Read it here too, so a bad path fails before the platform boots rather than after.
+  if (decisions !== null && decisions !== '') await readFile(decisions);
   await bootPlatform({ modules: moduleManifests });
 
   const admin = await userService.findByEmail(env.SEED_ADMIN_EMAIL);
@@ -62,7 +74,12 @@ const main = async (): Promise<void> => {
     throw new Error(`seed admin ${env.SEED_ADMIN_EMAIL} not found — run \`npm run seed\` first`);
   }
 
-  const report = await runLicenceImport({ file, write, actorId: String(admin._id) });
+  const report = await runLicenceImport({
+    file,
+    write,
+    actorId: String(admin._id),
+    ...(decisions === null || decisions === '' ? {} : { decisionsFile: decisions }),
+  });
   const reportPath = flag('report') ?? `licence-import-${write ? 'write' : 'dry-run'}.json`;
   await writeReport(report, reportPath);
 

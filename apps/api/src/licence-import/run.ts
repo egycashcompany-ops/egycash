@@ -28,7 +28,16 @@ import { securityProfessionalLicenceRepository } from '../modules/security/profe
 import { normalizeArabic } from '../modules/hr/shared/arabic';
 import { readNameCell } from './names';
 import { readRow } from './reading';
-import { indexDirectory, matchName, type DirectoryPerson } from './match';
+import { indexDirectory, matchName, type DirectoryPerson, type NameMatch } from './match';
+import {
+  applyDecisions,
+  indexByCode,
+  readDecisions,
+  repeatedRows,
+  type DecisionProblem,
+  type RepeatedRow,
+  type RowIdentity,
+} from './decisions';
 import {
   planPracticeRow,
   planWeaponRow,
@@ -58,6 +67,10 @@ export interface ImportReport {
   readonly counts: {
     readonly rows: number;
     readonly matched: number;
+    /** Of `matched`, the rows a person resolved because the matcher could not. */
+    readonly byDecision: number;
+    /** Rows the file says twice: reported, and skipped after the first copy. */
+    readonly repeated: number;
     readonly filled: number;
     readonly created: number;
     readonly alreadyRight: number;
@@ -71,6 +84,10 @@ export interface ImportReport {
   readonly unmatched: readonly { readonly at: number; readonly register: string }[];
   readonly conflicts: readonly { readonly at: number; readonly conflict: Conflict }[];
   readonly unreadable: readonly { readonly at: number; readonly cells: readonly string[] }[];
+  /** Decisions that could not be used, and why. Nothing was guessed in their place. */
+  readonly decisionProblems: readonly DecisionProblem[];
+  /** Each repeat and the row it repeats, by position in the file. */
+  readonly repeated: readonly RepeatedRow[];
 }
 
 const ymdOf = (at: Date | null | undefined): string | null =>
@@ -101,6 +118,11 @@ export const runLicenceImport = async (opts: {
   readonly file: string;
   readonly write: boolean;
   readonly actorId: string;
+  /**
+   * The operator's own answers for the rows the matcher could not settle — `decisions.ts` says what
+   * one is and what it is refused. Omitted, the run resolves by the name alone.
+   */
+  readonly decisionsFile?: string;
 }): Promise<ImportReport> => {
   const rows = JSON.parse(await readFile(opts.file, 'utf8')) as SourceRow[];
 
@@ -135,21 +157,48 @@ export const runLicenceImport = async (opts: {
     }),
   );
 
-  // Resolve every row first, so the registers are read once for the people that matched.
-  const resolved: { at: number; row: SourceRow; person: DirectoryPerson }[] = [];
-  const ambiguous: { at: number; candidates: string[] }[] = [];
-  const unmatched: { at: number; register: string }[] = [];
   const conflicts: { at: number; conflict: Conflict }[] = [];
   const unreadable: { at: number; cells: string[] }[] = [];
-  let noName = 0;
 
+  // WHAT THE MATCHER MAKES OF EVERY ROW, kept by position — because a decision has to be checked
+  // against the matcher's own answer before it is allowed to fill a gap, and `applyDecisions`
+  // refuses one aimed at a row that matched.
+  const matches = new Map<number, NameMatch>();
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at] as SourceRow;
     const cell = readNameCell(row.name);
     const branch = row.branch === null ? null : normalizeArabic(row.branch);
-    const found = matchName(cell, branch, directory);
-    if (found.kind === 'matched') resolved.push({ at, row, person: found.person });
-    else if (found.kind === 'ambiguous') {
+    matches.set(at, matchName(cell, branch, directory));
+  }
+
+  // THE OPERATOR'S DECISIONS. They fill gaps the matcher left and nothing else; the rule in
+  // `match.ts` is not loosened by them. A decision that cannot be used is reported, never guessed
+  // around, and the other decisions still land.
+  const decisions =
+    opts.decisionsFile === undefined || opts.decisionsFile === ''
+      ? []
+      : readDecisions(JSON.parse(await readFile(opts.decisionsFile, 'utf8')));
+  const decided = applyDecisions({ decisions, matches, byCode: indexByCode(directory) });
+
+  // Resolve every row, so the registers are read once for the people that matched.
+  const resolved: {
+    at: number;
+    row: SourceRow;
+    person: DirectoryPerson;
+    by: 'match' | 'decision';
+  }[] = [];
+  const ambiguous: { at: number; candidates: string[] }[] = [];
+  const unmatched: { at: number; register: string }[] = [];
+  let noName = 0;
+
+  for (let at = 0; at < rows.length; at++) {
+    const row = rows[at] as SourceRow;
+    const found = matches.get(at) as NameMatch;
+    const operator = decided.resolved.get(at);
+    if (found.kind === 'matched') resolved.push({ at, row, person: found.person, by: 'match' });
+    else if (operator !== undefined) {
+      resolved.push({ at, row, person: operator, by: 'decision' });
+    } else if (found.kind === 'ambiguous') {
       ambiguous.push({ at, candidates: found.candidates.map((person) => person.code) });
     } else if (found.kind === 'unmatched') unmatched.push({ at, register: row.register });
     else noName++;
@@ -166,7 +215,10 @@ export const runLicenceImport = async (opts: {
   const newWeapon: Record<string, unknown>[] = [];
   const newPractice: Record<string, unknown>[] = [];
 
-  for (const { at, row, person } of resolved) {
+  // EVERY RESOLVED ROW, READ, BEFORE ANY OF IT IS PLANNED. A repeat is judged on what a row SAYS
+  // and not on how it was typed: two spellings of one man's name that resolve to the same employee
+  // and read to the same cells are one licence written twice, which is what the sheets hold.
+  const readings = resolved.map(({ at, row, person, by }) => {
     // A «ملاحظات» cell that holds ONLY a branch name has already said its piece: 54 rows name their
     // branch there and nowhere else, and the branch is on the row by the time it gets here. Left in,
     // it would be stored as a note that repeats a column.
@@ -180,6 +232,33 @@ export const runLicenceImport = async (opts: {
       unreadable.push({ at, cells: [...read.unreadable] });
       unreadableCells += read.unreadable.length;
     }
+    return { at, row, person, by, read };
+  });
+
+  const identities: (RowIdentity | null)[] = rows.map(() => null);
+  for (const { at, row, person, read } of readings) {
+    identities[at] = {
+      register: row.register,
+      holder: person.id,
+      cells: [
+        read.licenceNumber,
+        read.issuedAt,
+        read.expiresAt,
+        read.exemption,
+        read.ownership,
+        read.kind,
+        read.notes,
+      ],
+    };
+  }
+  const repeated = repeatedRows(identities);
+  const repeatedAt = new Set(repeated.map((entry) => entry.at));
+
+  for (const { at, row, person, read } of readings) {
+    // The copies after the first say nothing the first did not. Planned against the one snapshot
+    // this run read, they would either open a second identical row or be refused by the version
+    // check partway through — so they are skipped, on the owner's instruction.
+    if (repeatedAt.has(at)) continue;
 
     const plan: RowPlan =
       row.register === 'weapon'
@@ -265,6 +344,8 @@ export const runLicenceImport = async (opts: {
     counts: {
       rows: rows.length,
       matched: resolved.length,
+      byDecision: resolved.filter((entry) => entry.by === 'decision').length,
+      repeated: repeated.length,
       filled,
       created,
       alreadyRight,
@@ -278,6 +359,8 @@ export const runLicenceImport = async (opts: {
     unmatched,
     conflicts,
     unreadable,
+    decisionProblems: decided.problems,
+    repeated,
   };
   logger.info(
     report.counts,

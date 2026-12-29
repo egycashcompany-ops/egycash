@@ -98,9 +98,7 @@ const Card = ({
               <b>{t('shiftDoneWord')}</b> {completed}
             </small>
           )}
-          {r.tags.map((tag) => (
-            <small key={tag}>{tag}</small>
-          ))}
+          {r.tags.length > 0 && <small>{r.tags.join(' · ')}</small>}
           <div className="pc-act">
             {r.needs}
             {r.actions !== undefined && <RowMenu label={t('actions')}>{r.actions}</RowMenu>}

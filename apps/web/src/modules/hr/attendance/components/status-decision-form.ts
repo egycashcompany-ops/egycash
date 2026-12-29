@@ -84,6 +84,7 @@ const FIELDS: Record<StatusOfficerOutcome, readonly StatusDecisionField[]> = {
   substitute: ['substituteFor'],
   mission: [],
   leave: ['leaveTypeId'],
+  other: [],
 };
 
 /** The fields an outcome needs: the others decide the day rather than describe it. */

@@ -9,6 +9,7 @@
 import { Types } from 'mongoose';
 import {
   type AttendanceDecisionDto,
+  type AttendanceDecisionType,
   type CreateAttendanceDecision,
   type DecideAttendanceDecision,
   type ListAttendanceDecisionsQuery,
@@ -56,9 +57,11 @@ export interface DecisionCallerFlags {
 
 /**
  * What `createRecorded` writes: the decision body, less the employee (handed over loaded), plus
- * who recorded it — null for a manager or HR, `statusOfficer` for a status officer.
+ * who recorded it — null for a manager or HR, `statusOfficer` for a status officer, whose `markOther`
+ * the body does not take.
  */
-export type RecordedDecisionInput = Omit<CreateAttendanceDecision, 'employeeId'> & {
+export type RecordedDecisionInput = Omit<CreateAttendanceDecision, 'employeeId' | 'type'> & {
+  type: Exclude<AttendanceDecisionType, 'revoke'>;
   source: AttendanceDecisionDto['source'];
 };
 

@@ -27,6 +27,8 @@ describe('attendance view (B5)', () => {
     expect(attendanceTone('dayOff')).toBe('neutral');
     // «بدل» is a day off in place of a worked one: a non-working day like the rest.
     expect(attendanceTone('substituteDay')).toBe('neutral');
+    // «أخرى» says neither that they worked nor that they were absent.
+    expect(attendanceTone('other')).toBe('neutral');
   });
 
   it('never paints an unresolved day as success', () => {

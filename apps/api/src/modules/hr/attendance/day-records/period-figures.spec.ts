@@ -95,12 +95,13 @@ describe('the period figures', () => {
     expect(figures.absentDays).toBe(1);
   });
 
-  it('leaves a «بدل» out of the denominator, as a rest day is', () => {
+  it('leaves a «بدل» and an «أخرى» out of the denominator, as a rest day is', () => {
     // A day off given in place of a worked one: nobody was due in, so counting it would read as a
     // missed working day in «من N يوم عمل» and the presence rate.
     const figures = periodFigures([
       row({ status: 'present' }),
       row({ status: 'substituteDay', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
+      row({ status: 'other', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
       row({ status: 'dayOff', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
     ]);
     expect(figures.daysExpected).toBe(1);

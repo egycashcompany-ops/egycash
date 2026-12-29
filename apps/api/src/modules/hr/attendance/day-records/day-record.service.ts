@@ -211,7 +211,12 @@ const DECIDED_WITHOUT_SCANS: readonly AttendanceDayStatus[] = [
   'dayOff',
   'substituteDay',
   'mission',
+  'other',
 ];
+
+/** The employee reads what their own days were, never what an officer wrote about them. */
+const withoutComments = (days: AttendanceEmployeeDayDto[]): AttendanceEmployeeDayDto[] =>
+  days.map((day) => ({ ...day, comment: null }));
 
 /**
  * DOES THE LIVE DERIVATION ANSWER OVER THIS ROW? Never over one payroll has frozen: that is what was
@@ -436,6 +441,7 @@ class DayRecordService {
       out.push({
         date: dateOnlyIso(d),
         status,
+        comment: status === 'other' ? assembled.comment : null,
         firstInAt:
           times === null || times.firstInAt === null ? null : times.firstInAt.toISOString(),
         lastOutAt: times === null || times.lastOutAt === null ? null : times.lastOutAt.toISOString(),
@@ -569,7 +575,7 @@ class DayRecordService {
       // "Show me employee X" must not come back as "here is you" — it would read as an answer
       // about X. The same stance `list()` takes.
       if (String(own._id) !== employeeId) return [];
-      return this.employeePeriod(employeeId, from, to);
+      return withoutComments(await this.employeePeriod(employeeId, from, to));
     }
     const visible = await employeeRepository.listEmployees({
       filter: { ids: [employeeId] },
@@ -591,7 +597,7 @@ class DayRecordService {
   ): Promise<AttendanceEmployeeDayDto[]> {
     const employee = await employeeRepository.findByUserIdSystem(userId);
     if (employee === null) throw new NotFoundError('no employee is linked to this login');
-    return this.employeePeriod(String(employee._id), from, to);
+    return withoutComments(await this.employeePeriod(String(employee._id), from, to));
   }
 
   /**
@@ -880,6 +886,7 @@ class DayRecordService {
         branchId: String(employee.employment.branchId),
         date: dateOnlyIso(workDate),
         status,
+        comment: status === 'other' && scope?.scope !== 'own' ? assembled.comment : null,
         expectedStartAt: expectation === null ? null : expectation.start.toISOString(),
         expectedEndAt: expectation === null ? null : expectation.end.toISOString(),
         day:

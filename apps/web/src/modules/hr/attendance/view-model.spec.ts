@@ -67,6 +67,7 @@ const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRow
   branchId: 'b-1',
   date: '2026-11-02',
   status: 'present',
+  comment: null,
   expectedStartAt: '2026-11-02T07:00:00.000Z',
   expectedEndAt: '2026-11-02T15:00:00.000Z',
   day: day(),
@@ -128,11 +129,12 @@ describe('the day vocabulary, as the screens say it', () => {
     expect(toViewStatus('noSchedule')).toBe('noSchedule');
   });
 
-  it('calls «بدل» and «مأمورية» by their own names', () => {
-    // Neither is folded into a neighbour: «بدل» is not a plain rest day, which the owner keeps
+  it('calls «بدل», «مأمورية» and «أخرى» by their own names', () => {
+    // None is folded into a neighbour: «بدل» is not a plain rest day, which the owner keeps
     // apart from it, and a mission is a day at work rather than any kind of absence.
     expect(toViewStatus('substituteDay')).toBe('substituteDay');
     expect(toViewStatus('mission')).toBe('mission');
+    expect(toViewStatus('other')).toBe('other');
   });
 });
 
@@ -204,6 +206,7 @@ const resolvedDay = (
   return {
     date: '2026-11-02',
     status: 'present',
+    comment: null,
     arrivedLateMinutes: null,
     completedShift: false,
     expectedStartAt: null,
@@ -233,6 +236,23 @@ const resolvedDay = (
 };
 
 describe('a day of an employee period', () => {
+  it('carries what was written of an «أخرى» day, as the sheet’s line does', () => {
+    const written = { status: 'other', comment: 'تدريب في البنك المركزي' } as const;
+    expect(
+      toEmployeeDay('2026-11-02', resolvedDay(written), { today: '2026-11-18', label }).tags,
+    ).toEqual([written.comment]);
+    const line = toSheetRow(
+      sheetRow({ ...written, day: day({ flags: ['overriddenByManager'] }) }),
+      {
+        today: '2026-11-02',
+        locale: 'en',
+        label,
+      },
+    );
+    expect(line.tags.at(-1)).toBe(written.comment);
+    expect(line.tags).toHaveLength(2);
+  });
+
   it('leaves hours null when there is no check-out', () => {
     const mapped = toEmployeeDay(
       '2026-11-02',

@@ -60,6 +60,12 @@ export const StatusDecisionDialog = ({
   const hrNote = hrNoteOf(form.outcome, row);
   const sameDay = problems.includes('substituteSameDay');
   const tooLate = problems.includes('outTooLate');
+  // «أخرى» says nothing by itself: what is written here is the answer, and the field is named so.
+  const reasonLabel = t(
+    form.outcome === 'other'
+      ? 'attendance.statusDecisions.dialog.comment'
+      : 'attendance.decision.reason',
+  );
 
   const edit = (changes: Partial<StatusDecisionForm>): void => {
     setForm((current) => ({ ...current, ...changes }));
@@ -217,12 +223,12 @@ export const StatusDecisionDialog = ({
           </Field>
         )}
 
-        <Field label={t('attendance.decision.reason')} required>
+        <Field label={reasonLabel} required>
           <Textarea
             value={form.reason}
             onChange={(e) => edit({ reason: e.target.value })}
             rows={3}
-            aria-label={t('attendance.decision.reason')}
+            aria-label={reasonLabel}
           />
         </Field>
         {hrNote !== null && (

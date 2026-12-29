@@ -1200,6 +1200,81 @@ describe('recording an outcome', () => {
   });
 });
 
+describe('recording «أخرى»', () => {
+  it('settles the day with its comment, which HR reads and the employee does not', async () => {
+    const own = await employeeLogin(A, 'هشام الجندي');
+    await createGroup({
+      name: 'مواقف أخرى',
+      officerEmployeeIds: [alpha.emp.id],
+      includeEmployeeIds: [own.emp.id],
+    });
+    const token = await tokenOf(alpha);
+    const comment = 'تدريب في البنك المركزي';
+    const refused = await record(
+      token,
+      outcome(own.emp, DIRECT, { outcome: 'other', reason: ' ' }),
+    );
+    expect(refused.status, JSON.stringify(refused.body)).toBe(400);
+
+    const res = await record(
+      token,
+      outcome(own.emp, DIRECT, { outcome: 'other', reason: comment }),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect((res.body as { data: StatusOfficerDecisionResultDto }).data.decision).toMatchObject({
+      type: 'markOther',
+      status: 'applied',
+      reason: comment,
+      source: 'statusOfficer',
+    });
+
+    const read = async <T>(path: string, as: string): Promise<T[]> => {
+      const got = await request(app)
+        .get(`/api/v1/hr/attendance/days/${path}`)
+        .set('Authorization', `Bearer ${as}`);
+      expect(got.status, JSON.stringify(got.body)).toBe(200);
+      return (got.body as { data: T[] }).data;
+    };
+    const date = iso(DIRECT);
+    const sheet = `sheet?date=${date}&search=${own.emp.code}&pageSize=100`;
+    const period = `from=${date}&to=${date}`;
+    const other = { status: 'other' };
+    expect(await read<AttendanceSheetRowDto>(sheet, adminToken)).toMatchObject([
+      { ...other, comment },
+    ]);
+    expect(
+      await read(`employee-period?${period}&employeeId=${own.emp.id}`, adminToken),
+    ).toMatchObject([{ ...other, comment }]);
+    // Their own screens say «أخرى», never what an officer wrote about them.
+    const theirs = await tokenOf(own);
+    for (const path of [
+      `me/period?${period}`,
+      `employee-period?${period}&employeeId=${own.emp.id}`,
+      sheet,
+    ]) {
+      expect(await read(path, theirs), path).toMatchObject([{ ...other, comment: null }]);
+    }
+
+    // Revoked, or still waiting for HR, it is not in force: neither the status nor its comment.
+    const { decision } = (res.body as { data: StatusOfficerDecisionResultDto }).data;
+    const revoked = await request(app)
+      .post(`/api/v1/hr/attendance/decisions/${decision.id}/revoke`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'سُجّلت على موظف آخر', version: decision.version });
+    expect(revoked.status, JSON.stringify(revoked.body)).toBe(200);
+    const waiting = await record(
+      token,
+      outcome(own.emp, OLD, { outcome: 'other', reason: comment }),
+    );
+    expect((waiting.body as { data: StatusOfficerDecisionResultDto }).data.decision.status).toBe(
+      'pendingHr',
+    );
+    const silent = [{ status: 'absent', comment: null }];
+    expect(await read(sheet, adminToken)).toMatchObject(silent);
+    expect(await read(sheet.replace(date, iso(OLD)), adminToken)).toMatchObject(silent);
+  });
+});
+
 describe('recording «إجازة»', () => {
   // Branch E works 00:00–00:01, so its people's shift is over for all but the first minute of the
   // day: today can be an unsettled day — and recorded as leave — whenever the suite runs.

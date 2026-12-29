@@ -12,7 +12,8 @@
 //
 // Every person here is invented. Employee logins are linked to an HR employee record filed where the
 // login is placed (written straight to the collection, as the security specs file theirs), and hold
-// Employee Self-Service at `own`, as HR gives it. The fixture's three departments are the ones
+// Employee Self-Service at `own`, as HR gives it; the page's key is the module's own role, given by its
+// own run (§15), as after each event that asks for one. The fixture's three departments are the ones
 // chosen in «إدارات الفنيين» (`it.technicianDepartmentIds`), so their people are IT staff (§13.1);
 // a fourth, A3, is not chosen.
 import { randomUUID } from 'node:crypto';
@@ -42,10 +43,13 @@ import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { itPermissions } from '../../src/modules/it/it.module';
 import {
+  EMPLOYEE_TASK_MEMBER_ROLE,
   ItEmployeeTaskEventModel,
   ItEmployeeTaskModel,
   itEmployeeTaskEventRepository,
   itEmployeeTaskRepository,
+  seedItEmployeeTasks,
+  syncEmployeeTaskGrants,
 } from '../../src/modules/it/employee-tasks';
 import { ItSoftwareProductModel } from '../../src/modules/it/software/product.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
@@ -54,7 +58,9 @@ import { FileModel } from '../../src/platform/files/file.model';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { OutboxModel } from '../../src/platform/kernel/outbox.model';
 import { rbacService } from '../../src/platform/rbac';
-import { roleRepository } from '../../src/platform/rbac/rbac.repository';
+import { roleAssignmentRepository, roleRepository } from '../../src/platform/rbac/rbac.repository';
+import { DelegatedGrantModel } from '../../src/platform/rbac/delegation.model';
+import { RoleAssignmentModel } from '../../src/platform/rbac/role-assignment.model';
 import { userService } from '../../src/platform/users';
 import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
@@ -289,7 +295,7 @@ let assignerRoleId: string;
 let viewerRoleId: string;
 let fileKeysRoleId: string;
 
-/** An employee login holding self-service at `own`, plus any roles given; logged in. */
+/** An employee login holding self-service at `own`, plus any roles given; in line, and logged in. */
 const person = async (
   handle: string,
   options: {
@@ -326,6 +332,7 @@ const person = async (
   if (options.fileKeys === true) {
     await rbacService.ensureAssignment(id, fileKeysRoleId, 'organization');
   }
+  await syncEmployeeTaskGrants();
   return {
     id,
     token: await login(email),
@@ -546,7 +553,7 @@ beforeAll(async () => {
   // Only IT staff are given tasks (§13.1): the fixture's people work in these three.
   await chooseItDepartments([deptA1, deptA2, deptB1]);
 
-  // Self-service, as HR's seed built it and IT's seed widened it.
+  // Self-service, as HR's seed built it: with no key of IT's.
   const ess = await roleRepository.findByKey('employee-self-service');
   expect(ess, 'the HR seed should have created Employee Self-Service').not.toBeNull();
   essRoleId = String(ess?._id);
@@ -709,6 +716,8 @@ beforeAll(async () => {
     ...inX,
   });
   await rbacService.ensureAssignment(confinedX, String(hrOnly._id), 'own');
+  // A run after it: an account without self-service is not given the page (§15).
+  await syncEmployeeTaskGrants();
 
   bulkCreator = await person('bulk', {
     first: { ar: 'جمال', en: 'Gamal' },
@@ -1126,6 +1135,7 @@ describe('IT staff only (design §13.1)', () => {
     for (const userId of [nonItX, exitedX, movedX]) {
       await rbacService.ensureAssignment(userId, essRoleId, 'own');
     }
+    await syncEmployeeTaskGrants();
     bareNonItX = await mkUser('et-bare-non-it@ecms.local', {
       username: 'e-bare-non-it',
       name: { first: { ar: 'عادل', en: 'Adel' }, last: { ar: 'نور', en: 'Nour' } },
@@ -1312,6 +1322,7 @@ describe('photos (design §13.2)', () => {
     for (const userId of [newcomerX, outsideItX]) {
       await rbacService.ensureAssignment(userId, essRoleId, 'own');
     }
+    await syncEmployeeTaskGrants();
     // Photos for the section head, Omar, and the two above; Laila has none.
     for (const userId of [secHead.id, empX1.id, newcomerX, outsideItX]) await givePhoto(userId);
   });
@@ -2022,10 +2033,179 @@ describe('the software list and self-service (design §5.1, §7.1)', () => {
     expect(employee.status).toBe(403);
   });
 
-  it('after the seed, the self-service role holds itEmployeeTask.view', async () => {
+  it('after the seed, the self-service role holds no key of the employee tasks', async () => {
     const ess = await roleRepository.findByKey('employee-self-service');
-    expect(ess?.permissionKeys).toContain('itEmployeeTask.view');
-    expect(ess?.permissionKeys).not.toContain('itEmployeeTask.assign');
+    expect(ess?.permissionKeys).toContain('leave.view');
+    expect(ess?.permissionKeys.filter((key) => key.startsWith('itEmployeeTask'))).toEqual([]);
+  });
+});
+
+// ── Who has the page ────────────────────────────────────────────────────────────────────────
+
+describe('the page’s key, out of self-service (design §15)', () => {
+  /** An employee of a department nobody chose, holding self-service and nothing else. */
+  let clerk: Person;
+
+  /** Does this login hold the module's own grant? */
+  const isMember = async (userId: string): Promise<boolean> => {
+    const role = await roleRepository.findByKey(EMPLOYEE_TASK_MEMBER_ROLE.key);
+    const live = await roleAssignmentRepository.findActiveForUser(userId);
+    return live.some((a) => String(a.roleId) === String(role?._id) && a.scope === 'own');
+  };
+
+  beforeAll(async () => {
+    clerk = await person('clerk', {
+      first: { ar: 'منال', en: 'Manal' },
+      last: { ar: 'صبري', en: 'Sabry' },
+      branchId: branchA,
+      departmentId: deptA3,
+    });
+  });
+
+  it('an employee outside IT has no page: the board is 403, and no sidebar row leads to it', async () => {
+    expect(await isMember(clerk.id)).toBe(false);
+    expect((await as(clerk.token).get('')).status).toBe(403);
+    const apps = await request(app)
+      .get('/api/v1/platform/me/applications')
+      .set('Authorization', `Bearer ${clerk.token}`);
+    expect(apps.status, answer(apps)).toBe(200);
+    expect(JSON.stringify(apps.body)).not.toContain('/it');
+  });
+
+  it('IT staff, and whoever gives tasks at whatever scope, have it', async () => {
+    for (const who of [empX1, empY, empB, secHead, deptMgr, branchMgr, ownAssigner, bulkCreator]) {
+      expect(await isMember(who.id), who.code).toBe(true);
+      expect((await as(who.token).get('')).status, who.code).toBe(200);
+    }
+  });
+
+  it('an account confined to HR and a leaver do not', async () => {
+    expect(await isMember(confinedX)).toBe(false);
+    const leaver = await mkUser('et-leaver-x@ecms.local', {
+      username: 'e-leaver-x',
+      name: { first: { ar: 'أمين', en: 'Amin' }, last: { ar: 'زكي', en: 'Zaki' } },
+      branchId: branchA,
+      departmentId: deptA1,
+      hr: { status: 'exited' },
+    });
+    await rbacService.ensureAssignment(leaver, essRoleId, 'own');
+    expect(await syncEmployeeTaskGrants()).toBe(true);
+    expect(await isMember(leaver)).toBe(false);
+  });
+
+  it('whoever is on an open task keeps it after leaving IT, until the task closes', async () => {
+    const mover = await person('mover', {
+      first: { ar: 'باسم', en: 'Basem' },
+      last: { ar: 'قنديل', en: 'Kandil' },
+      branchId: branchA,
+      departmentId: deptA1,
+      sectionId: sectionX,
+    });
+    const task = await given(secHead, [mover]);
+    await EmployeeModel.updateOne(
+      { _id: await employeeOf(mover.id) },
+      {
+        $set: {
+          departmentId: new Types.ObjectId(deptA3),
+          'employment.departmentId': new Types.ObjectId(deptA3),
+        },
+      },
+    );
+    await syncEmployeeTaskGrants();
+    await finishAll(task.id, [mover]);
+    expect((await as(secHead.token).post(`/${task.id}/confirm`, {})).status).toBe(200);
+    await syncEmployeeTaskGrants();
+    expect(await isMember(mover.id)).toBe(false);
+    expect((await as(mover.token).get('')).status).toBe(403);
+  });
+
+  it('choosing the clerk’s department gives them the page, by the setting’s own event', async () => {
+    await chooseItDepartments([deptA1, deptA2, deptB1, deptA3]);
+    await vi.waitFor(async () => expect(await isMember(clerk.id)).toBe(true), 5000);
+    expect((await as(clerk.token).get('')).status).toBe(200);
+    await chooseItDepartments([deptA1, deptA2, deptB1]);
+    await vi.waitFor(async () => expect(await isMember(clerk.id)).toBe(false), 5000);
+  });
+
+  it('a database where every employee held it: the seed gives it to those who need it, then takes it', async () => {
+    // As every installed system stood on the day: the key in the role, and no grant of the module's.
+    await rbacService.addSystemRoleGrants('employee-self-service', ['itEmployeeTask.view']);
+    expect((await as(clerk.token).get('')).status).toBe(200);
+    const member = await roleRepository.findByKey(EMPLOYEE_TASK_MEMBER_ROLE.key);
+    await rbacService.removeAssignment(empX1.id, String(member?._id), 'own');
+
+    await seedItEmployeeTasks();
+
+    const ess = await roleRepository.findByKey('employee-self-service');
+    expect(ess?.permissionKeys).not.toContain('itEmployeeTask.view');
+    expect(ess?.permissionKeys).toEqual(
+      expect.arrayContaining([
+        'leave.view',
+        'leave.request',
+        'attendance.view',
+        'employeeLoan.create',
+      ]),
+    );
+    expect((await as(clerk.token).get('')).status).toBe(403);
+    expect((await as(empX1.token).get('')).status).toBe(200);
+  });
+
+  it('whoever was delegated the assign key has it, and not before a grant’s window opens', async () => {
+    await DelegatedGrantModel.create([
+      {
+        userId: new Types.ObjectId(clerk.id),
+        branchId: new Types.ObjectId(branchA),
+        departmentId: new Types.ObjectId(deptA3),
+        permissionKeys: ['itEmployeeTask.assign'],
+        grantedBy: new Types.ObjectId(adminId),
+      },
+    ]);
+    await syncEmployeeTaskGrants();
+    expect(await isMember(clerk.id)).toBe(true);
+    await DelegatedGrantModel.updateOne(
+      { userId: new Types.ObjectId(clerk.id) },
+      { $set: { isDeleted: true } },
+    );
+    await syncEmployeeTaskGrants();
+    expect(await isMember(clerk.id)).toBe(false);
+
+    await rbacService.ensureAssignment(clerk.id, assignerRoleId, 'department');
+    const window = (validFrom: Date) =>
+      RoleAssignmentModel.updateOne(
+        { userId: new Types.ObjectId(clerk.id), roleId: new Types.ObjectId(assignerRoleId) },
+        { $set: { validFrom } },
+      );
+    await window(new Date(Date.now() + 86_400_000));
+    await syncEmployeeTaskGrants();
+    expect(await isMember(clerk.id)).toBe(false);
+    await window(minutesAgo(1));
+    await syncEmployeeTaskGrants();
+    expect(await isMember(clerk.id)).toBe(true);
+    await rbacService.removeAssignment(clerk.id, assignerRoleId, 'department');
+    await syncEmployeeTaskGrants();
+  });
+
+  it('IT staff whose self-service has lapsed gain nothing', async () => {
+    const lapsed = await mkUser('et-lapsed-x@ecms.local', {
+      username: 'e-lapsed-x',
+      name: { first: { ar: 'سيد', en: 'Sayed' }, last: { ar: 'مراد', en: 'Mourad' } },
+      branchId: branchA,
+      departmentId: deptA1,
+    });
+    await rbacService.ensureAssignment(lapsed, essRoleId, 'own');
+    await RoleAssignmentModel.updateOne(
+      { userId: new Types.ObjectId(lapsed), roleId: new Types.ObjectId(essRoleId) },
+      { $set: { validTo: minutesAgo(1) } },
+    );
+    await syncEmployeeTaskGrants();
+    expect(await isMember(lapsed)).toBe(false);
+  });
+
+  it('a role an administrator gave with the key keeps it, whatever the module does', async () => {
+    await rbacService.ensureAssignment(clerk.id, viewerRoleId, 'branch');
+    await syncEmployeeTaskGrants();
+    expect((await as(clerk.token).get('')).status).toBe(200);
+    await rbacService.removeAssignment(clerk.id, viewerRoleId, 'branch');
   });
 });
 
@@ -2122,9 +2302,10 @@ describe('notices and events (design §7.5)', () => {
       sectionId: sectionX,
     });
     const task = await given(secHead, [empX2, leaving]);
-    // Their roles lose the view key after they were assigned — as the HR-only confinement's copy of
-    // self-service drops it (§9) — so the page now refuses them.
+    // Their self-service goes after they were assigned — as the HR-only confinement replaces it with
+    // its HR half (§9) — and the page's key with it (§15), so the page now refuses them.
     await rbacService.removeAssignment(leaving.id, essRoleId, 'own');
+    await syncEmployeeTaskGrants();
     expect((await as(leaving.token).get(`/${task.id}`)).status).toBe(403);
     expect((await comment(secHead, task.id, 'رمز الدخول الجديد في الظرف المغلق')).status).toBe(201);
     expect(await recipients(ItEmployeeTaskTemplates.Commented, task.id)).toEqual(ids(empX2));

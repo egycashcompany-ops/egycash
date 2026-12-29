@@ -1187,9 +1187,9 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
       },
       {
         // FR-23 — «مهمات الموظفين» (docs/12-planning/it-employee-tasks-design.md §3): «عايز ازود Page
-        // جديدة فى الـ IT». After «شبكة أجهزة البصمة», on the view key every employee login holds
-        // through self-service — so every employee has an IT section with this one row. The
-        // briefcase, which no other IT row wears.
+        // جديدة فى الـ IT». After «شبكة أجهزة البصمة», on the view key: IT staff, and whoever gives or was
+        // given a task, have the row; other employees no longer do (§15). The briefcase, which no
+        // other IT row wears.
         en: 'Employee tasks',
         ar: 'مهمات الموظفين',
         route: '/it/employee-tasks',

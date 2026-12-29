@@ -31,7 +31,7 @@
 //   /it/consumables/movements  itConsumable.view   (the store's ledger, no nav row) FR-20
 //   /it/vehicle-checks     itVehicleCheck.view   (the reports' dashboard)            FR-21
 //   /it/vehicle-checks/new itVehicleCheck.create (the phone form, OUTSIDE AppShell) FR-21
-//   /it/employee-tasks     itEmployeeTask.view   (the board; every employee login)  FR-23
+//   /it/employee-tasks     itEmployeeTask.view   (the board)                         FR-23
 //   /it/employee-tasks/:id itEmployeeTask.view   (one task: the post and its thread) FR-23
 // The custody, ticket, maintenance and installation ACTIONS are not routes — they are dialogs on
 // the record, which is where the decision is actually taken. Dashboards get their routes with IT-6.
@@ -185,8 +185,8 @@ export default function ItRoutes(): JSX.Element {
             </RequirePermission>
           }
         />
-        {/* «مهمات الموظفين» (FR-23) — the board and one task, on the view key every employee login
-            holds through self-service; an assigner's acts are judged by the server, task by task. */}
+        {/* «مهمات الموظفين» (FR-23) — the board and one task, on the view key, which IT staff and
+            whoever gives or was given a task hold; an assigner's acts are judged by the server, task by task. */}
         <Route
           path="employee-tasks"
           element={

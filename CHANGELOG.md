@@ -1380,6 +1380,13 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«عرض مهمات الموظفين» is no longer in «الخدمة الذاتية للموظفين»** (owner, 2026-12-29: «عايز أشيل دا عرض مهمات
+  الموظفين من الخدمة الذاتية للموظفين»). Only IT staff can be given a task, so every other employee had a
+  «تقنية المعلومات» section with one empty page. It is gone from their sidebar, and the page no longer opens for them.
+  - The IT departments' people keep it, and so does whoever gives tasks, and whoever is on a task that is still open. A
+    role the system keeps by itself, «مهمات تقنية المعلومات», gives it to them; a new hire in IT gets it with their
+    account.
+  - To show the page to somebody else, give them «عرض مهمات الموظفين» in a role of theirs.
 - **A weapon licence may carry its issue date whichever half it belongs to** (owner, 2026-12-28:
   «لا هو انا عاوزها زي مهي كدا دي مش اخطاء»). «تاريخ الاصدار» was a «عهدة الشركة» field, because
   that is the column it sits under on his sheet. His own four «بيان كشف السلاح» sheets then refused

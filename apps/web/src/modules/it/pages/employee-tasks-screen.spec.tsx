@@ -70,7 +70,7 @@ const me = (permissions: Record<string, DataScope>): MeDto =>
     external: null,
   }) as unknown as MeDto;
 
-/** An employee login: the view key through self-service, at `own`. */
+/** Somebody given tasks: the view key at `own`. */
 const EMPLOYEE: Record<string, DataScope> = { 'itEmployeeTask.view': 'own' };
 /** A department manager who gives tasks. */
 const MANAGER: Record<string, DataScope> = {

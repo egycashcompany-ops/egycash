@@ -620,11 +620,12 @@ describe('a public holiday changed after the days were written', () => {
       'entityRef.entityId': dateOnlyIso(day),
       changes: { $elemMatch: { field: 'employeeId', new: 'all' } },
     }).exec();
-  const holidays = (method: 'post' | 'patch' | 'delete', path: string, body?: object) =>
-    request(app)
-      [method](`/api/v1/hr/holidays${path}`)
+  const holidays = (method: 'post' | 'patch' | 'delete', path: string, body?: object) => {
+    const agent = request(app);
+    return agent[method](`/api/v1/hr/holidays${path}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send(body);
+  };
 
   it('derives the written days again when it is added, switched off and on, and removed', async () => {
     const emp = await regEmployee();

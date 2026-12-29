@@ -475,11 +475,12 @@ describe('the holidays page: editing one, and switching it on and off (§5)', ()
     path: string,
     body?: object,
     token = adminToken,
-  ) =>
-    request(app)
-      [method](`/api/v1/hr/holidays${path}`)
+  ) => {
+    const agent = request(app);
+    return agent[method](`/api/v1/hr/holidays${path}`)
       .set('Authorization', `Bearer ${token}`)
       .send(body);
+  };
   const read = async (path: string): Promise<unknown> => {
     const res = await request(app)
       .get(`/api/v1/hr/${path}`)

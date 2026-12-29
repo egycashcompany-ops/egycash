@@ -18,6 +18,7 @@ import {
   AlertIcon,
   BriefcaseIcon,
   CalendarIcon,
+  ChatIcon,
   CheckIcon,
   CloseIcon,
   CogIcon,
@@ -71,6 +72,8 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
   // «مأمورية» — at work for the company, away from the punch machine, and paid as an attended day
   // (E-1). A presence, so toned as one.
   mission: 'success',
+  // «أخرى» — neither an attendance nor an absence: what was written of it says what it was.
+  other: 'neutral',
 };
 
 /**
@@ -82,6 +85,7 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
  *   · a calendar for leave, a moon for a rest day, a star for a public holiday;
  *   · two crossing arrows for «بدل», a day exchanged for another, and a briefcase for «مأمورية»,
  *     which is work done away from the desk;
+ *   · a speech bubble for «أخرى», the one status that is only what somebody wrote;
  *   · a cog for «لا يوجد جدول», because it is the one state a person cannot fix by turning up —
  *     somebody has to go and configure the roster.
  */
@@ -106,6 +110,7 @@ const DAY_ICON: Record<AttendanceDayStatus, ComponentType<SVGProps<SVGSVGElement
   noRecord: InboxIcon,
   substituteDay: SwapIcon,
   mission: BriefcaseIcon,
+  other: ChatIcon,
 };
 
 const REGULARIZATION_TONE: Record<AttendanceRegularizationStatus, Tone> = {

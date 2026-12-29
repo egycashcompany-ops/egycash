@@ -44,7 +44,7 @@ export type HrDashboardMoveType = (typeof HR_DASHBOARD_MOVE_TYPES)[number];
 export const HR_DAY_PARTS = {
   came: ['present', 'checkedIn', 'checkedOut', 'late', 'earlyLeave', 'lateAndEarly', 'mission'],
   notCome: ['pending', 'absent', 'noRecord', 'incomplete'],
-  off: ['weekend', 'holiday', 'dayOff', 'substituteDay', 'onLeave'],
+  off: ['weekend', 'holiday', 'dayOff', 'substituteDay', 'onLeave', 'other'],
   noSchedule: ['noSchedule'],
 } as const satisfies Record<string, readonly AttendanceDayStatus[]>;
 export type HrDayPart = keyof typeof HR_DAY_PARTS;

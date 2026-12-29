@@ -62,6 +62,7 @@ describe('the outcomes a row offers', () => {
       'rest',
       'substitute',
       'mission',
+      'other',
     ]);
   });
 
@@ -81,6 +82,7 @@ describe('the fields each outcome needs', () => {
       substitute: ['substituteFor'],
       mission: [],
       leave: ['leaveTypeId'],
+      other: [],
     });
     expect(fieldsFor(null)).toEqual([]);
   });
@@ -127,7 +129,7 @@ describe('the form’s problems', () => {
   });
 
   it('asks nothing more of the outcomes that only decide the day', () => {
-    for (const outcome of ['absent', 'rest', 'mission'] as const) {
+    for (const outcome of ['absent', 'rest', 'mission', 'other'] as const) {
       expect(formProblems(formOf({ outcome }), WINTER), outcome).toEqual([]);
     }
   });
@@ -149,6 +151,7 @@ describe('the body', () => {
     expect(keys('absent')).toEqual(base);
     expect(keys('rest')).toEqual(base);
     expect(keys('mission')).toEqual(base);
+    expect(keys('other')).toEqual(base);
     expect(keys('substitute')).toEqual([...base, 'substituteFor'].sort());
     expect(keys('leave')).toEqual([...base, 'leaveTypeId'].sort());
     for (const outcome of STATUS_OFFICER_OUTCOMES) {

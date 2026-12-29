@@ -59,6 +59,7 @@ const line = (
     branchId: 'branch-1',
     date: DATE,
     status: over.status ?? (firstInAt === null ? 'noRecord' : 'present'),
+    comment: null,
     expectedStartAt: null,
     expectedEndAt: null,
     day: null,

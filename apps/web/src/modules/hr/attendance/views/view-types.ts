@@ -34,7 +34,9 @@ export type ViewStatus =
   // «بدل» — a day off given in place of a worked one. Drawn like a rest day, named as itself.
   | 'substituteDay'
   // «مأمورية» — worked away from the post, with no punches; an attended day (E-1).
-  | 'mission';
+  | 'mission'
+  // «أخرى» — what was written of it says what it was. No attendance and no absence.
+  | 'other';
 
 export interface TimeSpan {
   start: number;
@@ -84,7 +86,7 @@ export interface SheetRow {
   /** Approved / derived overtime in minutes; both 0 hides the cell. */
   overtimeApproved: number;
   overtimeDerived: number;
-  /** Short tags such as «بصمة يدوية» or «قرار مدير». Already localized. */
+  /** Short tags such as «بصمة يدوية» or «قرار مدير», and what was written of an «أخرى» day. */
   tags: string[];
   /** The button for what this day is waiting on, when it is waiting on something. */
   needs?: React.ReactNode;

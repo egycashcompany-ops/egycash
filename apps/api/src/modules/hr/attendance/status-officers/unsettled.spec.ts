@@ -120,6 +120,7 @@ describe('storedRowSettles — step 2', () => {
       'noSchedule',
       'mission',
       'substituteDay',
+      'other',
     ] as const) {
       expect(storedRowSettles(row(status)), status).toBe(true);
     }

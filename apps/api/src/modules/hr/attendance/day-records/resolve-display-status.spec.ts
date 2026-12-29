@@ -131,7 +131,7 @@ describe('what a reader sees is what a recompute would store', () => {
     // ONE deliberate divergence is the inferred absence above, which is reported as the gap it is.
     for (const derived of ['present', 'checkedIn', 'late', 'earlyLeave', 'lateAndEarly',
                            'pending', 'onLeave', 'weekend', 'holiday', 'noSchedule',
-                           'dayOff', 'substituteDay', 'mission'] as const) {
+                           'dayOff', 'substituteDay', 'mission', 'other'] as const) {
       expect(resolve(null, derived)).toBe(derived);
     }
   });
@@ -160,6 +160,7 @@ describe('nobody scanned, so they are absent', () => {
       'dayOff',
       'substituteDay',
       'mission',
+      'other',
       'present',
       'checkedIn',
       'noSchedule',

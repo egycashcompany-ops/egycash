@@ -30,6 +30,10 @@
   - a group may cover its members' leave requests too (`coversLeave`), and the tab is called «مسؤولو
     المواقف والإجازات».
 
+- **Added by him on 2026-12-29:** the outcome «أخرى» with a comment («فى تحديد موقف الموظفين عايز إمكانية إضافة
+  أخري ومعاها Comment أو التعليق أو السبب», "in settling employees' days I want to be able to add 'Other',
+  with a comment or reason"). §4.4 says what it is; its default is E-10.
+
 His words are quoted from his messages in the Claude Code session of 2026-12-13. In this document «»
 marks his words or Arabic interface text, and nothing else.
 
@@ -42,7 +46,7 @@ marks his words or Arabic interface text, and nothing else.
 | **member** | An employee in one of `EMPLOYED_STATUSES` whom a live, active group selects **today**. Membership is computed when it is read and never stored. A new hire who matches is a member from the next request. An employee who moves to another branch is settled from then on by the new group's officers, including the days before the move. An employee who exits leaves every officer's list. |
 | **day status** | The value of `AttendanceDayStatus` for one employee-day (`present`, `noRecord`, `onLeave`, …). §2 explains the stored status and the shown status. |
 | **decision** | A row in `hr_attendance_day_decisions`: a person's judgement about one employee-day (§2). |
-| **outcome** | What an officer records for an unsettled day: one of the six in §4.4. Five are recorded as decisions, «إجازة» as a leave request. |
+| **outcome** | What an officer records for an unsettled day: one of the seven in §4.4. Six are recorded as decisions, «إجازة» as a leave request. |
 | **unsettled day** | A working day of a member with no punch and no outcome: the exact rule is in §4.3. In the owner's words: «مبصموش وملهومش موقف واضح عن سبب عدم بصمتهم» ("they did not punch and have no clear status for why"). |
 | **direct window** | The days on which an officer's outcome takes effect at once: from `decisionApprovalAfterDays` days back up to today, both inclusive. The setting is `hr.attendance.decisionApprovalAfterDays`, default 7, resolved for the employee's branch. This is the existing rule for decisions (`apps/api/src/modules/hr/attendance/decisions/decision-rules.ts`, `landsPendingHr`). |
 | **listing range** | The days the officer's page lists: from the first day of the previous calendar month (Cairo time) up to today. Days that payroll has frozen are excluded. |
@@ -115,11 +119,12 @@ says what changing it later touches.
 | E-2 | **An officer's outcome never replaces another outcome or a decision.** An officer is refused a day that already has one (§4.5 step 6). Two outcomes saved in the same instant both land, and the newer one is in force, as for two managers today; both are audited. HR and managers keep the existing rule, in which the newest decision wins, so HR can still overrule an officer. | Several officers can cover one employee (E-3). Without the re-check, the second of them would silently overwrite the first. HR keeping the last word is the approved «HR keeps deciding days from the daily sheet». | The step-6 re-check in §4.5. |
 | E-3 | **One employee can be in several groups.** Any officer of any of those groups may settle the day. | Groups by department and groups by manager overlap. Refusing overlap would make HR design groups around the software. | The group save; nothing stored. |
 | E-4 | **An officer must be a serving employee** (§0), which also refuses a suspended employee whose login was kept. Saving a group refuses anyone else. Every officer request checks again that the caller is an active employee login (§4.2). Since 2026-12-14 the save accepts an employee with no active account: the owner asked for every employee (Status). | A user with no employee record cannot be told apart from a service account, and an officer is accountable by name. | The two checks. |
-| E-5 | **An officer may settle any unsettled day in the listing range, but «إجازة» only inside the direct window.** Inside the window every outcome takes effect at once. On an older day the five decision outcomes wait for HR, as any decision does today; «إجازة» is not offered, and HR or the employee files that leave on the leave form (§4.5, §4.6). | This is the approved «a day older than the window waits for HR». Refusing older days would leave them visible to nobody. A leave filed on the normal route for an older day was refused by most leave types' backdate limit when this was decided. The owner took that limit out on 2026-12-23 (leave design L13), so the leave form takes an older day; what the officer is offered is unchanged. | The listing range. |
+| E-5 | **An officer may settle any unsettled day in the listing range, but «إجازة» only inside the direct window.** Inside the window every outcome takes effect at once. On an older day the decision outcomes wait for HR, as any decision does today; «إجازة» is not offered, and HR or the employee files that leave on the leave form (§4.5, §4.6). | This is the approved «a day older than the window waits for HR». Refusing older days would leave them visible to nobody. A leave filed on the normal route for an older day was refused by most leave types' backdate limit when this was decided. The owner took that limit out on 2026-12-23 (leave design L13), so the leave form takes an older day; what the officer is offered is unchanged. | The listing range. |
 | E-6 | **People with no working hours set («لا يوجد جدول») are not listed.** The group card says how many members have none (§4.8, §4.9). | No hours means nobody expected them, so "did not punch" says nothing. HR closes that gap on «ساعات العمل». | The unsettled rule (§4.3). |
 | E-7 | **«بدل» needs the date it replaces, and that date must differ from the day itself.** It is not checked against the calendar or any balance. | D-SO-3 says no balance yet. Checking that the replaced day was really worked would require that balance. | The outcome schema. |
 | E-8 | **An officer's «إجازة» is final once recorded**, as any approved leave on a past day is today (§2). Early return refuses it, the leave for today that stays `active` until the nightly job included (§4.6 step 7). A wrong one is corrected by HR with the existing balance adjustment; the day stays a leave day. | Undoing it would need a reversal that payroll reads: the leave ledger is append-only, and payroll reads only its `consume` entries when a month is frozen. Building that is a change to leave and payroll, not to this feature. | The leave module and payroll's leave read, designed with them (§9). |
 | E-9 | **The officer is offered only leave types that draw on a balance and do not change the employee's status**, besides the attachment and gender rules (§4.3). | D-SO-2 is a day off deducted from the balance. Types such as maternity or Hajj are limited per service and change the employee's status, which a one-day settlement must not trigger. | The leave-types filter. |
+| E-10 | **«أخرى» counts as neither attended nor absent** (2026-12-29): nothing is deducted, no attended day is paid for, and the day is not one expected of the employee, as «راحة» and «بدل» are not. | The outcome is a sentence, and no sentence says how a day is priced. A day that should count is recorded as «حاضر» or «مأمورية», and one to be deducted as «غياب بدون إذن». | Payroll's `ATTENDED_STATUSES` or its `absentDays` (`attendance-quantities.ts`), the period figures' copy and `NOT_EXPECTED` (`period-figures.ts`), and `attendanceBucket`; before the first frozen month holds one, as for E-1. |
 
 ## 2. What exists today
 
@@ -524,11 +529,25 @@ groups router guards each of its routes, so the officer paths fall through to it
 | «بدل» (substitute day) | **new** decision `markSubstitute` with **new** field `substituteFor` (a date) | **new** `substituteDay` («بدل») | none |
 | «مأمورية» (mission) | **new** decision `markMission` | **new** `mission` («مأمورية») | attended (E-1) |
 | «إجازة» (leave) | a leave request (§4.6) | `onLeave` | leave |
+| «أخرى» (other) | **new** decision `markOther`, whose reason is the comment | **new** `other` («أخرى») | none (E-10) |
 
-**Derivation.** The decision step of `deriveDay` (step 5 in §2) gains three branches beside
+**Derivation.** The decision step of `deriveDay` (step 5 in §2) gains four branches beside
 `markAbsent`. Each returns at once with the `overriddenByManager` flag and zero times, as `markAbsent`
 does. They sit after leave, holiday and weekend, so a decision never overrides those. (A weekend the
 person scanned on is a day at work since 2026-12-28, and a decision answers for it as for any other.)
+
+**«أخرى»** (2026-12-29) says nothing by itself, so its reason is what the day was, and the field is
+named «التعليق أو السبب» once it is chosen:
+
+- The comment shows beside the status wherever HR reads the day: the daily sheet, the employee's record,
+  the PDF reports and the notes column of the CSV. It travels as `comment` on `AttendanceSheetRowDto` and
+  `AttendanceEmployeeDayDto`, read live from the decision in force, and null on every other day.
+- The employee reads «أخرى» without the comment: the server sends `comment: null` on `/me/period`, and
+  on the daily sheet and the employee period read with an `own` scope.
+- Everywhere else it goes where `substituteDay` goes: `notScheduled`, `NOT_EXPECTED`, in no payroll group,
+  a neutral tone. On the daily sheet it has a counter of its own, so the comments can be found.
+- It is the officer's alone: `CreateAttendanceDecisionSchema` does not take `markOther`. HR approves,
+  reads and revokes it as any other.
 
 **Why `dayOff` for «راحة»**, not a new status:
 
@@ -620,7 +639,7 @@ busy officer. A `$ne` filter also matches rows without the field.
 | Field | Rule |
 |---|---|
 | `employeeId`, `workDate` | Required. |
-| `outcome` | `present` \| `absent` \| `rest` \| `substitute` \| `mission` \| `leave`. |
+| `outcome` | `present` \| `absent` \| `rest` \| `substitute` \| `mission` \| `leave` \| `other`. |
 | `inAt`, `outAt` | `present` only. `inAt` is required and falls on `workDate`. `outAt` is optional, after `inAt`, and no later than 12:00 on the day after `workDate`. This bound is new and applies to this path only. |
 | `substituteFor` | `substitute` only: required, a date different from `workDate` (E-7). |
 | `leaveTypeId` | `leave` only: required, and `workDate` must be inside the direct window (§4.6, E-5). |
@@ -631,7 +650,7 @@ built from the contracts Cairo helpers (`cairoYmd`, `ymdOf`, `addDaysYmd`, `cair
 bad body is refused with 400 `VALIDATION_FAILED` before the service runs, and the dialog validates with
 the same schema. The outcome-to-type map lives in `officer.service.ts` and never goes on the wire:
 `present` → `markPresent`, `absent` → `markAbsent`, `rest` → `markRest`, `substitute` →
-`markSubstitute`, `mission` → `markMission`.
+`markSubstitute`, `mission` → `markMission`, `other` → `markOther`.
 
 The service checks, in this order. Each refusal has its own error code, so the web can word it; the 403s
 are built as `AppError(code, 403, message)`, as the IT employee-task rules do, because `ForbiddenError`

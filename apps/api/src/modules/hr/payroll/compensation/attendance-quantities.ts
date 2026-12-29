@@ -54,6 +54,9 @@ import { type DateSpan } from './compensation-rules';
  * deducted (D-SO-3), exactly as `dayOff` is — which now also arrives from a `markRest` decision
  * («راحة») and is a rest day all the same.
  *
+ * `other` («أخرى», from `markOther`) stays out too: its reason is a sentence, and a sentence says
+ * neither that the person worked nor that they are to be deducted.
+ *
  * `pending` (stage 2) IS IN NO GROUP HERE, AND THAT IS THE DESIGN, not an omission to be fixed
  * later. It means "this day is still being lived and nobody has concluded it", so it is neither an
  * attendance nor an absence, and being in no list it contributes 0 to every quantity below. Two

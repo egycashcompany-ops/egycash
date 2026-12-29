@@ -360,6 +360,7 @@ export const EmployeePeriodView = ({
       ? null
       : {
           employeeId,
+          comment: null,
           arrivedLateMinutes: null,
           completedShift: false,
           arrivalBy: null,

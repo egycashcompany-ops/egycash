@@ -24,6 +24,7 @@ const row = (over: Partial<AttendanceSheetRowDto>): AttendanceSheetRowDto => ({
   branchId: 'b-1',
   date: DATE,
   status: 'absent',
+  comment: null,
   expectedStartAt: `${DATE}T07:00:00.000Z`,
   expectedEndAt: `${DATE}T15:00:00.000Z`,
   day: null,
@@ -105,6 +106,12 @@ describe('the PDF report of the daily sheet', () => {
     const html = report([lateRow]);
     expect(html).toContain('<small>1:08 late</small>');
     expect(html).toContain('&lt;b&gt;سارة');
+  });
+
+  it('prints what was written of an «أخرى» day, escaped', () => {
+    const html = report([row({ status: 'other', comment: '<i>تدريب</i>' })]);
+    expect(html).toContain('&lt;i&gt;تدريب');
+    expect(html).not.toContain('<i>تدريب');
   });
 
   it('is still a page when the filters leave nobody', () => {

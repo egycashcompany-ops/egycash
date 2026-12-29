@@ -67,6 +67,7 @@ const DECISION_TYPE_OF = {
   rest: 'markRest',
   substitute: 'markSubstitute',
   mission: 'markMission',
+  other: 'markOther',
 } as const satisfies Record<StatusOfficerDecisionOutcome, AttendanceDecisionType>;
 
 /** A 403 with the officer's own code — `ForbiddenError` takes none. */

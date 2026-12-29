@@ -183,8 +183,13 @@ HR path (§16).
 ## 5. Work calendar (`hr/work-calendar` shared feature)
 
 Org-level weekend days via declared setting `hr.workCalendar.weekendDays` (default Fri+Sat) (C2);
-public-holidays catalog `hr_holidays` (unique date, localized name) with admin CRUD
-(`workCalendar.manage` — C2); reads are available to any authenticated user (calendar facts power
+public-holidays catalog `hr_holidays` (unique date, localized name, `active`) with admin CRUD
+(`workCalendar.manage` — C2); a date another holiday holds, switched off included, is refused with
+`HOLIDAY_DATE_TAKEN`. A holiday **switched off** (`active: false`) stays in the catalog and is an
+ordinary day everywhere else: the merged calendar, the leave count and attendance read only the ones
+in force; one with no `active` was written before the switch and is in force. A change to which dates
+are holidays publishes `hr.holiday.changed`, and Attendance derives the days already written for them
+again (attendance design §1). Leave requests keep the days they were filed with (R7). Reads are available to any authenticated user (calendar facts power
 every date picker). Exposes workdays-between for leave counting and, later, Attendance.
 **Business-date rule (R10)**: all "today"/comparison logic evaluates on the **Africa/Cairo**
 calendar date via one shared HR date utility; storage is UTC-midnight date-only. Scheduler tasks
@@ -210,8 +215,9 @@ for an absence, null otherwise), `substitute` (null where none is asked for, §1
 ## 7. APIs (mounted under `/api/v1/hr`)
 
 - Catalog: `GET|POST /leave-types` · `PATCH /leave-types/:id` (deactivate, never delete).
-- Calendar: `GET /work-calendar?from&to` (merged weekends+holidays; authenticated) ·
-  `GET|POST /holidays` · `PATCH|DELETE /holidays/:id` (`workCalendar.manage`).
+- Calendar: `GET /work-calendar?from&to` (merged weekends + the holidays in force; authenticated) ·
+  `GET /holidays?from&to` (every holiday, the switched-off ones included; authenticated) ·
+  `POST /holidays` · `PATCH|DELETE /holidays/:id` (`workCalendar.manage`).
 - Balances: `GET /employees/:id/leave-balances?year` · `GET /employees/:id/leave-ledger?typeId&year`
   (`leave.viewLedger`) · `POST /employees/:id/leave-balances/adjust` (`leave.adjustBalances`).
 - Requests: `POST /leave-requests` (self; `employeeId` only with `leave.requestForOthers`) ·
@@ -289,7 +295,7 @@ All scope-aware (own/section/department/branch/organization).
   two-desk names; a decision on the approval chain carries the rung's index instead, outside the
   declared enum, §16.2 item 6) · `hr.leave.cancelled` ·
   `hr.leave.started` / `hr.leave.ended` (payload: employeeId, code, typeId, dates, halfDay —
-  the Attendance feed) · `hr.leave.balanceAdjusted`. Plus one EMPLOYEE-module event addition:
+  the Attendance feed) · `hr.leave.balanceAdjusted` · `hr.holiday.changed` (holidayId, dates; §5). Plus one EMPLOYEE-module event addition:
   `hr.employee.loginLinked` (emitted by `createLogin`; consumed by leave's own-scope backfill,
   C1-R — reusable by any future employee-subject module).
 
@@ -318,7 +324,7 @@ request went (HR, the next approval step, or approved), and says a refusal once,
 balance context + team-overlap warning; above them, the requests waiting for the reader's answer as
 the substitute, §17) · **Team calendar** (scoped month grid) ·
 **HR administration** (all requests; balances with audited adjust dialog; Leave Types config;
-Holidays admin; year-end status; **unreconciled-leave panel** — §12 ③; who names a substitute, §17). Employee profile hub:
+Holidays admin: add, edit the date and the two names, switch on or off, delete; year-end status; **unreconciled-leave panel** — §12 ③; who names a substitute, §17). Employee profile hub:
 additive **Leave tab** (balances + history); leave rows (approved/active/completed) join the
 composed timeline; manual leave dialogs removed from the Actions menu. Full en/ar parity, RTL
 calendars, standard page kit.

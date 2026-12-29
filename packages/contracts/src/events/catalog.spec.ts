@@ -28,7 +28,7 @@ import {
 import { EVENT_SCHEMA_VERSIONS, PlatformEvents } from './index.js';
 import { HrEvents } from '../modules/hr-recruitment.js';
 import { HrEmployeeEvents } from '../modules/hr-employee.js';
-import { HrLeaveEvents } from '../modules/hr-leave.js';
+import { HrHolidayEvents, HrLeaveEvents } from '../modules/hr-leave.js';
 import { HrAttendanceEvents } from '../modules/hr-attendance.js';
 import { HrPayrollEvents } from '../modules/hr-payroll.js';
 import { HrEmployeeLoanEvents } from '../modules/hr-employee-loans.js';
@@ -86,6 +86,7 @@ const HR_EVENT_CONSTANTS = [
   // trigger that can never fire.
   HrApplicantDocumentEvents,
   HrLeaveEvents,
+  HrHolidayEvents,
   HrAttendanceEvents,
   // P-HR-07 — the payroll decisions somebody waits on. Declared here the moment they were
   // catalogued, because a catalogued name with no constant behind it is a trigger that can never

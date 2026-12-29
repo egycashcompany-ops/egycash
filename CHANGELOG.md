@@ -11,6 +11,21 @@ its entry here in the same PR.
 
 ### Added
 
+- **A public holiday can be edited, and switched on or off** (owner, 2026-12-29: «إمكانية تغيير التواريخ والمسميات مع
+  تفعيل أو عدم تفعيل»). «العطلات الرسمية» has «تعديل» for the date and the two names, and «تعطيل» / «تفعيل».
+  - A holiday switched off stays on the list and counts nowhere else: in attendance, in the days of a leave and on the
+    team calendar it is an ordinary day.
+  - Adding, moving, switching or deleting one corrects the attendance days already recorded for its dates. A day frozen
+    for payroll stays as it was, and so do the days of a leave request already filed.
+  - Two holidays on one date are refused, in the reader's language. «حذف» asks first; it used to delete at once.
+  - The same permission as before, «إدارة تقويم العمل».
+- **«أخرى» with a comment, in «تحديد موقف الموظفين»** (owner, 2026-12-29: «عايز إمكانية إضافة أخري ومعاها Comment أو
+  التعليق أو السبب»). An officer who finds none of the other answers fits chooses «أخرى» and writes what the day was.
+  - The comment is required, and HR reads it beside «أخرى» on the daily sheet, on the employee's record, in the PDF and in
+    the notes column of the Excel file. The employee sees «أخرى» only.
+  - The day counts as neither attended nor absent: nothing is deducted.
+  - The daily sheet counts these days by themselves, in a button that is there when somebody has one. The HR home page
+    counts them with leave and days off, now named «إجازة أو راحة أو أخرى».
 - **«تحويل إلى المدير» on a leave request that waits for HR** (owner, 2026-12-29: «ضيف زرار التحويل»). A request filed
   while the employee had no manager goes to HR and stays there, though a manager is set later. HR now hands it to the
   manager from the request's page, in place of cancelling it and filing it again.
@@ -19,13 +34,6 @@ its entry here in the same PR.
   - When the employee still has no manager who can decide, the page says so and has no button.
   - A request a manager has already approved, or that came to HR from «مسار الموافقة», stays with HR. So does one
     whose employee has a «مسار الموافقة» of their own by now, with somebody to decide on it.
-- **«أخرى» with a comment, in «تحديد موقف الموظفين»** (owner, 2026-12-29: «عايز إمكانية إضافة أخري ومعاها Comment أو
-  التعليق أو السبب»). An officer who finds none of the other answers fits chooses «أخرى» and writes what the day was.
-  - The comment is required, and HR reads it beside «أخرى» on the daily sheet, on the employee's record, in the PDF and in
-    the notes column of the Excel file. The employee sees «أخرى» only.
-  - The day counts as neither attended nor absent: nothing is deducted.
-  - The daily sheet counts these days by themselves, in a button that is there when somebody has one. The HR home page
-    counts them with leave and days off, now named «إجازة أو راحة أو أخرى».
 - **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
   then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
   and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each
@@ -2081,6 +2089,9 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
+  هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
+  The dates themselves were right.
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

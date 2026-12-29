@@ -20,6 +20,7 @@ import {
   type Paginated,
   type ReturnLeaveRequest,
   type UnreconciledLeaveDto,
+  type UpdateHoliday,
   type UpdateLeaveSubstituteDepartment,
   type UpdateLeaveType,
   type WorkCalendarDto,
@@ -49,11 +50,15 @@ export const saveLeaveSubstituteDepartment = (
     body,
   );
 
-// ── Work calendar (HolidaysPage reads the MERGED calendar — weekends + holidays) ─
+// ── Work calendar: weekends + the holidays in force; HolidaysPage lists them all ─
 export const getWorkCalendar = (from: string, to: string): Promise<WorkCalendarDto> =>
   get<WorkCalendarDto>(`/hr/work-calendar${buildQuery({ from, to })}`);
+export const listHolidays = (from: string, to: string): Promise<HolidayDto[]> =>
+  get<HolidayDto[]>(`/hr/holidays${buildQuery({ from, to })}`);
 export const createHoliday = (body: CreateHoliday): Promise<HolidayDto> =>
   post<HolidayDto>('/hr/holidays', body);
+export const updateHoliday = (id: string, body: UpdateHoliday): Promise<HolidayDto> =>
+  patch<HolidayDto>(`/hr/holidays/${id}`, body);
 export const deleteHoliday = (id: string): Promise<{ deleted: boolean }> =>
   del<{ deleted: boolean }>(`/hr/holidays/${id}`);
 

@@ -17,6 +17,10 @@ import { describe, expect, it } from 'vitest';
 import {
   EDUCATION_LEVELS,
   EMPLOYEE_STATUSES,
+  LICENCE_IMPORT_HOLDS,
+  LICENCE_IMPORT_REFUSALS,
+  LICENCE_IMPORT_REGISTERS,
+  LICENCE_IMPORT_SHEET_REASONS,
   MILITARY_STATUSES,
   type Locale,
 } from '@ecms/contracts';
@@ -47,6 +51,19 @@ const VOCABULARY = [
   ...EMPLOYEE_STATUSES.map((status) => `security.employees.status.${status}`),
   ...EDUCATION_LEVELS.map((level) => `applicants.education.${level}`),
   ...MILITARY_STATUSES.map((status) => `applicants.military.${status}`),
+  // The import dialog serves both registers and names every reason the server can give, so almost
+  // none of its keys appear whole in its source. A reason without a translation would print its own
+  // code at the one moment the operator is being asked to decide something.
+  ...LICENCE_IMPORT_REGISTERS.flatMap((register) => [
+    `security.licenceImport.title.${register}`,
+    `security.licenceImport.takes.${register}`,
+  ]),
+  ...LICENCE_IMPORT_HOLDS.map((hold) => `security.licenceImport.hold.${hold}`),
+  ...LICENCE_IMPORT_SHEET_REASONS.map((why) => `security.licenceImport.sheetReason.${why}`),
+  ...LICENCE_IMPORT_REFUSALS.map((why) => `security.licenceImport.refused.${why}`),
+  // The one count whose label changes with the mode: what WOULD be written, and what WAS.
+  'security.licenceImport.counts.toWrite',
+  'security.licenceImport.counts.written',
 ];
 
 describe('the Security screens speak both languages', () => {

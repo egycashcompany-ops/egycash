@@ -16,6 +16,7 @@
 // reading the names off it, and it is never written anywhere. Without the names the screen cannot
 // ask «is this the same man?», which is the one question only a person can answer.
 import { z } from 'zod';
+import { integer, zod3Number } from '../common/zod-compat.js';
 
 /** Which register the sheets are for — the page the operator is standing on. */
 export const LICENCE_IMPORT_REGISTERS = ['weapon', 'practice'] as const;
@@ -38,7 +39,7 @@ export const LICENCE_IMPORT_MAX_FILES = 24;
  * against it. The same files are posted again, so the position still names the same row.
  */
 export const LicenceImportDecisionSchema = z
-  .object({ at: z.number().int().min(0), code: z.string().min(1) })
+  .object({ at: zod3Number().check(integer()).min(0), code: z.string().min(1) })
   .strict();
 export type LicenceImportDecisionDto = z.infer<typeof LicenceImportDecisionSchema>;
 
@@ -95,10 +96,19 @@ export interface LicenceImportRepeatDto {
   repeats: number;
 }
 
+/** Why a file could not be read at all. A tuple, so the screen's labels can be checked against it. */
+export const LICENCE_IMPORT_SHEET_REASONS = [
+  /** Not a Word document — the zip has no `word/document.xml`. */
+  'not-a-word-file',
+  /** A Word document with no licence table in it. */
+  'no-tables',
+] as const;
+export type LicenceImportSheetReason = (typeof LICENCE_IMPORT_SHEET_REASONS)[number];
+
 /** A file that could not be read at all, and why. */
 export interface LicenceImportUnreadableSheetDto {
   name: string;
-  reason: 'not-a-word-file' | 'no-tables';
+  reason: LicenceImportSheetReason;
 }
 
 /** A row read, with a cell that would not parse. The row is still imported without it. */
@@ -106,6 +116,19 @@ export interface LicenceImportUnreadableCellDto {
   at: number;
   cells: string[];
 }
+
+/** Why a decision a person made was not used. A tuple, for the same reason as the one above. */
+export const LICENCE_IMPORT_REFUSALS = [
+  /** No employee holds the code the decision names. */
+  'unknown-code',
+  /** The row's holder was already known, so a decision about it would override the matcher. */
+  'row-already-matched',
+  /** The position the decision names is past the end of the rows the upload read. */
+  'no-such-row',
+  /** Two decisions name the same row. Neither is used. */
+  'repeated-decision',
+] as const;
+export type LicenceImportRefusal = (typeof LICENCE_IMPORT_REFUSALS)[number];
 
 /**
  * What a run says about itself — the same shape for a preview and for the real thing, so a preview
@@ -147,6 +170,6 @@ export interface LicenceImportReportDto {
   refusedDecisions: {
     at: number;
     code: string;
-    reason: 'unknown-code' | 'row-already-matched' | 'no-such-row' | 'repeated-decision';
+    reason: LicenceImportRefusal;
   }[];
 }

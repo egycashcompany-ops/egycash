@@ -11,6 +11,33 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استيراد الكشوف» on both licence registers** (owner, 2026-12-29: «أعمل زرار Import زى بتاع الـ HR»,
+  «خلي بالك ان هيبقا فالصفحه بتاعت رخص اسلاح و الصفحه بتاعت المزاوله»). The department keeps the
+  Interior Ministry's own sheets — one Word file per branch, «بيان كشف السلاح» and «بيان كشف
+  المزاولة» — and until now the only way those rows reached the register was by typing them. The
+  button reads the files themselves.
+  - **Several sheets at once**, as they are kept: the branch is taken from each file's name, and a
+    file whose name does not say one is given its branch on the screen. «إسكندرية» in a file name
+    and «الاسكندرية» in the branch list are the same branch.
+  - **It reads, then it asks, then it writes.** The first press writes nothing and reports exactly
+    what it would write — read, matched, to be written, already right, repeated, and the rows it
+    cannot settle. The same files are posted again for the real thing, so the run cannot differ from
+    what was agreed to, and nothing of the sheet is held on the server in between.
+  - **A row whose holder is not certain is not written.** The holder is matched by the name, and by
+    the branch where the name alone is not enough; where it is still not enough the row waits, with
+    the nearest employees named beside it — code, name and branch — for somebody to tick one. Of the
+    1,025 rows in the department's current set, 835 matched by themselves and the rest were resolved
+    this way.
+  - **A row the sheet repeats is written once**, and the repeat is reported. Where the register and
+    the sheet disagree on a field, neither is written and the disagreement is reported: one of the
+    two is out of date and only a person knows which.
+  - **Whoever has left is imported too** («اللي مشوا من الشركه حط بردو الداتا بتاعتهم»): a leaver's
+    licence is a record of something that happened, and the register keeps it.
+  - A practice row that already carries a licence number and an issue date is filed as «صادرة»
+    rather than at the start of the cycle — the paper says the licence has been issued.
+  - **Its own permission on each register**, «استيراد كشوف رخص السلاح» and «استيراد كشوف رخص مزاولة
+    المهنة», which nobody is given by the update. One upload writes across every branch at once,
+    which is not the same authority as correcting one row.
 - **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
   then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
   and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each

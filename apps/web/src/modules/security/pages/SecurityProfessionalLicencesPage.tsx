@@ -11,7 +11,7 @@
 // Two acts, two dialogs: «نقل» moves the licence one step along its chain, and «تعديل» records what
 // the station said — the dates, which licence was issued, where it was filed. They are separate
 // because only one of them has a rule about what may follow what.
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   PROFESSIONAL_LICENCE_KINDS,
@@ -39,6 +39,13 @@ import { LicenceStepDialog } from '../components/LicenceStepDialog';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 import { evenGaps } from '../lib/register-columns';
 import { securityDate } from '../lib/security-date';
+import { UploadIcon } from '../../../shared/ui/icons';
+
+// Loaded on the click — see the weapon register's copy of this: the dialog is opened twice a year
+// and the table every day.
+const LicenceImportDialog = lazy(() =>
+  import('../components/LicenceImportDialog').then((m) => ({ default: m.LicenceImportDialog })),
+);
 
 const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -67,6 +74,7 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const [editing, setEditing] = useState<SecurityProfessionalLicenceDto | null>(null);
   /** The holder whose details are open, as the licence row knows them. */
   const [holder, setHolder] = useState<{ employeeId: string; code: string } | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const page = Number(sp.get('page') ?? '1');
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE));
@@ -243,6 +251,20 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     <PageContainer>
       <PageHeader
         title={t('security.professionalLicences.title')}
+        actions={
+          // Its own key, not `professionalLicence.edit`: one upload rewrites the register across
+          // every branch at once, which is not the same authority as correcting one row.
+          can('professionalLicence.import') ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              leftIcon={<UploadIcon className="h-4 w-4" />}
+              onClick={() => setImportOpen(true)}
+            >
+              {t('security.licenceImport.action')}
+            </Button>
+          ) : undefined
+        }
         toolbar={
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {PROFESSIONAL_LICENCE_STATUSES.map((one) => (
@@ -330,6 +352,19 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
         employeeId={holder?.employeeId ?? null}
         fallbackCode={holder?.code}
       />
+
+      {importOpen && (
+        <Suspense fallback={null}>
+          <LicenceImportDialog
+            register="practice"
+            open
+            onClose={() => setImportOpen(false)}
+            // An applied import writes rows this page is showing, and the stage counts in the
+            // header with them.
+            onApplied={() => void licences.refetch()}
+          />
+        </Suspense>
+      )}
 
       <LicenceStepDialog
         open={stepping !== null}

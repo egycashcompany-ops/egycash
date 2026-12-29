@@ -28,6 +28,7 @@ const to = (...toPlaceIds: string[]): ReportingLine => ({
 const box = (jobTitleId: string, line: ReportingLine | null): ReportingBox => ({
   id: `b-${jobTitleId}`,
   jobTitleId,
+  structure: 'branches',
   departmentCatalogId: 'it',
   sectionCatalogId: null,
   line,
@@ -60,6 +61,7 @@ const company = (
   over: Record<string, Partial<ReportingPerson>> = {},
   extra: ReportingPerson[] = [],
 ): ReportingSnapshot => ({
+  headOfficeBranchId: null,
   boxes,
   people: [
     person('gm', 'gm'),
@@ -152,6 +154,36 @@ describe('whom a move leaves without their manager', () => {
       kept: ['t4'],
       elsewhere: [],
     });
+  });
+
+  it('is no new job to move between the head office and a branch in the same title', () => {
+    // Each structure has its own box for the title. The head goes from the head office to Tanta: only
+    // Tanta’s people are plainly theirs there, as in a move between two branches.
+    const inBoth = (branchId: string): ReportingSnapshot => {
+      const base = company({ head: { branchId }, t2: { branchId: 'tanta' } });
+      return {
+        ...base,
+        headOfficeBranchId: 'cairo',
+        boxes: [
+          ...boxes.map((entry): ReportingBox => ({
+            ...entry,
+            id: `hq-${entry.id}`,
+            structure: 'headOffice',
+            line: entry.line && {
+              ...entry.line,
+              toPlaceIds: entry.line.toPlaceIds.map((id) => `hq-${id}`),
+            },
+          })),
+          ...boxes,
+        ],
+        people: base.people.map((entry) =>
+          ['t1', 't3'].includes(entry.id) ? { ...entry, branchId: 'alex' } : entry,
+        ),
+      };
+    };
+    const after = inBoth('tanta');
+    const moved = movedAway(after, 'head', { sole: TEAM, shared: [] }, 'hq-b-head');
+    expect(moved).toEqual({ asked: ['t1', 't3'], kept: ['t2'] });
   });
 
   it('is not a team given by name to whoever then takes its job', () => {

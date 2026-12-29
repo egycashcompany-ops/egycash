@@ -17,6 +17,7 @@ const box = {
   job: { ar: 'رئيس قسم الدعم الفني', en: 'Support head' },
   department: { ar: 'تكنولوجيا المعلومات', en: 'IT' },
   section: null,
+  structure: null,
   shown: true,
 };
 const named: EmployeeReportingDto = {

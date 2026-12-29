@@ -10,6 +10,10 @@
 // One change is in flight at a time, and the controls wait until the chart in the cache carries the
 // job's new version, so the next gesture never sends a stale one (§2.2, §6.1).
 //
+// TWO STRUCTURES (§12): «المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس واحد
+// للأفرع)». The switch beside «طباعة» says which one is on the page. It is the tiles, the chart, the
+// edits and the printed sheets alike: an edit in one leaves the other as it was.
+//
 // PRINTING (§2.4): «إمكانية طباعة كل إدارة بشكل A4 بالعرض وزرار لطباعة الكل أو اللى أحدده .. حطهم فوق
 // بجانب زر تعديل الهيكل». «طباعة» sits beside «تعديل الهيكل» and prints every department, or the
 // ones ticked, each on its own landscape sheet, from the chart already on the page.
@@ -17,9 +21,9 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   type Locale,
-  type OrgChartDepartmentDto,
   type OrgChartJobDto,
   type OrgChartSectionDto,
+  type OrgStructure,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
@@ -49,15 +53,19 @@ import {
 import {
   boxesWithoutLine,
   columnsOf,
+  departmentsIn,
   pickDepartment,
+  pickStructure,
   placesAfter,
   type PlaceChange,
+  type StructureDepartment,
 } from '../lib/chart-model';
 import { DepartmentTiles } from '../components/DepartmentTiles';
 import { ChartBoard, type ChartActions } from '../components/ChartBoard';
 import { PrintChartDialog } from '../components/PrintChartDialog';
 import { ReportingLineDialog } from '../components/ReportingLineDialog';
 import { ReportingNotice } from '../components/ReportingNotice';
+import { StructureSwitch } from '../components/StructureSwitch';
 import { chartPaperHtml } from '../lib/chart-print';
 import {
   AddJobDialog,
@@ -112,13 +120,15 @@ export const OrgChartPage = (): JSX.Element => {
     setLine.isPending ||
     chart.isFetching;
 
+  const structure = pickStructure(chart.data, params.get('structure'));
+  const twoStructures = chart.data !== undefined && chart.data.headOfficeBranchId !== null;
   // By name in the current language (§2.1); the server's order is by the Arabic name.
   const departments = useMemo(
     () =>
-      [...(chart.data?.departments ?? [])].sort((a, b) =>
+      (chart.data === undefined ? [] : departmentsIn(chart.data, structure)).sort((a, b) =>
         localized(a.name, locale).localeCompare(localized(b.name, locale), locale),
       ),
-    [chart.data, locale],
+    [chart.data, structure, locale],
   );
   const jobs = chart.data?.jobs ?? [];
   // A link to a department from before it was linked to the company list still opens it.
@@ -148,6 +158,15 @@ export const OrgChartPage = (): JSX.Element => {
     next.set('dept', key);
     setParams(next, { replace: true });
   };
+  /** The other structure, on the same department where it has it. */
+  const show = (next: OrgStructure): void => {
+    const url = new URLSearchParams(params);
+    if (next === 'branches') url.set('structure', next);
+    else url.delete('structure');
+    setParams(url, { replace: true });
+    // What was typed was for these departments; the others may be too few to have a box to clear it in.
+    setSearch('');
+  };
 
   /** One change of one job's places, through the job's own update; the chart refreshes after it. */
   const change = (job: OrgChartJobDto, placeChange: PlaceChange, after?: () => void): void => {
@@ -170,19 +189,20 @@ export const OrgChartPage = (): JSX.Element => {
     canAddSection,
     canEditSection,
     busy,
-    onMove: (job, from, to) => change(job, { kind: 'move', departmentCatalogId, from, to }),
+    onMove: (job, from, to) =>
+      change(job, { kind: 'move', structure, departmentCatalogId, from, to }),
     // The column's new order, the whole of it (§5.7); a chart that moved on meanwhile is refused
     // with STALE_DOCUMENT and refetched, as a stale job version is.
     onReorder: (sectionCatalogId, jobTitleIds) =>
       orderColumn.mutate(
-        { departmentCatalogId, sectionCatalogId, jobTitleIds },
+        { structure, departmentCatalogId, sectionCatalogId, jobTitleIds },
         {
           onSuccess: () => toast.success(t('organization.chart.orderSaved')),
           onError: () => void chart.refetch(),
         },
       ),
     onRemove: (job, sectionCatalogId) =>
-      change(job, { kind: 'remove', departmentCatalogId, sectionCatalogId }),
+      change(job, { kind: 'remove', structure, departmentCatalogId, sectionCatalogId }),
     onAddJob: (sectionCatalogId) => setOpen({ kind: 'addJob', sectionCatalogId }),
     onAddSection: () => setOpen({ kind: 'addSection' }),
     onRename: (section) => setOpen({ kind: 'rename', section }),
@@ -203,7 +223,7 @@ export const OrgChartPage = (): JSX.Element => {
   const withoutLine = canReport && department !== null ? boxesWithoutLine(department, jobs) : 0;
 
   /** One landscape sheet per department, from the chart on the page (§2.4). */
-  const print = (chosen: readonly OrgChartDepartmentDto[]): void => {
+  const print = (chosen: readonly StructureDepartment[]): void => {
     // A paper is Latin for everyone, whoever prints it: built, its printed-on day included,
     // inside `withLatinFigures` (`chartPaperHtml`).
     const html = chartPaperHtml({ chosen, jobs, locale, t });
@@ -228,17 +248,20 @@ export const OrgChartPage = (): JSX.Element => {
       ]}
       // Only over a chart on screen: the error state renders no dialog, so its buttons would do nothing.
       actions={
-        !chart.isError && departments.length > 0 ? (
+        !chart.isError && (twoStructures || departments.length > 0) ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<PrinterIcon className="h-4 w-4" />}
-              onClick={() => setOpen({ kind: 'print' })}
-            >
-              {t('organization.chart.print')}
-            </Button>
-            {mayEdit && (
+            {twoStructures && <StructureSwitch value={structure} onChange={show} />}
+            {departments.length > 0 && (
+              <Button
+                size="sm"
+                variant="secondary"
+                leftIcon={<PrinterIcon className="h-4 w-4" />}
+                onClick={() => setOpen({ kind: 'print' })}
+              >
+                {t('organization.chart.print')}
+              </Button>
+            )}
+            {departments.length > 0 && mayEdit && (
               <Button size="sm" onClick={() => setEditing((on) => !on)}>
                 {editing ? t('organization.chart.doneEditing') : t('organization.chart.edit')}
               </Button>
@@ -392,6 +415,7 @@ export const OrgChartPage = (): JSX.Element => {
       {open?.kind === 'stop' && (
         <StopSectionDialog
           section={open.section}
+          structure={twoStructures ? structure : null}
           locale={locale}
           pending={stopSection.isPending}
           onClose={close}
@@ -399,7 +423,7 @@ export const OrgChartPage = (): JSX.Element => {
             stopSection.mutate(
               {
                 id: open.section.sectionCatalogId ?? '',
-                body: { version: open.section.catalogVersion ?? 0 },
+                body: { structure, version: open.section.catalogVersion ?? 0 },
               },
               doneThenClose(t('organization.chart.sectionStopped')),
             )
@@ -446,7 +470,12 @@ export const OrgChartPage = (): JSX.Element => {
             if (job === undefined) return;
             change(
               job,
-              { kind: 'add', departmentCatalogId, sectionCatalogId: open.sectionCatalogId },
+              {
+                kind: 'add',
+                structure,
+                departmentCatalogId,
+                sectionCatalogId: open.sectionCatalogId,
+              },
               close,
             );
           }}

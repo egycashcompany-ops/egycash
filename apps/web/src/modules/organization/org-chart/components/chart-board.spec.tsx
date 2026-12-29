@@ -5,20 +5,21 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import {
-  type OrgChartDepartmentDto,
   type OrgChartJobDto,
   type ReportingLineDto,
 } from '@ecms/contracts';
 import { localeSlice } from '../../../../store/localeSlice';
-import { columnsOf } from '../lib/chart-model';
+import { columnsOf, type StructureDepartment } from '../lib/chart-model';
 import { ChartBoard, type ChartActions } from './ChartBoard';
 import { DepartmentTiles } from './DepartmentTiles';
+import { StructureSwitch } from './StructureSwitch';
 
 const OPS = 'a'.repeat(24);
 const TREASURY = 'c'.repeat(24);
 
-const ops: OrgChartDepartmentDto = {
+const ops: StructureDepartment = {
   key: `catalog:${OPS}`,
+  structure: 'branches',
   departmentCatalogId: OPS,
   editable: true,
   name: { ar: 'العمليات', en: 'Operations' },
@@ -43,14 +44,14 @@ const ops: OrgChartDepartmentDto = {
     },
   ],
 };
-const movement: OrgChartDepartmentDto = {
+const movement: StructureDepartment = {
   ...ops,
   key: 'catalog:m',
   departmentCatalogId: 'e'.repeat(24),
   name: { ar: 'الحركة', en: 'Movement' },
   sections: [],
 };
-const legacy: OrgChartDepartmentDto = {
+const legacy: StructureDepartment = {
   ...movement,
   key: 'name:قديمة',
   departmentCatalogId: null,
@@ -64,21 +65,21 @@ const jobs: OrgChartJobDto[] = [
     code: 'J1',
     name: { ar: 'أمين خزينة', en: 'Cashier' },
     version: 1,
-    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
+    places: [{ id: 'place', structure: 'branches' as const, reporting: null, departmentCatalogId: OPS, sectionCatalogId: TREASURY, shown: true, position: null }],
   },
   {
     id: 'j2',
     code: 'J2',
     name: { ar: 'مدير العمليات', en: 'Ops manager' },
     version: 1,
-    places: [{ id: 'place', reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', structure: 'branches' as const, reporting: null, departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null }],
   },
   {
     id: 'j3',
     code: 'J3',
     name: { ar: 'سائق', en: 'Driver' },
     version: 1,
-    places: [{ id: 'place', reporting: null, departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
+    places: [{ id: 'place', structure: 'branches' as const, reporting: null, departmentCatalogId: 'e'.repeat(24), sectionCatalogId: null, shown: true, position: null }],
   },
 ];
 
@@ -113,7 +114,7 @@ const render = (node: JSX.Element): string => {
 };
 
 const board = (
-  department: OrgChartDepartmentDto,
+  department: StructureDepartment,
   editing: boolean,
   over?: Partial<ChartActions>,
 ): string =>
@@ -182,7 +183,7 @@ describe('the org chart board', () => {
 // three jobs in one column.
 describe('reordering a column', () => {
   const MARKETING = 'f'.repeat(24);
-  const marketing: OrgChartDepartmentDto = {
+  const marketing: StructureDepartment = {
     ...movement,
     key: `catalog:${MARKETING}`,
     departmentCatalogId: MARKETING,
@@ -190,7 +191,7 @@ describe('reordering a column', () => {
     sections: [],
   };
   const at = (position: number | null) => [
-    { id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
+    { id: 'place', structure: 'branches' as const, reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: null, shown: true, position },
   ];
   const three: OrgChartJobDto[] = [
     { id: 'm1', code: 'M1', name: { ar: 'اخصائى اول تسويق', en: 'Senior' }, version: 1, places: at(1) },
@@ -238,7 +239,7 @@ describe('reordering a column', () => {
 
   it('offers no order controls in a section stopped in the company list (the server refuses them)', () => {
     const LOCKED = '9'.repeat(24);
-    const withLocked: OrgChartDepartmentDto = {
+    const withLocked: StructureDepartment = {
       ...marketing,
       sections: [
         { key: `catalog:${LOCKED}`, sectionCatalogId: LOCKED, editable: false, name: { ar: 'موقوف', en: 'Stopped' }, branches: [], catalogVersion: 0 },
@@ -249,7 +250,7 @@ describe('reordering a column', () => {
       code: id,
       name: { ar: name, en: name },
       version: 1,
-      places: [{ id: 'place', reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
+      places: [{ id: 'place', structure: 'branches' as const, reporting: null, departmentCatalogId: MARKETING, sectionCatalogId: LOCKED, shown: true, position: null }],
     });
     const html = render(
       <ChartBoard
@@ -278,6 +279,7 @@ describe('who each job answers to (P-ORG-4)', () => {
     job: { ar: job, en: job },
     department: { ar: 'العمليات', en: 'Operations' },
     section: null,
+    structure: null,
     shown: true,
   });
   const line = (over: Partial<ReportingLineDto>): ReportingLineDto => ({
@@ -294,7 +296,7 @@ describe('who each job answers to (P-ORG-4)', () => {
       name: { ar: 'مدير العمليات', en: 'Ops manager' },
       version: 1,
       places: [
-        { id: 'p-own', departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null, reporting },
+        { id: 'p-own', structure: 'branches', departmentCatalogId: OPS, sectionCatalogId: null, shown: true, position: null, reporting },
       ],
     };
     return render(
@@ -370,5 +372,22 @@ describe('the department tiles', () => {
 
   it('tags a department not linked to the company list', () => {
     expect(tiles(ops.key)).toContain('غير مربوطة');
+  });
+});
+
+describe('two structures (§12)', () => {
+  it('the switch names both and says which one is on the page', () => {
+    const html = render(<StructureSwitch value="branches" onChange={noop} />);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>المقر الرئيسي</);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>الفروع</);
+  });
+
+  it('the head office’s department counts no branches: it is one', () => {
+    expect(board(ops, false)).toContain('موجودة في 1 فروع');
+    const html = board({ ...ops, structure: 'headOffice' }, false);
+    expect(html).toContain('المقر الرئيسي');
+    expect(html).not.toContain('موجودة في');
+    // Its jobs are its own: the fixture’s are all in the branches’ structure.
+    expect(html).not.toContain('أمين خزينة');
   });
 });

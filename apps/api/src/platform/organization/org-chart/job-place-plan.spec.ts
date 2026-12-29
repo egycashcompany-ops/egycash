@@ -2,7 +2,7 @@
 // same row — the difference between keeping a reporting line and losing it.
 import { describe, expect, it } from 'vitest';
 import { indexOrgChart, type ChartInput } from './org-chart.groups';
-import { planPlaces, type PlaceKeyed, type StoredPlace } from './job-place-plan';
+import { labelPlaces, planPlaces, type PlaceKeyed, type StoredPlace } from './job-place-plan';
 
 const IT = 'it';
 const HR = 'hr';
@@ -38,12 +38,14 @@ const chart = (): ChartInput => {
       createdAt: at,
     })),
     branches: [{ id: 'b1', name: { ar: 'فرع', en: 'Branch' } }],
+    headOfficeBranchId: null,
     jobs: [],
     places: [],
   };
 };
 
 const place = (departmentCatalogId: string, section: string | null): PlaceKeyed => ({
+  structure: 'branches',
   departmentCatalogId,
   sectionCatalogId: section === null ? null : `${departmentCatalogId}-${section}`,
 });
@@ -118,5 +120,66 @@ describe('planPlaces — a move inside a department keeps the row', () => {
       remove: ['p1'],
       move: [],
     });
+  });
+});
+
+describe('planPlaces — two structures (org-chart design §12)', () => {
+  /** `b1` is the head office and `b2` a branch, which has IT and its section «a» alone. */
+  const two = (): ChartInput => {
+    const one = chart();
+    return {
+      ...one,
+      headOfficeBranchId: 'b1',
+      branches: [...one.branches, { id: 'b2', name: { ar: 'طنطا', en: 'Tanta' } }],
+      departmentRows: [
+        ...one.departmentRows,
+        { ...one.departmentRows[0], id: 'row-it-2', branchId: 'b2' } as never,
+      ],
+      sectionRows: [
+        ...one.sectionRows,
+        {
+          ...one.sectionRows[0],
+          id: 'row-it-a-2',
+          branchId: 'b2',
+          departmentId: 'row-it-2',
+        } as never,
+      ],
+    };
+  };
+  const atHeadOffice = (department: string, section: string | null): PlaceKeyed => ({
+    ...place(department, section),
+    structure: 'headOffice',
+  });
+  const planTwo = (has: StoredPlace[], wants: PlaceKeyed[]) =>
+    planPlaces(has, wants, indexOrgChart(two()), true);
+
+  it('one place in each structure is two places', () => {
+    expect(planTwo([stored('p1', IT, 'a')], [place(IT, 'a'), atHeadOffice(IT, 'a')])).toMatchObject(
+      {
+        toAdd: [atHeadOffice(IT, 'a')],
+        toRemove: [],
+        toMove: [],
+      },
+    );
+  });
+
+  it('a place gone in one structure and come in the other is no move: its line is not the other’s', () => {
+    expect(planTwo([stored('p1', IT, 'a')], [atHeadOffice(IT, 'b')])).toMatchObject({
+      toAdd: [atHeadOffice(IT, 'b')],
+      toRemove: [{ id: 'p1' }],
+      toMove: [],
+    });
+  });
+
+  it('refuses a department or a section the structure’s branches do not have', () => {
+    expect(planTwo([], [place(HR, null)])).toHaveProperty('refused');
+    expect(planTwo([], [place(IT, 'b')])).toHaveProperty('refused');
+    expect(planTwo([], [atHeadOffice(HR, 'b'), place(IT, 'a')])).not.toHaveProperty('refused');
+  });
+
+  it('says which structure in the history, once there are two', () => {
+    const places = [place(IT, 'a'), atHeadOffice(IT, null)];
+    expect(labelPlaces(places, two())).toEqual(['it › it-a (الفروع)', 'it (المقر الرئيسي)']);
+    expect(labelPlaces([place(IT, 'a')], chart())).toEqual(['it › it-a']);
   });
 });

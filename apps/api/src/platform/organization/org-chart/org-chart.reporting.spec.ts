@@ -118,6 +118,7 @@ const chart = (
   const place = (key: keyof typeof ID, sectionCatalogId: string | null): ChartPlace => ({
     id: ID[key],
     jobTitleId: `j-${key}`,
+    structure: 'branches',
     departmentCatalogId: 'it',
     sectionCatalogId,
     position: null,
@@ -198,6 +199,7 @@ const chart = (
         createdAt: at,
       },
     ],
+    headOfficeBranchId: null,
     branches: [
       { id: 'cairo', name: { ar: 'القاهرة', en: 'Cairo' } },
       { id: 'alex', name: { ar: 'الإسكندرية', en: 'Alexandria' } },
@@ -352,5 +354,73 @@ describe('the boxes a line names, as they are stored', () => {
     expect(String(toPlaceId)).toBe(head);
     expect(targetsStored({ toPlaceId })).toEqual([head]);
     expect(targetsStored({ toPlaceId: null })).toEqual([]);
+  });
+});
+
+describe('refuseLine with two structures (org-chart design §12)', () => {
+  /** Cairo is the head office. The technician is in both; the manager is at the head office. */
+  const two = (): ChartInput => {
+    const one = chart();
+    const gm = { ...one.places[0], structure: 'headOffice' } as ChartPlace;
+    const tech = one.places[2] as ChartPlace;
+    return {
+      ...one,
+      headOfficeBranchId: 'cairo',
+      departmentRows: [
+        ...one.departmentRows,
+        { ...one.departmentRows[0], id: 'row-it-alex', branchId: 'alex' } as never,
+      ],
+      sectionRows: [
+        ...one.sectionRows,
+        {
+          ...one.sectionRows[0],
+          id: 'row-support-alex',
+          branchId: 'alex',
+          departmentId: 'row-it-alex',
+        } as never,
+      ],
+      places: [gm, tech, { ...tech, id: 'hq-tech', structure: 'headOffice' }],
+    };
+  };
+  const refuse = (placeId: string, line: ReportingLine) => {
+    const input = two();
+    const place = input.places.find((p) => p.id === placeId);
+    if (place === undefined) throw new Error('no place');
+    return refuseLine(place, line, input, boxesOf(input, indexOrgChart(input)));
+  };
+
+  it('takes a line from the branches to the head office', () => {
+    expect(refuse(ID.tech, to(ID.gm))).toBeNull();
+    expect(refuse(ID.tech, to(ID.gm, [{ branchId: 'alex', toPlaceIds: [ID.gm] }]))).toBeNull();
+  });
+
+  it('says which structure each job of a circle is in, when it crosses from one to the other', () => {
+    const input = two();
+    const places = input.places.map((place) =>
+      place.id === ID.gm ? { ...place, reporting: { ...to(ID.tech), version: 1 } } : place,
+    );
+    const crossing = { ...input, places };
+    const boxes = boxesOf(crossing, indexOrgChart(crossing));
+    const judged = refuseLine(places[1] as ChartPlace, to(ID.gm), crossing, boxes);
+    expect(judged?.code).toBe(ErrorCodes.REPORTING_LOOP);
+    expect(judged?.details?.map((job) => job.message)).toEqual([
+      'أخصائي (الفروع)',
+      expect.stringMatching(/ \(Branches\)$/),
+      'المدير (المقر الرئيسي)',
+      expect.stringMatching(/ \(Head office\)$/),
+    ]);
+  });
+
+  it('refuses an exception for a branch nobody in the box can work in', () => {
+    const invalid = { code: ErrorCodes.REPORTING_TARGET_INVALID };
+    expect(refuse(ID.tech, to([], [{ branchId: 'cairo', toPlaceIds: [ID.gm] }]))).toMatchObject(
+      invalid,
+    );
+    expect(refuse('hq-tech', to([], [{ branchId: 'cairo', toPlaceIds: [ID.gm] }]))).toMatchObject(
+      invalid,
+    );
+    expect(refuse('hq-tech', to([], [{ branchId: 'alex', toPlaceIds: [ID.gm] }]))).toMatchObject(
+      invalid,
+    );
   });
 });

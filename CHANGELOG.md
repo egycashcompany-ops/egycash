@@ -39,6 +39,16 @@ its entry here in the same PR.
   - The start date and the end of the probation move with it, if they were taken from the old date.
   - A date before the end of an earlier employment here is refused. Signed contracts and closed payroll months do not
     change.
+- **The head office and the branches each have their own org chart** (owner, 2026-12-29: «المهندسين (المقر الرئيسي) ليه
+  هيكل .. وباقى الأفرع ليهم هيكل مختلف»). A switch beside «طباعة» goes from one to the other: «المقر الرئيسي | الفروع».
+  - The branches' chart starts with the job titles the branches have, and no others. The jobs were divided once, by
+    where the people who hold them work; a job nobody holds stayed with the head office.
+  - Each has its own departments, order and «يتبع», and prints on its own. An edit in one leaves the other as it was,
+    except a section's name, which is the company's. Stopping a section stops it in the structure shown.
+  - A job in the branches may answer to one at the head office. Everybody's direct manager is read from the structure of
+    the branch they work in.
+  - The job title's form asks which of the two a place is in.
+  - No new permission.
 - **Several files at once into a Compliance folder** (owner, 2026-12-28: «عايز إمكانية إن يكون فى رفع لأكثر من ملف مره
   واحده بدل ملف ملف»). «رفع ملفات» in a folder of «الملفات» takes as many PDF, Word and Excel files as are picked or
   dropped, up to 20 MB each.

@@ -20,6 +20,7 @@ const person = (id: string, over: Partial<ReportingPerson> = {}): ReportingPerso
 const box = (id: string, jobTitleId: string, toPlaceId: string | null) => ({
   id,
   jobTitleId,
+  structure: 'branches',
   departmentCatalogId: 'it',
   sectionCatalogId: null,
   line: toPlaceId === null ? null : { isTop: false, toPlaceIds: [toPlaceId], exceptions: [] },
@@ -27,6 +28,7 @@ const box = (id: string, jobTitleId: string, toPlaceId: string | null) => ({
 /** Two technicians given to a stand-in when the head left, and somebody holding the head's job now. */
 const company = (...people: ReportingPerson[]): ReportingSnapshot =>
   ({
+    headOfficeBranchId: null,
     boxes: [box(HEAD, 'head', null), box('box-tech', 'tech', HEAD), box('box-aide', 'aide', null)],
     people,
   }) as unknown as ReportingSnapshot;

@@ -6,7 +6,8 @@
 //   1. a PERSONAL line — «تبعية خاصة», one named manager — while that person is employed;
 //   2. the CHART: the box above E's own box, for b. Its holders working in b; with none there, all
 //      its holders when they work in ONE branch — a head at headquarters serves everybody — and
-//      nobody when they work in several: another branch's manager is not Maadi's. With several boxes
+//      nobody when they work in several: another branch's manager is not Maadi's. A job that the head
+//      office has too is in several, though its box there is another one (§4.2). With several boxes
 //      above, each is asked this by itself and the holders of all of them are E's managers;
 //   3. the FILE: the manager typed on E's own record, while there is no box above E's. What the
 //      system did before the chart had lines, and nothing else reads it;
@@ -23,7 +24,9 @@
 // leave in the lines ends the walk instead of hanging it.
 
 import {
+  structureOfBranch,
   superiorPlacesOf,
+  type OrgStructure,
   type ReportingGap,
   type ReportingLine,
   type ReportingSource,
@@ -33,6 +36,8 @@ import {
 export interface ReportingBox {
   id: string;
   jobTitleId: string;
+  /** The head office's structure, or the one the other branches share. */
+  structure: OrgStructure;
   departmentCatalogId: string;
   /** null: directly under the department. */
   sectionCatalogId: string | null;
@@ -62,6 +67,8 @@ export interface ReportingPerson {
 }
 
 export interface ReportingSnapshot {
+  /** The branch whose people stand in the head office's structure; null while there is one for all. */
+  headOfficeBranchId: string | null;
   boxes: readonly ReportingBox[];
   /** Every EMPLOYED person, whatever branch. */
   people: readonly ReportingPerson[];
@@ -101,18 +108,21 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
   const personById = new Map(people.map((person) => [person.id, person]));
   const boxById = new Map(snapshot.boxes.map((box) => [box.id, box]));
 
-  const placeKey = (jobTitleId: string, departmentCatalogId: string): string =>
-    `${jobTitleId}|${departmentCatalogId}`;
+  const placeKey = (
+    structure: OrgStructure,
+    jobTitleId: string,
+    departmentCatalogId: string,
+  ): string => `${structure}|${jobTitleId}|${departmentCatalogId}`;
   const boxesByPlace = new Map<string, ReportingBox[]>();
   for (const box of snapshot.boxes) {
-    const key = placeKey(box.jobTitleId, box.departmentCatalogId);
+    const key = placeKey(box.structure, box.jobTitleId, box.departmentCatalogId);
     const list = boxesByPlace.get(key);
     if (list === undefined) boxesByPlace.set(key, [box]);
     else list.push(box);
   }
 
   /**
-   * Design §4.2: the box in their own section (directly under the department, for a section the
+   * Design §4.2: in the structure of the branch they work in, the box in their own section (directly under the department, for a section the
    * company list does not know); with no section, the title's only box in the department. A title
    * that sits elsewhere in the department is not theirs: taking it would also make them the manager
    * of the people under it.
@@ -121,7 +131,9 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     if (person.jobTitleId === null || person.departmentCatalogId === null) {
       return { gap: 'notOnChart' };
     }
-    const boxes = boxesByPlace.get(placeKey(person.jobTitleId, person.departmentCatalogId)) ?? [];
+    const structure = structureOfBranch(person.branchId, snapshot.headOfficeBranchId);
+    const boxes =
+      boxesByPlace.get(placeKey(structure, person.jobTitleId, person.departmentCatalogId)) ?? [];
     const exact = boxes.find((box) => box.sectionCatalogId === person.sectionCatalogId);
     const [only] = boxes;
     if (exact !== undefined) return { box: exact };
@@ -140,12 +152,22 @@ export const resolveReporting = (snapshot: ReportingSnapshot): ReportingTree => 
     else list.push(person);
   }
 
+  /** Does the head office have this job as well, in its own structure, and somebody in it? */
+  const isHeldAtHeadOffice = (boxId: string): boolean => {
+    const box = boxById.get(boxId);
+    if (box?.structure !== 'branches') return false;
+    const there = boxesByPlace.get(placeKey('headOffice', box.jobTitleId, box.departmentCatalogId));
+    const twin = there?.find((other) => other.sectionCatalogId === box.sectionCatalogId);
+    return twin !== undefined && holdersByBox.has(twin.id);
+  };
+
   /** Who holds a box for somebody working in a branch (rule 2). */
   const holdersFor = (boxId: string, person: ReportingPerson): ReportingPerson[] => {
     const holders = (holdersByBox.get(boxId) ?? []).filter((holder) => holder.id !== person.id);
     const here = holders.filter((holder) => holder.branchId === person.branchId);
     if (here.length > 0) return here;
-    return new Set(holders.map((holder) => holder.branchId)).size === 1 ? holders : [];
+    const isOneBranch = new Set(holders.map((holder) => holder.branchId)).size === 1;
+    return isOneBranch && !isHeldAtHeadOffice(boxId) ? holders : [];
   };
 
   /** The same of several boxes. Nobody sits in two, so nobody is named twice. */

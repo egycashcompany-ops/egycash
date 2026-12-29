@@ -2,20 +2,32 @@
 // department, or one of its sections; several allowed. It describes the structure and blocks nothing.
 //
 // The chart reads and writes the very same rows, so the department and section choices come from the
-// chart's own read: only departments and sections that can take a new place are offered. A place the
+// chart's own read: only departments and sections that can take a new place are offered, those of the
+// structure chosen first, the head office's or the branches' (§12), where the company has the two. A place the
 // job already has under a stopped section stays listed, tagged «موقوف», and is sent back as it is.
 import { useMemo, useState } from 'react';
-import { JOB_PLACES_MAX, type JobTitlePlaceDto, type Locale } from '@ecms/contracts';
+import {
+  JOB_PLACES_MAX,
+  ORG_STRUCTURES,
+  type JobPlaceInput,
+  type JobTitlePlaceDto,
+  type Locale,
+  type OrgStructure,
+} from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Badge } from '../../../../shared/ui/Badge';
 import { Button } from '../../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
-import { Field } from '../../../../shared/ui/form';
+import { Field, Select } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
+import { cn } from '../../../../shared/lib/cn';
 import { localized } from '../../../../shared/lib/format';
+import { departmentsIn } from '../../org-chart/lib/chart-model';
 import { useOrgChart } from '../../org-chart/org-chart-queries';
 
 export interface PlaceRow {
+  /** Null while the company has one structure: then the row does not say which. */
+  structure: OrgStructure | null;
   departmentCatalogId: string;
   sectionCatalogId: string | null;
   departmentName: { ar: string; en: string };
@@ -26,10 +38,15 @@ export interface PlaceRow {
 /** The empty value of the section picker: «directly under the department». */
 const DIRECT = '__direct__';
 
-const sameRow = (
-  a: PlaceRow,
-  b: { departmentCatalogId: string; sectionCatalogId: string | null },
-): boolean =>
+/** The row as the job's save sends it. */
+export const placeInputOf = (row: PlaceRow): JobPlaceInput => ({
+  structure: row.structure ?? 'branches',
+  departmentCatalogId: row.departmentCatalogId,
+  sectionCatalogId: row.sectionCatalogId,
+});
+
+const sameRow = (a: PlaceRow, b: PlaceRow): boolean =>
+  a.structure === b.structure &&
   a.departmentCatalogId.toLowerCase() === b.departmentCatalogId.toLowerCase() &&
   (a.sectionCatalogId?.toLowerCase() ?? null) === (b.sectionCatalogId?.toLowerCase() ?? null);
 
@@ -38,6 +55,7 @@ export const placeLabel = (row: PlaceRow, locale: Locale, direct: string): strin
 
 /** A job's stored place as a row of this field (and of the detail page's card). */
 export const placeRowOf = (place: JobTitlePlaceDto): PlaceRow => ({
+  structure: place.structure,
   departmentCatalogId: place.department.departmentCatalogId,
   sectionCatalogId: place.section?.sectionCatalogId ?? null,
   departmentName: place.department.name,
@@ -72,12 +90,15 @@ export const PlaceRows = ({
     <ul className="space-y-1.5">
       {rows.map((row) => (
         <li
-          key={`${row.departmentCatalogId}|${row.sectionCatalogId ?? ''}`}
+          key={`${row.structure ?? ''}|${row.departmentCatalogId}|${row.sectionCatalogId ?? ''}`}
           className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 py-1 text-sm dark:border-slate-700"
         >
-          <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200">
+          <span className="min-w-0 flex-1 break-words text-slate-700 dark:text-slate-200">
             {placeLabel(row, locale, t('organization.chart.direct'))}
           </span>
+          {row.structure !== null && (
+            <Badge tone="neutral">{t(`organization.chart.structure.${row.structure}`)}</Badge>
+          )}
           {!row.shown && <Badge tone="warning">{t('organization.jobTitles.places.stopped')}</Badge>}
           {onRemove !== undefined && (
             <Button
@@ -107,15 +128,18 @@ export const JobPlacesField = ({
 }): JSX.Element => {
   const t = useT();
   const chart = useOrgChart();
+  const twoStructures = chart.data !== undefined && chart.data.headOfficeBranchId !== null;
+  const [picked, setPicked] = useState<OrgStructure>('headOffice');
+  const structure: OrgStructure = twoStructures ? picked : 'branches';
   const [departmentId, setDepartmentId] = useState('');
   const [sectionId, setSectionId] = useState(DIRECT);
 
   const departments = useMemo(
     () =>
-      (chart.data?.departments ?? [])
+      (chart.data === undefined ? [] : departmentsIn(chart.data, structure))
         .filter((d) => d.editable && d.departmentCatalogId !== null)
         .sort(byName(locale)),
-    [chart.data, locale],
+    [chart.data, structure, locale],
   );
   const department = departments.find((d) => d.departmentCatalogId === departmentId);
   const sections = (department?.sections ?? [])
@@ -132,6 +156,7 @@ export const JobPlacesField = ({
       return;
     }
     const row: PlaceRow = {
+      structure: twoStructures ? structure : null,
       departmentCatalogId: department.departmentCatalogId,
       sectionCatalogId: section?.sectionCatalogId ?? null,
       departmentName: department.name,
@@ -162,7 +187,30 @@ export const JobPlacesField = ({
             {t('organization.jobTitles.places.optionsFailed')}
           </p>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <div
+            className={cn(
+              'grid gap-3 sm:items-end',
+              twoStructures ? 'sm:grid-cols-[auto_1fr_1fr_auto]' : 'sm:grid-cols-[1fr_1fr_auto]',
+            )}
+          >
+            {twoStructures && (
+              <Field label={t('organization.chart.structure.label')}>
+                <Select
+                  value={structure}
+                  onChange={(e) => {
+                    setPicked(e.target.value === 'headOffice' ? 'headOffice' : 'branches');
+                    setDepartmentId('');
+                    setSectionId(DIRECT);
+                  }}
+                >
+                  {ORG_STRUCTURES.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`organization.chart.structure.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label={t('organization.field.department')}>
               <SearchableSelect
                 value={departmentId}

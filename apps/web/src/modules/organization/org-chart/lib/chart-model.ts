@@ -8,15 +8,53 @@ import {
   type OrgChartDto,
   type OrgChartJobDto,
   type OrgChartJobPlaceDto,
+  type OrgStructure,
+  structureOfBranch,
 } from '@ecms/contracts';
+import { translate } from '../../../../platform/localization/i18n';
 
 const lower = (id: string | null): string | null => (id === null ? null : id.toLowerCase());
 
+/**
+ * A department as one structure has it (design §12): the head office's, or the one the other branches
+ * share. Everything below reads the structure off the department it is given.
+ */
+export type StructureDepartment = OrgChartDepartmentDto & { structure: OrgStructure };
+
+/** The structure a `?structure=` names. The head office's first; a company with none has one structure. */
+export const pickStructure = (
+  chart: Pick<OrgChartDto, 'headOfficeBranchId'> | undefined,
+  asked: string | null,
+): OrgStructure =>
+  asked === 'branches' || chart == null || chart.headOfficeBranchId === null
+    ? 'branches'
+    : 'headOffice';
+
+/** One structure's departments, each with that structure's branches and sections only. */
+export const departmentsIn = (
+  chart: Pick<OrgChartDto, 'headOfficeBranchId' | 'departments'>,
+  structure: OrgStructure,
+): StructureDepartment[] => {
+  const here = (branch: { id: string }): boolean =>
+    structureOfBranch(branch.id, chart.headOfficeBranchId) === structure;
+  return chart.departments
+    .map((department) => ({
+      ...department,
+      structure,
+      branches: department.branches.filter(here),
+      linkedBranchIds: department.linkedBranchIds.filter((id) => here({ id })),
+      sections: department.sections
+        .map((section) => ({ ...section, branches: section.branches.filter(here) }))
+        .filter((section) => section.branches.length > 0),
+    }))
+    .filter((department) => department.branches.length > 0);
+};
+
 /** The tile a `?dept=` key opens: that one, else the first (an unknown key is not an error). */
 export const pickDepartment = (
-  departments: readonly OrgChartDepartmentDto[],
+  departments: readonly StructureDepartment[],
   key: string | null,
-): OrgChartDepartmentDto | null => departments.find((d) => d.key === key) ?? departments[0] ?? null;
+): StructureDepartment | null => departments.find((d) => d.key === key) ?? departments[0] ?? null;
 
 export interface DepartmentColumns {
   /** Jobs placed directly under the department. */
@@ -34,7 +72,7 @@ export interface DepartmentColumns {
  * (`org-chart.order.ts`), so what is dragged is what it compares against.
  */
 export const columnsOf = (
-  department: OrgChartDepartmentDto,
+  department: StructureDepartment,
   jobs: readonly OrgChartJobDto[],
 ): DepartmentColumns => {
   type Entry = { job: OrgChartJobDto; position: number | null; at: number };
@@ -45,7 +83,8 @@ export const columnsOf = (
   if (entryId === null) return { direct: [], bySection: new Map(), jobCount: 0 };
   jobs.forEach((job, at) => {
     for (const place of job.places) {
-      if (!place.shown || place.departmentCatalogId.toLowerCase() !== entryId) continue;
+      if (!place.shown || place.structure !== department.structure) continue;
+      if (place.departmentCatalogId.toLowerCase() !== entryId) continue;
       counted.add(job.id);
       const entry = { job, position: place.position ?? null, at };
       if (place.sectionCatalogId === null) direct.push(entry);
@@ -119,44 +158,42 @@ export const moveTargets = (
     .map((section) => ({ sectionCatalogId: section.sectionCatalogId })),
 ];
 
-export type PlaceChange =
-  | { kind: 'add'; departmentCatalogId: string; sectionCatalogId: string | null }
-  | { kind: 'remove'; departmentCatalogId: string; sectionCatalogId: string | null }
-  | { kind: 'move'; departmentCatalogId: string; from: string | null; to: string | null };
+export type PlaceChange = Pick<JobPlaceInput, 'structure' | 'departmentCatalogId'> &
+  (
+    | { kind: 'add'; sectionCatalogId: string | null }
+    | { kind: 'remove'; sectionCatalogId: string | null }
+    | { kind: 'move'; from: string | null; to: string | null }
+  );
 
 const same = (a: JobPlaceInput, b: JobPlaceInput): boolean =>
+  a.structure === b.structure &&
   a.departmentCatalogId.toLowerCase() === b.departmentCatalogId.toLowerCase() &&
   lower(a.sectionCatalogId) === lower(b.sectionCatalogId);
 
 /**
- * The job's WHOLE set after one change — every place it has, stopped ones included (they are kept,
- * never dropped by a gesture elsewhere), with duplicates merged: a move onto a place the job already
+ * The job's WHOLE set after one change — every place it has, stopped ones and the other structure's
+ * included (they are kept, never dropped by a gesture elsewhere), with duplicates merged: a move onto a place the job already
  * has leaves one.
  */
 export const placesAfter = (job: OrgChartJobDto, change: PlaceChange): JobPlaceInput[] => {
+  const { structure, departmentCatalogId } = change;
+  const at = (sectionCatalogId: string | null): JobPlaceInput => ({
+    structure,
+    departmentCatalogId,
+    sectionCatalogId,
+  });
   const current: JobPlaceInput[] = job.places.map((place) => ({
+    structure: place.structure,
     departmentCatalogId: place.departmentCatalogId,
     sectionCatalogId: place.sectionCatalogId,
   }));
   let next: JobPlaceInput[];
   if (change.kind === 'add') {
-    next = [
-      ...current,
-      {
-        departmentCatalogId: change.departmentCatalogId,
-        sectionCatalogId: change.sectionCatalogId,
-      },
-    ];
+    next = [...current, at(change.sectionCatalogId)];
   } else if (change.kind === 'remove') {
-    const target = {
-      departmentCatalogId: change.departmentCatalogId,
-      sectionCatalogId: change.sectionCatalogId,
-    };
-    next = current.filter((place) => !same(place, target));
+    next = current.filter((place) => !same(place, at(change.sectionCatalogId)));
   } else {
-    const from = { departmentCatalogId: change.departmentCatalogId, sectionCatalogId: change.from };
-    const to = { departmentCatalogId: change.departmentCatalogId, sectionCatalogId: change.to };
-    next = current.map((place) => (same(place, from) ? to : place));
+    next = current.map((place) => (same(place, at(change.from)) ? at(change.to) : place));
   }
   const merged: JobPlaceInput[] = [];
   for (const place of next) if (!merged.some((kept) => same(kept, place))) merged.push(place);
@@ -166,12 +203,12 @@ export const placesAfter = (job: OrgChartJobDto, change: PlaceChange): JobPlaceI
 /** The job's own entry for one place — its box, with the line on it. */
 export const placeAt = (
   job: OrgChartJobDto,
-  departmentCatalogId: string | null,
+  { structure, departmentCatalogId }: StructureDepartment,
   sectionCatalogId: string | null,
 ): OrgChartJobPlaceDto | undefined =>
   departmentCatalogId === null
     ? undefined
-    : job.places.find((place) => same(place, { departmentCatalogId, sectionCatalogId }));
+    : job.places.find((place) => same(place, { structure, departmentCatalogId, sectionCatalogId }));
 
 /** Does nothing on this box say who it answers to, company-wide? «أعلى الهيكل» is an answer. */
 export const isWithoutLine = (place: OrgChartJobPlaceDto): boolean =>
@@ -179,7 +216,7 @@ export const isWithoutLine = (place: OrgChartJobPlaceDto): boolean =>
 
 /** How many of a department's shown boxes have no line. */
 export const boxesWithoutLine = (
-  department: OrgChartDepartmentDto,
+  department: StructureDepartment,
   jobs: readonly OrgChartJobDto[],
 ): number => {
   const entryId = lower(department.departmentCatalogId);
@@ -188,13 +225,16 @@ export const boxesWithoutLine = (
     .flatMap((job) => job.places)
     .filter(
       (place) =>
-        place.shown && lower(place.departmentCatalogId) === entryId && isWithoutLine(place),
+        place.shown &&
+        place.structure === department.structure &&
+        lower(place.departmentCatalogId) === entryId &&
+        isWithoutLine(place),
     ).length;
 };
 
-/** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني»: a box, told from another of its title. */
+/** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني (المقر الرئيسي)»: a box, told from another of its title. */
 export const boxLabel = (
-  box: Pick<OrgChartBoxDto, 'job' | 'department' | 'section'>,
+  box: Pick<OrgChartBoxDto, 'job' | 'department' | 'section' | 'structure'>,
   locale: Locale,
 ): string => {
   const name = (value: { ar: string; en: string }): string =>
@@ -203,7 +243,8 @@ export const boxLabel = (
     box.section === null
       ? name(box.department)
       : `${name(box.department)} › ${name(box.section)}`;
-  return `${name(box.job)} — ${place}`;
+  const structure = box.structure === null ? '' : ` (${translate(locale, `organization.chart.structure.${box.structure}`)})`;
+  return `${name(box.job)} — ${place}${structure}`;
 };
 
 /** Several names in a row, with the language's own comma. */
@@ -211,12 +252,13 @@ export const inARow = (names: readonly string[], locale: Locale): string =>
   names.join(locale === 'ar' ? '، ' : ', ');
 
 /**
- * The boxes another may answer to: every one the chart shows but itself, its own department's first,
- * then by name.
+ * The boxes another may answer to: every one the chart shows but itself, in either structure (a
+ * branch's job may answer to one at the head office). Its own structure's first, its own department's
+ * first of those, then by name.
  */
 export const boxChoices = (
   chart: OrgChartDto,
-  own: { placeId: string; departmentCatalogId: string },
+  own: { placeId: string; structure: OrgStructure; departmentCatalogId: string },
   locale: Locale,
 ): { placeId: string; label: string }[] => {
   const departments = new Map(
@@ -240,37 +282,41 @@ export const boxChoices = (
           return [
             {
               placeId: place.id,
-              near: place.departmentCatalogId === own.departmentCatalogId,
+              near:
+                (place.structure === own.structure ? 2 : 0) +
+                (place.departmentCatalogId === own.departmentCatalogId ? 1 : 0),
               label: boxLabel(
-                { job: job.name, department: department.name, section: section?.name ?? null },
+                {
+                  job: job.name,
+                  department: department.name,
+                  section: section?.name ?? null,
+                  structure: chart.headOfficeBranchId === null ? null : place.structure,
+                },
                 locale,
               ),
             },
           ];
         }),
     )
-    .sort((a, b) => Number(b.near) - Number(a.near) || a.label.localeCompare(b.label, locale))
+    .sort((a, b) => b.near - a.near || a.label.localeCompare(b.label, locale))
     .map(({ placeId, label }) => ({ placeId, label }));
 };
 
 /** Is the job already in this exact place? (The add dialog does not offer it there.) */
-export const isPlacedAt = (
-  job: OrgChartJobDto,
-  departmentCatalogId: string,
-  sectionCatalogId: string | null,
-): boolean => job.places.some((place) => same(place, { departmentCatalogId, sectionCatalogId }));
+export const isPlacedAt = (job: OrgChartJobDto, at: JobPlaceInput): boolean =>
+  job.places.some((place) => same(place, at));
 
-/** «العمليات › الخزينة» for each of a job's OTHER places — the add dialog's «موجودة أيضًا في». */
+/** «العمليات › الخزينة» for each of a job's OTHER places in this structure — the add dialog's «موجودة أيضًا في». */
 export const otherPlaceLabels = (
   job: OrgChartJobDto,
   chart: OrgChartDto,
   locale: Locale,
-  except: { departmentCatalogId: string; sectionCatalogId: string | null },
+  except: JobPlaceInput,
 ): string[] => {
   const name = (value: { ar: string; en: string }): string =>
     locale === 'ar' ? value.ar : value.en;
   return job.places
-    .filter((place) => !same(place, except))
+    .filter((place) => place.structure === except.structure && !same(place, except))
     .map((place) => {
       const department = chart.departments.find(
         (d) => d.departmentCatalogId?.toLowerCase() === place.departmentCatalogId.toLowerCase(),

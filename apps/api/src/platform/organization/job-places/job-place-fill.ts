@@ -12,13 +12,14 @@
 // which is only called when some department still needs filling — every start after the first returns
 // before reading a single employee.
 import { Types } from 'mongoose';
-import { JOB_PLACES_MAX } from '@ecms/contracts';
+import { JOB_PLACES_MAX, structureOfBranch } from '@ecms/contracts';
 import { logger } from '../../../infrastructure/logging/logger';
 import { unitOfWork } from '../../kernel/unit-of-work';
 import { auditService, type AuditEntry } from '../../audit';
 import {
   indexOrgChart,
   placementEntries,
+  structuresHeldIn,
   type ChartDepartmentGroup,
 } from '../org-chart/org-chart.groups';
 import { loadOrgChart } from '../org-chart/org-chart.load';
@@ -27,6 +28,8 @@ import { JobPlaceModel } from './job-place.model';
 import { JobPlaceFillModel } from './job-place-fill.model';
 
 export interface HeldUnit {
+  /** Where they work: it says which structure they stand in (design §12). */
+  branchId: string;
   departmentId: string;
   sectionId: string | null;
   jobTitleId: string;
@@ -98,16 +101,17 @@ export const fillJobPlacesFromHolders = async (
       const placesByJob = new Map<string, Map<string, PlaceKeyed>>();
       const seenTriples = new Set<string>();
       for (const held of holders) {
+        const structure = structureOfBranch(held.branchId, chart.headOfficeBranchId);
         const triple =
-          `${held.departmentId}|${held.sectionId ?? ''}|${held.jobTitleId}`.toLowerCase();
+          `${structure}|${held.departmentId}|${held.sectionId ?? ''}|${held.jobTitleId}`.toLowerCase();
         if (seenTriples.has(triple)) continue;
         seenTriples.add(triple);
-        const place: PlaceKeyed | null = entriesOf(held.departmentId, held.sectionId);
+        const entries = entriesOf(held.departmentId, held.sectionId);
         // Gone, or a name group (no entry, and the fill creates none); already marked or hand-edited;
         // or a job that is not active — skipped, and counted.
         if (
-          place === null ||
-          !filling.has(place.departmentCatalogId) ||
+          entries === null ||
+          !filling.has(entries.departmentCatalogId) ||
           !activeJobs.has(held.jobTitleId.toLowerCase())
         ) {
           skipped += 1;
@@ -115,7 +119,10 @@ export const fillJobPlacesFromHolders = async (
         }
         const jobId = held.jobTitleId.toLowerCase();
         const set = placesByJob.get(jobId) ?? new Map<string, PlaceKeyed>();
-        set.set(keyOf(place), place);
+        for (const one of structuresHeldIn(index, entries, structure)) {
+          const place: PlaceKeyed = { structure: one, ...entries };
+          set.set(keyOf(place), place);
+        }
         placesByJob.set(jobId, set);
       }
 
@@ -124,6 +131,7 @@ export const fillJobPlacesFromHolders = async (
         chart.places
           .filter((place) => place.jobTitleId.toLowerCase() === jobId)
           .map((place) => ({
+            structure: place.structure,
             departmentCatalogId: place.departmentCatalogId,
             sectionCatalogId: place.sectionCatalogId,
           }));
@@ -162,6 +170,7 @@ export const fillJobPlacesFromHolders = async (
       const docs = [...placesByJob.entries()].flatMap(([jobId, set]) =>
         [...set.values()].map((place) => ({
           jobTitleId: new Types.ObjectId(jobId),
+          structure: place.structure,
           departmentCatalogId: new Types.ObjectId(place.departmentCatalogId),
           sectionCatalogId:
             place.sectionCatalogId === null ? null : new Types.ObjectId(place.sectionCatalogId),

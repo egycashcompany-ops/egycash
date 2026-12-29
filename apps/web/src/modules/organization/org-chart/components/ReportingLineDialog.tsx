@@ -11,7 +11,6 @@ import {
   REPORTING_EXCEPTIONS_MAX,
   type Locale,
   type OrgChartBoxDto,
-  type OrgChartDepartmentDto,
   type OrgChartDto,
   type OrgChartJobDto,
   type OrgChartJobPlaceDto,
@@ -34,7 +33,7 @@ import { Field, Select } from '../../../../shared/ui/form';
 import { type SearchableOption } from '../../../../shared/ui/SearchableSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { boxChoices, boxLabel, inARow } from '../lib/chart-model';
+import { boxChoices, boxLabel, inARow, type StructureDepartment } from '../lib/chart-model';
 import { isRefusal, useClearPersonalLines, useReportingPreview } from '../org-chart-queries';
 import { JobsAbove, TOP, chosen, rowsOf } from './JobsAbove';
 
@@ -193,7 +192,7 @@ export const ReportingLineDialog = ({
   onSubmit,
 }: {
   chart: OrgChartDto;
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   job: OrgChartJobDto;
   /** The job's box as the chart had it when the dialog was opened. */
   place: OrgChartJobPlaceDto;
@@ -222,7 +221,11 @@ export const ReportingLineDialog = ({
   const options = useMemo((): SearchableOption[] => {
     const shown = boxChoices(
       chart,
-      { placeId: place.id, departmentCatalogId: place.departmentCatalogId },
+      {
+        placeId: place.id,
+        structure: place.structure,
+        departmentCatalogId: place.departmentCatalogId,
+      },
       locale,
     ).map((box) => ({ value: box.placeId, label: box.label }));
     const listed = new Set(shown.map((option) => option.value));
@@ -344,7 +347,8 @@ export const ReportingLineDialog = ({
           />
         </Field>
 
-        {!isTop && (
+        {/* The head office is one branch: its line needs no exception for one. */}
+        {!isTop && place.structure === 'branches' && (
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-slate-700 dark:text-slate-200">
               {t('organization.chart.reporting.exceptions')}

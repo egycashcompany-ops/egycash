@@ -5370,6 +5370,9 @@ const en: Record<string, string> = {
   'organization.chart.doneEditing': 'Done editing',
   'organization.chart.editingBanner': 'You are editing. Each change is saved as you make it.',
   'organization.chart.search': 'Search departments',
+  'organization.chart.structure.label': 'Structure',
+  'organization.chart.structure.headOffice': 'Head office',
+  'organization.chart.structure.branches': 'Branches',
   'organization.chart.sectionsCount': '{{n}} sections',
   'organization.chart.noSections': 'No sections',
   'organization.chart.jobsCount': '{{n}} jobs',
@@ -5415,6 +5418,10 @@ const en: Record<string, string> = {
   'organization.chart.stop': 'Stop section',
   'organization.chart.stopTitle': 'Stop {{name}}?',
   'organization.chart.stopBody': 'The section stops being offered in every branch; the people in it keep it.',
+  'organization.chart.stopBody.headOffice':
+    'The section stops being offered at the head office; the people in it keep it. The branches’ structure does not change.',
+  'organization.chart.stopBody.branches':
+    'The section stops being offered in every branch but the head office; the people in it keep it. The head office’s structure does not change.',
   'organization.chart.saved': 'Saved',
   'organization.chart.sectionAdded': 'Section added',
   'organization.chart.sectionRenamed': 'Section renamed',
@@ -28851,6 +28858,9 @@ const ar: Record<string, string> = {
   'organization.chart.doneEditing': 'إنهاء التعديل',
   'organization.chart.editingBanner': 'أنت في وضع التعديل. يُحفظ كل تغيير فور إجرائه.',
   'organization.chart.search': 'ابحث عن إدارة',
+  'organization.chart.structure.label': 'الهيكل',
+  'organization.chart.structure.headOffice': 'المقر الرئيسي',
+  'organization.chart.structure.branches': 'الفروع',
   'organization.chart.sectionsCount': '{{n}} أقسام',
   'organization.chart.noSections': 'بدون أقسام',
   'organization.chart.jobsCount': '{{n}} وظائف',
@@ -28895,6 +28905,10 @@ const ar: Record<string, string> = {
   'organization.chart.stop': 'إيقاف القسم',
   'organization.chart.stopTitle': 'إيقاف {{name}}؟',
   'organization.chart.stopBody': 'سيتوقف عرض القسم للاختيار في كل الفروع، ويبقى الموظفون المسجلون فيه عليه.',
+  'organization.chart.stopBody.headOffice':
+    'سيتوقف عرض القسم للاختيار في المقر الرئيسي، ويبقى الموظفون المسجلون فيه عليه. لا يتغير هيكل الفروع.',
+  'organization.chart.stopBody.branches':
+    'سيتوقف عرض القسم للاختيار في كل الفروع عدا المقر الرئيسي، ويبقى الموظفون المسجلون فيه عليه. لا يتغير هيكل المقر الرئيسي.',
   'organization.chart.saved': 'تم الحفظ',
   'organization.chart.sectionAdded': 'تمت إضافة القسم',
   'organization.chart.sectionRenamed': 'تم تغيير اسم القسم',

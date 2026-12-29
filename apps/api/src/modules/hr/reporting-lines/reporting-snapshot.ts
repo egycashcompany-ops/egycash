@@ -42,6 +42,7 @@ export const reportingBoxes = (chart: ChartInput): ReportingBox[] =>
   chart.places.map((place) => ({
     id: place.id,
     jobTitleId: place.jobTitleId,
+    structure: place.structure,
     departmentCatalogId: place.departmentCatalogId,
     sectionCatalogId: place.sectionCatalogId,
     line: place.reporting,
@@ -83,6 +84,7 @@ export const loadReportingCompany = async (given?: ChartInput): Promise<Reportin
     loginOf: (employeeId) => logins.get(employeeId) ?? null,
     fileManagerOf,
     snapshot: {
+      headOfficeBranchId: chart.headOfficeBranchId,
       boxes: reportingBoxes(chart),
       people: [...employees].map(([id, employee]) => {
         const entries = entriesOf(
@@ -135,11 +137,14 @@ export const withEmployeeAt = (
   place: EmployeePlace | null,
   manager: string | null = null,
 ): ReportingSnapshot => {
-  const { boxes, people } = company.snapshot;
-  if (place === null) return { boxes, people: people.filter((person) => person.id !== employeeId) };
+  const { snapshot } = company;
+  const { people } = snapshot;
+  if (place === null) {
+    return { ...snapshot, people: people.filter((person) => person.id !== employeeId) };
+  }
   const entries = company.entriesOf(place.departmentId, place.sectionId);
   return {
-    boxes,
+    ...snapshot,
     people: people.map((person) =>
       person.id === employeeId
         ? {

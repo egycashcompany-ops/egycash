@@ -5,25 +5,29 @@
 // re-applied to people in bulk). Places are not people, and removing a job's places is a bulk soft
 // delete by nature — so it lives with the places.
 import { type ClientSession, Types } from 'mongoose';
+import { type OrgStructure } from '@ecms/contracts';
 import { JobPlaceModel, type JobPlaceDoc } from './job-place.model';
 
 const oid = (id: string): Types.ObjectId => new Types.ObjectId(id);
 
 export interface PlaceKey {
+  structure: OrgStructure;
   departmentCatalogId: string;
   sectionCatalogId: string | null;
 }
 
 /** The identity of a place within one job: what the unique index keys on. */
 export const placeKey = (place: PlaceKey): string =>
-  `${place.departmentCatalogId.toLowerCase()}|${place.sectionCatalogId?.toLowerCase() ?? ''}`;
+  `${place.structure}|${place.departmentCatalogId.toLowerCase()}|${place.sectionCatalogId?.toLowerCase() ?? ''}`;
 
 export const jobPlaceRepository = {
   async findLiveByJob(jobTitleId: string, session?: ClientSession): Promise<JobPlaceDoc[]> {
-    return JobPlaceModel.find({ jobTitleId: oid(jobTitleId), isDeleted: false })
+    const places = await JobPlaceModel.find({ jobTitleId: oid(jobTitleId), isDeleted: false })
       .session(session ?? null)
-      .lean<JobPlaceDoc[]>()
+      .lean<(Omit<JobPlaceDoc, 'structure'> & { structure?: OrgStructure })[]>()
       .exec();
+    // A row written by the release before this one, while the two overlap, does not say.
+    return places.map((place) => ({ ...place, structure: place.structure ?? 'branches' }));
   },
 
   async insert(
@@ -37,6 +41,7 @@ export const jobPlaceRepository = {
     await JobPlaceModel.create(
       places.map((place) => ({
         jobTitleId: oid(jobTitleId),
+        structure: place.structure,
         departmentCatalogId: oid(place.departmentCatalogId),
         sectionCatalogId: place.sectionCatalogId === null ? null : oid(place.sectionCatalogId),
         createdBy: actor,
@@ -89,13 +94,17 @@ export const jobPlaceRepository = {
   },
 
   /**
-   * The jobs whose places answer to any of these — for everybody or in one branch. Lines between the
-   * places named here do not count: they go together.
+   * The jobs whose places answer to any of these — for everybody or in one branch — with the
+   * structures those places are in. Lines between the places named here do not count: they go together.
    */
-  async jobsAnsweringTo(ids: readonly string[], session?: ClientSession): Promise<Types.ObjectId[]> {
-    if (ids.length === 0) return [];
+  async jobsAnsweringTo(
+    ids: readonly string[],
+    session?: ClientSession,
+  ): Promise<Map<string, Set<OrgStructure>>> {
+    const jobs = new Map<string, Set<OrgStructure>>();
+    if (ids.length === 0) return jobs;
     const targets = ids.map(oid);
-    return JobPlaceModel.distinct('jobTitleId', {
+    const places = await JobPlaceModel.find({
       _id: { $nin: targets },
       isDeleted: false,
       $or: [
@@ -105,8 +114,16 @@ export const jobPlaceRepository = {
         { 'reporting.exceptions.alsoToPlaceIds': { $in: targets } },
       ],
     })
+      .select({ jobTitleId: 1, structure: 1 })
       .session(session ?? null)
+      .lean()
       .exec();
+    for (const place of places) {
+      const id = String(place.jobTitleId);
+      const structure = (place.structure as OrgStructure | undefined) ?? 'branches';
+      jobs.set(id, (jobs.get(id) ?? new Set<OrgStructure>()).add(structure));
+    }
+    return jobs;
   },
 
   /** Does any live place cite this department or section entry? The catalogs' delete guard. */

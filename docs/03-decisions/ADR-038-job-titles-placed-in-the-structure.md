@@ -116,6 +116,17 @@ flow checks them, and they count nothing.**
 - A PR that makes a job place a validation rule, adds a count of people to it, or links existing rows
   as a side effect of another edit, needs a new ADR that supersedes this one.
 
+## Amendment, 2026-12-29: the head office and the branches
+
+The owner: «المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس واحد للأفرع)». A job
+place now also says whose structure it is in, `structure: headOffice | branches`, and is unique with it.
+A job found in both has a place in each. "Operations means Operations in every branch" holds within the
+branches' structure, including for a branch that opens later. The head office is the branch that carries
+`isHeadOffice`; a company without one keeps a single structure. The rest of this decision stands: the
+places are descriptive, count nothing, and are written only through the job title. The details, and how
+the places of the single structure were divided once, are in the
+[design](../12-planning/org-chart-design.md) §12.
+
 ## Alternatives considered
 
 - **Put `departmentId` / `sectionId` on the job title.** Rejected for the reason P-ORG-1 gave: a job in

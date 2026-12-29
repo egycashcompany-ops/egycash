@@ -5,9 +5,9 @@
 // have an unlinked row is to write one the way history did.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { type Express } from 'express';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   SettingKeys,
   platformPermissions,
@@ -35,7 +35,15 @@ import {
 } from '../../src/platform/organization';
 import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
-import { fillJobPlacesFromHolders, JobPlaceFillModel } from '../../src/platform/organization';
+import {
+  fillJobPlacesFromHolders,
+  JobPlaceFillModel,
+  migrateJobPlaceIndexes,
+  splitJobPlaces,
+} from '../../src/platform/organization';
+import { BranchModel } from '../../src/platform/organization/branches/branch.model';
+import { storedTargets } from '../../src/platform/organization/job-places/job-place.model';
+import { markHeadOffice } from '../../src/platform/organization/branches/head-office';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { JobOfferModel } from '../../src/modules/hr/recruitment/job-offers/job-offer.model';
 import { employeeRepository } from '../../src/modules/hr/employee-management/employees/employee.repository';
@@ -229,6 +237,8 @@ beforeEach(async () => {
     JobPlaceModel.deleteMany({}),
     JobTitleModel.deleteMany({}),
     JobPlaceFillModel.deleteMany({}),
+    // The marks beside the lock: that the chart was divided is one (§12.4).
+    mongoose.connection.collection('job_title_place_locks').deleteMany({}),
     EmployeeModel.collection.deleteMany({}),
     JobOfferModel.collection.deleteMany({}),
   ]);
@@ -264,8 +274,8 @@ describe('GET /platform/org-chart — reading (P-ORG-3 §4)', () => {
     const treasury = await linkedSection({ ar: 'الخزينة', en: 'Treasury' }, ops.entry._id, ops.rows, 'inactive');
     const cashier = await job('Cashier', 'أمين خزينة');
     await JobPlaceModel.create([
-      { jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: treasury._id },
-      { jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: null },
+      { structure: 'branches', jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: treasury._id },
+      { structure: 'branches', jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: null },
     ]);
 
     const dto = await chart();
@@ -331,6 +341,7 @@ describe('job places, saved with the job (P-ORG-3 §5.2)', () => {
     };
   };
   const place = (departmentCatalogId: string, sectionCatalogId: string | null = null) => ({
+    structure: 'branches',
     departmentCatalogId,
     sectionCatalogId,
   });
@@ -443,7 +454,7 @@ describe('job places, saved with the job (P-ORG-3 §5.2)', () => {
       { code: nextCode('SC-'), name: { ar: 'قسم وحيد', en: 'Lone section' }, departmentCatalogId: String(lone._id) },
       adminId,
     );
-    await JobPlaceModel.create({ jobTitleId: new Types.ObjectId(kept.id), departmentCatalogId: lone._id, sectionCatalogId: loneSection._id });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: new Types.ObjectId(kept.id), departmentCatalogId: lone._id, sectionCatalogId: loneSection._id });
     await expect(departmentCatalogService.softDelete(String(lone._id), adminId)).rejects.toMatchObject({
       code: 'ORG_CATALOG_ENTRY_IN_USE',
     });
@@ -480,10 +491,10 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
     const consultant = await job('Marketing consultant', 'استشاري تسويق');
     const dept = String(marketing.entry._id);
     for (const j of [senior, manager, consultant]) {
-      await JobPlaceModel.create({ jobTitleId: j._id, departmentCatalogId: marketing.entry._id, sectionCatalogId: null });
+      await JobPlaceModel.create({ structure: 'branches', jobTitleId: j._id, departmentCatalogId: marketing.entry._id, sectionCatalogId: null });
     }
     // The manager is in Sales too, so one job stands in two columns.
-    await JobPlaceModel.create({ jobTitleId: manager._id, departmentCatalogId: marketing.entry._id, sectionCatalogId: sales._id });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: manager._id, departmentCatalogId: marketing.entry._id, sectionCatalogId: sales._id });
     return { dept, sales: String(sales._id), senior: String(senior._id), manager: String(manager._id), consultant: String(consultant._id) };
   };
   const order = (body: object, token = adminToken) =>
@@ -507,7 +518,7 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
 
   it('saves the new order, answers with the chart in it, and keeps the other column as it was', async () => {
     const { dept, sales, senior, manager, consultant } = await setup();
-    const res = await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
+    const res = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
     expect(res.status).toBe(200);
     const answered = data<OrgChartDto>(res);
     expect(columnOf(answered, dept, null)).toEqual([manager, senior, consultant]);
@@ -519,14 +530,14 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
 
   it('orders a section column on its own', async () => {
     const { dept, sales, manager } = await setup();
-    const res = await order({ departmentCatalogId: dept, sectionCatalogId: sales, jobTitleIds: [manager] });
+    const res = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: sales, jobTitleIds: [manager] });
     expect(res.status).toBe(200);
     expect(data<OrgChartDto>(res).jobs.find((j) => j.id === manager)?.places.find((p) => p.sectionCatalogId === sales)?.position).toBe(0);
   });
 
   it('keeps the order through the job\'s own update, and a job added later follows the ordered ones', async () => {
     const { dept, senior, manager, consultant } = await setup();
-    await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [consultant, manager, senior] });
+    await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [consultant, manager, senior] });
     // A rename of the manager sends its places back unchanged: its position stays.
     const current = await request(app).get(`/api/v1/platform/job-titles/${manager}`).set('Authorization', `Bearer ${adminToken}`);
     const dto = data<JobTitleDto>(current);
@@ -536,20 +547,20 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
       .send({
         version: dto.version,
         name: { ar: 'مدير التسويق والتعاقدات', en: 'Marketing and contracts manager' },
-        places: dto.places.map((p) => ({ departmentCatalogId: p.department.departmentCatalogId, sectionCatalogId: p.section?.sectionCatalogId ?? null })),
+        places: dto.places.map((p) => ({ structure: 'branches', departmentCatalogId: p.department.departmentCatalogId, sectionCatalogId: p.section?.sectionCatalogId ?? null })),
       });
     expect(renamed.status).toBe(200);
     const later = await job('Marketing analyst', 'محلل تسويق');
-    await JobPlaceModel.create({ jobTitleId: later._id, departmentCatalogId: new Types.ObjectId(dept), sectionCatalogId: null });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: later._id, departmentCatalogId: new Types.ObjectId(dept), sectionCatalogId: null });
     expect(columnOf(await chart(), dept, null)).toEqual([consultant, manager, senior, String(later._id)]);
   });
 
   it('refuses a list made from an older chart — a job missing, or one the column does not have', async () => {
     const { dept, sales, senior, manager, consultant } = await setup();
-    const missing = await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior] });
+    const missing = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior] });
     expect(missing.status).toBe(409);
     expect(errorCode(missing)).toBe('STALE_DOCUMENT');
-    const extra = await order({ departmentCatalogId: dept, sectionCatalogId: sales, jobTitleIds: [manager, consultant] });
+    const extra = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: sales, jobTitleIds: [manager, consultant] });
     expect(extra.status).toBe(409);
     // Nothing was written.
     expect(await JobPlaceModel.countDocuments({ position: { $ne: null } })).toBe(0);
@@ -557,18 +568,18 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
 
   it('refuses a list that names a job twice, and a section of another department', async () => {
     const { dept, senior, manager } = await setup();
-    const twice = await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, manager, senior] });
+    const twice = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, manager, senior] });
     expect(twice.status).toBe(400);
     const other = await linkedDepartment({ ar: 'المالية', en: 'Finance' }, branches.slice(0, 1));
     const audit = await linkedSection({ ar: 'المراجعة', en: 'Audit' }, other.entry._id, other.rows);
-    const foreign = await order({ departmentCatalogId: dept, sectionCatalogId: String(audit._id), jobTitleIds: [manager] });
+    const foreign = await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: String(audit._id), jobTitleIds: [manager] });
     expect(foreign.status).toBe(422);
     expect(errorCode(foreign)).toBe('ORG_UNIT_NOT_EDITABLE');
   });
 
   it('needs jobTitle.edit: a job editor may, a chart viewer may not', async () => {
     const { dept, senior, manager, consultant } = await setup();
-    const body = { departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [consultant, senior, manager] };
+    const body = { structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [consultant, senior, manager] };
     expect((await order(body, viewerToken)).status).toBe(403);
     expect((await order(body, nobodyToken)).status).toBe(403);
     expect((await order(body, jobEditorToken)).status).toBe(200);
@@ -576,7 +587,7 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
 
   it('audits the order on the department, before and after, by name', async () => {
     const { dept, senior, manager, consultant } = await setup();
-    await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
+    await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
     const audit = await AuditLogModel.findOne({ 'entityRef.entityId': dept, action: 'update' }).lean();
     expect(audit?.entityRef.entityType).toBe('departmentCatalog');
     expect(audit?.changes[0]).toMatchObject({
@@ -586,7 +597,7 @@ describe('the order of a column\'s jobs (P-ORG-3 §5.7)', () => {
     });
     // The same order again writes no second row.
     const rows = await AuditLogModel.countDocuments({ 'entityRef.entityId': dept, action: 'update' });
-    await order({ departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
+    await order({ structure: 'branches', departmentCatalogId: dept, sectionCatalogId: null, jobTitleIds: [manager, senior, consultant] });
     expect(await AuditLogModel.countDocuments({ 'entityRef.entityId': dept, action: 'update' })).toBe(rows);
   });
 });
@@ -694,7 +705,7 @@ describe('section writes from the chart (P-ORG-3 §5.3)', () => {
     const url = `/api/v1/platform/org-chart/sections/${String(treasury._id)}`;
     const rename = await request(app).patch(url).set('Authorization', `Bearer ${adminToken}`).send({ name: { ar: 'الصندوق', en: 'Vault' }, version: 0 });
     expect(errorCode(rename)).toBe('ORG_UNIT_NOT_EDITABLE');
-    const stop = await request(app).post(`${url}/stop`).set('Authorization', `Bearer ${adminToken}`).send({ version: 0 });
+    const stop = await request(app).post(`${url}/stop`).set('Authorization', `Bearer ${adminToken}`).send({ structure: 'branches', version: 0 });
     expect(errorCode(stop)).toBe('ORG_UNIT_NOT_EDITABLE');
     expect(await SectionModel.countDocuments({ catalogId: treasury._id, status: 'active', 'name.en': 'Treasury' })).toBe(1);
   });
@@ -703,11 +714,11 @@ describe('section writes from the chart (P-ORG-3 §5.3)', () => {
     const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
     const treasury = await linkedSection({ ar: 'الخزينة', en: 'Treasury' }, ops.entry._id, ops.rows);
     const cashier = await job('Cashier', 'أمين خزينة');
-    await JobPlaceModel.create({ jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: treasury._id });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: cashier._id, departmentCatalogId: ops.entry._id, sectionCatalogId: treasury._id });
     const res = await request(app)
       .post(`/api/v1/platform/org-chart/sections/${String(treasury._id)}/stop`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ version: 0 });
+      .send({ structure: 'branches', version: 0 });
     expect(res.status).toBe(200);
     expect(data<OrgChartDto>(res).departments[0]?.sections).toHaveLength(0);
     expect(await SectionModel.countDocuments({ catalogId: treasury._id, status: 'active' })).toBe(0);
@@ -788,7 +799,7 @@ describe('the one-time fill from where holders sit (P-ORG-3 §7)', () => {
       status: 'accepted',
       hiredEmployeeId: null,
       supersededAt,
-      terms: { departmentId: department, sectionId: null, jobTitleId },
+      terms: { branchId: new Types.ObjectId(), departmentId: department, sectionId: null, jobTitleId },
     });
 
   const placesOf = async (jobId: Types.ObjectId) =>
@@ -861,7 +872,7 @@ describe('the one-time fill from where holders sit (P-ORG-3 §7)', () => {
     await fill(); // marks Operations (nobody sits there yet)
     const later = await linkedDepartment({ ar: 'الحركة', en: 'Movement' }, branches.slice(0, 1));
     const edited = await linkedDepartment({ ar: 'الأمن', en: 'Security' }, branches.slice(0, 1));
-    await JobPlaceModel.create({ jobTitleId: driver._id, departmentCatalogId: edited.entry._id, sectionCatalogId: null, isDeleted: true });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: driver._id, departmentCatalogId: edited.entry._id, sectionCatalogId: null, isDeleted: true });
     await employee(later.rows[0]?._id ?? new Types.ObjectId(), null, driver._id);
     await employee(edited.rows[0]?._id ?? new Types.ObjectId(), null, driver._id);
     await employee(ops.rows[0]?._id ?? new Types.ObjectId(), null, driver._id);
@@ -875,7 +886,7 @@ describe('the one-time fill from where holders sit (P-ORG-3 §7)', () => {
     const security = await linkedDepartment({ ar: 'الأمن', en: 'Security' }, branches.slice(0, 1));
     const driver = await job('Driver', 'سائق');
     await fill(); // marks Security
-    await JobPlaceModel.create({ jobTitleId: driver._id, departmentCatalogId: security.entry._id, sectionCatalogId: null });
+    await JobPlaceModel.create({ structure: 'branches', jobTitleId: driver._id, departmentCatalogId: security.entry._id, sectionCatalogId: null });
     const movement = await linkedDepartment({ ar: 'الحركة', en: 'Movement' }, branches.slice(0, 1));
     await employee(movement.rows[0]?._id ?? new Types.ObjectId(), null, driver._id);
     await fill();
@@ -910,5 +921,403 @@ describe('the one-time fill from where holders sit (P-ORG-3 §7)', () => {
     expect(results.filter((r) => r !== null)).toHaveLength(1);
     expect(await JobPlaceFillModel.countDocuments({})).toBe(1);
     expect(await JobPlaceModel.countDocuments({ jobTitleId: driver._id, isDeleted: false })).toBe(1);
+  });
+});
+
+// «المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس واحد للأفرع)» (design §12).
+describe('two structures: the head office’s, and the one the branches share', () => {
+  const headOffice = (): string => branches[0] ?? '';
+  const oid = (id: string) => new Types.ObjectId(id);
+  beforeEach(async () => {
+    await BranchModel.updateOne({ _id: oid(headOffice()) }, { $set: { isHeadOffice: true } });
+  });
+  afterEach(async () => {
+    await BranchModel.updateMany({}, { $set: { isHeadOffice: false } });
+  });
+
+  const holders = async () => [
+    ...(await employeeRepository.jobUnitsHeldSystem()),
+    ...(await jobOfferRepository.jobUnitsAcceptedSystem()),
+  ];
+  /** Somebody appointed to one branch's department, and working there or, seconded, in another. */
+  const employee = async (
+    department: { _id: Types.ObjectId; branchId: Types.ObjectId } | undefined,
+    jobTitleId: Types.ObjectId,
+    over: { operatingBranchId?: Types.ObjectId; status?: string } = {},
+  ) =>
+    EmployeeModel.collection.insertOne({
+      isDeleted: false,
+      code: nextCode('EMP-'),
+      status: 'active',
+      branchId: department?.branchId,
+      employment: { departmentId: department?._id, sectionId: null, jobTitleId },
+      ...over,
+    });
+  const structuresOf = async (jobTitleId: Types.ObjectId): Promise<string[]> =>
+    (await JobPlaceModel.find({ jobTitleId, isDeleted: false }).lean())
+      .map((place) => place.structure)
+      .sort();
+  const stored = (jobTitleId: Types.ObjectId, departmentCatalogId: Types.ObjectId) =>
+    JobPlaceModel.create({ structure: 'branches', jobTitleId, departmentCatalogId, sectionCatalogId: null });
+
+  it('divides the chart once, by where each job’s holders work, and says so in each job’s history', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 3));
+    const [hq, tanta] = ops.rows;
+    const driver = await job('Driver', 'سائق');
+    const cfo = await job('CFO', 'رئيس القطاع المالي');
+    const branchManager = await job('Branch manager', 'مدير فرع');
+    const vacant = await job('Vacant', 'شاغرة');
+    const seconded = await job('Seconded', 'منتدب');
+    for (const one of [driver, cfo, branchManager, vacant, seconded]) await stored(one._id, ops.entry._id);
+    await employee(hq, driver._id);
+    await employee(tanta, driver._id);
+    await employee(hq, cfo._id);
+    await employee(tanta, cfo._id, { status: 'exited' });
+    await employee(tanta, branchManager._id);
+    // Appointed to the head office and working in a branch: they stand where they work.
+    await employee(hq, seconded._id, { operatingBranchId: oid(branches[1] ?? '') });
+
+    expect(await splitJobPlaces(holders)).toEqual({ headOffice: 3, branches: 3 });
+    expect(await structuresOf(driver._id)).toEqual(['branches', 'headOffice']);
+    expect(await structuresOf(cfo._id)).toEqual(['headOffice']);
+    expect(await structuresOf(branchManager._id)).toEqual(['branches']);
+    expect(await structuresOf(vacant._id)).toEqual(['headOffice']);
+    expect(await structuresOf(seconded._id)).toEqual(['branches']);
+    const audit = await AuditLogModel.findOne({
+      'entityRef.entityId': String(driver._id),
+      action: 'update',
+    }).lean();
+    expect(audit?.changes?.find((change) => change.field === 'places')).toMatchObject({
+      old: ['العمليات'],
+      new: ['العمليات (الفروع)', 'العمليات (المقر الرئيسي)'],
+    });
+
+    // Never again: a place somebody takes away afterwards stays away.
+    await JobPlaceModel.updateMany({ jobTitleId: cfo._id }, { $set: { isDeleted: true } });
+    await employee(tanta, cfo._id);
+    expect(await splitJobPlaces(holders)).toBeNull();
+    expect(await structuresOf(cfo._id)).toEqual([]);
+  });
+
+  it('leaves alone what is placed by hand once it has run, though the head office has nothing', async () => {
+    // A new company: divided at its first start, before it has any job.
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    expect(await splitJobPlaces(holders)).toBeNull();
+    const driver = await job('Driver', 'سائق');
+    await stored(driver._id, ops.entry._id);
+    expect(await splitJobPlaces(holders)).toBeNull();
+    expect(await structuresOf(driver._id)).toEqual(['branches']);
+  });
+
+  it('two processes starting together divide it once', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const driver = await job('Driver', 'سائق');
+    await stored(driver._id, ops.entry._id);
+    for (const row of ops.rows) await employee(row, driver._id);
+    const results = await Promise.all([splitJobPlaces(holders), splitJobPlaces(holders)]);
+    expect(results.filter((result) => result !== null)).toHaveLength(1);
+    expect(await structuresOf(driver._id)).toEqual(['branches', 'headOffice']);
+  });
+
+  it('is left whole while no branch is the head office', async () => {
+    await BranchModel.updateMany({}, { $set: { isHeadOffice: false } });
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const driver = await job('Driver', 'سائق');
+    await stored(driver._id, ops.entry._id);
+    expect(await splitJobPlaces(holders)).toBeNull();
+    const dto = await chart();
+    expect(dto.headOfficeBranchId).toBeNull();
+    expect(dto.jobs[0]?.places[0]).toMatchObject({ structure: 'branches', shown: true });
+  });
+
+  it('a department filled later puts each job in the structure of the branch it is held in', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const driver = await job('Driver', 'سائق');
+    for (const row of ops.rows) await employee(row, driver._id);
+    expect(await fillJobPlacesFromHolders(holders)).toMatchObject({ placed: 2 });
+    expect(await structuresOf(driver._id)).toEqual(['branches', 'headOffice']);
+  });
+
+  it('fills a job where its department runs, when whoever holds it is lent to where it does not', async () => {
+    const finance = await linkedDepartment({ ar: 'المالية', en: 'Finance' }, branches.slice(0, 1));
+    const auditor = await job('Auditor', 'مراجع');
+    await employee(finance.rows[0], auditor._id, { operatingBranchId: oid(branches[1] ?? '') });
+    expect(await fillJobPlacesFromHolders(holders)).toMatchObject({ placed: 2 });
+    const places = (await chart()).jobs.find((one) => one.id === String(auditor._id))?.places;
+    expect(places?.map((place) => [place.structure, place.shown])).toEqual(
+      expect.arrayContaining([
+        ['headOffice', true],
+        ['branches', false],
+      ]),
+    );
+  });
+
+  it('saves a job whose place the release before wrote, with no structure in it', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const driver = await job('Driver', 'سائق');
+    const { insertedId } = await JobPlaceModel.collection.insertOne({
+      jobTitleId: driver._id,
+      departmentCatalogId: ops.entry._id,
+      sectionCatalogId: null,
+      isDeleted: false,
+    });
+    const at = (structure: string) => ({
+      structure,
+      departmentCatalogId: String(ops.entry._id),
+      sectionCatalogId: null,
+    });
+    const res = await request(app)
+      .patch(`/api/v1/platform/job-titles/${String(driver._id)}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ version: 0, places: [at('branches'), at('headOffice')] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    // The old row is the branches' place, not one to take away and make again.
+    expect(
+      data<JobTitleDto>(res).places.find((place) => place.structure === 'branches')?.id,
+    ).toBe(String(insertedId));
+    expect(data<JobTitleDto>(res).places).toHaveLength(2);
+  });
+
+  it('names a job that answers to a place across the two structures with the one it is in', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const head = await job('Head', 'رئيس القسم');
+    const driver = await job('Driver', 'سائق');
+    const above = await JobPlaceModel.create({
+      structure: 'headOffice',
+      jobTitleId: head._id,
+      departmentCatalogId: ops.entry._id,
+      sectionCatalogId: null,
+    });
+    const line = {
+      ...storedTargets([String(above._id)]),
+      isTop: false,
+      exceptions: [],
+      version: 1,
+    };
+    const below = await JobPlaceModel.create({
+      structure: 'branches',
+      jobTitleId: driver._id,
+      departmentCatalogId: ops.entry._id,
+      sectionCatalogId: null,
+      reporting: line,
+    });
+    const refused = async (): Promise<string[]> => {
+      const res = await request(app)
+        .patch(`/api/v1/platform/job-titles/${String(head._id)}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ version: 0, places: [] });
+      expect(errorCode(res)).toBe('JOB_PLACE_HAS_REPORTS');
+      return (res.body as { error: { details: { message: string }[] } }).error.details.map(
+        (detail) => detail.message,
+      );
+    };
+    expect(await refused()).toEqual(['سائق (الفروع)', 'Driver (Branches)']);
+    // In the same structure there is nothing to add.
+    await JobPlaceModel.updateOne({ _id: below._id }, { $set: { structure: 'headOffice' } });
+    expect(await refused()).toEqual(['سائق', 'Driver']);
+  });
+
+  it('takes a place away from the branches and leaves the head office’s, with its line', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const at = (structure: string) => ({
+      structure,
+      departmentCatalogId: String(ops.entry._id),
+      sectionCatalogId: null,
+    });
+    const post = await request(app)
+      .post('/api/v1/platform/job-titles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: nextCode('J-'),
+        name: { ar: 'سائق', en: 'Driver' },
+        jobGrade: 'G1',
+        places: [at('headOffice'), at('branches')],
+      });
+    expect(post.status, JSON.stringify(post.body)).toBe(201);
+    const driver = data<JobTitleDto>(post);
+    expect(driver.places.map((place) => place.structure)).toEqual(['headOffice', 'branches']);
+    const kept = driver.places[0]?.id;
+    const patch = await request(app)
+      .patch(`/api/v1/platform/job-titles/${driver.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ version: driver.version, places: [at('headOffice')] });
+    expect(patch.status, JSON.stringify(patch.body)).toBe(200);
+    expect(data<JobTitleDto>(patch).places).toMatchObject([{ id: kept, structure: 'headOffice' }]);
+    // The filters ask whether the job is in the department at all, once.
+    const options = await request(app)
+      .get('/api/v1/platform/job-titles/options')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(
+      data<JobTitleOptionDto[]>(options).find((option) => option.id === driver.id)?.places,
+    ).toEqual([{ departmentCatalogId: String(ops.entry._id), sectionCatalogId: null }]);
+  });
+
+  it('refuses a place under a department the branches do not have', async () => {
+    const finance = await linkedDepartment({ ar: 'المالية', en: 'Finance' }, branches.slice(0, 1));
+    const res = await request(app)
+      .post('/api/v1/platform/job-titles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: nextCode('J-'),
+        name: { ar: 'محاسب', en: 'Accountant' },
+        jobGrade: 'G1',
+        places: [
+          { structure: 'branches', departmentCatalogId: String(finance.entry._id), sectionCatalogId: null },
+        ],
+      });
+    expect(errorCode(res)).toBe('JOB_PLACE_NOT_ALLOWED');
+  });
+
+  it('orders a column in one structure, and the other’s stays as it was', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 2));
+    const jobs = [await job('A', 'أ'), await job('B', 'ب')];
+    for (const { _id } of jobs) {
+      for (const structure of ['headOffice', 'branches'] as const) {
+        await JobPlaceModel.create({
+          structure,
+          jobTitleId: _id,
+          departmentCatalogId: ops.entry._id,
+          sectionCatalogId: null,
+        });
+      }
+    }
+    const res = await request(app)
+      .put('/api/v1/platform/org-chart/order')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        structure: 'branches',
+        departmentCatalogId: String(ops.entry._id),
+        sectionCatalogId: null,
+        jobTitleIds: jobs.map(({ _id }) => String(_id)).reverse(),
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const positions = data<OrgChartDto>(res).jobs.flatMap((one) =>
+      one.places.map((place) => [one.name.en, place.structure, place.position]),
+    );
+    expect(positions).toEqual(
+      expect.arrayContaining([
+        ['A', 'branches', 1],
+        ['B', 'branches', 0],
+        ['A', 'headOffice', null],
+        ['B', 'headOffice', null],
+      ]),
+    );
+  });
+
+  it('stops a section in the branches alone, and brings it back to them by its name', async () => {
+    const ops = await linkedDepartment({ ar: 'العمليات', en: 'Operations' }, branches.slice(0, 3));
+    const licences = await linkedSection({ ar: 'التراخيص', en: 'Licences' }, ops.entry._id, ops.rows);
+    const running = async (): Promise<string[]> =>
+      (await SectionModel.find({ catalogId: licences._id, status: 'active' }).lean())
+        .map((row) => String(row.branchId))
+        .sort();
+    const stop = await request(app)
+      .post(`/api/v1/platform/org-chart/sections/${String(licences._id)}/stop`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ structure: 'branches', version: 0 });
+    expect(stop.status, JSON.stringify(stop.body)).toBe(200);
+    expect(await running()).toEqual([headOffice()]);
+
+    // The branches do not have it now, so its name is no clash there: the same section comes to them.
+    const add = (branchIds: string[]) =>
+      request(app)
+        .post('/api/v1/platform/org-chart/sections')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          departmentCatalogId: String(ops.entry._id),
+          name: { ar: 'التراخيص', en: 'Licences' },
+          branchIds,
+        });
+    expect((await add([branches[1] ?? ''])).status).toBe(201);
+    expect(await running()).toEqual([headOffice(), branches[1]].sort());
+    expect(await SectionCatalogModel.countDocuments({ 'name.ar': 'التراخيص' })).toBe(1);
+    // Its old row ran again; no second one was made beside it.
+    expect(await SectionModel.countDocuments({ catalogId: licences._id })).toBe(3);
+    // Where it runs already it is a clash, as ever.
+    expect(errorCode(await add([headOffice()]))).toBe('ORG_SECTION_NAME_TAKEN');
+    expect(errorCode(await add([branches[2] ?? '']))).toBe('ORG_SECTION_NAME_TAKEN');
+  });
+
+  it('brings a section only the head office has to the branches, with a row in each ticked', async () => {
+    const ops = await linkedDepartment({ ar: 'الأمن', en: 'Security' }, branches.slice(0, 3));
+    const licences = await linkedSection(
+      { ar: 'التراخيص', en: 'Licences' },
+      ops.entry._id,
+      ops.rows.slice(0, 1),
+    );
+    const res = await request(app)
+      .post('/api/v1/platform/org-chart/sections')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        departmentCatalogId: String(ops.entry._id),
+        name: { ar: 'التراخيص', en: 'Permits' },
+        branchIds: branches.slice(1, 3),
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const [section, ...others] = data<OrgChartDto>(res).departments[0]?.sections ?? [];
+    expect(others).toEqual([]);
+    expect(section).toMatchObject({
+      sectionCatalogId: String(licences._id),
+      name: { en: 'Licences' },
+    });
+    expect(section?.branches).toHaveLength(3);
+  });
+
+  it('refuses a section of another Arabic name that shares an English one with the head office’s', async () => {
+    const ops = await linkedDepartment({ ar: 'الأمن', en: 'Security' }, branches.slice(0, 2));
+    await linkedSection({ ar: 'التراخيص', en: 'Support' }, ops.entry._id, ops.rows.slice(0, 1));
+    const res = await request(app)
+      .post('/api/v1/platform/org-chart/sections')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        departmentCatalogId: String(ops.entry._id),
+        name: { ar: 'الدعم الفني', en: 'Support' },
+        branchIds: branches.slice(1, 2),
+      });
+    expect(errorCode(res)).toBe('ORG_SECTION_NAME_TAKEN');
+    expect(await SectionModel.countDocuments({ status: 'active' })).toBe(1);
+  });
+
+  it('marks branch 010 as the head office, once, and never moves the mark', async () => {
+    await BranchModel.updateMany({}, { $set: { isHeadOffice: false } });
+    await markHeadOffice();
+    expect(await BranchModel.countDocuments({ isHeadOffice: true })).toBe(0);
+    const first = await branchService.create(
+      { code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
+      adminId,
+    );
+    await markHeadOffice();
+    expect((await chart()).headOfficeBranchId).toBe(String(first._id));
+    await BranchModel.updateMany({}, { $set: { isHeadOffice: false } });
+    await BranchModel.updateOne({ _id: oid(headOffice()) }, { $set: { isHeadOffice: true } });
+    await markHeadOffice();
+    expect((await chart()).headOfficeBranchId).toBe(headOffice());
+    await BranchModel.deleteOne({ _id: first._id });
+  });
+
+  it('makes room for the second structure at boot: old rows named, the old index gone', async () => {
+    const OLD = 'ux_jobTitleId_departmentCatalogId_sectionCatalogId';
+    const names = async (): Promise<(string | undefined)[]> =>
+      (await JobPlaceModel.collection.listIndexes().toArray()).map((index) => index.name as string);
+    await JobPlaceModel.collection.createIndex(
+      { jobTitleId: 1, departmentCatalogId: 1, sectionCatalogId: 1 },
+      { unique: true, name: OLD, partialFilterExpression: { isDeleted: false } },
+    );
+    const legacy = {
+      jobTitleId: new Types.ObjectId(),
+      departmentCatalogId: new Types.ObjectId(),
+      sectionCatalogId: null,
+      isDeleted: false,
+    };
+    await JobPlaceModel.collection.insertOne({ ...legacy });
+    await migrateJobPlaceIndexes();
+    expect(await names()).toContain(`${OLD}_structure`);
+    expect(await names()).not.toContain(OLD);
+    expect(await JobPlaceModel.collection.findOne({ jobTitleId: legacy.jobTitleId })).toMatchObject({
+      structure: 'branches',
+    });
+    await JobPlaceModel.create({ ...legacy, structure: 'headOffice' });
+    await expect(JobPlaceModel.create({ ...legacy, structure: 'branches' })).rejects.toThrow('E11000');
+    await migrateJobPlaceIndexes(); // the next start finds nothing to do
   });
 });

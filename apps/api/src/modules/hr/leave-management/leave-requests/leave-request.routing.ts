@@ -5,7 +5,8 @@
 // (ADR-041 decisions 2 and 3); what a host does with that answer is the host's policy. Leave's is
 // the owner's answer to PXQ-1: a request nobody on its chain can approve goes to HR, down the
 // manager and HR path at submission and to HR's step after a decision.
-import { type ChainStatus } from '../../../../platform/approvals';
+import { readApprovalPin, type ChainStatus } from '../../../../platform/approvals';
+import { type LeaveRequestDoc } from './leave-request.model';
 
 /**
  * Where a new request starts: on the chain only when a rung of it is staffed (16.2 item 1).
@@ -35,3 +36,27 @@ export const statusAfterChainDecision = (
     : status === 'pending'
       ? 'pendingApproval'
       : 'pendingHr';
+
+/**
+ * Whether HR may hand a waiting request to the employee's manager (leave design §18): it stands at
+ * HR's step only because nobody was the employee's manager when it was filed.
+ *
+ * A request somebody has decided is past the manager: approved at the manager's step, or recorded by
+ * them. One the configured chain handed to HR stays there too (§16.2 item 2). Neither goes back.
+ */
+export const canHandToManager = (
+  request: Pick<
+    LeaveRequestDoc,
+    | 'status'
+    | 'approvals'
+    | 'approvalSteps'
+    | 'approvalWorkflowId'
+    | 'approvalChainShape'
+    | 'recordedBy'
+  >,
+): boolean =>
+  request.status === 'pendingHr' &&
+  request.approvals.length === 0 &&
+  request.approvalSteps.length === 0 &&
+  readApprovalPin(request) === null &&
+  request.recordedBy == null;

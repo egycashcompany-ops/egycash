@@ -1,6 +1,7 @@
 // Request detail (frozen design §11): approval-chain stepper + status-aware actions —
 // approve/reject (current manager or HR — the server authorizes by relationship, R9),
-// cancel, early return, attachments. «البديل» (leave design §17): the colleague named answers here,
+// cancel, early return, attachments. HR hands a request nobody was there to take to the manager
+// there is now (leave design §18). «البديل» (leave design §17): the colleague named answers here,
 // and whoever may decide names or changes one. Visibility itself is server-enforced.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -26,6 +27,7 @@ import {
   useAttachToLeaveRequest,
   useCancelLeaveRequest,
   useDecideLeaveRequest,
+  useHandLeaveToManager,
   useLeaveInvalidation,
   useLeaveRequest,
   useLeaveSubstituteCandidates,
@@ -36,7 +38,13 @@ import { LeaveAttachments } from '../components/LeaveAttachments';
 import { LeaveStatusBadge } from '../components/LeaveStatusBadge';
 import { SubstitutePicker } from '../components/SubstitutePicker';
 import { typeLabel } from '../components/typeLabel';
-import { decidedToast, showsDeskCard, showsHandedToHr } from '../lib/leave-request-view';
+import {
+  decidedToast,
+  handOverNames,
+  showsDeskCard,
+  showsHandedToHr,
+  showsNoManager,
+} from '../lib/leave-request-view';
 import { leaveRefusalText } from '../lib/leave-refusal';
 import {
   managerNamesSubstitute,
@@ -49,6 +57,7 @@ type Act =
   | 'reject'
   | 'cancel'
   | 'return'
+  | 'handToManager'
   | 'acceptSubstitute'
   | 'declineSubstitute'
   | 'assignSubstitute'
@@ -66,6 +75,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
   const decide = useDecideLeaveRequest();
   const cancel = useCancelLeaveRequest();
   const doReturn = useReturnLeaveRequest();
+  const handOver = useHandLeaveToManager();
   const attach = useAttachToLeaveRequest();
   const answer = useAnswerLeaveSubstitute();
   const assign = useAssignLeaveSubstitute();
@@ -83,9 +93,10 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     request.status === 'pendingManager' ||
     request.status === 'pendingHr' ||
     request.status === 'pendingApproval';
-  const needsDocument =
-    types?.find((type) => type.id === request.typeId)?.requiresAttachment === true;
+  const type = types?.find((row) => row.id === request.typeId);
+  const needsDocument = type?.requiresAttachment === true;
   const mayDecide = request.viewer?.mayDecide === true;
+  const handsTo = handOverNames(request, locale);
   // The colleague named to cover answers, and does nothing else here.
   const asSubstitute = readsAsSubstitute(request);
   const { substitute } = request;
@@ -96,10 +107,17 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     decide.isPending ||
     cancel.isPending ||
     doReturn.isPending ||
+    handOver.isPending ||
     answer.isPending ||
     assign.isPending;
   // The dialog says why its own action was refused, and the page is read again as it closes.
-  const refusal = decide.error ?? cancel.error ?? doReturn.error ?? answer.error ?? assign.error;
+  const refusal =
+    decide.error ??
+    cancel.error ??
+    doReturn.error ??
+    handOver.error ??
+    answer.error ??
+    assign.error;
 
   const close = (): void => {
     setAct(null);
@@ -107,7 +125,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     setReturnDate('');
     setSubstituteId('');
     if (refusal !== null || candidates.isError) refresh();
-    for (const action of [decide, cancel, doReturn, answer, assign]) action.reset();
+    for (const action of [decide, cancel, doReturn, handOver, answer, assign]) action.reset();
   };
   const run = (): void => {
     if (act === 'approve' || act === 'reject') {
@@ -134,6 +152,16 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
       doReturn.mutate(
         { id, body: { actualReturnDate: new Date(returnDate), version: request.version } },
         { onSuccess: close },
+      );
+    } else if (act === 'handToManager') {
+      handOver.mutate(
+        { id, body: { version: request.version } },
+        {
+          onSuccess: () => {
+            toast.success(t('leave.handOver.done'));
+            close();
+          },
+        },
       );
     } else if (act === 'acceptSubstitute' || act === 'declineSubstitute') {
       answer.mutate(
@@ -169,6 +197,11 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 <Button size="sm" onClick={() => setAct('approve')}>{t('leave.actions.approve')}</Button>
                 <Button size="sm" variant="danger" onClick={() => setAct('reject')}>{t('leave.actions.reject')}</Button>
               </>
+            )}
+            {handsTo !== null && (
+              <Button size="sm" variant="secondary" onClick={() => setAct('handToManager')}>
+                {t('leave.actions.handToManager')}
+              </Button>
             )}
             {request.viewer?.mayAnswerSubstitute === true && (
               <>
@@ -363,6 +396,12 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                     </li>
                   )}
                 </ol>
+                {/* Why the request is HR's alone, and «تحويل إلى المدير» is not here. */}
+                {showsNoManager(request) && (
+                  <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+                    {t('leave.detail.noManager')}
+                  </p>
+                )}
               </CardBody>
             </Card>
           )}
@@ -403,7 +442,8 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               }
               disabled={
                 (act === 'return' && returnDate === '') ||
-                (act === 'assignSubstitute' && !chosen)
+                (act === 'assignSubstitute' && !chosen) ||
+                (act === 'handToManager' && handsTo === null)
               }
             >
               {t('common.confirm')}
@@ -426,6 +466,31 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 if (assign.isError) assign.reset();
               }}
             />
+          ) : act === 'handToManager' ? (
+            <div className="space-y-2 text-sm">
+              {/* Null once the request moved, or the manager left, while the question was open. */}
+              {handsTo !== null ? (
+                <p>{t('leave.handOver.to', { names: handsTo })}</p>
+              ) : (
+                refusal === null && (
+                  <p>
+                    {t(showsNoManager(request) ? 'leave.rule.noManager' : 'leave.rule.handOverClosed')}
+                  </p>
+                )
+              )}
+              {handsTo !== null && (
+                <p className="text-slate-500">
+                  {/* The types take a key of their own to read: without them, only what is sure. */}
+                  {type !== undefined &&
+                    `${t(
+                      type.approvalShape === 'managerThenHr'
+                        ? 'leave.handOver.thenHr'
+                        : 'leave.handOver.final',
+                    )} `}
+                  {t('leave.handOver.meanwhile')}
+                </p>
+              )}
+            </div>
           ) : (
             <Field label={t('leave.detail.comment')}>
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />

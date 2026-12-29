@@ -16,7 +16,7 @@ import { type ApprovalTrailDto } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
 import { booleanQuery, listQuery, objectId } from '../common/index.js';
 import { cairoYmd } from '../common/cairo-date.js';
-import { LocalizedStringSchema } from '../common/localized.js';
+import { LocalizedStringSchema, type LocalizedString } from '../common/localized.js';
 
 // ── Leave Types (the policy catalog, §2 of the frozen design) ───────────────
 
@@ -318,6 +318,12 @@ export const DecideLeaveRequestSchema = z
   .strict();
 export type DecideLeaveRequest = z.infer<typeof DecideLeaveRequestSchema>;
 
+/** HR hands a request that waits at its step to the employee's manager (leave design §18). */
+export const HandLeaveToManagerSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type HandLeaveToManager = z.infer<typeof HandLeaveToManagerSchema>;
+
 export const CancelLeaveRequestSchema = z
   .object({
     reason: z.string().check(utf16Max(500)).optional(),
@@ -437,6 +443,11 @@ export interface LeaveRequestViewerDto {
   mayDecide: boolean;
   mayAnswerSubstitute: boolean;
   mayAssignSubstitute: boolean;
+  /**
+   * Who HR would hand the request to (§18): the people who decide for the employee now, by name.
+   * Empty when nobody does; null when handing it over is not this reader's to do, or not possible.
+   */
+  handsTo: LocalizedString[] | null;
 }
 
 export const ListLeaveRequestsQuerySchema = z

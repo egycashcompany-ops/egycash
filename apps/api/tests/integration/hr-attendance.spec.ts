@@ -28,6 +28,7 @@ import {
   type AttendanceEmployeeSummaryDto,
   type AttendanceSheetSummaryDto,
   type EmployeeDto,
+  type HolidayDto,
   type ImportPunchesResultDto,
   type ShiftDto,
 } from '@ecms/contracts';
@@ -52,6 +53,7 @@ import {
   AttendanceRegularizationModel,
 } from '../../src/modules/hr/attendance';
 import { Types } from 'mongoose';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { SettingValueModel } from '../../src/platform/settings/setting-value.model';
 import { type AuthContext } from '../../src/shared/types';
@@ -590,6 +592,82 @@ describe('the derivation engine over HTTP', () => {
 // company day — 09:00–17:00, eight hours, no grace — so the pattern is ON by default and a
 // shift-less employee HAS an expectation. The tests that proved the inert behaviour now prove the
 // switch in the other direction: off gives «لا يوجد جدول», on holds the day to the hours.
+describe('a public holiday changed after the days were written', () => {
+  const WAIT = { timeout: 10_000, interval: 50 };
+  // A workday of its own, further back than the ones the rest of this file writes.
+  let day: Date;
+  beforeAll(async () => {
+    day = addDays(cairoToday(), -45);
+    while (
+      [5, 6].includes(isoWeekday(day)) ||
+      (await HolidayModel.exists({ date: day, isDeleted: false })) !== null
+    ) {
+      day = addDays(day, -1);
+    }
+  });
+  const statusOf = async (employeeId: string): Promise<string | null> =>
+    (
+      await AttendanceDayModel.findOne({
+        employeeId: new Types.ObjectId(employeeId),
+        workDate: day,
+      })
+        .lean<{ status: string }>()
+        .exec()
+    )?.status ?? null;
+  const recomputes = (): Promise<number> =>
+    AuditLogModel.countDocuments({
+      action: 'attendanceRecompute',
+      'entityRef.entityId': dateOnlyIso(day),
+      changes: { $elemMatch: { field: 'employeeId', new: 'all' } },
+    }).exec();
+  const holidays = (method: 'post' | 'patch' | 'delete', path: string, body?: object) =>
+    request(app)
+      [method](`/api/v1/hr/holidays${path}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(body);
+
+  it('derives the written days again when it is added, switched off and on, and removed', async () => {
+    const emp = await regEmployee();
+    await assign(emp.id, GENERAL.id);
+    await recompute(emp.id, day);
+    expect(await statusOf(emp.id)).toBe('absent');
+    const paid = await regEmployee();
+    await assign(paid.id, GENERAL.id);
+    await recompute(paid.id, day);
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(paid.id), workDate: day },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    const unwritten = await regEmployee();
+
+    const created = await holidays('post', '', {
+      date: dateOnlyIso(day),
+      name: { ar: 'عطلة', en: 'Holiday' },
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    let holiday = (created.body as { data: HolidayDto }).data;
+    // The recompute's own audit entry is written once every day of the date is done.
+    await vi.waitFor(async () => expect(await recomputes()).toBe(1), WAIT);
+    expect(await statusOf(emp.id)).toBe('holiday');
+    // A day already paid stays as it was paid, and a day nobody wrote is not written by this.
+    expect(await statusOf(paid.id)).toBe('absent');
+    expect(await statusOf(unwritten.id)).toBeNull();
+
+    for (const [active, status] of [
+      [false, 'absent'],
+      [true, 'holiday'],
+    ] as const) {
+      const res = await holidays('patch', `/${holiday.id}`, { active, version: holiday.version });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      holiday = (res.body as { data: HolidayDto }).data;
+      await vi.waitFor(async () => expect(await statusOf(emp.id)).toBe(status), WAIT);
+    }
+
+    expect((await holidays('delete', `/${holiday.id}`)).status).toBeLessThan(300);
+    await vi.waitFor(async () => expect(await statusOf(emp.id)).toBe('absent'), WAIT);
+  });
+});
+
 describe('the default working pattern', () => {
   const patternCtx = (): AuthContext => ({
     // `settingsService.set` stamps `updatedBy`, so this has to be a real ObjectId.

@@ -1307,6 +1307,10 @@ export const ErrorCodes = {
   /** 409 — the punch challenge was used, expired or belongs to another session or kind. Not kept. */
   MOBILE_PUNCH_CHALLENGE_EXPIRED: 'MOBILE_PUNCH_CHALLENGE_EXPIRED',
 
+  // ── HR work calendar (docs/12-planning/leave-management-design.md §5) ──────────────────────────
+  /** 409 — the date already has a public holiday, in force or switched off. Nothing was written. */
+  HOLIDAY_DATE_TAKEN: 'HOLIDAY_DATE_TAKEN',
+
   // ── HR attendance: regularizations (docs/12-planning/offline-mode-design.md §3.11) ─────────────
   /**
    * 409 — another user already filed a regularization with this `clientRequestId`. Nothing was

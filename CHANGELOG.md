@@ -11,6 +11,14 @@ its entry here in the same PR.
 
 ### Added
 
+- **A public holiday can be edited, and switched on or off** (owner, 2026-12-29: «إمكانية تغيير التواريخ والمسميات مع
+  تفعيل أو عدم تفعيل»). «العطلات الرسمية» has «تعديل» for the date and the two names, and «تعطيل» / «تفعيل».
+  - A holiday switched off stays on the list and counts nowhere else: in attendance, in the days of a leave and on the
+    team calendar it is an ordinary day.
+  - Adding, moving, switching or deleting one corrects the attendance days already recorded for its dates. A day frozen
+    for payroll stays as it was, and so do the days of a leave request already filed.
+  - Two holidays on one date are refused, in the reader's language. «حذف» asks first; it used to delete at once.
+  - The same permission as before, «إدارة تقويم العمل».
 - **A home page for the HR manager, «الرئيسية»** (owner, 2026-12-28: «عايزك تعمل Dashboard لـ مدير الـ HR وريني الأول»,
   then «ابني لوحة HR»). First in Human Resources: who is employed, who came today by branch, what waits for a decision
   and for how long, what needs following up (expired national IDs, probation ending, no photo…), who waits at each
@@ -2066,6 +2074,9 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
+  هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
+  The dates themselves were right.
 - **Every date in «الأمن» reads `31/01/2027`, instead of «312027/01/»** (owner, 2026-12-28: «اي تواريخ
   مكتوبه هتبقا مكتوبه بال english رجعها تاني»). The expiry on both licence registers, and every other
   date in the module, printed its day, then its year, then a stray slash — «بتكون ملغبطه بس تاريخ نفسو

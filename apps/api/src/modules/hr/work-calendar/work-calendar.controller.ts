@@ -18,7 +18,7 @@ export const getWorkCalendar = async (req: Request, res: Response): Promise<void
 
 export const listHolidays = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, WorkCalendarQuery, never>(req);
-  const rows = await workCalendarService.listHolidays(query.from, query.to);
+  const rows = await workCalendarService.holidayCatalogue(query.from, query.to);
   ok(res, rows.map(toHolidayDto));
 };
 

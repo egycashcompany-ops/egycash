@@ -86,6 +86,9 @@ Integration points — **exhaustive list**:
    correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
    is not an absence, and a weekend somebody scanned on is a day at work (§4). Used as-is; no new methods required.
+   **Subscribes** to `hr.holiday.changed` (a holiday added, moved, switched on or off, or removed):
+   the days already written for its dates are derived again. No day is written for a date that has
+   none, and a frozen day stays as it was paid.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,
    `dateOnlyIso`, `isoWeekday`, `addDays`). Attendance introduces **no second notion of "today"**.
 4. **Subscribes** to `hr.leave.started` / `hr.leave.ended`: a day covered by approved leave is
@@ -448,7 +451,7 @@ window is short and accepted (offline-mode design §3.12).
 Published: `hr.attendance.punchRecorded` · `.punchesImported` · `.dayComputed` · `.dayAbsent` ·
 `.regularizationRequested` · `.regularizationDecided` · `.overtimeApproved` · `.periodFrozen`
 
-Subscribed: `hr.leave.started` · `hr.leave.ended` · `hr.employee.exited`
+Subscribed: `hr.leave.started` · `hr.leave.ended` · `hr.holiday.changed` · `hr.employee.exited`
 
 Names follow the existing convention and are auto-catalogued.
 

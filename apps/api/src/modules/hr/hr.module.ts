@@ -8,7 +8,9 @@
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
   EmployeeActionAppliedPayloadV1,
+  HolidayChangedPayloadV1,
   HrEmployeeEvents,
+  HrHolidayEvents,
   HrPerformanceEvents,
   HrReportingSettingKeys,
   PlatformEvents,
@@ -2546,6 +2548,16 @@ export const hrModule: ModuleManifest = {
             new Date(payload.endDate),
           );
         }
+      },
+    },
+    {
+      // A holiday added, moved, switched or removed (leave design §5): the days already written for
+      // its dates say what the calendar said then.
+      event: HrHolidayEvents.Changed,
+      handlerId: 'attendance.onHolidayChanged',
+      handler: async (envelope) => {
+        const { dates } = HolidayChangedPayloadV1.parse(envelope.payload);
+        await dayRecordService.recomputeWrittenDays(dates);
       },
     },
     {

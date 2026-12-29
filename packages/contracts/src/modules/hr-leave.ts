@@ -218,6 +218,7 @@ export const UpdateHolidaySchema = z
   .object({
     date: z.coerce.date().optional(),
     name: LocalizedStringSchema.optional(),
+    active: z.boolean().optional(),
     version: zod3Number().check(integer()).min(0),
   })
   .strict();
@@ -228,6 +229,8 @@ export interface HolidayDto {
   /** Date-only ISO (yyyy-mm-dd) on the Africa/Cairo business calendar (R10). */
   date: string;
   name: { ar: string; en: string };
+  /** Switched off, it stays on the list and is an ordinary day everywhere else. */
+  active: boolean;
   version: number;
 }
 
@@ -240,6 +243,7 @@ export type WorkCalendarQuery = z.infer<typeof WorkCalendarQuerySchema>;
 export interface WorkCalendarDto {
   /** ISO weekday numbers that are weekly rest days (Mon=1 … Sun=7); Egypt default Fri+Sat = [5,6]. */
   weekendDays: number[];
+  /** The ones in force: a holiday switched off is on `GET /hr/holidays` alone. */
   holidays: HolidayDto[];
 }
 
@@ -680,6 +684,18 @@ export const HrLeaveEvents = {
   BalanceAdjusted: 'hr.leave.balanceAdjusted',
 } as const;
 export type HrLeaveEventName = (typeof HrLeaveEvents)[keyof typeof HrLeaveEvents];
+
+export const HrHolidayEvents = {
+  /** Which dates are public holidays changed: one added, moved, switched on or off, or removed. */
+  Changed: 'hr.holiday.changed',
+} as const;
+export type HrHolidayEventName = (typeof HrHolidayEvents)[keyof typeof HrHolidayEvents];
+
+/** `dates`: each date that became a holiday or stopped being one, date-only ISO (yyyy-mm-dd). */
+export const HolidayChangedPayloadV1 = z.object({
+  holidayId: objectId(),
+  dates: z.array(z.string()),
+});
 
 export const LeaveRequestedPayloadV1 = z.object({
   requestId: objectId(),

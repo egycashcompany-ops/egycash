@@ -68,15 +68,30 @@ export type NameMatch =
 export interface DirectoryIndex {
   readonly byName: ReadonlyMap<string, readonly DirectoryPerson[]>;
   readonly bySpaceless: ReadonlyMap<string, readonly DirectoryPerson[]>;
+  /**
+   * Everybody the two maps were built from, in the order they came.
+   *
+   * Nothing in this file reads it. `suggest.ts` does: a row nobody matched has no key to look up,
+   * so the only way to find who it might be about is to walk the directory. Carried on the index
+   * rather than passed beside it, so the thing that is walked is provably the thing that was
+   * indexed — a suggestion against a different directory from the match would be worse than none.
+   */
+  readonly all: readonly DirectoryPerson[];
 }
 
-/** Every space, including the ones a keyboard leaves doubled. */
-const spaceless = (folded: string): string => folded.replace(/\s+/gu, '');
+/**
+ * Every space, including the ones a keyboard leaves doubled.
+ *
+ * Exported for `suggest.ts`, which must fold a name exactly as the matching did: a near-miss
+ * measured against a differently-folded name is a near-miss against nothing.
+ */
+export const spaceless = (folded: string): string => folded.replace(/\s+/gu, '');
 
 /** Group the directory by name and by spaceless name. Built once; every row reads it. */
 export const indexDirectory = (people: readonly DirectoryPerson[]): DirectoryIndex => {
   const byName = new Map<string, DirectoryPerson[]>();
   const bySpaceless = new Map<string, DirectoryPerson[]>();
+  const all: DirectoryPerson[] = [];
   const add = (map: Map<string, DirectoryPerson[]>, key: string, person: DirectoryPerson): void => {
     const bucket = map.get(key);
     if (bucket === undefined) map.set(key, [person]);
@@ -86,8 +101,9 @@ export const indexDirectory = (people: readonly DirectoryPerson[]): DirectoryInd
     if (person.folded === '') continue;
     add(byName, person.folded, person);
     add(bySpaceless, spaceless(person.folded), person);
+    all.push(person);
   }
-  return { byName, bySpaceless };
+  return { byName, bySpaceless, all };
 };
 
 /**

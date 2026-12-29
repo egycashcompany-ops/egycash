@@ -276,9 +276,34 @@ export const LicenceImportDialog = ({
                         </span>
                       </div>
                       {row.candidates.length === 0 ? (
-                        <p className="mt-1 text-xs text-slate-500">
-                          {t('security.licenceImport.holding.noCandidate')}
-                        </p>
+                        // NOBODY TO TICK, SO THE ROW TAKES A CODE. The suggester answers almost
+                        // every held row — on the department's own 1,025 it left one — but «almost»
+                        // is not a design, and a row that cannot be answered at all is a licence
+                        // that cannot be filed. The code goes into the same map a tick does, so the
+                        // server checks it exactly as it checks a tick and refuses one no employee
+                        // holds. The operator has the register open next door.
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <p className="text-xs text-slate-500">
+                            {t('security.licenceImport.holding.noCandidate')}
+                          </p>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            dir="ltr"
+                            disabled={applied || run.isPending}
+                            value={ticked.get(row.at) ?? ''}
+                            onChange={(e) => {
+                              const code = e.target.value.trim();
+                              const next = new Map(ticked);
+                              if (code === '') next.delete(row.at);
+                              else next.set(row.at, code);
+                              setTicked(next);
+                            }}
+                            placeholder={t('security.licenceImport.holding.typeCode')}
+                            aria-label={t('security.licenceImport.holding.typeCode')}
+                            className="w-36 rounded-md border border-slate-300 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900"
+                          />
+                        </div>
                       ) : (
                         <ul className="mt-1 space-y-1">
                           {row.candidates.map((one) => (

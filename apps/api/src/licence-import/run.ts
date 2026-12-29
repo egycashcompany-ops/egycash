@@ -26,9 +26,10 @@ import { BranchModel } from '../platform/organization/branches/branch.model';
 import { securityWeaponLicenseRepository } from '../modules/security/weapon-licenses';
 import { securityProfessionalLicenceRepository } from '../modules/security/professional-licences';
 import { normalizeArabic } from '../modules/hr/shared/arabic';
-import { readNameCell } from './names';
+import { readNameCell, type NameCell } from './names';
 import { readRow } from './reading';
 import { indexDirectory, matchName, type DirectoryPerson, type NameMatch } from './match';
+import { suggestPeople } from './suggest';
 import {
   applyDecisions,
   indexByCode,
@@ -219,10 +220,13 @@ export const runLicenceImport = async (opts: {
   // against the matcher's own answer before it is allowed to fill a gap, and `applyDecisions`
   // refuses one aimed at a row that matched.
   const matches = new Map<number, NameMatch>();
+  /** The read name and folded branch of each row, kept so the suggestion pass reads neither twice. */
+  const asked = new Map<number, { cell: NameCell; branch: string | null }>();
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at] as SourceRow;
     const cell = readNameCell(row.name);
     const branch = row.branch === null ? null : normalizeArabic(row.branch);
+    asked.set(at, { cell, branch });
     matches.set(at, matchName(cell, branch, directory));
   }
 
@@ -266,6 +270,7 @@ export const runLicenceImport = async (opts: {
     // the licence number and the dates, and a row stripped to its name is a question nobody can
     // answer. Reading costs nothing here and the reading is thrown away with the response.
     const read = readRow(row);
+    const question = asked.get(at) as { cell: NameCell; branch: string | null };
     holding.push({
       at,
       hold: found.kind,
@@ -275,14 +280,19 @@ export const runLicenceImport = async (opts: {
       licenceNumber: read.licenceNumber,
       issuedAt: read.issuedAt,
       expiresAt: read.expiresAt,
-      candidates:
-        found.kind === 'ambiguous'
-          ? found.candidates.map((person) => ({
-              code: person.code,
-              nameAr: person.nameAr,
-              branchAr: person.branchAr,
-            }))
-          : [],
+      // WHERE THE NAMES BESIDE A HELD ROW COME FROM, and they come from two places because the two
+      // holds are different questions. An ambiguous row's candidates are the matcher's OWN — the
+      // people who really do answer to that name, and one of them is certainly the man. An
+      // unmatched row has none, so `suggest.ts` goes looking for near-misses, and they are a guess
+      // that may be wrong. Either way the row is written only if a person ticks one.
+      candidates: (found.kind === 'ambiguous'
+        ? found.candidates
+        : suggestPeople(question.cell, question.branch, directory)
+      ).map((person) => ({
+        code: person.code,
+        nameAr: person.nameAr,
+        branchAr: person.branchAr,
+      })),
     });
   }
 

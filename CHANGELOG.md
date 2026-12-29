@@ -26,8 +26,16 @@ its entry here in the same PR.
   - **A row whose holder is not certain is not written.** The holder is matched by the name, and by
     the branch where the name alone is not enough; where it is still not enough the row waits, with
     the nearest employees named beside it — code, name and branch — for somebody to tick one. Of the
-    1,025 rows in the department's current set, 835 matched by themselves and the rest were resolved
-    this way.
+    1,025 rows in the department's current set, 835 matched by themselves and the rest wait this way.
+  - **The near-misses are found and put in front of you**, because a name nobody answers to has
+    nothing to look up: a name cut short, a surname the sheet left off, one letter different, the
+    definite article on one side only, «عبد الله» joined on one side and split on the other, two
+    names in the other order. Measured against the 189 rows the owner had already answered by hand,
+    it offers the man he picked first for 187 of them, offers a wrong name ahead of a right one for
+    none of them, and gives 186 of the 188 waiting rows exactly one name to tick. Nothing it finds is
+    ever written on its own — a near-miss is a question, and a person answers it.
+  - A waiting row that nothing resembles takes a **typed employee code**, checked the same way a
+    tick is, so no licence is left unfilable.
   - **A row the sheet repeats is written once**, and the repeat is reported. Where the register and
     the sheet disagree on a field, neither is written and the disagreement is reported: one of the
     two is out of date and only a person knows which.

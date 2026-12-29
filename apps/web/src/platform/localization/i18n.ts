@@ -23548,6 +23548,7 @@ const en: Record<string, string> = {
   'security.licenceImport.holding.hint':
     'Tick the employee each row is about. Nothing is written for a row nobody ticks.',
   'security.licenceImport.holding.noCandidate': 'Nothing near enough to suggest.',
+  'security.licenceImport.holding.typeCode': 'Employee code',
   'security.licenceImport.conflicts.title': 'The register and the sheet disagree',
   'security.licenceImport.conflicts.hint':
     'Neither is written. One of the two is out of date and only a person can say which.',
@@ -46513,6 +46514,7 @@ const ar: Record<string, string> = {
   'security.licenceImport.holding.hint':
     'علّم على الموظف صاحب كل صف. والصف الذي لا يُعلَّم عليه أحد لا يُسجَّل.',
   'security.licenceImport.holding.noCandidate': 'لا يوجد ما يقرب منه لترشيحه.',
+  'security.licenceImport.holding.typeCode': 'كود الموظف',
   'security.licenceImport.conflicts.title': 'السجل والكشف مختلفان',
   'security.licenceImport.conflicts.hint':
     'لا يُكتب أيٌّ منهما. أحدهما قديم، وأنت وحدك من يعرف أيهما.',

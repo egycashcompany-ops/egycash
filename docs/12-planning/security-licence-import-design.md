@@ -118,6 +118,45 @@ the set the registers were filled from, the name alone resolved 835 of 1 025 row
 were nearly all one man under two spellings — a surname the sheet dropped, one letter written
 differently — and each needed a person's eye, not a looser rule.
 
+**Where the names beside a held row come from, and why it is a separate file.** The two holds are
+different questions. An AMBIGUOUS row's candidates are the matcher's own — the people who really do
+answer to that name, one of whom is certainly the man. An UNMATCHED row has none by construction:
+nobody answers to the name, so there is nothing to look up. `licence-import/suggest.ts` goes looking
+for near-misses instead, down a ladder tried most-exact-first and stopped at the first rung that
+finds anybody:
+
+| | The rung | What it catches |
+| --- | --- | --- |
+| 1 | the spaceless names, one a prefix of the other | a name the station cut short, or one HR holds with a surname the sheet left off |
+| 2 | the spaceless names within two letters | a spelling, a dropped hamza, one letter mistyped |
+| 3 | word for word in the same position, each within one letter, last on last | a middle name written differently |
+| 4 | the same, HR allowed extra words in the MIDDLE | HR holds five names and the sheet wrote four of them |
+| 5 | the same, HR allowed to CONTINUE past the sheet's last word | **the commonest case of all** — the station writes the first three or four of a six-name chain |
+| 6 | the same, with one of the sheet's words allowed to land nowhere, three still landing | a family name the station wrote differently, or two names in the other order |
+
+A word is compared with its definite article taken off — a family name written «الـ…» on one side
+and bare on the other is one family name — and «عبد الله» is joined back to «عبدالله» before
+anything is counted. Every rung needs three names on the sheet's side: two names begin the names of
+dozens of men here, and five of them beside one row is a list somebody scrolls past rather than a
+question anybody answers.
+
+**Rungs 5 and 6 are why this is a separate file from `match.ts`.** Each is wrong often enough that
+nothing may be written on it and right often enough that a reader recognises the man at a glance —
+which is a great deal of value as a suggestion and none at all as a match. The only thing keeping
+the two apart is which file the rule is written in, so the rule is written here.
+
+Measured against the owner's own answers rather than against itself — the 189 rows he confirmed by
+hand are the key — the ladder puts the man he picked FIRST for 187 of them, offers a wrong name
+ahead of the right one for none, and answers 186 of the 188 held rows with exactly one name. It
+costs under a second against 2 986 employees. The one row it cannot answer has a shape worth
+recording: the sheet and HR agree on the opening names and then disagree about where «ابو» belongs,
+HR joining it to the family name and the sheet to the word after it, so neither lands on the other.
+
+**So a held row with no suggestion takes a typed employee code** (D-9). «Almost every row» is not a
+design, and a row that cannot be answered at all is a licence that cannot be filed. The code goes
+into the same map a tick does, so the server checks it exactly as it checks a tick and refuses one
+no employee holds.
+
 ## 4. The practice licence's stage
 
 A practice licence is not a row of data; it is a process with six stages:
@@ -200,3 +239,5 @@ the report's contract.
 | **D-5** | Its own permission key | One upload writes across every branch in the register — a different authority from correcting one row, as `employee.importRoster` is from `employee.view`. |
 | **D-6** | An unresolved name is resolved by a tick in the preview, recorded as a decision | The matching rule is what stops a legal document being filed against the wrong man, so the screen adds a person's judgement rather than a looser rule. |
 | **D-7** | Preview and apply post the same files; nothing is held between them | The run cannot differ from the preview that was agreed to. |
+| **D-8** | Near-misses for an unmatched row are suggested from their own file, on rules `match.ts` may not use | A rule wrong one time in fifty is worth a great deal as a suggestion and nothing as a match. Without it the screen offers nothing for 189 of the owner's 190 held rows and the button cannot finish the job it exists for. |
+| **D-9** | A held row with no suggestion takes a typed employee code | The ladder answers 187 of 189 and will not answer everything. A row nobody can answer is a licence nobody can file; the server validates a typed code exactly as it validates a tick. |

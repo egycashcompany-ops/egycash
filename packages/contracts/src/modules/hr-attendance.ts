@@ -124,6 +124,12 @@ export const ATTENDANCE_DAY_STATUSES = [
    * worked minutes, as a `checkedIn` day is, because a mission has no punches to measure.
    */
   'mission',
+  /**
+   * «أخرى» — something none of the others says, from a status officer's `markOther` decision, whose
+   * written reason says it (owner, 2026-12-29). Neither an attendance nor an absence: payroll-neutral,
+   * in no quantity group and not expected of the person, as `dayOff` is.
+   */
+  'other',
 ] as const;
 export const AttendanceDayStatusSchema = z.enum(ATTENDANCE_DAY_STATUSES);
 export type AttendanceDayStatus = z.infer<typeof AttendanceDayStatusSchema>;
@@ -185,7 +191,7 @@ export const ATTENDANCE_DAY_FLAGS = [
   'regularizedPunch',
   /**
    * A decision that settles the day outright (a manager's `markAbsent` since stage 3, and
-   * `markRest`, `markSubstitute` and `markMission`) decided it instead of the evidence. The device
+   * `markRest`, `markSubstitute`, `markMission` and `markOther`) decided it instead of the evidence. The device
    * punches are NOT deleted — they stay visible and superseded by nothing — so the flag is what
    * tells a reviewer that the status they are reading was a judgement rather than a derivation.
    * `markPresent` and `editTimes` need no flag of their own: they write manual punches and so
@@ -716,6 +722,7 @@ export const ATTENDANCE_DISPLAY_STATUSES = [
   'noRecord',
   'substituteDay',
   'mission',
+  'other',
 ] as const;
 export const AttendanceDisplayStatusSchema = z.enum(ATTENDANCE_DISPLAY_STATUSES);
 export type AttendanceDisplayStatus = z.infer<typeof AttendanceDisplayStatusSchema>;
@@ -763,6 +770,7 @@ export const ATTENDANCE_DISPLAY_LABELS: Record<AttendanceDisplayStatus, Localize
   noRecord: { ar: 'لا يوجد تسجيل', en: 'No record' },
   substituteDay: { ar: 'بدل', en: 'Substitute day' },
   mission: { ar: 'مأمورية', en: 'Mission' },
+  other: { ar: 'أخرى', en: 'Other' },
 };
 
 export const ATTENDANCE_SHEET_SORTS = [
@@ -1103,6 +1111,8 @@ export interface AttendanceEmployeeDayDto {
   arrivedLateMinutes: number | null;
   /** The hours due were worked, whenever they began. */
   completedShift: boolean;
+  /** What was written of an «أخرى» day; null on every other day, and to an `own`-scope reader. */
+  comment: string | null;
   /** What they were due that date, resolved at read time; null when nobody has said. */
   expectedStartAt: string | null;
   expectedEndAt: string | null;
@@ -1245,6 +1255,8 @@ export interface AttendanceSheetRowDto extends AttendanceRecordedBy {
   branchId: string;
   date: string;
   status: AttendanceDayStatus;
+  /** What was written of an «أخرى» day; null on every other day, and to an `own`-scope reader. */
+  comment: string | null;
   expectedStartAt: string | null;
   expectedEndAt: string | null;
   day: AttendanceDayDto | null;
@@ -1774,6 +1786,9 @@ export interface AttendanceRegularizationDto {
  * `mission`, an attended day (E-1). Like `markAbsent` they carry no times, and like every decision
  * they come after leave, the holiday and the weekend, so none of them can talk over those.
  *
+ * `markOther` («أخرى») is the status officer's alone: it derives `other`, and its reason is what the
+ * day was.
+ *
  * Nothing about lateness or overtime is special-cased for a decision. A vouched-for arrival is
  * late against the same grace and a vouched-for span earns overtime by the same arithmetic — the
  * manager supplies the evidence, not the verdict.
@@ -1788,6 +1803,7 @@ export const ATTENDANCE_DECISION_TYPES = [
   'markRest',
   'markSubstitute',
   'markMission',
+  'markOther',
   'revoke',
 ] as const;
 export const AttendanceDecisionTypeSchema = z.enum(ATTENDANCE_DECISION_TYPES);

@@ -142,6 +142,7 @@ const MY_ATTENDANCE_PERIOD_FIXTURE = [
   {
     date: '2026-12-01',
     status: 'present',
+    comment: null,
     firstInAt: '2026-12-01T07:00:00.000Z',
     lastOutAt: '2026-12-01T15:00:00.000Z',
     figures: {
@@ -324,11 +325,11 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     shapeHash: 'b433e6c91ede68f7',
   },
   'hr.mySummary': { shapeVersion: 2, fixture: MY_SUMMARY_FIXTURE, shapeHash: '5b3ff761fad7eb7f' },
-  // 2: a scan's `place` (23 December 2026).
+  // 4: `comment`, null in the employee's own days (29 December 2026).
   'hr.myAttendancePeriod': {
-    shapeVersion: 3,
+    shapeVersion: 4,
     fixture: MY_ATTENDANCE_PERIOD_FIXTURE,
-    shapeHash: '16ebde6790335708',
+    shapeHash: '89872818e22e6fb3',
   },
   'hr.myAttendanceSummary': {
     shapeVersion: 2,

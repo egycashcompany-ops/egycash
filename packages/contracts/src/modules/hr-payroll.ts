@@ -68,7 +68,7 @@ export type PayItemCalcBasis = z.infer<typeof PayItemCalcBasisSchema>;
  *     the feed at all (attendance D5), so this cannot accidentally price an unapproved minute.
  *
  * Every other status belongs to NO group: `incomplete`, `weekend`, `holiday`, `dayOff`,
- * `substituteDay`, `noSchedule`, `noRecord` and `pending`. Whether a day with a missing checkout
+ * `substituteDay`, `other`, `noSchedule`, `noRecord` and `pending`. Whether a day with a missing checkout
  * counts as attendance, or a worked holiday counts twice, is a labour rule — and this system has
  * not been given one. A weekly rest day somebody scanned on is derived `present`, not `weekend`, and
  * counts once, as any day they came.

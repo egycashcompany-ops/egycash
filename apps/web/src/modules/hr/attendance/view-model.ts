@@ -211,7 +211,7 @@ export const toSheetRow = (
     shortfallMinutes: row.figures.shortfallMinutes,
     overtimeApproved: day?.approvedOvertimeMinutes ?? 0,
     overtimeDerived: row.figures.overtimeMinutes ?? 0,
-    tags: marksOf(day, options.label),
+    tags: [...marksOf(day, options.label), ...(row.comment === null ? [] : [row.comment])],
     ...(options.actions === undefined ? {} : { actions: options.actions }),
     ...(options.needs === undefined ? {} : { needs: options.needs }),
   };
@@ -259,9 +259,12 @@ export const toEmployeeDay = (
     // A provisional day is one the engine has not concluded: the punches are real and the status is
     // a reading of them. Marked so a reader knows which, and so «لا يوجد تسجيل» is not the only
     // clue that the backfill still has work to do.
-    tags: day !== null && day.provisional && day.punches.length > 0
-      ? [options.label('attendanceView.provisional')]
-      : [],
+    tags: [
+      ...(day !== null && day.provisional && day.punches.length > 0
+        ? [options.label('attendanceView.provisional')]
+        : []),
+      ...(day === null || day.comment === null ? [] : [day.comment]),
+    ],
     ...(options.action === undefined ? {} : { action: options.action }),
     scans:
       day === null

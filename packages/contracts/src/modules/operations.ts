@@ -1874,7 +1874,8 @@ export type OperationsCrewAvailability = (typeof OPERATIONS_CREW_AVAILABILITIES)
  *
  * A `mission` («مأمورية») is `present`: the person is at work for the company, only not at their
  * post, and payroll counts it as an attended day (E-1). A `substituteDay` («بدل») is a day off
- * given in place of a worked one, so it sits with `dayOff` in `notScheduled`.
+ * given in place of a worked one, so it sits with `dayOff` in `notScheduled`, as `other` («أخرى») does:
+ * neither at work nor absent.
  *
  * MOVED UNCHANGED, with `crewAvailabilityFrom` below, from the API's
  * `operations/crew/crew-requirements.service.ts`, which re-exports both: the ATM crew board decides
@@ -1902,6 +1903,7 @@ export const attendanceBucket = (
     case 'holiday':
     case 'dayOff':
     case 'substituteDay':
+    case 'other':
     case 'noSchedule':
       return 'notScheduled';
     default:

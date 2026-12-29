@@ -134,9 +134,22 @@ export const DayTimelineList = ({
               : null;
           const short = d.shortfall !== null && d.shortfall > 0 && late === null && early === null ? d.shortfall : null;
           const menu = actionsLabel !== undefined && d.action !== undefined ? <RowMenu label={actionsLabel}>{d.action}</RowMenu> : null;
+          // What was written of an «أخرى» day is a sentence, so it takes a line and not a chip.
+          const written = d.status === 'other' && d.tags.length > 0 && (
+            <p className={cn('basis-full text-[12.5px] [overflow-wrap:anywhere]', INK2)}>
+              {d.tags.join(' · ')}
+            </p>
+          );
           if (quiet) {
             return (
-              <li key={d.date} id={`att-day-${d.date}`} className="flex items-center gap-3 rounded-xl px-4 py-2">
+              <li
+                key={d.date}
+                id={`att-day-${d.date}`}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl px-4 py-2',
+                  written !== false && 'flex-wrap',
+                )}
+              >
                 <span className={cn('text-[13px]', INK3)}>{title.main}</span>
                 {title.sub !== null && <span className={cn('text-[12px]', INK3)}>{title.sub}</span>}
                 <span className="h-px flex-1 border-t border-dashed border-[var(--att-line)]" aria-hidden />
@@ -145,6 +158,7 @@ export const DayTimelineList = ({
                   {status(d.status)}
                 </span>
                 {menu}
+                {written}
               </li>
             );
           }
@@ -174,12 +188,14 @@ export const DayTimelineList = ({
                     {t('shortfallCol')} <bdi className={FIG}>{hm(short, locale)}</bdi>
                   </span>
                 )}
-                {d.tags.map((tag) => (
-                  <span key={tag} className={cn('text-[12px]', GLYPH.accent)}>
-                    {tag}
-                  </span>
-                ))}
+                {written === false &&
+                  d.tags.map((tag) => (
+                    <span key={tag} className={cn('text-[12px]', GLYPH.accent)}>
+                      {tag}
+                    </span>
+                  ))}
                 {menu !== null && <span className="ms-auto">{menu}</span>}
+                {written}
               </div>
 
               <div className={cn(GRID, 'mt-2.5')}>

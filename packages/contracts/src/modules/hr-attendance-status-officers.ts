@@ -330,9 +330,10 @@ export const statusOfficerListingFrom = (todayYmd: string): string => {
 
 /**
  * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»,
- * «مأمورية» and «إجازة». The first five are recorded as a decision; which decision type is the
- * server's business and never goes on the wire. «إجازة» (`leave`) is recorded as a leave request
- * the officer approves (§4.6).
+ * «مأمورية», «إجازة» and «أخرى». All but «إجازة» are recorded as a decision; which decision type is
+ * the server's business and never goes on the wire. «إجازة» (`leave`) is recorded as a leave request
+ * the officer approves (§4.6). «أخرى» (`other`) is whatever none of the rest says, and its reason is
+ * what says it (owner, 2026-12-29).
  */
 export const STATUS_OFFICER_OUTCOMES = [
   'present',
@@ -341,6 +342,7 @@ export const STATUS_OFFICER_OUTCOMES = [
   'substitute',
   'mission',
   'leave',
+  'other',
 ] as const;
 export const StatusOfficerOutcomeSchema = z.enum(STATUS_OFFICER_OUTCOMES);
 export type StatusOfficerOutcome = z.infer<typeof StatusOfficerOutcomeSchema>;
@@ -534,7 +536,7 @@ export interface StatusOfficerDayDto {
 }
 
 /**
- * What recording an outcome answers. For the five decision outcomes, the decision it wrote; the
+ * What recording an outcome answers. For the decision outcomes, the decision it wrote; the
  * page tells «saved» from «sent to HR» by the decision's status.
  */
 export interface StatusOfficerDecisionResultDto {

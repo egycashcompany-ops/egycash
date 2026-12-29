@@ -75,6 +75,8 @@ export interface AssembledDay {
   input: DeriveDayInput;
   expectation: ResolvedExpectation | null;
   punches: EnginePunch[];
+  /** The reason of the `markOther` in force on the day: what an «أخرى» was. Null without one. */
+  comment: string | null;
 }
 
 /** The loaded batch — ask it for any (employee, date) it covers. */
@@ -148,9 +150,16 @@ export const loadDayInputs = async (
         isDeleted: false,
       })
         .sort({ createdAt: 1 })
-        .select({ employeeId: 1, workDate: 1, type: 1, inAt: 1, outAt: 1 })
+        .select({ employeeId: 1, workDate: 1, type: 1, inAt: 1, outAt: 1, reason: 1 })
         .lean<
-          { employeeId: Types.ObjectId; workDate: Date; type: string; inAt: Date | null; outAt: Date | null }[]
+          {
+            employeeId: Types.ObjectId;
+            workDate: Date;
+            type: string;
+            inAt: Date | null;
+            outAt: Date | null;
+            reason: string;
+          }[]
         >()
         .exec(),
       AttendancePunchModel.find({
@@ -233,13 +242,16 @@ export const loadDayInputs = async (
   // oldest first here, so the last write into the map is the newest. The type filter reads
   // `LIVE_DECISION_TYPES`, so a new decision type reaches the screens when `computeDay` sees it.
   const decisionByDay = new Map<string, LiveDecision>();
+  const commentByDay = new Map<string, string | null>();
   for (const row of decisionRows) {
     if (!isLiveDecisionType(row.type)) continue;
-    decisionByDay.set(leaveKey(String(row.employeeId), toDateOnly(row.workDate)), {
+    const key = leaveKey(String(row.employeeId), toDateOnly(row.workDate));
+    decisionByDay.set(key, {
       type: row.type,
       inAt: row.inAt ?? null,
       outAt: row.outAt ?? null,
     });
+    commentByDay.set(key, row.type === 'markOther' ? row.reason : null);
   }
   // Appended in place, NOT rebuilt per row: one employee's year holds hundreds of punches, and
   // `[...prev, row]` per row copies the whole array each time. The sheet would never have noticed
@@ -318,6 +330,7 @@ export const loadDayInputs = async (
         // Whoever came on the weekly rest day was due at no hour (`deriveDay`).
         expectation: weekend && punches.length > 0 ? null : expectation,
         punches,
+        comment: commentByDay.get(leaveKey(String(employee._id), workDate)) ?? null,
         input: {
           workDate,
           employed: true,

@@ -94,6 +94,9 @@ describe('the days that are not work', () => {
       'substituteDay',
     ]);
   });
+  it('leave «أخرى» out of the rest days, in a button of its own', () => {
+    expect(bucketQueries(false).other.status).toEqual(['other']);
+  });
 });
 
 describe('the parts of the day the HR home page opens', () => {

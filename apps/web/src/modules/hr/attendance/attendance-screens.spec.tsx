@@ -224,6 +224,7 @@ const sheetRow = (over: Partial<AttendanceSheetRowDto> = {}): AttendanceSheetRow
   branchId: 'b-1',
   date: TODAY,
   status: 'late',
+  comment: null,
   expectedStartAt: `${TODAY}T07:00:00.000Z`,
   expectedEndAt: `${TODAY}T15:00:00.000Z`,
   day: day(),
@@ -350,6 +351,28 @@ describe('the daily sheet names both ends of a short day', () => {
   });
 });
 
+/** Seeds the counts the sheet's tiles read. */
+const counted =
+  (byStatus: Record<string, number>) =>
+  (qc: QueryClient): void => {
+    qc.setQueryData(listKey('hr', 'attendanceSheetSummary', { date: TODAY }), {
+      date: TODAY,
+      total: 1,
+      byStatus,
+      cameLate: (byStatus.late ?? 0) + (byStatus.lateAndEarly ?? 0),
+      cameLateDone: 0,
+      byMethod: { fingerprint: 0, phone: 0 },
+      arrivals: [],
+      places: [],
+      shiftStarts: [],
+      dayStart: null,
+      graceMinutes: 0,
+      lastPunchAt: null,
+      unlinkedScans: { identities: 0, rows: 0, ids: [] },
+    });
+  };
+const text = (html: string): string => html.replace(/<[^>]+>/g, '|');
+
 describe('the daily sheet while working times are off', () => {
   /** A day that is its two scans, as the server derives it with the switch off. */
   const scans = day({
@@ -367,27 +390,6 @@ describe('the daily sheet while working times are off', () => {
     expectedStartAt: null,
     expectedEndAt: null,
   });
-  const scope = { date: TODAY };
-  const counted =
-    (byStatus: Record<string, number>) =>
-    (qc: QueryClient): void => {
-      qc.setQueryData(listKey('hr', 'attendanceSheetSummary', scope), {
-        date: TODAY,
-        total: 1,
-        byStatus,
-        cameLate: (byStatus.late ?? 0) + (byStatus.lateAndEarly ?? 0),
-        cameLateDone: 0,
-        byMethod: { fingerprint: 0, phone: 0 },
-        arrivals: [],
-        places: [],
-        shiftStarts: [],
-        dayStart: null,
-        graceMinutes: 0,
-        lastPunchAt: null,
-        unlinkedScans: { identities: 0, rows: 0, ids: [] },
-      });
-    };
-  const text = (html: string): string => html.replace(/<[^>]+>/g, '|');
 
   it('speaks of the check-in and the check-out, and of no hours to keep', () => {
     const html = sheet({
@@ -686,19 +688,23 @@ describe('deciding a day (stage 3)', () => {
     expect(html).not.toContain('Day decisions');
   });
 
-  it('names the three outcomes in HR’s list, and the day a «بدل» replaces', () => {
-    // None of the three carries times. A «بدل» carries the day it stands in for instead, and that
+  it('names the officers’ outcomes in HR’s list, and the day a «بدل» replaces', () => {
+    // None of them carries times. A «بدل» carries the day it stands in for instead, and that
     // date is what HR has to see to judge it. It describes the decision, so it is a second line
-    // under the type, and the times cell stays a dash like the other two.
+    // under the type, and the times cell stays a dash like the others.
     const rows = [
       decision({ id: 'dec-r', type: 'markRest', inAt: null }),
       decision({ id: 'dec-s', type: 'markSubstitute', inAt: null, substituteFor: '2026-12-05' }),
       decision({ id: 'dec-m', type: 'markMission', inAt: null }),
+      decision({ id: 'dec-o', type: 'markOther', inAt: null, reason: 'Training at the bank' }),
     ];
     const en = decisionsTab(rows, ['attendance.decideApprove']);
     expect(en).toContain('Rest day recorded');
     expect(en).toContain('Substitute day recorded');
     expect(en).toContain('Mission recorded');
+    // «أخرى» says what it was in its reason, beside it.
+    expect(en).toContain('Other status recorded');
+    expect(en).toContain('Training at the bank');
     expect(en).toContain(
       `Substitute day recorded<span class="block text-xs text-slate-500">In place of <span dir="ltr">${formatDate('2026-12-05', 'en')}</span></span>`,
     );
@@ -707,6 +713,7 @@ describe('deciding a day (stage 3)', () => {
     expect(ar).toContain('تسجيل راحة');
     expect(ar).toContain('تسجيل يوم بدل');
     expect(ar).toContain('تسجيل مأمورية');
+    expect(ar).toContain('تسجيل «أخرى»');
     expect(ar).toContain('بدلًا من يوم');
     expect(ar).toContain(`<span dir="ltr">${formatDate('2026-12-05', 'ar')}</span>`);
   });
@@ -733,6 +740,27 @@ describe('the day statuses an outcome derives', () => {
     const neither = sheet({ permissions: ['attendance.view'] });
     expect(neither).not.toContain('Substitute day');
     expect(neither).not.toContain('Mission');
+  });
+
+  it('writes the comment beside «أخرى», and gives it a tile of its own', () => {
+    const rows = [
+      sheetRow({
+        status: 'other',
+        comment: 'تدريب في البنك المركزي',
+        day: day({ status: 'other', flags: ['overriddenByManager'] }),
+      }),
+    ];
+    const ar = sheet({
+      locale: 'ar',
+      permissions: ['attendance.view'],
+      seed: (qc) => {
+        seedSheet(rows)(qc);
+        counted({ other: 1 })(qc);
+      },
+    });
+    expect(text(ar)).toContain('أخرى |1|');
+    expect(ar).toContain('تدريب في البنك المركزي');
+    expect(sheet({ permissions: ['attendance.view'] })).not.toContain('Other');
   });
 });
 
@@ -1031,6 +1059,7 @@ describe('the employee period', () => {
     return {
       date: PERIOD.from,
       status: 'present',
+      comment: null,
       arrivedLateMinutes: null,
       completedShift: false,
       expectedStartAt: null,
@@ -1073,6 +1102,14 @@ describe('the employee period', () => {
     expect(text).toContain('1/1');
     expect(text).toContain('9:20 AM');
     expect(text).toContain('7:40');
+  });
+
+  it('writes what an «أخرى» day was on a line of its own, scanned or not', () => {
+    const written = { status: 'other', comment: 'Training at the bank' } as const;
+    const line = /<p class="basis-full[^"]*">Training at the bank<\/p>/g;
+    const quiet = { firstInAt: null, lastOutAt: null, punches: [] };
+    for (const over of [{}, quiet])
+      expect(month([resolved({ ...written, ...over })]).match(line)).toHaveLength(1);
   });
 
   // The round-2 pictures caught «{{n}} يومًا» on the period picker: the preset was handed no

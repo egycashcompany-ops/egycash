@@ -126,9 +126,9 @@ Five concepts, in dependency order:
 ### Day record status
 
 `present` · `late` · `earlyLeave` · `lateAndEarly` · `absent` · `onLeave` · `weekend` · `holiday` ·
-`incomplete` (D6) · `dayOff` (rostered off) · `substituteDay` · `mission`.
+`incomplete` (D6) · `dayOff` (rostered off) · `substituteDay` · `mission` · `other`.
 
-The last two came with the status officers' outcomes
+The last three came with the status officers' outcomes
 ([P-ATT-SO](attendance-status-officers-design.md) §4.4), and so did a new source of `dayOff`, which
 nothing derived any more. Each comes from a decision that settles the day outright, after leave, the
 holiday and the weekend:
@@ -139,6 +139,8 @@ holiday and the weekend:
   day off that is not deducted: in no payroll group and not a day expected of the employee.
 - `mission` («مأمورية») from `markMission`: an attended day (`attendedDays` 1, worked minutes 0),
   by the owner's ruling (E-1, 2026-12-14).
+- `other` («أخرى») from `markOther`, whose written reason says what the day was: neither attended nor
+  absent, in no payroll group and not a day expected of the employee (E-10, 2026-12-29).
 
 The list does not name `checkedIn`, `checkedOut`, `pending`, `noSchedule` and `noRecord`, which
 later work added. `ATTENDANCE_DAY_STATUSES` in `packages/contracts/src/modules/hr-attendance.ts` is

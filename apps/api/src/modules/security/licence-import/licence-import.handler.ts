@@ -101,6 +101,7 @@ const toDto = (
     matched: report.counts.matched,
     byDecision: report.counts.byDecision,
     repeated: report.counts.repeated,
+    merged: report.counts.merged,
     filled: report.counts.filled,
     created: report.counts.created,
     alreadyRight: report.counts.alreadyRight,

@@ -365,7 +365,10 @@ export const runLicenceImport = async (opts: {
   // personal licence are two licences by `planWeaponRow`'s own rule, so they must not fold together.
   const holderOf = (register: string, personId: string, read: RowReading): string =>
     register === 'weapon' ? `w:${personId}:${read.ownership}` : `p:${personId}`;
-  const folded = new Map<string, { at: number; row: SourceRow; person: DirectoryPerson; read: RowReading }>();
+  const folded = new Map<
+    string,
+    { at: number; row: SourceRow; person: DirectoryPerson; read: RowReading }
+  >();
   /** Rows folded into an earlier row of the same holder, by position — counted for the report. */
   const mergedAt: number[] = [];
   for (const entry of readings) {
@@ -383,7 +386,6 @@ export const runLicenceImport = async (opts: {
   }
 
   for (const { at, row, person, read } of folded.values()) {
-
     const plan: RowPlan =
       row.register === 'weapon'
         ? planWeaponRow(

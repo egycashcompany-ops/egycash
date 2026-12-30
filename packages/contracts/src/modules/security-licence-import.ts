@@ -146,6 +146,12 @@ export interface LicenceImportReportDto {
     byDecision: number;
     /** Rows the sheets say twice: reported, and skipped after the first copy. */
     repeated: number;
+    /**
+     * Rows about a holder an earlier row already covered, FOLDED INTO IT so the two become the one
+     * licence they describe. Not `repeated`: a repeat says nothing new, a folded row each carries
+     * something the other lacked — and where the two disagree, the field lands in `conflicts`.
+     */
+    merged: number;
     /** Rows whose register row existed and had blanks this filled. */
     filled: number;
     /** Rows the holder had no row for, so one was opened. */

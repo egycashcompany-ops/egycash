@@ -36,6 +36,10 @@ its entry here in the same PR.
     ever written on its own — a near-miss is a question, and a person answers it.
   - A waiting row that nothing resembles takes a **typed employee code**, checked the same way a
     tick is, so no licence is left unfilable.
+  - **A man the sheets name twice gets one licence, not two.** Where one row carries the licence and
+    the other carries only his name, or where the two rows are the «مؤقتة» and «مؤمنة» stages of a
+    single licence, the rows are folded together before the register is read. Each row's value fills
+    what the other left blank; where the two disagree, neither is written and the window says so.
   - **A row the sheet repeats is written once**, and the repeat is reported. Where the register and
     the sheet disagree on a field, neither is written and the disagreement is reported: one of the
     two is out of date and only a person knows which.

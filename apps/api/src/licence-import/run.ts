@@ -42,6 +42,7 @@ import {
 } from './decisions';
 import {
   planPracticeRow,
+  mergeReadings,
   planWeaponRow,
   type Conflict,
   type ExistingPracticeLicence,
@@ -97,6 +98,11 @@ export interface ImportReport {
     readonly byDecision: number;
     /** Rows the file says twice: reported, and skipped after the first copy. */
     readonly repeated: number;
+    /**
+     * Rows about a holder an earlier row already covered, FOLDED INTO IT rather than opening a
+     * second licence. Not `repeated`: those say nothing new, these each carry something.
+     */
+    readonly merged: number;
     readonly filled: number;
     readonly created: number;
     readonly alreadyRight: number;
@@ -346,11 +352,37 @@ export const runLicenceImport = async (opts: {
   const repeated = repeatedRows(identities);
   const repeatedAt = new Set(repeated.map((entry) => entry.at));
 
-  for (const { at, row, person, read } of readings) {
-    // The copies after the first say nothing the first did not. Planned against the one snapshot
-    // this run read, they would either open a second identical row or be refused by the version
-    // check partway through — so they are skipped, on the owner's instruction.
-    if (repeatedAt.has(at)) continue;
+  // ONE LICENCE PER HOLDER PER RUN, folded before the register is consulted.
+  //
+  // The sheets name a man twice and mean one licence — once with the licence and once with nothing
+  // but his name, or once «مؤقتة» and once «مؤمنة», which are two stages of one licence and not two
+  // of them. Planned a row at a time against the single snapshot read above, the second row of such
+  // a pair sees a register from before the first was written and opens a second licence beside it.
+  // That is what happened on the owner's first real import: 9 people ended with two rows (reported
+  // 2026-12-30), and `mergeReadings` is why it cannot happen again.
+  //
+  // The key is the holder AND, for a weapon, the ownership: a man's company weapon and his own
+  // personal licence are two licences by `planWeaponRow`'s own rule, so they must not fold together.
+  const holderOf = (register: string, personId: string, read: RowReading): string =>
+    register === 'weapon' ? `w:${personId}:${read.ownership}` : `p:${personId}`;
+  const folded = new Map<string, { at: number; row: SourceRow; person: DirectoryPerson; read: RowReading }>();
+  /** Rows folded into an earlier row of the same holder, by position — counted for the report. */
+  const mergedAt: number[] = [];
+  for (const entry of readings) {
+    if (repeatedAt.has(entry.at)) continue;
+    const key = holderOf(entry.row.register, entry.person.id, entry.read);
+    const first = folded.get(key);
+    if (first === undefined) {
+      folded.set(key, entry);
+      continue;
+    }
+    const { read, conflicts: clash } = mergeReadings(first.read, entry.read);
+    for (const conflict of clash) conflicts.push({ at: entry.at, conflict });
+    folded.set(key, { ...first, read });
+    mergedAt.push(entry.at);
+  }
+
+  for (const { at, row, person, read } of folded.values()) {
 
     const plan: RowPlan =
       row.register === 'weapon'
@@ -438,6 +470,7 @@ export const runLicenceImport = async (opts: {
       matched: resolved.length,
       byDecision: resolved.filter((entry) => entry.by === 'decision').length,
       repeated: repeated.length,
+      merged: mergedAt.length,
       filled,
       created,
       alreadyRight,

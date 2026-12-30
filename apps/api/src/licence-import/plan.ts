@@ -91,6 +91,59 @@ const reconcile = (
 };
 
 /**
+ * Two rows of ONE upload about one holder, folded into the single licence they describe.
+ *
+ * THE SHEETS NAME A MAN TWICE AND MEAN ONE LICENCE. His own set does it 9 times in 1 031 rows:
+ * eight where one row carries the licence and the other carries nothing but the name, and one where
+ * the two rows are the «مؤقتة» and «مؤمنة» STAGES of a single licence — which `security-module-design`
+ * Q6 settles as one row whose `kind` moves, never two. Planned row by row, the second row of a pair
+ * sees a register that was read before the first row was written and opens a second licence beside
+ * it. Folding first is what makes that impossible, rather than catching it afterwards.
+ *
+ * Merged BEFORE the register is consulted, and that order is the point: by the time the planner
+ * runs it is holding one reading per holder, so `planWeaponRow` and `planPracticeRow` do exactly
+ * what they already did and neither knows this happened.
+ *
+ * NOT the same thing as `repeatedRows`, which drops a row the sheets say TWICE OVER — same holder,
+ * same number, same dates. That is one licence typed twice and the copy carries nothing. This is two
+ * rows that differ, where each may hold something the other lacks.
+ *
+ * WHAT EACH FIELD DOES. A blank says nothing, so the other row's value stands. Two values that
+ * agree are one value. Two that DISAGREE are a conflict and NEITHER is written — the same rule
+ * `reconcile` applies between the register and the sheet, for the same reason: when two records
+ * disagree about a legal document, the resolution is a person reading the paper, not a precedence
+ * rule. `leaver` is a flag and not a value: a man the sheets mark as gone on either row is gone.
+ */
+export const mergeReadings = (
+  first: RowReading,
+  next: RowReading,
+): { readonly read: RowReading; readonly conflicts: readonly Conflict[] } => {
+  const conflicts: Conflict[] = [];
+  const pick = <T extends string | null>(field: string, a: T, b: T): T => {
+    if (b === null || b === '') return a;
+    if (a === null || a === '') return b;
+    if (String(a) !== String(b)) conflicts.push({ field, stored: String(a), sheet: String(b) });
+    return a;
+  };
+  return {
+    read: {
+      kind: pick('kind', first.kind, next.kind),
+      licenceNumber: pick('licenceNumber', first.licenceNumber, next.licenceNumber),
+      issuedAt: pick('issuedAt', first.issuedAt, next.issuedAt),
+      expiresAt: pick('expiresAt', first.expiresAt, next.expiresAt),
+      exemption: pick('exemption', first.exemption, next.exemption),
+      notes: pick('notes', first.notes, next.notes),
+      // The grouping key for a weapon row, so the two are equal by construction; the practice
+      // register has no ownership and never reads it.
+      ownership: first.ownership,
+      leaver: first.leaver || next.leaver,
+      unreadable: [...first.unreadable, ...next.unreadable],
+    },
+    conflicts,
+  };
+};
+
+/**
  * What to do about a weapon row.
  *
  * `existing` is every weapon licence the holder already has. The one of the SAME OWNERSHIP is the

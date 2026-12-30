@@ -85,13 +85,24 @@ export const entryFacts = (
   };
 };
 
+/** Digits as a cell may write them, on whichever keyboard: «4», «٤» or «۴». */
+const anyDigits = (digits: string): string =>
+  [...digits]
+    .map((digit) => {
+      const n = Number(digit);
+      return `[${digit}${String.fromCharCode(0x0660 + n)}${String.fromCharCode(0x06f0 + n)}]`;
+    })
+    .join('');
+
 /**
  * A national number whose middle the list hides — stars and the last four digits, or the first four
  * and stars — as a pattern a whole number is looked for by. Null for a word that is not one: the
  * visible digits alone say «maybe», and only a full number can say that much.
  */
 export const maskedIdPattern = (word: string): string | null =>
-  /^\d{14}$/.test(word) ? `^(?:\\*+${word.slice(-4)}|${word.slice(0, 4)}\\*+)$` : null;
+  /^\d{14}$/.test(word)
+    ? `^(?:\\*+${anyDigits(word.slice(-4))}|${anyDigits(word.slice(0, 4))}\\*+)$`
+    : null;
 
 /** One word of a search: somewhere in the row's text, or a hidden national number that could be it. */
 const holdsWord = (word: string): QueryFilter<ComplianceEntryDoc> => {

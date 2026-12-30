@@ -4,8 +4,11 @@
 // WHAT IS SENT IS WHAT CHANGED. An edit names the cells whose text differs, under the version the
 // form opened on, so two people correcting two cells of one row do not undo each other. When the
 // row moved meanwhile the save is refused, the row is read again, and the form goes on from it as it
-// now is with everything typed still in it: the next save is measured against that.
-import { useEffect, useId, useState } from 'react';
+// now is with every change still in it: the next save is measured against that.
+//
+// AN ANSWER BELONGS TO THE FORM THAT ASKED. The form can be closed, and opened on another row, while
+// a save is on its way; what comes back then neither closes nor changes the one open now.
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   COMPLIANCE_LIST_FIELDS,
   ErrorCodes,
@@ -28,6 +31,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { getEntry } from '../api/compliance-api';
 import { useCreateEntry, useUpdateEntry } from '../api/compliance-queries';
 import {
+  carriedCells,
   changedCells,
   fieldLabelKey,
   isProse,
@@ -63,8 +67,12 @@ export const EntryFormDialog = ({
   const [base, setBase] = useState<ComplianceEntryDto | null>(entry);
   const [failure, setFailure] = useState<unknown>(null);
   const [dayAsked, setDayAsked] = useState(false);
+  const [reading, setReading] = useState(false);
+  /** Counts the openings and the closings, so that a late answer knows its own. */
+  const opening = useRef(0);
 
   useEffect(() => {
+    opening.current += 1;
     if (!open) return;
     setTyped({});
     setBase(entry);
@@ -78,7 +86,9 @@ export const EntryFormDialog = ({
     [{ key: 'name', label: t(fieldLabelKey(list, 'name')), ok: complianceNames(shown('name')) }],
     open,
   );
-  const noDay = complianceEntryProblems(list, { name: 'x', publishedOn: typed.publishedOn }).some(
+  const cells = changedCells(list, before, typed);
+  // Asked of what would be sent: a date an upload left unread stops nobody correcting the rest.
+  const noDay = complianceEntryProblems(list, { name: 'x', publishedOn: cells?.publishedOn }).some(
     ({ problem }) => problem === 'noDay',
   );
   const duplicate =
@@ -88,18 +98,22 @@ export const EntryFormDialog = ({
     setFailure(null);
     setDayAsked(true);
     if (noDay) return;
-    const cells = changedCells(list, before, typed);
+    const asked = opening.current;
     try {
       if (base === null) await create.mutateAsync({ list, values: cells ?? {} });
       else if (cells !== null) {
         await update.mutateAsync({ id: base.id, body: { values: cells, version: base.version } });
       }
       toast.success(t(base === null ? 'compliance.lists.added' : 'compliance.lists.saved'));
-      onClose();
+      if (asked === opening.current) onClose();
     } catch (error) {
+      if (asked !== opening.current) {
+        toast.error(errorMessage(error, locale));
+        return;
+      }
       setFailure(error);
       const moved = error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
-      if (moved && base !== null) await goOnFrom(base.id);
+      if (moved && base !== null) await goOnFrom(base, asked);
     }
   };
 
@@ -107,12 +121,17 @@ export const EntryFormDialog = ({
    * The row as somebody else left it — asked for by itself, since their change may have moved it off
    * the page or out of the filters behind the form. One deleted meanwhile says so instead.
    */
-  const goOnFrom = async (rowId: string): Promise<void> => {
+  const goOnFrom = async (from: ComplianceEntryDto, asked: number): Promise<void> => {
+    setReading(true);
     try {
-      const now = await getEntry(folderId, rowId);
-      setBase((at) => (at?.id === rowId ? now : at));
+      const now = await getEntry(folderId, from.id);
+      if (asked !== opening.current) return;
+      setTyped((boxes) => carriedCells(list, from.values, boxes));
+      setBase(now);
     } catch (error) {
-      setFailure(error);
+      if (asked === opening.current) setFailure(error);
+    } finally {
+      setReading(false);
     }
   };
 
@@ -131,7 +150,7 @@ export const EntryFormDialog = ({
       description={t(`compliance.lists.tab.${list}`)}
       required={required}
       onSave={save}
-      busy={create.isPending || update.isPending}
+      busy={create.isPending || update.isPending || reading}
       error={failure === null ? null : errorMessage(failure, locale)}
     >
       <div className="grid gap-4 sm:grid-cols-2">

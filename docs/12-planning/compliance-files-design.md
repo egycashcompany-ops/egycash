@@ -249,7 +249,8 @@ Built after HR's `/applicant-documents` shelf, with the module's **own copy** of
 - the shelf — one 3D folder per folder, its picture on the front, its file count in the corner, its
   name under it and a line under the name: how many people it is shared with for the responsible
   person, when a file was last added for a reader; a search remembered in the URL; edit/delete
-  controls on the caption row for the responsible person; «مجلد جديد» in the header;
+  controls on the caption row for the responsible person; «مجلد جديد» in the header. A folder with a
+  table (§3.1) opens on it, and carries «ملفات المجلد» above its drawing for the folder itself;
 - the folder — its files, a hundred at a time with «عرض مزيد من الملفات», each with «عرض» and
   «تنزيل», and «تنزيل الكل» over every file; for the responsible person, who it is shared with (each
   name with its job title in brackets),

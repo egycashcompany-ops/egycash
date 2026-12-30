@@ -5,7 +5,7 @@
 //
 // WHO SEES WHAT IS THE SERVER'S TO SAY. The folder's list decides who opens this page, as it decides
 // who opens the folder's files. Each of those people enters rows and changes them, and is sent the
-// rows they entered and no others — a line under the title tells them so; the responsible person
+// rows they entered and no others — a line above the table tells them so; the responsible person
 // is sent every row, with who entered it, and alone deletes one.
 //
 // «ملفات المجلد» opens the folder as it has always looked: its files, who it is shared with, the
@@ -77,19 +77,11 @@ const EntriesImportDialog = lazy(() =>
 );
 
 const FILES = '/compliance/files';
-/** Remembered per tab. `page` is derived. */
-const REMEMBERED_FILTERS = [
-  'q',
-  'nat',
-  'country',
-  'case',
-  'decision',
-  'from',
-  'to',
-  'owner',
-  'size',
-  'sort',
-] as const;
+/**
+ * Remembered per tab: how the list is laid out, never what was looked for. The memory is the
+ * browser's, and the next person to open the page on it may be one who sees only their own rows.
+ */
+const REMEMBERED_FILTERS = ['size', 'sort'] as const;
 const FILTER_PARAMS = ['q', ...Object.values(CHOICE_PARAM), 'from', 'to', 'owner'];
 const DEFAULT_PAGE_SIZE = 25;
 const DASH = '—';

@@ -115,13 +115,21 @@ export const COMPLIANCE_LIST_SHEET_NAMES: Readonly<Record<ComplianceList, string
   companies: 'الشخصيات الاعتبارية',
 };
 
-/**
- * A heading as it is compared: its letters and digits, folded, with nothing in brackets. The pattern
- * stops at the next opening bracket too: one that ran on would read a cell of ten thousand of them
- * ten thousand times over.
- */
+/** A text with nothing in brackets, however deep; one never closed runs to the end. */
+const outsideBrackets = (text: string): string => {
+  let depth = 0;
+  let kept = '';
+  for (const mark of text) {
+    if (mark === '(') depth += 1;
+    else if (mark === ')') depth = Math.max(0, depth - 1);
+    else if (depth === 0) kept += mark;
+  }
+  return kept;
+};
+
+/** A heading as it is compared: its letters and digits, folded, with nothing in brackets. */
 export const complianceHeadingKey = (heading: string): string =>
-  foldName(heading.replace(/\([^()]*\)/g, '')).replace(/[^\p{L}\p{N}]/gu, '');
+  foldName(outsideBrackets(heading)).replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The columns whose text a person writes at length; every other one is a line or a few. */
 const LONG_FIELDS: ReadonlySet<ComplianceEntryField> = new Set(['updates', 'gazette']);
@@ -176,6 +184,24 @@ const isoDay = (year: number, month: number, day: number): string | null => {
 };
 
 /**
+ * A day in figures, in either order. One pattern for both, so that a digit read as part of one day
+ * is no part of another: in «1/2/2018 - 3/4/2023» the year of the first is not the start of a third.
+ *
+ * A year first is written with one mark throughout, and is not the year of something before a day —
+ * «لسنة 2018 - 29-11-2018», where the same mark goes on to the day's own year. A day first may mix
+ * its marks, unless the year they lead to starts a day of its own: «5/2 - 2018/11/29».
+ */
+const WRITTEN_DAY = new RegExp(
+  String.raw`(?<!\d)(?:` +
+    String.raw`(?<d>\d{1,2}) ?(?<a>[/\-.]) ?(?<m>\d{1,2}) ?` +
+    String.raw`(?:\k<a>|[/\-.](?! ?\d{4} ?(?<b>[/\-.]) ?\d{1,2} ?\k<b> ?\d{1,2}(?!\d))) ?(?<y>\d{4})` +
+    String.raw`|(?<year>\d{4}) ?(?<c>[/\-.]) ?(?<month>\d{1,2}) ?\k<c> ?(?<day>\d{1,2})` +
+    String.raw`(?! ?\k<c> ?\d{4}(?!\d| ?\k<c> ?\d))` +
+    String.raw`)(?!\d)`,
+  'g',
+);
+
+/**
  * The days a text names, as `yyyy-mm-dd`, each once, earliest first: «1/2/2018», «1-2-2018»,
  * «2018/2/1», «1 فبراير 2018» and «١ فبراير ٢٠١٨». A day no calendar has is not one.
  */
@@ -190,12 +216,8 @@ export const complianceDaysIn = (text: string | null | undefined): string[] => {
     const iso = isoDay(Number(year), month, Number(day));
     if (iso !== null) days.add(iso);
   };
-  // One pattern for both orders, so that a digit read as part of one day is no part of another: in
-  // «1/2/2018 - 3/4/2023» the year of the first is not the start of a third. A year first is written
-  // with one mark throughout, which «لسنة 2018 - 1/2/2019» is not.
-  const written =
-    /(?<!\d)(?:(\d{1,2}) ?[/\-.] ?(\d{1,2}) ?[/\-.] ?(\d{4})|(\d{4}) ?([/\-.]) ?(\d{1,2}) ?\5 ?(\d{1,2}))(?!\d)/g;
-  for (const [, d, m, y, year = '', , month = '', day = ''] of plain.matchAll(written)) {
+  for (const { groups = {} } of plain.matchAll(WRITTEN_DAY)) {
+    const { d, m, y, year = '', month = '', day = '' } = groups;
     if (d !== undefined && m !== undefined && y !== undefined) add(y, Number(m), d);
     else add(year, Number(month), day);
   }
@@ -232,18 +254,30 @@ export const complianceEntryKey = (list: ComplianceList, values: ComplianceEntry
     : complianceValueKey(values.name);
 
 /**
+ * A text folded for searching. A letter drawn out («محـمد»), or two written as one sign («ﻻ»), is
+ * undone first, as the row's key undoes it: a name on the list is found however it was typeset.
+ */
+const foldSearched = (text: string): string =>
+  foldText(
+    text
+      .normalize('NFKC')
+      .replace(/\u0640/g, '')
+      .replace(/\s+/g, ' '),
+  );
+
+/**
  * A row's text as it is searched: every cell folded, its spaces taken out, a bar between cells. With
  * the spaces out, «عبد الرحمن» and «عبدالرحمن» are one name.
  */
 export const complianceSearchText = (list: ComplianceList, values: ComplianceEntryValues): string =>
   COMPLIANCE_LIST_FIELDS[list]
-    .map((field) => foldText((values[field] ?? '').replace(/\n/g, ' ')).replace(/ /g, ''))
+    .map((field) => foldSearched(values[field] ?? '').replace(/ /g, ''))
     .filter((text) => text !== '')
     .join('|');
 
 /** The words of a search, each folded as `complianceSearchText` folds a cell; a row holds them all. */
 export const complianceSearchWords = (typed: string): string[] =>
-  foldText(typed.replace(/\s+/g, ' '))
+  foldSearched(typed)
     .split(' ')
     .filter((word) => word !== '');
 
@@ -428,7 +462,13 @@ export const ImportComplianceEntriesSchema = z
   .strict();
 export type ImportComplianceEntries = z.infer<typeof ImportComplianceEntriesSchema>;
 
-export const COMPLIANCE_IMPORT_PROBLEMS = ['noName', 'repeated', 'tooLong', 'noDay'] as const;
+export const COMPLIANCE_IMPORT_PROBLEMS = [
+  'noName',
+  'repeated',
+  'tooLong',
+  'madeDate',
+  'noDay',
+] as const;
 export type ComplianceImportProblem = (typeof COMPLIANCE_IMPORT_PROBLEMS)[number];
 
 /**
@@ -450,7 +490,7 @@ export interface ComplianceImportListDto {
   added: number;
   updated: number;
   unchanged: number;
-  /** Rows left out: no name, repeated in the workbook, or a cell too long. */
+  /** Rows left out: no name, repeated in the workbook, a cell too long, or a number made a date. */
   leftOut: number;
   /** Rows the table has that the workbook does not; taken out only when `removeMissing` asked. */
   missing: number;

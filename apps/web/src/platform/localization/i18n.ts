@@ -23425,6 +23425,8 @@ const en: Record<string, string> = {
     'The browser blocked the print window — allow pop-ups for this site and try again.',
   'compliance.lists.printHint': 'Choose «Save as PDF» as the printer to keep a file.',
   'compliance.lists.printPartly': 'The first {{n}} rows of {{total}}',
+  'compliance.lists.printOwnRows':
+    'This page holds only the rows entered by whoever printed it. A name missing from it may still be on the department’s lists.',
   'compliance.lists.printedAt': 'Printed {{date}}',
   'compliance.import.title': 'Upload the lists from Excel',
   'compliance.import.introManager':
@@ -23432,7 +23434,7 @@ const en: Record<string, string> = {
   'compliance.import.intro':
     'An .xlsx workbook with a sheet for each list. The rows you entered before are corrected, new ones are added as yours, and nothing is written before you read the preview.',
   'compliance.import.empty': 'Download the template',
-  'compliance.import.emptyName': 'Negative lists form',
+  'compliance.import.emptyName': 'Negative lists template',
   'compliance.import.preview': 'Preview',
   'compliance.import.apply': 'Write the rows',
   'compliance.import.reading': 'Reading the workbook…',
@@ -23456,6 +23458,8 @@ const en: Record<string, string> = {
   'compliance.import.problem.noName': 'no name: left out',
   'compliance.import.problem.repeated': 'already in the file: left out',
   'compliance.import.problem.tooLong': 'a cell is too long: left out',
+  'compliance.import.problem.madeDate':
+    'Excel turned a number in it into a date: left out. Type that cell as text, then upload again',
   'compliance.import.problem.noDay':
     'its date could not be read: kept, but the date filter will not find it',
   'compliance.import.unknownColumns': 'Columns that are not read',
@@ -46655,6 +46659,8 @@ const ar: Record<string, string> = {
     'منع المتصفح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'compliance.lists.printHint': 'لحفظ ملف، اختر «Save as PDF» بدل الطابعة.',
   'compliance.lists.printPartly': 'أول {{n}} صف من {{total}}',
+  'compliance.lists.printOwnRows':
+    'في هذه الورقة الصفوف التي أدخلها من طبعها فقط، وعدم ظهور اسم فيها لا يعني أنه غير مدرج لدى الإدارة.',
   'compliance.lists.printedAt': 'طُبع في {{date}}',
   'compliance.import.title': 'رفع القوائم من Excel',
   'compliance.import.introManager':
@@ -46684,6 +46690,8 @@ const ar: Record<string, string> = {
   'compliance.import.problem.noName': 'بلا اسم، فلن يُرفع',
   'compliance.import.problem.repeated': 'مكرر في الملف، فلن يُرفع',
   'compliance.import.problem.tooLong': 'فيه خانة أطول من المسموح، فلن يُرفع',
+  'compliance.import.problem.madeDate':
+    'فيه رقم حوّله Excel إلى تاريخ، فلن يُرفع. اكتب الخانة كنص ثم ارفع الملف مرة أخرى',
   'compliance.import.problem.noDay': 'تاريخه غير مقروء: سيُرفع، لكن فلتر التاريخ لن يجده',
   'compliance.import.unknownColumns': 'أعمدة لن تُقرأ',
   'compliance.import.column': '{{sheet}}، عمود {{column}}: «{{heading}}»',

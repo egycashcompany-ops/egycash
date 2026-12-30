@@ -229,6 +229,29 @@ describe('a workbook read as the lists', () => {
     expect(plan.adds.map((values) => values.updates?.length)).toEqual([1_500 * 5 - 1]);
   });
 
+  it('knows a number Excel made a date of, and stores no such number', async () => {
+    const read = await readLists(
+      await workbook([
+        {
+          name: 'أشخاص',
+          rows: [
+            ['الاسم', 'رقم القضية', 'قرار الإدراج', 'تاريخ النشر'],
+            // «8-2017» typed in an ordinary cell: the first of August.
+            ['اسم أول', '1', { serial: 42_948 }, '1/2/2018'],
+            ['اسم ثان', '2', '8-2017', { serial: 43_132 }],
+          ],
+        },
+      ]),
+    );
+    const plan = planList(read.lists[0] as SheetList, []);
+    expect(plan.problems).toEqual([{ sheet: 'أشخاص', row: 2, problem: 'madeDate' }]);
+    expect(plan.leftOut).toBe(1);
+    // A real date where the list writes a day is a day.
+    expect(plan.adds).toMatchObject([
+      { name: 'اسم ثان', decisionNo: '8-2017', publishedOn: '1/2/2018' },
+    ]);
+  });
+
   it('refuses sheets that together are more than one upload reads', async () => {
     const blank = '<c/>'.repeat(2_000_000);
     const zip = new JSZip();
@@ -366,5 +389,11 @@ describe('an upload set against the rows there are', () => {
     // A row left out for its length is still in the workbook: it is not missing from it.
     const long = planList(sheetOf({ ...known.values, alias: 'ا'.repeat(501) }), [known]);
     expect(long.missing).toEqual([]);
+    // Nor is one whose case Excel made a date of, though the row it is can no longer be told.
+    const from = sheetOf({ ...known.values, caseNo: '1/8/2017' });
+    const made = planList({ ...from, rows: from.rows.map((row) => ({ ...row, madeDate: true })) }, [
+      known,
+    ]);
+    expect(made).toMatchObject({ adds: [], leftOut: 1, missing: [] });
   });
 });

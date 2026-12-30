@@ -31,6 +31,14 @@ describe('the days a text names', () => {
     ['31/12/2018-1/2/2019', ['2018-12-31', '2019-02-01']],
     ['2018-02-01 - 2019-03-04', ['2018-02-01', '2019-03-04']],
     ['لسنة 2018 - 1/2/2019', ['2019-02-01']],
+    // A year of something else, before a day written with the same mark.
+    ['العدد 48 لسنة 2018 - 29-11-2018', ['2018-11-29']],
+    ['العدد 48/2018 - 29-11-2018', ['2018-11-29']],
+    ['لسنة 2018 / 29/11/2018', ['2018-11-29']],
+    ['لسنة 2018 - 1-2-2019', ['2019-02-01']],
+    ['5/2 - 2018/11/29', ['2018-11-29']],
+    ['2018-11-29-2020-3-4', ['2018-11-29', '2020-03-04']],
+    ['1/2/2018 - 3-4 مكرر', ['2018-02-01']],
   ])('%j', (text, days) => {
     expect(complianceDaysIn(text)).toEqual(days);
   });
@@ -85,6 +93,19 @@ describe('a search', () => {
       ).toBe(true);
     }
     expect(complianceSearchWords('***  ')).toEqual([]);
+  });
+
+  it('finds a name printed with a drawn-out letter or a joined sign, and by one', () => {
+    const finds = (name: string, typed: string): boolean => {
+      const text = complianceSearchText('persons', { name });
+      const words = complianceSearchWords(typed);
+      return words.length > 0 && words.every((word) => text.includes(word));
+    };
+    expect(finds('محـــمد سالم', 'محمد سالم')).toBe(true);
+    expect(finds('محمد سالم', 'محـمد ســالم')).toBe(true);
+    // U+FEFB, one sign for lam and alef.
+    expect(finds('\uFEFBشين', 'لاشين')).toBe(true);
+    expect(finds('لاشين', '\uFEFBشين')).toBe(true);
   });
 });
 
@@ -141,7 +162,11 @@ describe('what a person may save', () => {
 
 describe('the columns and their headings', () => {
   it('are compared without what is in brackets, in no more time than their length asks', () => {
-    expect(complianceHeadingKey('الاسم (رباعي)')).toBe(complianceHeadingKey('الاسم'));
+    const name = complianceHeadingKey('الاسم');
+    for (const heading of ['الاسم (رباعي)', 'الاسم (رباعي (كامل))', '(1) الاسم', 'الاسم (رباعي']) {
+      expect(complianceHeadingKey(heading), heading).toBe(name);
+    }
+    expect(complianceHeadingKey('الاسم) رباعي')).toBe(complianceHeadingKey('الاسم رباعي'));
     const at = performance.now();
     complianceHeadingKey('('.repeat(200_000));
     // Read again from each bracket it took minutes.

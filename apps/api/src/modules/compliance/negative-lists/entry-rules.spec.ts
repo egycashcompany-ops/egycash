@@ -62,6 +62,11 @@ describe('a national number the list hides', () => {
     expect(pattern.test('**********0002')).toBe(false);
     // A number written whole is found by the text itself, and never by its last digits alone.
     expect(pattern.test('29512310000001')).toBe(false);
+    // The cell keeps its digits as they were typed, on whichever keyboard.
+    expect(pattern.test('**********٠٠٠١')).toBe(true);
+    expect(pattern.test('٢٩٠٠**********')).toBe(true);
+    expect(pattern.test('**********۰۰۰۱')).toBe(true);
+    expect(pattern.test('**********٠٠٠٢')).toBe(false);
   });
 
   it('is not guessed from anything shorter than a whole number', () => {

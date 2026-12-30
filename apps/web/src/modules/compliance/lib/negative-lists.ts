@@ -129,7 +129,23 @@ export const changedCells = (
   return Object.keys(changes).length === 0 ? null : changes;
 };
 
-/** The empty workbook a person fills: the three sheets, each under the headings an upload reads. */
+/**
+ * What of the boxes goes on over a row somebody else saved meanwhile: those this person changed. A
+ * box typed in and put back holds the text of the row as it was, and kept it would undo theirs.
+ */
+export const carriedCells = (
+  list: ComplianceList,
+  before: ComplianceEntryValues,
+  typed: ComplianceEntryValues,
+): ComplianceEntryValues => {
+  const changed = changedCells(list, before, typed) ?? {};
+  return Object.fromEntries(Object.entries(typed).filter(([field]) => field in changed));
+};
+
+/**
+ * The empty workbook a person fills: the three sheets, each under the headings an upload reads. Its
+ * columns are text, so that Excel leaves «8-2017» and «1/2/2018» as they are typed.
+ */
 export const emptyWorkbook = (): XlsxSheet[] =>
   COMPLIANCE_LISTS.map((list) => ({
     name: COMPLIANCE_LIST_SHEET_NAMES[list],
@@ -138,5 +154,5 @@ export const emptyWorkbook = (): XlsxSheet[] =>
       (field) => COMPLIANCE_LIST_HEADINGS[list][field]?.[0] ?? field,
     ),
     rows: [],
-    look: {},
+    look: { textColumns: true },
   }));

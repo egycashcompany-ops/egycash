@@ -8,6 +8,7 @@ import {
 import { translate } from '../../../platform/localization/i18n';
 import { composeEntriesPaper } from './entries-paper';
 import {
+  carriedCells,
   changedCells,
   emptyWorkbook,
   filtersInAddress,
@@ -62,6 +63,14 @@ describe('what an edit sends', () => {
     expect(changedCells('persons', before, {})).toBeNull();
     expect(changedCells('persons', before, { caseNo: '1 ' })).toBeNull();
   });
+
+  it('goes on over somebody else’s save with what was changed, and not with a box put back', () => {
+    const typed = { name: 'اسم', alias: '', passport: 'A1 ' };
+    const carried = carriedCells('persons', before, typed);
+    expect(carried).toEqual({ alias: '', passport: 'A1 ' });
+    const theirs = { ...before, name: 'اسم مصحح' };
+    expect(changedCells('persons', theirs, carried)).toEqual({ alias: null, passport: 'A1' });
+  });
 });
 
 describe('a cell that holds lines', () => {
@@ -91,6 +100,8 @@ describe('the empty workbook', () => {
       COMPLIANCE_LIST_FIELDS[list].forEach((field, column) => {
         expect(COMPLIANCE_LIST_HEADINGS[list][field]).toContain(sheets[at]?.header[column]);
       });
+      // Or Excel would make a date of a decision's number as it is typed.
+      expect(sheets[at]?.look?.textColumns).toBe(true);
     });
   });
 });
@@ -130,7 +141,7 @@ describe('the printed page', () => {
   });
 
   it('tells anyone but the manager that a name missing from it may still be on the lists', () => {
-    const own = 'عدم ظهور اسم هنا لا يعني أنه غير مدرج لدى الإدارة';
+    const own = 'الصفوف التي أدخلها من طبعها فقط، وعدم ظهور اسم فيها لا يعني أنه غير مدرج';
     expect(paper({ withOwner: false })).toContain(own);
     expect(paper({ withOwner: false, rows: [], total: 0 })).toContain(own);
     expect(paper()).not.toContain(own);

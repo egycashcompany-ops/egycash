@@ -9,6 +9,7 @@
 // Nothing here writes. The preview shows the plan; the same workbook sent again to apply is planned
 // again against the rows as they then stand.
 import {
+  COMPLIANCE_DATED_FIELDS,
   COMPLIANCE_IMPORT_ROWS,
   COMPLIANCE_LISTS,
   COMPLIANCE_LIST_FIELDS,
@@ -19,6 +20,7 @@ import {
   complianceFieldMax,
   complianceHeadingKey,
   complianceNames,
+  complianceValueKey,
   tidyComplianceText,
   type ComplianceEntryField,
   type ComplianceEntryValues,
@@ -63,6 +65,11 @@ export interface SheetRow {
   values: ComplianceEntryValues;
   /** A cell of it is longer than the reader reads, so its text here is not all of it. */
   cut?: true;
+  /**
+   * A cell of it that says no day holds a real date: Excel's reading of a number typed as the lists
+   * write it («8-2017»), and what was typed is no longer in the workbook.
+   */
+  madeDate?: true;
 }
 
 export interface SheetList {
@@ -119,9 +126,12 @@ export const listOfHeadings = (
   return best;
 };
 
-/** A real date cell arrives as `yyyy-mm-dd`; the lists write a day first, as every text cell does. */
+/** A real date cell, which arrives as `yyyy-mm-dd` — with the time after it when it carries one. */
+const REAL_DATE = /^(\d{4})-(\d{2})-(\d{2})(?: \d{2}:\d{2})?$/;
+
+/** The lists write a day first, as every text cell does. */
 const dayFirst = (text: string): string => {
-  const real = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const real = REAL_DATE.exec(text);
   return real === null ? text : `${Number(real[3])}/${Number(real[2])}/${real[1]}`;
 };
 
@@ -137,14 +147,24 @@ const rowsUnder = (
     const values: ComplianceEntryValues = {};
     let filled = false;
     let cut = false;
+    let madeDate = false;
     for (const [field, column] of columns) {
       const read = grid[index]?.[column] ?? '';
       const text = dayFirst(tidyComplianceText(read));
       values[field] = text === '' ? null : text;
       filled ||= text !== '';
       cut ||= read.length > EXCEL_CELL_CHARS;
+      madeDate ||= REAL_DATE.test(read) && !COMPLIANCE_DATED_FIELDS.includes(field);
     }
-    if (filled) rows.push({ sheet, row: index + 1, values, ...(cut ? { cut } : {}) });
+    if (filled) {
+      rows.push({
+        sheet,
+        row: index + 1,
+        values,
+        ...(cut ? { cut } : {}),
+        ...(madeDate ? { madeDate } : {}),
+      });
+    }
   }
   return rows;
 };
@@ -250,6 +270,8 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
   const { list } = from;
   const byKey = new Map(stored.map((row) => [row.key, row]));
   const seen = new Set<string>();
+  /** The names of rows left out before they could be told from the stored ones. */
+  const unsure = new Set<string>();
   const plan: ListPlan = {
     adds: [],
     updates: [],
@@ -258,7 +280,7 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
     missing: [],
     problems: [],
   };
-  for (const { sheet, row, values, cut } of from.rows) {
+  for (const { sheet, row, values, cut, madeDate } of from.rows) {
     const say = (problem: ComplianceImportProblem): void => {
       plan.problems.push({ sheet, row, problem });
     };
@@ -268,6 +290,11 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
     };
     if (!complianceNames(values.name)) {
       leaveOut('noName');
+      continue;
+    }
+    if (madeDate === true) {
+      unsure.add(complianceValueKey(values.name));
+      leaveOut('madeDate');
       continue;
     }
     const key = complianceEntryKey(list, values);
@@ -303,6 +330,8 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
       });
     }
   }
-  plan.missing = stored.filter((row) => !seen.has(row.key));
+  plan.missing = stored.filter(
+    (row) => !seen.has(row.key) && !unsure.has(complianceValueKey(row.values.name)),
+  );
   return plan;
 };

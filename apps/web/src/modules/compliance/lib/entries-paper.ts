@@ -117,7 +117,7 @@ export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: L
   <div class="bar"><span>${esc(t('compliance.lists.printHint'))}</span><button type="button" data-print>${esc(t('common.print'))}</button><button type="button" data-close>${esc(t('common.close'))}</button></div>
   <main>
     <header>
-      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}${paper.withOwner ? '' : `<p>${esc(t('compliance.lists.ownRows'))}</p>`}</div>
+      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}${paper.withOwner ? '' : `<p>${esc(t('compliance.lists.printOwnRows'))}</p>`}</div>
       <img src="${EGYCASH_LOGO}" alt="EGYCASH" />
     </header>
     ${

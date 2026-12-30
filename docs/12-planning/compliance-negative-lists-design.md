@@ -78,14 +78,21 @@ tells them so (§8).
 
 The list's own columns. An edit sends the cells whose text changed, under the version the form opened
 on. When somebody saved the row meanwhile, the save is refused, the form reads the row by itself —
-their change may have moved it off the page behind — and goes on from it as it now is, with everything
-typed still in it; saved again, both changes stand. A row deleted meanwhile says so. A publishing date typed in the form has to hold a day that can be read, or the date
-filter would never find the row; a workbook's is only reported (§6), since it was published so.
+their change may have moved it off the page behind — and goes on from it as it now is, with this
+person's changes still in it; saved again, both changes stand. A box typed in and put back as it was
+is no change, and never undoes theirs. A row deleted meanwhile says so. An answer that arrives after
+the form was closed neither closes nor changes the one opened since.
+
+A publishing date typed in the form has to hold a day that can be read, or the date filter would never
+find the row; a workbook's is only reported (§6), since it was published so, and stops nobody
+correcting the rest of its row.
 
 ## 5. Reading and filters
 
 - `search`: every word, anywhere in the row's text, folded and with the spaces of a name taken out. A
-  whole national number also finds the hidden one that shows its first or last four digits: it may be
+  letter drawn out («محـمد») or two joined in one sign are undone on both sides, as the row's key undoes
+  them: a gazette sets names so, and a name on the list must be found by its plain spelling. A whole
+  national number also finds the hidden one that shows its first or last four digits: it may be
   that person, and the person reading decides. A search with no letter or digit in it finds nothing.
 - a value of nationality, country, case or decision, offered from the rows the caller sees;
 - a period: a row is in it when **any** day it names is — its publishing or an extension;
@@ -111,6 +118,9 @@ one cannot hold the server.
 - **Reported, not guessed**: a row with no name, one repeated in the workbook or one with a cell past
   its length is left out; a date that is not read is kept and said; so are the sheets and the filled
   columns nothing reads. No cell is ever stored cut short.
+- **A number Excel made a date of** — «8-2017» typed in an ordinary cell becomes the first of August —
+  is no longer in the workbook as it was typed. A real date in a column that says no day therefore
+  leaves its row out, with the reason; the rows of that name are not counted as missing from the file.
 - **Never read in part.** A workbook past a limit is refused: a list cut short looks like rows taken
   out of it.
 - **`removeMissing`** also deletes the department's rows the workbook no longer has. The manager's
@@ -121,7 +131,8 @@ one cannot hold the server.
 - One audit row says what was written, of an upload that stopped too. Sent again, the same workbook
   writes the rest and repeats none.
 
-«تحميل النموذج» in the dialog is a workbook with the three sheets and the headings the reader knows.
+«تحميل النموذج» in the dialog is a workbook with the three sheets and the headings the reader knows,
+its columns set to text, so that Excel leaves a decision's number and a date as they are typed.
 Some programs write each Arabic letter by its number (`&#1605;`); the shared `decodeXml` reads those
 as well, for every module that reads workbooks through it.
 
@@ -151,7 +162,9 @@ as the files' does.
 المجلد»** above that folder's drawing: it opens the folder's dialog as it has always been — its files,
 who it is shared with, the upload, its edit and its deletion. The page has the same button.
 
-- a tab for each list, in the address as `tab`, each with its own remembered filters;
+- a tab for each list, in the address as `tab`. The browser remembers each tab's page size and order,
+  and **not what was looked for**: the memory is the browser's, and a name or a case searched by the
+  manager would open in front of the next person to use it;
 - the table in the board frame, with a running number, the list's columns, and for the manager who
   entered each row. For anyone else a line above the rows, and on the printed page, says that they are
   their own, and that a name missing there may still be on the department's lists: somebody who looks a

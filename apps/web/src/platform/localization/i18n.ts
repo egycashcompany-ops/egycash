@@ -19537,7 +19537,7 @@ const en: Record<string, string> = {
   'atm.settings.legacy.error.moveRunning':
     'A branch data move is running. Wait until it finishes, then try again.',
   // ── The ATM crew board's words on the shared crew pieces (docs/12-planning/atm-crew-board.md
-  // §10.4 P4, App. A.3): the four keys `ATM_WORDS` says in the board's place. The rest of
+  // §10.4 P4, App. A.3): the five keys `ATM_WORDS` says in the board's place. The rest of
   // `atm.crew.*` arrives with the board's page.
   'atm.crew.columns.leader': 'Leader',
   'atm.crew.pools.emptyLeaders': 'No leaders — they are set on Leaders and specialists',
@@ -19546,6 +19546,10 @@ const en: Record<string, string> = {
   'atm.crew.pools.noRoles':
     'Nobody of this branch\'s crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.',
   'atm.crew.pools.reserves': 'Reserves · {{count}}',
+  // §27: every search of a person on the ATM crews finds «اسم الشهرة» too.
+  'atm.crew.pools.search': 'Name, nickname or code',
+  'atm.crew.filter.person': 'Leader or specialist — name, nickname or code',
+  'atm.crew.filter.personHint': 'Name, nickname or code',
   'atm.crew.pools.rolesLink': 'Set the leaders and specialists',
   'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3, S6) ──
@@ -19853,6 +19857,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.columns.serial': 'No.',
   'atm.crewRoles.columns.code': 'Code',
   'atm.crewRoles.columns.name': 'Name',
+  'atm.crewRoles.columns.nickname': 'Nickname',
   'atm.crewRoles.columns.jobTitle': 'Job title',
   'atm.crewRoles.columns.role': 'Role',
   'atm.crewRoles.role.leader': 'Leader',
@@ -19860,7 +19865,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.role.reserve': 'Reserve',
   'atm.crewRoles.role.notInCrew': 'Not in the crew',
   'atm.crewRoles.unset': 'Not set yet',
-  'atm.crewRoles.search': 'Search by name or code',
+  'atm.crewRoles.search': 'Name, nickname or code',
   'atm.crewRoles.counts':
     'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not in the crew {{out}} · Not set {{unset}}',
   'atm.crewRoles.rule':
@@ -19874,6 +19879,9 @@ const en: Record<string, string> = {
   'atm.crewRoles.saved.reserve': 'Done: {{name}} is a reserve',
   'atm.crewRoles.saved.notInCrew': 'Done: {{name}} is not in the crew',
   'atm.crewRoles.failed': 'Could not save the role of {{name}}',
+  'atm.crewRoles.nickname.saved': 'Nickname saved',
+  'atm.crewRoles.nickname.cleared': 'Nickname removed',
+  'atm.crewRoles.nickname.failed': 'Could not save the nickname of {{name}}',
   'atm.crewRoles.empty': "No employees in this branch's ATM crew",
   'atm.crewRoles.noMatch': 'No results for "{{term}}"',
   // §20: whoever is not set yet is not offered on the board.
@@ -42810,6 +42818,9 @@ const ar: Record<string, string> = {
   'atm.crew.pools.noRoles':
     'لم يُحدَّد بعد قائد ولا أخصائي ولا احتياطي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
   'atm.crew.pools.reserves': 'الاحتياطي · {{count}}',
+  'atm.crew.pools.search': 'اسم أو شهرة أو كود',
+  'atm.crew.filter.person': 'قائد أو أخصائي — الاسم أو اسم الشهرة أو الكود',
+  'atm.crew.filter.personHint': 'اسم أو شهرة أو كود',
   'atm.crew.pools.rolesLink': 'تحديد القادة والأخصائيين',
   'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3، S6) ──
@@ -43100,6 +43111,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.columns.serial': 'م',
   'atm.crewRoles.columns.code': 'الكود',
   'atm.crewRoles.columns.name': 'الاسم',
+  'atm.crewRoles.columns.nickname': 'اسم الشهرة',
   'atm.crewRoles.columns.jobTitle': 'الوظيفة',
   'atm.crewRoles.columns.role': 'الدور',
   'atm.crewRoles.role.leader': 'قائد',
@@ -43107,7 +43119,7 @@ const ar: Record<string, string> = {
   'atm.crewRoles.role.reserve': 'احتياطي',
   'atm.crewRoles.role.notInCrew': 'ليس ضمن التشغيلة',
   'atm.crewRoles.unset': 'لم يُحدَّد بعد',
-  'atm.crewRoles.search': 'بحث بالاسم أو الكود',
+  'atm.crewRoles.search': 'بحث بالاسم أو الشهرة أو الكود',
   'atm.crewRoles.counts':
     'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · ليس ضمن التشغيلة {{out}} · لم يُحدَّد {{unset}}',
   'atm.crewRoles.rule':
@@ -43121,6 +43133,9 @@ const ar: Record<string, string> = {
   'atm.crewRoles.saved.reserve': 'تم: {{name}} احتياطيًا',
   'atm.crewRoles.saved.notInCrew': 'تم: {{name}} ليس ضمن التشغيلة',
   'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
+  'atm.crewRoles.nickname.saved': 'تم حفظ اسم الشهرة',
+  'atm.crewRoles.nickname.cleared': 'تم حذف اسم الشهرة',
+  'atm.crewRoles.nickname.failed': 'تعذَّر حفظ اسم الشهرة: {{name}}',
   'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
   'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
   // §20: مَن لم يُحدَّد دوره لا يظهر على اللوحة.

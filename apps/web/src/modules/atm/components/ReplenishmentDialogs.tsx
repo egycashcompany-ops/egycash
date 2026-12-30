@@ -21,6 +21,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { type AtmLeaderOptionDto, type AtmReplenishmentDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { cellValue } from '../../../shared/lib/column-filter';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
 import { Combobox } from '../../../shared/ui/Combobox';
@@ -37,6 +38,7 @@ import {
   isPastOpenTimeMove,
   toLocalInputValue,
 } from '../lib/open-time-input';
+import { leaderAliases, leaderNicknames, withNickname } from '../lib/leader-nicknames';
 
 /** Pure: the leader picker's names — each once, in the server's (Arabic) order. */
 export const leaderNames = (options: readonly AtmLeaderOptionDto[]): string[] => [
@@ -46,8 +48,9 @@ export const leaderNames = (options: readonly AtmLeaderOptionDto[]): string[] =>
 /**
  * The leader field with its «الوردية» box beside the label — ticked by default, which is the
  * shift cascade; unticked, the rows in the dialog only. The hint under it says which, in words.
- * Shared by the two kinds' edit dialogs. The box picks from the ATM employees' names; while the
- * list is empty it says where the list is set, rather than offering nothing silently.
+ * Shared by the two kinds' edit dialogs. The box picks from the ATM employees' names, each shown and
+ * found with «اسم الشهرة» (atm-crew-board.md §27) — the name alone is what is recorded; while the list
+ * is empty it says where the list is set, rather than offering nothing silently.
  */
 export const LeaderField = ({
   value,
@@ -68,6 +71,7 @@ export const LeaderField = ({
   // Mounted only while its dialog is open (`Dialog` renders nothing closed), so this reads then.
   const options = useAtmLeaderOptions();
   const names = leaderNames(options.data ?? []);
+  const nicknames = leaderNicknames(options.data ?? []);
   const hint = shiftWide
     ? t(many ? 'atm.common.leaderShiftManyHint' : 'atm.common.leaderShiftHint')
     : t(many ? 'atm.common.leaderSelectedOnlyHint' : 'atm.common.leaderRowOnlyHint');
@@ -98,6 +102,8 @@ export const LeaderField = ({
           id={id}
           value={value}
           options={names}
+          optionLabel={(name) => withNickname(name, nicknames.get(cellValue(name)) ?? null)}
+          optionAliases={(name) => leaderAliases(options.data ?? [], name)}
           onChange={onChange}
           placeholder={t('atm.common.pickLeader')}
           emptyText={t(options.isLoading ? 'common.loading' : 'common.noResults')}

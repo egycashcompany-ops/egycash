@@ -13,6 +13,8 @@
 //  • An option may be SHOWN differently from what it commits (`optionLabel`): the ATM register's
 //    area filter matches the stored name (MOHNDESSEN) and shows it in the reader's language. Typing
 //    finds either.
+//  • An option may also have a SHORT name of its own (`optionAliases`) — a leader's «اسم الشهرة». Typed
+//    whole, and the only thing the list then holds, it is that option when the box is left.
 //  • A box may offer to ADD what was typed (`onCreate`) when no option is exactly it — the
 //    shipment form's branch picker, where a branch missing from the catalog is created on the
 //    spot. It is an explicit row the reader picks, never something leaving the box does: the box
@@ -97,6 +99,22 @@ export const exactOption = (
 };
 
 /**
+ * Pure: the one option the typed text found, when that text is a short name of it, folded (`aliases`);
+ * none when the list still holds another. «علي» is somebody's nickname and a part of ten other names, and
+ * leaving the box on it must not choose for the reader.
+ */
+export const aliasOption = (
+  found: readonly string[],
+  typed: string,
+  aliases: (option: string) => readonly string[],
+): string | undefined => {
+  const q = fold(typed);
+  const [only, ...others] = found;
+  if (q === '' || only === undefined || others.length > 0) return undefined;
+  return aliases(only).some((alias) => fold(alias) === q) ? only : undefined;
+};
+
+/**
  * Pure: the text an «add» row would offer — the typed text, trimmed — or null when there is
  * nothing to offer: a blank box, or text that already IS an option (picking it is the answer, and
  * offering to create it again would make a duplicate).
@@ -129,6 +147,7 @@ export const Combobox = ({
   ariaDescribedBy,
   tallList = false,
   optionLabel,
+  optionAliases,
   onCreate,
   createLabel,
   optionHeading,
@@ -178,6 +197,11 @@ export const Combobox = ({
   tallList?: boolean;
   /** What an option READS as, when that is not the value it commits. The value by default. */
   optionLabel?: (option: string) => string;
+  /**
+   * The short names an option is also known by, each a part of its `optionLabel` so that typing it finds
+   * the option. Leaving the box on one, whole, commits the option when it is the only one found.
+   */
+  optionAliases?: (option: string) => readonly string[];
   /**
    * Offer to ADD the typed text when no option is exactly it: a last row, reachable by the arrows
    * and Enter like any option, that hands the trimmed text here and closes the list. Nothing is
@@ -241,7 +265,9 @@ export const Combobox = ({
 
   // Leaving the open box: an exact match is committed; anything else falls back to the value.
   const leave = (): void => {
-    const exact = exactOption(all, query, shown);
+    const exact =
+      exactOption(all, query, shown) ??
+      (optionAliases === undefined ? undefined : aliasOption(matches, query, optionAliases));
     if (exact !== undefined && exact !== value) onChange(exact);
     setOpen(false);
     setQuery('');

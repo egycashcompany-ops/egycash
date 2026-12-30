@@ -49,6 +49,12 @@ export interface MultiSelectOption {
    * an option without one draws as it always did.
    */
   tag?: ReactNode;
+  /**
+   * What the open list's search reads for this option INSTEAD of its label: the label and words the
+   * reader may know it by — a leader's nickname, in the ATM tables' column filter. Optional; an option
+   * without one is found by its label, as always. A list searched by its owner ignores it.
+   */
+  searchText?: string;
 }
 
 /**
@@ -364,6 +370,7 @@ export const MultiSelect = ({
   onOpen,
   onClose,
   loadOptions,
+  loadKey,
   size = 'default',
   summaryMax,
   onClear,
@@ -543,6 +550,12 @@ export const MultiSelect = ({
    */
   loadOptions?: () => readonly MultiSelectOption[];
   /**
+   * What the list is made from besides its rows, when that may arrive after the list was opened: the list
+   * is made again when this changes (`Object.is`). A stable value — a new one on every render would make
+   * the list on every render.
+   */
+  loadKey?: unknown;
+  /**
    * `sm`: a shorter trigger in smaller type, for a row where every control is one of these — a
    * table's filter row under its head, where a filter-bar trigger would make the head a line
    * taller than the rows it labels. Not for a bar that mixes this with `Input` or `Select`: see
@@ -693,7 +706,7 @@ export const MultiSelect = ({
   const loaded = useMemo(
     () => (open && loadOptions !== undefined ? loadOptions() : null),
     // Not `loadOptions` itself: it is a new function on every render (see above).
-    [open, pickedKey, loadOptions === undefined],
+    [open, pickedKey, loadOptions === undefined, loadKey],
   );
   const listed = loaded ?? options;
   const remote = onSearch !== undefined;
@@ -715,7 +728,7 @@ export const MultiSelect = ({
   const matches = useMemo(
     () =>
       !remote && searchable && query !== ''
-        ? listed.filter((o) => (match ?? foldIncludes)(o.label, query))
+        ? listed.filter((o) => (match ?? foldIncludes)(o.searchText ?? o.label, query))
         : listed,
     [listed, query, searchable, remote, match],
   );

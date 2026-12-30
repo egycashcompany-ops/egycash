@@ -1342,12 +1342,16 @@ export const atmPlanRefusal = (
  * والأخصائيون» — somebody with no role recorded holds neither mark, so he is in neither pool and no
  * slot's list offers him; where he already sits he still reads red (D7). §21 (RT-7, RT-16): a
  * reserve («احتياطي», «خانة القائد بس») is `isCaptain` and not `isSpecialist` — CIT's pieces read him
- * a captain-only: in «القادة», marked, fitting «القائد» only; P9 gives him his tone and word.
+ * a captain-only: in «القادة», marked, fitting «القائد» only; P9 gives him his tone and word. §27:
+ * «اسم الشهرة» goes with him, for the pieces' searches to find.
  */
-export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto => ({
+export const atmCrewMember = (
+  person: AtmCrewPersonDto,
+): OperationsCrewMemberDto & { nickname: string | null } => ({
   employeeId: person.employeeId,
   code: person.code,
   fullNameAr: person.fullNameAr,
+  nickname: person.nickname,
   status: person.status,
   jobTitle: person.jobTitle,
   phone: person.phone,

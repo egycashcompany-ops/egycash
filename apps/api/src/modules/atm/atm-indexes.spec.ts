@@ -107,6 +107,14 @@ describe('atmIndexedModels', () => {
     }
   });
 
+  // «اسم الشهرة» (docs/12-planning/atm-crew-board.md §27): its `ux_employee` is keyed on an id, and an
+  // index's duplicate report prints its key alone — never the nickname.
+  it('lists the nicknames with their rows allowed in the log', () => {
+    expect(
+      atmIndexedModels().find((entry) => entry.collection === 'atm_crew_nicknames')?.rowsInLog,
+    ).toBe(true);
+  });
+
   // The standing crew (docs/12-planning/atm-crew-board.md §22.10.5, SC-24): `ux_vehicle_ordinal_slot`
   // (one standing main and one standing evening row per van and crew) and `ux_branch_ordinal` (the
   // standing head's compare-and-set) must exist in production, and each collection before its first insert inside

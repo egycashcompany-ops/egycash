@@ -45,7 +45,14 @@ import { floatingSpot } from '../../../shared/ui/MultiSelect';
 import { useAppSelector } from '../../../store';
 import { NUM } from '../../fleet/components/FuelCardBoard';
 import { BottomSheet } from '../../fleet/components/roster/RosterBottomSheet';
-import { crewRoleOf, flagsOf, type CrewRole, type CrewSlot, type PlanRow } from '../lib/crew-plan';
+import {
+  crewNickname,
+  crewRoleOf,
+  flagsOf,
+  type CrewRole,
+  type CrewSlot,
+  type PlanRow,
+} from '../lib/crew-plan';
 import {
   PICK_SECTIONS,
   nextPickable,
@@ -326,9 +333,9 @@ export const useSlotPickerParts = ({
         aria-controls={`${id}-list`}
         aria-autocomplete="list"
         aria-activedescendant={activeKey === null ? undefined : optionId(activeKey)}
-        aria-label={`${slotName} — ${t('operations.crewPlan.pools.search')}`}
+        aria-label={`${slotName} — ${t(scopedKey(scope, 'operations.crewPlan.pools.search'))}`}
         autoComplete="off"
-        placeholder={t('operations.crewPlan.pools.search')}
+        placeholder={t(scopedKey(scope, 'operations.crewPlan.pools.search'))}
         value={search}
         data-picker-search="true"
         onChange={(event) => {
@@ -344,6 +351,7 @@ export const useSlotPickerParts = ({
 
   const option = (one: PickOption): JSX.Element => {
     const { member } = one;
+    const nickname = crewNickname(member);
     const on = indexOf.get(one) === active;
     const seat = one.section === 'seated' ? seatLabel(member.employeeId) : null;
     const badge =
@@ -410,6 +418,12 @@ export const useSlotPickerParts = ({
             <bdi dir="ltr" className={NUM}>
               {member.code}
             </bdi>
+            {/* «اسم الشهرة» (atm-crew-board.md §27): what the search found, on the ATM screens. */}
+            {nickname !== null && (
+              <span className="min-w-0 truncate" data-pick-nickname="true">
+                {nickname}
+              </span>
+            )}
             <CrewFlagMarks flags={flagsOf(member)} size="xs" />
           </span>
         </span>

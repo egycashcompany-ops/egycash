@@ -8,8 +8,8 @@
 // قائمة القائد», each in their branch (R-5, §21 RT-4; the line under the toolbar says which) — and
 // sets each one «قائد», «أخصائي» or, since 2026-12-08 («وانا احدد قائد ولا اخصائى ولا احتياطى»),
 // «احتياطي», who takes the leader's slot only; or, since 2026-12-24 («عاوز يبقى فيه اوبشن رابع انه ليس
-// ضمن التشغيله», §26), «ليس ضمن التشغيلة»: listed here still, and of the crew nowhere else. Since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان
-// يكون قائد او اخصائى») the crew board offers only those whose role is set here (RM-5). The board
+// ضمن التشغيله», §26), «ليس ضمن التشغيلة»: listed here still, and of the crew nowhere else. Since §20
+// (2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى») the crew board offers only those whose role is set here (RM-5). The board
 // reads it: the leader's slot takes any of them, a specialist's slot never a leader nor a reserve
 // (B2, the line under the search). A person
 // with no role recorded reads as a specialist there (D7) only on a seat he already holds, so he
@@ -20,6 +20,11 @@
 // A press saves at once, one person at a time, as «متطلبات الطاقم» does on the CIT board (DA-13): the
 // role shows before the answer, and a refusal puts it back and says why. A role never edits a crew
 // row already saved — a leader seated in a specialist's slot keeps his seat, and the board marks it.
+//
+// «اسم الشهرة», after the name (§27, 2026-12-30: «عاوز اضيف بعد الاسم nice name اقدر اعمل سيرش به فى
+// التشغيلة او الصيانات او التغذية يعتبر فى الatm كله»): what the desk calls a person, typed in his row and
+// saved on leaving the box. This search and every search of a person on the ATM screens find him by it;
+// what is recorded and printed stays HR's name.
 //
 // «الفرع» is the toolbar's first control, as on the board (§10.1): the branches the server lets this
 // caller read come first, the address only picks among them, and every read and press names the
@@ -32,9 +37,11 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
+  ATM_CREW_NICKNAME_MAX,
   ATM_CREW_ROLE_CHOICES,
   type AtmCrewRoleChoice,
   type AtmCrewRolePersonDto,
+  tidyAtmCrewNickname,
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -43,7 +50,6 @@ import { PageContainer, PageHeader } from '../../../platform/layout/PageContaine
 import { ApiError } from '../../../shared/lib/api-client';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
-import { foldIncludes } from '../../../shared/lib/fold';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -62,7 +68,14 @@ import {
 import { PLAN_ICON } from '../../operations/components/crew-plan-icons';
 import { CrewPlanScopeProvider } from '../../operations/components/crew-plan-scope';
 import { pickBoardBranch } from '../../operations/lib/crew-branch';
-import { useAtmCrewContext, useAtmCrewRoles, useSetAtmCrewRole } from '../api/crew-queries';
+import { crewSearchFinds } from '../../operations/lib/crew-plan';
+import {
+  useAtmCrewContext,
+  useAtmCrewRoles,
+  useSetAtmCrewNickname,
+  useSetAtmCrewRole,
+} from '../api/crew-queries';
+import { withNickname } from '../lib/leader-nicknames';
 import { RESERVE_LOOK } from '../components/crew/atm-crew-look';
 
 /**
@@ -139,16 +152,111 @@ export const roleStep = (
   return ATM_CREW_ROLE_CHOICES[(at + step + count) % count] ?? null;
 };
 
-/** «بحث بالاسم أو الكود» — the name or the code, folded the way an Arabic typist writes it. */
+/** «بحث بالاسم أو الشهرة أو الكود» — any of the three, folded the way an Arabic typist writes it. */
 export const crewRolesShown = (
   people: readonly AtmCrewRolePersonDto[],
   search: string,
 ): AtmCrewRolePersonDto[] =>
-  search.trim() === ''
-    ? [...people]
-    : people.filter(
-        (person) => foldIncludes(person.fullNameAr, search) || foldIncludes(person.code, search),
-      );
+  search.trim() === '' ? [...people] : people.filter((person) => crewSearchFinds(person, search));
+
+/** The table's nickname boxes, in the order they are drawn (`NicknameBox`'s Enter). */
+const NICKNAME_BOX = 'input[data-atm-crew-nickname]';
+
+/** «اسم الشهرة» as typed, on its way to the server or refused by it. */
+interface HeldNickname {
+  text: string;
+  state: 'saving' | 'refused';
+}
+
+/**
+ * «اسم الشهرة» of one person (§27): a box that saves itself when it is left with something new in it.
+ * Enter goes to the next person's box — a branch is named by typing down the column — and Escape puts
+ * back what is recorded. While a save is on its way the box is read-only; a refusal keeps what was typed,
+ * in red, so it is not typed again. Both are the page's (`held`): a search takes the row away and brings
+ * it back, before the answer or after it.
+ */
+export const NicknameBox = ({
+  person,
+  held,
+  onSave,
+  onRest,
+}: {
+  person: AtmCrewRolePersonDto;
+  /** What the page holds of this person's, or undefined when nothing is on its way or refused. */
+  held: HeldNickname | undefined;
+  /** Saves and says so; the page holds the text until the server has taken it. */
+  onSave: (person: AtmCrewRolePersonDto, nickname: string | null) => void;
+  /** The page holds nothing of this person's any more. */
+  onRest: (employeeId: string) => void;
+}): JSX.Element => {
+  const t = useT();
+  const id = person.employeeId;
+  const [draft, setDraft] = useState<string | null>(null);
+  // What is being typed, else what the page holds, or null while the box shows what is recorded.
+  const text = draft ?? held?.text ?? null;
+  const saving = held?.state === 'saving';
+  // `?? null`: an answer from before the field.
+  const recorded = person.nickname ?? null;
+
+  /** The box shows what is recorded again: put back, or typed as it was. */
+  const rest = (): void => {
+    setDraft(null);
+    onRest(id);
+  };
+
+  const leave = (): void => {
+    if (text === null || saving) return;
+    const typed = tidyAtmCrewNickname(text);
+    if (typed === recorded) {
+      rest();
+      return;
+    }
+    setDraft(null);
+    onSave(person, typed);
+  };
+
+  const onKey = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // The Enter and the Escape of a keyboard still composing a word are the keyboard's.
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && text !== null && !saving) {
+      event.preventDefault();
+      rest();
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const boxes = [
+        ...(event.currentTarget
+          .closest('table')
+          ?.querySelectorAll<HTMLInputElement>(NICKNAME_BOX) ?? []),
+      ];
+      const next = boxes[boxes.indexOf(event.currentTarget) + 1];
+      // Leaving is what saves, so Enter only leaves.
+      if (next === undefined) event.currentTarget.blur();
+      else next.focus();
+    }
+  };
+
+  return (
+    <Input
+      type="text"
+      density="tight"
+      dir="auto"
+      autoComplete="off"
+      enterKeyHint="next"
+      data-atm-crew-nickname={id}
+      aria-label={`${t('atm.crewRoles.columns.nickname')} — ${person.fullNameAr}`}
+      maxLength={ATM_CREW_NICKNAME_MAX}
+      value={text ?? recorded ?? ''}
+      readOnly={saving}
+      aria-busy={saving || undefined}
+      error={held?.state === 'refused'}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={leave}
+      onKeyDown={onKey}
+      className={cn('min-w-[7rem]', saving && 'opacity-60')}
+    />
+  );
+};
 
 export const AtmCrewRolesPage = (): JSX.Element => (
   // The view-only mark speaks ATM's words (`atm.crew.viewOnly`), not CIT's permission (§10.4 P4).
@@ -187,6 +295,7 @@ const AtmCrewRoles = (): JSX.Element => {
 
   const roles = useAtmCrewRoles(branch);
   const setRole = useSetAtmCrewRole();
+  const setNickname = useSetAtmCrewNickname();
   // DA-23 without the past-day term — a role is no day's: the grant, and the branch's own answer.
   const canPlan = mayPlan && branchCanPlan && roles.data?.canPlan === true;
   const people = useMemo(() => roles.data?.people ?? [], [roles.data]);
@@ -201,6 +310,16 @@ const AtmCrewRoles = (): JSX.Element => {
     setSaving((current) => {
       const next = new Set(current);
       next.delete(employeeId);
+      return next;
+    });
+
+  // «اسم الشهرة» on its way or refused, by person, for as long as the page is open (`NicknameBox`).
+  const [heldNicknames, setHeldNicknames] = useState<ReadonlyMap<string, HeldNickname>>(new Map());
+  const holdNickname = (employeeId: string, held: HeldNickname | null): void =>
+    setHeldNicknames((current) => {
+      const next = new Map(current);
+      if (held === null) next.delete(employeeId);
+      else next.set(employeeId, held);
       return next;
     });
 
@@ -229,6 +348,31 @@ const AtmCrewRoles = (): JSX.Element => {
           ),
       )
       .finally(() => settle(person.employeeId));
+  };
+
+  /** «اسم الشهرة» as typed (§27), or null to take it back: said in one toast, as a role is. */
+  const saveNickname = async (
+    person: AtmCrewRolePersonDto,
+    nickname: string | null,
+  ): Promise<void> => {
+    if (!canPlan || branch === null) return;
+    const name = person.fullNameAr;
+    const text = nickname ?? '';
+    holdNickname(person.employeeId, { text, state: 'saving' });
+    try {
+      await setNickname.mutateAsync({
+        employeeId: person.employeeId,
+        body: { branchId: branch, nickname },
+      });
+    } catch (failure) {
+      holdNickname(person.employeeId, { text, state: 'refused' });
+      toast.error(t('atm.crewRoles.nickname.failed', { name }), refusalWords(failure, name));
+      return;
+    }
+    holdNickname(person.employeeId, null);
+    // Whose, and what, on the second line: it wraps, and the first cuts a name of four parts.
+    if (nickname === null) toast.success(t('atm.crewRoles.nickname.cleared'), name);
+    else toast.success(t('atm.crewRoles.nickname.saved'), withNickname(name, nickname));
   };
 
   /**
@@ -282,13 +426,16 @@ const AtmCrewRoles = (): JSX.Element => {
   const roleToggle = (person: AtmCrewRolePersonDto): JSX.Element => {
     const busy = saving.has(person.employeeId);
     return (
-      <span className="inline-flex items-center gap-1.5">
+      // The table has to hold the four and the nickname's box in both languages, and English's words are
+      // the longer: below 1100 pixels «لم يُحدَّد بعد» stands under the options, and below 1024 the four
+      // stand two by two. In one row they ran past the table's edge.
+      <span className="inline-flex items-center gap-1.5 max-[1099px]:flex-col max-[1099px]:items-start">
         <span
           role="radiogroup"
           aria-label={`${t('atm.crewRoles.columns.role')} — ${person.fullNameAr}`}
           aria-busy={busy || undefined}
           data-atm-crew-role={person.employeeId}
-          className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-[#080C14]"
+          className="inline-flex shrink-0 rounded-lg border border-slate-300 bg-slate-50 p-0.5 max-lg:grid max-lg:grid-cols-[repeat(2,max-content)] dark:border-slate-700 dark:bg-[#080C14]"
         >
           {ATM_CREW_ROLE_CHOICES.map((role) => {
             const checked = person.role === role;
@@ -300,6 +447,7 @@ const AtmCrewRoles = (): JSX.Element => {
                 aria-checked={checked}
                 tabIndex={checked ? 0 : -1}
                 data-role-option={role}
+                data-cell-control="role"
                 disabled={!canPlan}
                 // While his press is on its way the options wait (`press` ignores them), but keep
                 // the focus a keyboard put there.
@@ -307,10 +455,10 @@ const AtmCrewRoles = (): JSX.Element => {
                 onClick={() => press(person, role)}
                 onKeyDown={(event) => onArrow(event, person)}
                 className={cn(
-                  // The table squares its buttons (`CREW_PLAN_TABLE`): each option's own width, and the
-                  // longest's (§26), are minimums, which that leaves alone.
-                  role === 'notInCrew' ? 'min-w-[8.25rem]' : 'min-w-[4.5rem]',
-                  'h-7 whitespace-nowrap rounded-md px-2.5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                  // The table squares its buttons; `data-cell-control` gives each option its words' own
+                  // width (`CREW_PLAN_TABLE`) — «ليس ضمن التشغيلة» spilled out of the frame without it —
+                  // and the minimums keep the short ones one size and the row one height.
+                  'min-h-7 min-w-[4.5rem] whitespace-nowrap rounded-md px-2.5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                   'disabled:cursor-not-allowed aria-disabled:cursor-wait',
                   checked
                     ? ROLE_TOGGLE[role]
@@ -355,7 +503,30 @@ const AtmCrewRoles = (): JSX.Element => {
     {
       key: 'name',
       header: t('atm.crewRoles.columns.name'),
-      render: (row) => <span className="whitespace-normal leading-snug">{row.fullNameAr}</span>,
+      // A computer has the room: the nickname's box beside it would else squeeze a four-part name into
+      // three lines.
+      render: (row) => (
+        <span className="block whitespace-normal leading-snug min-[1280px]:min-w-[10rem]">
+          {row.fullNameAr}
+        </span>
+      ),
+    },
+    {
+      key: 'nickname',
+      header: t('atm.crewRoles.columns.nickname'),
+      render: (row) =>
+        canPlan ? (
+          <NicknameBox
+            person={row}
+            held={heldNicknames.get(row.employeeId)}
+            onSave={(person, nickname) => void saveNickname(person, nickname)}
+            onRest={(employeeId) => holdNickname(employeeId, null)}
+          />
+        ) : row.nickname == null ? (
+          <span className="text-slate-400">—</span>
+        ) : (
+          <span className="whitespace-normal leading-snug">{row.nickname}</span>
+        ),
     },
     {
       key: 'jobTitle',
@@ -413,7 +584,7 @@ const AtmCrewRoles = (): JSX.Element => {
           <FilterWithIcon
             icon={FILTER_ICON.person}
             tone="text-sky-600 dark:text-sky-400"
-            className="w-full shrink-0 sm:w-56"
+            className="w-full shrink-0 sm:w-64"
           >
             <Input
               type="search"
@@ -519,7 +690,9 @@ const AtmCrewRoles = (): JSX.Element => {
                 rows={shown}
                 rowKey={(row) => row.employeeId}
                 loading={roles.isPending}
-                error={roles.error}
+                // A re-read that failed takes no row away, nor what is being typed in one: the list in
+                // hand stays, and the failure is said in a toast.
+                error={roles.data === undefined ? roles.error : null}
                 onRetry={() => void roles.refetch()}
                 empty={
                   people.length > 0 && filtering

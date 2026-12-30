@@ -22,6 +22,7 @@ import { branchService, departmentService } from '../../../platform/organization
 import { settingsService } from '../../../platform/settings';
 import { ValidationError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
+import { atmCrewNicknameRepository } from '../crew-roles/crew-nickname.repository';
 import { asSettingsEditor, assertAtmSettingsManager } from '../shared/settings-authority';
 import { isAtmDepartmentName, toLeaderOptions } from './leader-list';
 
@@ -57,10 +58,17 @@ class AtmLeadersService {
     return { configuredIds, departments, ...atmStaffDepartments(configuredIds, departments) };
   }
 
-  /** The pickers' names — `[]` when no department is ticked and none is named for ATM. */
+  /**
+   * The pickers' names, each with «اسم الشهرة» (docs/12-planning/atm-crew-board.md §27) — `[]` when no
+   * department is ticked and none is named for ATM.
+   */
   async options(): Promise<AtmLeaderOptionDto[]> {
     const { effectiveIds } = await this.source();
-    return toLeaderOptions(await listDirectoryEmployeesByDepartment(effectiveIds));
+    const employees = await listDirectoryEmployeesByDepartment(effectiveIds);
+    return toLeaderOptions(
+      employees,
+      await atmCrewNicknameRepository.namesOf(employees.map((employee) => employee.employeeId)),
+    );
   }
 
   /** The card: every active department (and any stored id gone since), with what is in the list. */

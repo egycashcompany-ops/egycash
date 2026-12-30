@@ -36,7 +36,7 @@ import {
   useHoverCard,
   type HoverCardTriggerProps,
 } from '../../fleet/components/HoverCardLayer';
-import { crewRoleOf, flagsOf, type CrewAway, type CrewRole } from '../lib/crew-plan';
+import { crewNickname, crewRoleOf, flagsOf, type CrewAway, type CrewRole } from '../lib/crew-plan';
 import { CardHead, PersonIcon } from './BoardCrewCards';
 import { FLAG_PATH } from './crew-plan-icons';
 import {
@@ -107,6 +107,9 @@ export const PlanMemberCardBody = ({
   // P9 (§21): the ATM board's reserve — his pill in his tone and word; the data attributes keep the
   // CIT role every rule reads.
   const extra = useExtraRoleOf(member.employeeId);
+  // «اسم الشهرة» (atm-crew-board.md §27) — an ATM person's alone: the chip leaves it out as it does the
+  // code, and the pools' search finds by both, so the card says why this one was found.
+  const nickname = crewNickname(member);
   return (
     <div data-plan-member-card={role}>
       <CardHead
@@ -128,6 +131,11 @@ export const PlanMemberCardBody = ({
         {member.fullNameAr}
       </CardHead>
       <dl className={HOVER_CARD_FACTS}>
+        {nickname !== null && (
+          <Fact label={t('atm.crewRoles.columns.nickname')}>
+            <span data-plan-member-nickname="true">{nickname}</span>
+          </Fact>
+        )}
         <CrewPersonFacts member={member} mayReadCrew={mayReadCrew} />
         <Fact label={t(scopedKey(scope, 'operations.crewPlan.card.seat'))}>
           {seat === null ? (

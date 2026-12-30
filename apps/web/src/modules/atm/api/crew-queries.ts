@@ -40,6 +40,7 @@ import {
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
   type SetAtmCrewRelease,
+  type SetAtmCrewNickname,
   type SetAtmCrewRole,
   type UpdateAtmCrewLine,
   type UpdateAtmCrewSector,
@@ -47,6 +48,7 @@ import {
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { featureKey, listKey } from '../../../shared/lib/query-keys';
+import { atmLeaderOptionsKey } from './atm-queries';
 import * as api from './crew-api';
 
 const MODULE = 'atm';
@@ -167,7 +169,10 @@ export const useAtmCrewRoles = (branchId: string | null) =>
 
 /** One person of the cached list, with what changed. */
 const patchRolePerson =
-  (employeeId: string, patch: Pick<AtmCrewRolePersonDto, 'role' | 'roleRecorded'>) =>
+  (
+    employeeId: string,
+    patch: Partial<Pick<AtmCrewRolePersonDto, 'role' | 'roleRecorded' | 'nickname'>>,
+  ) =>
   (current: AtmCrewRolesDto | undefined): AtmCrewRolesDto | undefined =>
     current === undefined
       ? undefined
@@ -219,6 +224,31 @@ export const useSetAtmCrewRole = () => {
       }
       reportedByCaller();
     },
+  });
+};
+
+/**
+ * One person's «اسم الشهرة» (§27). The box shows what was typed until the answer, so nothing is laid over
+ * the list before it; the answer is kept, and every list searched by it is read again: the board's, the
+ * standing page's and the leaders' of the maintenances and the feedings. The screen words a refusal.
+ */
+export const useSetAtmCrewNickname = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ employeeId, body }: { employeeId: string; body: SetAtmCrewNickname }) =>
+      api.setAtmCrewNickname(employeeId, body),
+    // A read on its way would land the nickname as it was over the one just saved.
+    onMutate: ({ body }) => client.cancelQueries({ queryKey: atmCrewRolesKey(body.branchId) }),
+    onSuccess: (person, { employeeId, body }) => {
+      client.setQueryData<AtmCrewRolesDto>(
+        atmCrewRolesKey(body.branchId),
+        patchRolePerson(employeeId, { nickname: person.nickname }),
+      );
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
+      void client.invalidateQueries({ queryKey: atmLeaderOptionsKey() });
+    },
+    onError: () => reportedByCaller(),
   });
 };
 

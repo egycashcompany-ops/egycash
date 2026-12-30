@@ -40,6 +40,7 @@ import { StatementExportButtons } from '../components/StatementExportButtons';
 import { ConfirmActionDialog } from '../components/ReplenishmentDialogs';
 import { DoneRangeBar, doneRangeWhole } from '../components/DoneRangeBar';
 import { FRESH_ON_OPEN } from '../lib/fresh-filters';
+import { useLeaderFilterNote } from '../lib/leader-nicknames';
 import { useNowTick } from '../components/LiveTimer';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { ROW_PAGE_SIZES, useRowPages } from '../../../shared/lib/use-row-pages';
@@ -90,6 +91,8 @@ export const ReplenishmentsDonePage = (): JSX.Element => {
   // The lists under the head (2026-11-02, «فلتر لكل عمود», drop-downs) narrow the range's rows before the
   // reader's order, so the table and its statement show the same rows.
   const columnFilters = useColumnFilters();
+  // «القائد» is found by «اسم الشهرة» too (atm-crew-board.md §27).
+  const leaderNote = useLeaderFilterNote();
   const items = useMemo(() => list.data?.items ?? [], [list.data]);
   const { kept, choices } = useColumnFiltered(items, sheetColumns, columnFilters.values);
   const order = useReaderOrder([sp, setSp], kept, sheetColumns);
@@ -193,6 +196,7 @@ export const ReplenishmentsDonePage = (): JSX.Element => {
               generation: columnFilters.generation,
               freshOnOpen: FRESH_ON_OPEN,
               label: (header) => t('atm.common.filterColumn', { column: header }),
+              note: leaderNote,
             }}
             sort={order.sorts}
             onSortChange={order.changeSort}

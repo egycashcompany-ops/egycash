@@ -98,6 +98,7 @@ const person = (employeeId: string, over: Partial<AtmCrewPersonDto> = {}): AtmCr
   employeeId,
   code: employeeId.slice(-4),
   fullNameAr: `موظف تجريبي ${employeeId.slice(-2)}`,
+  nickname: null,
   status: 'active',
   jobTitle: null,
   phone: null,
@@ -548,6 +549,18 @@ describe('the lists a card opens', () => {
     );
     // On leave: listed, and not to be picked.
     expect(html).toMatch(new RegExp(`data-touch-person="${L2}"[^>]*disabled`, 'u'));
+  });
+
+  // §27 — «اسم الشهرة»: drawn after the code, so whoever a search found by it is known by it.
+  it('a person called by a nickname shows it beside the code; nobody else shows anything', () => {
+    board({
+      people: PEOPLE.map((one) => (one.employeeId === S2 ? { ...one, nickname: 'أبو علي' } : one)),
+    });
+    const html = sheet({ kind: 'seat', key: KEY, slot: 'captain' });
+    const at = html.indexOf(`data-touch-person="${S2}"`);
+    const own = html.slice(at, html.indexOf('</button>', at));
+    expect(own.replace(/<[^>]+>/gu, '')).toContain(`${S2.slice(-4)} · أبو علي`);
+    expect(html.match(/أبو علي/gu)).toHaveLength(1);
   });
 
   it('a specialist’s slot never offers a leader or a reserve (B2, §21)', () => {

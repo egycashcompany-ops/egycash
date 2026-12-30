@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import {
+  ATM_CREW_NICKNAME_MAX,
   ATM_CREW_PAIR_TOKEN,
   ATM_CREW_ROLES,
   ATM_CREW_ROLE_CHOICES,
@@ -26,6 +27,7 @@ import {
   CrewDate,
   SaveAtmCrewPlanSchema,
   SaveAtmCrewRowSchema,
+  SetAtmCrewNicknameSchema,
   SetAtmCrewRoleSchema,
   atmCrewPlanIssues,
   atmCrewRoleOf,
@@ -33,6 +35,7 @@ import {
   atmShiftCovers,
   atmShiftsClash,
   atmVanSlotOf,
+  tidyAtmCrewNickname,
   type AtmCrewShift,
   type SaveAtmCrewRow,
 } from './atm-crew.js';
@@ -447,5 +450,32 @@ describe('the reads ask their branch (§8.5)', () => {
       false,
     );
     expect(SetAtmCrewRoleSchema.safeParse({ role: 'leader' }).success).toBe(false);
+  });
+
+  // §27 — «عاوز اضيف بعد الاسم nice name».
+  it('takes a nickname tidied: one space between words, none around, blank and null none at all', () => {
+    const nickname = (value: unknown): unknown =>
+      SetAtmCrewNicknameSchema.parse({ branchId: BRANCH, nickname: value }).nickname;
+    expect(nickname('  أبو   تجربة ')).toBe('أبو تجربة');
+    expect(nickname('   ')).toBeNull();
+    expect(nickname('')).toBeNull();
+    expect(nickname(null)).toBeNull();
+    expect(tidyAtmCrewNickname('ميدو\u00a0تجريبي')).toBe('ميدو تجريبي');
+  });
+
+  it('drops the invisible marks a paste brings: a box that looks empty takes the nickname back', () => {
+    expect(tidyAtmCrewNickname('\u202bأبو تجربة\u202c')).toBe('أبو تجربة');
+    expect(tidyAtmCrewNickname('\u200f')).toBeNull();
+    expect(tidyAtmCrewNickname(' \u200b ')).toBeNull();
+  });
+
+  it('refuses a nickname longer than its room, one with a control character, or one unsaid', () => {
+    const takes = (value: unknown): boolean =>
+      SetAtmCrewNicknameSchema.safeParse({ branchId: BRANCH, nickname: value }).success;
+    expect(takes('ن'.repeat(ATM_CREW_NICKNAME_MAX))).toBe(true);
+    expect(takes('ن'.repeat(ATM_CREW_NICKNAME_MAX + 1))).toBe(false);
+    expect(takes('ميدو\u0000')).toBe(false);
+    expect(takes(undefined)).toBe(false);
+    expect(SetAtmCrewNicknameSchema.safeParse({ nickname: 'ميدو' }).success).toBe(false);
   });
 });

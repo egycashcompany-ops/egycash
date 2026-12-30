@@ -57,6 +57,7 @@ import { DesignCancel, DesignDialog, DesignSave } from '../../fleet/components/D
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import {
   CREW_SLOTS,
+  crewSearchTexts,
   rowPeople,
   type CrewRowColour,
   type CrewSlot,
@@ -234,7 +235,7 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
       [
         rowName(row),
         row.direction ?? '',
-        ...rowPeople(row).flatMap((id) => [member(id).fullNameAr, member(id).code ?? '']),
+        ...rowPeople(row).flatMap((id) => crewSearchTexts(member(id))),
       ].join(' '),
       search,
     ),

@@ -1,16 +1,13 @@
 // The negative lists of a folder (compliance-negative-lists-design.md §3-§6).
 //
 // WHO: the folder's list opens the table exactly as it opens the files — anyone not on it is
-// answered 404, as if there were no folder. Inside, each person enters rows and changes them, and
-// meets the rows they entered and no others: a row of somebody else's is a 404 too, in a read, in
-// an edit, in an upload's comparison and in the refusal of a duplicate alike. The responsible person
-// sees and changes every row, and deleting one is theirs alone.
+// answered 404, as if there were no folder. Inside, everyone reads the whole of it, filters it and
+// prints it. Every write is the responsible person's alone, and each asks so again here.
 import {
   COMPLIANCE_IMPORT_PROBLEMS_SHOWN,
   COMPLIANCE_PRINT_ROWS,
   complianceEntryProblems,
   type ComplianceEntryOptionsDto,
-  type ComplianceEntryOwnerDto,
   type ComplianceImportListDto,
   type ComplianceImportReportDto,
   type ComplianceList,
@@ -35,9 +32,7 @@ import {
 } from '../compliance-audit';
 import { tableOf } from '../folders/folder-rules';
 import { complianceFolderService } from '../folders/folder.service';
-import { compliancePeopleService } from '../people/people.service';
-import { assertComplianceManager, isComplianceManager } from '../shared/authority';
-import { callerEmployeeId } from '../shared/caller';
+import { assertComplianceManager } from '../shared/authority';
 import { planList, readLists, type ListPlan, type SheetList } from './entry-import';
 import {
   ENTRY_SORT_FIELD,
@@ -45,9 +40,7 @@ import {
   entryDuplicate,
   entryFacts,
   entryFilter,
-  ownRows,
-  visibleRows,
-  type EntryReach,
+  rowsOf,
 } from './entry-rules';
 import { type ComplianceEntryDoc } from './entry.model';
 import { complianceEntryRepository as repository } from './entry.repository';
@@ -65,7 +58,6 @@ const chunks = <T>(rows: readonly T[]): T[][] => {
 const snapshot = (doc: ComplianceEntryDoc): EntrySnapshot => ({
   folderId: String(doc.folderId),
   list: doc.list,
-  ownerEmployeeId: doc.ownerEmployeeId === null ? null : String(doc.ownerEmployeeId),
   ...doc.values,
 });
 
@@ -85,15 +77,16 @@ const lineOf = ({ list, sheets, rows }: SheetList, plan: ListPlan): ComplianceIm
 });
 
 class ComplianceEntryService {
-  /** The folder's table and whose rows the caller works with — or a 404 for anyone else. */
-  private async open(ctx: AuthContext, folderId: string): Promise<EntryReach> {
+  /** A 404 for anyone the folder is not shared with, and for a folder with no table. */
+  private async open(ctx: AuthContext, folderId: string): Promise<void> {
     const folder = await complianceFolderService.getReadable(ctx, folderId);
     if (tableOf(folder) === null) throw new NotFoundError('this folder has no table');
-    if (isComplianceManager(ctx)) return { all: true, ownerEmployeeId: null };
-    const ownerEmployeeId = await callerEmployeeId(ctx);
-    // `getReadable` let them in as somebody on the list, so they are somebody.
-    if (ownerEmployeeId === null) throw new NotFoundError('folder not found');
-    return { all: false, ownerEmployeeId };
+  }
+
+  /** The same, for a write. */
+  private async openToWrite(ctx: AuthContext, folderId: string): Promise<void> {
+    assertComplianceManager(ctx);
+    await this.open(ctx, folderId);
   }
 
   async list(
@@ -101,9 +94,9 @@ class ComplianceEntryService {
     folderId: string,
     query: ListComplianceEntriesQuery,
   ): Promise<Paginated<ComplianceEntryDoc>> {
-    const reach = await this.open(ctx, folderId);
+    await this.open(ctx, folderId);
     return repository.list({
-      filter: entryFilter(folderId, reach, query),
+      filter: entryFilter(folderId, query),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: ENTRY_SORT_FIELD[query.sortBy],
@@ -114,7 +107,8 @@ class ComplianceEntryService {
 
   /** One row as it now is — what a form goes on from when somebody else saved the row meanwhile. */
   async get(ctx: AuthContext, folderId: string, entryId: string): Promise<ComplianceEntryDoc> {
-    return this.rowOf(folderId, entryId, await this.open(ctx, folderId));
+    await this.open(ctx, folderId);
+    return this.rowOf(folderId, entryId);
   }
 
   /** Everything the filters find, for the printed list, and how many that is. */
@@ -123,8 +117,8 @@ class ComplianceEntryService {
     folderId: string,
     query: PrintComplianceEntriesQuery,
   ): Promise<{ items: ComplianceEntryDoc[]; total: number }> {
-    const reach = await this.open(ctx, folderId);
-    const filter = entryFilter(folderId, reach, query);
+    await this.open(ctx, folderId);
+    const filter = entryFilter(folderId, query);
     const [items, total] = await Promise.all([
       repository.sorted(
         filter,
@@ -137,34 +131,14 @@ class ComplianceEntryService {
     return { items, total };
   }
 
-  /** What one list's filters offer, from the rows the caller sees. */
+  /** What one list's filters offer. */
   async options(
     ctx: AuthContext,
     folderId: string,
     list: ComplianceList,
   ): Promise<ComplianceEntryOptionsDto> {
-    const reach = await this.open(ctx, folderId);
-    const filter = { ...visibleRows(folderId, reach), list };
-    const [choices, ownerIds] = await Promise.all([
-      repository.choicesOf(filter),
-      reach.all ? repository.ownersOf(filter) : Promise.resolve([]),
-    ]);
-    const owners = [...(await this.ownersByIds(ownerIds)).values()];
-    return {
-      choices,
-      owners: owners.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'ar')),
-    };
-  }
-
-  /** The people `ids` name, as a row says who entered it; one whose record is gone has no name. */
-  async ownersByIds(ids: readonly string[]): Promise<Map<string, ComplianceEntryOwnerDto>> {
-    const people = await compliancePeopleService.byIds(ids);
-    return new Map(
-      ids.map((id) => [
-        id.toLowerCase(),
-        { employeeId: id.toLowerCase(), name: people.get(id.toLowerCase())?.name ?? null },
-      ]),
-    );
+    await this.open(ctx, folderId);
+    return { choices: await repository.choicesOf(rowsOf(folderId, list)) };
   }
 
   async create(
@@ -172,18 +146,18 @@ class ComplianceEntryService {
     folderId: string,
     input: CreateComplianceEntry,
   ): Promise<ComplianceEntryDoc> {
-    const reach = await this.open(ctx, folderId);
+    await this.openToWrite(ctx, folderId);
     const problems = complianceEntryProblems(input.list, input.values);
     if (problems.length > 0) throw cellsRefused(problems);
     const facts = entryFacts(input.list, input.values);
-    const own = ownRows(folderId, input.list, reach);
+    const rows = rowsOf(folderId, input.list);
     await repository.ensureCollection();
-    if (await repository.exists({ ...own, key: facts.key, isDeleted: false })) {
+    if (await repository.exists({ ...rows, key: facts.key, isDeleted: false })) {
       throw entryDuplicate();
     }
     let doc: ComplianceEntryDoc;
     try {
-      doc = await repository.create({ ...own, ...facts } as Partial<ComplianceEntryDoc>, {
+      doc = await repository.create({ ...rows, ...facts } as Partial<ComplianceEntryDoc>, {
         by: ctx.userId,
       });
     } catch (error) {
@@ -200,8 +174,8 @@ class ComplianceEntryService {
     entryId: string,
     input: UpdateComplianceEntry,
   ): Promise<ComplianceEntryDoc> {
-    const reach = await this.open(ctx, folderId);
-    const before = await this.rowOf(folderId, entryId, reach);
+    await this.openToWrite(ctx, folderId);
+    const before = await this.rowOf(folderId, entryId);
     const problems = complianceEntryProblems(before.list, input.values, true);
     if (problems.length > 0) throw cellsRefused(problems);
     if (before.__v !== input.version) throw new StaleDocumentError();
@@ -209,11 +183,8 @@ class ComplianceEntryService {
     const named = Object.entries(input.values).filter(([, value]) => value !== undefined);
     const facts = entryFacts(before.list, { ...before.values, ...Object.fromEntries(named) });
     await repository.ensureCollection();
-    // Compared with the rows of whoever OWNS the row: the responsible person may change a person's.
     const twin = {
-      folderId: before.folderId,
-      list: before.list,
-      ownerEmployeeId: before.ownerEmployeeId,
+      ...rowsOf(folderId, before.list),
       key: facts.key,
       isDeleted: false,
       _id: { $ne: before._id },
@@ -232,16 +203,15 @@ class ComplianceEntryService {
     return after;
   }
 
-  /** Take a row out — the responsible person's alone: the others were asked to enter and correct. */
+  /** Take a row out. */
   async remove(
     ctx: AuthContext,
     folderId: string,
     entryId: string,
     version: number,
   ): Promise<void> {
-    assertComplianceManager(ctx);
-    const reach = await this.open(ctx, folderId);
-    const before = await this.rowOf(folderId, entryId, reach);
+    await this.openToWrite(ctx, folderId);
+    const before = await this.rowOf(folderId, entryId);
     await repository.updateById(
       entryId,
       { isDeleted: true, deletedAt: new Date(), deletedBy: new Types.ObjectId(ctx.userId) },
@@ -251,13 +221,13 @@ class ComplianceEntryService {
   }
 
   /**
-   * A workbook set against the caller's own rows, and written when `apply` asks. Rows stand alone,
+   * A workbook set against the lists' rows, and written when `apply` asks. Rows stand alone,
    * so there is no one transaction: an upload that stops half-way has written whole rows, and the
    * same workbook sent again writes the rest and repeats none. One audit row says what it wrote,
    * whether or not it finished.
    *
    * Reading and writing take a while, so the folder is asked again after the one and before each part
-   * of the other: a person taken off its list, or a folder deleted, stops there.
+   * of the other: a folder deleted meanwhile, or one whose table was turned off, stops there.
    */
   async upload(
     ctx: AuthContext,
@@ -265,16 +235,15 @@ class ComplianceEntryService {
     file: { originalName: string; buffer: Buffer },
     input: ImportComplianceEntries,
   ): Promise<ComplianceImportReportDto> {
-    await this.open(ctx, folderId);
+    await this.openToWrite(ctx, folderId);
     const removeMissing = input.removeMissing === 'true';
-    if (removeMissing) assertComplianceManager(ctx);
     const apply = input.apply === 'true';
 
     const read = await readLists(file.buffer);
-    const reach = await this.open(ctx, folderId);
+    await this.open(ctx, folderId);
     const planned: { from: SheetList; plan: ListPlan }[] = [];
     for (const from of read.lists) {
-      const stored = await repository.storedRows(ownRows(folderId, from.list, reach));
+      const stored = await repository.storedRows(rowsOf(folderId, from.list));
       planned.push({ from, plan: planList(from, stored) });
     }
 
@@ -288,12 +257,11 @@ class ComplianceEntryService {
         for (const [index, { from, plan }] of planned.entries()) {
           const line = lines[index];
           if (line === undefined) continue;
-          await this.write(ctx, folderId, reach, from.list, plan, line, { removeMissing });
+          await this.write(ctx, folderId, from.list, plan, line, { removeMissing });
         }
       } finally {
         await auditEntriesUploaded(folderId, {
           fileName: file.originalName,
-          ownerEmployeeId: reach.ownerEmployeeId,
           removeMissing,
           lists: lines.map(({ list, added, updated, missing }) => ({
             list,
@@ -327,19 +295,17 @@ class ComplianceEntryService {
   private async write(
     ctx: AuthContext,
     folderId: string,
-    reach: EntryReach,
     list: ComplianceList,
     plan: ListPlan,
     line: ComplianceImportListDto,
     { removeMissing }: { removeMissing: boolean },
   ): Promise<void> {
-    const own = ownRows(folderId, list, reach);
     for (const rows of chunks(plan.adds)) {
       await this.open(ctx, folderId);
       try {
         const written = await repository.createManyUnordered(
           rows.map((values) => ({
-            ...own,
+            ...rowsOf(folderId, list),
             ...entryFacts(list, values),
           })) as Partial<ComplianceEntryDoc>[],
           { by: ctx.userId },
@@ -375,14 +341,10 @@ class ComplianceEntryService {
     }
   }
 
-  /** One row the caller may see, or a 404 that says nothing of whose it is. */
-  private async rowOf(
-    folderId: string,
-    entryId: string,
-    reach: EntryReach,
-  ): Promise<ComplianceEntryDoc> {
+  /** One row of this folder, or a 404. */
+  private async rowOf(folderId: string, entryId: string): Promise<ComplianceEntryDoc> {
     const row = await repository.findOne({
-      ...visibleRows(folderId, reach),
+      folderId: new Types.ObjectId(folderId),
       _id: new Types.ObjectId(entryId),
     });
     if (row === null) throw new NotFoundError('row not found');

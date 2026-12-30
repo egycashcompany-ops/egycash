@@ -7,9 +7,10 @@
 // its later extensions in one cell («1/2/2018», then «مد القرار», then «3/4/2023»), and that is what
 // is kept. The days inside the text are read out beside it, so a list can be filtered by day.
 //
-// WHO SEES A ROW (§3). The folder's list decides who opens the table, exactly as it decides who
-// opens the folder's files. Each of those people enters rows and changes them, and sees the rows
-// they entered and no others; only the responsible person (`complianceFile.manage`) sees every row.
+// WHO DOES WHAT (§3). The folder's list decides who opens the table, exactly as it decides who opens
+// the folder's files. Those people read it: every row, its filters and its printed page. Entering a
+// row, uploading a workbook, changing and deleting are the responsible person's
+// (`complianceFile.manage`) alone.
 import { z } from 'zod';
 import { foldName } from '../common/fold-name.js';
 import { foldText } from '../common/fold-text.js';
@@ -379,32 +380,16 @@ export type UpdateComplianceEntry = z.infer<typeof UpdateComplianceEntrySchema>;
 
 // ── Reading (§5) ────────────────────────────────────────────────────────────
 
-/** Who entered a row: one of the folder's people. */
-export interface ComplianceEntryOwnerDto {
-  employeeId: string;
-  /** The name HR keeps; null once the record is gone. */
-  name: string | null;
-}
-
 export interface ComplianceEntryDto {
   id: string;
   folderId: string;
   list: ComplianceList;
   /** The list's own columns, each with its text or null. */
   values: ComplianceEntryValues;
-  /**
-   * Who entered it, told to the responsible person only. Null for a row of the department's own —
-   * entered or uploaded by the responsible person — and always null to anyone else, whose rows are
-   * all their own.
-   */
-  owner: ComplianceEntryOwnerDto | null;
   createdAt: string;
   updatedAt: string;
   version: number;
 }
-
-/** `?owner=` for the rows the responsible person entered or uploaded. */
-export const COMPLIANCE_DEPARTMENT_OWNER = 'department';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** A choice is a folded value (`complianceValueKey`), as `ComplianceEntryOptionsDto` names it. */
@@ -420,11 +405,6 @@ const entryFilters = {
   /** Rows with a day — published, or extended — on or after `from` and on or before `to`. */
   from: day.optional(),
   to: day.optional(),
-  /** The responsible person's filter: one person's rows, or the department's own. */
-  owner: z
-    .string()
-    .regex(/^(?:department|[0-9a-fA-F]{24})$/)
-    .optional(),
 };
 
 /** The columns whose distinct values a list is filtered by. */
@@ -467,11 +447,9 @@ export interface ComplianceEntryOptionDto {
   label: string;
 }
 
-/** What the filters of one list offer, read from the rows the caller sees. */
+/** What the filters of one list offer, read from its rows. */
 export interface ComplianceEntryOptionsDto {
   choices: Record<ComplianceChoiceField, ComplianceEntryOptionDto[]>;
-  /** The people who entered rows; empty to anyone but the responsible person. */
-  owners: ComplianceEntryOwnerDto[];
 }
 
 // ── Bulk upload (§6) ────────────────────────────────────────────────────────
@@ -482,8 +460,7 @@ export const COMPLIANCE_IMPORT_ROWS = 20_000;
 
 /**
  * The text fields beside the workbook. `apply` writes; without it the answer says what would be
- * written. `removeMissing` also takes out the rows a list had and its sheet no longer has — the
- * responsible person's choice alone, as deleting a row is.
+ * written. `removeMissing` also takes out the rows a list had and its sheet no longer has.
  */
 export const ImportComplianceEntriesSchema = z
   .object({

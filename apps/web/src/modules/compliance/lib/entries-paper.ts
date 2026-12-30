@@ -33,11 +33,6 @@ export interface EntriesPaper {
   total: number;
   /** Each filter in force, as «name: value». */
   filters: readonly string[];
-  /**
-   * The responsible person's paper says who entered each row, as their table does. Anyone else's says
-   * the rows are their own: a page without a name on it is no proof that the lists are without it.
-   */
-  withOwner: boolean;
 }
 
 export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: Locale): string => {
@@ -53,17 +48,12 @@ export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: L
   const head = [
     t('compliance.lists.serial'),
     ...shown.map((field) => t(fieldLabelKey(paper.list, field))),
-    ...(paper.withOwner ? [t('compliance.lists.owner')] : []),
   ];
   const rows = paper.rows.map(
     (row, index) =>
       `<tr><td class="n">${toReaderNumeral(index + 1, locale)}</td>${shown
         .map((field) => cell(field, row.values[field] ?? ''))
-        .join('')}${
-        paper.withOwner
-          ? `<td>${esc(row.owner === null ? t('compliance.lists.ownerDepartment') : (row.owner.name ?? '—'))}</td>`
-          : ''
-      }</tr>`,
+        .join('')}</tr>`,
   );
   const gap = `<tr class="gap"><td colspan="${String(head.length)}"></td></tr>`;
   const printed = formatDate(new Date().toISOString(), locale, {
@@ -117,7 +107,7 @@ export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: L
   <div class="bar"><span>${esc(t('compliance.lists.printHint'))}</span><button type="button" data-print>${esc(t('common.print'))}</button><button type="button" data-close>${esc(t('common.close'))}</button></div>
   <main>
     <header>
-      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}${paper.withOwner ? '' : `<p>${esc(t('compliance.lists.printOwnRows'))}</p>`}</div>
+      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}</div>
       <img src="${EGYCASH_LOGO}" alt="EGYCASH" />
     </header>
     ${

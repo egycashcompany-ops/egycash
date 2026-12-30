@@ -48,7 +48,7 @@ describe('what the address asks', () => {
 
   it('is narrowed by nothing once the filters are taken off, as a change of list takes them', () => {
     const sp = new URLSearchParams(
-      'tab=entities&q=x&nat=a&country=b&case=1&decision=2&from=2020-01-01&to=2020-12-31&owner=department',
+      'tab=entities&q=x&nat=a&country=b&case=1&decision=2&from=2020-01-01&to=2020-12-31',
     );
     expect(narrows(filtersInAddress(sp))).toBe(true);
     for (const name of Object.keys(NO_FILTERS)) sp.delete(name);
@@ -122,7 +122,6 @@ describe('the printed page', () => {
     folderId: 'f-1',
     list: 'persons',
     values: { name: 'اسم <تجريبي>', nationalId: '**********0001', publishedOn: '1/2/2020\nمد' },
-    owner: null,
     createdAt: '2026-12-30T10:00:00.000Z',
     updatedAt: '2026-12-30T10:00:00.000Z',
     version: 0,
@@ -133,10 +132,9 @@ describe('the printed page', () => {
       {
         folderName: 'القوائم السلبية',
         list: 'persons',
-        rows: [row({}), row({ id: 'r-2', owner: { employeeId: 'e-1', name: 'منى حسن' } })],
+        rows: [row({}), row({ id: 'r-2' })],
         total: 2,
         filters: ['الجنسية: مصري', 'من: 01/01/2020'],
-        withOwner: true,
         ...over,
       },
       (key, params) => translate('ar', key, params),
@@ -150,13 +148,6 @@ describe('the printed page', () => {
     expect(html).toContain('عدد الصفوف: 2');
   });
 
-  it('tells anyone but the manager that a name missing from it may still be on the lists', () => {
-    const own = 'الصفوف التي أدخلها من طبعها فقط، وعدم ظهور اسم فيها لا يعني أنه غير مدرج';
-    expect(paper({ withOwner: false })).toContain(own);
-    expect(paper({ withOwner: false, rows: [], total: 0 })).toContain(own);
-    expect(paper()).not.toContain(own);
-  });
-
   it('writes a cell as text, never as markup, and a hidden number left to right', () => {
     const html = paper();
     expect(html).toContain('اسم &lt;تجريبي&gt;');
@@ -164,16 +155,9 @@ describe('the printed page', () => {
     expect(html).toContain('<bdi dir="ltr">**********0001</bdi>');
   });
 
-  it('leaves off a column no row fills, and who entered a row for anyone but the manager', () => {
-    const head = (html: string): string[] =>
-      [...html.matchAll(/<th>([^<]*)<\/th>/g)].map((match) => match[1] ?? '');
-    expect(head(paper())).toEqual(['م', 'الاسم', 'الرقم القومي', 'تاريخ النشر', 'أدخله']);
-    expect(head(paper({ withOwner: false }))).toEqual([
-      'م',
-      'الاسم',
-      'الرقم القومي',
-      'تاريخ النشر',
-    ]);
+  it('leaves off a column no row fills', () => {
+    const head = [...paper().matchAll(/<th>([^<]*)<\/th>/g)].map((match) => match[1] ?? '');
+    expect(head).toEqual(['م', 'الاسم', 'الرقم القومي', 'تاريخ النشر']);
   });
 
   it('says so when it holds only the first of them', () => {

@@ -1208,9 +1208,9 @@ export const ErrorCodes = {
   COMPLIANCE_FILE_CONTENT_MISMATCH: 'COMPLIANCE_FILE_CONTENT_MISMATCH',
   // …and the negative lists (docs/12-planning/compliance-negative-lists-design.md §7)
   /**
-   * 409 — the list already has this row among the rows of whoever is writing: a person's name,
-   * national number and case, or an entity's or a legal person's name, compared folded. Nothing was
-   * written. Never said of a row someone else entered. One detail, `field` 'name', `code` 'duplicate'.
+   * 409 — the list already has this row: a person's name, national number and case, or an entity's or
+   * a legal person's name, compared folded. Nothing was written. One detail, `field` 'name', `code`
+   * 'duplicate'.
    */
   COMPLIANCE_ENTRY_DUPLICATE: 'COMPLIANCE_ENTRY_DUPLICATE',
   /**

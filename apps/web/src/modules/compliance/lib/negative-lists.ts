@@ -24,7 +24,6 @@ export interface EntryFilters {
   decisionNo?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
-  owner?: string | undefined;
   sortBy: ComplianceEntrySort;
   sortDir: 'asc' | 'desc';
 }
@@ -43,7 +42,7 @@ export const CHOICE_PARAM: Readonly<Record<ComplianceChoiceField, string>> = {
  * list would go on emptying the next, where a reader could take it that nobody is listed.
  */
 export const NO_FILTERS: Readonly<Record<string, null>> = Object.fromEntries(
-  ['q', ...Object.values(CHOICE_PARAM), 'from', 'to', 'owner'].map((name) => [name, null]),
+  ['q', ...Object.values(CHOICE_PARAM), 'from', 'to'].map((name) => [name, null]),
 );
 
 /** The list the address names; the persons', the workbook's first sheet, when it names none. */
@@ -83,7 +82,6 @@ export const filtersInAddress = (sp: URLSearchParams): EntryFilters => {
     decisionNo: choice('decisionNo'),
     from: day('from'),
     to: day('to'),
-    owner: said('owner'),
     ...orderInAddress(sp),
   };
 };

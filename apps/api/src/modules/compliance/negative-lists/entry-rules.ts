@@ -3,7 +3,6 @@
 import {
   COMPLIANCE_CHOICE_FIELDS,
   COMPLIANCE_DATED_FIELDS,
-  COMPLIANCE_DEPARTMENT_OWNER,
   COMPLIANCE_LIST_FIELDS,
   ErrorCodes,
   complianceDaysIn,
@@ -20,37 +19,13 @@ import { Types, type QueryFilter } from 'mongoose';
 import { AppError, ValidationError } from '../../../shared/errors';
 import { type ComplianceEntryDoc } from './entry.model';
 
-/**
- * Whose rows a caller works with. The responsible person sees every row, and what they enter is the
- * department's (`ownerEmployeeId` null); anyone else sees, enters and changes their own alone.
- */
-export type EntryReach =
-  { all: true; ownerEmployeeId: null } | { all: false; ownerEmployeeId: string };
-
-const ownerId = (reach: EntryReach): Types.ObjectId | null =>
-  reach.ownerEmployeeId === null ? null : new Types.ObjectId(reach.ownerEmployeeId);
-
-/** The rows of one folder the caller may see. */
-export const visibleRows = (
-  folderId: string,
-  reach: EntryReach,
-): QueryFilter<ComplianceEntryDoc> => ({
-  folderId: new Types.ObjectId(folderId),
-  ...(reach.all ? {} : { ownerEmployeeId: ownerId(reach) }),
-});
-
-/**
- * The rows of one list that are the WRITER's own: what a new row is compared with, and what an
- * upload updates. For the responsible person those are the department's, never a person's.
- */
-export const ownRows = (
+/** The rows of one list of a folder: what is read, and what a new row or an upload is compared with. */
+export const rowsOf = (
   folderId: string,
   list: ComplianceList,
-  reach: EntryReach,
-): QueryFilter<ComplianceEntryDoc> => ({
+): { folderId: Types.ObjectId; list: ComplianceList } => ({
   folderId: new Types.ObjectId(folderId),
   list,
-  ownerEmployeeId: ownerId(reach),
 });
 
 /** A row's cells as they are stored: the list's own columns, an empty one null. */
@@ -114,10 +89,9 @@ const holdsWord = (word: string): QueryFilter<ComplianceEntryDoc> => {
   ) as QueryFilter<ComplianceEntryDoc>;
 };
 
-/** What a list's filters ask, over the rows the caller may see — which no filter can widen. */
+/** What a list's filters ask, of the rows of one folder. */
 export const entryFilter = (
   folderId: string,
-  reach: EntryReach,
   query: PrintComplianceEntriesQuery,
 ): QueryFilter<ComplianceEntryDoc> => {
   const words = complianceSearchWords(query.search ?? '');
@@ -140,15 +114,8 @@ export const entryFilter = (
       },
     });
   }
-  if (reach.all && query.owner !== undefined) {
-    clauses.push({
-      ownerEmployeeId:
-        query.owner === COMPLIANCE_DEPARTMENT_OWNER ? null : new Types.ObjectId(query.owner),
-    });
-  }
   return {
-    ...visibleRows(folderId, reach),
-    list: query.list,
+    ...rowsOf(folderId, query.list),
     ...(clauses.length === 0 ? {} : { $and: clauses }),
   } as QueryFilter<ComplianceEntryDoc>;
 };
@@ -172,7 +139,7 @@ export const cellsRefused = (
     })),
   );
 
-/** 409 — the writer's own rows already have this one. */
+/** 409 — the list already has this row. */
 export const entryDuplicate = (): AppError =>
   new AppError(ErrorCodes.COMPLIANCE_ENTRY_DUPLICATE, 409, 'the list already has this row', {
     details: [{ field: 'name', code: 'duplicate', message: 'the list already has this row' }],

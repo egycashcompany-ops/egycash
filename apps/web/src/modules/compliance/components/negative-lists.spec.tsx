@@ -53,7 +53,6 @@ const row = (over: Partial<ComplianceEntryDto>): ComplianceEntryDto => ({
   folderId: 'f-1',
   list: 'persons',
   values: { name: 'اسم تجريبي', nationalId: '**********0001', caseNo: '1 لسنة 2020' },
-  owner: null,
   createdAt: AT,
   updatedAt: AT,
   version: 0,
@@ -121,7 +120,6 @@ const page = (
       });
       qc.setQueryData(entryOptionsKey('f-1', filters.list), {
         choices: { nationality: [], country: [], caseNo: [], decisionNo: [] },
-        owners: [{ employeeId: 'e-1', name: 'منى حسن' }],
       });
     },
   );
@@ -132,11 +130,11 @@ const headings = (html: string): string[] =>
     .filter((text) => text !== '');
 
 describe('the table', () => {
-  it('has the list’s own columns, and for the manager who entered each row', () => {
-    const html = page(MANAGER, [
-      row({}),
-      row({ id: 'r-2', owner: { employeeId: 'e-1', name: 'منى حسن' } }),
-    ]);
+  /** What enters, changes or takes out a row. */
+  const WRITES = ['إضافة صف', 'رفع من Excel', 'تعديل — ', 'حذف — '];
+
+  it('has the list’s own columns, and for the manager what writes a row', () => {
+    const html = page(MANAGER, [row({})]);
     expect(headings(html)).toEqual([
       'م',
       'الاسم',
@@ -148,25 +146,32 @@ describe('the table', () => {
       'رقم قرار الإدراج',
       'تاريخ النشر',
       'عدد النشر',
-      'أدخله',
+      'تاريخ الإدخال',
     ]);
-    expect(html).toContain('منى حسن');
-    expect(html).toContain('حذف — اسم تجريبي');
-    expect(html).not.toContain('data-own-rows');
+    for (const act of WRITES) expect(html, act).toContain(act);
   });
 
-  it('tells anyone else that the rows are their own, and offers them no deletion', () => {
+  it('offers anyone else the same rows, the filters and the print, and nothing that writes', () => {
     const html = page(READER, [row({})]);
-    expect(html).toContain('تظهر لك هنا الصفوف التي أدخلتها أنت فقط');
-    expect(html).toContain('عدم ظهور اسم هنا لا يعني أنه غير مدرج لدى الإدارة');
-    expect(html).toContain('تعديل — اسم تجريبي');
-    expect(html).not.toContain('حذف — ');
-    expect(headings(html)).not.toContain('أدخله');
-    expect(html).not.toContain('صفوف الجميع');
-    // Entering, uploading, printing and the folder's own files are everybody's here.
-    for (const act of ['إضافة صف', 'رفع من Excel', 'طباعة', 'ملفات المجلد']) {
-      expect(html).toContain(act);
+    expect(html).toContain('اسم تجريبي');
+    expect(headings(html)).toEqual(headings(page(MANAGER, [row({})])));
+    for (const act of ['طباعة', 'ملفات المجلد', 'كل الجنسيات', 'كل القضايا']) {
+      expect(html, act).toContain(act);
     }
+    for (const act of WRITES) expect(html, act).not.toContain(act);
+  });
+
+  it('tells only the manager to add rows to an empty list', () => {
+    expect(page(MANAGER, [])).toContain('أضف صفًا من «إضافة صف»');
+    const html = page(READER, []);
+    expect(html).toContain('لا توجد صفوف في هذه القائمة بعد.');
+    for (const act of WRITES) expect(html, act).not.toContain(act);
+  });
+
+  it('leaves nothing of a long text off for the reader, who has no form to read the rest in', () => {
+    const long = [row({ list: 'entities', values: { name: 'كيان', updates: 'سطر\n'.repeat(20) } })];
+    expect(page(MANAGER, long, '?tab=entities')).toContain('line-clamp-4');
+    expect(page(READER, long, '?tab=entities')).not.toContain('line-clamp');
   });
 
   it('is the entities’ on their tab, with their filters and not the persons’', () => {

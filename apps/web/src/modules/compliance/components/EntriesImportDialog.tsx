@@ -6,10 +6,8 @@
 // that. THE SAME `File` GOES BOTH TIMES — it is held here between the two calls — so what is written
 // is what was agreed to, and nothing of the workbook waits on the server in between.
 //
-// Whose rows it is set against: the caller's own. The responsible person's workbook is the
-// department's list; anyone else's adds to and corrects the rows they entered, and says nothing of
-// anybody else's. Taking out the rows a newer workbook no longer has is the responsible person's
-// choice alone, unticked each time, as deleting a row is.
+// The responsible person's alone, as every write of the lists is. Taking out the rows a newer workbook
+// no longer has is asked for apart, unticked each time.
 import { useState } from 'react';
 import {
   COMPLIANCE_IMPORT_MAX_MB,
@@ -131,11 +129,9 @@ export const ImportReport = ({ report }: { report: ComplianceImportReportDto }):
 
 export const EntriesImportDialog = ({
   folderId,
-  manager,
   onClose,
 }: {
   folderId: string;
-  manager: boolean;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -185,7 +181,7 @@ export const EntriesImportDialog = ({
       <div className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">
-            {t(manager ? 'compliance.import.introManager' : 'compliance.import.intro')}
+            {t('compliance.import.intro')}
           </p>
           <Button
             size="sm"
@@ -235,7 +231,7 @@ export const EntriesImportDialog = ({
             {t('compliance.import.nothing')}
           </p>
         )}
-        {report !== null && !applied && manager && missing > 0 && (
+        {report !== null && !applied && missing > 0 && (
           <Checkbox
             label={t('compliance.import.removeMissing', { n: formatNumber(missing, locale) })}
             checked={removeMissing}

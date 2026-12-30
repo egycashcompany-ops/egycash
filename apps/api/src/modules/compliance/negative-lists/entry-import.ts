@@ -3,7 +3,7 @@
 //   * READ — each visible sheet is one of the three lists, told by its column headings and never by
 //     its name or its place, so a sheet renamed or moved is still read. The headings are looked for
 //     in the first rows, since a sheet may open with a title;
-//   * PLAN — each row is set against the rows the writer already has: new, changed, unchanged, or
+//   * PLAN — each row is set against the rows the list already has: new, changed, unchanged, or
 //     left out with the reason.
 //
 // Nothing here writes. The preview shows the plan; the same workbook sent again to apply is planned
@@ -253,7 +253,7 @@ export interface ListPlan {
   updates: { row: StoredRow; values: ComplianceEntryValues }[];
   unchanged: number;
   leftOut: number;
-  /** The rows the writer has that the workbook does not. */
+  /** The rows the list has that the workbook does not. */
   missing: StoredRow[];
   problems: ComplianceImportProblemDto[];
 }
@@ -263,13 +263,15 @@ const publishedIn = (list: ComplianceList): ComplianceEntryField =>
   list === 'persons' ? 'publishedOn' : 'gazette';
 
 /**
- * One list of the workbook against the writer's rows. A cell left empty in the workbook, or a
- * column it does not have, leaves what the table has: an upload corrects and completes, and only a
- * person clears a cell.
+ * One list of the workbook against the list's rows. A cell left empty in the workbook, or a column it
+ * does not have, leaves what the table has: an upload corrects and completes, and only a person
+ * clears a cell. A name stored twice — its first day let two people enter one (`ownerEmployeeId`) —
+ * is corrected in both places, or the list would say two things of one person.
  */
 export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPlan => {
   const { list } = from;
-  const byKey = new Map(stored.map((row) => [row.key, row]));
+  const byKey = new Map<string, StoredRow[]>();
+  for (const row of stored) byKey.set(row.key, [...(byKey.get(row.key) ?? []), row]);
   const seen = new Set<string>();
   // Rows left out before they could be told from the stored ones: by their names — and one whose name
   // itself is gone could be any of them.
@@ -323,16 +325,16 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
       plan.adds.push(values);
       continue;
     }
-    const changed = cells.filter(
-      ([field, text]) => text !== null && text !== (before.values[field] ?? null),
-    );
-    if (changed.length === 0) plan.unchanged += 1;
-    else {
-      plan.updates.push({
-        row: before,
-        values: { ...before.values, ...Object.fromEntries(changed) },
-      });
-    }
+    const updates = before.flatMap((stands) => {
+      const changed = cells.filter(
+        ([field, text]) => text !== null && text !== (stands.values[field] ?? null),
+      );
+      return changed.length === 0
+        ? []
+        : [{ row: stands, values: { ...stands.values, ...Object.fromEntries(changed) } }];
+    });
+    if (updates.length === 0) plan.unchanged += 1;
+    plan.updates.push(...updates);
   }
   plan.missing = nameless
     ? []

@@ -1,7 +1,6 @@
 // `/compliance/folders/:id/entries` (compliance-negative-lists-design.md §7) — the negative lists of
-// one folder. Every route but the deletion takes either page key: a person the folder is shared with
-// enters rows and changes their own, and the service holds them to those. Deleting a row takes
-// `complianceFile.manage`, checked here and again in the service.
+// one folder. Reading takes either page key, and the service holds a person to the folders shared with
+// them. Every write takes `complianceFile.manage`, checked here and again in the service.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -68,7 +67,7 @@ export const buildComplianceEntriesRouter = (): Router => {
   router.post(
     '/:id/entries',
     authenticate,
-    authorizeAny(...COMPLIANCE_PAGE_KEYS),
+    authorize(COMPLIANCE_MANAGE_KEY),
     validate({ body: CreateComplianceEntrySchema, params: FolderParamSchema }),
     asyncHandler(createComplianceEntry),
   );
@@ -76,7 +75,7 @@ export const buildComplianceEntriesRouter = (): Router => {
   router.post(
     '/:id/entries/import',
     authenticate,
-    authorizeAny(...COMPLIANCE_PAGE_KEYS),
+    authorize(COMPLIANCE_MANAGE_KEY),
     multipartUpload(COMPLIANCE_IMPORT_MAX_MB),
     validate({ body: ImportComplianceEntriesSchema, params: FolderParamSchema }),
     asyncHandler(importComplianceEntries),
@@ -84,7 +83,7 @@ export const buildComplianceEntriesRouter = (): Router => {
   router.patch(
     '/:id/entries/:entryId',
     authenticate,
-    authorizeAny(...COMPLIANCE_PAGE_KEYS),
+    authorize(COMPLIANCE_MANAGE_KEY),
     validate({ body: UpdateComplianceEntrySchema, params: EntryParamSchema }),
     asyncHandler(updateComplianceEntry),
   );

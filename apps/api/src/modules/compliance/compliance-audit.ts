@@ -103,7 +103,6 @@ export const auditDocumentDeleted = async (id: string, before: DocumentSnapshot)
 export interface EntrySnapshot extends ComplianceEntryValues {
   folderId: string;
   list: ComplianceList;
-  ownerEmployeeId: string | null;
 }
 
 export const auditEntryCreated = async (id: string, after: EntrySnapshot): Promise<void> => {
@@ -136,7 +135,6 @@ export const auditEntriesUploaded = async (
   folderId: string,
   upload: {
     fileName: string;
-    ownerEmployeeId: string | null;
     removeMissing: boolean;
     lists: { list: ComplianceList; added: number; updated: number; removed: number }[];
   },

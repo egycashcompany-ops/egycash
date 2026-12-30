@@ -211,9 +211,6 @@ describe('the list’s query', () => {
     const parse = (query: Record<string, unknown>) =>
       ListComplianceEntriesQuerySchema.safeParse({ list: 'persons', ...query });
     expect(parse({}).data).toMatchObject({ sortBy: 'name', sortDir: 'asc', page: 1 });
-    expect(parse({ owner: 'department' }).success).toBe(true);
-    expect(parse({ owner: '64b7f0f0f0f0f0f0f0f0f0f0' }).success).toBe(true);
-    expect(parse({ owner: 'me' }).success).toBe(false);
     expect(parse({ from: '1/2/2020' }).success).toBe(false);
   });
 });

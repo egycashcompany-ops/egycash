@@ -343,8 +343,7 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // id, and a reader is told only of the folders shared with them; their page reads again on focus.
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
-  // A row of the negative lists, for the same reason: a signal reaches the responsible person, who sees
-  // every row, and never the people who may see only their own.
+  // A row of the negative lists, for the same reason: it names its folder.
   'compliance.listEntry': { permission: 'complianceFile.manage' },
 
   // ── Marketing and Contracts ────────────────────────────────────────────────

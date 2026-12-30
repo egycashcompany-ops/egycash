@@ -19,7 +19,7 @@ export const EmployeeExitCard = ({ employee }: { employee: EmployeeDto }): JSX.E
 
   const facts: { label: string; value: string }[] = [
     { label: t('employees.actions.exit.type'), value: t(`employees.exitType.${exit.type}`) },
-    { label: t('employees.actions.effectiveDate'), value: formatDate(exit.effectiveDate, locale) },
+    { label: t('employees.actions.exit.lastDay'), value: formatDate(exit.effectiveDate, locale) },
     { label: t('employees.actions.reason'), value: exit.reason ?? '—' },
     {
       label: t('employees.actions.exit.eligibleForRehire'),

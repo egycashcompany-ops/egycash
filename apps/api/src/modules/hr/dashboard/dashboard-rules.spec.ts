@@ -8,9 +8,9 @@ import {
 import { ATTENDED_STATUSES } from '../attendance/day-records/period-figures';
 import { attendanceByBranch } from '../company-figures';
 import {
+  correctedLeavings,
   lastMonths,
   lastMonthsPeriod,
-  leavingOnFile,
   monthLines,
   monthToDate,
   splitDay,
@@ -112,37 +112,52 @@ describe('the months', () => {
   });
 });
 
-describe('a leaving as the file says it now', () => {
-  const move = (type: string, day: string, employeeId = 'e1') =>
-    ({ type, employeeId, effectiveDate: new Date(day) }) as unknown as Parameters<
-      typeof leavingOnFile
-    >[0];
-  const exit = { type: 'termination' as const, effectiveDate: new Date('2026-12-01') };
+describe('a leaving corrected since', () => {
+  type Step = Parameters<typeof correctedLeavings>[0][number];
+  const step = (
+    employeeId: string,
+    type: string,
+    day: string,
+    changes: { field: string; to: string }[] = [],
+  ): Step => ({ employeeId, type, effectiveDate: new Date(day), changes }) as unknown as Step;
+  const to = (type: string | null, day: string | null): { field: string; to: string }[] => [
+    ...(type === null ? [] : [{ field: 'exit.type', to: type }]),
+    ...(day === null ? [] : [{ field: 'exit.effectiveDate', to: `${day}T00:00:00.000Z` }]),
+  ];
+  const read = (steps: Step[]): string[] =>
+    correctedLeavings(steps).map(
+      (one) =>
+        `${String(one.employeeId)} ${one.type} ${one.effectiveDate.toISOString().slice(0, 10)}`,
+    );
 
-  it('reads the latest leaving off the file, and nothing else', () => {
-    const left = move('resignation', '2026-12-15');
-    const cameBack = move('rehire', '2026-05-01');
-    const leftBefore = move('resignation', '2026-01-01');
-    const all = [left, cameBack, leftBefore];
-    expect(leavingOnFile(left, all, exit)).toEqual({ type: 'termination', on: exit.effectiveDate });
-    for (const other of [cameBack, leftBefore]) {
-      expect(leavingOnFile(other, all, exit)).toEqual({
-        type: other.type,
-        on: other.effectiveDate,
-      });
-    }
-    // Employed again since: the file holds no leaving.
-    expect(leavingOnFile(left, all, null)).toEqual({ type: left.type, on: left.effectiveDate });
+  it('takes the last correction, of the leaving before it alone', () => {
+    const recorded = step('a', 'resignation', '2026-12-15');
+    expect(
+      read([
+        step('a', 'resignation', '2026-01-01'),
+        step('a', 'rehire', '2026-05-01'),
+        recorded,
+        step('a', 'exitCorrection', '2026-12-20', to('termination', '2026-12-10')),
+        step('a', 'exitCorrection', '2026-12-21', to(null, '2026-12-01')),
+        step('b', 'probationFail', '2026-11-01'),
+        step('b', 'exitCorrection', '2026-12-21', to(null, '2026-11-05')),
+      ]),
+    ).toEqual([
+      'a resignation 2026-01-01',
+      'a termination 2026-12-01',
+      'b probationFail 2026-11-05',
+    ]);
+    expect(recorded.effectiveDate).toEqual(new Date('2026-12-15'));
   });
 
-  it('still says a probation was not passed, unless the kind was corrected', () => {
-    const failed = move('probationFail', '2026-12-15');
-    expect(leavingOnFile(failed, [failed], exit)).toEqual({
-      type: 'probationFail',
-      on: exit.effectiveDate,
-    });
-    expect(leavingOnFile(failed, [failed], { ...exit, type: 'resignation' }).type).toBe(
-      'resignation',
-    );
+  it('leaves the earlier one alone when the corrected leaving wrote no action', () => {
+    expect(
+      read([
+        step('a', 'resignation', '2026-01-01'),
+        step('a', 'rehire', '2026-05-01'),
+        step('a', 'exitCorrection', '2026-12-20', to('termination', '2026-12-10')),
+        step('b', 'exitCorrection', '2026-12-21', to(null, '2026-11-05')),
+      ]),
+    ).toEqual(['a resignation 2026-01-01']);
   });
 });

@@ -150,7 +150,8 @@ export const CorrectExitDialog = ({ employee, open, onClose }: DialogProps): JSX
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const action = useCorrectExit(employee.id);
-  const { exit } = employee;
+  // As it was opened: saving over what somebody else changed since is refused, not sent as if read.
+  const [{ exit, version }] = useState(employee);
   const recorded = {
     type: exit?.type ?? 'resignation',
     date: exit === null ? '' : cairoYmd(new Date(exit.effectiveDate)),
@@ -191,7 +192,7 @@ export const CorrectExitDialog = ({ employee, open, onClose }: DialogProps): JSX
         exitType: type,
         exitDate: new Date(date),
         exitReason: reason.trim() === '' ? null : reason.trim(),
-        version: employee.version,
+        version,
       });
       toast.success(t('employees.actions.done'));
       onClose();
@@ -212,7 +213,7 @@ export const CorrectExitDialog = ({ employee, open, onClose }: DialogProps): JSX
       overlap={{ employeeId: employee.id, type: 'exitCorrection' }}
     >
       <ExitTypeField value={type} onChange={setType} />
-      <Field label={t('employees.actions.effectiveDate')} required>
+      <Field label={t('employees.actions.exit.lastDay')} required>
         <Input
           type="date"
           min={hired}

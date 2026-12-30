@@ -85,6 +85,9 @@ describe('editing how somebody left', () => {
     expect(markup).toContain('min="2026-03-10"');
     expect(markup).toMatch(/max="\d{4}-\d{2}-\d{2}"/);
     expect(markup).toContain('left the post</textarea>');
+    // The day has one name: on the card, in the window and in the history.
+    expect(markup).toContain('Exit date');
+    expect(render(<EmployeeExitCard employee={employee} />)).toContain('Exit date');
   });
 
   it('says its refusals in the reader’s words before anything is sent', () => {

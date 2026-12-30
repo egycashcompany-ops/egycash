@@ -510,26 +510,34 @@ describe('the latest movements', () => {
       { field: 'departmentId', from: department.a, to: department.b },
       { field: 'branchId', from: branch.a, to: branch.b },
     ]);
-    // Recorded wrong and corrected since: listed as the file says it now, the day and the kind.
-    await act('left after years', 'resignation', addDaysYmd(TODAY, -2));
+    // Recorded wrong and corrected since: it is what it was corrected to, on that day.
+    await act('left after years', 'resignation', addDaysYmd(TODAY, -400));
+    await act('left after years', 'exitCorrection', new Date(), [
+      { field: 'exit.type', from: 'resignation', to: 'retirement' },
+      {
+        field: 'exit.effectiveDate',
+        from: ymdToUtcDate(addDaysYmd(TODAY, -400)).toISOString(),
+        to: ymdToUtcDate(addDaysYmd(TODAY, -2)).toISOString(),
+      },
+    ]);
     await act('hired today', 'hire', TODAY);
     await act('steady', 'transfer', addDaysYmd(TODAY, 3), [], 'scheduled');
     await act('somebody else’s guard', 'hire', TODAY);
     const moves = await panel<HrDashboardMoveDto[]>('moves');
     expect(moves.map((move) => [move.type, move.employeeId])).toEqual([
       ['hire', who['hired today']],
-      ['retirement', who['left after years']],
       ['transfer', who['hired on the first']],
+      ['retirement', who['left after years']],
       ['hire', who.steady],
     ]);
-    expect(moves[1]?.date).toBe(TODAY);
-    expect(moves[2]).toMatchObject({
+    expect(moves[1]).toMatchObject({
       date: addDaysYmd(TODAY, -1),
       jobTitle: { ar: 'حارس' },
       branch: { ar: 'أسوان' },
       moved: { from: { ar: 'المهندسين' }, to: { ar: 'أسوان' } },
     });
     expect(moves[0]?.moved).toBeNull();
+    expect(moves[2]?.date).toBe(addDaysYmd(TODAY, -2));
 
     const mine = await panel<HrDashboardMoveDto[]>('moves', token.branchReader);
     expect(mine.map((move) => move.employeeId)).not.toContain(who['hired on the first']);
@@ -541,6 +549,24 @@ describe('the latest movements', () => {
     await act('hired today', 'probationFail', new Date());
     const [latest] = await panel<HrDashboardMoveDto[]>('moves');
     expect(latest).toMatchObject({ type: 'probationFail', employeeId: who['hired today'] });
+  });
+
+  it('takes a leaving off the top once its day is corrected to an earlier one', async () => {
+    await act('hired today', 'exitCorrection', new Date(), [
+      {
+        field: 'exit.effectiveDate',
+        from: new Date().toISOString(),
+        to: ymdToUtcDate(addDaysYmd(TODAY, -300)).toISOString(),
+      },
+    ]);
+    const moves = await panel<HrDashboardMoveDto[]>('moves');
+    expect(moves.map((move) => [move.type, move.date])).toEqual([
+      ['hire', TODAY],
+      ['transfer', addDaysYmd(TODAY, -1)],
+      ['retirement', addDaysYmd(TODAY, -2)],
+      ['probationFail', addDaysYmd(TODAY, -300)],
+      ['hire', '2015-01-01'],
+    ]);
   });
 });
 

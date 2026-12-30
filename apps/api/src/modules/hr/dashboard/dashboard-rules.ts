@@ -11,7 +11,6 @@ import {
   type HrDayPart,
 } from '@ecms/contracts';
 import { type EmployeeActionDoc } from '../employee-management/employee-actions';
-import { type EmployeeDoc } from '../employee-management/employees';
 
 const TURNOVER_MONTHS = 12;
 
@@ -92,23 +91,31 @@ export const splitDay = (
   return { total, byBranch };
 };
 
-const LEAVINGS: ReadonlySet<string> = new Set([...EMPLOYEE_EXIT_TYPES, 'probationFail']);
+/** What ends an employment: each exit, and a probation that was not passed. */
+export const LEAVING_TYPES = [...EMPLOYEE_EXIT_TYPES, 'probationFail'] as const;
 
-type Move = Pick<EmployeeActionDoc, 'employeeId' | 'type' | 'effectiveDate'>;
+type Step = Pick<EmployeeActionDoc, 'employeeId' | 'type' | 'effectiveDate' | 'changes'>;
 
 /**
- * What a movement was and its day. An exit corrected on the profile keeps the action that recorded it as
- * it was written, so somebody's latest leaving is read off their file; an earlier one is not there.
+ * Each leaving with the kind and the day it was corrected to, out of the leavings, the rehires and the
+ * corrections of these people, each person's in order. The action that recorded a leaving stays as it was
+ * written, and a correction is about the one before it; after a rehire, about one that wrote no action.
  */
-export const leavingOnFile = (
-  move: Move,
-  newestFirst: readonly Move[],
-  exit: Pick<NonNullable<EmployeeDoc['exit']>, 'type' | 'effectiveDate'> | null,
-): { type: Move['type']; on: Date } => {
-  const latest = newestFirst.find(
-    (one) => LEAVINGS.has(one.type) && String(one.employeeId) === String(move.employeeId),
-  );
-  if (exit == null || latest !== move) return { type: move.type, on: move.effectiveDate };
-  const failedProbation = move.type === 'probationFail' && exit.type === 'termination';
-  return { type: failedProbation ? move.type : exit.type, on: exit.effectiveDate };
+export const correctedLeavings = <A extends Step>(inOrder: readonly A[]): A[] => {
+  const leavings: A[] = [];
+  let current: A | null = null;
+  for (const action of inOrder) {
+    if (action.type === 'rehire') {
+      current = null;
+    } else if (action.type !== 'exitCorrection') {
+      current = { ...action };
+      leavings.push(current);
+    } else if (current !== null && String(current.employeeId) === String(action.employeeId)) {
+      for (const { field, to } of action.changes) {
+        if (field === 'exit.type') current.type = to as A['type'];
+        if (field === 'exit.effectiveDate') current.effectiveDate = new Date(String(to));
+      }
+    }
+  }
+  return leavings;
 };

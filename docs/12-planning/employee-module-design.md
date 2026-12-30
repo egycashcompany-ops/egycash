@@ -107,7 +107,7 @@ Rules:
   does an automatic fingerprint removal still waiting out its grace period. What reads the exit live
   (end-of-service settlement, open payroll months, the HR home page) follows by itself. A last day still
   to come or before the hire date is refused, as is a termination with no reason. `eligibleForRehire` is
-  not part of it.
+  not part of it, and leave the exit cancelled is not brought back when the last day moves later.
 - The employee document holds only the current snapshot; history is read from actions.
   `statusHistory` becomes legacy-read-only after migration.
 

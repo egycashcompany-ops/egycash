@@ -155,12 +155,16 @@ class EmployeeActionRepository {
     });
   }
 
-  /** The latest of these kinds to take effect before then, among these people, newest first. */
+  /**
+   * The latest of these kinds to take effect before then, among these people, newest first. `except`:
+   * these kinds of these people are not looked at.
+   */
   async latestApplied(params: {
     employeeIds: readonly Types.ObjectId[];
     types: readonly EmployeeActionType[];
     before: Date;
     limit: number;
+    except: { employeeIds: readonly Types.ObjectId[]; types: readonly EmployeeActionType[] };
   }): Promise<EmployeeActionDoc[]> {
     if (params.employeeIds.length === 0) return [];
     return EmployeeActionModel.find({
@@ -169,9 +173,37 @@ class EmployeeActionRepository {
       type: { $in: [...params.types] },
       employeeId: { $in: [...params.employeeIds] },
       isDeleted: false,
+      $nor: [
+        {
+          employeeId: { $in: [...params.except.employeeIds] },
+          type: { $in: [...params.except.types] },
+        },
+      ],
     })
       .sort({ effectiveDate: -1, _id: -1 })
       .limit(params.limit)
+      .lean<EmployeeActionDoc[]>()
+      .exec();
+  }
+
+  /** The applied actions of these kinds of whoever had an exit corrected, each person's in order. */
+  async ofCorrectedExits(
+    employeeIds: readonly Types.ObjectId[],
+    types: readonly EmployeeActionType[],
+  ): Promise<EmployeeActionDoc[]> {
+    const applied = { status: 'applied', isDeleted: false } as const;
+    const corrected = await EmployeeActionModel.distinct('employeeId', {
+      ...applied,
+      type: 'exitCorrection',
+      employeeId: { $in: [...employeeIds] },
+    }).exec();
+    if (corrected.length === 0) return [];
+    return EmployeeActionModel.find({
+      ...applied,
+      type: { $in: [...types] },
+      employeeId: { $in: corrected },
+    })
+      .sort({ employeeId: 1, seq: 1 })
       .lean<EmployeeActionDoc[]>()
       .exec();
   }

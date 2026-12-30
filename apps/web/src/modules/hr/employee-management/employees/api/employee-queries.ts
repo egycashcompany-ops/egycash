@@ -403,10 +403,15 @@ export const useExitAction = (id: string) => {
 };
 
 export const useCorrectExit = (id: string) => {
+  const qc = useQueryClient();
   const invalidate = useInvalidateAfterAction(id);
   return useMutation({
     mutationFn: (body: ExitCorrection) => api.correctExit(id, body),
-    onSuccess: invalidate,
+    onSuccess: () => {
+      invalidate();
+      // «المستحقات» is worked out from the exit.
+      void qc.invalidateQueries({ queryKey: [MODULE, 'settlement'] });
+    },
   });
 };
 

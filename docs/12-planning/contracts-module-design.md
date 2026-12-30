@@ -658,8 +658,21 @@ buttoms للنمازج … و بعد ميختار هيبقا فيه 2 زرار �
   «تعيين».
 - **«تعديل»** opens the paper's values in the form, each typed in for the candidate (A16
   overrides) and saved as its box is left. A value is kept on the record and used by every paper
-  that prints it; no template changes. The employee code is shown, never typed — the server drops
-  an override of it — because the hire gives exactly the code kept at the first print.
+  that prints it; no template changes. The employee code is not one of these values — the server
+  drops an override of it — because it has a box of its own.
+- **«كود الموظف»** (owner, 2026-12-30) is typed in the contract's details, the code of the employee
+  registered last under it («xxx3069», `GET /hr/contracts/candidates/last-code`, re-read while the page is open). The hiring branch's three digits stand
+  beside the box and only the number after them is typed. It must start with the hiring branch's code, and its
+  number may be held by no employee and kept for no other candidate
+  (`GET /hr/contracts/candidates/:offerId/code-check`, `contract.print`). Changing it after a print
+  clears `printedAt`: the papers out carry the old code, so the hire waits for a new print. The
+  number is checked again at the hire.
+- **The same code on «جاهزون للتعيين»** (owner, 2026-12-30: «connect both of them together»). A column
+  shows the code kept with «تعديل» beside it, or «إضافة الكود» where there is none; either
+  (`contract.print`) opens the same box in a popup, saved by its button. Nothing is copied: the list reads the number off `hr_candidate_drafts` (`kept-codes.ts`) and
+  composes it as the page does. Sorting (`sortBy=employeeCode`) joins that record before the page is
+  cut and orders by the number, as the registry does; no code comes last in both directions. A code
+  changed is audited on the offer, which makes the lists others have open read it again.
 - **The record** (`hr_candidate_drafts`, one per offer) holds what HR ticked or unticked, the
   typed-in values, the term, the employee number kept, and the prints. Every change is saved as it
   is made, in sequence with the version each save returns; a stale save is refused (409) and the
@@ -671,7 +684,8 @@ buttoms للنمازج … و بعد ميختار هيبقا فيه 2 زرار �
   الوظائف» gives the job later starts ticked for the candidate too. Drafts saved before kept the
   whole list (`selected`), ticked against papers since changed; the boot migration
   (`candidate-draft.migration.ts`) gives each the empty choice, so they follow their job again.
-- **The first print** takes the next employee number from the sequence and keeps it for the
+- **The first print**, when no code was typed, takes the next employee number from the sequence that no
+  other candidate has kept (a typed one raises the sequence past itself instead) and keeps it for the
   candidate, so the bank letter carries the code the hire gives. A candidate never hired leaves that
   number unused. Every print is counted and audited on the offer (`export`, `candidatePapers`).
 - **The hire** (`employee.create`) is refused until something was printed. It creates the employee

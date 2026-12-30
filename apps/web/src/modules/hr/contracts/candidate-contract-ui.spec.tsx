@@ -1,6 +1,9 @@
 // «عقد جديد» for a candidate (A28) on the screens — where the hire moved, what holds it back, and
 // how the papers are chosen. Read from source: the page needs a live client.
 import { readFileSync } from 'node:fs';
+import { codeFromBox, fixedPrefix } from './components/CandidateCodeField';
+import { codeMayBeSaved } from './components/CandidateCodeDialog';
+import { nextCodeSort } from '../employee-management/employees/pages/EmployeesReadyPage';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +25,8 @@ const READY = code('../employee-management/employees/pages/EmployeesReadyPage.ts
 const PAGE = code('pages/CandidateContractPage.tsx');
 const TILE = code('components/PaperTile.tsx');
 const FORM = code('components/PaperValuesForm.tsx');
+const CODE_FIELD = code('components/CandidateCodeField.tsx');
+const QUERIES = code('api/contract-queries.ts');
 const ROUTES = code('routes.tsx');
 
 describe('«جاهزون للتعيين»', () => {
@@ -36,6 +41,54 @@ describe('«جاهزون للتعيين»', () => {
     expect(ROUTES).toContain("sp.get('offerId')");
     expect(ROUTES).toContain('<RequirePermission permission="contract.print">');
     expect(ROUTES).toContain('<CandidateContractPage offerId={offerId} />');
+  });
+});
+
+// «when pressing it it will show pop up … connect both of them together … sorted from the smaller to
+// bigger or bigger to smaller».
+describe('the employee code on «جاهزون للتعيين»', () => {
+  const draft = { employeeCode: '0103069', employeeId: null, branch: { code: '010', name: { ar: 'أ', en: 'A' } } };
+  const free = { takenBy: null, keptForAnother: false };
+
+  it('saves a changed, well-formed, free code of the candidate\'s branch — or none', () => {
+    expect(codeMayBeSaved('0103070', draft, free)).toBe(true);
+    expect(codeMayBeSaved('', draft, undefined)).toBe(true);
+    expect(codeMayBeSaved('0103069', draft, free)).toBe(false);
+    expect(codeMayBeSaved('01030', draft, free)).toBe(false);
+    expect(codeMayBeSaved('0203070', draft, free)).toBe(false);
+    expect(codeMayBeSaved('0103070', draft, { ...free, takenBy: '0403070' })).toBe(false);
+    expect(codeMayBeSaved('0103070', draft, { ...free, keptForAnother: true })).toBe(false);
+    expect(codeMayBeSaved('0103070', { ...draft, employeeId: 'e1' }, free)).toBe(false);
+  });
+
+  it('shows a kept code with «تعديل» beside it, and «إضافة الكود» where there is none', () => {
+    expect(READY).toContain("{o.employeeCode ?? '—'}");
+    expect(READY).toContain("t(none ? 'employees.ready.addCode' : 'common.edit')");
+    expect(translate('ar', 'employees.ready.addCode')).toBe('إضافة الكود');
+  });
+
+  it('sorts smallest first, then largest first, then as the list came', () => {
+    expect(nextCodeSort(null)).toBe('asc');
+    expect(nextCodeSort('asc')).toBe('desc');
+    expect(nextCodeSort('desc')).toBeNull();
+    expect(READY).toContain("sortBy: codeSort === null ? 'respondedAt' : 'employeeCode'");
+  });
+
+  it('is the contract\'s own record: a code saved or taken there has the list read again', () => {
+    const DIALOG = code('components/CandidateCodeDialog.tsx');
+    expect(DIALOG).toContain('useCandidateDraft(offerId)');
+    expect(DIALOG).toContain('useUpdateCandidate(offerId)');
+    expect(DIALOG).toContain('<CandidateCodeField');
+    expect(QUERIES).toContain('if (body.employeeCode !== undefined) void client.invalidateQueries({ queryKey: CODES_ON_LIST });');
+    expect(QUERIES).toContain('if (body.print) void client.invalidateQueries({ queryKey: CODES_ON_LIST });');
+  });
+
+  it('names what it shows in both languages', () => {
+    for (const locale of ['ar', 'en'] as Locale[]) {
+      for (const key of ['employees.ready.addCode', 'employees.ready.codeSaved', 'employees.ready.codePrinted']) {
+        expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
+      }
+    }
   });
 });
 
@@ -65,7 +118,7 @@ describe('the candidate\'s page', () => {
     expect(PAGE).toContain('<PaperValuesForm paper={active}');
     expect(PAGE).toContain('render\n        .mutateAsync({ keys: [active.key], print: false })');
     expect(FORM).toContain('onBlur={() => {');
-    // The employee code is shown, never typed: the hire gives the one kept at the first print.
+    // The employee code has its own box above; among a paper's values it is shown, never typed.
     expect(FORM).toContain("new Set(['employee.employeeCode'])");
     expect(FORM).toContain('readOnly = READ_ONLY_VALUES,');
     expect(FORM).toContain('const fixed = readOnly.has(v.key);');
@@ -90,6 +143,36 @@ describe('the candidate\'s page', () => {
     expect(FORM).toContain("label={t('contracts.candidate.startDate')}");
     // The candidate's page keeps the three parts at once.
     expect(PAGE).toContain('for (const change of changes) kept.set(change.key, change.value);');
+  });
+
+  it('takes the employee code in a box, the last one issued stated under it as «تسجيل موظف» does', () => {
+    expect(PAGE).toContain('<CandidateCodeField');
+    expect(CODE_FIELD).toContain('rule="integer"');
+    expect(CODE_FIELD).toContain(
+      "t('employees.register.lastCode', { code: maskEmployeeCodeBranch(lastCode) })",
+    );
+    // Read live, under the key every change of an employee refreshes — never a copy in the draft.
+    expect(CODE_FIELD).toContain('useContractLastEmployeeCode().data?.code');
+    expect(QUERIES).toContain("queryKey: ['hr', 'employees', 'last-code', 'contract']");
+    expect(QUERIES).toContain('refetchInterval: 15_000');
+    expect(CODE_FIELD).toContain("t('employees.register.codeTaken', { code: use.takenBy })");
+    expect(CODE_FIELD).toContain('if (!changed || error !== undefined) return;');
+  });
+
+  it('gives the code the branch\'s three digits, and takes only the number after them', () => {
+    expect(fixedPrefix('010')).toBe('010');
+    expect(fixedPrefix('BR1')).toBe('');
+    expect(codeFromBox('010', '3070')).toBe('0103070');
+    expect(codeFromBox('010', '')).toBe('');
+    // The whole code, typed out of habit or pasted, is not given its branch twice.
+    expect(codeFromBox('010', '0103070')).toBe('0103070');
+    expect(codeFromBox('', '0103070')).toBe('0103070');
+  });
+
+  it('never prints or hires under a code other than the one in the box', () => {
+    expect(PAGE.match(/if \(!codeIsSaved\(\)\)/g)).toHaveLength(2);
+    const printing = PAGE.slice(PAGE.indexOf('const print = async'));
+    expect(printing.indexOf('codeIsSaved()')).toBeLessThan(printing.indexOf('render.mutateAsync({ keys, print: true })'));
   });
 
   it('saves every change to the server as it is made, one after another', () => {
@@ -132,6 +215,11 @@ describe('the words', () => {
         'contracts.candidate.hired',
         'contracts.candidate.savedAuto',
         'contracts.candidate.codeAtPrint',
+        'contracts.candidate.codeStartsWith',
+        'contracts.candidate.codeWrongBranch',
+        'contracts.candidate.codeShape',
+        'contracts.candidate.codeKept',
+        'contracts.candidate.codeNotSaved',
       ]) {
         expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
       }

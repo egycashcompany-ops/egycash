@@ -9,8 +9,10 @@
 //     the forms of this job only — the same published templates the employee's printed set uses.
 //   · «تعديل» types a value in for this candidate (an address, a date…). It is kept here and used
 //     by every paper that prints it; no template changes.
-//   · THE FIRST PRINT keeps the next employee code for the candidate, so the bank letter carries the
-//     code the hire will give. A candidate never hired leaves that number unused.
+//   · THE EMPLOYEE CODE is typed by HR («كود الموظف»), the last one issued stated under its box. Left
+//     empty, THE FIRST PRINT keeps the next one for the candidate; either way the bank letter carries
+//     the code the hire will give. A candidate never hired leaves that number unused. A code changed
+//     after a print asks for the papers to be printed again: the ones out carry the old code.
 //   · THE HIRE is refused until the papers were printed. It makes the employee with the kept code,
 //     then the contract — made and generated from the job's contract template with the term and
 //     values the papers were printed with. Whatever stops the contract is returned as a note; the
@@ -22,7 +24,10 @@
 //     each print recorded as a single person's is.
 import { Types } from 'mongoose';
 import {
+  employeeCodeBranchPrefix,
+  employeeCodeSerial,
   type CandidateBulkPersonDto,
+  type CandidateCodeCheckDto,
   type CandidateDraftDto,
   type HireCandidate,
   type HireCandidateDto,
@@ -70,6 +75,7 @@ type Paper = JobPaper;
 interface Context {
   draft: CandidateDraftDoc;
   employee: EmployeeDoc;
+  branch: { code: string; name: { ar: string; en: string } };
   offerCode: string | null;
   applicantName: string;
   hiredEmployeeId: string | null;
@@ -141,6 +147,7 @@ class CandidateDraftService {
     return {
       draft,
       employee,
+      branch: candidate.branch,
       offerCode: candidate.offerCode,
       applicantName: candidate.applicantName,
       hiredEmployeeId: candidate.hiredEmployeeId,
@@ -199,6 +206,7 @@ class CandidateDraftService {
         };
       }),
       employeeCode: c.employee.code === '' ? null : c.employee.code,
+      branch: c.branch,
       printedAt: draft.printedAt === null ? null : draft.printedAt.toISOString(),
       printCount: draft.printCount,
       employeeId:
@@ -213,7 +221,59 @@ class CandidateDraftService {
     return this.toDto(await this.context(ctx, offerId, scope, true));
   }
 
-  /** Save what the page changed — the papers chosen, the values typed in, the dates. */
+  /** Whether a code typed for this candidate is free — answered as it is typed; refuses nothing. */
+  async checkCode(offerId: string, code: string, scope: ScopeSelector): Promise<CandidateCodeCheckDto> {
+    // Reads the candidate first, so the answer is given only to somebody who may open their page.
+    await employeeService.candidateFromOffer(offerId, scope, { employeeNumber: null, hiredAt: new Date() });
+    return this.codeUse(offerId, code);
+  }
+
+  private async codeUse(offerId: string, code: string): Promise<CandidateCodeCheckDto> {
+    const { takenBy } = await employeeService.checkCode(code);
+    return {
+      code,
+      takenBy,
+      keptForAnother: await candidateDraftRepository.isNumberKeptForAnother(offerId, employeeCodeSerial(code)),
+    };
+  }
+
+  /** Refuse a code whose number an employee holds, or another candidate has kept. */
+  private async assertCodeFree(offerId: string, code: string): Promise<void> {
+    const use = await this.codeUse(offerId, code);
+    if (use.takenBy !== null) {
+      throw new ConflictError(`the employee number in ${code} is already held by ${use.takenBy}`);
+    }
+    if (use.keptForAnother) {
+      throw new ConflictError(`the employee number in ${code} is kept for another candidate`);
+    }
+  }
+
+  /** What a code typed for the candidate (or cleared) changes on their record. */
+  private async codeChange(c: Context, code: string | null): Promise<Partial<CandidateDraftDoc>> {
+    if (c.draft.employeeId !== null || c.hiredEmployeeId !== null) {
+      throw new ConflictError('this candidate is already hired');
+    }
+    if (code !== null && employeeCodeBranchPrefix(code) !== c.branch.code) {
+      throw new ValidationError([
+        { field: 'body.employeeCode', code: 'INVALID', message: `the code must start with the branch's code ${c.branch.code}` },
+      ]);
+    }
+    const employeeNumber = code === null ? null : code.slice(c.branch.code.length);
+    if (employeeNumber === c.draft.employeeNumber) return {};
+    if (code !== null) await this.assertCodeFree(String(c.draft.offerId), code);
+    // The papers already printed carry the code that was there: the hire waits for a new print.
+    return { employeeNumber, printedAt: null, printedBy: null };
+  }
+
+  /** The next employee number that no other candidate has kept for them. */
+  private async nextFreeNumber(offerId: string): Promise<string> {
+    for (;;) {
+      const number = await employeeService.reserveEmployeeNumber();
+      if (!(await candidateDraftRepository.isNumberKeptForAnother(offerId, Number(number)))) return number;
+    }
+  }
+
+  /** Save what the page changed — the code, the papers chosen, the values typed in, the dates. */
   async update(
     ctx: AuthContext,
     offerId: string,
@@ -226,13 +286,14 @@ class CandidateDraftService {
     if (input.selected !== undefined) Object.assign(set, choiceFor(c.papers, input.selected));
     if (input.overrides !== undefined) {
       // A blank value gives the record's own back; only what was typed is kept. The employee code
-      // is never typed: it is the one kept at the first print, and the hire gives exactly that. Nor
-      // is a company fact (A29).
+      // is never one of these: it has its own box, and the hire gives exactly that. Nor is a company
+      // fact (A29).
       set.overrides = input.overrides.filter((o) => o.value.trim() !== '' && typedForCandidate(o.key));
     }
     if (input.startDate !== undefined) set.startDate = input.startDate;
     if (input.endDate !== undefined) set.endDate = c.allowsEndDate ? input.endDate : null;
     if (input.hiringDate !== undefined) set.hiringDate = input.hiringDate;
+    if (input.employeeCode !== undefined) Object.assign(set, await this.codeChange(c, input.employeeCode));
     const end = set.endDate === undefined ? c.draft.endDate : set.endDate;
     const start = set.startDate ?? c.draft.startDate;
     if (end !== null && end < start) {
@@ -244,6 +305,15 @@ class CandidateDraftService {
       by: ctx.userId,
       version: input.version,
     });
+    // On the offer, whose list shows the code: the entry also tells the open lists to read it again.
+    if (set.employeeNumber !== undefined) {
+      await auditService.record({
+        entityRef: offerRef(offerId),
+        action: 'update',
+        changes: [{ field: 'employeeNumber', old: c.draft.employeeNumber, new: set.employeeNumber }],
+        actor: { userId: ctx.userId, ip: null, userAgent: null },
+      });
+    }
     return this.open(ctx, String(draft.offerId), scope);
   }
 
@@ -296,7 +366,8 @@ class CandidateDraftService {
    */
   private async markPrinted(ctx: AuthContext, c: Context, papers: readonly Paper[], scope: ScopeSelector): Promise<Context> {
     const offerId = String(c.draft.offerId);
-    const employeeNumber = c.draft.employeeNumber ?? (await employeeService.reserveEmployeeNumber());
+    const employeeNumber = c.draft.employeeNumber ?? (await this.nextFreeNumber(offerId));
+    if (c.draft.employeeNumber !== null) await employeeService.keepEmployeeNumber(employeeNumber);
     await candidateDraftRepository.updateById(
       String(c.draft._id),
       {
@@ -404,6 +475,8 @@ class CandidateDraftService {
     if (draft.printedAt === null) {
       throw new BusinessRuleError('print the contract and the papers before the hire');
     }
+    // Somebody may have been registered under this number since it was typed.
+    if (c.employee.code !== '') await this.assertCodeFree(offerId, c.employee.code);
     const { doc } = await employeeService.create(
       ctx,
       { jobOfferId: offerId, hiringDate: dateOf(draft.hiringDate) },

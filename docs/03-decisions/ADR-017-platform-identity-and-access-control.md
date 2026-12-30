@@ -107,7 +107,8 @@ issuance, not a rewrite: the code is set once, as the record is created.
 - The number becomes the `employeeNumber`, and the global counter is raised past it afterwards
   (`raiseEmployeeSequenceTo`), so the next composed code cannot collide with it.
 - Omitted, the code is composed from the branch and the counter exactly as before. Hiring from an
-  accepted offer is unchanged.
+  accepted offer is unchanged. (Since 2026-12-30 «عقد جديد» takes a typed code too, under the same
+  rules, and states the last code from `GET /hr/contracts/candidates/last-code`.)
 - The screen states the code holding the highest number (`GET /hr/employees/last-code`, shown as
   `xxx2862`) and checks a typed code as it is entered (`GET /hr/employees/code-check`).
 

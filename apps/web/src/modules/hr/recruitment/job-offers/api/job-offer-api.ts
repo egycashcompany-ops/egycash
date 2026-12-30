@@ -14,6 +14,7 @@ import {
   type UserDto,
   type WithdrawJobOffer,
   type BulkJobOffers,
+  type BulkRespondJobOffers,
   type BulkWorkflowResultDto,
   type WorkflowEnvelopeDto,
   type OfferDefaultsDto,
@@ -90,4 +91,7 @@ export const getUser = (id: string): Promise<UserDto> => get<UserDto>(`/platform
 /** Bulk send/withdraw a selection of offers (RW17) — answers a partial-success envelope. */
 export const bulkJobOffers = (body: BulkJobOffers): Promise<BulkWorkflowResultDto> =>
   post<BulkWorkflowResultDto>('/hr/job-offers/bulk', body);
+/** Bulk accept/reject a selection of offers. */
+export const bulkRespondJobOffers = (body: BulkRespondJobOffers): Promise<BulkWorkflowResultDto> =>
+  post<BulkWorkflowResultDto>('/hr/job-offers/bulk-respond', body);
 

@@ -579,6 +579,8 @@ export const RegisterExternalEmployeeSchema = z
     departmentId: objectId(),
     sectionId: objectId().nullish(),
     jobTitleId: objectId(),
+    /** «الرقم التأميني» — the one personal number asked for, and never required (owner, 2026-12-30). */
+    insuranceNumber: z.string().trim().min(1).check(utf16Max(32)).nullish(),
   })
   .strict();
 export type RegisterExternalEmployee = z.infer<typeof RegisterExternalEmployeeSchema>;

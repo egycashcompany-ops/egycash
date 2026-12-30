@@ -11,6 +11,28 @@ its entry here in the same PR.
 
 ### Added
 
+- **«قبول» and «رفض» on each row of «عروض العمل»** (owner, 2026-12-30). The candidate's answer is recorded from the
+  table, without opening the offer or sending it first. «اكتب العرض» is now «عرض».
+  - An offer already written is accepted as it is written. One nobody wrote is written from the candidate's own data as
+    it is accepted, starting that day; only the job, branch or department their record lacks is asked for.
+  - «رفض» asks for the reason, as before. The candidate stays free for another offer.
+  - Accepting an offer nobody wrote takes «jobOffer.create» as well as «jobOffer.respond».
+  - «تحديد الكل», «قبول المحدد» and «رفض المحدد» answer for everybody ticked. Accepting stays closed until each
+    candidate has a branch and a department, picked once for everyone or person by person. Rejecting takes one reason.
+- **«كود الموظف» is typed on «عقد جديد»** (owner, 2026-12-30), with the last code issued under the box, as on «تسجيل موظف».
+  - The last code is the employee registered last, even when their number is lower than an earlier one, and hiring
+    somebody changes it on a page that is already open.
+  - The first three digits are the hiring branch's code, filled in by themselves; only the number after them is typed.
+  - A code that starts with another branch's code, that an employee holds, or that is kept for another candidate is
+    refused as it is typed.
+  - Left empty, the first print still takes the next code. A code changed after a print asks for a new print before the
+    hire.
+  - «جاهزون للتعيين» shows the code in a column of its own, with «تعديل» beside it, or «إضافة الكود» where there is none.
+    Either opens the same box in a popup; a code typed there
+    is on «عقد جديد», and one typed or taken there is in the column. The column sorts by the employee's number, smallest
+    or largest first, over every page; whoever has no code yet comes last.
+- **«الرقم التأميني» on «تسجيل موظف» and «موظف خارجي»** (owner, 2026-12-30), optional on both. It is the number on the
+  employee's insurance file.
 - **«استيراد الكشوف» on both licence registers** (owner, 2026-12-29: «أعمل زرار Import زى بتاع الـ HR»,
   «خلي بالك ان هيبقا فالصفحه بتاعت رخص اسلاح و الصفحه بتاعت المزاوله»). The department keeps the
   Interior Ministry's own sheets — one Word file per branch, «بيان كشف السلاح» and «بيان كشف

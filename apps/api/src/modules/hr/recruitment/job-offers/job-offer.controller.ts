@@ -7,6 +7,7 @@ import { type Request, type Response } from 'express';
 import {
   type AcceptJobOffer,
   type BulkJobOffers,
+  type BulkRespondJobOffers,
   type CreateJobOffer,
   type ListAwaitingOfferQuery,
   type ListJobOffersQuery,
@@ -19,6 +20,7 @@ import {
 import { created, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { scopeSelector } from '../../../../shared/types';
+import { keptEmployeeCodes } from '../../contracts/candidates/kept-codes';
 import { withBulkWorkflowEnvelope, withWorkflowEnvelope } from '../workflow';
 import { jobOfferService } from './job-offer.service';
 import { awaitingOfferService } from './awaiting-offer.service';
@@ -46,7 +48,9 @@ export const createJobOffer = async (req: Request, res: Response): Promise<void>
 export const listJobOffers = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { query } = validated<never, ListJobOffersQuery>(req);
-  okPage(res, await jobOfferService.list(query, scopeSelector(ctx, 'jobOffer.view')), toJobOfferDto);
+  const page = await jobOfferService.list(query, scopeSelector(ctx, 'jobOffer.view'));
+  const codes = await keptEmployeeCodes(page.items);
+  okPage(res, page, (doc) => ({ ...toJobOfferDto(doc), employeeCode: codes.get(String(doc._id)) ?? null }));
 };
 
 /**
@@ -168,4 +172,11 @@ export const bulkJobOffers = async (req: Request, res: Response): Promise<void> 
   const { body } = validated<BulkJobOffers>(req);
   const scope = scopeSelector(ctx, 'jobOffer.edit');
   ok(res, await withBulkWorkflowEnvelope(ctx, () => jobOfferService.bulk(ctx, body, scope)));
+};
+
+export const bulkRespondJobOffers = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body } = validated<BulkRespondJobOffers>(req);
+  const scope = scopeSelector(ctx, 'jobOffer.respond');
+  ok(res, await withBulkWorkflowEnvelope(ctx, () => jobOfferService.bulkRespond(ctx, body, scope)));
 };

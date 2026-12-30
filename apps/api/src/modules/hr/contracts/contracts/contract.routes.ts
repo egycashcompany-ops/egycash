@@ -12,6 +12,8 @@ import {
   CreateContractSchema,
   DecideContractApprovalSchema,
   CandidateBulkSchema,
+  EmployeeCodeCheckQuerySchema,
+  type EmployeeCodeCheckQuery,
   EmployeeBulkSchema,
   RenderEmployeeBulkSchema,
   type EmployeeBulk,
@@ -64,6 +66,7 @@ import { authorize, authorizeAny } from '../../../../platform/rbac';
 import { fileService } from '../../../../platform/files';
 import { scopeSelector } from '../../../../shared/types';
 import { CONTRACT_VARIABLE_CATALOG } from '../shared/variable-catalog';
+import { employeeService } from '../../employee-management/employees';
 import { contractTypeService } from '../contract-types';
 import { contractService } from './contract.service';
 import { hiringPackService } from './hiring-pack.service';
@@ -203,6 +206,18 @@ const openCandidate = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, OfferParam>(req);
   ok(res, await candidateDraftService.open(ctx, params.offerId, scopeSelector(ctx, 'contract.print')));
+};
+
+/** The last employee's code as it stands now. Read on its own, so an open page can keep it current. */
+const lastEmployeeCode = async (_req: Request, res: Response): Promise<void> => {
+  ok(res, await employeeService.lastRegisteredCode());
+};
+
+/** Is the code typed for this candidate free? Behind the page's own key, not the register screen's. */
+const checkCandidateCode = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { query, params } = validated<never, EmployeeCodeCheckQuery, OfferParam>(req);
+  ok(res, await candidateDraftService.checkCode(params.offerId, query.code, scopeSelector(ctx, 'contract.print')));
 };
 
 const updateCandidate = async (req: Request, res: Response): Promise<void> => {
@@ -369,6 +384,9 @@ export const buildContractsRouter = (): Router => {
     asyncHandler(bulkRenderEmployees));
   router.post('/candidates/:offerId/open', ...guard('contract.print'), validate({ params: OfferParamSchema }),
     asyncHandler(openCandidate));
+  router.get('/candidates/last-code', ...guard('contract.print'), asyncHandler(lastEmployeeCode));
+  router.get('/candidates/:offerId/code-check', ...guard('contract.print'),
+    validate({ query: EmployeeCodeCheckQuerySchema, params: OfferParamSchema }), asyncHandler(checkCandidateCode));
   router.patch('/candidates/:offerId', ...guard('contract.print'),
     validate({ body: UpdateCandidateDraftSchema, params: OfferParamSchema }), asyncHandler(updateCandidate));
   router.post('/candidates/:offerId/render', ...guard('contract.print'),

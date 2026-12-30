@@ -2,7 +2,7 @@
 // own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
 import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
-import { BaseRepository } from '../../../../shared/base/base.repository';
+import { BaseRepository, type SortDerivedField } from '../../../../shared/base/base.repository';
 import {
   assertNotSuperseded,
   assertNotWorkflowManaged,
@@ -35,6 +35,20 @@ export interface JobOfferListFilter {
    */
   includeSuperseded?: boolean | undefined;
 }
+
+/**
+ * «كود الموظف» on «جاهزون للتعيين»: the number kept for the candidate on «عقد جديد», which lives on
+ * their papers' record and names the offer. Ordered by the NUMBER, not the branch's three digits, as
+ * the registry orders codes (`employee-code-sort.ts`); whoever has none comes last either way.
+ */
+const EMPLOYEE_CODE_SORT: SortDerivedField = {
+  key: 'employeeCode',
+  from: 'hr_candidate_drafts',
+  localField: '_id',
+  foreignField: 'offerId',
+  pick: 'employeeNumber',
+  order: { $convert: { input: '$employeeCode', to: 'long', onError: null, onNull: null } },
+};
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -327,7 +341,8 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
       pageSize: params.pageSize,
       sortBy: params.sortBy,
       sortDir: params.sortDir,
-      sortableFields: ['createdAt', 'status'],
+      sortableFields: ['createdAt', 'status', EMPLOYEE_CODE_SORT.key],
+      sortDerived: [EMPLOYEE_CODE_SORT],
       ...(params.scope === undefined ? {} : { scope: params.scope }),
     });
   }

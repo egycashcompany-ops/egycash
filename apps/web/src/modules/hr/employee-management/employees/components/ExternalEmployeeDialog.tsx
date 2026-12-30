@@ -69,6 +69,7 @@ export const ExternalEmployeeDialog = ({
   const [departmentId, setDepartmentId] = useState('');
   const [sectionId, setSectionId] = useState('');
   const [jobTitleId, setJobTitleId] = useState('');
+  const [insuranceNumber, setInsuranceNumber] = useState('');
 
   const { data: branches = [] } = useBranchOptions();
   const departmentsQuery = useDepartmentOptions(branchId === '' ? undefined : branchId);
@@ -108,6 +109,7 @@ export const ExternalEmployeeDialog = ({
     setDepartmentId('');
     setSectionId('');
     setJobTitleId('');
+    setInsuranceNumber('');
   };
 
   const close = (): void => {
@@ -151,6 +153,7 @@ export const ExternalEmployeeDialog = ({
         departmentId,
         ...(sectionId === '' ? {} : { sectionId }),
         jobTitleId,
+        ...(insuranceNumber.trim() === '' ? {} : { insuranceNumber: insuranceNumber.trim() }),
       });
       // The code is the point of the message: it is what IT types to find this person.
       toast.success(
@@ -286,6 +289,16 @@ export const ExternalEmployeeDialog = ({
             placeholder={t('common.select')}
             emptyText={t(jobTitlesQuery.isLoading ? 'common.loading' : 'common.noResults')}
             clearLabel={t('common.clear')}
+          />
+        </Field>
+        {/* Never required: nothing waits for it, and `ready` does not ask. */}
+        <Field label={t('employees.insurance.number')} htmlFor="external-insurance">
+          <Input
+            id="external-insurance"
+            rule="integer"
+            value={insuranceNumber}
+            onChange={(e) => setInsuranceNumber(e.target.value)}
+            maxLength={32}
           />
         </Field>
       </div>

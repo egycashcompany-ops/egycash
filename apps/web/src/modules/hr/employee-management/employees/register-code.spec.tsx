@@ -36,6 +36,23 @@ describe('the code names its branch', () => {
   });
 });
 
+describe('«الرقم التأميني» — on both registrations, required by neither', () => {
+  const EXTERNAL = readFileSync(join(HERE, 'components/ExternalEmployeeDialog.tsx'), 'utf8');
+
+  it('closes the identity card, after the email, and is sent only when typed', () => {
+    const at = PAGE.indexOf("<Field label={t('employees.insurance.number')}>");
+    expect(at).toBeGreaterThan(PAGE.indexOf("<Field label={t('applicants.form.email')}>"));
+    expect(at).toBeLessThan(PAGE.indexOf("t('employees.detail.employment')"));
+    expect(PAGE).toContain("insuranceNumber.trim() === '' ? {} : { insurance:");
+  });
+
+  it('is optional on «موظف خارجي»', () => {
+    expect(EXTERNAL).toContain("<Field label={t('employees.insurance.number')} htmlFor=\"external-insurance\">");
+    const ready = EXTERNAL.slice(EXTERNAL.indexOf('const ready ='), EXTERNAL.indexOf('const submit ='));
+    expect(ready).not.toContain('insuranceNumber');
+  });
+});
+
 describe('the job title fills in the department and section', () => {
   const placements: JobTitlePlacementDto[] = [
     { jobTitleId: 'driver', departmentId: 'd-move', sectionId: 's-cars', employees: 40 },

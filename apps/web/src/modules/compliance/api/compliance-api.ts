@@ -1,4 +1,4 @@
-// The files page's calls (ADR-013), one typed function per endpoint
+// The module's calls (ADR-013), one typed function per endpoint
 // `apps/api/src/modules/compliance` serves, and nothing else. A file's bytes and a folder's picture
 // are guarded, so they are fetched with the session and shown through an object URL: an `<img>` or
 // a new tab cannot carry the token. Every opening and download goes through the module's own
@@ -6,12 +6,19 @@
 import {
   type ComplianceAccessAction,
   type ComplianceDocumentDto,
+  type ComplianceEntryDto,
+  type ComplianceEntryOptionsDto,
   type ComplianceFolderDto,
+  type ComplianceImportReportDto,
+  type ComplianceList,
   type CompliancePersonDto,
   type CompliancePreviewDto,
+  type CompliancePrintDto,
   type ComplianceSeenReportDto,
+  type CreateComplianceEntry,
   type CreateComplianceFolder,
   type Paginated,
+  type UpdateComplianceEntry,
   type UpdateComplianceFolder,
 } from '@ecms/contracts';
 import {
@@ -26,6 +33,7 @@ import {
   uploadWithProgress,
   type UploadProgressOptions,
 } from '../../../shared/lib/api-client';
+import { type EntryFilters } from '../lib/negative-lists';
 
 const BASE = '/compliance';
 
@@ -131,3 +139,59 @@ export const seenReport = (id: string): Promise<ComplianceSeenReportDto> =>
 
 export const searchPeople = (search: string): Promise<Paginated<CompliancePersonDto>> =>
   getPage<CompliancePersonDto>(`${BASE}/people${buildQuery({ search, pageSize: 20 })}`);
+
+// ── The negative lists: the table a folder may open on ──────────────────────
+
+export interface EntryListParams extends EntryFilters {
+  page: number;
+  pageSize: number;
+}
+
+const entriesOf = (folderId: string): string => `${BASE}/folders/${folderId}/entries`;
+
+export const listEntries = (
+  folderId: string,
+  params: EntryListParams,
+): Promise<Paginated<ComplianceEntryDto>> =>
+  getPage<ComplianceEntryDto>(`${entriesOf(folderId)}${buildQuery({ ...params })}`);
+
+/** Every row the filters find, for the printed page. */
+export const printEntries = (
+  folderId: string,
+  filters: EntryFilters,
+): Promise<CompliancePrintDto> =>
+  get<CompliancePrintDto>(`${entriesOf(folderId)}/print${buildQuery({ ...filters })}`);
+
+/** What one list's filters offer, read from the rows the caller sees. */
+export const entryOptions = (
+  folderId: string,
+  list: ComplianceList,
+): Promise<ComplianceEntryOptionsDto> =>
+  get<ComplianceEntryOptionsDto>(`${entriesOf(folderId)}/options${buildQuery({ list })}`);
+
+export const createEntry = (
+  folderId: string,
+  body: CreateComplianceEntry,
+): Promise<ComplianceEntryDto> => post<ComplianceEntryDto>(entriesOf(folderId), body);
+
+export const updateEntry = (
+  folderId: string,
+  id: string,
+  body: UpdateComplianceEntry,
+): Promise<ComplianceEntryDto> => patch<ComplianceEntryDto>(`${entriesOf(folderId)}/${id}`, body);
+
+export const deleteEntry = (folderId: string, id: string, version: number): Promise<void> =>
+  del<void>(`${entriesOf(folderId)}/${id}?version=${String(version)}`);
+
+/** A workbook of the lists: read and answered without `apply`, written with it. */
+export const importEntries = (
+  folderId: string,
+  file: File,
+  { apply, removeMissing }: { apply: boolean; removeMissing: boolean },
+): Promise<ComplianceImportReportDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('apply', String(apply));
+  form.append('removeMissing', String(removeMissing));
+  return upload<ComplianceImportReportDto>(`${entriesOf(folderId)}/import`, form);
+};

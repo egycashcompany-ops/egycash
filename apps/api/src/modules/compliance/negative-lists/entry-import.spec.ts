@@ -157,6 +157,31 @@ describe('a workbook read as the lists', () => {
     ]);
   });
 
+  it('reads a workbook that writes its letters by number and its sheets by their full path', async () => {
+    const byNumber = (text: string): string =>
+      [...text].map((letterOf) => `&#${letterOf.codePointAt(0)};`).join('');
+    const zip = await JSZip.loadAsync(
+      await workbook([{ name: 'ورقة', rows: [['HEADINGS'], ['VALUES']] }]),
+    );
+    const row = (at: number, cells: string[]): string =>
+      `<row r="${at}">${cells
+        .map(
+          (text, c) =>
+            `<c r="${letter(c)}${at}" t="inlineStr"><is><t>${byNumber(text)}</t></is></c>`,
+        )
+        .join('')}</row>`;
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      `<worksheet><sheetData>${row(1, ['الاسم', 'الرقم القومي'])}${row(2, ['اسم تجريبي', '1'])}</sheetData></worksheet>`,
+    );
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships><Relationship Id="rId1" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+    );
+    const { lists } = await readLists(await zip.generateAsync({ type: 'nodebuffer' }));
+    expect(lists[0]?.rows[0]?.values).toMatchObject({ name: 'اسم تجريبي', nationalId: '1' });
+  });
+
   it('says which columns it does not read, the running number and the empty ones aside', async () => {
     const read = await readLists(
       await workbook([

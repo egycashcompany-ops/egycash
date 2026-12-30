@@ -6,7 +6,11 @@
 // only the folders shared with them for anyone else. The responsible person's tile also carries two
 // controls — edit and delete — on the CAPTION row, never over the drawing: shown on hover above
 // `sm`, and always below it, where there is no pointer to hover with (the repo's `RowActions` rule,
-// as the reference's bin is). The tile is therefore a container holding the folder button and its
+// as the reference's bin is).
+//
+// A folder that opens on a table (`folder.table`) carries one control ABOVE its drawing, always
+// shown: «ملفات المجلد», which opens the folder as every other folder opens — «لما أضغط على زرار
+// فوق شكل الفولدر يظهرلى نفس شكل الفولدر المرفق دا». The tile is therefore a container holding the folder button and its
 // controls as siblings, because a button inside a button is invalid HTML.
 import { useEffect } from 'react';
 import { type ComplianceFolderDto, type Locale } from '@ecms/contracts';
@@ -48,12 +52,14 @@ const Tile = ({
   folder,
   manager,
   onOpen,
+  onFiles,
   onEdit,
   onDelete,
 }: {
   folder: ComplianceFolderDto;
   manager: boolean;
   onOpen: () => void;
+  onFiles: () => void;
   onEdit: () => void;
   onDelete: () => void;
 }): JSX.Element => {
@@ -94,6 +100,18 @@ const Tile = ({
           </span>
         </span>
       </button>
+      {folder.table !== null && (
+        <button
+          type="button"
+          onClick={onFiles}
+          aria-label={`${t('compliance.lists.files')} — ${folder.name}`}
+          data-folder-files=""
+          className="absolute end-3 top-1 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-700 shadow-sm outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-600 dark:bg-slate-800 dark:text-brand-300 dark:hover:bg-slate-700"
+        >
+          <FolderIcon className="h-3.5 w-3.5" />
+          {t('compliance.lists.files')}
+        </button>
+      )}
       {manager && (
         <span className="absolute bottom-2 end-0 flex items-center transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
           <button
@@ -127,6 +145,7 @@ export const ComplianceFolders = ({
   page,
   onPage,
   onOpen,
+  onFiles,
   onEdit,
   onDelete,
 }: {
@@ -137,6 +156,8 @@ export const ComplianceFolders = ({
   page: number;
   onPage: (page: number) => void;
   onOpen: (folder: ComplianceFolderDto) => void;
+  /** The files of a folder that opens on a table. */
+  onFiles: (folder: ComplianceFolderDto) => void;
   onEdit: (folder: ComplianceFolderDto) => void;
   onDelete: (folder: ComplianceFolderDto) => void;
 }): JSX.Element => {
@@ -191,6 +212,7 @@ export const ComplianceFolders = ({
                 folder={folder}
                 manager={manager}
                 onOpen={() => onOpen(folder)}
+                onFiles={() => onFiles(folder)}
                 onEdit={() => onEdit(folder)}
                 onDelete={() => onDelete(folder)}
               />

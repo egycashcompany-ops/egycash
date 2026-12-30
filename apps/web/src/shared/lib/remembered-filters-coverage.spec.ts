@@ -69,6 +69,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/WarehouseCardPage.tsx', ['from', 'to']],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
+  ['modules/compliance/pages/NegativeListsPage.tsx', ['tab']],
   // Marketing and Contracts: the register's tab and the reference lists' are the address's.
   ['modules/marketing/pages/BranchAreasPage.tsx', []],
   ['modules/marketing/pages/ClientsPage.tsx', ['tab']],
@@ -797,6 +798,7 @@ describe('the detector agrees with the partition', () => {
 const TAB_SCOPED: readonly (readonly [string, string])[] = [
   ['modules/atm/pages/AtmCrewListsPage.tsx', 'sectors'],
   ['modules/atm/pages/DataEditPage.tsx', 'machines'],
+  ['modules/compliance/pages/NegativeListsPage.tsx', 'persons'],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', 'movement'],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', 'queue'],
   ['modules/hr/employee-loans/pages/EmployeeLoansAdminPage.tsx', 'queue'],
@@ -832,7 +834,7 @@ describe('a tabbed screen keeps one memory per tab', () => {
       .map(([p]) => p)
       .sort();
     expect([...TAB_SCOPED, ...TAB_SHARED].map(([p]) => p).sort()).toEqual(excludesTab);
-    expect(TAB_SCOPED).toHaveLength(10);
+    expect(TAB_SCOPED).toHaveLength(11);
     // A screen is one or the other, never both.
     const scoped = new Set(TAB_SCOPED.map(([p]) => p));
     expect(TAB_SHARED.filter(([p]) => scoped.has(p)).map(([p]) => p)).toEqual([]);

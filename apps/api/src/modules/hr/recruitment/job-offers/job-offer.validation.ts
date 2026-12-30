@@ -10,6 +10,7 @@ export {
   ListAwaitingOfferQuerySchema,
   ListJobOffersQuerySchema,
   BulkJobOffersSchema,
+  BulkRespondJobOffersSchema,
   OfferDefaultsQuerySchema,
 } from '@ecms/contracts';
 

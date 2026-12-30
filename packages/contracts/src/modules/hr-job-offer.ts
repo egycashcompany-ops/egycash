@@ -138,10 +138,25 @@ export const SendJobOfferSchema = z
   .strict();
 export type SendJobOffer = z.infer<typeof SendJobOfferSchema>;
 
-/** The applicant's acceptance (recorded by HR on their behalf — applicants are not users). */
+/**
+ * The applicant's acceptance (recorded by HR on their behalf — applicants are not users). Taken from
+ * `waiting`, `draft` or `sent`: an offer already written is accepted as written, and one nobody
+ * wrote is written from the candidate's own data as it is accepted.
+ */
+const OfferAcceptPlacementShape = {
+  jobTitleId: objectId().optional(),
+  departmentId: objectId().optional(),
+  branchId: objectId().optional(),
+};
+
 export const AcceptJobOfferSchema = z
   .object({
     note: z.string().check(utf16Max(2000)).optional(),
+    /**
+     * Where the hire goes, for an offer nobody wrote (`waiting`): the job, department and branch the
+     * candidate's placement does not name. Ignored once the offer has terms of its own.
+     */
+    placement: z.object(OfferAcceptPlacementShape).strict().optional(),
     version: zod3Number().check(integer()).min(0),
   })
   .strict();
@@ -221,6 +236,28 @@ export const BulkJobOffersSchema = z
     message: 'a reason is required to withdraw offers',
   });
 export type BulkJobOffers = z.infer<typeof BulkJobOffersSchema>;
+
+/**
+ * The candidates' answers, for a selection. Apart from the bulk send/withdraw because it takes the
+ * key to respond, not the key to edit.
+ */
+export const BulkRespondJobOffersSchema = z
+  .object({
+    action: z.enum(['accept', 'reject']),
+    ids: z.array(objectId()).min(1).max(200),
+    reason: z.string().trim().min(1).check(utf16Max(2000)).optional(),
+    /** Accepting: where each hire goes, for the offers whose candidate's placement does not say. */
+    placements: z
+      .array(z.object({ id: objectId(), ...OfferAcceptPlacementShape }).strict())
+      .max(200)
+      .optional(),
+  })
+  .strict()
+  .refine((v) => v.action !== 'reject' || v.reason !== undefined, {
+    path: ['reason'],
+    message: 'a reason is required to reject offers',
+  });
+export type BulkRespondJobOffers = z.infer<typeof BulkRespondJobOffersSchema>;
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
 
@@ -308,6 +345,11 @@ export interface JobOfferDto extends AttemptMarkerDto {
    * a fact ON THE OFFER rather than the absence of an Employee row (I11).
    */
   hiredEmployeeId: string | null;
+  /**
+   * «كود الموظف» kept for the candidate on «عقد جديد» (`CandidateDraftDto.employeeCode`), while they
+   * wait to be hired; null when none is kept yet. Answered by the LIST only — absent elsewhere.
+   */
+  employeeCode?: string | null;
   sentAt: string | null;
   respondedAt: string | null;
   responseNote: string | null;

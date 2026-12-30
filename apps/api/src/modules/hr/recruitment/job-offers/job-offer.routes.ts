@@ -8,6 +8,7 @@ import { authorize } from '../../../../platform/rbac';
 import {
   acceptJobOffer,
   bulkJobOffers,
+  bulkRespondJobOffers,
   createJobOffer,
   getJobOffer,
   listAwaitingOffer,
@@ -21,6 +22,7 @@ import {
 import {
   AcceptJobOfferSchema,
   BulkJobOffersSchema,
+  BulkRespondJobOffersSchema,
   CreateJobOfferSchema,
   JobOfferIdParamSchema,
   ListAwaitingOfferQuerySchema,
@@ -72,6 +74,14 @@ export const buildJobOffersRouter = (): Router => {
     authorize('jobOffer.edit'),
     validate({ body: BulkJobOffersSchema }),
     asyncHandler(bulkJobOffers),
+  );
+  // Bulk accept/reject — the key to respond, as each one alone takes.
+  router.post(
+    '/bulk-respond',
+    authenticate,
+    authorize('jobOffer.respond'),
+    validate({ body: BulkRespondJobOffersSchema }),
+    asyncHandler(bulkRespondJobOffers),
   );
   router.get(
     '/:id',

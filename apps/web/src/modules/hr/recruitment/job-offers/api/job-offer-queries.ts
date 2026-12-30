@@ -11,6 +11,7 @@ import {
   type SendJobOffer,
   type WithdrawJobOffer,
   type BulkJobOffers,
+  type BulkRespondJobOffers,
 } from '@ecms/contracts';
 import { detailKey, listKey } from '../../../../../shared/lib/query-keys';
 import { listApplicants } from '../../applicants/api/applicant-api';
@@ -123,6 +124,13 @@ export const useRejectJobOffer = (id: string) =>
 
 export const useWithdrawJobOffer = (id: string) =>
   useWorkflowMutation(FEATURE, (body: WithdrawJobOffer) => api.withdrawJobOffer(id, body));
+
+/** Bulk accept/reject the selection. */
+export const useBulkRespondJobOffers = (onApplied: () => void) =>
+  useBulkMutation<BulkRespondJobOffers>((body) => api.bulkRespondJobOffers(body), {
+    applyResult: (qc, result) => applyBulkWorkflowResult(qc, FEATURE, result),
+    onApplied,
+  });
 
 /** Bulk send/withdraw the selection (RW17). */
 export const useBulkJobOffers = (onApplied?: () => void) =>

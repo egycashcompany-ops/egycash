@@ -40,6 +40,7 @@ import {
   useRenderCandidate,
   useUpdateCandidate,
 } from '../api/contract-queries';
+import { CandidateCodeField } from '../components/CandidateCodeField';
 import { PaperTile } from '../components/PaperTile';
 import { PaperValuesForm } from '../components/PaperValuesForm';
 import { toastContractNote } from '../components/contract-note-toast';
@@ -69,6 +70,8 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
   const [opened, setOpened] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const chain = useRef<Promise<void>>(Promise.resolve());
+  // The employee code as it stands in its box; null until somebody types in it.
+  const typedCode = useRef<string | null>(null);
 
   /**
    * Save one change. Changes are queued — each one carries the version the previous one returned,
@@ -145,6 +148,14 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
   const toggle = (key: string, on: boolean): void =>
     setSelected(papers.filter((p) => (p.key === key ? on : p.selected)).map((p) => p.key));
 
+  /** The code in the box is the one saved — else a print or a hire would go out under another. */
+  const codeIsSaved = (): boolean => {
+    const saved = client.getQueryData<CandidateDraftDto>(queryKey)?.employeeCode ?? '';
+    if (typedCode.current === null || typedCode.current === saved) return true;
+    toast.error(t('contracts.candidate.codeNotSaved'));
+    return false;
+  };
+
   const print = async (keys: string[]): Promise<void> => {
     if (keys.length === 0) return;
     // The tab opens on the click itself — one opened after the request returns is a blocked popup.
@@ -155,6 +166,10 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
     }
     try {
       await chain.current; // what was just changed prints as changed
+      if (!codeIsSaved()) {
+        win.close();
+        return;
+      }
       const out = await render.mutateAsync({ keys, print: true });
       writePrintWindow(win, out.html);
     } catch {
@@ -165,6 +180,7 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
   const doHire = async (): Promise<void> => {
     try {
       await chain.current;
+      if (!codeIsSaved()) return;
       const current = client.getQueryData<CandidateDraftDto>(queryKey) ?? draft;
       const done = await hire.mutateAsync(current.version);
       toast.success(t('contracts.candidate.hired', { code: done.employeeCode }));
@@ -260,11 +276,19 @@ export const CandidateContractPage = ({ offerId }: { offerId: string }): JSX.Ele
                 <dt className="text-slate-500">{t('contracts.candidate.offer')}</dt>
                 <dd className="font-mono text-xs" dir="ltr">{draft.offerCode ?? '—'}</dd>
               </div>
-              <div>
-                <dt className="text-slate-500">{t('contracts.candidate.employeeCode')}</dt>
-                <dd className="font-mono text-xs" dir="ltr">{draft.employeeCode ?? t('contracts.candidate.codeAtPrint')}</dd>
-              </div>
             </dl>
+            {/* «كود الموظف» as «تسجيل موظف» asks for it: typed, the last code issued under it. */}
+            <div className="mb-4 grid gap-3 sm:grid-cols-2">
+              <CandidateCodeField
+                offerId={offerId}
+                draft={draft}
+                disabled={hired}
+                onType={(code) => {
+                  typedCode.current = code;
+                }}
+                onSave={(employeeCode) => void save({ employeeCode })}
+              />
+            </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label={t('contracts.fields.startDate')} required>
                 <Input

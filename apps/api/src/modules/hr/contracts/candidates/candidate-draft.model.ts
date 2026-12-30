@@ -22,7 +22,10 @@ export interface CandidateDraftDoc extends BaseDocFields {
   startDate: string;
   endDate: string | null;
   hiringDate: string;
-  /** Taken from the employee sequence at the first print, and given to the employee at the hire. */
+  /**
+   * The number in the code HR typed, else taken from the employee sequence at the first print.
+   * Given to the employee at the hire.
+   */
   employeeNumber: string | null;
   printedAt: Date | null;
   printedBy: Types.ObjectId | null;
@@ -56,6 +59,9 @@ candidateDraftSchema.index(
   { offerId: 1 },
   { unique: true, name: 'ux_offer', partialFilterExpression: { isDeleted: false } },
 );
+
+// The offers list joins on it to order by the code kept; the partial index above cannot serve a join.
+candidateDraftSchema.index({ offerId: 1, isDeleted: 1 }, { name: 'ix_offer_isDeleted' });
 
 export const CandidateDraftModel = model<CandidateDraftDoc>(
   'HrCandidateDraft',

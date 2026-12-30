@@ -90,6 +90,7 @@ export const DirectRegisterPage = (): JSX.Element => {
   const [primaryPhone, setPrimaryPhone] = useState('');
   const [secondaryPhone, setSecondaryPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [insuranceNumber, setInsuranceNumber] = useState('');
   // The Employee Code, typed — and the branch it names.
   const [code, setCode] = useState('');
   // Employment terms.
@@ -238,6 +239,7 @@ export const DirectRegisterPage = (): JSX.Element => {
         startDate: new Date(startDate),
       },
       ...(hiringDate === '' ? {} : { hiringDate: new Date(hiringDate) }),
+      ...(insuranceNumber.trim() === '' ? {} : { insurance: { insuranceNumber: insuranceNumber.trim() } }),
       entryStatus,
       code,
     };
@@ -365,6 +367,15 @@ export const DirectRegisterPage = (): JSX.Element => {
               </Field>
               <Field label={t('applicants.form.email')}>
                 <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" maxLength={200} />
+              </Field>
+              <Field label={t('employees.insurance.number')}>
+                <Input
+                  rule="integer"
+                  value={insuranceNumber}
+                  onChange={(e) => setInsuranceNumber(e.target.value)}
+                  maxLength={32}
+                  data-insurance-number="true"
+                />
               </Field>
             </div>
           </CardBody>

@@ -14,6 +14,7 @@ import {
   SettingKeys,
   type ApplicantDto,
   type CandidateBulkPersonDto,
+  type CandidateCodeCheckDto,
   type CandidateDraftDto,
   type ContractDto,
   type HireCandidateDto,
@@ -644,6 +645,128 @@ describe('«عقد جديد» for a candidate — print, then hire (A28)', () =>
     const after = (await call('post', `${base(offer.id)}/open`, {})).body.data as CandidateDraftDto;
     expect(after.employeeId).toBe(done.employeeId);
     expect((await call('post', `${base(offer.id)}/hire`, { version: after.version })).status).toBe(409);
+  });
+
+  it('keeps the employee code HR types, refuses one that is held, and hires under it', async () => {
+    const offer = await acceptedOffer();
+    const open = async (id: string): Promise<CandidateDraftDto> =>
+      (await call('post', `${base(id)}/open`, {})).body.data as CandidateDraftDto;
+    const check = async (id: string, code: string) =>
+      (
+        await request(app)
+          .get(`${base(id)}/code-check`)
+          .query({ code })
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).body.data as CandidateCodeCheckDto;
+    const last = async (): Promise<string | null> =>
+      (
+        await request(app)
+          .get('/api/v1/hr/contracts/candidates/last-code')
+          .set('Authorization', `Bearer ${adminToken}`)
+      ).body.data.code as string | null;
+    let draft = await open(offer.id);
+    const prefix = draft.branch.code;
+    const held = (await last()) ?? '';
+    expect(held).not.toBe('');
+    const typed = `${prefix}7001`;
+
+    // Another branch's prefix, a malformed code, and a number an employee holds.
+    const wrong = `${prefix === '999' ? '998' : '999'}7001`;
+    expect((await call('patch', base(offer.id), { employeeCode: wrong, version: draft.version })).status).toBe(400);
+    expect((await call('patch', base(offer.id), { employeeCode: '12', version: draft.version })).status).toBe(400);
+    const taken = `${prefix}${held.slice(3)}`;
+    expect((await check(offer.id, taken)).takenBy).toBe(held);
+    expect((await call('patch', base(offer.id), { employeeCode: taken, version: draft.version })).status).toBe(409);
+    expect(await check(offer.id, typed)).toEqual({ code: typed, takenBy: null, keptForAnother: false });
+
+    const saved = await call('patch', base(offer.id), { employeeCode: typed, version: draft.version });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    draft = saved.body.data as CandidateDraftDto;
+    expect(draft).toMatchObject({ employeeCode: typed, printedAt: null });
+
+    // Kept for this candidate, so no other may be given it.
+    const other = await acceptedOffer();
+    const otherDraft = await open(other.id);
+    expect((await check(other.id, typed)).keptForAnother).toBe(true);
+    expect((await call('patch', base(other.id), { employeeCode: typed, version: otherDraft.version })).status).toBe(409);
+
+    // The papers carry it. Changed after a print, the hire waits for a new print.
+    const print = async (): Promise<RenderCandidatePapersDto> =>
+      (await call('post', `${base(offer.id)}/render`, { keys: [PAPER('bank-letter')], print: true })).body
+        .data as RenderCandidatePapersDto;
+    const first = await print();
+    expect(first.html).toContain(`ربط الحساب بكود الموظف ${typed}`);
+    const next = `${prefix}7002`;
+    draft = (await call('patch', base(offer.id), { employeeCode: next, version: first.draft.version })).body
+      .data as CandidateDraftDto;
+    expect(draft).toMatchObject({ employeeCode: next, printedAt: null });
+    expect((await call('post', `${base(offer.id)}/hire`, { version: draft.version })).status).toBe(422);
+    draft = (await print()).draft;
+    const hired = await call('post', `${base(offer.id)}/hire`, { version: draft.version });
+    expect(hired.status, JSON.stringify(hired.body)).toBe(200);
+    expect((hired.body.data as HireCandidateDto).employeeCode).toBe(next);
+
+    // It is the last code now, and one taken at a print comes after it. Hired, the code is settled.
+    expect(await last()).toBe(next);
+    const auto = (await call('post', `${base(other.id)}/render`, { keys: [PAPER('bank-letter')], print: true })).body
+      .data as RenderCandidatePapersDto;
+    expect(auto.draft.employeeCode).toBe(`${prefix}7003`);
+    // The last employee, not the highest number: a lower code given later is the one stated.
+    const lowOffer = await acceptedOffer();
+    const low = await open(lowOffer.id);
+    const lowCode = `${prefix}0900`;
+    await call('patch', base(lowOffer.id), { employeeCode: lowCode, version: low.version });
+    const lowPrint = (await call('post', `${base(lowOffer.id)}/render`, { keys: [PAPER('bank-letter')], print: true }))
+      .body.data as RenderCandidatePapersDto;
+    const lowHire = await call('post', `${base(lowOffer.id)}/hire`, { version: lowPrint.draft.version });
+    expect(lowHire.status, JSON.stringify(lowHire.body)).toBe(200);
+    expect(await last()).toBe(lowCode);
+    const after = await open(offer.id);
+    expect((await call('patch', base(offer.id), { employeeCode: typed, version: after.version })).status).toBe(409);
+  });
+
+  it('shows each candidate\'s kept code on «جاهزون للتعيين», in the order of the numbers', async () => {
+    const list = async (query: Record<string, unknown>): Promise<JobOfferDto[]> => {
+      const res = await request(app)
+        .get('/api/v1/hr/job-offers')
+        .query({ status: 'accepted', hired: false, ...query })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data as JobOfferDto[];
+    };
+    const keep = async (id: string, code: string | null): Promise<CandidateDraftDto> => {
+      const draft = (await call('post', `${base(id)}/open`, {})).body.data as CandidateDraftDto;
+      const employeeCode = code === null ? null : `${draft.branch.code}${code}`;
+      const res = await call('patch', base(id), { employeeCode, version: draft.version });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.data as CandidateDraftDto;
+    };
+    const big = await acceptedOffer();
+    const none = await acceptedOffer();
+    const small = await acceptedOffer();
+    // As text 10500 comes before 8100; as numbers it comes after.
+    const bigCode = (await keep(big.id, '10500')).employeeCode;
+    const smallCode = (await keep(small.id, '8100')).employeeCode;
+
+    const mine = [big.id, none.id, small.id];
+    const order = (rows: JobOfferDto[]): string[] => rows.map((o) => o.id).filter((id) => mine.includes(id));
+    const up = await list({ sortBy: 'employeeCode', sortDir: 'asc', pageSize: 100 });
+    expect(order(up)).toEqual([small.id, big.id, none.id]);
+    expect(up.find((o) => o.id === small.id)?.employeeCode).toBe(smallCode);
+    expect(up.find((o) => o.id === none.id)?.employeeCode).toBeNull();
+    expect(order(await list({ sortBy: 'employeeCode', sortDir: 'desc', pageSize: 100 }))).toEqual([
+      big.id,
+      small.id,
+      none.id,
+    ]);
+    // Ordered before the page is cut: the largest of everybody is the first page's only row.
+    const [top] = await list({ sortBy: 'employeeCode', sortDir: 'desc', pageSize: 1 });
+    expect(top?.employeeCode).toBe(bigCode);
+
+    // Cleared on the contract, it leaves the list too.
+    await keep(big.id, null);
+    const after = await list({ pageSize: 100 });
+    expect(after.find((o) => o.id === big.id)?.employeeCode).toBeNull();
   });
 
   it('ticks the candidate\'s papers as their job does, but for what HR changed — also for papers the job is given later', async () => {

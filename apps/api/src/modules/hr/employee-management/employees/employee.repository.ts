@@ -532,6 +532,20 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * The code of the employee registered most recently — «آخر موظف». By when they were registered,
+   * not by the number: a low code typed today is still the last one given. Any state, as above.
+   */
+  async findLastRegisteredCode(): Promise<string | null> {
+    const row = await this.model
+      .findOne({ code: { $regex: '^[0-9]{7,}$' }, origin: { $ne: 'external' } })
+      .sort({ createdAt: -1, _id: -1 })
+      .select('code')
+      .lean<{ code: string }>()
+      .exec();
+    return row?.code ?? null;
+  }
+
+  /**
    * The code of the EXTERNAL person registered most recently — «عرفنى تحته كدا أخر كود كام للموظفين
    * الخارجيين دول».
    *

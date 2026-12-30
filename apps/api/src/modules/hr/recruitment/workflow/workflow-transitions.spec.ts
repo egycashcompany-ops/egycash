@@ -108,6 +108,14 @@ describe('offer transitions', () => {
     expect(canTransition('offer', 'sent', 'accepted')).toBe(true);
   });
 
+  it('records the candidate\'s answer from any live offer, a refusal only with a reason', () => {
+    for (const from of ['waiting', 'draft', 'sent'] as WorkflowStatus[]) {
+      expect(canTransition('offer', from, 'accepted')).toBe(true);
+      expect(validateTransition('offer', from, 'rejected').ok).toBe(false);
+      expect(validateTransition('offer', from, 'rejected', 'better offer').ok).toBe(true);
+    }
+  });
+
   it('never edits an accepted offer in place — only withdraw or supersede', () => {
     expect(canTransition('offer', 'accepted', 'draft')).toBe(false);
     expect(canTransition('offer', 'accepted', 'sent')).toBe(false);

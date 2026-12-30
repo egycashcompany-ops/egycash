@@ -863,6 +863,7 @@ PATCH  /hr/interviews/:id/recommendation       { recommendedPlacement, note, ver
 ```
 POST   /hr/screenings/bulk                     { ids, action: 'approve'|'reject', reason? }
 POST   /hr/job-offers/bulk                     { ids, action: 'send'|'withdraw', reason? }
+POST   /hr/job-offers/bulk-respond             { ids, action: 'accept'|'reject', reason?, placements? }
 POST   /hr/employees/bulk-hire                 { jobOfferIds[], hiringDate? }
 ```
 **Evaluations**
@@ -1410,8 +1411,16 @@ a concurrent request and the migration all converge on the same single record.
   moves the candidates who cleared their checks before this release and were never moved. It is
   idempotent.
 - **The page.** «عروض العمل» is one table. The «جاهزون لعرض عمل» queue above it is gone.
-  - A `waiting` offer reads «جاهز لعرض العمل», with «اكتب العرض» on its row. That opens the form
-    with the candidate fixed (`from=queue`).
+  - A `waiting` offer reads «جاهز لعرض العمل», with «عرض» («اكتب العرض» until 2026-12-30) on its row.
+    That opens the form with the candidate fixed (`from=queue`).
+  - «قبول» and «رفض» are on every row still under way (owner, 2026-12-30): `waiting`, `draft` and
+    `sent` all move to `accepted`, or to `rejected` with a reason. An offer with terms is accepted as
+    written. One without is written in the same transition from the offer defaults — starting that
+    day, three months' probation — with the job, department or branch the placement lacks sent as
+    `placement`; without them it is refused. That takes `jobOffer.create` too.
+  - «قبول المحدد» and «رفض المحدد» do the same for everybody ticked: `POST /hr/job-offers/bulk-respond`
+    (`jobOffer.respond`), `{ action: 'accept'|'reject', ids, reason?, placements? }`, partial success as
+    every bulk action. The screen keeps accepting closed until each has a branch, a department and a job.
   - The table filters by status, department (the company's department, standing for its branch
     copies), job, branch, and «النشطة فقط» (`waiting`, `draft`, `sent`).
   - Until the offer is written, branch and department come from the candidate's placement, then

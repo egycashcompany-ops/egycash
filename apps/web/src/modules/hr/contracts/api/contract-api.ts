@@ -8,7 +8,9 @@ import {
   type EmployeeBulkPersonDto,
   type RenderEmployeeBulk,
   type RenderEmployeeBulkDto,
+  type CandidateCodeCheckDto,
   type CandidateDraftDto,
+  type LastEmployeeCodeDto,
   type HireCandidateDto,
   type JobPapersDto,
   type UpdateJobPapers,
@@ -129,6 +131,10 @@ export const previewEmployeePaper = (employeeId: string, key: string): Promise<P
 // ── A28 — «عقد جديد» for a candidate, before the hire ─────────────────────────
 export const openCandidate = (offerId: string): Promise<CandidateDraftDto> =>
   post<CandidateDraftDto>(`/hr/contracts/candidates/${offerId}/open`, {});
+export const lastEmployeeCode = (): Promise<LastEmployeeCodeDto> =>
+  get<LastEmployeeCodeDto>('/hr/contracts/candidates/last-code');
+export const checkCandidateCode = (offerId: string, code: string): Promise<CandidateCodeCheckDto> =>
+  get<CandidateCodeCheckDto>(`/hr/contracts/candidates/${offerId}/code-check?code=${encodeURIComponent(code)}`);
 export const updateCandidate = (offerId: string, body: UpdateCandidateDraft): Promise<CandidateDraftDto> =>
   patch<CandidateDraftDto>(`/hr/contracts/candidates/${offerId}`, body);
 export const renderCandidate = (offerId: string, body: RenderCandidatePapers): Promise<RenderCandidatePapersDto> =>

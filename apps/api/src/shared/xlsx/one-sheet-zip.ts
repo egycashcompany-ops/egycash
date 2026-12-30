@@ -243,13 +243,30 @@ export const inflateCapped = (
     });
   });
 
+const NAMED: Readonly<Record<string, string>> = {
+  quot: '"',
+  apos: "'",
+  lt: '<',
+  gt: '>',
+  amp: '&',
+};
+
+/**
+ * The text an XML part writes. Besides the five names, a character may be written by its number —
+ * `&#1605;`, `&#x645;` — and some programs that write workbooks write every Arabic letter so. One
+ * pass, so an ampersand that was itself escaped («&amp;#1605;») stays the text it is; a number that
+ * is no character is left as it was written.
+ */
 export const decodeXml = (s: string): string =>
-  s
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&');
+  s.replace(
+    /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(quot|apos|lt|gt|amp));/gi,
+    (written: string, decimal?: string, hex?: string, name?: string) => {
+      if (name !== undefined) return NAMED[name] ?? written;
+      const code = decimal === undefined ? parseInt(hex ?? '', 16) : Number(decimal);
+      const isCharacter = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+      return isCharacter ? String.fromCodePoint(code) : written;
+    },
+  );
 
 // THE SCANS BELOW ARE LINEAR, BY HAND (review finding SEC-2). The workbook and its rels are inflated
 // up to 2 MB each, and a backtracking pattern over them — `<sheet\b[^>]*>` retried from every `<`

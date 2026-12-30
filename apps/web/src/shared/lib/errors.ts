@@ -293,6 +293,10 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'A folder is shared only with people who work for the company — someone chosen has left.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
+    COMPLIANCE_ENTRY_DUPLICATE:
+      'This row is already in your list — search for its name and correct it there.',
+    COMPLIANCE_IMPORT_UNREADABLE:
+      'This workbook could not be read as the negative lists. It must be an .xlsx file whose sheets carry the lists’ headings (download the empty form to see them), with no more than 20,000 rows in a sheet.',
     // Marketing and Contracts (marketing-module-design.md §12.1).
     MARKETING_DUPLICATE:
       'Another row, active or retired, already has this name — bring that one back, or choose another name.',
@@ -553,6 +557,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
+    COMPLIANCE_ENTRY_DUPLICATE: 'هذا الصف مُسجَّل عندك من قبل — ابحث عن اسمه وعدِّله من مكانه.',
+    COMPLIANCE_IMPORT_UNREADABLE:
+      'تعذّرت قراءة هذا الملف كقوائم سلبية. يجب أن يكون ملف ‎.xlsx وفي أوراقه عناوين أعمدة القوائم (نزِّل النموذج الفارغ لتراها)، وألا تزيد الورقة على 20,000 صف.',
     MARKETING_DUPLICATE:
       'هذا الاسم مسجَّل من قبل، نشطًا أو موقوفًا — أعد تفعيل المسجَّل أو اختر اسمًا آخر.',
     MARKETING_LINK_TAKEN: 'هذا الاسم مربوط بعميل آخر بالفعل.',

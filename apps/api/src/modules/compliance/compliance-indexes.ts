@@ -7,9 +7,11 @@ import { type Model } from 'mongoose';
 import { ComplianceAccessModel } from './access-log/access.model';
 import { ComplianceDocumentModel } from './documents/document.model';
 import { ComplianceFolderModel } from './folders/folder.model';
+import { ComplianceEntryModel } from './negative-lists/entry.model';
 
 export const complianceModels: Model<never>[] = [
   ComplianceFolderModel,
   ComplianceDocumentModel,
   ComplianceAccessModel,
+  ComplianceEntryModel,
 ] as unknown as Model<never>[];

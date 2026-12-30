@@ -20,6 +20,7 @@ import {
   type FolderSnapshot,
 } from '../compliance-audit';
 import { complianceDocumentRepository } from '../documents/document.repository';
+import { complianceEntryRepository } from '../negative-lists/entry.repository';
 import { compliancePeopleService } from '../people/people.service';
 import { assertComplianceManager, isComplianceManager } from '../shared/authority';
 import { callerEmployeeId } from '../shared/caller';
@@ -27,6 +28,7 @@ import { storeFolderFile } from '../shared/file-categories';
 import {
   folderNameTaken,
   mayReadFolder,
+  tableOf,
   viewerChanges,
   viewersOf,
   viewersRefused,
@@ -39,6 +41,7 @@ const snapshot = (doc: ComplianceFolderDoc): FolderSnapshot => ({
   name: doc.name,
   viewerEmployeeIds: viewersOf(doc).sort(),
   cover: doc.cover === null ? null : String(doc.cover.fileId),
+  table: tableOf(doc),
 });
 
 const objectIds = (ids: readonly string[]): Types.ObjectId[] =>
@@ -96,6 +99,7 @@ class ComplianceFolderService {
           nameKey,
           cover: null,
           viewerEmployeeIds: objectIds(input.viewerEmployeeIds),
+          table: input.table,
         },
         { by: ctx.userId },
       );
@@ -107,7 +111,10 @@ class ComplianceFolderService {
     return doc;
   }
 
-  /** A rename, a new list of who sees it, or both — under the version the person saw. */
+  /**
+   * A rename, a new list of who sees it, what it opens on — under the version the person saw. A
+   * table turned off keeps its rows, and turned on again shows them.
+   */
   async update(
     ctx: AuthContext,
     id: string,
@@ -132,6 +139,7 @@ class ComplianceFolderService {
       await this.assertEligible(changed.added);
       set.viewerEmployeeIds = objectIds(input.viewerEmployeeIds);
     }
+    if (input.table !== undefined) set.table = input.table;
 
     await repository.ensureCollection();
     let after: ComplianceFolderDoc;
@@ -146,7 +154,7 @@ class ComplianceFolderService {
   }
 
   /**
-   * Delete a folder, and with it every file inside and its picture. The folder goes FIRST, in one
+   * Delete a folder, and with it every file inside, its picture and its table's rows. The folder goes FIRST, in one
    * write held to the version the person saw — so a list or a name saved meanwhile is a 409, not a
    * change deleted unseen — and from that moment nobody reads it or files into it. Its files are
    * then withdrawn from Files and their links removed (the authorizer lets the responsible person
@@ -171,7 +179,8 @@ class ComplianceFolderService {
     if (gone.cover !== null) {
       await fileService.softDelete(ctx, String(gone.cover.fileId)).catch(() => undefined);
     }
-    await auditFolderDeleted(id, snapshot(gone));
+    const rows = await complianceEntryRepository.removeRows({ folderId: gone._id }, ctx.userId);
+    await auditFolderDeleted(id, { ...snapshot(gone), ...(rows === 0 ? {} : { rows }) });
     await syncReaderGrants(viewersOf(gone));
   }
 

@@ -11,6 +11,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **«القوائم السلبية» is a table** (owner, 2026-12-30: «أنا محتاج الملف يبقي مش مجرد ملف .. ولكن لكون جدول بـ Form input +
+  إمكانية Bulk Upload»). The folder in «الالتزام والمخاطر» opens on its three lists, a tab each: persons, entities and
+  legal persons.
+  - «إضافة صف» is a form for one row. «رفع من Excel» reads a whole workbook, shows what it would add and correct, and
+    writes only when that is agreed to. «تحميل النموذج» gives an empty workbook with the headings it reads.
+  - Filters by name or national number, nationality, country, case, listing decision and date. «طباعة» prints what they
+    find, with the filters written above it. A whole national number also finds the ones published with hidden digits.
+  - «ملفات المجلد», above the folder, opens it on its files as before.
+  - The table opens for the people the folder is shared with and for nobody else. Each enters rows, changes them and sees
+    their own alone; whoever manages the module sees every row with who entered it, and alone deletes one.
+  - Another folder opens on the table when «يفتح على جدول القوائم السلبية» is ticked in its form.
+  - Every Excel import and preview now reads a workbook whose program writes letters by their number.
 - **«اسم الشهرة» on «القادة والأخصائيون», found by every ATM search of a person** (the owner, 2026-12-30: «عاوز اضيف بعد
   الاسم nice name اقدر اعمل سيرش به فى التشغيلة او الصيانات او التغذية يعتبر فى الatm كله»;
   [atm-crew-board.md §27](docs/12-planning/atm-crew-board.md)).

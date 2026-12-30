@@ -13,11 +13,12 @@ import { authContext } from '../../../platform/auth';
 import { type AuthContext } from '../../../shared/types';
 import { toComplianceFolderDto } from '../compliance.mappers';
 import { complianceDocumentRepository } from '../documents/document.repository';
+import { complianceEntryRepository } from '../negative-lists/entry.repository';
 import { compliancePeopleService } from '../people/people.service';
 import { isComplianceManager } from '../shared/authority';
 import { coverBinary, requireFile } from '../shared/file-intake';
 import { type ComplianceFolderDoc } from './folder.model';
-import { viewersOf } from './folder-rules';
+import { tableOf, viewersOf } from './folder-rules';
 import { complianceFolderService as service } from './folder.service';
 
 type IdParam = { id: string };
@@ -28,11 +29,17 @@ const present = async (
   docs: readonly ComplianceFolderDoc[],
 ): Promise<ComplianceFolderDto[]> => {
   const ids = docs.map((doc) => String(doc._id));
-  const stats = await complianceDocumentRepository.statsByFolder(ids);
-  const people = isComplianceManager(ctx)
-    ? await compliancePeopleService.byIds(docs.flatMap((doc) => viewersOf(doc)))
-    : null;
-  return docs.map((doc) => toComplianceFolderDto(doc, stats.get(String(doc._id)), people));
+  const manager = isComplianceManager(ctx);
+  const [stats, people, rows] = await Promise.all([
+    complianceDocumentRepository.statsByFolder(ids),
+    manager ? compliancePeopleService.byIds(docs.flatMap((doc) => viewersOf(doc))) : null,
+    manager
+      ? complianceEntryRepository.countByFolder(
+          docs.filter((doc) => tableOf(doc) !== null).map((doc) => String(doc._id)),
+        )
+      : null,
+  ]);
+  return docs.map((doc) => toComplianceFolderDto(doc, stats.get(String(doc._id)), people, rows));
 };
 
 const one = async (ctx: AuthContext, doc: ComplianceFolderDoc): Promise<ComplianceFolderDto> => {

@@ -8,6 +8,8 @@ export const COMPLIANCE_MODULE = 'compliance';
 export const complianceKeys = {
   /** The shelf, each folder, and each folder's files — one subtree, since a file counts on its folder. */
   folders: featureKey(COMPLIANCE_MODULE, 'folders'),
+  /** The negative lists: every folder's rows, and what their filters offer. */
+  entries: featureKey(COMPLIANCE_MODULE, 'entries'),
   /** The sharing picker's searches. */
   people: featureKey(COMPLIANCE_MODULE, 'people'),
 } as const;
@@ -33,3 +35,13 @@ export const seenReportKey = (documentId: string): readonly unknown[] => [
 
 export const peopleSearchKey = (search: string): readonly unknown[] =>
   listKey(COMPLIANCE_MODULE, 'people', { search });
+
+export const entryListKey = (folderId: string, params: object): readonly unknown[] =>
+  listKey(COMPLIANCE_MODULE, 'entries', { folderId, ...params });
+
+export const entryOptionsKey = (folderId: string, list: string): readonly unknown[] => [
+  ...complianceKeys.entries,
+  'options',
+  folderId,
+  list,
+];

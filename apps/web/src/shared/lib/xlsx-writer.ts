@@ -14,8 +14,8 @@
 // THE LOOK, OPT-IN («تعديل شكل استخراج الـ Excel» → «الui يعنى مش الداتا», 2026-12-08; the owner
 // chose «الشكل 2»). A table sheet may carry `look` (`XlsxTableLook`): the company's header colour,
 // borders, banding, fitted widths, a frozen header with filter arrows, print setup, and optionally
-// cell tints and date columns (a day serial shown `yyyy/mm/dd`). It changes no value and no type.
-// Only the «السيارات» export passes one; a book with no look sheet is written exactly as before
+// cell tints, date columns (a day serial shown `yyyy/mm/dd`) and, for a sheet to be filled in, text
+// columns. It changes no value and no type. A book with no look sheet is written exactly as before
 // (`xlsx-writer.spec.ts`, `xlsx-writer-look.spec.ts`).
 //
 // The button has always been labelled «Excel» and has always produced a CSV. Excel opens a CSV,
@@ -107,6 +107,11 @@ export interface XlsxTableLook {
    * blank, and a text cell (a day Excel cannot show) stays the text it is.
    */
   dateColumns?: readonly number[];
+  /**
+   * For a sheet a person fills in: every column but the serial is Excel's text, the empty cells
+   * included, so that «8-2017» and «1/2/2018» stay as they are typed instead of becoming dates.
+   */
+  textColumns?: true;
 }
 
 /**
@@ -524,6 +529,8 @@ const LOOK = {
 export const DAY_FORMAT = '[$-409]yyyy/mm/dd';
 /** Declared after the grid's own (164), whether or not the book holds a grid sheet. */
 const DAY_FORMAT_ID = 165;
+/** Excel's own «Text», built in and so declared nowhere: a cell keeps what is typed in it. */
+const TEXT_FORMAT_ID = 49;
 /** How wide a day reads once Excel formats its serial: ten figures and slashes. */
 const DAY_WIDTH = 10;
 
@@ -539,11 +546,13 @@ const KIND_FORMAT: Record<LookKind, number> = { plain: 0, money: 2, day: DAY_FOR
 /** The look's style ids in a given book's stylesheet. */
 interface LookIds {
   head: number;
+  /** An empty text cell — declared only in a book with a sheet to fill in. */
+  text: number;
   body: (ground: LookGround, kind: LookKind) => number;
   total: (money: boolean) => number;
 }
 
-const lookStyles = (withGrid: boolean): { xml: string; ids: LookIds } => {
+const lookStyles = (withGrid: boolean, withText: boolean): { xml: string; ids: LookIds } => {
   const before: StyleParts = withGrid ? GRID_PARTS : { numFmts: '', fonts: [], fills: [], xfs: [] };
   const font0 = 2 + before.fonts.length;
   const fill0 = 3 + before.fills.length;
@@ -575,6 +584,7 @@ const lookStyles = (withGrid: boolean): { xml: string; ids: LookIds } => {
       })),
     ),
     ...[false, true].map((money) => ({ ...cell, font: 1, fill: L.none, numFmt: money ? 2 : 0 })),
+    ...(withText ? [{ ...cell, font: 0, fill: L.none, numFmt: TEXT_FORMAT_ID }] : []),
   ];
   const totals = xf0 + 1 + GROUNDS.length * KINDS.length;
   const formats = [
@@ -591,6 +601,7 @@ const lookStyles = (withGrid: boolean): { xml: string; ids: LookIds } => {
     }),
     ids: {
       head: xf0,
+      text: totals + 2,
       body: (ground, kind) =>
         xf0 + 1 + GROUNDS.indexOf(ground) * KINDS.length + KINDS.indexOf(kind),
       total: (money) => totals + (money ? 1 : 0),
@@ -695,7 +706,7 @@ const lookSheetXml = (sheet: XlsxSheet, look: XlsxTableLook, ids: LookIds): stri
   const cols = widths
     .map(
       (width, c) =>
-        `<col min="${String(c + 1)}" max="${String(c + 1)}" width="${String(width)}" customWidth="1"/>`,
+        `<col min="${String(c + 1)}" max="${String(c + 1)}" width="${String(width)}"${look.textColumns === true && c > 0 ? ` style="${String(ids.text)}"` : ''} customWidth="1"/>`,
     )
     .join('');
   const view =
@@ -864,9 +875,14 @@ export const buildXlsxBook = (sheets: readonly XlsxBookSheet[]): Blob => {
   const names = sheets.map((sheet) => sheetName(sheet.name));
   const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
   const grid = sheets.some(isGrid);
-  const look = sheets.some((sheet) => !isGrid(sheet) && sheet.look !== undefined)
-    ? lookStyles(grid)
-    : undefined;
+  const looks = sheets.flatMap((sheet) => (isGrid(sheet) ? [] : (sheet.look ?? [])));
+  const look =
+    looks.length === 0
+      ? undefined
+      : lookStyles(
+          grid,
+          looks.some((one) => one.textColumns === true),
+        );
   const tableXml = (sheet: XlsxSheet, name: string): string =>
     sheet.look === undefined || look === undefined
       ? sheetXml({ ...sheet, name })

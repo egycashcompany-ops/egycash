@@ -12,6 +12,7 @@ import {
   COMPLIANCE_COVER_MIMES,
   ErrorCodes,
   type ComplianceFolderDto,
+  type ComplianceFolderTable,
   type CompliancePersonDto,
   type Locale,
 } from '@ecms/contracts';
@@ -21,7 +22,7 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { Button } from '../../../shared/ui/Button';
 import { PhotoPickButton } from '../../../shared/ui/PhotoPick';
-import { Field, Input } from '../../../shared/ui/form';
+import { Checkbox, Field, Input } from '../../../shared/ui/form';
 import { FolderIcon, ImageIcon, TrashIcon, UploadIcon } from '../../../shared/ui/icons';
 import { getFolder } from '../api/compliance-api';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
@@ -60,6 +61,7 @@ export const FolderFormDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [name, setName] = useState('');
   const [viewers, setViewers] = useState<CompliancePersonDto[]>([]);
+  const [table, setTable] = useState<ComplianceFolderTable | null>(null);
   const [cover, setCover] = useState<CoverChoice>({ kind: 'keep' });
   const [failure, setFailure] = useState<unknown>(null);
   const [coverProblem, setCoverProblem] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export const FolderFormDialog = ({
     setBase(folder);
     setName(folder?.name ?? '');
     setViewers(folder?.viewers ?? []);
+    setTable(folder?.table ?? null);
     setCover({ kind: 'keep' });
     setFailure(null);
     setCoverProblem(null);
@@ -126,9 +129,9 @@ export const FolderFormDialog = ({
       const ids = viewers.map((person) => person.employeeId);
       let saved: ComplianceFolderDto;
       if (base === null) {
-        saved = await create.mutateAsync({ name: name.trim(), viewerEmployeeIds: ids });
+        saved = await create.mutateAsync({ name: name.trim(), viewerEmployeeIds: ids, table });
       } else {
-        const changes = folderChanges(base, name, ids);
+        const changes = folderChanges(base, name, ids, table);
         saved =
           changes === null
             ? base
@@ -164,9 +167,10 @@ export const FolderFormDialog = ({
           // Someone saved the folder meanwhile. Keep only what THIS person changed, on top of the
           // folder as it now is — so the next Save never quietly undoes their change, nor gives
           // back access they took away.
-          const carried = carryFolderEdits(opened, { name, viewers }, fresh);
+          const carried = carryFolderEdits(opened, { name, viewers, table }, fresh);
           setName(carried.name);
           setViewers(carried.viewers);
+          setTable(carried.table);
           setBase(fresh);
         }
       }
@@ -221,6 +225,13 @@ export const FolderFormDialog = ({
             hint={t('compliance.folderForm.viewersHint')}
           >
             <PeoplePicker value={viewers} onChange={setViewers} />
+          </Field>
+          <Field hint={t('compliance.folderForm.tableHint')}>
+            <Checkbox
+              label={t('compliance.folderForm.table')}
+              checked={table !== null}
+              onChange={(event) => setTable(event.target.checked ? 'negativeLists' : null)}
+            />
           </Field>
         </div>
 

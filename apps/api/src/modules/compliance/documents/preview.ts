@@ -474,16 +474,43 @@ export const numberText = (raw: string): string => {
   return String(Number(value.toPrecision(15)));
 };
 
-/** One worksheet's first rows as cell text, bounded by the preview's limits and its budget. */
+/** How much of a workbook one read carries; what is past a bound is reported as `truncated`. */
+export interface WorkbookLimits {
+  sheets: number;
+  rows: number;
+  columns: number;
+  /** Each cell's text is cut to this. */
+  cellChars: number;
+  /** All the sheets together. */
+  characters: number;
+  /** The most of any one sheet's part, and of the shared strings, that is inflated. */
+  partBytes: number;
+  /** The most of all the sheets' parts together. */
+  sheetsBytes: number;
+}
+
+const PREVIEW_WORKBOOK: WorkbookLimits = {
+  ...COMPLIANCE_PREVIEW_LIMITS,
+  cellChars: CELL_CHARS,
+  partBytes: PART_PREFIX_BYTES,
+  sheetsBytes: PART_PREFIX_BYTES * COMPLIANCE_PREVIEW_LIMITS.sheets,
+};
+
+/** The cells that hold a real date, as Excel keeps one: by the row's place in the grid, its columns. */
+export type DateCells = ReadonlyMap<number, ReadonlySet<number>>;
+
+/** One worksheet's first rows as cell text, bounded by the read's limits and its budget. */
 export const readSheetRows = (
   xml: string,
   shared: readonly string[],
   formats: readonly CellFormat[],
   date1904: boolean,
   budget: PreviewBudget = previewBudget(),
-): { rows: string[][]; truncated: boolean } => {
-  const { rows: maxRows, columns: maxColumns } = COMPLIANCE_PREVIEW_LIMITS;
+  limits: WorkbookLimits = PREVIEW_WORKBOOK,
+): { rows: string[][]; truncated: boolean; dates: DateCells } => {
+  const { rows: maxRows, columns: maxColumns } = limits;
   const grid: string[][] = [];
+  const dates = new Map<number, Set<number>>();
   let truncated = false;
   let row: string[] | null = null;
   let cell: { column: number | null; type: string; style: number } | null = null;
@@ -529,24 +556,26 @@ export const readSheetRows = (
     } else if (event.name === 'c' && row !== null && cell !== null) {
       const raw = decodeXml(value ?? '');
       let text = raw;
+      let date = false;
       if (cell.type === 's') text = shared[Number(raw)] ?? '';
       else if (cell.type === 'b') text = raw === '1' ? 'TRUE' : 'FALSE';
       else if (cell.type === 'n' && raw !== '') {
         const format = formats[cell.style] ?? null;
-        text =
-          format !== null && Number.isFinite(Number(raw))
-            ? serialText(Number(raw), format, date1904)
-            : numberText(raw);
+        const printed = format !== null && Number.isFinite(Number(raw));
+        text = printed ? serialText(Number(raw), format, date1904) : numberText(raw);
+        date = printed && format !== 'time';
       }
       const column = cell.column ?? row.length;
       if (column < maxColumns) {
-        const shown = clip(text, CELL_CHARS);
+        const shown = clip(text, limits.cellChars);
         if (!spend(budget, shown.length)) {
           truncated = true;
           return false;
         }
         while (row.length < column) row.push('');
         row[column] = shown;
+        // The row being read is the next of the grid.
+        if (date) dates.set(grid.length, (dates.get(grid.length) ?? new Set()).add(column));
       } else if (text !== '') {
         truncated = true;
       }
@@ -563,7 +592,7 @@ export const readSheetRows = (
   // Trailing empty cells and rows carry nothing.
   for (const line of grid) while (line.length > 0 && line[line.length - 1] === '') line.pop();
   while (grid.length > 0 && (grid[grid.length - 1] ?? []).length === 0) grid.pop();
-  return { rows: grid, truncated };
+  return { rows: grid, truncated, dates };
 };
 
 const HIDDEN_STATES: ReadonlySet<string> = new Set(['hidden', 'veryHidden']);
@@ -645,15 +674,25 @@ const previewDocx = async (buffer: Buffer, deadline: number): Promise<Compliance
   return { kind: 'document', blocks, truncated: truncated || !complete };
 };
 
-const previewXlsx = async (buffer: Buffer, deadline: number): Promise<CompliancePreviewDto> => {
+/** A workbook's visible sheets as rows of cell text, or null for one whose sheets cannot be told. */
+/** A sheet as it is read: what a preview shows of it, and which of its cells are real dates. */
+export interface WorkbookSheet extends CompliancePreviewSheetDto {
+  dates: DateCells;
+}
+
+const readSheets = async (
+  buffer: Buffer,
+  limits: WorkbookLimits,
+  deadline: number,
+): Promise<{ sheets: WorkbookSheet[]; truncated: boolean } | null> => {
   const zip = await openZip(buffer);
   const workbook = partOf(zip, 'xl/workbook.xml');
   const rels = partOf(zip, 'xl/_rels/workbook.xml.rels');
-  if (workbook === null || rels === null) return { kind: 'unavailable' };
+  if (workbook === null || rels === null) return null;
   const workbookXml = await inflatePrefix(workbook, SMALL_PART_BYTES, deadline);
   const relsXml = await inflatePrefix(rels, SMALL_PART_BYTES, deadline);
   // Without the whole tab list and its relationships, the sheets cannot be told apart reliably.
-  if (!workbookXml.complete || !relsXml.complete) return { kind: 'unavailable' };
+  if (!workbookXml.complete || !relsXml.complete) return null;
   const { sheets, date1904 } = visibleSheets(
     workbookXml.buffer.toString('utf8'),
     relsXml.buffer.toString('utf8'),
@@ -672,33 +711,61 @@ const previewXlsx = async (buffer: Buffer, deadline: number): Promise<Compliance
   const sharedPart = partOf(zip, 'xl/sharedStrings.xml');
   let shared: string[] = [];
   if (sharedPart !== null) {
-    const strings = await inflatePrefix(sharedPart, PART_PREFIX_BYTES, deadline);
+    const strings = await inflatePrefix(sharedPart, limits.partBytes, deadline);
     partsCut ||= !strings.complete;
     shared = readSharedStrings(strings.buffer.toString('utf8'));
   }
 
-  const budget = previewBudget();
-  const out: CompliancePreviewSheetDto[] = [];
+  const budget: PreviewBudget = { left: limits.characters };
+  const out: WorkbookSheet[] = [];
   const seen = new Set<string>();
-  let truncated = partsCut || sheets.length > COMPLIANCE_PREVIEW_LIMITS.sheets;
-  for (const sheet of sheets.slice(0, COMPLIANCE_PREVIEW_LIMITS.sheets)) {
+  let truncated = partsCut || sheets.length > limits.sheets;
+  let bytesLeft = limits.sheetsBytes;
+  for (const sheet of sheets.slice(0, limits.sheets)) {
     // Two tabs pointing at one part are one sheet: read once.
     if (seen.has(sheet.path)) continue;
     seen.add(sheet.path);
     const part = partOf(zip, sheet.path);
     if (part === null) continue;
-    if (budget.left <= 0) {
+    if (budget.left <= 0 || bytesLeft <= 0) {
       truncated = true;
       break;
     }
-    const { buffer: xml, complete } = await inflatePrefix(part, PART_PREFIX_BYTES, deadline);
-    const read = readSheetRows(xml.toString('utf8'), shared, formats, date1904, budget);
+    const most = Math.min(limits.partBytes, bytesLeft);
+    const { buffer: xml, complete } = await inflatePrefix(part, most, deadline);
+    bytesLeft -= xml.length;
+    const read = readSheetRows(xml.toString('utf8'), shared, formats, date1904, budget, limits);
     // A part cut short whose rows all fit is cut in its tail, past the rows shown — still cut.
     const cut = read.truncated || !complete || partsCut;
     truncated ||= cut;
-    out.push({ name: sheet.name, rows: read.rows, truncated: cut });
+    out.push({ name: sheet.name, rows: read.rows, truncated: cut, dates: read.dates });
   }
-  return { kind: 'sheets', sheets: out, truncated };
+  return { sheets: out, truncated };
+};
+
+const previewXlsx = async (buffer: Buffer, deadline: number): Promise<CompliancePreviewDto> => {
+  const read = await readSheets(buffer, PREVIEW_WORKBOOK, deadline);
+  if (read === null) return { kind: 'unavailable' };
+  const sheets = read.sheets.map(({ name, rows, truncated }) => ({ name, rows, truncated }));
+  return { kind: 'sheets', sheets, truncated: read.truncated };
+};
+
+/**
+ * A workbook read for its rows rather than shown — a bulk upload (`negative-lists/`). Under the same
+ * rules as a preview and with the caller's own bounds; null for one that does not read, whether it is
+ * damaged, protected by a password, or took too long.
+ */
+export const readWorkbook = async (
+  buffer: Buffer,
+  limits: WorkbookLimits,
+  deadline: number,
+): Promise<{ sheets: WorkbookSheet[]; truncated: boolean } | null> => {
+  try {
+    return await readSheets(buffer, limits, deadline);
+  } catch (error) {
+    if (error instanceof PreviewUnavailable) return null;
+    throw error;
+  }
 };
 
 /**

@@ -1448,6 +1448,10 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The job on «كارنيه الموظف» is the title alone** (owner, 2026-12-30). What a job's name carries between brackets is
+  left off the card: «اخصائى صراف الى ( موتوسيكل )» prints as «اخصائى صراف الى». Every kind of crew leader prints as
+  «قائد طاقم», so «قائد طاقم صراف الى» does too.
+  - Only the card changes. The job keeps its full name in the profile, the lists, the contract and «إقرار الاستلام».
 - **«عرض مهمات الموظفين» is no longer in «الخدمة الذاتية للموظفين»** (owner, 2026-12-29: «عايز أشيل دا عرض مهمات
   الموظفين من الخدمة الذاتية للموظفين»). Only IT staff can be given a task, so every other employee had a
   «تقنية المعلومات» section with one empty page. It is gone from their sidebar, and the page no longer opens for them.

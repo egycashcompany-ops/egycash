@@ -18,6 +18,7 @@ import {
   loadImage,
   type IdCardFace,
 } from './card-render';
+import { cardJobTitle } from './card-job-title';
 
 export interface IdCardCanvases {
   front: HTMLCanvasElement;
@@ -38,7 +39,7 @@ export const faceOf = (
   job:
     data?.jobTitle === null || data?.jobTitle === undefined
       ? ''
-      : data.jobTitle.ar || data.jobTitle[locale],
+      : cardJobTitle(data.jobTitle.ar || data.jobTitle[locale]),
   number: data?.employeeNumber ?? '',
   code: data?.code ?? '',
   nationalId: data?.nationalId ?? '',

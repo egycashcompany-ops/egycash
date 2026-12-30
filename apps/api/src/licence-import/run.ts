@@ -27,7 +27,7 @@ import { securityWeaponLicenseRepository } from '../modules/security/weapon-lice
 import { securityProfessionalLicenceRepository } from '../modules/security/professional-licences';
 import { normalizeArabic } from '../modules/hr/shared/arabic';
 import { readNameCell, type NameCell } from './names';
-import { readRow } from './reading';
+import { readRow, type RowReading } from './reading';
 import { indexDirectory, matchName, type DirectoryPerson, type NameMatch } from './match';
 import { suggestPeople } from './suggest';
 import {

@@ -182,6 +182,21 @@ export const orgUnitLabel = (
 ): string => `${unit.name[locale]} — ${unit.code}`;
 
 /**
+ * An Arabic date opened with a RIGHT-TO-LEFT MARK, so it reads as one piece wherever it stands.
+ *
+ * `ar-EG` puts that mark (U+200F) before each «/» of a date and none before the first number. The
+ * browser gives a number the direction of what comes before it, so inside `dir="ltr"`, or after a
+ * Latin word («contract.pdf · », «12 KB · »), the day stayed on the left by itself and the rest went
+ * right to left: 7 January 2026 read «072026/01/» (owner, 2026-12-30: «صلّح باقي التواريخ»). After
+ * Arabic text the mark changes nothing, and in Arabic-Indic digits, which the browser keeps together
+ * by itself, it is there only so both digits write one text. Left as they are: a text that opens with
+ * a word, and one of numbers only — a 24-hour time, a day's number — so two times around an arrow keep
+ * their order.
+ */
+export const asOneDate = (text: string): string =>
+  /^\p{Nd}.*[\u200F\u0621-\u064A]/u.test(text) ? `\u200F${text}` : text;
+
+/**
  * A date in the reader's language and digits. `options` replaces the default `dateStyle: 'medium'`
  * for a screen that needs another shape — a month and a year, a weekday — and never carries a
  * `numberingSystem`: the digits are the reader's.
@@ -192,7 +207,7 @@ export const formatDate = (
   options: Intl.DateTimeFormatOptions = { dateStyle: 'medium' },
 ): string => {
   const d = toDate(value);
-  return d === null ? PLACEHOLDER : readerDateTimeFormat(locale, options).format(d);
+  return d === null ? PLACEHOLDER : asOneDate(readerDateTimeFormat(locale, options).format(d));
 };
 
 /** A date and a time, in the reader's language and digits; `options` as for `formatDate`. */
@@ -202,7 +217,7 @@ export const formatDateTime = (
   options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' },
 ): string => {
   const d = toDate(value);
-  return d === null ? PLACEHOLDER : readerDateTimeFormat(locale, options).format(d);
+  return d === null ? PLACEHOLDER : asOneDate(readerDateTimeFormat(locale, options).format(d));
 };
 
 /**
@@ -219,7 +234,9 @@ export const formatArabicDate = (
   const d = toDate(value);
   if (d === null) return PLACEHOLDER;
   const tag = locale === 'ar' ? arabicTag() : ARABIC_LATIN_TAG;
-  return cachedFormat('date', tag, options, () => new Intl.DateTimeFormat(tag, options)).format(d);
+  return asOneDate(
+    cachedFormat('date', tag, options, () => new Intl.DateTimeFormat(tag, options)).format(d),
+  );
 };
 
 /**
@@ -233,7 +250,7 @@ export const formatBusinessDateTime = (
   locale: Locale,
 ): string => {
   const d = toDate(value);
-  return d === null ? PLACEHOLDER : businessDateTimeFormat(locale).format(d);
+  return d === null ? PLACEHOLDER : asOneDate(businessDateTimeFormat(locale).format(d));
 };
 
 /** Cached like every reader formatter (`cachedFormat`) — the ATM boards write it on every tick. */

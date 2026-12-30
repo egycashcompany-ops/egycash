@@ -94,7 +94,7 @@ export const InsuranceCardsPage = (): JSX.Element => {
       header: t('medical.insurance.window'),
       // Printed plainly. Not coloured when the end date has passed (D13).
       render: (r) => (
-        <span dir="ltr" className="text-xs">
+        <span className="text-xs">
           {`${formatDate(r.startsOn, locale)} — ${r.endsOn === null ? '…' : formatDate(r.endsOn, locale)}`}
         </span>
       ),

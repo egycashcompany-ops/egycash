@@ -212,7 +212,7 @@ export const MedicalHistoryPanel = ({ employeeId }: { employeeId: string }): JSX
               <span className="text-sm font-medium text-slate-900 dark:text-slate-100">
                 {t(`medical.event.type.${event.type}`)}
               </span>
-              <span className="text-xs text-slate-500 dark:text-slate-400" dir="ltr">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 {formatDate(event.occurredOn, locale)}
               </span>
             </div>
@@ -231,7 +231,7 @@ export const MedicalHistoryPanel = ({ employeeId }: { employeeId: string }): JSX
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{event.provider}</p>
             )}
             {event.validUntil !== null && (
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" dir="ltr">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {`${t('medical.event.validUntil')}: ${formatDate(event.validUntil, locale)}`}
               </p>
             )}

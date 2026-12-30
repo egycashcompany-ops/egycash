@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import {
   currentDigits,
   formatAmount,
+  formatArabicDate,
   formatBusinessDateTime,
   formatDate,
   formatDateTime,
@@ -133,6 +134,41 @@ describe('a reader who chose Arabic-Indic digits', () => {
       expect(readerNumberFormat('ar').format(12)).toBe('١٢');
     });
     expect(readerNumberFormat('ar').format(12)).toBe('12');
+  });
+});
+
+describe('an Arabic date beside Latin text', () => {
+  const DAY = '2026-01-07T10:00:00.000Z';
+
+  it('opens with a right-to-left mark, so its day never leaves the rest of it', () => {
+    // Without it `contract.pdf · 07/01/2026` was drawn with the 07 beside the file's name.
+    expect(formatDate(DAY, 'ar')).toBe('\u200F07\u200F/01\u200F/2026');
+    expect(formatDateTime(DAY, 'ar')).toMatch(/^\u200F07\u200F\/01\u200F\/2026، /u);
+    expect(formatBusinessDateTime(DAY, 'ar')).toBe('\u200F07\u200F/01\u200F/2026، 12:00 م');
+    expect(formatDate(DAY, 'ar', { dateStyle: 'long' })).toBe('\u200F7 يناير 2026');
+    // «الذهب» keeps its Arabic dates in the English interface, where the page itself is Latin.
+    expect(formatArabicDate(DAY, 'en')).toBe('\u200F07\u200F/01\u200F/2026');
+  });
+
+  it('has none where it opens with a word, or holds numbers only', () => {
+    expect(formatDate(DAY, 'ar', { month: 'long', year: 'numeric' })).toBe('يناير 2026');
+    expect(formatDate(DAY, 'ar', { day: 'numeric' })).toBe('7');
+    expect(
+      formatDateTime(DAY, 'ar', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Africa/Cairo',
+      }),
+    ).toBe('12:00');
+  });
+
+  it('is the same text in Arabic-Indic digits, and English has no mark', () => {
+    expect(formatDate(DAY, 'en')).toBe('7 Jan 2026');
+    withReaderDigits('arab', () => {
+      expect(formatDate(DAY, 'ar')).toBe('\u200F٠٧\u200F/٠١\u200F/٢٠٢٦');
+      expect(formatDate(DAY, 'ar', { year: 'numeric' })).toBe('٢٠٢٦');
+    });
   });
 });
 

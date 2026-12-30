@@ -174,7 +174,8 @@ export const DeviceHealthPage = (): JSX.Element => {
       header: t('attendance.devices.span'),
       render: (row) => (
         <span className="text-xs" dir="ltr">
-          {formatBusinessDateTime(row.firstAt, locale)} → {formatBusinessDateTime(row.lastAt, locale)}
+          <bdi>{formatBusinessDateTime(row.firstAt, locale)}</bdi> →{' '}
+          <bdi>{formatBusinessDateTime(row.lastAt, locale)}</bdi>
         </span>
       ),
     },

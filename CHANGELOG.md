@@ -2102,6 +2102,13 @@ its entry here in the same PR.
 - **The dates on «العطلات الرسمية» read `2026/01/07`, instead of «072026/01/»** (owner, 2026-12-29: «عايزك تعدل التاريخ
   هنا»). In Arabic the page printed the parts of every date out of order; they now read as on the other leave pages.
   The dates themselves were right.
+- **No Arabic date is printed with its parts out of order any more, on any page** (owner, 2026-12-30: «صلّح باقي
+  التواريخ»). The day left the rest of the date where the date stood in a left-to-right cell (the attendance decisions
+  and corrections, «إسناد الورديات», «أجهزة البصمة», «دورات تقييم الأداء», «الجلسات النشطة»…) or after a Latin word (the
+  file names in an employee's papers, a size in «KB»). It is corrected once, in what writes every date of the web app.
+  The dates themselves were right, and those that already read well are unchanged.
+  - In «أجهزة البصمة» the first and the last punch keep their order around the arrow. In «التأمين الطبي» a card's period
+    reads from the right, as the other periods do.
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

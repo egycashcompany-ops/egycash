@@ -3,6 +3,7 @@
 // formatNumber / formatDate / formatDateTime (same options, same «—», English byte-identical);
 // only the Arabic numbering system is Latin. The shared helpers keep every other module's digits.
 import { type Locale } from '@ecms/contracts';
+import { asOneDate } from '../../../shared/lib/format';
 
 const PLACEHOLDER = '—';
 const NUMBER = new Intl.NumberFormat('en-US'); // = shared formatNumber's English
@@ -23,9 +24,9 @@ export const latinNumber = (value: number | null | undefined): string =>
   value === null || value === undefined ? PLACEHOLDER : NUMBER.format(value);
 export const latinDate = (value: string | Date | null | undefined, locale: Locale): string => {
   const d = toDate(value);
-  return d === null ? PLACEHOLDER : DATE[locale].format(d);
+  return d === null ? PLACEHOLDER : asOneDate(DATE[locale].format(d));
 };
 export const latinDateTime = (value: string | Date | null | undefined, locale: Locale): string => {
   const d = toDate(value);
-  return d === null ? PLACEHOLDER : DATE_TIME[locale].format(d);
+  return d === null ? PLACEHOLDER : asOneDate(DATE_TIME[locale].format(d));
 };

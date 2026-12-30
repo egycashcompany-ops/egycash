@@ -59,14 +59,21 @@ export const toComplianceDocumentDto = (
   version: doc.__v,
 });
 
-/** A row of the negative lists, the same for everyone who may read it. */
-export const toComplianceEntryDto = (doc: ComplianceEntryDoc): ComplianceEntryDto => ({
+/**
+ * A row of the negative lists, the same for everyone who may read it. `owner` is no part of it any more
+ * and is sent for a page left open since the table's first day (2026-12-30), which fails without it: it
+ * can go with the next change here.
+ */
+export const toComplianceEntryDto = (
+  doc: ComplianceEntryDoc,
+): ComplianceEntryDto & { owner: null } => ({
   id: String(doc._id),
   folderId: String(doc.folderId),
   list: doc.list,
   values: Object.fromEntries(
     COMPLIANCE_LIST_FIELDS[doc.list].map((field) => [field, doc.values[field] ?? null]),
   ),
+  owner: null,
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
   version: doc.__v,

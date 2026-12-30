@@ -406,8 +406,9 @@ describe('rows entered in the form', () => {
     const all = await entries(manager);
     expect(names(all)).toEqual(['أحمد تجريبي', 'باسم', 'جمال']);
     for (const reader of [readerA, readerB]) {
-      // The same rows, to the last cell.
+      // The same rows, to the last cell; nothing says who entered one.
       expect(await entries(reader)).toEqual(all);
+      expect(JSON.stringify(all)).not.toContain('ownerEmployeeId');
       expect(names(await entries(reader, 'list=persons&search=باسم'))).toEqual(['باسم']);
       expect(names(await entries(reader, 'list=persons&nationality=مصري'))).toEqual([
         'أحمد تجريبي',

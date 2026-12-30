@@ -23298,6 +23298,8 @@ const en: Record<string, string> = {
   'compliance.folderForm.viewers': 'Who sees this folder',
   'compliance.folderForm.viewersHint':
     'Only the people chosen here see the folder and its files; they can open and download them, nothing more. Someone with no active account sees it once their account is active.',
+  'compliance.folderForm.viewersHintTable':
+    'Only the people chosen here see the folder. They see every row of the lists, filter and print them, and open and download its files, but change nothing. Someone with no active account sees it once their account is active.',
   'compliance.folderForm.cover': 'Folder picture',
   'compliance.folderForm.coverAdd': 'Add a picture',
   'compliance.folderForm.coverChange': 'Change the picture',
@@ -46536,6 +46538,8 @@ const ar: Record<string, string> = {
   'compliance.folderForm.viewers': 'من يطّلع على هذا المجلد',
   'compliance.folderForm.viewersHint':
     'لا يرى المجلد وملفاته إلا من تختارهم هنا، ولهم أن يفتحوا الملفات وينزّلوها فقط. ومن ليس لديه حساب مفعل يراه عند تفعيل حسابه.',
+  'compliance.folderForm.viewersHintTable':
+    'لا يرى المجلد إلا من تختارهم هنا. يرون كل صفوف القوائم ويفلترونها ويطبعونها، ويفتحون ملفاته وينزّلونها، ولا يغيّرون شيئًا. ومن ليس لديه حساب مفعل يراه عند تفعيل حسابه.',
   'compliance.folderForm.cover': 'صورة المجلد',
   'compliance.folderForm.coverAdd': 'إضافة صورة',
   'compliance.folderForm.coverChange': 'تغيير الصورة',

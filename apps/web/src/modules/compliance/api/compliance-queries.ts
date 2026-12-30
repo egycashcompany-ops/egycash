@@ -198,10 +198,12 @@ export const useEntries = (folderId: string, params: api.EntryListParams) =>
     refetchOnWindowFocus: true,
   });
 
+/** What a list's filters offer — read again with its rows, or a choice corrected since would find none. */
 export const useEntryOptions = (folderId: string, list: ComplianceList) =>
   useQuery({
     queryKey: entryOptionsKey(folderId, list),
     queryFn: () => api.entryOptions(folderId, list),
+    refetchOnWindowFocus: true,
   });
 
 /** What a write to the rows changes: the lists and their filters, and the folder's row count. */

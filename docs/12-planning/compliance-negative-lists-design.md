@@ -66,13 +66,14 @@ the lists name a person once per case; an entity's or a legal person's name. Com
   write nothing — not in the form, not by an upload, not a deletion.
 - **The manager** is the holder of `complianceFile.manage`, and every write is theirs alone. Each write
   is refused to anyone else twice, by its route and by the service.
-- **To share the folder is therefore to show the whole list.** Nobody can see only a part of it.
+- **To share the folder is therefore to show the whole list.** Nobody can see only a part of it, and the
+  folder's form says so under the people chosen.
 
 On its first day the table let the folder's people enter rows, each seeing their own. A row one of them
 entered then still names its writer (`ownerEmployeeId`; null on every other row). It is a row of the
 list like any other: everyone reads it, the manager corrects or deletes it, and a new row or an upload
 is compared with it. The field stays in the unique index for those rows' sake — two people could enter
-one name — and nothing else reads it.
+one name — and nothing else reads it. A name stored twice so is corrected by an upload in both places.
 
 ## 4. The form
 

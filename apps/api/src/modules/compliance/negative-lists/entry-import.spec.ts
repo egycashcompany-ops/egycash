@@ -339,6 +339,17 @@ describe('an upload set against the rows there are', () => {
     });
   });
 
+  it('corrects a name stored twice in both places, and counts neither as missing', () => {
+    const twin = stored({ ...known.values, alias: 'كُتب باليد' });
+    const cells = { ...known.values, nationality: 'سوري' };
+    const plan = planList(sheetOf(cells), [known, twin]);
+    expect(plan.updates.map(({ row, values }) => [row, values.nationality, values.alias])).toEqual([
+      [known, 'سوري', known.values.alias],
+      [twin, 'سوري', 'كُتب باليد'],
+    ]);
+    expect(plan).toMatchObject({ adds: [], unchanged: 0, missing: [] });
+  });
+
   it('never clears a cell the workbook left empty', () => {
     const plan = planList(
       sheetOf({ name: 'أحمد', nationalId: '**********0001', caseNo: '1', nationality: null }),

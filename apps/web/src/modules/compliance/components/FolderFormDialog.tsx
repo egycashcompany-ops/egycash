@@ -222,7 +222,11 @@ export const FolderFormDialog = ({
           </Field>
           <Field
             label={t('compliance.folderForm.viewers')}
-            hint={t('compliance.folderForm.viewersHint')}
+            hint={t(
+              table === null
+                ? 'compliance.folderForm.viewersHint'
+                : 'compliance.folderForm.viewersHintTable',
+            )}
           >
             <PeoplePicker value={viewers} onChange={setViewers} />
           </Field>

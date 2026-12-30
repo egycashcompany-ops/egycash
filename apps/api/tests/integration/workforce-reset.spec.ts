@@ -236,7 +236,7 @@ describe('a dry run', () => {
       // department's shelf — a viewer who is gone matches nobody.
       'compliance_document_access',
       'compliance_folders',
-      // The negative lists name who entered each row; the row is about whom the company screens.
+      // A row of the negative lists may name who entered it; it is about whom the company screens.
       'compliance_list_entries',
       // An accident is a record about the VEHICLE and the money, with the driver named on it —
       // so it is kept, and the report has to say it holds a person's id.

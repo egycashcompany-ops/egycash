@@ -1,0 +1,289 @@
+// A workbook read as the negative lists (compliance-negative-lists-design.md §6). Two pure steps:
+//
+//   * READ — each visible sheet is one of the three lists, told by its column headings and never by
+//     its name or its place, so a sheet renamed or moved is still read. The headings are looked for
+//     in the first rows, since a sheet may open with a title;
+//   * PLAN — each row is set against the rows the writer already has: new, changed, unchanged, or
+//     left out with the reason.
+//
+// Nothing here writes. The preview shows the plan; the same workbook sent again to apply is planned
+// again against the rows as they then stand.
+import {
+  COMPLIANCE_IMPORT_ROWS,
+  COMPLIANCE_LISTS,
+  COMPLIANCE_LIST_FIELDS,
+  COMPLIANCE_LIST_HEADINGS,
+  ErrorCodes,
+  complianceDaysIn,
+  complianceEntryKey,
+  complianceFieldMax,
+  complianceHeadingKey,
+  tidyComplianceText,
+  type ComplianceEntryField,
+  type ComplianceEntryValues,
+  type ComplianceImportColumnDto,
+  type ComplianceImportProblem,
+  type ComplianceImportProblemDto,
+  type ComplianceList,
+} from '@ecms/contracts';
+import { AppError } from '../../../shared/errors';
+import { readWorkbook } from '../documents/preview';
+import { type StoredRow } from './entry.repository';
+
+/** The headings stand in one of the first rows; below that a sheet is not one of the lists. */
+const HEADING_ROWS = 10;
+/** A name and at least one more column of the list: «الاسم» alone heads many a sheet. */
+const COLUMNS_NEEDED = 2;
+
+const LIMITS = {
+  sheets: 20,
+  rows: COMPLIANCE_IMPORT_ROWS,
+  columns: 60,
+  // One more than the longest cell kept, so a longer one is seen to be too long, never cut short.
+  cellChars: 10_001,
+  characters: 20_000_000,
+  partBytes: 32 * 1024 * 1024,
+} as const;
+const DEADLINE_MS = 30_000;
+
+export interface SheetRow {
+  sheet: string;
+  /** The row's number in the sheet, as Excel shows it. */
+  row: number;
+  values: ComplianceEntryValues;
+}
+
+export interface SheetList {
+  list: ComplianceList;
+  sheets: string[];
+  rows: SheetRow[];
+}
+
+/** 422 — the workbook cannot be read as the lists; nothing was written. */
+export const workbookRefused = (code: 'unreadable' | 'noList' | 'tooLarge'): AppError =>
+  new AppError(
+    ErrorCodes.COMPLIANCE_IMPORT_UNREADABLE,
+    422,
+    'the workbook could not be read as the negative lists',
+    { details: [{ field: 'file', code, message: code }] },
+  );
+
+const HEADINGS: ReadonlyMap<ComplianceList, ReadonlyMap<string, ComplianceEntryField>> = new Map(
+  COMPLIANCE_LISTS.map((list) => [
+    list,
+    new Map(
+      COMPLIANCE_LIST_FIELDS[list].flatMap((field) =>
+        (COMPLIANCE_LIST_HEADINGS[list][field] ?? []).map(
+          (heading) => [complianceHeadingKey(heading), field] as const,
+        ),
+      ),
+    ),
+  ]),
+);
+
+/** What heads the running number every sheet starts with; the table numbers nothing. */
+const SERIAL_HEADINGS: ReadonlySet<string> = new Set(
+  ['م', 'مسلسل', 'المسلسل', 'رقم مسلسل', 'الرقم المسلسل', 'ت'].map(complianceHeadingKey),
+);
+
+/** The list a row of headings belongs to and which column each of its fields is in, or null. */
+export const listOfHeadings = (
+  cells: readonly string[],
+): { list: ComplianceList; columns: Map<ComplianceEntryField, number> } | null => {
+  let best: { list: ComplianceList; columns: Map<ComplianceEntryField, number> } | null = null;
+  for (const [list, headings] of HEADINGS) {
+    const columns = new Map<ComplianceEntryField, number>();
+    cells.forEach((text, column) => {
+      // The workbook writes a note under some headings («ترجمة غير رسمية»), on a line of its own.
+      const field =
+        headings.get(complianceHeadingKey(text)) ??
+        headings.get(complianceHeadingKey(text.trim().split('\n')[0] ?? ''));
+      if (field !== undefined && !columns.has(field)) columns.set(field, column);
+    });
+    if (!columns.has('name') || columns.size < COLUMNS_NEEDED) continue;
+    if (best === null || columns.size > best.columns.size) best = { list, columns };
+  }
+  return best;
+};
+
+/** A real date cell arrives as `yyyy-mm-dd`; the lists write a day first, as every text cell does. */
+const dayFirst = (text: string): string => {
+  const real = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  return real === null ? text : `${Number(real[3])}/${Number(real[2])}/${real[1]}`;
+};
+
+/** The rows under one sheet's headings; a row with nothing in any of the list's columns is none. */
+const rowsUnder = (
+  sheet: string,
+  grid: readonly (readonly string[])[],
+  headingRow: number,
+  columns: ReadonlyMap<ComplianceEntryField, number>,
+): SheetRow[] => {
+  const rows: SheetRow[] = [];
+  for (let index = headingRow + 1; index < grid.length; index += 1) {
+    const values: ComplianceEntryValues = {};
+    let filled = false;
+    for (const [field, column] of columns) {
+      const text = dayFirst(tidyComplianceText(grid[index]?.[column] ?? ''));
+      values[field] = text === '' ? null : text;
+      filled ||= text !== '';
+    }
+    if (filled) rows.push({ sheet, row: index + 1, values });
+  }
+  return rows;
+};
+
+/** 0 → «A», 27 → «AB»: a column as Excel names it. */
+const columnLetters = (index: number): string => {
+  let letters = '';
+  for (let left = index; left >= 0; left = Math.floor(left / 26) - 1) {
+    letters = String.fromCharCode(65 + (left % 26)) + letters;
+  }
+  return letters;
+};
+
+/** The columns under a list's headings that hold text and that nothing reads. */
+const unreadColumns = (
+  sheet: string,
+  grid: readonly (readonly string[])[],
+  headingRow: number,
+  columns: ReadonlyMap<ComplianceEntryField, number>,
+): ComplianceImportColumnDto[] => {
+  const read = new Set(columns.values());
+  const headings = grid[headingRow] ?? [];
+  const holding = new Set<number>();
+  for (const line of grid.slice(headingRow + 1)) {
+    line.forEach((text, column) => {
+      if (!read.has(column) && text.trim() !== '') holding.add(column);
+    });
+  }
+  return [...holding]
+    .sort((a, b) => a - b)
+    .filter((column) => !SERIAL_HEADINGS.has(complianceHeadingKey(headings[column] ?? '')))
+    .map((column) => ({
+      sheet,
+      column: columnLetters(column),
+      heading: tidyComplianceText(headings[column] ?? '')
+        .replace(/\n/g, ' ')
+        .slice(0, 100),
+    }));
+};
+
+export interface ListsRead {
+  lists: SheetList[];
+  unknownSheets: string[];
+  unknownColumns: ComplianceImportColumnDto[];
+}
+
+/** The lists a workbook holds, and what of it is none of them: whole sheets, and columns. */
+export const readLists = async (buffer: Buffer): Promise<ListsRead> => {
+  const workbook = await readWorkbook(buffer, LIMITS, Date.now() + DEADLINE_MS);
+  if (workbook === null) throw workbookRefused('unreadable');
+  // Half a workbook is not read: a list cut short would look like rows taken out of it.
+  if (workbook.truncated) throw workbookRefused('tooLarge');
+
+  const found = new Map<ComplianceList, SheetList>();
+  const unknownSheets: string[] = [];
+  const unknownColumns: ComplianceImportColumnDto[] = [];
+  for (const { name, rows: grid } of workbook.sheets) {
+    let headingRow = -1;
+    let known: ReturnType<typeof listOfHeadings> = null;
+    for (let index = 0; index < Math.min(HEADING_ROWS, grid.length) && known === null; index += 1) {
+      known = listOfHeadings(grid[index] ?? []);
+      headingRow = index;
+    }
+    if (known === null) {
+      if (grid.length > 0) unknownSheets.push(name);
+      continue;
+    }
+    const entry = found.get(known.list) ?? { list: known.list, sheets: [], rows: [] };
+    entry.sheets.push(name);
+    // `concat`, not a spread: a list of twenty thousand rows is too many arguments for one call.
+    entry.rows = entry.rows.concat(rowsUnder(name, grid, headingRow, known.columns));
+    unknownColumns.push(...unreadColumns(name, grid, headingRow, known.columns));
+    found.set(known.list, entry);
+  }
+  if (found.size === 0) throw workbookRefused('noList');
+  return {
+    lists: COMPLIANCE_LISTS.flatMap((list) => found.get(list) ?? []),
+    unknownSheets,
+    unknownColumns,
+  };
+};
+
+export interface ListPlan {
+  adds: ComplianceEntryValues[];
+  updates: { row: StoredRow; values: ComplianceEntryValues }[];
+  unchanged: number;
+  leftOut: number;
+  /** The rows the writer has that the workbook does not. */
+  missing: StoredRow[];
+  problems: ComplianceImportProblemDto[];
+}
+
+/** The cell of each list that says when it was published. */
+const publishedIn = (list: ComplianceList): ComplianceEntryField =>
+  list === 'persons' ? 'publishedOn' : 'gazette';
+
+/**
+ * One list of the workbook against the writer's rows. A cell left empty in the workbook, or a
+ * column it does not have, leaves what the table has: an upload corrects and completes, and only a
+ * person clears a cell.
+ */
+export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPlan => {
+  const { list } = from;
+  const byKey = new Map(stored.map((row) => [row.key, row]));
+  const seen = new Set<string>();
+  const plan: ListPlan = {
+    adds: [],
+    updates: [],
+    unchanged: 0,
+    leftOut: 0,
+    missing: [],
+    problems: [],
+  };
+  for (const { sheet, row, values } of from.rows) {
+    const say = (problem: ComplianceImportProblem): void => {
+      plan.problems.push({ sheet, row, problem });
+    };
+    const leaveOut = (problem: ComplianceImportProblem): void => {
+      plan.leftOut += 1;
+      say(problem);
+    };
+    if ((values.name ?? '') === '') {
+      leaveOut('noName');
+      continue;
+    }
+    const key = complianceEntryKey(list, values);
+    if (seen.has(key)) {
+      leaveOut('repeated');
+      continue;
+    }
+    seen.add(key);
+    const cells = Object.entries(values) as [ComplianceEntryField, string | null][];
+    if (cells.some(([field, text]) => (text ?? '').length > complianceFieldMax(field))) {
+      leaveOut('tooLong');
+      continue;
+    }
+    const published = values[publishedIn(list)] ?? null;
+    if (published !== null && complianceDaysIn(published).length === 0) say('noDay');
+
+    const before = byKey.get(key);
+    if (before === undefined) {
+      plan.adds.push(values);
+      continue;
+    }
+    const changed = cells.filter(
+      ([field, text]) => text !== null && text !== (before.values[field] ?? null),
+    );
+    if (changed.length === 0) plan.unchanged += 1;
+    else {
+      plan.updates.push({
+        row: before,
+        values: { ...before.values, ...Object.fromEntries(changed) },
+      });
+    }
+  }
+  plan.missing = stored.filter((row) => !seen.has(row.key));
+  return plan;
+};

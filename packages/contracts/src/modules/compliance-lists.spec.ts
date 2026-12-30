@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMPLIANCE_LISTS,
+  COMPLIANCE_LIST_FIELDS,
+  COMPLIANCE_LIST_HEADINGS,
+  CreateComplianceEntrySchema,
+  ListComplianceEntriesQuerySchema,
+  UpdateComplianceEntrySchema,
+  complianceDaysIn,
+  complianceEntryKey,
+  complianceEntryProblems,
+  complianceHeadingKey,
+  complianceSearchText,
+  complianceSearchWords,
+  tidyComplianceText,
+} from './compliance-lists.js';
+import { CreateComplianceFolderSchema, UpdateComplianceFolderSchema } from './compliance.js';
+
+describe('the days a text names', () => {
+  it.each([
+    ['1/2/2018', ['2018-02-01']],
+    ['01-02-2018', ['2018-02-01']],
+    ['2018/2/1', ['2018-02-01']],
+    ['1 فبراير 2018', ['2018-02-01']],
+    ['العدد ٣ في ١ أكتوبر ٢٠٢١ م', ['2021-10-01']],
+    ['16 يونية 2020', ['2020-06-16']],
+    ['1/2/2018\nمد القرار\n3/4/2023', ['2018-02-01', '2023-04-03']],
+    ['3/4/2023 ثم 1/2/2018 ثم 3/4/2023', ['2018-02-01', '2023-04-03']],
+  ])('%j', (text, days) => {
+    expect(complianceDaysIn(text)).toEqual(days);
+  });
+
+  it.each(['', null, undefined, 'غير معلوم', '31/2/2020', '1/13/2020', '10 لسنة 2020', '12345678'])(
+    'reads none in %j',
+    (text) => {
+      expect(complianceDaysIn(text)).toEqual([]);
+    },
+  );
+});
+
+describe('a cell’s text', () => {
+  it('loses its unseen marks, its doubled spaces and its empty lines, and keeps its lines', () => {
+    expect(tidyComplianceText('\u200f اسم   تجريبي \r\n\r\n مد  القرار ')).toBe(
+      'اسم تجريبي\nمد القرار',
+    );
+  });
+});
+
+describe('two rows that are one', () => {
+  it('a person is one per case, however the name and the digits are typed', () => {
+    const row = { name: 'أحمد عبد الله', nationalId: '**********0001', caseNo: '10 لسنة 2020' };
+    expect(
+      complianceEntryKey('persons', { ...row, name: 'احمد عبدالله', caseNo: '١٠ لسنة ٢٠٢٠' }),
+    ).toBe(complianceEntryKey('persons', row));
+    expect(complianceEntryKey('persons', { ...row, caseNo: '11 لسنة 2020' })).not.toBe(
+      complianceEntryKey('persons', row),
+    );
+    expect(complianceEntryKey('persons', { ...row, nationalId: '**********0002' })).not.toBe(
+      complianceEntryKey('persons', row),
+    );
+  });
+
+  it('an entity is its name', () => {
+    expect(complianceEntryKey('entities', { name: 'كيان', caseNo: '1' })).toBe(
+      complianceEntryKey('entities', { name: 'كيان', caseNo: '2' }),
+    );
+  });
+});
+
+describe('a search', () => {
+  it('finds a name however it is spaced and spelled', () => {
+    const text = complianceSearchText('persons', {
+      name: 'عبدالرحمن أحمد',
+      caseNo: '10 لسنة 2020',
+    });
+    for (const typed of ['عبد الرحمن', 'احمد عبدالرحمن', '٢٠٢٠', 'أحمد 10']) {
+      expect(
+        complianceSearchWords(typed).every((word) => text.includes(word)),
+        typed,
+      ).toBe(true);
+    }
+    expect(complianceSearchWords('***  ')).toEqual([]);
+  });
+});
+
+describe('what a person may save', () => {
+  it('asks for a name, the list’s own columns, and a publishing date with a day in it', () => {
+    expect(complianceEntryProblems('persons', { caseNo: '1' })).toEqual([
+      { field: 'name', problem: 'required' },
+    ]);
+    expect(complianceEntryProblems('companies', { name: 'شركة', nationality: 'مصري' })).toEqual([
+      { field: 'nationality', problem: 'notInList' },
+    ]);
+    expect(complianceEntryProblems('persons', { name: 'اسم', publishedOn: 'قريبا' })).toEqual([
+      { field: 'publishedOn', problem: 'noDay' },
+    ]);
+    expect(complianceEntryProblems('persons', { name: 'اسم', publishedOn: null })).toEqual([]);
+  });
+
+  it('asks an edit about the cells it names alone — and never lets it clear the name', () => {
+    expect(complianceEntryProblems('persons', { caseNo: '2' }, true)).toEqual([]);
+    expect(complianceEntryProblems('persons', { name: null }, true)).toEqual([
+      { field: 'name', problem: 'required' },
+    ]);
+  });
+
+  it('is tidied as it is parsed, an empty cell null', () => {
+    const parsed = CreateComplianceEntrySchema.parse({
+      list: 'persons',
+      values: { name: ' اسم  تجريبي ', alias: '  ' },
+    });
+    expect(parsed.values).toEqual({ name: 'اسم تجريبي', alias: null });
+  });
+
+  it('is refused with a cell too long, a column nobody has, or an edit of nothing', () => {
+    const create = (values: Record<string, unknown>): boolean =>
+      CreateComplianceEntrySchema.safeParse({ list: 'persons', values }).success;
+    expect(create({ name: 'ا'.repeat(501) })).toBe(false);
+    expect(create({ name: 'اسم', owner: 'x' })).toBe(false);
+    expect(create({ name: 'اسم', updates: 'ا'.repeat(10_000) })).toBe(true);
+    expect(UpdateComplianceEntrySchema.safeParse({ values: {}, version: 0 }).success).toBe(false);
+    expect(
+      UpdateComplianceEntrySchema.safeParse({ values: { alias: null }, version: 0 }).success,
+    ).toBe(true);
+  });
+});
+
+describe('the columns and their headings', () => {
+  it('head every column of every list, no two of one list alike', () => {
+    for (const list of COMPLIANCE_LISTS) {
+      const keys = COMPLIANCE_LIST_FIELDS[list].flatMap((field) =>
+        (COMPLIANCE_LIST_HEADINGS[list][field] ?? []).map(complianceHeadingKey),
+      );
+      expect(new Set(keys).size, list).toBe(keys.length);
+      for (const field of COMPLIANCE_LIST_FIELDS[list]) {
+        expect(COMPLIANCE_LIST_HEADINGS[list][field]?.length, `${list}.${field}`).toBeGreaterThan(
+          0,
+        );
+      }
+    }
+  });
+});
+
+describe('the list’s query', () => {
+  it('orders by name unless asked, and takes one person, the department, or nobody', () => {
+    const parse = (query: Record<string, unknown>) =>
+      ListComplianceEntriesQuerySchema.safeParse({ list: 'persons', ...query });
+    expect(parse({}).data).toMatchObject({ sortBy: 'name', sortDir: 'asc', page: 1 });
+    expect(parse({ owner: 'department' }).success).toBe(true);
+    expect(parse({ owner: '64b7f0f0f0f0f0f0f0f0f0f0' }).success).toBe(true);
+    expect(parse({ owner: 'me' }).success).toBe(false);
+    expect(parse({ from: '1/2/2020' }).success).toBe(false);
+  });
+});
+
+describe('a folder’s table', () => {
+  it('is none unless chosen, and may be the only change', () => {
+    expect(CreateComplianceFolderSchema.parse({ name: 'مجلد' }).table).toBeNull();
+    expect(
+      UpdateComplianceFolderSchema.safeParse({ table: 'negativeLists', version: 1 }).success,
+    ).toBe(true);
+    expect(UpdateComplianceFolderSchema.safeParse({ table: null, version: 1 }).success).toBe(true);
+    expect(UpdateComplianceFolderSchema.safeParse({ version: 1 }).success).toBe(false);
+  });
+});

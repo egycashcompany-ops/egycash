@@ -340,6 +340,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // id, and a reader is told only of the folders shared with them; their page reads again on focus.
   'compliance.folder': { permission: 'complianceFile.manage' },
   'compliance.document': { permission: 'complianceFile.manage' },
+  // A row of the negative lists, for the same reason: a signal reaches the responsible person, who sees
+  // every row, and never the people who may see only their own.
+  'compliance.listEntry': { permission: 'complianceFile.manage' },
 
   // ── Marketing and Contracts ────────────────────────────────────────────────
   // The whole company's records (docs/12-planning/marketing-module-design.md §8), so their signals

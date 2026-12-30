@@ -24,6 +24,7 @@ import {
 import { complianceFolderFileAuthorizer } from './folders/folder-file-authorizer';
 import { syncReaderLogins } from './folders/reader-role';
 import { buildComplianceFoldersRouter } from './folders/folder.routes';
+import { buildComplianceEntriesRouter } from './negative-lists/entry.routes';
 import { buildCompliancePeopleRouter } from './people/people.routes';
 
 const filePermissions = declarePermissions(
@@ -55,11 +56,15 @@ export const compliancePages: PageDef[] = [
   },
 ];
 
-/** A folder's own routes and its files' list and upload, under the one `/compliance/folders`. */
+/**
+ * A folder's own routes, its files' list and upload, and its negative lists, under the one
+ * `/compliance/folders`.
+ */
 const buildFoldersRouter = (): Router => {
   const router = Router();
   router.use(buildComplianceFoldersRouter());
   router.use(buildComplianceFolderDocumentsRouter());
+  router.use(buildComplianceEntriesRouter());
   return router;
 };
 
@@ -75,7 +80,12 @@ export const complianceModule: ModuleManifest = {
     { prefix: '/compliance/documents', router: buildComplianceDocumentsRouter() },
     { prefix: '/compliance/people', router: buildCompliancePeopleRouter() },
   ],
-  collections: ['compliance_folders', 'compliance_documents', 'compliance_document_access'],
+  collections: [
+    'compliance_folders',
+    'compliance_documents',
+    'compliance_document_access',
+    'compliance_list_entries',
+  ],
   eventSubscriptions: [
     {
       /**

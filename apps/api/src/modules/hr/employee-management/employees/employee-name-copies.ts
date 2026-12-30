@@ -270,6 +270,10 @@ const CLASSIFICATION: Record<string, NameCopy> = {
   'it_mobile_line_assignments.name': { action: 'leave', why: 'not a person' },
   'hr_attendance_status_officer_groups.name': { action: 'leave', why: 'the group’s own name' },
   'compliance_folders.name': { action: 'leave', why: 'the folder’s own name' },
+  'compliance_list_entries.values.name': {
+    action: 'leave',
+    why: 'the person or body on a negative list, not who entered the row',
+  },
   'administration_purchase_requests.attachments.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',

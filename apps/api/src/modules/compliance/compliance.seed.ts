@@ -4,9 +4,11 @@
 //      creates meet;
 //   2. folders saved when they named logins moved to the employees those logins belong to, and old
 //      file openings given their employee (`viewer-migration.ts`) — before anything reads a list;
-//   3. its two file categories, before any upload asks for them;
-//   4. its ready-made roles, as managed roles;
-//   5. the readers' grants, brought in line with the folders' lists (§4.2) — what a write that
+//   3. folders saved before a folder could open on a table settled, the owner's «القوائم السلبية» on
+//      its negative lists (`table-migration.ts`);
+//   4. its two file categories, before any upload asks for them;
+//   5. its ready-made roles, as managed roles;
+//   6. the readers' grants, brought in line with the folders' lists (§4.2) — what a write that
 //      could not change a grant left behind is put right here.
 //
 // It refuses nothing: a step that failed is a line in the log, and each is repeated where it is
@@ -18,6 +20,7 @@ import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/ba
 import { complianceModels } from './compliance-indexes';
 import { COMPLIANCE_ROLE_BUNDLES } from './compliance-roles';
 import { reconcileReaderGrants } from './folders/reader-role';
+import { settleFolderTables } from './folders/table-migration';
 import { migrateViewersToEmployees } from './folders/viewer-migration';
 import { ensureComplianceFileCategory } from './shared/file-categories';
 
@@ -28,6 +31,7 @@ export const seedCompliance = async (): Promise<void> => {
   }
 
   const moved = await migrateViewersToEmployees();
+  await settleFolderTables();
 
   for (const which of ['documents', 'covers'] as const) {
     try {

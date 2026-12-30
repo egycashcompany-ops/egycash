@@ -93,6 +93,7 @@ describe('what the classification decides', () => {
     ['administration_supplier_returns', 'what a store gave back of a goods receipt'],
     ['compliance_folders', 'the department’s shelf'],
     ['compliance_document_access', 'evidence of who opened a compliance file'],
+    ['compliance_list_entries', 'the department’s screening list'],
   ])('leaves %s completely alone (%s)', (collection) => {
     expect(find(collection)?.action).toBe('keep');
   });

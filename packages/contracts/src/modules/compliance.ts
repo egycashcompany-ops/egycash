@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { integer, utf16Max, zod3CoercedNumber } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
+import { COMPLIANCE_FOLDER_TABLES, type ComplianceFolderTable } from './compliance-lists.js';
 
 // ── Files: what may be kept, and how large (§5) ─────────────────────────────
 
@@ -137,6 +138,13 @@ export interface ComplianceFolderDto {
   /** When the newest file in it was added; null while it holds none. */
   lastUploadedAt: string | null;
   /**
+   * What the folder opens on: a table (`compliance-lists.ts`), with its files one button away — or
+   * null, its files.
+   */
+  table: ComplianceFolderTable | null;
+  /** How many rows its table holds, everyone's. Null with no table, and to anyone but the responsible person. */
+  tableRows: number | null;
+  /**
    * Who sees the folder. Sent to the responsible person only: a reader is told the folder is
    * theirs, never who else it is shared with — an empty list for them.
    */
@@ -151,25 +159,34 @@ export const ListComplianceFoldersQuerySchema = PaginationQuerySchema.extend({
 }).strict();
 export type ListComplianceFoldersQuery = z.infer<typeof ListComplianceFoldersQuerySchema>;
 
+const folderTable = z.enum(COMPLIANCE_FOLDER_TABLES).nullable();
+
 export const CreateComplianceFolderSchema = z
   .object({
     name: ComplianceNameSchema,
     viewerEmployeeIds: viewerIds.default([]),
+    table: folderTable.default(null),
   })
   .strict();
 export type CreateComplianceFolder = z.infer<typeof CreateComplianceFolderSchema>;
 
-/** A rename, a new list of who sees it, or both — under the version the person saw. */
+/**
+ * A rename, a new list of who sees it, what it opens on, or any of them together — under the version
+ * the person saw.
+ */
 export const UpdateComplianceFolderSchema = z
   .object({
     name: ComplianceNameSchema.optional(),
     viewerEmployeeIds: viewerIds.optional(),
+    table: folderTable.optional(),
     version,
   })
   .strict()
-  .refine((body) => body.name !== undefined || body.viewerEmployeeIds !== undefined, {
-    message: 'nothing to change',
-  });
+  .refine(
+    (body) =>
+      body.name !== undefined || body.viewerEmployeeIds !== undefined || body.table !== undefined,
+    { message: 'nothing to change' },
+  );
 export type UpdateComplianceFolder = z.infer<typeof UpdateComplianceFolderSchema>;
 
 /** `?version=` on a DELETE and on a cover's removal, which carry no body. */

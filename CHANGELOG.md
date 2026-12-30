@@ -2138,6 +2138,11 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«رخص مزاولة المهنة» can be narrowed by branch, and shows it** (owner, 2026-12-30: «حاسس ان ناقصهم
+  فلاتر»). The weapon register has had a branch filter since it shipped; this one never offered the
+  control, though the server, the contracts and the screen's own request type all supported it
+  already. It now has the filter and a «الفرع» column beside the others, and remembers the choice
+  between visits like every other filter on the page.
 - **«التالي» turns the page again on five security screens** (owner, 2026-12-30). «حركة الزوار»,
   «حركة الأجهزة», «المواقف الأمنية», «أوراق الترخيص» and «رخص مزاولة المهنة» each sent the reader
   back to the first page the moment they asked for the second, so the button looked dead.

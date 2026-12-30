@@ -16,11 +16,14 @@ import { useSearchParams } from 'react-router-dom';
 import {
   PROFESSIONAL_LICENCE_KINDS,
   PROFESSIONAL_LICENCE_STATUSES,
+  type Locale,
   type ProfessionalLicenceKind,
   type ProfessionalLicenceStatus,
   type SecurityProfessionalLicenceDto,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import { localized } from '../../../shared/lib/format';
 import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -32,7 +35,7 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Input, Select } from '../../../shared/ui/form';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
-import { useProfessionalLicences } from '../api/security-queries';
+import { useProfessionalLicences, useSecurityBranchOptions } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
 import { HolderDetailsDialog } from '../components/HolderDetailsDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
@@ -47,7 +50,7 @@ const LicenceImportDialog = lazy(() =>
   import('../components/LicenceImportDialog').then((m) => ({ default: m.LicenceImportDialog })),
 );
 
-const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
+const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'branch', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
 const DASH = '—';
 
@@ -67,6 +70,8 @@ const STATUS_TONE: Record<
 export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const t = useT();
   const numeral = useReaderNumeral();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const branches = useSecurityBranchOptions();
   const can = useCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -88,6 +93,11 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     ? (kindParam as ProfessionalLicenceKind)
     : undefined;
   const before = sp.get('before') ?? '';
+  // The register is read branch by branch — «رخص مزاولة المهنة» holds 877 rows across seven of them,
+  // and the weapon register next door has been filtered this way since it shipped. Everything behind
+  // it already existed: `branchId` is in the query schema, the repository and the web's own params
+  // type. Only the control was missing (owner, 2026-12-30).
+  const branchId = sp.get('branch') ?? '';
 
   const licences = useProfessionalLicences({
     page,
@@ -98,10 +108,15 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     ...(search.trim() === '' ? {} : { search: search.trim() }),
     ...(status === undefined ? {} : { status }),
     ...(kind === undefined ? {} : { kind }),
+    ...(branchId === '' ? {} : { branchId }),
     ...(before === '' ? {} : { expiringBefore: before }),
   });
 
   const rows = licences.data?.items ?? [];
+  const branchName = useMemo(
+    () => new Map((branches.data ?? []).map((one) => [one.id, localized(one.name, locale)])),
+    [branches.data, locale],
+  );
   /** How many of the rows ON THIS PAGE sit at each stage — a reader's sense of the queue. */
   const atStage = useMemo(() => {
     const counts = new Map<ProfessionalLicenceStatus, number>();
@@ -218,6 +233,14 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
         ),
     },
     {
+      key: 'branch',
+      header: t('security.professionalLicences.columns.branch'),
+      // Named from the branch list rather than the row: the DTO carries the id, and resolving it
+      // here is what the weapon register already does — no second field on the wire for a name the
+      // page is holding anyway.
+      render: (row) => (row.branchId === null ? DASH : (branchName.get(row.branchId) ?? DASH)),
+    },
+    {
       key: 'policeStation',
       header: t('security.professionalLicences.columns.policeStation'),
       render: (row) => row.policeStation ?? <span className="text-slate-300">{DASH}</span>,
@@ -312,6 +335,19 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
             {PROFESSIONAL_LICENCE_KINDS.map((one) => (
               <option key={one} value={one}>
                 {t(`security.professionalLicences.kind.${one}`)}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={t('security.professionalLicences.columns.branch')}
+            value={branchId}
+            onChange={(e) => patch({ branch: e.target.value })}
+            className="w-auto"
+          >
+            <option value="">{t('security.professionalLicences.allBranches')}</option>
+            {(branches.data ?? []).map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {localized(branch.name, locale)}
               </option>
             ))}
           </Select>

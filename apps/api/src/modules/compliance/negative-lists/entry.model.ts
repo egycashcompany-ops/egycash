@@ -45,9 +45,10 @@ const entrySchema = new Schema<ComplianceEntryDoc>(
       type: new Schema(textFields(COMPLIANCE_ENTRY_FIELDS), { _id: false }),
       required: true,
     },
-    key: { type: String, required: true },
-    nameKey: { type: String, required: true },
-    searchText: { type: String, required: true },
+    // Not `required`, which refuses an empty string: what a row folds to is no reason to lose it.
+    key: { type: String, default: '' },
+    nameKey: { type: String, default: '' },
+    searchText: { type: String, default: '' },
     days: { type: [String], required: true, default: [] },
     firstDay: { type: String, default: null },
     choices: {
@@ -65,8 +66,12 @@ entrySchema.index(
   { folderId: 1, list: 1, ownerEmployeeId: 1, key: 1 },
   { unique: true, name: 'ux_owner_key', partialFilterExpression: { isDeleted: false } },
 );
-// The whole list in its order, for the responsible person.
-entrySchema.index({ folderId: 1, list: 1, isDeleted: 1, nameKey: 1 }, { name: 'ix_list_name' });
+// The whole list in its order, for the responsible person — down to the id every order ends with, or
+// the whole list would be read and sorted for each page of it.
+entrySchema.index(
+  { folderId: 1, list: 1, isDeleted: 1, nameKey: 1, _id: 1 },
+  { name: 'ix_list_name' },
+);
 
 export const ComplianceEntryModel = model<ComplianceEntryDoc>(
   'ComplianceListEntry',

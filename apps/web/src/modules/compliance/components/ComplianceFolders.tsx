@@ -101,16 +101,19 @@ const Tile = ({
         </span>
       </button>
       {folder.table !== null && (
-        <button
-          type="button"
-          onClick={onFiles}
-          aria-label={`${t('compliance.lists.files')} — ${folder.name}`}
-          data-folder-files=""
-          className="absolute end-3 top-1 z-10 inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-700 shadow-sm outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-600 dark:bg-slate-800 dark:text-brand-300 dark:hover:bg-slate-700"
-        >
-          <FolderIcon className="h-3.5 w-3.5" />
-          {t('compliance.lists.files')}
-        </button>
+        // As wide as the drawing under it, which is centred in the tile and narrower than it.
+        <span className="pointer-events-none absolute inset-x-3 top-1 z-10 mx-auto flex max-w-[210px] justify-end">
+          <button
+            type="button"
+            onClick={onFiles}
+            aria-label={`${t('compliance.lists.files')} — ${folder.name}`}
+            data-folder-files=""
+            className="pointer-events-auto inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-brand-700 shadow-sm outline-none hover:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500 dark:border-slate-600 dark:bg-slate-800 dark:text-brand-300 dark:hover:bg-slate-700"
+          >
+            <FolderIcon className="h-3.5 w-3.5" />
+            {t('compliance.lists.files')}
+          </button>
+        </span>
       )}
       {manager && (
         <span className="absolute bottom-2 end-0 flex items-center transition-opacity sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">

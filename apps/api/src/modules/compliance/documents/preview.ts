@@ -485,12 +485,15 @@ export interface WorkbookLimits {
   characters: number;
   /** The most of any one sheet's part, and of the shared strings, that is inflated. */
   partBytes: number;
+  /** The most of all the sheets' parts together. */
+  sheetsBytes: number;
 }
 
 const PREVIEW_WORKBOOK: WorkbookLimits = {
   ...COMPLIANCE_PREVIEW_LIMITS,
   cellChars: CELL_CHARS,
   partBytes: PART_PREFIX_BYTES,
+  sheetsBytes: PART_PREFIX_BYTES * COMPLIANCE_PREVIEW_LIMITS.sheets,
 };
 
 /** One worksheet's first rows as cell text, bounded by the read's limits and its budget. */
@@ -706,17 +709,20 @@ const readSheets = async (
   const out: CompliancePreviewSheetDto[] = [];
   const seen = new Set<string>();
   let truncated = partsCut || sheets.length > limits.sheets;
+  let bytesLeft = limits.sheetsBytes;
   for (const sheet of sheets.slice(0, limits.sheets)) {
     // Two tabs pointing at one part are one sheet: read once.
     if (seen.has(sheet.path)) continue;
     seen.add(sheet.path);
     const part = partOf(zip, sheet.path);
     if (part === null) continue;
-    if (budget.left <= 0) {
+    if (budget.left <= 0 || bytesLeft <= 0) {
       truncated = true;
       break;
     }
-    const { buffer: xml, complete } = await inflatePrefix(part, limits.partBytes, deadline);
+    const most = Math.min(limits.partBytes, bytesLeft);
+    const { buffer: xml, complete } = await inflatePrefix(part, most, deadline);
+    bytesLeft -= xml.length;
     const read = readSheetRows(xml.toString('utf8'), shared, formats, date1904, budget, limits);
     // A part cut short whose rows all fit is cut in its tail, past the rows shown — still cut.
     const cut = read.truncated || !complete || partsCut;

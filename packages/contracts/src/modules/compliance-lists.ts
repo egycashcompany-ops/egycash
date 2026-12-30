@@ -115,9 +115,13 @@ export const COMPLIANCE_LIST_SHEET_NAMES: Readonly<Record<ComplianceList, string
   companies: 'الشخصيات الاعتبارية',
 };
 
-/** A heading as it is compared: its letters and digits, folded, with nothing in brackets. */
+/**
+ * A heading as it is compared: its letters and digits, folded, with nothing in brackets. The pattern
+ * stops at the next opening bracket too: one that ran on would read a cell of ten thousand of them
+ * ten thousand times over.
+ */
 export const complianceHeadingKey = (heading: string): string =>
-  foldName(heading.replace(/\([^)]*\)/g, '')).replace(/[^\p{L}\p{N}]/gu, '');
+  foldName(heading.replace(/\([^()]*\)/g, '')).replace(/[^\p{L}\p{N}]/gu, '');
 
 /** The columns whose text a person writes at length; every other one is a line or a few. */
 const LONG_FIELDS: ReadonlySet<ComplianceEntryField> = new Set(['updates', 'gazette']);
@@ -186,10 +190,15 @@ export const complianceDaysIn = (text: string | null | undefined): string[] => {
     const iso = isoDay(Number(year), month, Number(day));
     if (iso !== null) days.add(iso);
   };
-  const dayFirst = /(?<!\d)(\d{1,2}) ?[/\-.] ?(\d{1,2}) ?[/\-.] ?(\d{4})(?!\d)/g;
-  for (const [, d = '', m = '', y = ''] of plain.matchAll(dayFirst)) add(y, Number(m), d);
-  const yearFirst = /(?<!\d)(\d{4}) ?[/\-.] ?(\d{1,2}) ?[/\-.] ?(\d{1,2})(?!\d)/g;
-  for (const [, y = '', m = '', d = ''] of plain.matchAll(yearFirst)) add(y, Number(m), d);
+  // One pattern for both orders, so that a digit read as part of one day is no part of another: in
+  // «1/2/2018 - 3/4/2023» the year of the first is not the start of a third. A year first is written
+  // with one mark throughout, which «لسنة 2018 - 1/2/2019» is not.
+  const written =
+    /(?<!\d)(?:(\d{1,2}) ?[/\-.] ?(\d{1,2}) ?[/\-.] ?(\d{4})|(\d{4}) ?([/\-.]) ?(\d{1,2}) ?\5 ?(\d{1,2}))(?!\d)/g;
+  for (const [, d, m, y, year = '', , month = '', day = ''] of plain.matchAll(written)) {
+    if (d !== undefined && m !== undefined && y !== undefined) add(y, Number(m), d);
+    else add(year, Number(month), day);
+  }
   const named = /(?<!\d)(\d{1,2}) ?([ء-ي]{4,7}) ?(\d{4})(?!\d)/g;
   for (const [, d = '', month = '', y = ''] of plain.matchAll(named)) {
     add(y, MONTH_NUMBER.get(month) ?? 0, d);
@@ -207,6 +216,10 @@ export type ComplianceEntryValues = {
 /** One value as two spellings of it are compared — a filter's choice, and a part of a row's key. */
 export const complianceValueKey = (value: string | null | undefined): string =>
   foldName(asciiDigits(value ?? ''));
+
+/** Whether a cell names anything: a dash, or a row of stars, in the name's place is no name. */
+export const complianceNames = (value: string | null | undefined): boolean =>
+  /[\p{L}\p{N}]/u.test(complianceValueKey(value));
 
 /**
  * What makes two rows of a list one: a person's name, national number and case — the workbook lists
@@ -253,7 +266,7 @@ export const complianceEntryProblems = (
       problems.push({ field, problem: 'notInList' });
     }
   }
-  if (!(partial && values.name === undefined) && tidyComplianceText(values.name ?? '') === '') {
+  if (!(partial && values.name === undefined) && !complianceNames(values.name)) {
     problems.push({ field: 'name', problem: 'required' });
   }
   const published = tidyComplianceText(values.publishedOn ?? '');

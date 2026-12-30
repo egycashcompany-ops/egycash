@@ -1,7 +1,8 @@
 // Compliance and Risks module manifest — «الالتزام والمخاطر» (docs/12-planning/
 // compliance-files-design.md). One page so far, «الملفات»: the folders the responsible person
 // keeps, each shown only to the people they name, with PDF, Word and Excel files inside and a record
-// of who has seen each file.
+// of who has seen each file. A folder may open on a table instead: the negative lists
+// (compliance-negative-lists-design.md).
 //
 // Two keys on the one page (§4): `complianceFile.manage`, the responsible person's, and
 // `complianceFile.view`, which opens the page for a person a folder is shared with — handed out and

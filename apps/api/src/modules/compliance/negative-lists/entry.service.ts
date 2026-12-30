@@ -112,6 +112,11 @@ class ComplianceEntryService {
     });
   }
 
+  /** One row as it now is — what a form goes on from when somebody else saved the row meanwhile. */
+  async get(ctx: AuthContext, folderId: string, entryId: string): Promise<ComplianceEntryDoc> {
+    return this.rowOf(folderId, entryId, await this.open(ctx, folderId));
+  }
+
   /** Everything the filters find, for the printed list, and how many that is. */
   async print(
     ctx: AuthContext,
@@ -250,6 +255,9 @@ class ComplianceEntryService {
    * so there is no one transaction: an upload that stops half-way has written whole rows, and the
    * same workbook sent again writes the rest and repeats none. One audit row says what it wrote,
    * whether or not it finished.
+   *
+   * Reading and writing take a while, so the folder is asked again after the one and before each part
+   * of the other: a person taken off its list, or a folder deleted, stops there.
    */
   async upload(
     ctx: AuthContext,
@@ -257,12 +265,13 @@ class ComplianceEntryService {
     file: { originalName: string; buffer: Buffer },
     input: ImportComplianceEntries,
   ): Promise<ComplianceImportReportDto> {
-    const reach = await this.open(ctx, folderId);
+    await this.open(ctx, folderId);
     const removeMissing = input.removeMissing === 'true';
     if (removeMissing) assertComplianceManager(ctx);
     const apply = input.apply === 'true';
 
     const read = await readLists(file.buffer);
+    const reach = await this.open(ctx, folderId);
     const planned: { from: SheetList; plan: ListPlan }[] = [];
     for (const from of read.lists) {
       const stored = await repository.storedRows(ownRows(folderId, from.list, reach));
@@ -279,9 +288,7 @@ class ComplianceEntryService {
         for (const [index, { from, plan }] of planned.entries()) {
           const line = lines[index];
           if (line === undefined) continue;
-          await this.write(ctx, ownRows(folderId, from.list, reach), from.list, plan, line, {
-            removeMissing,
-          });
+          await this.write(ctx, folderId, reach, from.list, plan, line, { removeMissing });
         }
       } finally {
         await auditEntriesUploaded(folderId, {
@@ -319,13 +326,16 @@ class ComplianceEntryService {
   /** One list's plan written, its line counting what landed. */
   private async write(
     ctx: AuthContext,
-    own: ReturnType<typeof ownRows>,
+    folderId: string,
+    reach: EntryReach,
     list: ComplianceList,
     plan: ListPlan,
     line: ComplianceImportListDto,
     { removeMissing }: { removeMissing: boolean },
   ): Promise<void> {
+    const own = ownRows(folderId, list, reach);
     for (const rows of chunks(plan.adds)) {
+      await this.open(ctx, folderId);
       try {
         const written = await repository.createManyUnordered(
           rows.map((values) => ({
@@ -344,6 +354,7 @@ class ComplianceEntryService {
       }
     }
     for (const rows of chunks(plan.updates)) {
+      await this.open(ctx, folderId);
       const written = await repository.updateRows(
         rows.map(({ row, values }) => ({
           id: row._id,
@@ -358,10 +369,8 @@ class ComplianceEntryService {
     }
     if (removeMissing) {
       for (const rows of chunks(plan.missing)) {
-        line.missing += await repository.removeRows(
-          { ...own, _id: { $in: rows.map((row) => row._id) } },
-          ctx.userId,
-        );
+        await this.open(ctx, folderId);
+        line.missing += await repository.removeCompared(rows, ctx.userId);
       }
     }
   }

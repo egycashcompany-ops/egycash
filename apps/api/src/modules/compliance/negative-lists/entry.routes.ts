@@ -23,6 +23,7 @@ import { multipartUpload } from '../shared/file-intake';
 import {
   createComplianceEntry,
   deleteComplianceEntry,
+  getComplianceEntry,
   getComplianceEntryOptions,
   importComplianceEntries,
   listComplianceEntries,
@@ -55,6 +56,14 @@ export const buildComplianceEntriesRouter = (): Router => {
     authorizeAny(...COMPLIANCE_PAGE_KEYS),
     validate({ query: PrintComplianceEntriesQuerySchema, params: FolderParamSchema }),
     asyncHandler(printComplianceEntries),
+  );
+  // After the two names above, which are no row's id.
+  router.get(
+    '/:id/entries/:entryId',
+    authenticate,
+    authorizeAny(...COMPLIANCE_PAGE_KEYS),
+    validate({ params: EntryParamSchema }),
+    asyncHandler(getComplianceEntry),
   );
   router.post(
     '/:id/entries',

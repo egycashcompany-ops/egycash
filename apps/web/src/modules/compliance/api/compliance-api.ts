@@ -169,6 +169,10 @@ export const entryOptions = (
 ): Promise<ComplianceEntryOptionsDto> =>
   get<ComplianceEntryOptionsDto>(`${entriesOf(folderId)}/options${buildQuery({ list })}`);
 
+/** One row as it now is. */
+export const getEntry = (folderId: string, id: string): Promise<ComplianceEntryDto> =>
+  get<ComplianceEntryDto>(`${entriesOf(folderId)}/${id}`);
+
 export const createEntry = (
   folderId: string,
   body: CreateComplianceEntry,

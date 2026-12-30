@@ -109,6 +109,14 @@ describe('what the filters ask', () => {
     });
   });
 
+  it('finds nothing for a search with no letter or digit in it, and everything for none', () => {
+    expect(entryFilter(FOLDER, manager, query({ search: '***' }))).toMatchObject({
+      $and: [{ _id: { $in: [] } }],
+    });
+    expect(entryFilter(FOLDER, manager, query({ search: '  ' }))).not.toHaveProperty('$and');
+    expect(entryFilter(FOLDER, manager, query({}))).not.toHaveProperty('$and');
+  });
+
   it('asks for one day inside the range, not one after its start and another before its end', () => {
     const filter = entryFilter(
       FOLDER,

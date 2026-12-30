@@ -157,7 +157,8 @@ describe('the table', () => {
 
   it('tells anyone else that the rows are their own, and offers them no deletion', () => {
     const html = page(READER, [row({})]);
-    expect(html).toContain('تظهر لك هنا الصفوف التي أدخلتها أنت فقط.');
+    expect(html).toContain('تظهر لك هنا الصفوف التي أدخلتها أنت فقط');
+    expect(html).toContain('عدم ظهور اسم هنا لا يعني أنه غير مدرج لدى الإدارة');
     expect(html).toContain('تعديل — اسم تجريبي');
     expect(html).not.toContain('حذف — ');
     expect(headings(html)).not.toContain('أدخله');
@@ -182,6 +183,12 @@ describe('the table', () => {
 
   it('writes a hidden national number left to right, its stars before its digits', () => {
     expect(page(MANAGER, [row({})])).toMatch(/<span[^>]*dir="ltr">\*{10}0001<\/span>/);
+  });
+
+  it('keeps the space just typed after a word in the search box, and asks without it', () => {
+    const html = page(READER, [row({})], '?q=اسم%20');
+    expect(html).toContain('value="اسم "');
+    expect(html).toContain('اسم تجريبي');
   });
 
   it('is not drawn for a folder that opens on its files', () => {

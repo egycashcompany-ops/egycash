@@ -17,6 +17,14 @@ export interface RowUpdate {
   set: Partial<ComplianceEntryDoc>;
 }
 
+const takenOut = (by: string) => {
+  const who = new Types.ObjectId(by);
+  return {
+    $set: { isDeleted: true, deletedAt: new Date(), deletedBy: who, updatedBy: who },
+    $inc: { __v: 1 },
+  };
+};
+
 class ComplianceEntryRepository extends BaseRepository<ComplianceEntryDoc> {
   /** Awaited before every write: `ux_owner_key` is the only guard two racing uploads meet. */
   readonly ensureCollection = collectionReady(ComplianceEntryModel);
@@ -118,14 +126,23 @@ class ComplianceEntryRepository extends BaseRepository<ComplianceEntryDoc> {
 
   /** Take out every live row a filter finds, as `softDeleteById` takes out one. */
   async removeRows(filter: QueryFilter<ComplianceEntryDoc>, by: string): Promise<number> {
-    const who = new Types.ObjectId(by);
     const result = await this.model
-      .updateMany(this.baseFilter(undefined, filter), {
-        $set: { isDeleted: true, deletedAt: new Date(), deletedBy: who, updatedBy: who },
-        $inc: { __v: 1 },
-      })
+      .updateMany(this.baseFilter(undefined, filter), takenOut(by))
       .exec();
     return result.modifiedCount;
+  }
+
+  /** Take out the rows compared, each as it was compared: one changed since then stays. */
+  async removeCompared(rows: readonly StoredRow[], by: string): Promise<number> {
+    if (rows.length === 0) return 0;
+    const update = takenOut(by);
+    const result = await this.model.bulkWrite(
+      rows.map(({ _id, __v }) => ({
+        updateOne: { filter: { _id, __v, isDeleted: false }, update },
+      })) as Parameters<typeof this.model.bulkWrite>[0],
+      { ordered: false },
+    );
+    return result.matchedCount;
   }
 }
 

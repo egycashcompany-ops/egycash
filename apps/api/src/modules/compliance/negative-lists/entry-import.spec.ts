@@ -205,6 +205,51 @@ describe('a workbook read as the lists', () => {
     expect(await refusal(Buffer.from('PK\u0003\u0004 not a workbook'))).toBe('unreadable');
   });
 
+  it('compares no essay with the headings', () => {
+    expect(listOfHeadings([`الاسم${' '.repeat(400)}`, 'الجنسية', 'رقم القضية'])).toBeNull();
+  });
+
+  it('says a cell longer than Excel keeps is too long, though its spaces go when it is tidied', async () => {
+    const read = await readLists(
+      await workbook([
+        {
+          name: 'x',
+          rows: [
+            ['اسم الكيان', 'الدولة', 'التحديثات'],
+            ['كيان طويل', 'مصر', 'كلمة     '.repeat(4_000)],
+            ['كيان واسع', 'مصر', 'كلمة     '.repeat(1_500)],
+          ],
+        },
+      ]),
+    );
+    const [list] = read.lists;
+    const plan = planList(list as SheetList, []);
+    expect(plan.problems).toEqual([{ sheet: 'x', row: 2, problem: 'tooLong' }]);
+    // The other is whole, and within its length once its spaces are single.
+    expect(plan.adds.map((values) => values.updates?.length)).toEqual([1_500 * 5 - 1]);
+  });
+
+  it('refuses sheets that together are more than one upload reads', async () => {
+    const blank = '<c/>'.repeat(2_000_000);
+    const zip = new JSZip();
+    zip.file(
+      'xl/workbook.xml',
+      `<workbook xmlns:r="r"><sheets>${[1, 2, 3, 4].map((n) => `<sheet name="s${n}" sheetId="${n}" r:id="rId${n}"/>`).join('')}</sheets></workbook>`,
+    );
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      `<Relationships>${[1, 2, 3, 4].map((n) => `<Relationship Id="rId${n}" Target="worksheets/sheet${n}.xml"/>`).join('')}</Relationships>`,
+    );
+    for (const n of [1, 2, 3, 4]) {
+      zip.file(
+        `xl/worksheets/sheet${n}.xml`,
+        `<worksheet><sheetData><row r="1">${blank}</row></sheetData></worksheet>`,
+      );
+    }
+    const small = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+    expect(await refusal(small)).toBe('tooLarge');
+  }, 30_000);
+
   it('refuses a list longer than one upload takes, rather than reading a part of it', async () => {
     const zip = await JSZip.loadAsync(
       await workbook([
@@ -307,6 +352,12 @@ describe('an upload set against the rows there are', () => {
       [3, 'tooLong'],
       [4, 'noDay'],
     ]);
+  });
+
+  it('takes a dash in the name’s place for no name', () => {
+    const plan = planList(sheetOf({ name: '-', caseNo: '1' }), []);
+    expect(plan.adds).toEqual([]);
+    expect(plan.problems.map(({ problem }) => problem)).toEqual(['noName']);
   });
 
   it('counts the rows the workbook no longer has', () => {

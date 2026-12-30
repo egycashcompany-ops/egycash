@@ -204,12 +204,14 @@ export const useEntryOptions = (folderId: string, list: ComplianceList) =>
     queryFn: () => api.entryOptions(folderId, list),
   });
 
-/** A write to the rows: the lists and their filters are read again, and the folder's row count. */
+/** What a write to the rows changes: the lists and their filters, and the folder's row count. */
+const ENTRY_READS = [complianceKeys.entries, complianceKeys.folders];
+
 const useEntryWrite = <TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn,
-    ...complianceWriteCallbacks(qc, [complianceKeys.entries, complianceKeys.folders]),
+    ...complianceWriteCallbacks(qc, ENTRY_READS),
   });
 };
 
@@ -226,7 +228,13 @@ export const useDeleteEntry = (folderId: string) =>
     api.deleteEntry(folderId, id, version),
   );
 
-export const useImportEntries = (folderId: string) =>
-  useEntryWrite(({ file, ...how }: { file: File; apply: boolean; removeMissing: boolean }) =>
-    api.importEntries(folderId, file, how),
-  );
+/** An upload that fails may have written whole parts of itself first: refused or not, read again. */
+export const useImportEntries = (folderId: string) => {
+  const { onSuccess: readAgain } = complianceWriteCallbacks(useQueryClient(), ENTRY_READS);
+  return useMutation({
+    mutationFn: ({ file, ...how }: { file: File; apply: boolean; removeMissing: boolean }) =>
+      api.importEntries(folderId, file, how),
+    onSuccess: readAgain,
+    onError: readAgain,
+  });
+};

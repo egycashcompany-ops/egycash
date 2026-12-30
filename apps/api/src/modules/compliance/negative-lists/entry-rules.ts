@@ -109,9 +109,12 @@ export const entryFilter = (
   reach: EntryReach,
   query: PrintComplianceEntriesQuery,
 ): QueryFilter<ComplianceEntryDoc> => {
-  const clauses: Record<string, unknown>[] = complianceSearchWords(query.search ?? '').map(
+  const words = complianceSearchWords(query.search ?? '');
+  const clauses: Record<string, unknown>[] = words.map(
     (word) => holdsWord(word) as Record<string, unknown>,
   );
+  // Asked for something no row can hold — stars, a dash — the list is empty, never the whole of it.
+  if (words.length === 0 && (query.search ?? '').trim() !== '') clauses.push({ _id: { $in: [] } });
   for (const field of COMPLIANCE_CHOICE_FIELDS) {
     const key = query[field];
     if (key !== undefined) clauses.push({ [`choices.${field}`]: key });

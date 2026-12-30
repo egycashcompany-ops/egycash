@@ -23366,7 +23366,8 @@ const en: Record<string, string> = {
   'compliance.lists.files': 'Folder files',
   'compliance.lists.bulk': 'Upload from Excel',
   'compliance.lists.add': 'Add a row',
-  'compliance.lists.ownRows': 'You see here only the rows you entered yourself.',
+  'compliance.lists.ownRows':
+    'You see here only the rows you entered yourself. A name missing here may still be on the department’s lists.',
   'compliance.lists.tab.persons': 'Listed persons',
   'compliance.lists.tab.entities': 'Listed entities',
   'compliance.lists.tab.companies': 'Legal persons',
@@ -23430,7 +23431,7 @@ const en: Record<string, string> = {
     'An .xlsx workbook with a sheet for each list. Rows already in the department’s list are corrected, new ones are added, and nothing is written before you read the preview.',
   'compliance.import.intro':
     'An .xlsx workbook with a sheet for each list. The rows you entered before are corrected, new ones are added as yours, and nothing is written before you read the preview.',
-  'compliance.import.empty': 'Empty form',
+  'compliance.import.empty': 'Download the template',
   'compliance.import.emptyName': 'Negative lists form',
   'compliance.import.preview': 'Preview',
   'compliance.import.apply': 'Write the rows',
@@ -46595,7 +46596,8 @@ const ar: Record<string, string> = {
   'compliance.lists.files': 'ملفات المجلد',
   'compliance.lists.bulk': 'رفع من Excel',
   'compliance.lists.add': 'إضافة صف',
-  'compliance.lists.ownRows': 'تظهر لك هنا الصفوف التي أدخلتها أنت فقط.',
+  'compliance.lists.ownRows':
+    'تظهر لك هنا الصفوف التي أدخلتها أنت فقط، وعدم ظهور اسم هنا لا يعني أنه غير مدرج لدى الإدارة.',
   'compliance.lists.tab.persons': 'الإرهابيين',
   'compliance.lists.tab.entities': 'الكيانات الإرهابية',
   'compliance.lists.tab.companies': 'الشخصيات الاعتبارية',
@@ -46659,7 +46661,7 @@ const ar: Record<string, string> = {
     'ملف ‎.xlsx فيه ورقة لكل قائمة. الصفوف الموجودة في قائمة الإدارة تُحدَّث والجديدة تُضاف، ولا يُكتب شيء قبل أن تراجع المعاينة.',
   'compliance.import.intro':
     'ملف ‎.xlsx فيه ورقة لكل قائمة. الصفوف التي أدخلتها من قبل تُحدَّث والجديدة تُضاف باسمك، ولا يُكتب شيء قبل أن تراجع المعاينة.',
-  'compliance.import.empty': 'نموذج فارغ',
+  'compliance.import.empty': 'تحميل النموذج',
   'compliance.import.emptyName': 'نموذج القوائم السلبية',
   'compliance.import.preview': 'معاينة',
   'compliance.import.apply': 'اعتماد الرفع',

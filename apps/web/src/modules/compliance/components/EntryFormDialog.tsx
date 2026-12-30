@@ -3,14 +3,15 @@
 //
 // WHAT IS SENT IS WHAT CHANGED. An edit names the cells whose text differs, under the version the
 // form opened on, so two people correcting two cells of one row do not undo each other. When the
-// row moved meanwhile the save is refused, the list behind is read again, and the form goes on from
-// the row as it now is with everything typed still in it: the next save is measured against that.
+// row moved meanwhile the save is refused, the row is read again, and the form goes on from it as it
+// now is with everything typed still in it: the next save is measured against that.
 import { useEffect, useId, useState } from 'react';
 import {
   COMPLIANCE_LIST_FIELDS,
   ErrorCodes,
   complianceEntryProblems,
   complianceFieldMax,
+  complianceNames,
   type ComplianceEntryDto,
   type ComplianceEntryField,
   type ComplianceEntryValues,
@@ -24,6 +25,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { Field, Input, Textarea } from '../../../shared/ui/form';
 import { useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
+import { getEntry } from '../api/compliance-api';
 import { useCreateEntry, useUpdateEntry } from '../api/compliance-queries';
 import {
   changedCells,
@@ -43,7 +45,6 @@ export const EntryFormDialog = ({
   folderId,
   list,
   entry,
-  latest,
 }: {
   open: boolean;
   onClose: () => void;
@@ -51,8 +52,6 @@ export const EntryFormDialog = ({
   list: ComplianceList;
   /** null → a new row. */
   entry: ComplianceEntryDto | null;
-  /** The same row as the list behind the form has it now, when it is on the page shown. */
-  latest: ComplianceEntryDto | null;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -73,15 +72,10 @@ export const EntryFormDialog = ({
     setDayAsked(false);
   }, [open, entry]);
 
-  const stale = failure instanceof ApiError && failure.code === ErrorCodes.STALE_DOCUMENT;
-  useEffect(() => {
-    if (stale && latest !== null && base !== null && latest.version > base.version) setBase(latest);
-  }, [stale, latest, base]);
-
   const before = base?.values ?? {};
   const shown = (field: ComplianceEntryField): string => typed[field] ?? before[field] ?? '';
   const required = useRequiredFields(
-    [{ key: 'name', label: t(fieldLabelKey(list, 'name')), ok: shown('name').trim() !== '' }],
+    [{ key: 'name', label: t(fieldLabelKey(list, 'name')), ok: complianceNames(shown('name')) }],
     open,
   );
   const noDay = complianceEntryProblems(list, { name: 'x', publishedOn: typed.publishedOn }).some(
@@ -102,6 +96,21 @@ export const EntryFormDialog = ({
       }
       toast.success(t(base === null ? 'compliance.lists.added' : 'compliance.lists.saved'));
       onClose();
+    } catch (error) {
+      setFailure(error);
+      const moved = error instanceof ApiError && error.code === ErrorCodes.STALE_DOCUMENT;
+      if (moved && base !== null) await goOnFrom(base.id);
+    }
+  };
+
+  /**
+   * The row as somebody else left it — asked for by itself, since their change may have moved it off
+   * the page or out of the filters behind the form. One deleted meanwhile says so instead.
+   */
+  const goOnFrom = async (rowId: string): Promise<void> => {
+    try {
+      const now = await getEntry(folderId, rowId);
+      setBase((at) => (at?.id === rowId ? now : at));
     } catch (error) {
       setFailure(error);
     }

@@ -33,7 +33,10 @@ export interface EntriesPaper {
   total: number;
   /** Each filter in force, as «name: value». */
   filters: readonly string[];
-  /** The responsible person's paper says who entered each row, as their table does. */
+  /**
+   * The responsible person's paper says who entered each row, as their table does. Anyone else's says
+   * the rows are their own: a page without a name on it is no proof that the lists are without it.
+   */
   withOwner: boolean;
 }
 
@@ -89,8 +92,8 @@ export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: L
   main { padding: 10mm 11mm 0; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 14px; }
   header img { flex: none; height: 46px; }
-  h1 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.35; color: #24225f; }
-  header p { margin: 0; font-size: 13px; font-weight: 600; }
+  h1 { margin: 0; font-size: 25px; font-weight: 800; line-height: 1.35; color: #24225f; }
+  header p { margin: 0; font-size: 13.5px; font-weight: 600; }
   header p + p { font-size: 12px; font-weight: 400; color: #4d5170; }
   table { width: 100%; border-collapse: collapse; }
   thead { display: table-header-group; } tfoot { display: table-footer-group; }
@@ -114,7 +117,7 @@ export const composeEntriesPaper = (paper: EntriesPaper, t: Translate, locale: L
   <div class="bar"><span>${esc(t('compliance.lists.printHint'))}</span><button type="button" data-print>${esc(t('common.print'))}</button><button type="button" data-close>${esc(t('common.close'))}</button></div>
   <main>
     <header>
-      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}</div>
+      <div><h1>${esc(title)}</h1><p>${esc(count)}</p>${paper.filters.length === 0 ? '' : `<p>${esc(paper.filters.join(' · '))}</p>`}${paper.withOwner ? '' : `<p>${esc(t('compliance.lists.ownRows'))}</p>`}</div>
       <img src="${EGYCASH_LOGO}" alt="EGYCASH" />
     </header>
     ${

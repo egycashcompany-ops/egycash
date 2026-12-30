@@ -39,6 +39,11 @@ describe('what the address asks', () => {
     expect(narrows(filters)).toBe(true);
   });
 
+  it('asks for a search without the spaces at its ends, and for none when it is all spaces', () => {
+    expect(asked('q=%20اسم%20تجريبي%20').search).toBe('اسم تجريبي');
+    expect(narrows(asked('q=%20%20'))).toBe(false);
+  });
+
   it('counts no order and no tab as a filter', () => {
     expect(narrows(asked('tab=companies&sort=day:desc'))).toBe(false);
   });
@@ -122,6 +127,13 @@ describe('the printed page', () => {
     expect(html).toContain('القوائم السلبية — الإرهابيين');
     expect(html).toContain('الجنسية: مصري · من: 01/01/2020');
     expect(html).toContain('عدد الصفوف: 2');
+  });
+
+  it('tells anyone but the manager that a name missing from it may still be on the lists', () => {
+    const own = 'عدم ظهور اسم هنا لا يعني أنه غير مدرج لدى الإدارة';
+    expect(paper({ withOwner: false })).toContain(own);
+    expect(paper({ withOwner: false, rows: [], total: 0 })).toContain(own);
+    expect(paper()).not.toContain(own);
   });
 
   it('writes a cell as text, never as markup, and a hidden number left to right', () => {

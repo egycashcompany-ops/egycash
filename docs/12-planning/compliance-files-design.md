@@ -38,7 +38,9 @@ changes on its own (§11).
 ## 2. Scope
 
 One page, one sub-domain («files»). Nothing else of compliance or risk management — registers,
-assessments, incidents — is in this slice; each would be its own page with its own design.
+assessments, incidents — is in this slice; each would be its own page with its own design. The first
+of them is inside a folder: one may open on the table of the negative lists instead of on its files,
+which are then behind a button above it ([design](compliance-negative-lists-design.md)).
 
 ## 3. Data
 
@@ -50,6 +52,7 @@ Three collections, each with the standard base fields, indexes built by the seed
 |---|---|
 | `name`, `nameKey` | the name as typed; `foldName(name)` under a unique partial index (`ux_name_key`) — one live folder per name, «أ» and «ا» or a doubled space are one name |
 | `cover` | `{ fileId, setAt }` or null — the picture on the folder's front |
+| `table` | `negativeLists` for a folder that opens on that table, or null ([design](compliance-negative-lists-design.md) §1) |
 | `viewerEmployeeIds` | the **employees** the folder is shown to (`ix_viewer_employee`) — whichever login is linked to each, now or later (§4.3) |
 
 Optimistic concurrency on every write (`version`, 409 `STALE_DOCUMENT`). Deleting a folder is one

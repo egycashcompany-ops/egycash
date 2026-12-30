@@ -75,6 +75,12 @@ export const createComplianceEntry = async (req: Request, res: Response): Promis
   created(res, await one(ctx, await service.create(ctx, params.id, body)));
 };
 
+export const getComplianceEntry = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, EntryParam>(req);
+  const ctx = authContext(req);
+  ok(res, await one(ctx, await service.get(ctx, params.id, params.entryId)));
+};
+
 export const updateComplianceEntry = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<UpdateComplianceEntry, never, EntryParam>(req);
   const ctx = authContext(req);

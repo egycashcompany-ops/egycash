@@ -65,7 +65,9 @@ export const filtersInAddress = (sp: URLSearchParams): EntryFilters => {
     DAY.test(sp.get(name) ?? '') ? said(name) : undefined;
   return {
     list,
-    search: said('q'),
+    // Asked without the spaces at its ends, which stay in the address: the box is written from there,
+    // and would lose the space of a name typed with a pause after its first word.
+    search: sp.get('q')?.trim() || undefined,
     nationality: choice('nationality'),
     country: choice('country'),
     caseNo: choice('caseNo'),

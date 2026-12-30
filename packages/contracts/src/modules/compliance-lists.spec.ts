@@ -26,6 +26,11 @@ describe('the days a text names', () => {
     ['16 يونية 2020', ['2020-06-16']],
     ['1/2/2018\nمد القرار\n3/4/2023', ['2018-02-01', '2023-04-03']],
     ['3/4/2023 ثم 1/2/2018 ثم 3/4/2023', ['2018-02-01', '2023-04-03']],
+    // A period: the year that ends the one day does not begin a third.
+    ['1/2/2018 - 3/4/2023', ['2018-02-01', '2023-04-03']],
+    ['31/12/2018-1/2/2019', ['2018-12-31', '2019-02-01']],
+    ['2018-02-01 - 2019-03-04', ['2018-02-01', '2019-03-04']],
+    ['لسنة 2018 - 1/2/2019', ['2019-02-01']],
   ])('%j', (text, days) => {
     expect(complianceDaysIn(text)).toEqual(days);
   });
@@ -97,6 +102,15 @@ describe('what a person may save', () => {
     expect(complianceEntryProblems('persons', { name: 'اسم', publishedOn: null })).toEqual([]);
   });
 
+  it('takes no dash, star or bare stroke for a name', () => {
+    for (const name of ['-', '***', '  .  ', 'ـــ']) {
+      expect(complianceEntryProblems('persons', { name }), name).toEqual([
+        { field: 'name', problem: 'required' },
+      ]);
+    }
+    expect(complianceEntryProblems('entities', { name: '«7»' })).toEqual([]);
+  });
+
   it('asks an edit about the cells it names alone — and never lets it clear the name', () => {
     expect(complianceEntryProblems('persons', { caseNo: '2' }, true)).toEqual([]);
     expect(complianceEntryProblems('persons', { name: null }, true)).toEqual([
@@ -126,6 +140,14 @@ describe('what a person may save', () => {
 });
 
 describe('the columns and their headings', () => {
+  it('are compared without what is in brackets, in no more time than their length asks', () => {
+    expect(complianceHeadingKey('الاسم (رباعي)')).toBe(complianceHeadingKey('الاسم'));
+    const at = performance.now();
+    complianceHeadingKey('('.repeat(200_000));
+    // Read again from each bracket it took minutes.
+    expect(performance.now() - at).toBeLessThan(2_000);
+  });
+
   it('head every column of every list, no two of one list alike', () => {
     for (const list of COMPLIANCE_LISTS) {
       const keys = COMPLIANCE_LIST_FIELDS[list].flatMap((field) =>

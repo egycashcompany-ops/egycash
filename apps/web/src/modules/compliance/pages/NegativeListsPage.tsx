@@ -94,9 +94,9 @@ const FILTER_PARAMS = ['q', ...Object.values(CHOICE_PARAM), 'from', 'to', 'owner
 const DEFAULT_PAGE_SIZE = 25;
 const DASH = '—';
 
-/** A day of the filters, as the reader's language writes it. */
+/** A day of the filters, in words, so that a printed page cannot be read backwards. */
 const dayText = (day: string, locale: Locale): string =>
-  formatDate(`${day}T00:00:00.000Z`, locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  formatDate(`${day}T00:00:00.000Z`, locale, { dateStyle: 'long', timeZone: 'UTC' });
 
 const Cell = ({ field, value }: { field: ComplianceEntryField; value: string }): JSX.Element =>
   isProse(field) ? (
@@ -281,25 +281,25 @@ const ListsBoard = ({
       className: PINNED_ACTIONS.cell,
       headerClassName: PINNED_ACTIONS.head,
       render: (row) => (
-        <RowActions always className="justify-end gap-1">
+        <RowActions always className="justify-end">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon"
+            title={t('common.edit')}
             aria-label={`${t('common.edit')} — ${row.values.name ?? ''}`}
             onClick={() => setForm({ entry: row })}
           >
             <EditIcon className="h-4 w-4" />
-            {t('common.edit')}
           </Button>
           {manager && (
             <Button
               variant="ghost-danger"
-              size="sm"
+              size="icon"
+              title={t('common.delete')}
               aria-label={`${t('common.delete')} — ${row.values.name ?? ''}`}
               onClick={() => setRemoving(row)}
             >
               <TrashIcon className="h-4 w-4" />
-              {t('common.delete')}
             </Button>
           )}
         </RowActions>
@@ -354,11 +354,6 @@ const ListsBoard = ({
           </div>
         }
       />
-      {!manager && (
-        <p className="text-sm text-slate-500 dark:text-slate-400" data-own-rows="">
-          {t('compliance.lists.ownRows')}
-        </p>
-      )}
 
       <div
         className="flex flex-wrap gap-1 border-b border-slate-200 dark:border-slate-800"
@@ -389,8 +384,8 @@ const ListsBoard = ({
         onClear={() => patch(Object.fromEntries(FILTER_PARAMS.map((name) => [name, null])))}
       >
         <SearchInput
-          value={filters.search ?? ''}
-          onChange={(value) => patch({ q: value.trim() })}
+          value={sp.get('q') ?? ''}
+          onChange={(value) => patch({ q: value })}
           placeholder={t(`compliance.lists.search.${tab}`)}
           ariaLabel={t(`compliance.lists.search.${tab}`)}
           className="w-64"
@@ -437,6 +432,12 @@ const ListsBoard = ({
         </div>
       </FilterBar>
 
+      {/* Beside the rows it is about: a name looked for and not found here may be on the lists. */}
+      {!manager && (
+        <p className="text-sm text-slate-500 dark:text-slate-400" data-own-rows="">
+          {t('compliance.lists.ownRows')}
+        </p>
+      )}
       <div className={BOARD_TABLE_FILL_LOW}>
         <DataTable
           columns={columns}
@@ -451,7 +452,6 @@ const ListsBoard = ({
             patch({ sort: `${by}:${turned}` });
           }}
           empty={t(active ? 'compliance.lists.emptyFiltered' : 'compliance.lists.empty')}
-          hoverable
           stickyHead
           nowrap
         />
@@ -470,7 +470,6 @@ const ListsBoard = ({
         folderId={folder.id}
         list={tab}
         entry={form?.entry ?? null}
-        latest={rows.find((row) => row.id === form?.entry?.id) ?? null}
       />
       {importing && (
         <Suspense fallback={null}>

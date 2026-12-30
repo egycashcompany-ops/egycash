@@ -18,6 +18,7 @@ import {
   complianceEntryKey,
   complianceFieldMax,
   complianceHeadingKey,
+  complianceNames,
   tidyComplianceText,
   type ComplianceEntryField,
   type ComplianceEntryValues,
@@ -35,22 +36,33 @@ const HEADING_ROWS = 10;
 /** A name and at least one more column of the list: «الاسم» alone heads many a sheet. */
 const COLUMNS_NEEDED = 2;
 
+/** The most Excel itself keeps in one cell: past it a text was never whole, and is not kept as if. */
+const EXCEL_CELL_CHARS = 32_767;
+/** A heading is a few words; an essay in a heading's place is not compared with them. */
+const HEADING_CHARS = 300;
+
+/**
+ * Several times the department's workbook (four thousand rows: 1.4 MB of sheet, 0.4 million
+ * characters), and no more: a sheet is parsed in one go, and nothing else is answered meanwhile.
+ */
 const LIMITS = {
   sheets: 20,
   rows: COMPLIANCE_IMPORT_ROWS,
   columns: 60,
-  // One more than the longest cell kept, so a longer one is seen to be too long, never cut short.
-  cellChars: 10_001,
-  characters: 20_000_000,
-  partBytes: 32 * 1024 * 1024,
+  cellChars: EXCEL_CELL_CHARS,
+  characters: 8_000_000,
+  partBytes: 12 * 1024 * 1024,
+  sheetsBytes: 24 * 1024 * 1024,
 } as const;
-const DEADLINE_MS = 30_000;
+const DEADLINE_MS = 15_000;
 
 export interface SheetRow {
   sheet: string;
   /** The row's number in the sheet, as Excel shows it. */
   row: number;
   values: ComplianceEntryValues;
+  /** A cell of it is longer than the reader reads, so its text here is not all of it. */
+  cut?: true;
 }
 
 export interface SheetList {
@@ -94,6 +106,7 @@ export const listOfHeadings = (
   for (const [list, headings] of HEADINGS) {
     const columns = new Map<ComplianceEntryField, number>();
     cells.forEach((text, column) => {
+      if (text.length > HEADING_CHARS) return;
       // The workbook writes a note under some headings («ترجمة غير رسمية»), on a line of its own.
       const field =
         headings.get(complianceHeadingKey(text)) ??
@@ -123,12 +136,15 @@ const rowsUnder = (
   for (let index = headingRow + 1; index < grid.length; index += 1) {
     const values: ComplianceEntryValues = {};
     let filled = false;
+    let cut = false;
     for (const [field, column] of columns) {
-      const text = dayFirst(tidyComplianceText(grid[index]?.[column] ?? ''));
+      const read = grid[index]?.[column] ?? '';
+      const text = dayFirst(tidyComplianceText(read));
       values[field] = text === '' ? null : text;
       filled ||= text !== '';
+      cut ||= read.length > EXCEL_CELL_CHARS;
     }
-    if (filled) rows.push({ sheet, row: index + 1, values });
+    if (filled) rows.push({ sheet, row: index + 1, values, ...(cut ? { cut } : {}) });
   }
   return rows;
 };
@@ -242,7 +258,7 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
     missing: [],
     problems: [],
   };
-  for (const { sheet, row, values } of from.rows) {
+  for (const { sheet, row, values, cut } of from.rows) {
     const say = (problem: ComplianceImportProblem): void => {
       plan.problems.push({ sheet, row, problem });
     };
@@ -250,7 +266,7 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
       plan.leftOut += 1;
       say(problem);
     };
-    if ((values.name ?? '') === '') {
+    if (!complianceNames(values.name)) {
       leaveOut('noName');
       continue;
     }
@@ -261,7 +277,10 @@ export const planList = (from: SheetList, stored: readonly StoredRow[]): ListPla
     }
     seen.add(key);
     const cells = Object.entries(values) as [ComplianceEntryField, string | null][];
-    if (cells.some(([field, text]) => (text ?? '').length > complianceFieldMax(field))) {
+    if (
+      cut === true ||
+      cells.some(([field, text]) => (text ?? '').length > complianceFieldMax(field))
+    ) {
       leaveOut('tooLong');
       continue;
     }

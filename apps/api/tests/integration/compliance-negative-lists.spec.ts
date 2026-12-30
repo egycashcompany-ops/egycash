@@ -11,7 +11,7 @@ import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import JSZip from 'jszip';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   SettingKeys,
   platformPermissions,
@@ -31,6 +31,7 @@ import { EmployeeModel } from '../../src/modules/hr/employee-management/employee
 import { ComplianceFolderModel } from '../../src/modules/compliance/folders/folder.model';
 import { settleFolderTables } from '../../src/modules/compliance/folders/table-migration';
 import { ComplianceEntryModel } from '../../src/modules/compliance/negative-lists/entry.model';
+import { complianceEntryRepository } from '../../src/modules/compliance/negative-lists/entry.repository';
 import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -485,6 +486,17 @@ describe('rows entered in the form', () => {
     expect(ofA.values.passport).toBe('A1');
   });
 
+  it('are read one at a time by whoever may see them, and by nobody else', async () => {
+    const path = `/folders/${folder.id}/entries/${ofA.id}`;
+    const own = data<ComplianceEntryDto>(await api(readerA).get(path));
+    expect(own).toMatchObject({ id: ofA.id, version: ofA.version, owner: null });
+    expect(data<ComplianceEntryDto>(await api(manager).get(path)).owner?.employeeId).toBe(
+      readerA.employeeId,
+    );
+    expect((await api(readerB).get(path)).status).toBe(404);
+    expect((await api(stranger).get(path)).status).toBe(404);
+  });
+
   it('are taken out by the responsible person alone', async () => {
     const path = `/folders/${folder.id}/entries/${ofA.id}?version=${ofA.version}`;
     expect((await api(readerA).delete(path)).status).toBe(403);
@@ -593,6 +605,109 @@ describe('a workbook', () => {
     expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ added: 1, missing: 1 });
     expect(names(await entries(readerB))).toEqual(['باسم', 'سمير']);
     expect(names(await entries(manager, 'list=persons&search=سمير'))).toEqual(['سمير', 'سمير']);
+  });
+
+  it('writes every other row when one is headed by a dash', async () => {
+    const res = await upload(
+      readerB,
+      await workbook([
+        ['-', '-', '-', '-', '-'],
+        ['طارق', '**********0003', 'مصري', '5 لسنة 2019', '1/1/2019 - 2/3/2024'],
+      ]),
+      { apply: 'true' },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ added: 1, leftOut: 1 });
+    expect((await enter(readerB, { name: '-' })).status).toBe(400);
+    expect(names(await entries(readerB, 'list=persons&from=2024-03-02&to=2024-03-02'))).toEqual([
+      'طارق',
+    ]);
+    expect(await entries(readerB, 'list=persons&from=2019-02-03&to=2019-02-03')).toEqual([]);
+  });
+
+  it('takes out no row that somebody changed while it was being compared', async () => {
+    const buffer = await workbook([['سمير', '**********0002', 'سوداني', '4 لسنة 2018', '']]);
+    expect((await enter(manager, { name: 'نادر' })).status).toBe(201);
+    expect((await enter(manager, { name: 'هاني' })).status).toBe(201);
+    const read = complianceEntryRepository.storedRows.bind(complianceEntryRepository);
+    const compared = vi
+      .spyOn(complianceEntryRepository, 'storedRows')
+      .mockImplementationOnce(async (filter) => {
+        const rows = await read(filter);
+        await ComplianceEntryModel.updateOne(
+          { 'values.name': 'نادر', isDeleted: false },
+          { $set: { 'values.alias': 'كُتب الآن' }, $inc: { __v: 1 } },
+        );
+        return rows;
+      });
+    const res = await upload(manager, buffer, { apply: 'true', removeMissing: 'true' });
+    compared.mockRestore();
+    expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ missing: 1 });
+    expect(names(await entries(manager, 'list=persons&owner=department'))).toEqual([
+      'سمير',
+      'نادر',
+    ]);
+  });
+
+  it('stops where it is when the person is taken off the folder’s list meanwhile', async () => {
+    const lines = Array.from({ length: 700 }, (_, n): PersonLine => [
+      `مرفوع ${n + 1}`,
+      '',
+      '',
+      '6 لسنة 2020',
+      '',
+    ]);
+    const before = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    const write = complianceEntryRepository.createManyUnordered.bind(complianceEntryRepository);
+    const first = vi
+      .spyOn(complianceEntryRepository, 'createManyUnordered')
+      .mockImplementationOnce(async (...args) => {
+        const written = await write(...args);
+        const off = await api(manager).patch(`/folders/${folder.id}`, {
+          viewerEmployeeIds: [readerA.employeeId],
+          version: before.version,
+        });
+        expect(off.status, JSON.stringify(off.body)).toBe(200);
+        return written;
+      });
+    const res = await upload(readerB, await workbook(lines), { apply: 'true' });
+    first.mockRestore();
+    expect(res.status).toBe(404);
+    expect(
+      await ComplianceEntryModel.countDocuments({ 'values.name': /^مرفوع/, isDeleted: false }),
+    ).toBe(500);
+    // The trail says what was written, of an upload that stopped too.
+    const line = await AuditLogModel.findOne({ 'entityRef.moduleId': 'compliance' })
+      .sort({ _id: -1 })
+      .lean();
+    expect(JSON.stringify(line)).toContain('"added":500');
+
+    const now = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    folder = data<ComplianceFolderDto>(
+      await api(manager).patch(`/folders/${folder.id}`, {
+        viewerEmployeeIds: [readerA.employeeId, readerB.employeeId],
+        version: now.version,
+      }),
+    );
+    readerB = await refresh(readerB);
+    await ComplianceEntryModel.deleteMany({ 'values.name': /^(مرفوع|طارق|نادر)/ });
+  });
+
+  it('is read a page at a time in its order, never sorted whole', async () => {
+    const plan = JSON.stringify(
+      await ComplianceEntryModel.find({
+        folderId: new Types.ObjectId(folder.id),
+        list: 'persons',
+        isDeleted: false,
+      })
+        .sort({ nameKey: 1, _id: 1 })
+        .limit(25)
+        .explain('queryPlanner'),
+    );
+    expect(plan).toContain('ix_list_name');
+    expect(plan.slice(plan.indexOf('winningPlan'), plan.indexOf('rejectedPlans'))).not.toContain(
+      '"SORT"',
+    );
   });
 
   it('is refused when it holds none of the lists, or is not an .xlsx', async () => {

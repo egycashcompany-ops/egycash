@@ -58,7 +58,7 @@ export const ImportReport = ({ report }: { report: ComplianceImportReportDto }):
       {report.mode === 'applied' && (
         <p
           role="status"
-          className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
         >
           {t('compliance.import.done')}
         </p>

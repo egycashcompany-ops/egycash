@@ -19,8 +19,10 @@ its entry here in the same PR.
   - Filters by name or national number, nationality, country, case, listing decision and date. «طباعة» prints what they
     find, with the filters written above it. A whole national number also finds the ones published with hidden digits.
   - «ملفات المجلد», above the folder, opens it on its files as before.
-  - The table opens for the people the folder is shared with and for nobody else. Each enters rows, changes them and sees
-    their own alone; whoever manages the module sees every row with who entered it, and alone deletes one.
+  - The table opens for the people the folder is shared with and for nobody else. They see the whole of it, filter it and
+    print it, and write nothing; entering, uploading, changing and deleting are for whoever manages the module (the owner,
+    the same day: «مش عايزهم يضيفوا ولا يعدلوا ولا يحذفوا يشوفوا فقط ويفلتروا ويطبعوا»). In its first hours each person
+    entered rows and saw their own alone; a row entered so is now a row of the list like any other.
   - Another folder opens on the table when «يفتح على جدول القوائم السلبية» is ticked in its form.
   - Every Excel import and preview now reads a workbook whose program writes letters by their number.
 - **«اسم الشهرة» on «القادة والأخصائيون», found by every ATM search of a person** (the owner, 2026-12-30: «عاوز اضيف بعد

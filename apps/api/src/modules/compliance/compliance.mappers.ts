@@ -3,7 +3,6 @@ import {
   COMPLIANCE_LIST_FIELDS,
   type ComplianceDocumentDto,
   type ComplianceEntryDto,
-  type ComplianceEntryOwnerDto,
   type ComplianceFolderDto,
   type CompliancePersonDto,
   type ComplianceSeenSummaryDto,
@@ -16,8 +15,8 @@ import { type ComplianceEntryDoc } from './negative-lists/entry.model';
 /**
  * A folder for one caller. The list of who sees it goes to the responsible person only — a reader
  * is told the folder is theirs, never who else has it — and an employee whose record is gone is left
- * out rather than shown as an id. How many rows its table holds is theirs alone too: a reader is told
- * of their own rows, and never that there are others.
+ * out rather than shown as an id. How many rows its table holds goes to them alone too: it is what the
+ * question asked before a folder is deleted says.
  */
 export const toComplianceFolderDto = (
   doc: ComplianceFolderDoc,
@@ -60,24 +59,14 @@ export const toComplianceDocumentDto = (
   version: doc.__v,
 });
 
-/**
- * A row of the negative lists for one caller. `owners` names who entered each, for the responsible
- * person; null for anyone else, whose rows are all their own.
- */
-export const toComplianceEntryDto = (
-  doc: ComplianceEntryDoc,
-  owners: ReadonlyMap<string, ComplianceEntryOwnerDto> | null,
-): ComplianceEntryDto => ({
+/** A row of the negative lists, the same for everyone who may read it. */
+export const toComplianceEntryDto = (doc: ComplianceEntryDoc): ComplianceEntryDto => ({
   id: String(doc._id),
   folderId: String(doc.folderId),
   list: doc.list,
   values: Object.fromEntries(
     COMPLIANCE_LIST_FIELDS[doc.list].map((field) => [field, doc.values[field] ?? null]),
   ),
-  owner:
-    owners === null || doc.ownerEmployeeId === null
-      ? null
-      : (owners.get(String(doc.ownerEmployeeId).toLowerCase()) ?? null),
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
   version: doc.__v,

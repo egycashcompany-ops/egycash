@@ -30,7 +30,7 @@ class ComplianceEntryRepository extends BaseRepository<ComplianceEntryDoc> {
   readonly ensureCollection = collectionReady(ComplianceEntryModel);
 
   constructor() {
-    // Rows carry no branch; who sees one is the folder's list and the row's own owner (§3).
+    // Rows carry no branch; who sees them is the folder's list (§3).
     super(ComplianceEntryModel, {});
   }
 
@@ -73,15 +73,7 @@ class ComplianceEntryRepository extends BaseRepository<ComplianceEntryDoc> {
     ) as Record<ComplianceChoiceField, ComplianceEntryOptionDto[]>;
   }
 
-  /** The people who entered the rows a filter finds; the department's own name nobody. */
-  async ownersOf(filter: QueryFilter<ComplianceEntryDoc>): Promise<string[]> {
-    const ids = await this.model
-      .distinct('ownerEmployeeId', this.baseFilter(undefined, filter))
-      .exec();
-    return ids.filter((id) => id !== null).map(String);
-  }
-
-  /** How many rows each of `folderIds` holds, everyone's; a folder with none is absent. */
+  /** How many rows each of `folderIds` holds; a folder with none is absent. */
   async countByFolder(folderIds: readonly string[]): Promise<Map<string, number>> {
     if (folderIds.length === 0) return new Map();
     const rows = await this.model

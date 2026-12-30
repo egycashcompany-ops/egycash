@@ -400,12 +400,11 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'keep',
     why: 'evidence of who opened a compliance file, and when',
   },
-  // A row of the negative lists says who entered it. The row is about the person LISTED, whom the
-  // company must still screen against; who typed it only decides who else sees it, and once they are
-  // gone the responsible person alone does.
+  // A row of the negative lists may name who entered it (the table's first day only). The row is about
+  // the person LISTED, whom the company must still screen against.
   compliance_list_entries: {
     action: 'keep',
-    why: 'the department’s screening list; an owner who is gone leaves the row to the responsible person',
+    why: 'the department’s screening list; who typed a row says nothing of who is on it',
   },
 
   // ── Owned by the user rule, not this one ──

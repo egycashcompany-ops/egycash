@@ -3,10 +3,10 @@
 // three sheets: a form for one row, a bulk upload for a workbook, filters, and a printed page of
 // what the filters found.
 //
-// WHO SEES WHAT IS THE SERVER'S TO SAY. The folder's list decides who opens this page, as it decides
-// who opens the folder's files. Each of those people enters rows and changes them, and is sent the
-// rows they entered and no others — a line above the table tells them so; the responsible person
-// is sent every row, with who entered it, and alone deletes one.
+// WHO DOES WHAT IS THE SERVER'S TO SAY. The folder's list decides who opens this page, as it decides
+// who opens the folder's files. Those people read it: they look, filter and print — «يشوفوا فقط
+// ويفلتروا ويطبعوا». The form, the upload and the deletion are the responsible person's, and nobody
+// else is offered them.
 //
 // «ملفات المجلد» opens the folder as it has always looked: its files, who it is shared with, the
 // upload, and — for the responsible person — its edit and its deletion.
@@ -14,7 +14,6 @@ import { lazy, Suspense, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   COMPLIANCE_CHOICE_FIELDS,
-  COMPLIANCE_DEPARTMENT_OWNER,
   COMPLIANCE_LISTS,
   COMPLIANCE_LIST_FIELDS,
   type ComplianceChoiceField,
@@ -80,7 +79,7 @@ const EntriesImportDialog = lazy(() =>
 const FILES = '/compliance/files';
 /**
  * Remembered per tab: how the list is laid out, never what was looked for. The memory is the
- * browser's, and the next person to open the page on it may be one who sees only their own rows.
+ * browser's, and whom somebody looked up is not the next person's to find there.
  */
 const REMEMBERED_FILTERS = ['size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -90,10 +89,22 @@ const DASH = '—';
 const dayText = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00.000Z`, locale, { dateStyle: 'long', timeZone: 'UTC' });
 
-const Cell = ({ field, value }: { field: ComplianceEntryField; value: string }): JSX.Element =>
+const Cell = ({
+  field,
+  value,
+  whole,
+}: {
+  field: ComplianceEntryField;
+  value: string;
+  /** Nothing of a long text left off: this is the one place the reader has it. */
+  whole: boolean;
+}): JSX.Element =>
   isProse(field) ? (
-    // A sentence, or twenty of them: four lines here, the whole of it in the form and on paper.
-    <span className="line-clamp-4 min-w-64 max-w-md whitespace-pre-line" dir="auto">
+    // A sentence, or twenty of them: four lines for whoever has the form to read the rest in.
+    <span
+      className={`${whole ? 'block' : 'line-clamp-4'} min-w-64 max-w-md whitespace-pre-line`}
+      dir="auto"
+    >
       {value}
     </span>
   ) : readsLeftToRight(field, value) ? (
@@ -154,13 +165,6 @@ const ListsBoard = ({
   const choices = COMPLIANCE_CHOICE_FIELDS.filter((field) => fields.includes(field));
   const choicesOf = (field: ComplianceChoiceField): { value: string; label: string }[] =>
     (options.data?.choices[field] ?? []).map(({ key, label }) => ({ value: key, label }));
-  const owners = [
-    { value: COMPLIANCE_DEPARTMENT_OWNER, label: t('compliance.lists.ownerDepartment') },
-    ...(options.data?.owners ?? []).map((one) => ({
-      value: one.employeeId,
-      label: one.name ?? DASH,
-    })),
-  ];
   const active = narrows(filters);
 
   /** The filters in force, in words: what the printed page says it is a page of. */
@@ -182,7 +186,6 @@ const ListsBoard = ({
         t('compliance.lists.to'),
         filters.to === undefined ? undefined : dayText(filters.to, locale),
       ),
-      ...said(t('compliance.lists.owner'), manager ? chosen(owners, filters.owner) : undefined),
     ];
   };
 
@@ -202,7 +205,6 @@ const ListsBoard = ({
         rows: found.items,
         total: found.total,
         filters: inWords(),
-        withOwner: manager,
       };
       writePrintWindow(win, composeEntriesPaper(paper, t, locale));
     } catch (error) {
@@ -243,30 +245,21 @@ const ListsBoard = ({
         ...(dated ? { sortable: true, sortKey: 'day' } : {}),
         render: (row) => {
           const value = row.values[field] ?? '';
-          return value === '' ? DASH : <Cell field={field} value={value} />;
+          return value === '' ? DASH : <Cell field={field} value={value} whole={!manager} />;
         },
       };
     }),
     {
       key: 'entered',
-      header: t(manager ? 'compliance.lists.owner' : 'compliance.lists.enteredOn'),
+      header: t('compliance.lists.enteredOn'),
       sortable: true,
       sortKey: 'createdAt',
-      render: (row) => {
-        const on = formatDate(row.createdAt, locale, {
-          dateStyle: 'medium',
-          timeZone: 'Africa/Cairo',
-        });
-        if (!manager) return on;
-        return (
-          <span className="block">
-            {row.owner === null ? t('compliance.lists.ownerDepartment') : (row.owner.name ?? DASH)}
-            <span className="block text-xs text-slate-500 dark:text-slate-400">{on}</span>
-          </span>
-        );
-      },
+      render: (row) =>
+        formatDate(row.createdAt, locale, { dateStyle: 'medium', timeZone: 'Africa/Cairo' }),
     },
-    {
+  ];
+  if (manager) {
+    columns.push({
       key: 'actions',
       header: '',
       align: 'end',
@@ -283,21 +276,19 @@ const ListsBoard = ({
           >
             <EditIcon className="h-4 w-4" />
           </Button>
-          {manager && (
-            <Button
-              variant="ghost-danger"
-              size="icon"
-              title={t('common.delete')}
-              aria-label={`${t('common.delete')} — ${row.values.name ?? ''}`}
-              onClick={() => setRemoving(row)}
-            >
-              <TrashIcon className="h-4 w-4" />
-            </Button>
-          )}
+          <Button
+            variant="ghost-danger"
+            size="icon"
+            title={t('common.delete')}
+            aria-label={`${t('common.delete')} — ${row.values.name ?? ''}`}
+            onClick={() => setRemoving(row)}
+          >
+            <TrashIcon className="h-4 w-4" />
+          </Button>
         </RowActions>
       ),
-    },
-  ];
+    });
+  }
 
   return (
     <div className={BOARD_FRAME}>
@@ -328,21 +319,25 @@ const ListsBoard = ({
             >
               {t('common.print')}
             </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={<UploadIcon className="h-4 w-4" />}
-              onClick={() => setImporting(true)}
-            >
-              {t('compliance.lists.bulk')}
-            </Button>
-            <Button
-              size="sm"
-              leftIcon={<PlusIcon className="h-4 w-4" />}
-              onClick={() => setForm({ entry: null })}
-            >
-              {t('compliance.lists.add')}
-            </Button>
+            {manager && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  leftIcon={<UploadIcon className="h-4 w-4" />}
+                  onClick={() => setImporting(true)}
+                >
+                  {t('compliance.lists.bulk')}
+                </Button>
+                <Button
+                  size="sm"
+                  leftIcon={<PlusIcon className="h-4 w-4" />}
+                  onClick={() => setForm({ entry: null })}
+                >
+                  {t('compliance.lists.add')}
+                </Button>
+              </>
+            )}
           </div>
         }
       />
@@ -391,17 +386,6 @@ const ListsBoard = ({
             />
           </div>
         ))}
-        {manager && (
-          <div className="w-48">
-            <SearchableSelect
-              value={filters.owner ?? ''}
-              onChange={(value) => patch({ owner: value })}
-              options={owners}
-              placeholder={t('compliance.lists.everyOwner')}
-              ariaLabel={t('compliance.lists.owner')}
-            />
-          </div>
-        )}
         {/* One period, so its two ends stay on one line when the bar wraps. */}
         <div className="flex flex-wrap items-center gap-2">
           <DayFilter
@@ -421,12 +405,6 @@ const ListsBoard = ({
         </div>
       </FilterBar>
 
-      {/* Beside the rows it is about: a name looked for and not found here may be on the lists. */}
-      {!manager && (
-        <p className="text-sm text-slate-500 dark:text-slate-400" data-own-rows="">
-          {t('compliance.lists.ownRows')}
-        </p>
-      )}
       <div className={BOARD_TABLE_FILL_LOW}>
         <DataTable
           columns={columns}
@@ -440,7 +418,13 @@ const ListsBoard = ({
             const turned = filters.sortBy === by && filters.sortDir === 'asc' ? 'desc' : 'asc';
             patch({ sort: `${by}:${turned}` });
           }}
-          empty={t(active ? 'compliance.lists.emptyFiltered' : 'compliance.lists.empty')}
+          empty={t(
+            active
+              ? 'compliance.lists.emptyFiltered'
+              : manager
+                ? 'compliance.lists.empty'
+                : 'compliance.lists.emptyReader',
+          )}
           stickyHead
           nowrap
         />
@@ -453,30 +437,30 @@ const ListsBoard = ({
         />
       )}
 
-      <EntryFormDialog
-        open={form !== null}
-        onClose={() => setForm(null)}
-        folderId={folder.id}
-        list={tab}
-        entry={form?.entry ?? null}
-      />
-      {importing && (
-        <Suspense fallback={null}>
-          <EntriesImportDialog
+      {manager && (
+        <>
+          <EntryFormDialog
+            open={form !== null}
+            onClose={() => setForm(null)}
             folderId={folder.id}
-            manager={manager}
-            onClose={() => setImporting(false)}
+            list={tab}
+            entry={form?.entry ?? null}
           />
-        </Suspense>
+          {importing && (
+            <Suspense fallback={null}>
+              <EntriesImportDialog folderId={folder.id} onClose={() => setImporting(false)} />
+            </Suspense>
+          )}
+          <ConfirmDeleteDialog
+            open={removing !== null}
+            title={t('compliance.lists.deleteTitle', { name: removing?.values.name ?? '' })}
+            body={t('compliance.lists.deleteBody')}
+            busy={remove.isPending}
+            onClose={() => setRemoving(null)}
+            onConfirm={() => void confirmRemove()}
+          />
+        </>
       )}
-      <ConfirmDeleteDialog
-        open={removing !== null}
-        title={t('compliance.lists.deleteTitle', { name: removing?.values.name ?? '' })}
-        body={t('compliance.lists.deleteBody')}
-        busy={remove.isPending}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => void confirmRemove()}
-      />
     </div>
   );
 };

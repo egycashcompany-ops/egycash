@@ -1,20 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Types } from 'mongoose';
 import { ListComplianceEntriesQuerySchema, type ListComplianceEntriesQuery } from '@ecms/contracts';
-import {
-  entryFacts,
-  entryFilter,
-  maskedIdPattern,
-  ownRows,
-  visibleRows,
-  type EntryReach,
-} from './entry-rules';
+import { entryFacts, entryFilter, maskedIdPattern, rowsOf } from './entry-rules';
 
 const FOLDER = '64b7f0f0f0f0f0f0f0f0f0f0';
-const PERSON = '64b7f0f0f0f0f0f0f0f0f0f1';
-const OTHER = '64b7f0f0f0f0f0f0f0f0f0f2';
-const manager: EntryReach = { all: true, ownerEmployeeId: null };
-const person: EntryReach = { all: false, ownerEmployeeId: PERSON };
 
 const query = (input: Record<string, unknown>): ListComplianceEntriesQuery =>
   ListComplianceEntriesQuerySchema.parse({ list: 'persons', ...input });
@@ -75,66 +64,38 @@ describe('a national number the list hides', () => {
   });
 });
 
-describe('whose rows a filter finds', () => {
-  it('is every row for the responsible person, and the caller’s own for anyone else', () => {
-    expect(visibleRows(FOLDER, manager)).toEqual({ folderId: new Types.ObjectId(FOLDER) });
-    expect(visibleRows(FOLDER, person)).toEqual({
-      folderId: new Types.ObjectId(FOLDER),
-      ownerEmployeeId: new Types.ObjectId(PERSON),
-    });
-  });
-
-  it('is never widened by the filter naming somebody', () => {
-    const filter = entryFilter(FOLDER, person, query({ owner: OTHER }));
-    expect(filter).toEqual({
-      folderId: new Types.ObjectId(FOLDER),
-      ownerEmployeeId: new Types.ObjectId(PERSON),
-      list: 'persons',
-    });
-    expect(entryFilter(FOLDER, manager, query({ owner: OTHER }))).toMatchObject({
-      $and: [{ ownerEmployeeId: new Types.ObjectId(OTHER) }],
-    });
-    expect(entryFilter(FOLDER, manager, query({ owner: 'department' }))).toMatchObject({
-      $and: [{ ownerEmployeeId: null }],
-    });
-  });
-
-  it('compares the responsible person’s rows with the department’s, never with a person’s', () => {
-    expect(ownRows(FOLDER, 'persons', manager)).toMatchObject({ ownerEmployeeId: null });
-    expect(ownRows(FOLDER, 'persons', person)).toMatchObject({
-      ownerEmployeeId: new Types.ObjectId(PERSON),
-    });
-  });
-});
-
 describe('what the filters ask', () => {
+  it('is of one list of one folder, whoever entered its rows', () => {
+    const rows = { folderId: new Types.ObjectId(FOLDER), list: 'persons' };
+    expect(rowsOf(FOLDER, 'persons')).toEqual(rows);
+    expect(entryFilter(FOLDER, query({}))).toEqual(rows);
+  });
+
   it('looks for every word of a search, in any order, folded', () => {
-    expect(entryFilter(FOLDER, manager, query({ search: 'أحمد  عبد*' }))).toMatchObject({
+    expect(entryFilter(FOLDER, query({ search: 'أحمد  عبد*' }))).toMatchObject({
       $and: [{ searchText: { $regex: 'احمد' } }, { searchText: { $regex: 'عبد' } }],
     });
   });
 
   it('finds nothing for a search with no letter or digit in it, and everything for none', () => {
-    expect(entryFilter(FOLDER, manager, query({ search: '***' }))).toMatchObject({
+    expect(entryFilter(FOLDER, query({ search: '***' }))).toMatchObject({
       $and: [{ _id: { $in: [] } }],
     });
-    expect(entryFilter(FOLDER, manager, query({ search: '  ' }))).not.toHaveProperty('$and');
-    expect(entryFilter(FOLDER, manager, query({}))).not.toHaveProperty('$and');
+    expect(entryFilter(FOLDER, query({ search: '  ' }))).not.toHaveProperty('$and');
+    expect(entryFilter(FOLDER, query({}))).not.toHaveProperty('$and');
   });
 
   it('asks for one day inside the range, not one after its start and another before its end', () => {
-    const filter = entryFilter(
-      FOLDER,
-      manager,
-      query({ from: '2020-01-01', to: '2020-12-31' }),
-    ) as { $and: unknown[] };
+    const filter = entryFilter(FOLDER, query({ from: '2020-01-01', to: '2020-12-31' })) as {
+      $and: unknown[];
+    };
     expect(filter.$and).toEqual([
       { days: { $elemMatch: { $gte: '2020-01-01', $lte: '2020-12-31' } } },
     ]);
   });
 
   it('matches a choice by its folded value', () => {
-    expect(entryFilter(FOLDER, manager, query({ nationality: 'مصري' }))).toMatchObject({
+    expect(entryFilter(FOLDER, query({ nationality: 'مصري' }))).toMatchObject({
       $and: [{ 'choices.nationality': 'مصري' }],
     });
   });

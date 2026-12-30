@@ -142,7 +142,7 @@ export interface ComplianceFolderDto {
    * null, its files.
    */
   table: ComplianceFolderTable | null;
-  /** How many rows its table holds, everyone's. Null with no table, and to anyone but the responsible person. */
+  /** How many rows its table holds. Null with no table, and to anyone but the responsible person. */
   tableRows: number | null;
   /**
    * Who sees the folder. Sent to the responsible person only: a reader is told the folder is

@@ -2,10 +2,9 @@
 // (docs/12-planning/compliance-negative-lists-design.md §9).
 //
 // What a mocked spec cannot see is the owner's own rule: «الجدول مش أى حد هيشوفه فقط المسموح لهم مثل
-// الملف بالظبط … كل شخص هيشوف بياناته فقط .. لكن مدير إدارة الألتزام والمخاطر فقط هيشوف كل حاجة». So a
-// person on the folder's list enters rows and changes them and never meets, or learns of, a row of
-// somebody else's — in the list, the print, the filters' choices, a refusal or an upload — and the
-// responsible person meets every one, with who entered it.
+// الملف بالظبط», and of those people «مش عايزهم يضيفوا ولا يعدلوا ولا يحذفوا يشوفوا فقط ويفلتروا
+// ويطبعوا». So a person on the folder's list reads the whole of it, its filters and its print, and is
+// refused every write; the responsible person alone writes; anyone else meets no folder at all.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
@@ -367,6 +366,7 @@ describe('a folder that opens on its table', () => {
 
   it('opens for the people it is shared with and for nobody else', async () => {
     expect(await entries(readerA)).toEqual([]);
+    expect(await entries(readerB)).toEqual([]);
     for (const path of [
       'entries?list=persons',
       'entries/options?list=persons',
@@ -374,77 +374,90 @@ describe('a folder that opens on its table', () => {
     ]) {
       expect((await api(stranger).get(`/folders/${folder.id}/${path}`)).status, path).toBe(404);
     }
-    expect((await enter(stranger, { name: 'اسم' })).status).toBe(404);
-    expect((await upload(stranger, await workbook([]))).status).toBe(404);
-    // A reader is told the folder opens on a table, and nothing of how much is in it.
+    expect((await enter(stranger, { name: 'اسم' })).status).toBe(403);
+    expect((await upload(stranger, await workbook([]))).status).toBe(403);
+    // A reader is told the folder opens on a table, and not whom else it is shared with.
     const seen = data<ComplianceFolderDto>(await api(readerA).get(`/folders/${folder.id}`));
     expect(seen).toMatchObject({ table: 'negativeLists', tableRows: null, viewers: [] });
   });
 });
 
-let ofA: ComplianceEntryDto;
-let ofB: ComplianceEntryDto;
+let ahmed: ComplianceEntryDto;
+let basem: ComplianceEntryDto;
+
+const AHMED = {
+  name: 'أحمد تجريبي',
+  nationalId: '29001010100001',
+  caseNo: '1 لسنة 2020',
+  nationality: 'مصري',
+  publishedOn: '1/2/2020\nمد القرار\n3/4/2023',
+};
 
 describe('rows entered in the form', () => {
-  it('are seen by whoever entered them and by the responsible person', async () => {
-    const a = await enter(readerA, {
-      name: 'أحمد تجريبي',
-      nationalId: '29001010100001',
-      caseNo: '1 لسنة 2020',
-      nationality: 'مصري',
-      publishedOn: '1/2/2020\nمد القرار\n3/4/2023',
-    });
-    expect(a.status, JSON.stringify(a.body)).toBe(201);
-    ofA = data<ComplianceEntryDto>(a);
-    // Theirs, so nothing says whose.
-    expect(ofA.owner).toBeNull();
-    ofB = data<ComplianceEntryDto>(await enter(readerB, { name: 'باسم', caseNo: '2 لسنة 2021' }));
-    const dept = await enter(manager, { name: 'جمال', caseNo: '3 لسنة 2022' });
-    expect(dept.status).toBe(201);
+  it('are read, filtered and printed by everyone the folder is shared with', async () => {
+    const made = await enter(manager, AHMED);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    ahmed = data<ComplianceEntryDto>(made);
+    basem = data<ComplianceEntryDto>(
+      await enter(manager, { name: 'باسم', caseNo: '2 لسنة 2021', nationality: 'سوري' }),
+    );
+    expect((await enter(manager, { name: 'جمال', caseNo: '3 لسنة 2022' })).status).toBe(201);
 
-    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي']);
-    expect(names(await entries(readerB))).toEqual(['باسم']);
     const all = await entries(manager);
     expect(names(all)).toEqual(['أحمد تجريبي', 'باسم', 'جمال']);
-    expect(all.map((row) => row.owner?.employeeId ?? null)).toEqual([
-      readerA.employeeId,
-      readerB.employeeId,
-      null,
-    ]);
-    expect(all[0]?.owner?.name).toContain('reader-a');
+    for (const reader of [readerA, readerB]) {
+      // The same rows, to the last cell.
+      expect(await entries(reader)).toEqual(all);
+      expect(names(await entries(reader, 'list=persons&search=باسم'))).toEqual(['باسم']);
+      expect(names(await entries(reader, 'list=persons&nationality=مصري'))).toEqual([
+        'أحمد تجريبي',
+      ]);
+      const options = data<ComplianceEntryOptionsDto>(
+        await api(reader).get(`/folders/${folder.id}/entries/options?list=persons`),
+      );
+      expect(options.choices.caseNo.map((choice) => choice.label)).toEqual([
+        '1 لسنة 2020',
+        '2 لسنة 2021',
+        '3 لسنة 2022',
+      ]);
+      const printed = data<CompliancePrintDto>(
+        await api(reader).get(`/folders/${folder.id}/entries/print?list=persons&search=لسنة 2021`),
+      );
+      expect(printed.total).toBe(1);
+      expect(names(printed.items)).toEqual(['باسم']);
+      const one = await api(reader).get(`/folders/${folder.id}/entries/${ahmed.id}`);
+      expect(data<ComplianceEntryDto>(one)).toEqual(all[0]);
+    }
+    expect((await api(stranger).get(`/folders/${folder.id}/entries/${ahmed.id}`)).status).toBe(404);
   });
 
-  it('never say, or change, a row of somebody else’s', async () => {
-    const theirs = `/folders/${folder.id}/entries/${ofB.id}`;
-    expect((await api(readerA).patch(theirs, { values: { alias: 'x' }, version: 0 })).status).toBe(
-      404,
-    );
-    // Asked for by name, a filter is no way round it.
-    expect(await entries(readerA, `list=persons&owner=${readerB.employeeId}`)).toHaveLength(1);
-    const options = data<ComplianceEntryOptionsDto>(
-      await api(readerA).get(`/folders/${folder.id}/entries/options?list=persons`),
-    );
-    expect(options.owners).toEqual([]);
-    expect(options.choices.caseNo.map((choice) => choice.label)).toEqual(['1 لسنة 2020']);
-    const printed = data<CompliancePrintDto>(
-      await api(readerA).get(`/folders/${folder.id}/entries/print?list=persons`),
-    );
-    expect(printed.total).toBe(1);
-    expect(names(printed.items)).toEqual(['أحمد تجريبي']);
-    // The same person entered by somebody else is not a duplicate: saying so would tell of it.
-    const same = await enter(readerA, { name: 'باسم', caseNo: '2 لسنة 2021' });
-    expect(same.status).toBe(201);
+  it('are entered, changed, uploaded and taken out by the responsible person alone', async () => {
+    const before = await entries(manager);
+    const path = `/folders/${folder.id}/entries/${ahmed.id}`;
+    const line: PersonLine = ['دخيل', '', '', '9 لسنة 2024', ''];
+    for (const who of [readerA, readerB, stranger]) {
+      const refused = [
+        await enter(who, { name: 'دخيل' }),
+        await api(who).patch(path, { values: { alias: 'x' }, version: ahmed.version }),
+        await api(who).delete(`${path}?version=${ahmed.version}`),
+        await upload(who, await workbook([line])),
+        await upload(who, await workbook([line]), { apply: 'true' }),
+        await upload(who, await workbook([line]), { apply: 'true', removeMissing: 'true' }),
+      ];
+      expect(refused.map((res) => res.status)).toEqual([403, 403, 403, 403, 403, 403]);
+    }
+    expect(await entries(manager)).toEqual(before);
   });
 
-  it('are refused twice from one person, with no name, or in a column the list has not', async () => {
-    const again = await enter(readerA, {
+  it('are refused twice, with no name, or in a column the list has not', async () => {
+    const again = await enter(manager, {
       name: 'احمد  تجريبى',
       nationalId: '٢٩٠٠١٠١٠١٠٠٠٠١',
       caseNo: '1 لسنة 2020',
     });
     expect(again.status).toBe(409);
     expect(code(again)).toBe('COMPLIANCE_ENTRY_DUPLICATE');
-    const refused = await enter(readerA, { caseNo: '1', country: 'مصر', publishedOn: 'قريبا' });
+    const refused = await enter(manager, { caseNo: '1', country: 'مصر', publishedOn: 'قريبا' });
     expect(refused.status).toBe(400);
     expect(
       (refused.body as { error: { details: { field: string; code: string }[] } }).error.details,
@@ -455,61 +468,61 @@ describe('rows entered in the form', () => {
     ]);
   });
 
-  it('are changed by their owner under the version seen, the other cells kept', async () => {
-    const path = `/folders/${folder.id}/entries/${ofA.id}`;
-    const stale = await api(readerA).patch(path, { values: { alias: 'x' }, version: 7 });
+  it('are changed under the version seen, the other cells kept', async () => {
+    const path = `/folders/${folder.id}/entries/${ahmed.id}`;
+    const stale = await api(manager).patch(path, { values: { alias: 'x' }, version: 7 });
     expect(stale.status).toBe(409);
-    const res = await api(readerA).patch(path, {
+    const res = await api(manager).patch(path, {
       values: { alias: 'أبو تجربة', nationality: null },
-      version: ofA.version,
+      version: ahmed.version,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    ofA = data<ComplianceEntryDto>(res);
-    expect(ofA.values).toMatchObject({
+    ahmed = data<ComplianceEntryDto>(res);
+    expect(ahmed.values).toMatchObject({
       name: 'أحمد تجريبي',
       alias: 'أبو تجربة',
       nationality: null,
       caseNo: '1 لسنة 2020',
     });
-    // Changed into another row of their own: refused.
-    const twin = await api(readerA).patch(path, {
+    // Changed into another row of the list: refused.
+    const twin = await api(manager).patch(path, {
       values: { name: 'باسم', nationalId: null, caseNo: '2 لسنة 2021' },
-      version: ofA.version,
+      version: ahmed.version,
     });
     expect(code(twin)).toBe('COMPLIANCE_ENTRY_DUPLICATE');
-    // The responsible person corrects anybody's, and it stays theirs.
-    const corrected = data<ComplianceEntryDto>(
-      await api(manager).patch(path, { values: { passport: 'A1' }, version: ofA.version }),
-    );
-    expect(corrected.owner?.employeeId).toBe(readerA.employeeId);
-    ofA = (await entries(readerA)).find((row) => row.id === ofA.id) as ComplianceEntryDto;
-    expect(ofA.values.passport).toBe('A1');
+    // Everyone reads the correction.
+    expect((await entries(readerA))[0]).toEqual(ahmed);
   });
 
-  it('are read one at a time by whoever may see them, and by nobody else', async () => {
-    const path = `/folders/${folder.id}/entries/${ofA.id}`;
-    const own = data<ComplianceEntryDto>(await api(readerA).get(path));
-    expect(own).toMatchObject({ id: ofA.id, version: ofA.version, owner: null });
-    expect(data<ComplianceEntryDto>(await api(manager).get(path)).owner?.employeeId).toBe(
-      readerA.employeeId,
-    );
-    expect((await api(readerB).get(path)).status).toBe(404);
-    expect((await api(stranger).get(path)).status).toBe(404);
-  });
-
-  it('are taken out by the responsible person alone', async () => {
-    const path = `/folders/${folder.id}/entries/${ofA.id}?version=${ofA.version}`;
-    expect((await api(readerA).delete(path)).status).toBe(403);
+  it('leave the list for everyone when they are taken out, and free their name', async () => {
+    const path = `/folders/${folder.id}/entries/${ahmed.id}?version=${ahmed.version}`;
     expect((await api(manager).delete(path)).status).toBe(204);
-    expect(names(await entries(readerA))).toEqual(['باسم']);
-    // Its name is free again.
-    const again = await enter(readerA, {
-      name: 'أحمد تجريبي',
-      nationalId: '29001010100001',
-      caseNo: '1 لسنة 2020',
-      publishedOn: '1/2/2020\nمد القرار\n3/4/2023',
+    expect(names(await entries(readerA))).toEqual(['باسم', 'جمال']);
+    expect((await enter(manager, AHMED)).status).toBe(201);
+  });
+
+  it('are rows of the list like any other when a person entered them on its first day', async () => {
+    // The table's first day let the folder's people enter rows, each under its writer.
+    await ComplianceEntryModel.updateOne(
+      { _id: new Types.ObjectId(basem.id) },
+      { $set: { ownerEmployeeId: new Types.ObjectId(readerB.employeeId) } },
+    );
+    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'باسم', 'جمال']);
+    // Entered again it is a duplicate, and a workbook finds it: neither writes it a second time.
+    expect(code(await enter(manager, { name: 'باسم', caseNo: '2 لسنة 2021' }))).toBe(
+      'COMPLIANCE_ENTRY_DUPLICATE',
+    );
+    const found = await upload(manager, await workbook([['باسم', '', 'سوري', '2 لسنة 2021', '']]));
+    expect(data<ComplianceImportReportDto>(found).lists[0]).toMatchObject({
+      added: 0,
+      unchanged: 1,
+      missing: 2,
     });
-    expect(again.status).toBe(201);
+    const changed = await api(manager).patch(`/folders/${folder.id}/entries/${basem.id}`, {
+      values: { passport: 'A1' },
+      version: basem.version,
+    });
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
   });
 });
 
@@ -532,8 +545,8 @@ describe('a workbook', () => {
         added: 2,
         updated: 0,
         leftOut: 1,
-        // The department's one row; the four that people entered are not its to compare.
-        missing: 1,
+        // The three entered in the form.
+        missing: 3,
       }),
       expect.objectContaining({ list: 'entities', added: 1, missing: 0 }),
     ]);
@@ -541,7 +554,7 @@ describe('a workbook', () => {
     expect(await ComplianceEntryModel.countDocuments({ list: 'entities' })).toBe(0);
   });
 
-  it('writes the department’s rows, once however often it is sent, and one line in the trail', async () => {
+  it('writes its rows once however often it is sent, and one line in the trail', async () => {
     const buffer = await workbook(persons, [['1', 'كيان تجريبي', 'مصر']]);
     const before = await AuditLogModel.countDocuments({ 'entityRef.moduleId': 'compliance' });
     const first = data<ComplianceImportReportDto>(await upload(manager, buffer, { apply: 'true' }));
@@ -559,57 +572,36 @@ describe('a workbook', () => {
       [0, 0, 2],
       [0, 0, 1],
     ]);
-    // The people it is shared with see none of it.
-    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'باسم']);
-    expect(await entries(readerA, 'list=entities')).toEqual([]);
-    expect(names(await entries(manager, 'list=persons&owner=department'))).toEqual([
-      'جمال',
-      'سمير',
-      'شريف',
-    ]);
+    // The people it is shared with read all of it.
+    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'باسم', 'جمال', 'سمير', 'شريف']);
+    expect(names(await entries(readerA, 'list=entities'))).toEqual(['كيان تجريبي']);
   });
 
   it('corrects the rows it finds, and takes out the ones it no longer has only when asked', async () => {
-    const newer = await workbook([['سمير', '**********0002', 'سوداني', '4 لسنة 2018', '']]);
+    const newer = await workbook([
+      ['سمير', '**********0002', 'سوداني', '4 لسنة 2018', ''],
+      ['أحمد تجريبي', '29001010100001', '', '1 لسنة 2020', ''],
+    ]);
     const kept = data<ComplianceImportReportDto>(await upload(manager, newer, { apply: 'true' }));
     expect(kept.lists).toEqual([
-      expect.objectContaining({ list: 'persons', updated: 1, missing: 2 }),
+      expect.objectContaining({ list: 'persons', updated: 1, unchanged: 1, missing: 3 }),
     ]);
-    const samir = (await entries(manager, 'list=persons&owner=department')).find(
-      (row) => row.values.name === 'سمير',
-    );
+    const samir = (await entries(manager)).find((row) => row.values.name === 'سمير');
     // The empty date in the workbook left the one the table had.
     expect(samir?.values).toMatchObject({ nationality: 'سوداني', publishedOn: '26/4/2018' });
 
-    expect((await upload(readerA, newer, { apply: 'true', removeMissing: 'true' })).status).toBe(
-      403,
-    );
     const cleared = data<ComplianceImportReportDto>(
       await upload(manager, newer, { apply: 'true', removeMissing: 'true' }),
     );
-    expect(cleared.lists[0]).toMatchObject({ unchanged: 1, missing: 2 });
-    expect(names(await entries(manager, 'list=persons&owner=department'))).toEqual(['سمير']);
-    // A list the workbook does not hold, and the rows people entered, are untouched.
+    expect(cleared.lists[0]).toMatchObject({ unchanged: 2, missing: 3 });
+    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'سمير']);
+    // A list the workbook does not hold is untouched.
     expect(await entries(manager, 'list=entities')).toHaveLength(1);
-    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'باسم']);
-  });
-
-  it('uploaded by a person is theirs, and says nothing of anybody else’s rows', async () => {
-    const res = await upload(
-      readerB,
-      await workbook([['سمير', '**********0002', 'مصري', '4 لسنة 2018', '26/4/2018']]),
-      { apply: 'true' },
-    );
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    // Theirs has no «سمير», though the department's has; the one missing is their own «باسم».
-    expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ added: 1, missing: 1 });
-    expect(names(await entries(readerB))).toEqual(['باسم', 'سمير']);
-    expect(names(await entries(manager, 'list=persons&search=سمير'))).toEqual(['سمير', 'سمير']);
   });
 
   it('writes every other row when one is headed by a dash', async () => {
     const res = await upload(
-      readerB,
+      manager,
       await workbook([
         ['-', '-', '-', '-', '-'],
         ['طارق', '**********0003', 'مصري', '5 لسنة 2019', '1/1/2019 - 2/3/2024'],
@@ -618,15 +610,19 @@ describe('a workbook', () => {
     );
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ added: 1, leftOut: 1 });
-    expect((await enter(readerB, { name: '-' })).status).toBe(400);
-    expect(names(await entries(readerB, 'list=persons&from=2024-03-02&to=2024-03-02'))).toEqual([
+    expect((await enter(manager, { name: '-' })).status).toBe(400);
+    expect(names(await entries(manager, 'list=persons&from=2024-03-02&to=2024-03-02'))).toEqual([
       'طارق',
     ]);
-    expect(await entries(readerB, 'list=persons&from=2019-02-03&to=2019-02-03')).toEqual([]);
+    expect(await entries(manager, 'list=persons&from=2019-02-03&to=2019-02-03')).toEqual([]);
   });
 
   it('takes out no row that somebody changed while it was being compared', async () => {
-    const buffer = await workbook([['سمير', '**********0002', 'سوداني', '4 لسنة 2018', '']]);
+    const buffer = await workbook([
+      ['سمير', '**********0002', 'سوداني', '4 لسنة 2018', ''],
+      ['أحمد تجريبي', '29001010100001', '', '1 لسنة 2020', ''],
+      ['طارق', '**********0003', 'مصري', '5 لسنة 2019', ''],
+    ]);
     expect((await enter(manager, { name: 'نادر' })).status).toBe(201);
     expect((await enter(manager, { name: 'هاني' })).status).toBe(201);
     const read = complianceEntryRepository.storedRows.bind(complianceEntryRepository);
@@ -643,13 +639,10 @@ describe('a workbook', () => {
     const res = await upload(manager, buffer, { apply: 'true', removeMissing: 'true' });
     compared.mockRestore();
     expect(data<ComplianceImportReportDto>(res).lists[0]).toMatchObject({ missing: 1 });
-    expect(names(await entries(manager, 'list=persons&owner=department'))).toEqual([
-      'سمير',
-      'نادر',
-    ]);
+    expect(names(await entries(manager))).toEqual(['أحمد تجريبي', 'سمير', 'طارق', 'نادر']);
   });
 
-  it('stops where it is when the person is taken off the folder’s list meanwhile', async () => {
+  it('stops where it is when the folder’s table is turned off meanwhile', async () => {
     const lines = Array.from({ length: 700 }, (_, n): PersonLine => [
       `مرفوع ${n + 1}`,
       '',
@@ -664,13 +657,13 @@ describe('a workbook', () => {
       .mockImplementationOnce(async (...args) => {
         const written = await write(...args);
         const off = await api(manager).patch(`/folders/${folder.id}`, {
-          viewerEmployeeIds: [readerA.employeeId],
+          table: null,
           version: before.version,
         });
         expect(off.status, JSON.stringify(off.body)).toBe(200);
         return written;
       });
-    const res = await upload(readerB, await workbook(lines), { apply: 'true' });
+    const res = await upload(manager, await workbook(lines), { apply: 'true' });
     first.mockRestore();
     expect(res.status).toBe(404);
     expect(
@@ -685,11 +678,10 @@ describe('a workbook', () => {
     const now = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
     folder = data<ComplianceFolderDto>(
       await api(manager).patch(`/folders/${folder.id}`, {
-        viewerEmployeeIds: [readerA.employeeId, readerB.employeeId],
+        table: 'negativeLists',
         version: now.version,
       }),
     );
-    readerB = await refresh(readerB);
     await ComplianceEntryModel.deleteMany({ 'values.name': /^(مرفوع|طارق|نادر)/ });
   });
 
@@ -732,7 +724,7 @@ describe('the filters', () => {
     // Published 1/2/2020 and extended 3/4/2023: found by either, and not by a year between.
     expect(await find('from=2023-01-01&to=2023-12-31')).toEqual(['أحمد تجريبي']);
     expect(await find('from=2021-01-01&to=2021-12-31')).toEqual([]);
-    expect(await find('search=29001010100002')).toEqual(['سمير', 'سمير']);
+    expect(await find('search=29001010100002')).toEqual(['سمير']);
     expect(await find('search=29001010100001')).toEqual(['أحمد تجريبي']);
     expect(await find('nationality=سوداني')).toEqual(['سمير']);
   });
@@ -743,13 +735,13 @@ describe('the filters', () => {
     const printed = data<CompliancePrintDto>(
       await api(manager).get(`/folders/${folder.id}/entries/print?list=persons&search=سمير`),
     );
-    expect(printed.total).toBe(2);
-    expect(printed.items.map((row) => row.owner?.employeeId ?? null)).toContain(readerB.employeeId);
+    expect(printed.total).toBe(1);
+    expect(names(printed.items)).toEqual(['سمير']);
   });
 });
 
 describe('leaving', () => {
-  it('a person taken off the list no longer opens it; their rows stay with the responsible person', async () => {
+  it('a person taken off the list no longer opens it', async () => {
     const now = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
     folder = data<ComplianceFolderDto>(
       await api(manager).patch(`/folders/${folder.id}`, {
@@ -760,7 +752,7 @@ describe('leaving', () => {
     expect([403, 404]).toContain(
       (await api(readerB).get(`/folders/${folder.id}/entries?list=persons`)).status,
     );
-    expect(await entries(manager, `list=persons&owner=${readerB.employeeId}`)).toHaveLength(2);
+    expect(names(await entries(readerA))).toEqual(['أحمد تجريبي', 'سمير']);
   });
 
   it('a folder deleted takes its table’s rows with it, and the trail says how many', async () => {

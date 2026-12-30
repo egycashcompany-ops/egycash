@@ -16,12 +16,13 @@ export interface ComplianceEntryDoc extends BaseDocFields {
   folderId: Types.ObjectId;
   list: ComplianceList;
   /**
-   * The employee who entered the row — the one person who sees it, beside the responsible person.
-   * Null for the department's own rows, which the responsible person entered or uploaded.
+   * Null on every row written now. On its first day (2026-12-30) the table let the folder's people
+   * enter rows of their own, and one of those still names its writer here. It is a row of the list
+   * like any other: nothing reads this but the index below.
    */
   ownerEmployeeId: Types.ObjectId | null;
   values: ComplianceEntryValues;
-  /** What makes two rows of one owner's list one (`complianceEntryKey`). */
+  /** What makes two rows of a list one (`complianceEntryKey`). */
   key: string;
   /** The name folded, which is what the list is ordered by. */
   nameKey: string;
@@ -60,14 +61,15 @@ const entrySchema = new Schema<ComplianceEntryDoc>(
   baseSchemaOptions,
 );
 
-// One live row per key, per owner — the race guard of two uploads at once. The owner is part of it:
-// a row somebody else entered never blocks, or tells of itself to, the person writing.
+// One live row per key — the race guard of two uploads at once. The owner is part of it for the rows
+// of the first day only: two people could enter one name then, and an index without the owner would
+// not build over them. Every row written since has none, so for those it is one per key.
 entrySchema.index(
   { folderId: 1, list: 1, ownerEmployeeId: 1, key: 1 },
   { unique: true, name: 'ux_owner_key', partialFilterExpression: { isDeleted: false } },
 );
-// The whole list in its order, for the responsible person — down to the id every order ends with, or
-// the whole list would be read and sorted for each page of it.
+// The whole list in its order — down to the id every order ends with, or the whole list would be read
+// and sorted for each page of it.
 entrySchema.index(
   { folderId: 1, list: 1, isDeleted: 1, nameKey: 1, _id: 1 },
   { name: 'ix_list_name' },

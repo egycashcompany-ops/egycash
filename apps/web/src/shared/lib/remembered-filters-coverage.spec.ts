@@ -69,10 +69,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/administration/pages/WarehouseCardPage.tsx', ['from', 'to']],
   ['modules/administration/pages/WarehousesPage.tsx', []],
   ['modules/compliance/pages/ComplianceFilesPage.tsx', []],
-  // What was looked for on the negative lists names people and cases, some from rows the browser's
-  // next reader may not see: only the page's size and order are kept. The four choices are read
+  // What was looked for on the negative lists names people and cases, and is not the browser's next
+  // reader's to find: only the page's size and order are kept. The four choices are read
   // through the module's `CHOICE_PARAM`, and are not kept either.
-  ['modules/compliance/pages/NegativeListsPage.tsx', ['tab', 'q', 'from', 'to', 'owner']],
+  ['modules/compliance/pages/NegativeListsPage.tsx', ['tab', 'q', 'from', 'to']],
   // Marketing and Contracts: the register's tab and the reference lists' are the address's.
   ['modules/marketing/pages/BranchAreasPage.tsx', []],
   ['modules/marketing/pages/ClientsPage.tsx', ['tab']],

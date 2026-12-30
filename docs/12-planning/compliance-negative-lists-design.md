@@ -17,6 +17,10 @@ and then:
 > بردو الجدول مش أى حد هيشوفه فقط المسموح لهم مثل الملف بالظبط ولكن مع إمكانية إدخال بيانات والتعديل
 > عليها (كل شخص هيشوف بياناته فقط) .. لكن مدير إدارة الألتزام والمخاطر فقط هيشوف كل حاجة
 
+and, once it was live, the same day — which replaces the second half of that:
+
+> لأ مش عايزهم يضيفوا ولا يعدلوا ولا يحذفوا يشوفوا فقط ويفلتروا ويطبعوا
+
 | # | Requirement | Where |
 |---|---|---|
 | R1 | The folder opens on a table, with a form for a row | §2, §4, §8 |
@@ -24,8 +28,8 @@ and then:
 | R3 | A button above the folder still opens the folder as it was | §8 |
 | R4 | A filter, and a printed page of what it finds | §5, §8 |
 | R5 | Only the people the folder is shared with reach the table | §3 |
-| R6 | They enter rows and change them, each seeing their own alone | §3 |
-| R7 | The manager of the department sees everything | §3 |
+| R6 | They look, filter and print, and write nothing | §3 |
+| R7 | The manager of the department enters, uploads, changes and deletes | §3 |
 
 **Which folders.** `table` on a folder: `negativeLists`, or null for one that opens on its files. It
 is a tick in the folder's form. The folder the owner had already made is found by its name at the
@@ -45,34 +49,30 @@ are the workbook's (`COMPLIANCE_LIST_FIELDS`):
 | `entities` | name, country, name in English, name in the country's language, case, Gazette issue, updates |
 | `companies` | name, commercial register, head office, case, Gazette issue, updates |
 
-A row is one document in `compliance_list_entries`: `folderId`, `list`, `ownerEmployeeId` (§3),
-`values`, and what is read out of the values when they are written — `key`, `nameKey`, `searchText`,
+A row is one document in `compliance_list_entries`: `folderId`, `list`, `values`, and what is read out of the values when they are written — `key`, `nameKey`, `searchText`,
 `days`, `firstDay`, `choices` — so a filter reads fields and never parses text. **A cell is kept as
 the list was published**: stars where digits are hidden, a decision and its extensions each on a
 line. Only the name is required, and a dash or a row of stars is not one.
 
 **What makes two rows one** (`complianceEntryKey`): a person's name, national number and case, since
 the lists name a person once per case; an entity's or a legal person's name. Compared folded, so
-«أ» and «ا» or a doubled space are one spelling. `ux_owner_key` holds it, per folder, list and owner.
+«أ» and «ا» or a doubled space are one spelling. `ux_owner_key` holds it, per folder and list (§3).
 
-## 3. Who sees a row
+## 3. Who does what
 
 - **The table opens as the folder does**: `getReadable` first, so somebody off the folder's list is
   answered 404, exactly as for the files, and so is a folder with no table.
-- **`ownerEmployeeId`** is the person who entered the row — the employee, not the login, as
-  everywhere in this module. A person on the list is sent the rows that are theirs and no others.
-  The rule is one filter, `visibleRows`, that every read starts from and no query can widen.
-- **Nothing says that somebody else's row exists.** Another's row is a 404 to an edit; duplicates and
-  an upload are compared with the caller's own rows; the choices of a filter are read from them; who
-  entered what, and how many rows a folder holds (`tableRows`), are sent to the manager alone.
-- **The manager** is the holder of `complianceFile.manage`. They see and change every row, with who
-  entered it. What they enter or upload is the department's: `ownerEmployeeId` is null, so it does
-  not leave with whoever held the post.
-- **Deleting a row is the manager's alone.** The others were given «إدخال بيانات والتعديل عليها».
+- **The people it is shared with read it**, the whole of it: every row, the filters, the print. They
+  write nothing — not in the form, not by an upload, not a deletion.
+- **The manager** is the holder of `complianceFile.manage`, and every write is theirs alone. Each write
+  is refused to anyone else twice, by its route and by the service.
+- **To share the folder is therefore to show the whole list.** Nobody can see only a part of it.
 
-So the rows the manager uploads are seen by the manager alone. Somebody the folder is shared with
-who should read the whole list opens the workbook itself, while it is filed in the folder. The page
-tells them so (§8).
+On its first day the table let the folder's people enter rows, each seeing their own. A row one of them
+entered then still names its writer (`ownerEmployeeId`; null on every other row). It is a row of the
+list like any other: everyone reads it, the manager corrects or deletes it, and a new row or an upload
+is compared with it. The field stays in the unique index for those rows' sake — two people could enter
+one name — and nothing else reads it.
 
 ## 4. The form
 
@@ -94,9 +94,8 @@ correcting the rest of its row.
   them: a gazette sets names so, and a name on the list must be found by its plain spelling. A whole
   national number also finds the hidden one that shows its first or last four digits: it may be
   that person, and the person reading decides. A search with no letter or digit in it finds nothing.
-- a value of nationality, country, case or decision, offered from the rows the caller sees;
+- a value of nationality, country, case or decision, offered from the list's rows;
 - a period: a row is in it when **any** day it names is — its publishing or an extension;
-- for the manager, who entered it, or the department;
 - ordered by name, by the first day named, or by when it was entered.
 
 `print` answers the same filters with every row they find, up to 10,000, and with how many that is:
@@ -113,7 +112,7 @@ one cannot hold the server.
 - **Read twice.** The first call writes nothing and answers what the workbook would do; the second
   sends the same file with `apply`. The browser holds the file between the two, so nothing of it
   waits on the server.
-- **Set against the caller's own rows**: a new one is added, one with a changed cell corrected, an
+- **Set against the list's rows**: a new one is added, one with a changed cell corrected, an
   equal one left. An empty cell never clears a stored value.
 - **Reported, not guessed**: a row with no name, one repeated in the workbook or one with a cell past
   its length is left out; a date that is not read is kept and said; so are the sheets and the filled
@@ -124,11 +123,10 @@ one cannot hold the server.
   counted as missing from the file, and when it is the name that was made a date, no row of the list is.
 - **Never read in part.** A workbook past a limit is refused: a list cut short looks like rows taken
   out of it.
-- **`removeMissing`** also deletes the department's rows the workbook no longer has. The manager's
-  alone, never ticked beforehand, with their number beside it; a person's rows are never touched, nor
-  is a row somebody changed after it was compared.
-- **The folder is asked again** once the workbook is read and before every 500 rows written: a person
-  taken off its list, or a folder deleted, stops the upload there.
+- **`removeMissing`** also deletes the rows the workbook no longer has. Never ticked beforehand, with
+  their number beside it; a row somebody changed after it was compared is not touched.
+- **The folder is asked again** once the workbook is read and before every 500 rows written: a folder
+  deleted, or one whose table was turned off, stops the upload there.
 - One audit row says what was written, of an upload that stopped too. Sent again, the same workbook
   writes the rest and repeats none.
 
@@ -139,7 +137,7 @@ as well, for every module that reads workbooks through it.
 
 ## 7. API
 
-Under `/compliance/folders/:id`, by either page key, but for the deletion:
+Under `/compliance/folders/:id`. A read takes either page key, a write `complianceFile.manage`:
 
 | Method | Path | |
 |---|---|---|
@@ -150,7 +148,7 @@ Under `/compliance/folders/:id`, by either page key, but for the deletion:
 | POST | `/entries` | `{ list, values }` |
 | POST | `/entries/import` | multipart `file`, `apply`, `removeMissing` |
 | PATCH | `/entries/:entryId` | `{ values, version }` |
-| DELETE | `/entries/:entryId?version=` | `complianceFile.manage` |
+| DELETE | `/entries/:entryId?version=` | |
 
 Refusals of its own: 409 `COMPLIANCE_ENTRY_DUPLICATE`; 422 `COMPLIANCE_IMPORT_UNREADABLE`, with
 `unreadable`, `noList` or `tooLarge`. Audited as `compliance.listEntry`. For realtime the topic takes
@@ -164,13 +162,13 @@ as the files' does.
 who it is shared with, the upload, its edit and its deletion. The page has the same button.
 
 - a tab for each list, in the address as `tab`. The browser remembers each tab's page size and order,
-  and **not what was looked for**: the memory is the browser's, and a name or a case searched by the
-  manager would open in front of the next person to use it. A change of tab takes the filters off, so
+  and **not what was looked for**: the memory is the browser's, and a name or a case somebody searched
+  would open in front of the next person to use it. A change of tab takes the filters off, so
   that a case chosen on one list never empties another;
-- the table in the board frame, with a running number, the list's columns, and for the manager who
-  entered each row. For anyone else a line above the rows, and on the printed page, says that they are
-  their own, and that a name missing there may still be on the department's lists: somebody who looks a
-  person up and finds nothing must not take that for an answer;
+- the table in the board frame, with a running number, the list's columns and the day each row was
+  entered. «إضافة صف», «رفع من Excel» and each row's edit and deletion are the manager's, and are not
+  drawn for anyone else. A long text is cut at four lines for the manager, who has the form to read the
+  rest in, and shown whole to everyone else;
 - «طباعة»: a page of its own in the company's look, with the folder, the list, the filters in words
   and the count above the rows. A column no row fills is left off. It is the module's own copy of the
   look of HR's attendance report, since a module imports no other's code.
@@ -181,12 +179,12 @@ filed beside it, and is not recorded as one.
 ## 9. Tests
 
 - Contracts: the columns and their lengths, the days read from a text, the keys, the search words.
-- API unit: who a filter reaches, hidden numbers, the reader (headings, notes, dates, limits, letters
+- API unit: what the filters ask, hidden numbers, the reader (headings, notes, dates, limits, letters
   written by number), the plan.
 - API integration (`tests/integration/compliance-negative-lists.spec.ts`, real HTTP, RBAC and Mongo):
-  the folder settled once; 404 for a stranger on every route; a person who never meets another's row
-  in the list, the print, the choices, a refusal or an upload; the manager's reach; the version; the
-  upload written, repeated, with rows removed, beside somebody's edit, and stopped half-way by the
-  person leaving the folder.
+  the folder settled once; 404 for a stranger on every read; the same rows, filters and print for
+  everyone it is shared with; every write refused to all but the manager; a row of the first day; the
+  version; the upload written, repeated, with rows removed, beside somebody's edit, and stopped half-way
+  by the table being turned off.
 - Web: what the address asks, what an edit sends, the empty workbook against the reader's headings,
   the printed page, what the table offers to whom, the button on the shelf, an upload's report.

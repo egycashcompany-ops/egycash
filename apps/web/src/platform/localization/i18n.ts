@@ -41296,7 +41296,7 @@ const ar: Record<string, string> = {
   'atm.layouts.editor.affected':
     'سطور هذه الماكينة في خطط اليوم أو بعده: {{n}}. سيظهر عليها تنبيه تغيّر الفئات.',
   'atm.layouts.editor.history': 'سجل التعديلات',
-  'atm.layouts.editor.historyDiff': 'الكاسيت {{slot}}: {{before}} ← {{after}}',
+  'atm.layouts.editor.historyDiff': 'الكاسيت {{slot}}: \u2068{{before}}\u2069 ← \u2068{{after}}\u2069',
   'atm.layouts.layoutIssue.SLOT_COUNT': 'عدد الكاسيتات خارج الحد المسموح به.',
   'atm.layouts.layoutIssue.SLOT_NUMBERS': 'تُرقَّم الكاسيتات من 1 دون فجوات.',
   'atm.layouts.layoutIssue.EMPTY_HAS_VALUE': 'الكاسيت الفارغ لا فئة له ولا عملة.',
@@ -42177,7 +42177,7 @@ const ar: Record<string, string> = {
   'it.fp.move.startedHint': 'يجري نقل {{name}} إلى {{machine}}. تابعه في قسم النشاط.',
   'it.fp.activity.title': 'النشاط',
   'it.fp.activity.none': 'لا توجد طلبات حتى الآن.',
-  'it.fp.activity.transfer': 'نسخ {{name}}: {{from}} ← {{to}}',
+  'it.fp.activity.transfer': 'نسخ {{name}}: \u2068{{from}}\u2069 ← \u2068{{to}}\u2069',
   'it.fp.kind.sync': 'مزامنة',
   'it.fp.kind.make_admin': 'جعله مسؤولًا',
   'it.fp.kind.remove_admin': 'إلغاء صلاحية المسؤول',

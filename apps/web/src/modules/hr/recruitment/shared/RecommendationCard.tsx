@@ -49,9 +49,11 @@ const History = ({ entries }: { entries: readonly PlacementChangeDto[] }): JSX.E
             className="border-s-2 border-slate-100 ps-3 text-sm dark:border-slate-800"
           >
             <p className="text-slate-700 dark:text-slate-200">
-              {describe(entry.fromLabel) === '' ? t('recommendation.history.unset') : describe(entry.fromLabel)}
-              {' → '}
-              {describe(entry.toLabel)}
+              <bdi>
+                {describe(entry.fromLabel) === '' ? t('recommendation.history.unset') : describe(entry.fromLabel)}
+              </bdi>
+              {locale === 'ar' ? ' ← ' : ' → '}
+              <bdi>{describe(entry.toLabel)}</bdi>
             </p>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {t(`recommendation.source.${entry.source}`)} · {formatDateTime(entry.at, locale)}

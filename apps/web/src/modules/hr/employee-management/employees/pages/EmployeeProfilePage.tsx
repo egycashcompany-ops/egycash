@@ -203,8 +203,10 @@ const OverviewTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
               {e.employmentPeriods.map((p, i) => (
                 <li key={i} className="flex items-center justify-between">
                   <span>
-                    {formatDate(p.hiredAt, locale)} →{' '}
-                    {p.exitedAt === null ? t('employees.periods.current') : formatDate(p.exitedAt, locale)}
+                    {t('common.fromTo', {
+                      from: formatDate(p.hiredAt, locale),
+                      to: p.exitedAt === null ? t('employees.periods.current') : formatDate(p.exitedAt, locale),
+                    })}
                   </span>
                   {p.exitType !== null && (
                     <span className="text-xs text-slate-400">{t(`employees.exitType.${p.exitType}`)}</span>

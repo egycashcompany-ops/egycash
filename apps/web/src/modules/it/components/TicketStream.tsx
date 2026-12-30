@@ -83,7 +83,10 @@ export const TicketStream = ({
                 <span className="text-xs text-slate-600 dark:text-slate-300">
                   {entry.fromStatus === null
                     ? t(`it.tickets.status.${entry.toStatus}`)
-                    : `${t(`it.tickets.status.${entry.fromStatus}`)} → ${t(`it.tickets.status.${entry.toStatus}`)}`}
+                    : t('common.fromTo', {
+                        from: t(`it.tickets.status.${entry.fromStatus}`),
+                        to: t(`it.tickets.status.${entry.toStatus}`),
+                      })}
                 </span>
               )}
               {internal && <Badge tone="warning">{t('it.tickets.internalNote')}</Badge>}

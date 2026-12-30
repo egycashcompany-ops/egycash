@@ -46,7 +46,14 @@ import { applicantService } from '../recruitment/applicants';
 import { stageCountsService } from '../recruitment/counters';
 import { jobOfferService } from '../recruitment/job-offers';
 import { jobRequisitionRepository } from '../recruitment/job-requisitions';
-import { lastMonths, lastMonthsPeriod, monthLines, monthToDate, splitDay } from './dashboard-rules';
+import {
+  lastMonths,
+  lastMonthsPeriod,
+  leavingOnFile,
+  monthLines,
+  monthToDate,
+  splitDay,
+} from './dashboard-rules';
 
 /** The company's own people: somebody else's staff working here are on no headcount. */
 const OWN_PEOPLE = ['recruitment', 'direct'] as const;
@@ -302,20 +309,21 @@ class HrDashboardService {
       branchNames(idsOf('branch')),
       departmentRepository.findByIdsSystem([...new Set(idsOf('department'))]).then(namesOf),
     ]);
-    return actions.flatMap((action, index) => {
+    const moves = actions.flatMap((action, index) => {
       const employee = people.find((one) => String(one._id) === String(action.employeeId));
       if (employee === undefined) return [];
+      const { type, on } = leavingOnFile(action, actions, employee.exit);
       const placement = placements.for(employee);
       const place = action.type === 'transfer' ? (places[index] ?? null) : null;
       const units = place?.unit === 'department' ? departments : branches;
       return [
         {
           id: String(action._id),
-          type: action.type as HrDashboardMoveType,
+          type: type as HrDashboardMoveType,
           employeeId: String(employee._id),
           code: employee.code,
           fullNameAr: employee.personal.fullNameAr,
-          date: ymdOf(action.effectiveDate),
+          date: ymdOf(on),
           jobTitle: placement.jobTitle?.name ?? null,
           branch: placement.branch?.name ?? null,
           moved:
@@ -328,6 +336,7 @@ class HrDashboardService {
         },
       ];
     });
+    return moves.sort((a, b) => b.date.localeCompare(a.date));
   }
 
   async unknownFingerprints(): Promise<HrDashboardUnknownFingerprintsDto> {

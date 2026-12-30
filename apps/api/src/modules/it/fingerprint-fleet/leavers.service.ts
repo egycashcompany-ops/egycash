@@ -2738,6 +2738,21 @@ class ItFpLeaversService {
     return from !== null && itFpPutBackByAdmin(from);
   }
 
+  /** Their leaving date was corrected: a removal still waiting out the grace period waits from the new one. */
+  async onExitCorrected(employeeId: string): Promise<void> {
+    const [employee] = (await employeeRepository.findFactsByIdsSystem([
+      employeeId,
+    ])) as unknown as EmployeeFactsRow[];
+    if (employee?.exit == null) return;
+    const { graceDays } = await this.policy();
+    // The day itself, as `onEmployeeExited` counts it: the file may hold an hour with it.
+    const lastDay = new Date(employee.exit.effectiveDate.toISOString().slice(0, 10));
+    await ItFpRemovalModel.updateMany(
+      { employeeId: new Types.ObjectId(employeeId), source: 'auto', status: 'scheduled' },
+      { $set: { dueAt: graceEndsAt(lastDay, graceDays) } },
+    ).exec();
+  }
+
   /** Rehired: whatever is pending for that person comes off the queue now. */
   async onEmployeeRehired(payload: { employeeId: string; code: string }): Promise<void> {
     await ensure.removals();

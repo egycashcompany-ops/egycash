@@ -7,7 +7,14 @@ import {
 } from '@ecms/contracts';
 import { ATTENDED_STATUSES } from '../attendance/day-records/period-figures';
 import { attendanceByBranch } from '../company-figures';
-import { lastMonths, lastMonthsPeriod, monthLines, monthToDate, splitDay } from './dashboard-rules';
+import {
+  lastMonths,
+  lastMonthsPeriod,
+  leavingOnFile,
+  monthLines,
+  monthToDate,
+  splitDay,
+} from './dashboard-rules';
 
 const row = (
   employeeId: string,
@@ -102,5 +109,40 @@ describe('the months', () => {
       { month: '2026-01', hired: 0, left: 0 },
       { month: '2026-02', hired: 3, left: 0 },
     ]);
+  });
+});
+
+describe('a leaving as the file says it now', () => {
+  const move = (type: string, day: string, employeeId = 'e1') =>
+    ({ type, employeeId, effectiveDate: new Date(day) }) as unknown as Parameters<
+      typeof leavingOnFile
+    >[0];
+  const exit = { type: 'termination' as const, effectiveDate: new Date('2026-12-01') };
+
+  it('reads the latest leaving off the file, and nothing else', () => {
+    const left = move('resignation', '2026-12-15');
+    const cameBack = move('rehire', '2026-05-01');
+    const leftBefore = move('resignation', '2026-01-01');
+    const all = [left, cameBack, leftBefore];
+    expect(leavingOnFile(left, all, exit)).toEqual({ type: 'termination', on: exit.effectiveDate });
+    for (const other of [cameBack, leftBefore]) {
+      expect(leavingOnFile(other, all, exit)).toEqual({
+        type: other.type,
+        on: other.effectiveDate,
+      });
+    }
+    // Employed again since: the file holds no leaving.
+    expect(leavingOnFile(left, all, null)).toEqual({ type: left.type, on: left.effectiveDate });
+  });
+
+  it('still says a probation was not passed, unless the kind was corrected', () => {
+    const failed = move('probationFail', '2026-12-15');
+    expect(leavingOnFile(failed, [failed], exit)).toEqual({
+      type: 'probationFail',
+      on: exit.effectiveDate,
+    });
+    expect(leavingOnFile(failed, [failed], { ...exit, type: 'resignation' }).type).toBe(
+      'resignation',
+    );
   });
 });

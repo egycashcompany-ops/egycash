@@ -14,6 +14,7 @@ import {
   changeEmployeeStatusAlias,
   createCompensationAction,
   createEmploymentAction,
+  correctExit,
   createExitAction,
   createRehireAction,
   listActionOverlaps,
@@ -27,6 +28,7 @@ import {
   EmployeeActionIdParamSchema,
   EmploymentActionSchema,
   ExitActionSchema,
+  ExitCorrectionSchema,
   ListEmployeeActionsQuerySchema,
   RehireActionSchema,
 } from './employee-action.validation';
@@ -111,6 +113,13 @@ export const buildEmployeeActionsRouter = (): Router => {
     authorize('employee.exit'),
     validate({ body: ExitActionSchema, params: EmployeeIdParamSchema }),
     asyncHandler(createExitAction),
+  );
+  router.post(
+    '/:id/actions/exit/correction',
+    authenticate,
+    authorize('employee.exit'),
+    validate({ body: ExitCorrectionSchema, params: EmployeeIdParamSchema }),
+    asyncHandler(correctExit),
   );
   router.post(
     '/:id/actions/rehire',

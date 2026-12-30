@@ -9,7 +9,7 @@
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   HrEmployeeEvents,
@@ -36,6 +36,7 @@ import {
   applyImportedUpdate,
   migrateOperatingBranch,
 } from '../../src/modules/hr/employee-management/employees';
+import { AttendanceDayModel } from '../../src/modules/hr/attendance';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { cairoCalendarDate, cairoToday } from '../../src/modules/hr/shared/business-date';
 import { OutboxModel } from '../../src/platform/kernel/outbox.model';
@@ -929,40 +930,41 @@ describe('personnel actions — rehire (same number, D2 override)', () => {
   });
 });
 
+const HIRED = '2026-03-10T00:00:00.000Z';
+const register = async (over: Record<string, unknown> = {}): Promise<EmployeeDto> => {
+  const res = await request(app)
+    .post('/api/v1/hr/employees/direct')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      personal: {
+        identity: {
+          fullNameAr: 'موظف تاريخ تعيينه خطأ',
+          nationalId: nextNid(),
+          nationality: 'Egyptian',
+        },
+        contact: { primaryPhone: nextPhone() },
+        experience: [],
+        drivingLicenses: [],
+        certifications: [],
+        references: [],
+      },
+      employment: {
+        jobTitleId: JOB_TITLE_ID,
+        departmentId: DEPARTMENT_ID,
+        branchId: BRANCH_ID,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+        startDate: HIRED,
+        ...over,
+      },
+      hiringDate: HIRED,
+      entryStatus: 'probation',
+    });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  return res.body.data as EmployeeDto;
+};
+
 describe('correcting the hire date', () => {
-  const HIRED = '2026-03-10T00:00:00.000Z';
-  const register = async (over: Record<string, unknown> = {}): Promise<EmployeeDto> => {
-    const res = await request(app)
-      .post('/api/v1/hr/employees/direct')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        personal: {
-          identity: {
-            fullNameAr: 'موظف تاريخ تعيينه خطأ',
-            nationalId: nextNid(),
-            nationality: 'Egyptian',
-          },
-          contact: { primaryPhone: nextPhone() },
-          experience: [],
-          drivingLicenses: [],
-          certifications: [],
-          references: [],
-        },
-        employment: {
-          jobTitleId: JOB_TITLE_ID,
-          departmentId: DEPARTMENT_ID,
-          branchId: BRANCH_ID,
-          employmentType: 'fullTime',
-          probationMonths: 3,
-          startDate: HIRED,
-          ...over,
-        },
-        hiringDate: HIRED,
-        entryStatus: 'probation',
-      });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
-    return res.body.data as EmployeeDto;
-  };
   const correct = async (emp: EmployeeDto, hiringDate: string) =>
     action(emp.id, 'employment', {
       type: 'dataCorrection',
@@ -1018,6 +1020,148 @@ describe('correcting the hire date', () => {
     expect((history.body as { data: EmployeeActionDto[] }).data.map((a) => a.type)).toEqual([
       'hire',
     ]);
+  });
+});
+
+describe('correcting how somebody left', () => {
+  const correct = async (
+    emp: EmployeeDto,
+    over: Record<string, unknown>,
+    token = adminToken,
+  ): Promise<request.Response> => {
+    const now = await reread(emp.id);
+    return request(app)
+      .post(`/api/v1/hr/employees/${emp.id}/actions/exit/correction`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        type: 'exitCorrection',
+        exitType: now.exit?.type ?? 'resignation',
+        exitDate: now.exit?.effectiveDate ?? dayFromNow(0),
+        exitReason: now.exit?.reason ?? null,
+        version: now.version,
+        ...over,
+      });
+  };
+  const leaver = async (effectiveDate = dayFromNow(-10)): Promise<EmployeeDto> => {
+    const emp = await register();
+    const res = await action(emp.id, 'exit', {
+      type: 'resignation',
+      reason: 'استقالة',
+      eligibleForRehire: true,
+      effectiveDate,
+      version: emp.version,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return reread(emp.id);
+  };
+
+  it('changes the type, the last day and the reason, on the file and in the employment period', async () => {
+    const emp = await leaver();
+    const res = await correct(emp, {
+      exitType: 'termination',
+      exitDate: dayFromNow(-20),
+      exitReason: ' غياب متكرر ',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const written = res.body.data as EmployeeActionDto;
+    expect(written).toMatchObject({ type: 'exitCorrection', status: 'applied' });
+    expect(written.changes.map((c) => [c.field, String(c.from), String(c.to)])).toEqual([
+      ['exit.type', 'resignation', 'termination'],
+      ['exit.effectiveDate', emp.exit?.effectiveDate, `${dayFromNow(-20)}T00:00:00.000Z`],
+      ['exit.reason', 'استقالة', 'غياب متكرر'],
+    ]);
+    const after = await reread(emp.id);
+    expect(after.exit).toEqual({
+      ...emp.exit,
+      type: 'termination',
+      effectiveDate: `${dayFromNow(-20)}T00:00:00.000Z`,
+      reason: 'غياب متكرر',
+    });
+    expect(after.employmentPeriods).toEqual([
+      {
+        ...emp.employmentPeriods[0],
+        exitedAt: `${dayFromNow(-20)}T00:00:00.000Z`,
+        exitType: 'termination',
+      },
+    ]);
+    expect(after.status).toBe('exited');
+  });
+
+  it('leaves what was not changed as it was, and clears a reason nobody has to state', async () => {
+    const emp = await leaver();
+    const res = await correct(emp, { exitReason: null });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    expect((res.body.data as EmployeeActionDto).changes.map((c) => c.field)).toEqual([
+      'exit.reason',
+    ]);
+    const after = await reread(emp.id);
+    expect(after.exit).toEqual({ ...emp.exit, reason: null });
+    expect(after.employmentPeriods).toEqual(emp.employmentPeriods);
+  });
+
+  it('refuses a day to come, one before the hire date, a termination with no reason, and no change', async () => {
+    const emp = await leaver();
+    for (const over of [{ exitDate: dayFromNow(1) }, { exitDate: '2026-03-09' }, {}]) {
+      expect((await correct(emp, over)).status, JSON.stringify(over)).toBe(422);
+    }
+    const noReason = await correct(emp, { exitType: 'termination', exitReason: ' ' });
+    expect(noReason.status).toBe(400);
+    expect((await correct(emp, { exitReason: 'غيره', version: emp.version - 1 })).status).toBe(409);
+    expect((await reread(emp.id)).exit).toEqual(emp.exit);
+    // The first day of the employment can be its last.
+    expect((await correct(emp, { exitDate: '2026-03-10' })).status).toBe(201);
+  });
+
+  it('is only for somebody who has left, by a holder of employee.exit', async () => {
+    const serving = await register();
+    expect((await correct(serving, { exitReason: 'لم يترك العمل' })).status).toBe(422);
+    const emp = await leaver();
+    expect((await correct(emp, { exitReason: 'غيره' }, viewerToken)).status).toBe(403);
+  });
+
+  it('works the attendance days between the two dates out again, only where the system has days', async () => {
+    // Long enough ago that the days recording an exit works out itself, the last week's, are not these.
+    const emp = await leaver(dayFromNow(-30));
+    const on = (daysAgo: number): Date => new Date(`${dayFromNow(-daysAgo)}T00:00:00.000Z`);
+    const day = (employeeId: string, daysAgo: number, frozenAt: Date | null = null): object => ({
+      employeeId: new Types.ObjectId(employeeId),
+      branchId: new Types.ObjectId(BRANCH_ID),
+      workDate: on(daysAgo),
+      status: 'present',
+      frozenAt,
+      isDeleted: false,
+    });
+    // Somebody else has days from the 32nd to the 24th day before today, and none on the 28th.
+    const other = String(new Types.ObjectId());
+    await AttendanceDayModel.collection.insertMany(
+      [32, 31, 30, 29, 27, 26, 25, 24].map((n) => day(other, n)) as never[],
+    );
+    const daysAgo = async (): Promise<number[]> => {
+      const rows = await AttendanceDayModel.find({
+        employeeId: new Types.ObjectId(emp.id),
+        workDate: { $lte: on(20) },
+      })
+        .sort({ workDate: 1 })
+        .lean()
+        .exec();
+      return rows.map((row) => Math.round((on(0).getTime() - row.workDate.getTime()) / 86_400_000));
+    };
+    const becomes = (expected: number[]): Promise<void> =>
+      vi.waitFor(async () => expect(await daysAgo()).toEqual(expected), {
+        timeout: 5_000,
+        interval: 100,
+      });
+    expect(await daysAgo()).toEqual([]);
+
+    expect((await correct(emp, { exitDate: dayFromNow(-25) })).status).toBe(201);
+    await becomes([30, 29, 27, 26, 25]);
+    // A paid day stays as it was paid.
+    await AttendanceDayModel.updateOne(
+      { employeeId: new Types.ObjectId(emp.id), workDate: on(26) },
+      { $set: { frozenAt: new Date() } },
+    ).exec();
+    expect((await correct(emp, { exitDate: dayFromNow(-29) })).status).toBe(201);
+    await becomes([30, 29, 26]);
   });
 });
 

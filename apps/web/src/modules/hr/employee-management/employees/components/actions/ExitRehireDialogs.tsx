@@ -4,8 +4,10 @@
 // direct-reports decision when the employee manages others (F1). Rehire: same employee number
 // and file — terms from an accepted offer (returning through a fresh recruitment cycle) or
 // entered directly; requires employee.rehireOverride when the exit said not eligible (D2).
+// «تعديل انتهاء الخدمة» corrects an exit already recorded: its type, its last day and its reason.
 import { useState } from 'react';
 import {
+  cairoYmd,
   EMPLOYEE_EXIT_TYPES,
   type EmployeeDto,
   type EmployeeExitType,
@@ -19,7 +21,7 @@ import { Field, Checkbox, Input, Select, Textarea } from '../../../../../../shar
 import { SearchableSelect } from '../../../../../../shared/ui/SearchableSelect';
 import { MoneyInput } from '../../../../../../shared/ui/MoneyInput';
 import { toast } from '../../../../../../shared/ui/toast/toast-store';
-import { localized, orgUnitLabel } from '../../../../../../shared/lib/format';
+import { formatDate, localized, orgUnitLabel } from '../../../../../../shared/lib/format';
 import {
   useBranchOptions,
   useDepartmentOptions,
@@ -27,7 +29,7 @@ import {
   useSectionOptions,
 } from '../../../../../organization/shared/references';
 import { OfferPicker } from '../OfferPicker';
-import { useExitAction, useRehireAction } from '../../api/employee-queries';
+import { useCorrectExit, useExitAction, useRehireAction } from '../../api/employee-queries';
 import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
 import { useReportsQuestion } from './ReportsQuestion';
@@ -37,6 +39,49 @@ interface DialogProps {
   open: boolean;
   onClose: () => void;
 }
+
+const ExitTypeField = ({
+  value,
+  onChange,
+}: {
+  value: EmployeeExitType;
+  onChange: (type: EmployeeExitType) => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <Field label={t('employees.actions.exit.type')} required>
+      <Select value={value} onChange={(e) => onChange(e.target.value as EmployeeExitType)}>
+        {EMPLOYEE_EXIT_TYPES.map((x) => (
+          <option key={x} value={x}>
+            {t(`employees.exitType.${x}`)}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+};
+
+const ExitReasonField = ({
+  type,
+  value,
+  onChange,
+}: {
+  type: EmployeeExitType;
+  value: string;
+  onChange: (reason: string) => void;
+}): JSX.Element => {
+  const t = useT();
+  const required = type === 'termination';
+  return (
+    <Field
+      label={t('employees.actions.reason')}
+      required={required}
+      hint={required ? undefined : t('offers.form.optional')}
+    >
+      <Textarea rows={2} maxLength={500} value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+};
 
 export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {
   const t = useT();
@@ -87,18 +132,8 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
       danger
       onSubmit={() => void submit()}
     >
-      <Field label={t('employees.actions.exit.type')} required>
-        <Select value={type} onChange={(e) => setType(e.target.value as EmployeeExitType)}>
-          {EMPLOYEE_EXIT_TYPES.map((x) => (
-            <option key={x} value={x}>
-              {t(`employees.exitType.${x}`)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('employees.actions.reason')} required={type === 'termination'} hint={type === 'termination' ? undefined : t('offers.form.optional')}>
-        <Textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-      </Field>
+      <ExitTypeField value={type} onChange={setType} />
+      <ExitReasonField type={type} value={reason} onChange={setReason} />
       <Checkbox
         checked={eligibleForRehire}
         onChange={(e) => setEligibleForRehire(e.target.checked)}
@@ -107,6 +142,86 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
 
       {reports.panel}
       {fields}
+    </ActionDialog>
+  );
+};
+
+export const CorrectExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const action = useCorrectExit(employee.id);
+  const { exit } = employee;
+  const recorded = {
+    type: exit?.type ?? 'resignation',
+    date: exit === null ? '' : cairoYmd(new Date(exit.effectiveDate)),
+    reason: exit?.reason?.trim() ?? '',
+  };
+  const [type, setType] = useState<EmployeeExitType>(recorded.type);
+  const [date, setDate] = useState(recorded.date);
+  const [reason, setReason] = useState(recorded.reason);
+  const today = cairoYmd(new Date());
+  const hired = cairoYmd(new Date(employee.hiredAt));
+
+  // The server refuses each of these; said here in words, before anything is sent.
+  const problem = (): string | null => {
+    if (date === '') return t('employees.actions.exitCorrection.dateRequired');
+    if (date !== recorded.date && date > today) return t('employees.actions.exitCorrection.future');
+    if (date !== recorded.date && date < hired) {
+      return t('employees.actions.exitCorrection.beforeHire', {
+        date: formatDate(employee.hiredAt, locale),
+      });
+    }
+    if (type === 'termination' && reason.trim() === '') {
+      return t('employees.actions.reasonRequired');
+    }
+    return type === recorded.type && date === recorded.date && reason.trim() === recorded.reason
+      ? t('employees.actions.exitCorrection.same')
+      : null;
+  };
+
+  const submit = async (): Promise<void> => {
+    const refused = problem();
+    if (refused !== null) {
+      toast.error(refused);
+      return;
+    }
+    try {
+      await action.mutateAsync({
+        type: 'exitCorrection',
+        exitType: type,
+        exitDate: new Date(date),
+        exitReason: reason.trim() === '' ? null : reason.trim(),
+        version: employee.version,
+      });
+      toast.success(t('employees.actions.done'));
+      onClose();
+    } catch {
+      // surfaced globally
+    }
+  };
+
+  return (
+    <ActionDialog
+      open={open}
+      onClose={onClose}
+      title={t('employees.actions.exitCorrection.title')}
+      description={t('employees.actions.exitCorrection.body')}
+      submitting={action.isPending}
+      submitLabel={t('common.save')}
+      onSubmit={() => void submit()}
+      overlap={{ employeeId: employee.id, type: 'exitCorrection' }}
+    >
+      <ExitTypeField value={type} onChange={setType} />
+      <Field label={t('employees.actions.effectiveDate')} required>
+        <Input
+          type="date"
+          min={hired}
+          max={today}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </Field>
+      <ExitReasonField type={type} value={reason} onChange={setReason} />
     </ActionDialog>
   );
 };

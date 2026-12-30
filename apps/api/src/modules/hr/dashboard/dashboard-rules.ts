@@ -1,5 +1,6 @@
 // What the HR home page counts, once the rows are read. Pure: rows in, figures out.
 import {
+  EMPLOYEE_EXIT_TYPES,
   HR_DAY_PARTS,
   addDaysYmd,
   arrivedLate,
@@ -9,6 +10,8 @@ import {
   type HrDashboardPeriodDto,
   type HrDayPart,
 } from '@ecms/contracts';
+import { type EmployeeActionDoc } from '../employee-management/employee-actions';
+import { type EmployeeDoc } from '../employee-management/employees';
 
 const TURNOVER_MONTHS = 12;
 
@@ -87,4 +90,25 @@ export const splitDay = (
     }
   }
   return { total, byBranch };
+};
+
+const LEAVINGS: ReadonlySet<string> = new Set([...EMPLOYEE_EXIT_TYPES, 'probationFail']);
+
+type Move = Pick<EmployeeActionDoc, 'employeeId' | 'type' | 'effectiveDate'>;
+
+/**
+ * What a movement was and its day. An exit corrected on the profile keeps the action that recorded it as
+ * it was written, so somebody's latest leaving is read off their file; an earlier one is not there.
+ */
+export const leavingOnFile = (
+  move: Move,
+  newestFirst: readonly Move[],
+  exit: Pick<NonNullable<EmployeeDoc['exit']>, 'type' | 'effectiveDate'> | null,
+): { type: Move['type']; on: Date } => {
+  const latest = newestFirst.find(
+    (one) => LEAVINGS.has(one.type) && String(one.employeeId) === String(move.employeeId),
+  );
+  if (exit == null || latest !== move) return { type: move.type, on: move.effectiveDate };
+  const failedProbation = move.type === 'probationFail' && exit.type === 'termination';
+  return { type: failedProbation ? move.type : exit.type, on: exit.effectiveDate };
 };

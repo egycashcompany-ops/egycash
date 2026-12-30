@@ -25,6 +25,7 @@ const DATE_FIELDS: Record<string, string> = {
   hiredAt: 'employees.columns.hired',
   'employment.startDate': 'offers.form.startDate',
   'probation.endDate': 'employees.probation.end',
+  'exit.effectiveDate': 'employees.actions.exit.lastDay',
 };
 
 const STATUS_TONE: Record<EmployeeActionDto['status'], Tone> = {
@@ -106,6 +107,30 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
                 })}
               </span>
             ))}
+          {a.type === 'exitCorrection' &&
+            a.changes
+              .filter((c) => c.field === 'exit.type' || c.field === 'exit.reason')
+              .map((c) => {
+                const said = (value: unknown): string =>
+                  value === null
+                    ? '—'
+                    : c.field === 'exit.type'
+                      ? t(`employees.exitType.${String(value)}`)
+                      : String(value);
+                return (
+                  <span key={c.field} className="block text-xs text-slate-500">
+                    {t('employees.history.change', {
+                      label: t(
+                        c.field === 'exit.type'
+                          ? 'employees.actions.exit.type'
+                          : 'employees.actions.reason',
+                      ),
+                      from: said(c.from),
+                      to: said(c.to),
+                    })}
+                  </span>
+                );
+              })}
           {reportsLine(a)}
         </span>
       ),

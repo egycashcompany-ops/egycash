@@ -1294,6 +1294,37 @@ describe('put back, and removed again', () => {
     expect((await removalsOf(id)).map((x) => x.source)).toEqual(['manual', 'auto']);
   });
 
+  it('a corrected leaving date moves the end of the grace period of whoever still waits it out', async () => {
+    const branch = await branchWith(2);
+    const [id, queued] = [...branch.people.keys()] as [string, string];
+    await switchOn();
+    const file = await EmployeeModel.findOne({ code: id }).select({ _id: 1 }).lean().exec();
+    const day = (daysAgo: number): string =>
+      new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+    await leavers.onEmployeeExited({
+      employeeId: String(file?._id),
+      code: id,
+      exitType: 'resignation',
+      effectiveDate: day(1),
+    });
+    await press([queued]);
+    const dueOn = async (userId: string): Promise<(string | undefined)[]> =>
+      (await removalsOf(userId)).map((r) => r.dueAt?.toISOString().slice(0, 10));
+    expect(await dueOn(id)).toEqual([day(1 - 3)]);
+
+    // The file may hold the hour the exit was recorded at; the grace period counts days.
+    await EmployeeModel.updateOne(
+      { code: id },
+      { $set: { 'exit.effectiveDate': new Date(`${day(0)}T13:20:00.000Z`) } },
+    ).exec();
+    await leavers.onExitCorrected(String(file?._id));
+    expect(await dueOn(id)).toEqual([day(-3)]);
+    // One asked for by hand waits for nothing.
+    const asked = await EmployeeModel.findOne({ code: queued }).select({ _id: 1 }).lean().exec();
+    await leavers.onExitCorrected(String(asked?._id));
+    expect(await dueOn(queued)).toEqual([undefined]);
+  });
+
   it('clearing the skip counts after a later removal by hand that came to nothing', async () => {
     const branch = await branchWith(1);
     const [id] = [...branch.people.keys()] as [string];

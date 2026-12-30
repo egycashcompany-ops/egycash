@@ -25,6 +25,7 @@ import { EmployeePhoto } from '../components/EmployeePhoto';
 import { ActionsMenu } from '../components/actions/ActionsMenu';
 import { ActionHistory } from '../components/ActionHistory';
 import { EmployeeCostCenterCard } from '../components/EmployeeCostCenterCard';
+import { EmployeeExitCard } from '../components/EmployeeExitCard';
 import { PersonalView } from '../components/PersonalView';
 import { EmployeeInsuranceCard } from '../components/EmployeeInsuranceCard';
 import { EmployeeOfficerCard } from '../components/EmployeeOfficerCard';
@@ -128,33 +129,7 @@ const OverviewTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
             />
           </CardBody>
         </Card>
-        {e.exit !== null && (
-          <Card>
-            <CardHeader title={t('employees.exit.title')} />
-            <CardBody>
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-slate-400">{t('employees.actions.exit.type')}</dt>
-                  <dd className="mt-0.5 text-sm">{t(`employees.exitType.${e.exit.type}`)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-400">{t('employees.actions.effectiveDate')}</dt>
-                  <dd className="mt-0.5 text-sm">{formatDate(e.exit.effectiveDate, locale)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-400">{t('employees.actions.reason')}</dt>
-                  <dd className="mt-0.5 text-sm">{e.exit.reason ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-400">{t('employees.actions.exit.eligibleForRehire')}</dt>
-                  <dd className="mt-0.5 text-sm">
-                    {e.exit.eligibleForRehire ? t('common.yes') : t('common.no')}
-                  </dd>
-                </div>
-              </dl>
-            </CardBody>
-          </Card>
-        )}
+        <EmployeeExitCard employee={e} />
       </div>
       <div className="space-y-4">
         <Card>

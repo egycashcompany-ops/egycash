@@ -16,6 +16,7 @@ import {
   type EmployeeDto,
   type EmploymentAction,
   type ExitAction,
+  type ExitCorrection,
   type RehireAction,
   type UpdateEmployeeInsurance,
   type UpdateEmployeeOfficer,
@@ -398,6 +399,14 @@ export const useExitAction = (id: string) => {
     mutationFn: (body: ExitAction) => api.createExitAction(id, body),
     onSuccess: invalidate,
     onSettled: askAgain,
+  });
+};
+
+export const useCorrectExit = (id: string) => {
+  const invalidate = useInvalidateAfterAction(id);
+  return useMutation({
+    mutationFn: (body: ExitCorrection) => api.correctExit(id, body),
+    onSuccess: invalidate,
   });
 };
 

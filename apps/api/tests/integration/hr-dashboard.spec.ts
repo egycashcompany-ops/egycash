@@ -510,18 +510,20 @@ describe('the latest movements', () => {
       { field: 'departmentId', from: department.a, to: department.b },
       { field: 'branchId', from: branch.a, to: branch.b },
     ]);
-    await act('left after years', 'retirement', addDaysYmd(TODAY, -2));
+    // Recorded wrong and corrected since: listed as the file says it now, the day and the kind.
+    await act('left after years', 'resignation', addDaysYmd(TODAY, -2));
     await act('hired today', 'hire', TODAY);
     await act('steady', 'transfer', addDaysYmd(TODAY, 3), [], 'scheduled');
     await act('somebody else’s guard', 'hire', TODAY);
     const moves = await panel<HrDashboardMoveDto[]>('moves');
     expect(moves.map((move) => [move.type, move.employeeId])).toEqual([
       ['hire', who['hired today']],
-      ['transfer', who['hired on the first']],
       ['retirement', who['left after years']],
+      ['transfer', who['hired on the first']],
       ['hire', who.steady],
     ]);
-    expect(moves[1]).toMatchObject({
+    expect(moves[1]?.date).toBe(TODAY);
+    expect(moves[2]).toMatchObject({
       date: addDaysYmd(TODAY, -1),
       jobTitle: { ar: 'حارس' },
       branch: { ar: 'أسوان' },

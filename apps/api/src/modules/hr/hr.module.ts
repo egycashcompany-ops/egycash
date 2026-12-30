@@ -2501,6 +2501,25 @@ export const hrModule: ModuleManifest = {
       },
     },
     {
+      // A corrected leaving date: the days between the two are worked days now, or no longer are.
+      event: HrEmployeeEvents.EmployeeActionApplied,
+      handlerId: 'attendance.onExitCorrected',
+      handler: async (envelope) => {
+        const { employeeId, actionId, type } = EmployeeActionAppliedPayloadV1.parse(
+          envelope.payload,
+        );
+        if (type !== 'exitCorrection') return;
+        const action = await employeeActionRepository.getForEmployee(employeeId, actionId);
+        const moved = action.changes.find((change) => change.field === 'exit.effectiveDate');
+        if (moved === undefined) return;
+        await dayRecordService.recomputeCoveredDays(
+          employeeId,
+          new Date(String(moved.from)),
+          new Date(String(moved.to)),
+        );
+      },
+    },
+    {
       // Attendance §1.4: a day covered by approved leave is `onLeave`, never `absent`. The span
       // events Leave already publishes for this consumer drive a recompute of the covered days —
       // frozen days refuse inside the engine, so a late-decided leave can never restate a paid

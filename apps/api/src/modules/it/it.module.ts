@@ -18,6 +18,7 @@
 // whoever is on an open one hold the view key through a role the module keeps (§15 there).
 import {
   declarePermissions,
+  EmployeeActionAppliedPayloadV1,
   HrEmployeeEvents,
   ItSettingKeys,
   PlatformEvents,
@@ -817,6 +818,16 @@ export const itModule: ModuleManifest = {
         if (typeof payload.employeeId === 'string' && typeof payload.code === 'string') {
           await itFpLeaversService.onEmployeeRehired({ employeeId: payload.employeeId, code: payload.code });
         }
+      },
+    },
+    {
+      // A corrected leaving date: the grace period of whoever is still waiting it out ends with the new
+      // one. After the save, so the employee's file already says it.
+      event: HrEmployeeEvents.EmployeeActionApplied,
+      handlerId: 'it.moveFingerprintRemovalOnExitCorrected',
+      handler: async (envelope) => {
+        const { employeeId, type } = EmployeeActionAppliedPayloadV1.parse(envelope.payload);
+        if (type === 'exitCorrection') await itFpLeaversService.onExitCorrected(employeeId);
       },
     },
     // WHO HAS THE EMPLOYEE TASKS' PAGE (FR-23, `employee-tasks/employee-task-grants.ts`): IT's people,

@@ -134,7 +134,17 @@ const weaponLicensePermissions = declarePermissions(
   'weaponLicense',
   { en: 'weapon licences', ar: 'رخص السلاح' },
   ['view', 'create', 'edit', 'delete', 'export'],
-  [],
+  // ITS OWN KEY, and a special rather than a sixth action, for the reason `handover` is one:
+  // `PERMISSION_ACTIONS` is a closed vocabulary and extending it takes an ADR. One upload of
+  // «بيان كشف السلاح» writes across every branch in the register at once, which is a different
+  // amount of authority from correcting one row — the same split HR makes between
+  // `employee.importRoster` and `employee.edit`.
+  [
+    {
+      action: 'import',
+      name: { en: 'Import the weapon licence sheets', ar: 'استيراد كشوف رخص السلاح' },
+    },
+  ],
   'security.weapon-licenses',
 );
 
@@ -186,7 +196,16 @@ const professionalLicencePermissions = declarePermissions(
   'professionalLicence',
   { en: 'professional practice licences', ar: 'رخص مزاولة المهنة' },
   ['view', 'create', 'edit', 'export'],
-  [],
+  // Its own key, and SEPARATE FROM THE WEAPON REGISTER'S: the two registers are kept from two sets
+  // of sheets and a company may well trust one person with «بيان كشف المزاولة» and another with
+  // «بيان كشف السلاح». One key for both would take that choice away, as a single `manage` would
+  // have taken away the choice `view` and `edit` leave open here.
+  [
+    {
+      action: 'import',
+      name: { en: 'Import the practice licence sheets', ar: 'استيراد كشوف رخص مزاولة المهنة' },
+    },
+  ],
   'security.professional-licences',
 );
 

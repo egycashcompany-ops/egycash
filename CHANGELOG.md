@@ -11,6 +11,41 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استيراد الكشوف» on both licence registers** (owner, 2026-12-29: «أعمل زرار Import زى بتاع الـ HR»,
+  «خلي بالك ان هيبقا فالصفحه بتاعت رخص اسلاح و الصفحه بتاعت المزاوله»). The department keeps the
+  Interior Ministry's own sheets — one Word file per branch, «بيان كشف السلاح» and «بيان كشف
+  المزاولة» — and until now the only way those rows reached the register was by typing them. The
+  button reads the files themselves.
+  - **Several sheets at once**, as they are kept: the branch is taken from each file's name, and a
+    file whose name does not say one is given its branch on the screen. «إسكندرية» in a file name
+    and «الاسكندرية» in the branch list are the same branch.
+  - **It reads, then it asks, then it writes.** The first press writes nothing and reports exactly
+    what it would write — read, matched, to be written, already right, repeated, and the rows it
+    cannot settle. The same files are posted again for the real thing, so the run cannot differ from
+    what was agreed to, and nothing of the sheet is held on the server in between.
+  - **A row whose holder is not certain is not written.** The holder is matched by the name, and by
+    the branch where the name alone is not enough; where it is still not enough the row waits, with
+    the nearest employees named beside it — code, name and branch — for somebody to tick one. Of the
+    1,025 rows in the department's current set, 835 matched by themselves and the rest wait this way.
+  - **The near-misses are found and put in front of you**, because a name nobody answers to has
+    nothing to look up: a name cut short, a surname the sheet left off, one letter different, the
+    definite article on one side only, «عبد الله» joined on one side and split on the other, two
+    names in the other order. Measured against the 189 rows the owner had already answered by hand,
+    it offers the man he picked first for 187 of them, offers a wrong name ahead of a right one for
+    none of them, and gives 186 of the 188 waiting rows exactly one name to tick. Nothing it finds is
+    ever written on its own — a near-miss is a question, and a person answers it.
+  - A waiting row that nothing resembles takes a **typed employee code**, checked the same way a
+    tick is, so no licence is left unfilable.
+  - **A row the sheet repeats is written once**, and the repeat is reported. Where the register and
+    the sheet disagree on a field, neither is written and the disagreement is reported: one of the
+    two is out of date and only a person knows which.
+  - **Whoever has left is imported too** («اللي مشوا من الشركه حط بردو الداتا بتاعتهم»): a leaver's
+    licence is a record of something that happened, and the register keeps it.
+  - A practice row that already carries a licence number and an issue date is filed as «صادرة»
+    rather than at the start of the cycle — the paper says the licence has been issued.
+  - **Its own permission on each register**, «استيراد كشوف رخص السلاح» and «استيراد كشوف رخص مزاولة
+    المهنة», which nobody is given by the update. One upload writes across every branch at once,
+    which is not the same authority as correcting one row.
 - **A public holiday can be edited, and switched on or off** (owner, 2026-12-29: «إمكانية تغيير التواريخ والمسميات مع
   تفعيل أو عدم تفعيل»). «العطلات الرسمية» has «تعديل» for the date and the two names, and «تعطيل» / «تفعيل».
   - A holiday switched off stays on the list and counts nowhere else: in attendance, in the days of a leave and on the

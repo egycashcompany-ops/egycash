@@ -19,6 +19,9 @@ import {
   type WeaponCustodyState,
   type CreateSecurityWeaponLicense,
   type GenerateSecurityLicenceLetter,
+  type LicenceImportDecisionDto,
+  type LicenceImportRegister,
+  type LicenceImportReportDto,
   type MoveSecurityProfessionalLicence,
   type OpenSecurityProfessionalLicence,
   type ProfessionalLicenceKind,
@@ -471,3 +474,41 @@ export interface SecurityReportsParams {
 
 export const getSecurityReports = (params: SecurityReportsParams): Promise<SecurityReportsDto> =>
   get<SecurityReportsDto>(`/security/reports${buildQuery({ ...params })}`);
+
+/** Each register's own import, because each has its own permission key. */
+const IMPORT_PATH: Record<LicenceImportRegister, string> = {
+  weapon: '/security/weapon-licenses/import',
+  practice: '/security/professional-licences/import',
+};
+
+/**
+ * Upload the ministry's sheets — as a preview, or for real.
+ *
+ * THE SAME `File` OBJECTS GO BOTH TIMES. The screen holds them between the preview and the apply
+ * and posts them again rather than asking the server to keep them, so the run cannot differ from
+ * the preview somebody agreed to and nothing of the sheet sits on the server in between.
+ *
+ * `decisions` is the operator's answers for the rows the matcher could not settle — what they
+ * ticked. `branch` is the branch a sheet whose file name names none belongs to.
+ */
+export const importLicenceSheets = (
+  register: LicenceImportRegister,
+  files: readonly File[],
+  opts: {
+    apply: boolean;
+    branch?: string | null;
+    decisions?: readonly LicenceImportDecisionDto[];
+  },
+): Promise<LicenceImportReportDto> => {
+  const form = new FormData();
+  for (const file of files) form.append('files', file);
+  // The harmless value is the default on the server too: only this exact word writes.
+  if (opts.apply) form.append('apply', 'apply');
+  if (opts.branch !== undefined && opts.branch !== null && opts.branch !== '') {
+    form.append('branch', opts.branch);
+  }
+  if (opts.decisions !== undefined && opts.decisions.length > 0) {
+    form.append('decisions', JSON.stringify(opts.decisions));
+  }
+  return upload<LicenceImportReportDto>(IMPORT_PATH[register], form);
+};

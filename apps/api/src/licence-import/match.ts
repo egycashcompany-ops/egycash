@@ -34,6 +34,16 @@ export interface DirectoryPerson {
   readonly branchId: string | null;
   /** The branch's own name, folded — what a sheet writes when it names one. */
   readonly branchFolded: string | null;
+  /**
+   * The name and the branch AS THEY ARE WRITTEN, beside the folded forms the matching uses.
+   *
+   * Nothing in this file reads them: folding is what matches, and a folded name is hard for a
+   * person to read. They are carried because the import screen has to put a candidate in front of
+   * somebody and ask «is this the same man?» — and that reader needs the name HR actually holds,
+   * and the branch it holds him in, which is the strongest corroboration the screen can offer.
+   */
+  readonly nameAr: string;
+  readonly branchAr: string | null;
 }
 
 /** What became of one row's name. */
@@ -58,15 +68,30 @@ export type NameMatch =
 export interface DirectoryIndex {
   readonly byName: ReadonlyMap<string, readonly DirectoryPerson[]>;
   readonly bySpaceless: ReadonlyMap<string, readonly DirectoryPerson[]>;
+  /**
+   * Everybody the two maps were built from, in the order they came.
+   *
+   * Nothing in this file reads it. `suggest.ts` does: a row nobody matched has no key to look up,
+   * so the only way to find who it might be about is to walk the directory. Carried on the index
+   * rather than passed beside it, so the thing that is walked is provably the thing that was
+   * indexed — a suggestion against a different directory from the match would be worse than none.
+   */
+  readonly all: readonly DirectoryPerson[];
 }
 
-/** Every space, including the ones a keyboard leaves doubled. */
-const spaceless = (folded: string): string => folded.replace(/\s+/gu, '');
+/**
+ * Every space, including the ones a keyboard leaves doubled.
+ *
+ * Exported for `suggest.ts`, which must fold a name exactly as the matching did: a near-miss
+ * measured against a differently-folded name is a near-miss against nothing.
+ */
+export const spaceless = (folded: string): string => folded.replace(/\s+/gu, '');
 
 /** Group the directory by name and by spaceless name. Built once; every row reads it. */
 export const indexDirectory = (people: readonly DirectoryPerson[]): DirectoryIndex => {
   const byName = new Map<string, DirectoryPerson[]>();
   const bySpaceless = new Map<string, DirectoryPerson[]>();
+  const all: DirectoryPerson[] = [];
   const add = (map: Map<string, DirectoryPerson[]>, key: string, person: DirectoryPerson): void => {
     const bucket = map.get(key);
     if (bucket === undefined) map.set(key, [person]);
@@ -76,8 +101,9 @@ export const indexDirectory = (people: readonly DirectoryPerson[]): DirectoryInd
     if (person.folded === '') continue;
     add(byName, person.folded, person);
     add(bySpaceless, spaceless(person.folded), person);
+    all.push(person);
   }
-  return { byName, bySpaceless };
+  return { byName, bySpaceless, all };
 };
 
 /**

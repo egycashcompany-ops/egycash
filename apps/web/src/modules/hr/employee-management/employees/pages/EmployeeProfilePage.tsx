@@ -203,8 +203,10 @@ const OverviewTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
               {e.employmentPeriods.map((p, i) => (
                 <li key={i} className="flex items-center justify-between">
                   <span>
-                    {formatDate(p.hiredAt, locale)} →{' '}
-                    {p.exitedAt === null ? t('employees.periods.current') : formatDate(p.exitedAt, locale)}
+                    {t('common.fromTo', {
+                      from: formatDate(p.hiredAt, locale),
+                      to: p.exitedAt === null ? t('employees.periods.current') : formatDate(p.exitedAt, locale),
+                    })}
                   </span>
                   {p.exitType !== null && (
                     <span className="text-xs text-slate-400">{t(`employees.exitType.${p.exitType}`)}</span>
@@ -262,7 +264,11 @@ const TimelineTab = ({ e }: { e: EmployeeDto }): JSX.Element => {
     id: `${item.at}-${String(i)}`,
     title: label(item),
     meta: formatDateTime(item.at, locale),
-    ...(item.detail === null ? {} : { description: item.detail }),
+    // A leave's detail is «2026-01-07 → 2026-01-10 (4d)», written once for both languages: isolated
+    // left to right (LRI … PDI), or an Arabic page draws the last day first and the arrow backwards.
+    ...(item.detail === null
+      ? {}
+      : { description: item.source === 'leave' ? `\u2066${item.detail}\u2069` : item.detail }),
     tone:
       item.source === 'action' ? ('brand' as const) : item.source === 'personal' ? ('warning' as const) : ('neutral' as const),
     // Same card as everywhere else; the page batched these ids above, so this is a cache hit.

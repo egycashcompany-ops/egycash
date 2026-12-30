@@ -98,9 +98,11 @@ export const ProposedRole = ({
                 .map((entry) => (
                   <li key={entry.correlationId} className="border-s-2 border-brand-200 ps-3 text-sm dark:border-brand-900">
                     <p className="text-slate-700 dark:text-slate-200">
-                      {describe(entry.fromLabel) === '' ? t('recommendation.history.unset') : describe(entry.fromLabel)}
-                      {' ← '}
-                      <span className="font-semibold">{describe(entry.toLabel)}</span>
+                      <bdi>
+                        {describe(entry.fromLabel) === '' ? t('recommendation.history.unset') : describe(entry.fromLabel)}
+                      </bdi>
+                      {locale === 'ar' ? ' ← ' : ' → '}
+                      <bdi className="font-semibold">{describe(entry.toLabel)}</bdi>
                     </p>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       {t(`recommendation.source.${entry.source}`)} · {formatDateTime(entry.at, locale)}

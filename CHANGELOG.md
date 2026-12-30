@@ -2144,6 +2144,13 @@ its entry here in the same PR.
   The dates themselves were right, and those that already read well are unchanged.
   - In «أجهزة البصمة» the first and the last punch, and the two days of a recalculation, keep their order around the
     arrow in both digits. In «التأمين الطبي» a card's period reads from the right, as the other periods do.
+- **In Arabic, the arrow between «from» and «to» points at the end** (owner, 2026-12-30: «صلّح السهم»). It pointed back at
+  the start on the employment periods and the leave rows of an employee's page, a candidate's previous jobs in the
+  interview brief, the period of a role (on the role, on the user and in the user's effective permissions), a candidate's
+  placement moves, a ticket's change of status, and a cleared value in a user's activity.
+  - Names or amounts written in Latin letters keep their order around it too: «الوظيفة المقترحة», a cassette's change of a
+    foreign-currency denomination, and a fingerprint copy between two machines.
+  - In English, the moves in «الوظيفة المقترحة» pointed left; they point right now.
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

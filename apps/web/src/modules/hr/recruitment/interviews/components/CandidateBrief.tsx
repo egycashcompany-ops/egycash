@@ -335,7 +335,10 @@ export const CandidateBrief = ({ applicant }: { applicant: ApplicantDto | undefi
                   {e.position ?? '—'} <span className="font-normal text-slate-500">· {e.employer}</span>
                 </p>
                 <p className="text-xs text-slate-400">
-                  {[formatDate(e.from ?? null, locale), formatDate(e.to ?? null, locale)].join(' → ')}
+                  {t('common.fromTo', {
+                    from: formatDate(e.from ?? null, locale),
+                    to: formatDate(e.to ?? null, locale),
+                  })}
                   {e.leavingReason !== undefined && ` · ${e.leavingReason}`}
                 </p>
               </li>

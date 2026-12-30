@@ -245,7 +245,7 @@ export const DeviceHealthPage = (): JSX.Element => {
                 <li key={run.id} className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm">
                     <span dir="ltr" className="font-mono text-xs">
-                      {toReaderDigits(run.from, locale)} → {toReaderDigits(run.to, locale)}
+                      <bdi>{toReaderDigits(run.from, locale)}</bdi> → <bdi>{toReaderDigits(run.to, locale)}</bdi>
                     </span>{' '}
                     · {t(`attendance.devices.backfillStatus.${run.status}`)} ·{' '}
                     <span className="tabular-nums">

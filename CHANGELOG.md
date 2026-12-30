@@ -2107,8 +2107,8 @@ its entry here in the same PR.
   and corrections, «إسناد الورديات», «أجهزة البصمة», «دورات تقييم الأداء», «الجلسات النشطة»…) or after a Latin word (the
   file names in an employee's papers, a size in «KB»). It is corrected once, in what writes every date of the web app.
   The dates themselves were right, and those that already read well are unchanged.
-  - In «أجهزة البصمة» the first and the last punch keep their order around the arrow. In «التأمين الطبي» a card's period
-    reads from the right, as the other periods do.
+  - In «أجهزة البصمة» the first and the last punch, and the two days of a recalculation, keep their order around the
+    arrow in both digits. In «التأمين الطبي» a card's period reads from the right, as the other periods do.
 - **Leavers check: removing hundreds of people at once no longer fails most of them** (owner,
   2026-12-24: about 500 people on two machines;
   [design](docs/12-planning/it-fingerprint-removals.md)). ECMS sent everybody to the branch server

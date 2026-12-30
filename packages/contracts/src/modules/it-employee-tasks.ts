@@ -25,7 +25,7 @@ import { type LocalizedString } from '../common/localized.js';
 
 // ── Permissions (declared in apps/api/src/modules/it/it.module.ts) ───────────────────────────
 
-/** Open one's own tasks (every employee, through self-service); above `own`, read a wider scope. */
+/** Open one's own tasks (IT staff, and whoever is on an open one); above `own`, read a wider scope. */
 export const IT_EMPLOYEE_TASK_VIEW = 'itEmployeeTask.view';
 /** Give tasks to the employees this key covers, and manage them (design §5). */
 export const IT_EMPLOYEE_TASK_ASSIGN = 'itEmployeeTask.assign';

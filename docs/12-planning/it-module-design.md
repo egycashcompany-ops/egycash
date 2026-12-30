@@ -53,7 +53,7 @@ consumes it as-is. This is the section that guarantees the module adds *domain*,
 |---|---|---|
 | **RBAC + permission matrix** | `packages/contracts/permissions/def.ts`, module manifests, generated matrix | `declarePermissions('it', …)` in the manifest; closed action vocabulary + documented specials (§7) |
 | **Data scopes** (own/section/department/branch/organization) | contracts `DATA_SCOPES`, `base.repository.ts` | assets and tickets carry `branchId`; "my tickets" is the `own` scope, not custom code (§7) |
-| **Employee Self-Service** (system role) | `employee-self-service`, created by HR's seed; every employee login holds it at `own` from the moment the login is linked | IT's seed adds `itEmployeeTask.view` to it on every start (`rbacService.addSystemRoleGrants`, as HR's loans do), so every employee login opens the tasks they created or are given — FR-23, §7; an administrator's role edit cannot take it away, only a code change can |
+| **Employee Self-Service** (system role) | `employee-self-service`, created by HR's seed; every employee login holds it at `own` from the moment the login is linked | carries no key of IT's since 2026-12-29. The employee tasks' view key goes, by a managed role the module keeps in step (`rbacService.ensureManagedRole`, as HR's status officers and Compliance's readers), to those of its holders who have a use for the page — FR-23, §7, [employee-tasks design §15](it-employee-tasks-design.md) |
 | **Audit** | `platform/audit` + `AUDIT_ACTIONS` | every mutation audited; six named actions added to the closed vocabulary (§10) |
 | **Entity timeline (activity+audit)** | audit F1/F2, BD-007 | ops-level history for any IT record; *business* history is module-owned (§2.3, D3) |
 | **Files** | `platform/files`, additive attachments | ticket + comment + asset attachments; no new upload path (§2, §5) · a task's images (FR-23) through IT's own one-image route (`signedCopyUpload()`, then `fileService.upload`), beside the vehicle checks' photo route (§2.12, §2.13) |
@@ -1076,6 +1076,7 @@ Created directly or from a ticket (`ticketId` link). Start → asset `underMaint
 | Key | Cron | Does |
 |---|---|---|
 | `it.slaSweep` | `*/5 * * * *` | §4.5 breach stamping |
+| `it.employeeTaskGrantsSweep` | `*/10 * * * *` | who holds the employee tasks' view key, for the changes no event tells ([employee-tasks design §15](it-employee-tasks-design.md)) |
 | `it.expirySweep` | daily 04:20 | warranty + license expiring/expired events within warn windows (set-once marks on the docs, Fleet FR-14 pattern) |
 | `it.preventiveSweep` | daily 04:25 | §4.6 order generation |
 | `it.autoCloseSweep` | daily 04:30 | §4.4 auto-close of aged `resolved` tickets |
@@ -1251,9 +1252,10 @@ Design §2.2, §5.3, §5.4.
   Confirmed and cancelled tasks are final. The task's people comment and add screenshots while it is
   open; a screenshot posted by mistake is removed by its poster while the task is open, or by a
   manager at any time.
-  Every employee login opens the tasks they created or are given, through self-service (§1), on
-  `/it/employee-tasks`; four acts notify the people concerned in-app, three of them by push too
-  (§8.2) ([design](it-employee-tasks-design.md)).
+  IT staff, whoever gives tasks and whoever is on an open one open the tasks they created or are given
+  (employee-tasks design §15; every employee login until 2026-12-29) on `/it/employee-tasks`; four
+  acts notify the people concerned in-app, three of them by push too (§8.2)
+  ([design](it-employee-tasks-design.md)).
 
 ## 6. States catalog
 
@@ -1275,7 +1277,7 @@ Design §2.2, §5.3, §5.4.
 
 | Screen | View needs | Operations on it |
 |---|---|---|
-| `/it` (home/dashboards) | any `it*` view permission — `itEmployeeTask.view` among them, so every employee login reaches the home, which shows such a reader only the employee tasks' chip (FR-23) | — |
+| `/it` (home/dashboards) | any `it*` view permission — `itEmployeeTask.view` among them, whose reader, holding nothing else of IT, is shown only the employee tasks' chip (FR-23) | — |
 | `/it/assets` (+ scan, + labels) | `itAsset.view` | `itAsset.create`, `.edit`, `.export`, `.delete` (FR-5 only), `.assign` («نقل إلى فرع», several at once — the custody grant, as the move of a held asset IS a transfer; no key was added, §17 2026-11-11 — and only to a branch that grant reaches: the picker lists no other — the server names them, `GET /it/assets/move-targets`, under the same grant — and the move answers 403 to one) |
 | `/it/assets/import` («رفع جماعي», the register's toolbar) | `itAsset.create` | `itAsset.create` (preview the sheet; register its new lines, in a branch that is active and that grant reaches — 403 otherwise; the branch picker lists no other — the server names them, `GET /it/assets/import/branches`, under the same grant) · `.edit` within its scope (fill what a device the register holds lacks) · `.assign` within its scope AND reaching the chosen branch (move a device in stock in another branch to it — the move's own test, §2.2) — a line whose device the caller may see but not write as it needs is `outOfScope`, the device named and the right missing said; only a device `itAsset.view` does not reach is hidden (`outOfScope` with nothing of it shown). No key was added (§17, 2026-11-16) |
 | `/it/assets/:id` «عداد الطابعة» (the printer's counter card) | `itAsset.view` — the reading is a fact of the printer, and naming a printer at «صرف» needs this grant already; the asset found within its scope (404 otherwise), its readings read across every store's toners, so the card shows toner names and codes to an `itAsset.view` reader who may not read the store (§17 2026-11-19) | read-only |
@@ -1296,7 +1298,7 @@ Design §2.2, §5.3, §5.4.
 | `/it/vendors` | `itVendor.view` | `itVendor.manage` |
 | `/it/vehicle-checks` (the dashboard, in the console) | `itVehicleCheck.view` | `itVehicleCheck.view` (the dashboard, the reports, their photos — scoped by the report's branch at filing; the active cars by their current branch) · `itVehicleCheck.delete` (soft-delete a wrong report) — FR-21, §17 2026-11-10 |
 | `/it/vehicle-checks/new` (phone, outside the console frame) | `itVehicleCheck.create` | `itVehicleCheck.create` (list the active cars, file a report, add photos to one's own report within 24 hours) — NOT limited by the reporter's data scope, a design decision (the roles screen's default `own` scope would leave no car; [design §4](it-vehicle-checks-design.md)); `itVehicleCheck.view` and `.delete` belong to the dashboard (row above) — FR-21 |
-| `/it/employee-tasks` (the board: «المسندة إليّ», «التي أسندتها», «كل المهام») | `itEmployeeTask.view` — every employee login holds it at `own` through Employee Self-Service (§1) | `itEmployeeTask.view` (the tasks one created or is an assignee of, at any scope; above `own`, every task with an assignee in that scope) · `itEmployeeTask.assign` («مهمة جديدة»: a task for the active employee logins the key covers — from `section` up, nobody at `own`, never oneself — through its own people picker, `GET /it/employee-tasks/people`, and the software list; every task with an assignee in its scope). No role is seeded with `assign`. Page `it.employee-tasks` («مهمات الموظفين») — FR-23 |
+| `/it/employee-tasks` (the board: «المسندة إليّ», «التي أسندتها», «كل المهام») | `itEmployeeTask.view` — held at `own` by IT staff, whoever gives tasks and whoever is on an open one (employee-tasks design §15) | `itEmployeeTask.view` (the tasks one created or is an assignee of, at any scope; above `own`, every task with an assignee in that scope) · `itEmployeeTask.assign` («مهمة جديدة»: a task for the active employee logins the key covers — from `section` up, nobody at `own`, never oneself — through its own people picker, `GET /it/employee-tasks/people`, and the software list; every task with an assignee in its scope). No role is seeded with `assign`. Page `it.employee-tasks` («مهمات الموظفين») — FR-23 |
 | `/it/employee-tasks/:id` (a task: the post, its people and its thread) | `itEmployeeTask.view`, the task readable by §2.13's rule (404 otherwise, never 403) | `itEmployeeTask.view` (an assignee reports their own step) · either key (the creator, an assignee or a manager comments and adds images while the task is open) · `itEmployeeTask.assign` as a MANAGER of this task — the creator, or a holder at the creator's scope or wider that covers every assignee, never an assignee (edit, confirm, return, cancel; remove any image, also after the task closes — its poster removes their own while it is open) — FR-23 |
 
 Data scopes on every read/write via the standard base-repository path: `branchId` on assets and
@@ -2600,6 +2602,11 @@ starts only on an explicit owner GO.
   requires, reviewed with the design-review skill (Full preset, three rounds — its §12). §0, §1,
   §2.1, §2.13, §3, §4.9, FR-23, §6, §7, §8.1, §8.2, §9.1, §10 and §12 amended: two collections
   anchored on the assignees' placement, the read rule as one union, two grants
-  (`itEmployeeTask.view`, which IT's seed adds to Employee Self-Service on every start, and
+  (`itEmployeeTask.view`, which IT's seed added to Employee Self-Service on every start until
+  2026-12-29, and
   `itEmployeeTask.assign`), IT's own one-image upload route for the screenshots, and IT's first
   notification templates, sent directly after the commit.
+- **2026-12-29 — Employee tasks out of self-service.** The owner: «عايز أشيل دا عرض مهمات الموظفين من
+  الخدمة الذاتية للموظفين». `itEmployeeTask.view` left Employee Self-Service; a managed role gives it to IT
+  staff, whoever gives tasks and whoever is on an open one
+  ([it-employee-tasks-design.md §15](it-employee-tasks-design.md)). §1, FR-23 and §7 amended.

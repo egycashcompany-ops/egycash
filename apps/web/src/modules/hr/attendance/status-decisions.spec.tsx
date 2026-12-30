@@ -373,9 +373,17 @@ describe('«تحديد الموقف» — the dialog', () => {
   it('offers every outcome inside the window, «إجازة» among them, with none chosen', () => {
     const markup = renderDialog(day());
     const offered = radios(markup);
-    expect(offered).toHaveLength(6);
+    expect(offered).toHaveLength(7);
     expect(offered.filter((radio) => radio.includes('checked'))).toEqual([]);
-    for (const outcome of ['present', 'absent', 'rest', 'substitute', 'leave', 'mission']) {
+    for (const outcome of [
+      'present',
+      'absent',
+      'rest',
+      'substitute',
+      'leave',
+      'mission',
+      'other',
+    ]) {
       expect(markup, outcome).toContain(`value="${outcome}"`);
       expect(markup, outcome).toContain(html(en(`attendance.statusDecisions.outcome.${outcome}`)));
     }
@@ -388,7 +396,7 @@ describe('«تحديد الموقف» — the dialog', () => {
 
   it('does not offer «إجازة» on an older day, and says the outcome will wait for HR', () => {
     const markup = renderDialog(older);
-    expect(radios(markup)).toHaveLength(5);
+    expect(radios(markup)).toHaveLength(6);
     expect(markup).not.toContain('value="leave"');
     expect(markup).toContain(en('attendance.statusDecisions.oldDay'));
     expect(renderDialog(day())).not.toContain(en('attendance.statusDecisions.oldDay'));
@@ -419,7 +427,7 @@ describe('«تحديد الموقف» — the dialog', () => {
     try {
       const markup = renderDialog(day());
       const held = /<fieldset disabled=""[^>]*>([\s\S]*)<\/fieldset>/.exec(markup)?.[1] ?? '';
-      expect(radios(held)).toHaveLength(6);
+      expect(radios(held)).toHaveLength(7);
       expect(held).toMatch(/<textarea/);
     } finally {
       saving.now = false;

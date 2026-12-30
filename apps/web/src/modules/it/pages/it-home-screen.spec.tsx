@@ -478,8 +478,8 @@ describe('the panels, each by its grant', () => {
     expect(html).not.toContain(ar('it.overview.noAccessTitle'));
   });
 
-  // FR-23 — «مهمات الموظفين»: every employee login holds the view key through self-service, and
-  // nothing else of IT — the home shows such a reader its one chip, not «no access».
+  // FR-23 — «مهمات الموظفين»: somebody on a task may hold the view key and nothing else of IT —
+  // the home shows such a reader its one chip, not «no access».
   it('gives a reader of employee tasks alone only its chip', () => {
     const html = render(['itEmployeeTask.view']);
     expect(hrefs(html)).toEqual(['/it/employee-tasks']);

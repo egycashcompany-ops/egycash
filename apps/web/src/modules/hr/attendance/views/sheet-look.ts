@@ -177,6 +177,8 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .pr-state em{display:flex;align-items:center;gap:8px;font-size:14px;font-style:normal;font-weight:700;line-height:1.45}
 .pr-state em i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--lamp);box-shadow:0 0 0 1px color-mix(in srgb,var(--lamp) 60%,#14123f 25%)}
 .pr-state small{display:block;font-size:13px;color:var(--mute)}
+/* What was written of an «أخرى» day can be long: three lines here, all of it in the pop-up. */
+.pr-state small,.pc-foot small:not(.pc-done){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
 .pr-act{position:relative;z-index:1;display:flex;justify-content:flex-end;align-items:center;gap:4px}
 .pr-act button{border-radius:8px;font-weight:600;white-space:nowrap}
 @container (max-width:1020px){
@@ -264,7 +266,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .dsq-facts>div>span:first-child{display:block;margin-bottom:4px;font-size:14.5px;color:var(--mute)}
 .dsq-facts .ds-fact>b{font-size:26px;font-weight:800}
 .dsq-facts .ds-fact>small{display:none}
-.dsq-due{margin-top:10px;font-size:13.5px;color:var(--mute)}
+.dsq-due{margin-top:10px;font-size:13.5px;color:var(--mute);overflow-wrap:anywhere}
 .dsq-do{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 .dsq-save{display:flex;gap:8px}
 .dsq-save button{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:10px;font-size:14.5px;font-weight:700;box-shadow:inset 0 0 0 1px var(--ln2)}
@@ -287,7 +289,7 @@ html.dark .fpo.ds{--fp-s1:rgb(var(--slate-900));--fp-s2:rgb(var(--slate-800));--
 .dsq-days td>span{display:inline-flex;align-items:center;gap:9px;font-weight:600}
 .dsq-days td>span::before{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--lamp)}
 .dsq-pin{display:inline-grid;place-items:center;width:28px;height:28px;margin-block:-4px;margin-inline-start:4px;vertical-align:middle;border-radius:8px;color:var(--br)}.dsq-pin svg{width:17px;height:17px}.dsq-pin:hover{background:color-mix(in srgb,var(--br) 14%,transparent)}
-.dsq-days td small{display:block;margin-top:2px;font-size:13.5px;color:var(--mute)}
+.dsq-days td small{display:block;margin-top:2px;font-size:13.5px;color:var(--mute);overflow-wrap:anywhere}
 .dsq-days tr[data-quiet=true] td,.dsq-days tr[data-quiet=true] td>span{color:var(--mute);font-weight:500}
 .dsq-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 28px;border-top:1px solid var(--ln);font-size:14.5px;color:var(--mute)}
 .dsq-walk{display:flex;align-items:center;gap:4px}

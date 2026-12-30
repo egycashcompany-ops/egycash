@@ -18,7 +18,7 @@ import { ApiError } from '../../../../shared/lib/api-client';
 import { localized } from '../../../../shared/lib/format';
 import { LocalizedNameFields, StatusSelect, localizedOrNull, type LocalizedValue } from '../../shared/form-fields';
 import { useCreateJobTitle, useJobTitle, useUpdateJobTitle } from '../job-title-queries';
-import { JobPlacesField, placeRowOf, type PlaceRow } from '../components/JobPlacesField';
+import { JobPlacesField, placeInputOf, placeRowOf, type PlaceRow } from '../components/JobPlacesField';
 
 const numOrNull = (s: string): number | null => {
   const trimmed = s.trim();
@@ -65,10 +65,7 @@ const JobTitleFormBody = ({ existing }: { existing: JobTitleDto | null }): JSX.E
   // advance it under the form's older fields: a save over a newer write is refused as stale instead of
   // silently putting back the places it read.
   const [loadedVersion] = useState(existing?.version ?? 0);
-  const placesBody = places.map((place) => ({
-    departmentCatalogId: place.departmentCatalogId,
-    sectionCatalogId: place.sectionCatalogId,
-  }));
+  const placesBody = places.map(placeInputOf);
 
   /**
    * The band warns while you type; it never blocks (P-HR-22 — the owner's ruling).

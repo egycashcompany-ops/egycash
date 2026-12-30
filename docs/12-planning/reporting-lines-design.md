@@ -8,6 +8,11 @@ decision this rests on is
 [ADR-047](../03-decisions/ADR-047-reporting-lines-on-job-places.md). His words are quoted in «»; «» also marks
 Arabic interface text.
 
+**Amended 2026-12-29:** the chart has two structures, the head office's and the branches'
+([org-chart design](org-chart-design.md) §12). A box belongs to one of them. An employee's own box is looked for in
+the structure of the branch they work in (§4.2), a line may lead from one structure to the other, and an exception is
+for a branch of the branches' structure, on a box of that structure (§4.1).
+
 ## 0. Terms
 
 | Term | Meaning |
@@ -184,8 +189,8 @@ them at boot with the others.
 in one transaction that loads the chart through its session, as every chart write does. In this order:
 
 1. the box is live, and `input.basedOn` equals its `reporting.version` (0 when none), else `STALE_DOCUMENT`;
-2. the shape: `isTop` with a target or an exception, a branch named twice, a branch that is not live, or the box itself
-   as a target is `REPORTING_TARGET_INVALID` (422);
+2. the shape: `isTop` with a target or an exception, a branch named twice, a branch that is not live or not one the
+   box's structure takes exceptions for, or the box itself as a target is `REPORTING_TARGET_INVALID` (422);
 3. each **new** target is a box the chart shows. A target already stored may stay even if its job was stopped or its
    section closed since, and so may an exception for a branch closed since: a form that was sent one keeps it by
    sending it back, as a stopped place does (`planPlaces`);
@@ -221,7 +226,8 @@ entries by the chart's own fold. A section row that is unlinked, or whose entry 
 as directly under the department: the rule the one-time fill placed the boxes by. Then:
 
 1. no department entry → no box (`notOnChart`);
-2. the live boxes of their job title in that department; none → `notOnChart`;
+2. the live boxes of their job title in that department, in the structure of their working branch; none →
+   `notOnChart`;
 3. the one whose section entry equals theirs → that box;
 4. an employee **with no section**, and exactly one box in the department → that box;
 5. else `notOnChart` when their section has none, `ambiguous` when they have no section and the title has several.
@@ -240,7 +246,10 @@ grant.
 1. **Personal line** to P, when P is still employed: direct = [P]. Deciders = [P] if able, else P's own deciders.
 2. **Chart** (skipped while the switch is off): S = the superior boxes of E's own box for `b`. The people of each for `b`
    are its holders working in `b`; with none there, all its holders **if they work in one branch**, else nobody
-   (Q-RL-1). Each box is asked this by itself. Direct = the people of all of them. Deciders: at each level, the able
+   (Q-RL-1). A job the head office has too, in the same place of its own structure, counts as held in several branches
+   though its box there is another one: a head in Tanta is not Alexandria's while the head office has one as well, as
+   before the chart was divided. The head office's own box is one branch's, and serves whoever answers to it.
+   Each box is asked this by itself. Direct = the people of all of them. Deciders: at each level, the able
    ones among them; none in any box of the level → the superior boxes of all of S for the same `b`, less those already
    visited; stop when there are none.
 3. **File**: `employment.managerId`, only when E has no superior box: the employee that login belongs to. A line that
@@ -301,7 +310,8 @@ optional `reports` decision:
 - **It is about the people the action would leave without a manager** (`movedAway`), read whether or not the switch is on:
   these are the managers the profiles show. They are:
   - the employee's **sole** reports (E-3), less those the chart gives the employee alone again in the new place: a new box
-    above theirs, or the same box in the branch they work in. A line naming the employee ends for these, and the chart answers.
+    above theirs, or the same job in the branch they work in. The head office's box and the branches' box of one job are
+    the same job. A line naming the employee ends for these, and the chart answers.
     So a deputy given a team by name and then promoted into its head's job keeps it, whatever is answered about the
     deputy's own people;
   - the shared reports the move leaves with nobody: a colleague answers for another branch only while one branch holds the

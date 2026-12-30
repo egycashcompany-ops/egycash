@@ -14,11 +14,12 @@
 //   - restore puts the person back and the backup is still kept afterwards
 //   - the switch is off by default, the grace period, the rehire cancel, the safety limit
 //   - the dry run writes nothing, and «run now» stays a dry run even with dryRun off in the policy
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import {
   ItFpAgentReportSchema,
+  itFpRemovalReason,
   IT_FP_LEAVER_GRACE_DAYS_DEFAULT,
   IT_FP_LEAVER_RUN_LIMIT_DEFAULT,
   RemoveItFpLeaversSchema,
@@ -288,14 +289,14 @@ const goesQuiet = async (serverId: string): Promise<void> => {
 };
 
 /**
- * A command asked this long ago. `createdAt` is immutable through mongoose under
- * `timestamps: true`, so this writes through the driver.
+ * A command asked this long ago, and handed over then if it was handed over at all. `createdAt` is
+ * immutable through mongoose under `timestamps: true`, so this writes through the driver.
  */
 const askedAgo = async (commandId: unknown, ms: number): Promise<void> => {
-  await ItFpCommandModel.collection.updateOne(
-    { _id: new Types.ObjectId(String(commandId)) },
-    { $set: { createdAt: new Date(Date.now() - ms) } },
-  );
+  const _id = new Types.ObjectId(String(commandId));
+  const at = new Date(Date.now() - ms);
+  await ItFpCommandModel.collection.updateOne({ _id }, { $set: { createdAt: at, updatedAt: at } });
+  await ItFpCommandModel.collection.updateOne({ _id, sentAt: { $ne: null } }, { $set: { sentAt: at } });
 };
 
 /** Both branch servers report, so the fleet knows their machines; then their people lists. */
@@ -334,6 +335,12 @@ beforeEach(async () => {
     AuditLogModel.deleteMany({}).exec(),
   ]);
   await bothOnline();
+});
+
+afterEach(async () => {
+  // Whatever a test left written on a removal, the page has a sentence for it in both languages.
+  const said = await ItFpRemovalModel.distinct('message', { message: { $ne: null } }).exec();
+  expect(said.filter((m) => itFpRemovalReason(m) === null)).toEqual([]);
 });
 
 describe('the check is rebuilt from the machines, every time', () => {
@@ -804,19 +811,15 @@ describe('a removal outlives its commands', () => {
     expect(await commandsFor(id, 'delete_person')).toHaveLength(0);
   });
 
-  it('puts a removal back in the queue when the branch never picked its command up', async () => {
+  it('puts a removal back in the queue when the branch never confirmed its command', async () => {
     await farLeaver();
     const [out] = await pressFar('1009030');
     const id = String(out?.removal?.id);
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE)); // handed over
     const [cmd] = await commandsFor(id, 'export_person');
-    expect(cmd).toBeDefined();
+    expect(cmd?.status).toBe('sent');
 
-    // Age the command past the expiry window the way the sweep sees it. `createdAt` is immutable
-    // through mongoose under `timestamps: true`, so this writes through the driver.
-    await ItFpCommandModel.collection.updateOne(
-      { _id: new Types.ObjectId(String(cmd?._id)) },
-      { $set: { createdAt: new Date(Date.now() - 60 * 60_000), expiresAt: new Date(Date.now() - 30 * 60_000) } },
-    );
+    await askedAgo(cmd?._id, 60 * 60_000);
     await fleet.expire();
 
     const r = await removalOf(id);
@@ -824,10 +827,41 @@ describe('a removal outlives its commands', () => {
     expect(r?.attempts).toBeGreaterThan(0);
   });
 
+  it('counts from when its command was handed over, not from when it was made', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [cmd] = await commandsFor(id, 'export_person');
+    await askedAgo(cmd?._id, 60_000);
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE)); // handed over now
+    await ItFpCommandModel.collection.updateOne(
+      { _id: new Types.ObjectId(String(cmd?._id)) },
+      { $set: { createdAt: new Date(Date.now() - 60 * 60_000) } },
+    );
+    await fleet.expire();
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp', attempts: 0 });
+  });
+
+  it('takes back a command its branch went quiet before, and counts nothing for it', async () => {
+    await farLeaver();
+    const [out] = await pressFar('1009030');
+    const id = String(out?.removal?.id);
+    const [cmd] = await commandsFor(id, 'export_person');
+    expect(cmd?.status).toBe('waiting');
+    await askedAgo(cmd?._id, 16 * 60_000);
+    await fleet.expire();
+    expect(await removalOf(id)).toMatchObject({ status: 'waiting', attempts: 0, startedAt: null });
+    // Back: every rule is read again, and it is asked for again.
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE));
+    expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
+    expect((await commandsFor(id, 'export_person')).map((c) => c.status).sort()).toEqual(['cancelled', 'sent']);
+  });
+
   it('waits again when its machine is taken off the dashboard, and is made again if that comes back', async () => {
     await farLeaver();
     const [out] = await pressFar('1009030');
     const id = String(out?.removal?.id);
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE)); // handed over
     expect(await removalOf(id)).toMatchObject({ status: 'backingUp' });
 
     await goesQuiet(FAR);
@@ -959,6 +993,7 @@ describe('a removal outlives its commands', () => {
     const [out] = await pressFar('1009030');
     const id = String(out?.removal?.id);
     const [first] = await commandsFor(id, 'export_person');
+    await fleet.report(farAgent, report(FAR, FAR_DEVICE)); // handed over
     await askedAgo(first?._id, 16 * 60_000);
     await fleet.expire();
     await fleet.report(farAgent, report(FAR, FAR_DEVICE));

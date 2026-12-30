@@ -6,6 +6,7 @@ import {
   type LeaveRequestViewerDto,
   type LeaveSubstituteCandidateDto,
   type LeaveSubstituteDto,
+  type LeaveTypeDto,
 } from '@ecms/contracts';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -47,11 +48,15 @@ vi.mock('react', async (importOriginal) => {
 
 const answers = vi.hoisted(() => ({
   request: undefined as LeaveRequestDto | undefined,
+  /** The leave types, which take a key of their own to read. */
+  types: undefined as Partial<LeaveTypeDto>[] | undefined,
   asks: { data: [] as LeaveRequestDto[] | undefined, isError: false },
   /** Why the substitute's last action was refused. */
   refusal: null as unknown,
   /** Why the last decision was refused. */
   notDecided: null as unknown,
+  /** Why the last hand-over to the manager was refused. */
+  notHanded: null as unknown,
 }));
 const mutation = vi.hoisted(() => ({
   mutate: () => undefined,
@@ -70,7 +75,7 @@ vi.mock('../api/leave-queries', () => {
   });
   return {
     useLeaveRequest: () => query({ data: answers.request }),
-    useLeaveTypes: () => query({ data: [] }),
+    useLeaveTypes: () => query({ data: answers.types }),
     useLeaveSubstituteCandidates: () => query({ data: undefined }),
     useLeaveSubstituteAsks: () => query({ ...answers.asks, error: new Error('x') }),
     usePendingApprovals: () => query({ data: [] }),
@@ -81,6 +86,7 @@ vi.mock('../api/leave-queries', () => {
     useAttachToLeaveRequest: () => mutation,
     useCancelLeaveRequest: () => mutation,
     useDecideLeaveRequest: () => ({ ...mutation, error: answers.notDecided }),
+    useHandLeaveToManager: () => ({ ...mutation, error: answers.notHanded }),
     useReturnLeaveRequest: () => mutation,
   };
 });
@@ -137,6 +143,7 @@ const request = (
       mayDecide: false,
       mayAnswerSubstitute: false,
       mayAssignSubstitute: false,
+      handsTo: null,
       ...viewer,
     },
     createdAt: '2026-12-10T08:00:00.000Z',
@@ -145,9 +152,11 @@ const request = (
 
 beforeEach(() => {
   answers.request = undefined;
+  answers.types = [];
   answers.asks = { data: [], isError: false };
   answers.refusal = null;
   answers.notDecided = null;
+  answers.notHanded = null;
   seed.act = null;
 });
 
@@ -209,6 +218,59 @@ describe('the request’s page', () => {
     const reader = page(null, {});
     expect(reader).not.toContain(`>${approve}<`);
     expect(reader).not.toContain(`>${reject}<`);
+  });
+
+  it('offers HR to hand it to the manager there is now, naming them before it goes', () => {
+    const hand = `>${ar('leave.actions.handToManager')}<`;
+    const handsTo = [{ ar: 'نادية رمزي', en: 'Nadia Ramzy' }];
+    expect(page(null, { mayDecide: true, handsTo })).toContain(hand);
+    const asked = (
+      types: typeof answers.types,
+      over: Partial<LeaveRequestViewerDto> = {},
+    ): string => {
+      seed.act = 'handToManager';
+      answers.types = types;
+      return page(null, { mayDecide: true, handsTo, ...over });
+    };
+    const [final, thenHr] = [ar('leave.handOver.final'), ar('leave.handOver.thenHr')];
+    const dialog = asked([{ id: 't-regular', approvalShape: 'managerOnly' }]);
+    expect(dialog).toContain(ar('leave.confirm.handToManager'));
+    expect(dialog).toContain('نادية رمزي');
+    expect(dialog).toContain(final);
+    // Nothing is written on a hand-over, so nothing is asked for.
+    expect(dialog).not.toContain('<textarea');
+    expect(asked([{ id: 't-regular', approvalShape: 'managerThenHr' }])).toContain(thenHr);
+    // Who may not read the types is told neither, rather than the wrong one.
+    const unknown = asked(undefined);
+    expect(unknown).not.toContain(final);
+    expect(unknown).not.toContain(thenHr);
+    expect(unknown).toContain(ar('leave.handOver.meanwhile'));
+    // The request moved while the question was open: it says so, and there is nothing to confirm.
+    const closed = ar('leave.rule.handOverClosed');
+    const confirmIsOff = new RegExp(`<button[^>]*disabled=""[^>]*>[^<]*${ar('common.confirm')}`);
+    const moved = asked([], { handsTo: null });
+    expect(moved).toContain(closed);
+    expect(moved).toMatch(confirmIsOff);
+    // The manager left while it was open.
+    const left = asked([], { handsTo: [] });
+    expect(left).toContain(ar('leave.rule.noManager'));
+    expect(left).not.toContain(closed);
+    expect(left).toMatch(confirmIsOff);
+    // The server's own refusal says it already, and it is said once.
+    answers.notHanded = new ApiError('BUSINESS_RULE_VIOLATION', 'x', 422, [
+      { code: 'handOverClosed', message: 'x' },
+    ]);
+    expect(asked([], { handsTo: null }).split(closed)).toHaveLength(2);
+  });
+
+  it('says that there is no manager in place of the button, and nothing to another reader', () => {
+    const [hand, none] = [ar('leave.actions.handToManager'), ar('leave.detail.noManager')];
+    const alone = page(null, { mayDecide: true, handsTo: [] });
+    expect(alone).not.toContain(hand);
+    expect(alone).toContain(none);
+    const reader = page(null, {});
+    expect(reader).not.toContain(hand);
+    expect(reader).not.toContain(none);
   });
 
   it('says a refused decision once, in the dialog', () => {

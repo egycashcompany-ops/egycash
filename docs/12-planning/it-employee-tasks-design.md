@@ -12,7 +12,7 @@ header) requires for "any deviation or discovery that needs an architectural cha
 are, each with the section of the frozen design it amends (§10):
 - the first repository whose `own` scope also matches the assignees (`hasAssignees`), with a read
   rule that joins two keys' scopes (frozen §2, §7);
-- Employee Self-Service widened with an IT key (frozen §1, §7);
+- Employee Self-Service widened with an IT key (frozen §1, §7) — undone on 2026-12-29 (§15);
 - IT's first notifications, sent directly after the commit rather than from an event subscription
   (frozen §8.2);
 - an IT upload route for a new kind of file (frozen §1, Files row).
@@ -60,6 +60,8 @@ their costs, and he chose the recommended answer every time:
    self-service.
    - **Set aside:** "only people given a role", which would need a role for every employee before
      any of them could see a task.
+   - *Changed on 2026-12-29 (§15): the key left self-service; the module gives it to the people who
+     have a use for the page.*
 
 ### 1.2 His second message: a post, comments, screenshots, steps
 
@@ -448,7 +450,7 @@ of their own tasks.
 Each hierarchical part matches one field (`assignees.branchId`, `assignees.departmentId` or
 `assignees.sectionId`), so a match always comes from one assignee.
 
-**Self-service.**
+**Self-service.** *(Until 2026-12-29. Since then §15 says who holds the view key.)*
 - **The widening.** Employee Self-Service is widened with `itEmployeeTask.view` on every start, by
   `rbacService.addSystemRoleGrants('employee-self-service', …)`, as HR's loans do
   (`apps/api/src/modules/hr/employee-loans/ess-grants.ts`, called from `hr.seed.ts`). The widening
@@ -466,7 +468,8 @@ Each hierarchical part matches one field (`assignees.branchId`, `assignees.depar
 **The assign key.** No role is seeded with it. Super-admin holds every key; the owner, or an
 administrator he asks, gives it in a role at the scope of §1.3 item 17. An account without an
 employee login also needs `itEmployeeTask.view` (at `own`) for the page and its sidebar row, which
-are guarded on the view key (§7.4); every employee login holds it through self-service. At `own`
+are guarded on the view key (§7.4); ~~every employee login holds it through self-service~~ an employee
+login that holds the assign key is given it (§15). At `own`
 the assign key covers nobody: the picker is empty and a create is refused.
 
 ### 5.2 Who covers whom, and who manages
@@ -825,7 +828,7 @@ itself, because it has no reach data.
 ### 7.4 Web (`apps/web/src/modules/it/`)
 
 - **The route guard.** Both routes and the sidebar row are guarded on `itEmployeeTask.view`, which
-  every employee login holds through self-service (§5.1).
+  ~~every employee login holds through self-service (§5.1)~~ the people of §15 hold.
 - **The API layer:** `api/employee-tasks-api.ts`. It is one file of calls, query keys and hooks, as
   the fingerprint pages keep theirs (`api/fingerprint-fleet-api.ts`), and it has its own contract
   spec.
@@ -1597,3 +1600,38 @@ earlier section, this one wins.
   everyone has finished; one who returns the task to themselves is not told it was returned; and a
   comment tells a creator who is also an assignee once.
 
+## 15. Out of self-service (2026-12-29)
+
+The owner: «عايز أشيل دا عرض مهمات الموظفين من الخدمة الذاتية للموظفين». Since §13.1 only IT staff can be given
+a task, so every other employee had an IT section in the sidebar whose one page was always empty, and no
+administrator could take it away: a system role refuses edits, and the seed put the key back on every
+start (§5.1, "The cost"). This section replaces §5.1's "Self-service"; where another section says every
+employee login holds the view key, this one wins.
+
+- **Who holds `itEmployeeTask.view` now,** at `own`, through the managed role `it-employee-task-member`
+  («مهمات تقنية المعلومات»), whose one key it is. Of the logins whose Employee Self-Service is in force:
+  - IT staff, as §13.1 counts them: they can be given a task, and step 5 of §5.2 asks for the key;
+  - whoever holds `itEmployeeTask.assign`, at any scope, by a role or a delegated grant: the page and its
+    row are guarded on the view key;
+  - whoever is on an open task, as an assignee or its creator, until it is confirmed or cancelled. A
+    task given before §13.1, or to somebody who has left IT since, is still theirs to finish.
+- **Nobody gained anything.** Each of them held the same key at the same scope through self-service. That
+  is why the rule starts from self-service's holders: an account confined to HR, whose self-service was
+  replaced by its HR half, still has no page and cannot be given a task. An assigner whose account is not
+  an employee's still needs the view key in a role, as §5.1 says.
+- **Kept in step** by `employee-task-grants.ts`, HR's status-officer pattern
+  (`hr/attendance/status-officers/officer-role.ts`): the whole set compared each time, one run at a time.
+  It runs at boot; after a personnel action, a roster, a login linked, a change to «فنيو الدعم الفني», and
+  a role or an assignment changed; and every ten minutes (`it.employeeTaskGrantsSweep`) for what no event
+  tells: the assign key delegated, a grant whose window opens, closes or is renewed, a task that closed.
+  So the page can be up to ten minutes late in coming or going in those cases.
+  - **Set aside:** ticking the key on the IT roles by hand. It would have left the IT team without the
+    page between the release and the edit, and every new hire in IT without it until somebody noticed.
+  - **Set aside:** letting the page open on either key. A sidebar row asks for one.
+- **The order at boot.** The grants first; the key leaves Employee Self-Service only when every grant is
+  written, so nobody working on a task is without the page in between. Otherwise the role is left as it
+  is until the next start. `rbacService.removeSystemRoleGrants` takes it out, records it in the role's
+  history, and does nothing on later starts.
+- **What an administrator can still do.** Give the view key to anybody in a role of their own, at any
+  scope: the module takes back only what it gave. The managed role can be given by hand, but at `own` the
+  next run takes it from whoever the rule does not name.

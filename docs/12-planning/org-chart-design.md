@@ -17,6 +17,11 @@ jobs («لما باجي أشد حاجة عشان أغير ترتيبها مش ب
 مش بيجبلي الحاجات المقتصره علي الاداره او القسم» — a job filter follows the department and section
 filters beside it, and a form puts the jobs placed under its department first (§2.5).
 
+**Amended 2026-12-29** with two structures instead of one: «هنا /organization/chart بيظهر الشارت واحد لك
+الفروع ! بس الحقيقة إن لأ .. المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس واحد
+للأفرع)». §12 holds the whole of it. Where §2 to §7 say "every branch", read "every branch of the
+structure shown".
+
 ## 0. Terms
 
 | Term | Meaning |
@@ -273,6 +278,7 @@ Where it is applied:
 {
   "_id": "<ObjectId>",
   "jobTitleId": "<ObjectId job_titles>",
+  "structure": "headOffice | branches", // whose chart the place is in (§12)
   "departmentCatalogId": "<ObjectId department_catalog>",
   "sectionCatalogId": "<ObjectId section_catalog> | null", // null: directly under the department
   "position": "<number> | null", // where the job stands in its column, from 0 (§5.7)
@@ -283,7 +289,8 @@ Where it is applied:
 ```
 
 - **Indexes:**
-  - `ux_jobTitleId_departmentCatalogId_sectionCatalogId`: unique, partial on `isDeleted:false`.
+  - `ux_jobTitleId_departmentCatalogId_sectionCatalogId_structure`: unique, partial on
+    `isDeleted:false`. It replaced the one without `structure` (§12.4).
   - `ix_departmentCatalogId`.
   - `ix_sectionCatalogId`.
 - **Rules:**
@@ -978,3 +985,110 @@ ADR-038.
   was checked against the code. Where the code disagreed with the document, the document was fixed.
 - **Open:** none. The duplicate-name race when two users add one section at once is recorded as a
   limit in §9, with its follow-up.
+
+## 12. Two structures (2026-12-29)
+
+### 12.1 The request
+
+«المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس واحد للأفرع) — عايزك تضيف Toggle
+جنب الطباعة فوق بين المقر الرئيسي والأفرع يبدل بين الهيكلين (وراجع أنت المسميات اللى فى الأفرع ودى بس
+اللى تبقي موجوده فى الأفرع)».
+
+So there are two charts: the head office's, and one that all the other branches share. The branches'
+chart starts with the job titles the branches have, and no others.
+
+**Two records, not one record shown in two ways.** A filter over one set of places would have been
+smaller, but an edit in one chart would then change the other: taking «المدير المالي» away from the
+branches would take it away from the head office too, and a column could have one order only. The owner
+said the structures are different, so each has its own places, its own order and its own reporting lines.
+
+### 12.2 The records
+
+- **`branches.isHeadOffice`** says which branch is the head office. Nothing said it before. The company
+  numbers its branches 010, 020…, and `markHeadOffice()` marks branch `010` at boot when no branch
+  carries the mark. The code is read that once: a branch that gets another code or name later stays the
+  head office.
+- **`job_title_places.structure`** is `headOffice` or `branches`. A job in both has a place in each, and
+  each place has its own `position` and its own `reporting`.
+- **A company with no head office marked has one structure**, stored as `branches`. The page shows no
+  switch, and nothing on it says which structure is which. That is the state of a new installation.
+- Departments and sections are not doubled. They already exist per branch: a department is in a
+  structure when one of that structure's branches has an active row of it.
+
+### 12.3 What the user sees
+
+- **The switch** «المقر الرئيسي | الفروع» is in the page header beside «طباعة», drawn as the interview
+  queue draws its own. The page opens on the head office. `?structure=branches` holds the other, so a
+  link or a refresh keeps it. Switching stays on the same department where the other structure has it,
+  and goes to the first tile where it does not.
+- **Everything on the page follows it:** the tiles and their counts, the chart, the notice of jobs
+  without a line, the edits and the printed sheets. The head office's department box and sheet say
+  «المقر الرئيسي» in place of «موجودة في {n} فروع».
+- **Edits stay in the structure shown.** Adding, moving, removing and ordering jobs leave the other
+  structure alone. «إيقاف القسم» stops the section's rows in this structure's branches only, and its
+  text says so. «إضافة قسم» offers this structure's branches only. A name change is the company's: the
+  section is one entry, so both show it.
+- **A section only the other structure has.** Adding one of that Arabic name does not refuse it as a
+  duplicate: the same section comes to the ticked branches, and a row stopped there before runs again. It
+  keeps the name it has. This is «إضافة قسم», so it needs `section.create` and nothing more. A section with
+  another Arabic name and the same English one is a different section, and is refused as before.
+- **A refusal that crosses the two** (a job other jobs answer to, a circle of lines) names each job with
+  its structure, because the job in the way is on the other page.
+- **The job form** asks for the structure before the department and the section, and marks each place
+  with its own. The department and the section offered are that structure's.
+- **«يتبع»** may name a job in either structure, since a branch's manager usually answers to somebody at
+  the head office. The choices show the structure's name, this one's first. Branch exceptions are for the
+  branches' structure only, and name its branches only.
+
+### 12.4 Dividing what was there, once
+
+- **When.** At boot, in the HR seed and before the fill (§7), which reads the same holders. The transaction
+  that divides the places leaves a mark, `divided` in `job_title_place_locks`, and with the mark there it
+  never runs again: a place removed or added by hand later stays as somebody left it. A new company is
+  marked at its first start with a head office, before it has any place. When it fails, the fill waits
+  and the next start tries again; a job somebody put in the head office's structure meanwhile is left as
+  it is, with the branches' place of it.
+- **How.** `divideStructures()` puts each place where its holders and accepted candidates work:
+
+  | Held in | Where the place goes |
+  |---|---|
+  | the head office only | the head office |
+  | the branches only | the branches |
+  | both | the head office keeps the row; the branches get a second one, in the same position |
+  | nowhere | the head office, or the branches when its department or section is only there (or, stopped everywhere, was only there) |
+
+- **The branch is the one they work in** (`operatingBranchId ?? branchId`), the same one the reporting
+  lines read. Somebody lent to a branch without their department or section counts for the structure where
+  it runs as well (`structuresHeldIn`), or neither chart would show their job. The fill does the same.
+- **Somebody with no section** counts for a place directly under the department only. The reporting lines
+  also give them the title's only place in the department (§4.2 there); on 2026-12-29 the production data
+  had nobody that applies to.
+- **Reporting lines go with the places.** Each of the two rows keeps the line. In the branches' row, a
+  job above that is in both structures becomes the branches' own row of it. The exception a line made for
+  the head office becomes the head office's line, and the others stay with the branches. An exception on
+  a job that is in the head office only, made for another branch, is dropped: nobody in that box works
+  there. Turning exceptions into lines could close a circle that no single branch had; reading the lines
+  survives one, and the production data had no exceptions on 2026-12-29.
+- **One transaction**, under the same lock as every place write (`lockJobPlaces`), so the application
+  and the worker starting together divide once. Each job's history gets one entry with its places
+  before and after.
+- **The index first.** `migrateJobPlaceIndexes()` writes `structure: 'branches'` on the rows that have
+  none, builds the unique index with `structure`, and only then drops the one without. The old one would
+  refuse the second row.
+- **The fill (§7)** now places a job per structure: a department linked later gets the head office's jobs
+  and the branches' jobs apart.
+
+On the production data of 2026-12-29: 182 places became 149 in the head office and 84 in the branches
+(97 only in the first, 33 only in the second, 51 in both, and 1 that nobody holds).
+
+### 12.5 Limits
+
+- **Going back a release.** The previous release does not know `structure`: it would draw both rows of a
+  job in one column, and could not build its unique index again (it warns and goes on). No row is lost,
+  and the next release forward finds the division done.
+- **A page open since before the release** sends places without `structure` and gets a validation error
+  until it is refreshed.
+- **The box a person was given away from** (`employment.personalManagerFrom`, reporting-lines design §4.5)
+  keeps the id of the first row. For a branch whose job got a second row, «هل يعودون إليها؟» would not be
+  asked. The production data had no such record on 2026-12-29, and those written later carry the right id.
+- **A second head office, or a third structure,** is not covered. `OrgStructure` is a closed list of two.

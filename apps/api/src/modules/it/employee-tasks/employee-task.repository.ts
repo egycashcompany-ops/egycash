@@ -5,8 +5,8 @@
 // THE READ RULE IS A UNION. The base repository applies ONE selector, `own` or hierarchical; a
 // task is readable when ANY of these holds — the caller created it or is one of its assignees
 // (`own`, with `hasAssignees`), an assignee sits inside their view key's scope, or inside their
-// assign key's scope. With a single selector, a department manager whose view key comes from
-// self-service at `own` would not see a section head's task, and a creator whose assign key is
+// assign key's scope. With a single selector, a department manager whose view key comes from the
+// module's own role at `own` (§15) would not see a section head's task, and a creator whose assign key is
 // wider than `own` would lose sight of their own tasks. So the `$or` is built here, each part from
 // the base repository's own `scopeFilter` over `assignees.branchId` / `.departmentId` /
 // `.sectionId` — one field each, so a match always comes from one assignee.
@@ -107,6 +107,19 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
       .session(session ?? null)
       .lean<ItEmployeeTaskDoc>()
       .exec();
+  }
+
+  /**
+   * Everyone on an open task — its assignees and its creator — company-wide, as login ids. Who keeps
+   * the page's key while the task is open (`employee-task-grants.ts`); nobody is shown them.
+   */
+  async peopleOnOpenTasks(): Promise<string[]> {
+    const open = { isDeleted: false, status: { $nin: [...CLOSED] } } as TaskFilter;
+    const [assignees, creators] = await Promise.all([
+      this.model.distinct('assignees.userId', open).exec(),
+      this.model.distinct('createdBy', open).exec(),
+    ]);
+    return [...new Set([...assignees, ...creators].filter((id) => id !== null).map(String))];
   }
 
   /**

@@ -10,11 +10,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (path: string): string => readFileSync(resolve(here, path), 'utf8');
 
 describe('job places — the constraints behind "once"', () => {
-  it('a job sits in one place once, among the living', () => {
+  it('a job sits in one place of a structure once, among the living', () => {
     const model = read('./job-place.model.ts');
-    const index = model.slice(model.indexOf('{ jobTitleId: 1, departmentCatalogId: 1, sectionCatalogId: 1 }'));
+    const index = model.slice(model.indexOf('{ jobTitleId: 1, departmentCatalogId: 1, sectionCatalogId: 1, structure: 1 }'));
     expect(index).toContain('unique: true');
-    expect(index).toContain('ux_jobTitleId_departmentCatalogId_sectionCatalogId');
+    expect(index).toContain('ux_jobTitleId_departmentCatalogId_sectionCatalogId_structure');
     expect(index).toContain('isDeleted: false');
   });
 

@@ -12,9 +12,29 @@ import { z } from 'zod';
 import { integer, zod3Number } from '../common/zod-compat.js';
 import { objectId, LocalizedStringSchema } from '../common/index.js';
 
-/** One job place as a write names it: the department entry, and a section entry of it or none. */
+/**
+ * TWO STRUCTURES (design §12): «المهندسين (المقر الرئيسي) ليه هيكل .. وباقى الأفرع ليهم هيكل مختلف (بس
+ * واحد للأفرع)». A place belongs to the head office's structure or to the one every other branch
+ * shares: a job in both has a place in each, with its own order and its own reporting line. A company
+ * with no head office marked has one structure, `branches`.
+ */
+export const ORG_STRUCTURES = ['headOffice', 'branches'] as const;
+export const OrgStructureSchema = z.enum(ORG_STRUCTURES);
+export type OrgStructure = z.infer<typeof OrgStructureSchema>;
+
+/** The structure a branch's people stand in. */
+export const structureOfBranch = (
+  branchId: string,
+  headOfficeBranchId: string | null,
+): OrgStructure =>
+  headOfficeBranchId !== null && branchId.toLowerCase() === headOfficeBranchId.toLowerCase()
+    ? 'headOffice'
+    : 'branches';
+
+/** One job place as a write names it: the structure, the department entry, and a section of it or none. */
 export const JobPlaceInputSchema = z
   .object({
+    structure: OrgStructureSchema,
     departmentCatalogId: objectId(),
     /** null: directly under the department (a department may have no sections at all). */
     sectionCatalogId: objectId().nullable(),
@@ -56,9 +76,9 @@ export const RenameChartSectionSchema = z
   .strict();
 export type RenameChartSection = z.infer<typeof RenameChartSectionSchema>;
 
-/** «إيقاف القسم»: the section entry and every active row of its group stop. */
+/** «إيقاف القسم»: every active row of the section in one structure's branches stops. */
 export const StopChartSectionSchema = z
-  .object({ version: zod3Number().check(integer()).min(0) })
+  .object({ structure: OrgStructureSchema, version: zod3Number().check(integer()).min(0) })
   .strict();
 export type StopChartSection = z.infer<typeof StopChartSectionSchema>;
 
@@ -73,6 +93,7 @@ export type StopChartSection = z.infer<typeof StopChartSectionSchema>;
  */
 export const OrderChartColumnSchema = z
   .object({
+    structure: OrgStructureSchema,
     departmentCatalogId: objectId(),
     /** null: the jobs placed directly under the department. */
     sectionCatalogId: objectId().nullable(),
@@ -154,6 +175,8 @@ export interface OrgChartBoxDto {
   job: { ar: string; en: string };
   department: { ar: string; en: string };
   section: { ar: string; en: string } | null;
+  /** Null while the company has one structure: then there is nothing to tell apart. */
+  structure: OrgStructure | null;
   /** False when its job, department or section has been stopped: the line still works. */
   shown: boolean;
 }
@@ -209,6 +232,7 @@ export interface OrgChartDepartmentDto {
 /** One place of a job, as the chart reads it. `shown` is false while its group is stopped. */
 export interface OrgChartJobPlaceDto {
   id: string;
+  structure: OrgStructure;
   departmentCatalogId: string;
   sectionCatalogId: string | null;
   shown: boolean;
@@ -232,6 +256,8 @@ export interface OrgChartJobDto {
 
 /** `GET /api/v1/platform/org-chart`: the whole company. Each column is derived from `jobs`. */
 export interface OrgChartDto {
+  /** The branch whose people stand in the head office's structure; null while none is marked. */
+  headOfficeBranchId: string | null;
   departments: OrgChartDepartmentDto[];
   /** Every active job, with its places. */
   jobs: OrgChartJobDto[];
@@ -240,6 +266,8 @@ export interface OrgChartDto {
 /** A job place on the job's own DTO, named from the catalog entries. */
 export interface JobTitlePlaceDto {
   id: string;
+  /** Null while the company has one structure, as on a box. */
+  structure: OrgStructure | null;
   department: { departmentCatalogId: string; name: { ar: string; en: string } };
   section: { sectionCatalogId: string; name: { ar: string; en: string } } | null;
   /** False while the place's department or section is stopped — kept, not deleted. */

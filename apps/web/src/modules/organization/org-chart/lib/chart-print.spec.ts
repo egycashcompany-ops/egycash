@@ -2,7 +2,7 @@
 // اللى أحدده».
 import { describe, expect, it } from 'vitest';
 import { type OrgChartDepartmentDto, type OrgChartJobDto } from '@ecms/contracts';
-import { columnsOf } from './chart-model';
+import { columnsOf, type StructureDepartment } from './chart-model';
 import { translate } from '../../../../platform/localization/i18n';
 import { formatDate } from '../../../../shared/lib/format';
 import {
@@ -25,8 +25,9 @@ const department = (
   id: string,
   name: string,
   sections: OrgChartDepartmentDto['sections'] = [],
-): OrgChartDepartmentDto => ({
+): StructureDepartment => ({
   key: `catalog:${id}`,
+  structure: 'branches',
   departmentCatalogId: id,
   editable: true,
   name: { ar: name, en: name },
@@ -53,13 +54,14 @@ const job = (
   code: id,
   name: { ar: name, en: name },
   version: 1,
-  places: [{ id: 'place', reporting: null, departmentCatalogId, sectionCatalogId, shown: true, position }],
+  places: [{ id: 'place', structure: 'branches', reporting: null, departmentCatalogId, sectionCatalogId, shown: true, position }],
 });
 
 const labels: ChartPrintLabels = {
   company: 'ايجى كاش للحلول النقدية',
   structureOf: (name) => `الهيكل التنظيمي لإدارة ${name}`,
   inBranches: (n) => `موجودة في ${String(n)} فروع`,
+  headOffice: 'المقر الرئيسي',
   sectionsCount: (n) => `${String(n)} أقسام`,
   noSections: 'بدون أقسام',
   jobsCount: (n) => `${String(n)} وظائف`,
@@ -79,7 +81,7 @@ const jobs = [
   job('o2', 'مدير العمليات', OPS, null, null),
 ];
 
-const print = (departments: OrgChartDepartmentDto[]): string =>
+const print = (departments: StructureDepartment[]): string =>
   buildChartPrintHtml({
     pages: departments.map((d) => ({ department: d, columns: columnsOf(d, jobs) })),
     locale: 'ar',

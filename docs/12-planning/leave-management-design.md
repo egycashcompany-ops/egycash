@@ -24,6 +24,7 @@
 | **L12** | (owner, 2026-12-23) «رصيد السنة بيبدأ من يوم ٢٥/١٢ ليوم ٢٥/١٢ السنة اللى بعدها»: leave year N runs from 25 December N−1 to 24 December N. Supersedes the calendar year of L3 |
 | **L13** | (owner, 2026-12-23) The notice days, past days, yearly maximum and per-time maximum leave the types («مش محتاجينهم»): «يقدر يقدم على أجازة بفترة سابقة عادي (بس تتكتبله كملحوظة)». A request filed after its first day is shown with a note that it is for a past period |
 | **L14** | (owner, 2026-12-23) «وهو بيقدم الأعتيادى والعارضة يختار من إدارته فى فرعه مين البديل ؟ بس دا خلينى أختار أنا الإدارات والمسميات الوظيفية اللى ممكن تعمل دا.. الباقي مش بيختار حد» and «واللى بيختار بديل لازم البديل يوافق (أو المدير ممكن يوافق عادي) أو المدير نفسه يعين أو يغير البديل»: a substitute on regular and casual leave, for the departments and jobs HR chooses (§17) |
+| **L15** | (owner, 2026-12-29) of a request that went to HR because nobody was the employee's manager when it was filed, «مفروض يظهر لمدير تكنولوجيا المعلومات الأول»: HR hands it to the manager there is now, by a button, in place of cancelling it and filing it again («ضيف زرار التحويل») (§18) |
 
 Guiding principle: **law and policy are data, not code**. Entitlements, chains, counting modes,
 pay tiers — all admin-editable configuration with seeded defaults.
@@ -182,8 +183,13 @@ HR path (§16).
 ## 5. Work calendar (`hr/work-calendar` shared feature)
 
 Org-level weekend days via declared setting `hr.workCalendar.weekendDays` (default Fri+Sat) (C2);
-public-holidays catalog `hr_holidays` (unique date, localized name) with admin CRUD
-(`workCalendar.manage` — C2); reads are available to any authenticated user (calendar facts power
+public-holidays catalog `hr_holidays` (unique date, localized name, `active`) with admin CRUD
+(`workCalendar.manage` — C2); a date another holiday holds, switched off included, is refused with
+`HOLIDAY_DATE_TAKEN`. A holiday **switched off** (`active: false`) stays in the catalog and is an
+ordinary day everywhere else: the merged calendar, the leave count and attendance read only the ones
+in force; one with no `active` was written before the switch and is in force. A change to which dates
+are holidays publishes `hr.holiday.changed`, and Attendance derives the days already written for them
+again (attendance design §1). Leave requests keep the days they were filed with (R7). Reads are available to any authenticated user (calendar facts power
 every date picker). Exposes workdays-between for leave counting and, later, Attendance.
 **Business-date rule (R10)**: all "today"/comparison logic evaluates on the **Africa/Cairo**
 calendar date via one shared HR date utility; storage is UTC-midnight date-only. Scheduler tasks
@@ -209,8 +215,9 @@ for an absence, null otherwise), `substitute` (null where none is asked for, §1
 ## 7. APIs (mounted under `/api/v1/hr`)
 
 - Catalog: `GET|POST /leave-types` · `PATCH /leave-types/:id` (deactivate, never delete).
-- Calendar: `GET /work-calendar?from&to` (merged weekends+holidays; authenticated) ·
-  `GET|POST /holidays` · `PATCH|DELETE /holidays/:id` (`workCalendar.manage`).
+- Calendar: `GET /work-calendar?from&to` (merged weekends + the holidays in force; authenticated) ·
+  `GET /holidays?from&to` (every holiday, the switched-off ones included; authenticated) ·
+  `POST /holidays` · `PATCH|DELETE /holidays/:id` (`workCalendar.manage`).
 - Balances: `GET /employees/:id/leave-balances?year` · `GET /employees/:id/leave-ledger?typeId&year`
   (`leave.viewLedger`) · `POST /employees/:id/leave-balances/adjust` (`leave.adjustBalances`).
 - Requests: `POST /leave-requests` (self; `employeeId` only with `leave.requestForOthers`) ·
@@ -218,6 +225,7 @@ for an absence, null otherwise), `substitute` (null where none is asked for, §1
   `GET /leave-requests/pending-approvals` (union: my-manager queue + `leave.approve` queue) ·
   `GET /leave-requests/:id` · `POST /leave-requests/:id/approve | /reject` (comment, version) ·
   `POST /leave-requests/:id/cancel` · `POST /leave-requests/:id/return` ·
+  `POST /leave-requests/:id/hand-to-manager` (version, `leave.approve`; §18) ·
   `POST /leave-requests/:id/attachments` (multipart, files platform) ·
   `GET /leave-requests/:id/attachments` (the request's files: id, name, mime, size, uploadedAt,
   scanStatus) · `GET /leave-requests/:id/attachments/:fileId` (the bytes, `inline`, `no-store`;
@@ -287,7 +295,7 @@ All scope-aware (own/section/department/branch/organization).
   two-desk names; a decision on the approval chain carries the rung's index instead, outside the
   declared enum, §16.2 item 6) · `hr.leave.cancelled` ·
   `hr.leave.started` / `hr.leave.ended` (payload: employeeId, code, typeId, dates, halfDay —
-  the Attendance feed) · `hr.leave.balanceAdjusted`. Plus one EMPLOYEE-module event addition:
+  the Attendance feed) · `hr.leave.balanceAdjusted` · `hr.holiday.changed` (holidayId, dates; §5). Plus one EMPLOYEE-module event addition:
   `hr.employee.loginLinked` (emitted by `createLogin`; consumed by leave's own-scope backfill,
   C1-R — reusable by any future employee-subject module).
 
@@ -316,7 +324,7 @@ request went (HR, the next approval step, or approved), and says a refusal once,
 balance context + team-overlap warning; above them, the requests waiting for the reader's answer as
 the substitute, §17) · **Team calendar** (scoped month grid) ·
 **HR administration** (all requests; balances with audited adjust dialog; Leave Types config;
-Holidays admin; year-end status; **unreconciled-leave panel** — §12 ③; who names a substitute, §17). Employee profile hub:
+Holidays admin: add, edit the date and the two names, switch on or off, delete; year-end status; **unreconciled-leave panel** — §12 ③; who names a substitute, §17). Employee profile hub:
 additive **Leave tab** (balances + history); leave rows (approved/active/completed) join the
 composed timeline; manual leave dialogs removed from the Actions menu. Full en/ar parity, RTL
 calendars, standard page kit.
@@ -1290,6 +1298,37 @@ In-app, seeded in Arabic and English. All but the last open the request:
 No request is written at start-up: one from before has no `substitute`, read as null. The five notice
 templates are seeded then, as every module's are. Rolling the code back leaves the field, the settings
 collection and the templates unread, and requests go on by the manager.
+
+## 18. HR hands a waiting request to the manager
+
+L15. Which path a request takes is chosen once, when it is filed (§16.2 item 1). One filed while
+nobody was the employee's manager goes to HR's step, and stays there though a manager is set an hour
+later. HR may then give it the step it missed.
+
+- **Which requests**: one that waits at HR's step and that nobody has seen before HR: no approval on
+  it, no configured chain behind it (such a request is HR's by §16.2 item 2), and not one a manager
+  recorded (§3). The rule is `canHandToManager`.
+- **Who hands it**: a holder of `leave.approve` over the employee, never the employee themselves (C7).
+- **To whom**: whoever decides for the employee now, as every leave question asks it
+  (`loadLeaveDeciders`): the officers of a group that covers their leave, or their manager by the
+  lines or on their file. Only accounts that can sign in count. With none, it is refused
+  (`noManager`), and the request's page says so in place of the button. When the only one is the
+  person who would hand it, they are offered nothing: the decision is theirs already.
+- **Not where a configured chain is staffed for the employee's place by then** (§16). A new request
+  would run on it, and the manager alone would pass its other rungs by, so the waiting one is HR's to
+  decide.
+- **A request that moved** while the question was open is refused by name (`handOverClosed`), whatever
+  version the page held, and the open question says so and has nothing to confirm. `StaleDocumentError`
+  is left for a request that changed and still waits for HR.
+- **What happens**: `pendingHr` → `pendingManager`, in one write that checks the status and the
+  version; an audit row; and the notice a new request sends its manager. From there it is any request
+  at the manager's step. The manager decides it, by the type's `approvalShape`; HR may still decide it
+  while it waits; it is reminded as the others are.
+- **No request moves by itself.** Setting a manager, a group or the lines leaves the waiting ones with
+  HR, as [reporting-lines-design.md](reporting-lines-design.md) says of turning the lines on.
+- **The route**: `POST /hr/leave-requests/:id/hand-to-manager` with the `version`. `viewer.handsTo` on
+  the request's page names the people it would go to: empty when there is nobody, null when handing it
+  over is not the reader's to do.
 
 ## Review trail
 

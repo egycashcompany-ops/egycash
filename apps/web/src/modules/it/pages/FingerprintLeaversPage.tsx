@@ -12,15 +12,20 @@
 //
 // THE PROGRESS IS LIVE WITHOUT RE-READING THE LIST. The check is computed once, when asked, and
 // left exactly as it was read — a list that re-sorted itself under somebody ticking rows is the
-// one way this screen could delete the wrong person. The QUEUE is followed every two seconds
+// one way this screen could delete the wrong person. The QUEUE is followed every few seconds
 // instead, and overlaid on the rows by key, so «saving the fingerprints → sent → done» moves on
 // each row while the rows themselves stay where they were put.
-import { useMemo, useState } from 'react';
+//
+// THE WORK IS THE SERVER'S. A few people at a time on each machine, the rest waiting in ECMS, and
+// every number of the progress worked out there: the page can be closed, refreshed or opened by
+// somebody else in the middle of five hundred people and it shows the same.
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   IT_FP_LEAVER_QUIET_DAYS,
   IT_FP_MANAGE,
   IT_FP_VIEW,
+  itFpRemovalReason,
   type ItFpLeaverGroup,
   type ItFpLeaverRowDto,
   type ItFpRemovalDto,
@@ -32,6 +37,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
+import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { saveBlob } from '../../../shared/lib/api-client';
@@ -53,22 +59,32 @@ import {
   PolicyDialog,
   PolicyStrip,
   RemovalTable,
+  branchText,
   matchesFilters,
+  twoLines,
   type LeaverFilterState,
 } from '../components/fp-leavers';
+import { QueueBoard, RetryDialog, StopDialog, queueCards, type RetryAsk } from '../components/fp-leaver-queue';
+import { failedOf, isAbout, removalsById, rowsNow, selectable } from '../lib/fp-leaver-state';
 import { leaversBook } from '../lib/fp-leavers-xlsx';
 import { adminStep, withoutAdmin, type AdminStep } from '../lib/fp-leaver-admin';
 import {
   useApproveRemoval,
   useDeleteRemovalBackup,
   useDryRun,
+  useFoundRemovals,
+  useOpenRemovals,
+  usePastRemovals,
   useLeaversCheck,
-  useRemovals,
+  useRemovalsLive,
   useRemoveLeavers,
   useRestoreRemoval,
+  useRetryFailed,
+  useRetryPreview,
   useRetryRemoval,
   useSetPolicy,
   useSkipRemoval,
+  useStopRemovals,
 } from '../api/fingerprint-leavers-api';
 import { useAdminChanges, useFleetCommand, useMachineNow, usePresses } from '../api/fingerprint-fleet-api';
 import { errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
@@ -135,6 +151,7 @@ const LV_CSS = `
 .lv-tbl tbody td{height:60px;padding:9px 14px;color:var(--fp-ink);line-height:1.35}
 .lv-tbl tr>:first-child{padding-inline-start:20px}.lv-tbl tr>:last-child{padding-inline-end:20px}
 .lv-tbl tbody tr:last-child td{border-bottom:0}
+.lv-tbl td.end button{white-space:nowrap}
 .lv-tbl tbody tr[data-picked=true] td{background:var(--fp-br-soft)}
 .lv-tbl .lv-tick{width:44px;padding-inline-end:0;color:var(--fp-dim)}
 .lv-tbl .lv-tick input{display:block}
@@ -155,6 +172,16 @@ const LV_CSS = `
 .lv-st b{display:block;font-weight:600;color:var(--fp-ink)}
 .lv-pager{padding:2px 20px;border-top:1px solid var(--fp-line)}
 .lv-pager button:not([aria-current]),.lv-pager select{background:var(--fp-s1)}
+/* How far each machine is: its name and actions, the bar, then the numbers. */
+.lv-runs{list-style:none;margin:0;padding:0}
+.lv-run{display:grid;gap:10px;padding:14px 20px;border-top:1px solid var(--fp-line)}
+.lv-run-head,.lv-run-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.lv-run-foot{justify-content:space-between}
+.lv-run .lv-nums{justify-content:flex-start}
+.lv-run .lv-nums [data-bad=true],.lv-run .lv-nums [data-bad=true] b{color:var(--fp-bad)}
+.lv-run .fpo-fill{transition:width .4s}
+.lv-left{font-size:12.5px;color:var(--fp-ink);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.lv-run .fpo-fill{transition:none}}
 @media (max-width:640px){.lv-stage{grid-template-columns:36px minmax(0,1fr);column-gap:10px}.lv-node{width:36px;height:36px;font-size:15px}.lv-stage::before{inset-inline-start:17px;top:40px}}
 `;
 
@@ -169,8 +196,15 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   // The check runs on arrival and on every press of «Check now» — never from a saved list, and
   // never on a timer behind the reader's back.
   const check = useLeaversCheck(can(IT_FP_VIEW));
-  const removals = useRemovals();
+  const openRemovals = useOpenRemovals();
+  const pastRemovals = usePastRemovals(check.data?.checkedAt);
+  const [person, setPerson] = useState('');
+  const found = useFoundRemovals(person.trim(), check.data?.checkedAt);
+  const live = useRemovalsLive(check.data?.checkedAt);
   const remove = useRemoveLeavers();
+  const stop = useStopRemovals();
+  const retryFailed = useRetryFailed();
+  const retryPreview = useRetryPreview();
   const retry = useRetryRemoval();
   const skip = useSkipRemoval();
   const approve = useApproveRemoval();
@@ -193,6 +227,9 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const [report, setReport] = useState<ItFpSweepReportDto | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adminRow, setAdminRow] = useState<ItFpLeaverRowDto | null>(null);
+  /** The machines «Stop» was pressed for, by key: what the dialog says moves on with them. */
+  const [stopping, setStopping] = useState<readonly string[] | null>(null);
+  const [retryAsk, setRetryAsk] = useState<RetryAsk | null>(null);
   const n = (v: number) => formatNumber(v, locale);
 
   /** How taking the admin role off is going, for the rows it was asked for since this check. */
@@ -206,26 +243,29 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     return steps;
   }, [check.data?.rows, check.data?.checkedAt, adminChanges]);
 
+  /** Every removal the page knows of: the search's, the check's, the two lists', then what changed since. */
+  const removals = useMemo(
+    () =>
+      removalsById(
+        found.data?.removals ?? NO_REMOVALS,
+        (check.data?.rows ?? NO_ROWS).flatMap((r) => (r.removal === null ? [] : [r.removal])),
+        pastRemovals.data?.removals ?? NO_REMOVALS,
+        openRemovals.data?.removals ?? NO_REMOVALS,
+        Object.values(live.data?.changed ?? {}),
+      ),
+    [check.data?.rows, found.data?.removals, pastRemovals.data?.removals, openRemovals.data?.removals, live.data?.changed],
+  );
+  const known = useMemo(() => [...removals.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [removals]);
+
   /**
    * The rows as the check read them, with whatever the QUEUE says about each one laid over the top.
    * This is what makes the progress live: the check is not re-read, the queue is. The same goes for
    * an admin role taken off from here: the row opens when the machine has answered.
    */
   const rows = useMemo((): ItFpLeaverRowDto[] => {
-    const base = check.data?.rows ?? NO_ROWS;
-    const live = new Map<string, ItFpRemovalDto>();
-    for (const r of removals.data?.removals ?? NO_REMOVALS) {
-      const key = `${r.machineKey}|${r.userId}`;
-      const had = live.get(key);
-      // The newest word about this person wins; an open removal always beats a finished one.
-      if (had === undefined || new Date(r.createdAt) > new Date(had.createdAt)) live.set(key, r);
-    }
-    return base.map((read) => {
-      const row = adminSteps.get(read.rowKey)?.at === 'done' ? withoutAdmin(read) : read;
-      const found = live.get(row.rowKey);
-      return found === undefined ? row : { ...row, removal: found };
-    });
-  }, [check.data?.rows, removals.data?.removals, adminSteps]);
+    const read = (check.data?.rows ?? NO_ROWS).map((r) => (adminSteps.get(r.rowKey)?.at === 'done' ? withoutAdmin(r) : r));
+    return rowsNow(read, removals, check.data?.checkedAt ?? '');
+  }, [check.data?.rows, check.data?.checkedAt, removals, adminSteps]);
 
   const shown = useMemo(() => rows.filter((r) => matchesFilters(r, filters, locale)), [rows, filters, locale]);
   /** The numbers of step 2: the whole check, or only the branch or machine chosen in step 1. */
@@ -241,15 +281,33 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   }, [check.data?.machines, locale]);
 
   const inTab = (group: ItFpLeaverGroup) => shown.filter((r) => r.group === group);
-  const pending = (removals.data?.removals ?? NO_REMOVALS).filter((r) =>
-    ['scheduled', 'pendingApproval', 'skipped', 'waiting', 'backingUp', 'commanded'].includes(r.status),
-  );
-  const history = (removals.data?.removals ?? NO_REMOVALS).filter((r) => ['done', 'failed', 'cancelled'].includes(r.status));
+  const isOver = (r: ItFpRemovalDto): boolean => ['done', 'failed', 'cancelled'].includes(r.status);
+  const pending = known.filter((r) => !isOver(r));
+  const history = known.filter(isOver);
+  const searched = person.trim() !== '';
+  const listed = (over: boolean): ItFpRemovalDto[] => (over ? history : pending).filter((r) => isAbout(r, person));
+  /** All there are, past the ones the page holds. */
+  const all = openRemovals.data?.totals;
+  const historyCount = Math.max(history.length, all === undefined ? 0 : all.done + all.failed + all.cancelled);
+
+  /** The machines at work, and the ones with failed removals left from before. */
+  const cards = useMemo(() => {
+    const failed = new Map<string, { name: string; branch: string; ids: string[] }>();
+    for (const r of rows) {
+      const [id] = failedOf([r]);
+      if (id === undefined) continue;
+      const had = failed.get(r.machineKey) ?? { name: r.machineName, branch: branchText(r, locale), ids: [] };
+      failed.set(r.machineKey, { ...had, ids: [...had.ids, id] });
+    }
+    return queueCards(live.data?.machines ?? [], failed, locale);
+  }, [rows, live.data?.machines, locale]);
+  const failedShown = failedOf(inTab(tab));
+  const toStop = stopping === null ? null : (live.data?.machines ?? []).filter((m) => stopping.includes(m.machineKey));
 
   // Only the rows on screen may stay ticked: a filter that hides a row un-ticks it, so the
   // confirmation's count is always the list the person can actually see.
   const pickable = new Set(shown.map((r) => r.rowKey));
-  const chosen = shown.filter((r) => picked.has(r.rowKey));
+  const chosen = shown.filter((r) => picked.has(r.rowKey) && selectable(r, check.data?.checkedAt ?? ''));
   const pick = (rowKey: string, on: boolean) => {
     setPicked((s) => {
       const next = new Set([...s].filter((k) => pickable.has(k)));
@@ -258,8 +316,17 @@ export const FingerprintLeaversPage = (): JSX.Element => {
       return next;
     });
   };
-  /** What «select all leavers» reaches: section (a) only, and only the rows nothing is blocking. */
-  const allLeavers = shown.filter((r) => r.group === 'leaver' && r.blockers.length === 0 && r.removal === null);
+  /**
+   * What «select all leavers» reaches: section (a) only, and only the rows nothing is blocking. A
+   * past removal blocks nothing, so somebody put back on the machine is among them.
+   */
+  const checkedAt = check.data?.checkedAt ?? '';
+  // On its way, or gone: its tick goes with it, and never comes back by itself.
+  useEffect(() => {
+    const free = new Set(rows.filter((r) => selectable(r, checkedAt)).map((r) => r.rowKey));
+    setPicked((s) => ([...s].every((k) => free.has(k)) ? s : new Set([...s].filter((k) => free.has(k)))));
+  }, [rows, checkedAt]);
+  const allLeavers = shown.filter((r) => r.group === 'leaver' && selectable(r, checkedAt));
   const selectAll = (on: boolean) => setPicked(on ? new Set(allLeavers.map((r) => r.rowKey)) : new Set());
 
   const act = async (id: string, what: () => Promise<unknown>, okKey: string): Promise<void> => {
@@ -282,13 +349,53 @@ export const FingerprintLeaversPage = (): JSX.Element => {
         queueOffline,
         confirmUnknown: chosen.some((r) => r.group === 'unknown'),
       });
-      const queued = outcomes.filter((o) => o.outcome === 'queued').length;
+      const queued = outcomes.filter((o) => o.outcome === 'queued' && o.reason === null).length;
+      const already = outcomes.filter((o) => o.outcome === 'queued' && o.reason !== null).length;
       const refused = outcomes.filter((o) => o.outcome === 'refused');
       setConfirmOpen(false);
       setPicked(new Set());
       if (queued > 0) toast.success(t('it.fp.lv.toast.queued', { n: n(queued) }), t('it.fp.lv.toast.queuedHint'));
-      for (const r of refused.slice(0, 5)) toast.warning(t('it.fp.lv.toast.refused', { id: r.userId }), r.reason ?? '');
+      if (already > 0) toast.warning(t('it.fp.lv.toast.already', { n: n(already) }));
+      for (const r of refused.slice(0, 5)) {
+        const why = itFpRemovalReason(r.reason);
+        const said = r.blocker !== null ? twoLines(t(`it.fp.lv.block.${r.blocker}`)).text : why !== null ? t(`it.fp.lv.why.${why}`) : (r.reason ?? '');
+        toast.warning(t('it.fp.lv.toast.refused', { id: r.userId }), said);
+      }
       if (refused.length > 5) toast.warning(t('it.fp.lv.toast.refusedMore', { n: n(refused.length - 5) }));
+    } catch (e) {
+      toast.error(t('it.fp.toast.failed'), errorText(e));
+    }
+  };
+
+  /** Asked first, so what is confirmed is the number that will really go. */
+  const askRetry = async (ids: string[], name: string | null): Promise<void> => {
+    const ask: RetryAsk = { name, total: ids.length, answer: null, error: null };
+    setRetryAsk(ask);
+    try {
+      const answer = await retryPreview.mutateAsync(ids);
+      // Closed, or opened for another machine, while the server was working it out.
+      setRetryAsk((now) => (now === ask ? { ...ask, answer } : now));
+    } catch (e) {
+      setRetryAsk((now) => (now === ask ? { ...ask, error: errorText(e) } : now));
+    }
+  };
+  const retryAll = async (ids: string[]): Promise<void> => {
+    try {
+      const { ids: queued } = await retryFailed.mutateAsync({ ids, preview: false });
+      setRetryAsk(null);
+      if (queued.length === 0) toast.warning(t('it.fp.lv.retryAll.none'));
+      else toast.success(t('it.fp.lv.toast.queued', { n: n(queued.length) }), t('it.fp.lv.toast.queuedHint'));
+    } catch (e) {
+      toast.error(t('it.fp.toast.failed'), errorText(e));
+    }
+  };
+  const stopNow = async (machineKeys: string[]): Promise<void> => {
+    try {
+      const { stopped, finishing } = await stop.mutateAsync({ machineKeys });
+      setStopping(null);
+      const rest = finishing > 0 ? t('it.fp.lv.stop.inProgress', { n: n(finishing) }) : undefined;
+      if (stopped === 0) toast.warning(t('it.fp.lv.toast.stoppedNone'), rest);
+      else toast.success(t('it.fp.lv.toast.stopped', { n: n(stopped) }), rest);
     } catch (e) {
       toast.error(t('it.fp.toast.failed'), errorText(e));
     }
@@ -332,12 +439,18 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     const data = check.data;
     if (data === undefined) return;
     saveBlob(
-      leaversBook(data, shown, rtab === 'history' ? history : pending, t, locale),
+      leaversBook(data, shown, listed(rtab === 'history'), t, locale),
       xlsxFilename('leavers-on-fingerprint-machines', data.checkedAt.slice(0, 10)),
     );
   };
 
-  if (check.isError) {
+  /** A check that fails leaves the one on screen, with the queue and its «Stop» beside it. */
+  const checkNow = async (): Promise<void> => {
+    const again = await check.refetch();
+    if (again.isError && again.data !== undefined) toast.error(t('it.fp.toast.failed'), errorText(again.error));
+  };
+
+  if (check.isError && check.data === undefined) {
     return (
       <PageContainer>
         <ErrorState error={check.error} onRetry={() => void check.refetch()} />
@@ -352,8 +465,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     { id: 'unknown', label: t('it.fp.lv.tab.unknown'), count: n(inTab('unknown').length) },
   ];
   const rtabs: { id: RTab; label: string; count?: string }[] = [
-    { id: 'pending', label: t('it.fp.lv.tab.pending'), count: n(pending.length) },
-    { id: 'history', label: t('it.fp.lv.tab.history'), count: n(history.length) },
+    { id: 'pending', label: t('it.fp.lv.tab.pending'), count: n(listed(false).length) },
+    { id: 'history', label: t('it.fp.lv.tab.history'), count: n(searched ? listed(true).length : historyCount) },
   ];
   const stale = (data?.machines ?? []).filter((m) => m.stale);
 
@@ -394,7 +507,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
             <MainAction
               icon={<SyncIcon />}
               label={check.isFetching ? t('it.fp.lv.checking') : t('it.fp.lv.checkNow')}
-              onClick={() => void check.refetch()}
+              onClick={() => void checkNow()}
               disabled={check.isFetching}
             />
           </div>
@@ -560,7 +673,12 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                         ) : (
                           <span className="fpo-sub">{tab === 'unknown' ? t('it.fp.lv.unknownOneByOne') : t('it.fp.lv.recentOneByOne')}</span>
                         )}
-                        <Button variant={chosen.length === 0 ? 'secondary' : 'danger'} size="sm" className="ms-auto" disabled={chosen.length === 0} onClick={() => setConfirmOpen(true)}>
+                        {failedShown.length > 0 && (
+                          <Button variant="secondary" size="sm" className="ms-auto" onClick={() => void askRetry(failedShown, null)}>
+                            {t('it.fp.lv.retryAll', { n: n(failedShown.length) })}
+                          </Button>
+                        )}
+                        <Button variant={chosen.length === 0 ? 'secondary' : 'danger'} size="sm" className={failedShown.length > 0 ? undefined : 'ms-auto'} disabled={chosen.length === 0} onClick={() => setConfirmOpen(true)}>
                           {t('it.fp.lv.removeSelected', { n: n(chosen.length) })}
                         </Button>
                       </div>
@@ -576,9 +694,11 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       t={t}
                       locale={locale}
                       onRetry={(id) => void act(id, () => retry.mutateAsync(id), 'it.fp.lv.toast.retried')}
+                      onClearHold={(id) => void act(id, () => skip.mutateAsync({ id, on: false }), 'it.fp.lv.toast.holdCleared')}
                       retrying={(id) => busyId === id}
                       adminSteps={adminSteps}
                       onRemoveAdmin={canManage ? setAdminRow : null}
+                      checkedAt={data.checkedAt}
                     />
                   </div>
                 </section>
@@ -606,6 +726,14 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                 <SkelRows rows={2} tabs={2} />
               ) : (
                 <section className="fpo-panel fps-console fpx overflow-hidden">
+                  <QueueBoard
+                    cards={cards}
+                    canManage={canManage}
+                    onStop={(machines) => setStopping(machines.map((m) => m.machineKey))}
+                    onRetry={(c) => void askRetry(c.failed, c.name)}
+                    t={t}
+                    locale={locale}
+                  />
                   <PolicyStrip
                     check={data}
                     t={t}
@@ -615,13 +743,30 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                     dryRunning={dryRun.isPending}
                   />
                   {report !== null && <DryRunReport report={report} t={t} locale={locale} />}
-                  <div className="lv-tabs border-t border-[color:var(--ln)] px-4 pt-2">
+                  <div className="lv-tabs flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[color:var(--ln)] px-4 pt-2">
                     <FpTabs value={rtab} onChange={setRtab} items={rtabs} label={t('it.fp.lv.step3')} idBase="fp-lv-r" />
+                    <SearchInput
+                      value={person}
+                      onChange={setPerson}
+                      placeholder={t('it.fp.lv.findPerson')}
+                      ariaLabel={t('it.fp.lv.findPerson')}
+                      className="mb-2 w-full sm:w-64"
+                    />
                   </div>
+                  {searched && found.isError && (
+                    <p className="fp-box mx-4 my-3 flex flex-wrap items-center gap-3 rounded-lg px-3 py-2 text-[13px]" data-t="bad" role="alert">
+                      {t('it.fp.lv.findFailed')}
+                      <Button variant="secondary" size="sm" loading={found.isFetching} onClick={() => void found.refetch()}>
+                        {t('common.retry')}
+                      </Button>
+                    </p>
+                  )}
                   <div role="tabpanel" id={panelId('fp-lv-r', rtab)} aria-labelledby={tabId('fp-lv-r', rtab)}>
                     <RemovalTable
-                      key={rtab}
-                      removals={rtab === 'pending' ? pending : history}
+                      key={`${rtab}|${person}`}
+                      removals={listed(rtab === 'history')}
+                      search={!searched ? null : found.isError ? 'failed' : found.isFetching ? 'looking' : 'over'}
+                      known={known}
                       mode={rtab}
                       canManage={canManage}
                       t={t}
@@ -647,6 +792,24 @@ export const FingerprintLeaversPage = (): JSX.Element => {
         onClose={() => setConfirmOpen(false)}
         onConfirm={(queueOffline) => void send(queueOffline)}
         busy={remove.isPending}
+        t={t}
+        locale={locale}
+      />
+      <StopDialog
+        machines={toStop}
+        onClose={() => setStopping(null)}
+        onConfirm={() => {
+          if (stopping !== null) void stopNow([...stopping]);
+        }}
+        busy={stop.isPending}
+        t={t}
+        locale={locale}
+      />
+      <RetryDialog
+        ask={retryAsk}
+        onClose={() => setRetryAsk(null)}
+        onConfirm={(ids) => void retryAll(ids)}
+        busy={retryFailed.isPending}
         t={t}
         locale={locale}
       />

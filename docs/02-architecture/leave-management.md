@@ -8,7 +8,7 @@
 
 | Feature | Owns | Collections |
 |---|---|---|
-| `hr/work-calendar` | Weekend setting + public-holiday catalog + day counting (shared with future Attendance) | `hr_holidays` |
+| `hr/work-calendar` | Weekend setting + public-holiday catalog (each can be switched off) + day counting (shared with future Attendance) | `hr_holidays` |
 | `hr/leave-management/leave-types` | The policy catalog — law as editable data (L4) — and the pure entitlement calculator | `hr_leave_types` |
 | `hr/leave-management/leave-balances` | The append-only ledger, the balance cache **and** the atomic reservation gate (R1), grants/carryover/expiry, year-end | `hr_leave_ledger`, `hr_leave_balances` |
 | `hr/leave-management/leave-requests` | The request lifecycle, approvals, attachments, eligibility preflight, subscribers and scheduler entries | `hr_leave_requests` |

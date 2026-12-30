@@ -14,7 +14,6 @@
 import { useState } from 'react';
 import {
   type Locale,
-  type OrgChartDepartmentDto,
   type OrgChartJobDto,
   type OrgChartJobPlaceDto,
   type OrgChartSectionDto,
@@ -36,6 +35,7 @@ import {
   reorderedIds,
   sameOrder,
   type DepartmentColumns,
+  type StructureDepartment,
 } from '../lib/chart-model';
 
 export interface ChartActions {
@@ -137,7 +137,7 @@ const JobRow = ({
 }: {
   job: OrgChartJobDto;
   sectionCatalogId: string | null;
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   actions: ChartActions;
   editing: boolean;
   locale: Locale;
@@ -213,7 +213,7 @@ const JobRow = ({
     </>
   );
   const secondLine = canMove || canOrder;
-  const place = placeAt(job, department.departmentCatalogId, sectionCatalogId);
+  const place = placeAt(job, department, sectionCatalogId);
   return (
     <div
       draggable={grip && !actions.busy}
@@ -336,7 +336,7 @@ const JobList = ({
 }: {
   jobs: readonly OrgChartJobDto[];
   sectionCatalogId: string | null;
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   actions: ChartActions;
   editing: boolean;
   locale: Locale;
@@ -432,7 +432,7 @@ const SectionBox = ({
   dashed = false,
 }: {
   section: OrgChartSectionDto | null;
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   actions: ChartActions;
   editing: boolean;
   locale: Locale;
@@ -500,7 +500,7 @@ export const ChartBoard = ({
   actions,
   locale,
 }: {
-  department: OrgChartDepartmentDto;
+  department: StructureDepartment;
   columns: DepartmentColumns;
   editing: boolean;
   actions: ChartActions;
@@ -578,7 +578,9 @@ export const ChartBoard = ({
     <div className="rounded-lg bg-brand-600 px-5 py-2.5 text-center text-white shadow-card">
       <div className="text-sm font-semibold">{localized(department.name, locale)}</div>
       <div className="mt-0.5 text-xs text-white/80">
-        {t('organization.chart.inBranches', { n: department.branches.length })}
+        {department.structure === 'headOffice'
+          ? t('organization.chart.structure.headOffice')
+          : t('organization.chart.inBranches', { n: department.branches.length })}
       </div>
     </div>
   );

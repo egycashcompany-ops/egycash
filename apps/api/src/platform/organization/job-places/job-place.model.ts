@@ -5,6 +5,9 @@
 // every branch, including one that opens next year, and a place held against rows would need one row
 // per branch and none for a branch added later.
 //
+// TWO STRUCTURES (design §12): the head office has its own, and every other branch shares one. A place
+// belongs to one of them; a job in both has a row in each, with its own order and its own line.
+//
 // DESCRIPTIVE. Nothing checks a person's registration against these rows, and nothing here counts,
 // reserves or limits anything: no headcount, seat or vacancy (ADR-030). A job made inactive keeps its
 // places; they are hidden while their department or section is stopped, never deleted for it.
@@ -13,6 +16,7 @@
 // out from it who manages whom (`modules/hr/reporting-lines`). It is why a place moved inside its
 // department keeps its row, and why one that others answer to is not removed.
 import { Schema, Types, model } from 'mongoose';
+import { ORG_STRUCTURES, type OrgStructure } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
 /**
@@ -44,6 +48,8 @@ export interface JobPlaceReportingSub extends JobPlaceTargetsSub {
 
 export interface JobPlaceDoc extends BaseDocFields {
   jobTitleId: Types.ObjectId;
+  /** Whose structure the place is in. The boot step gives rows from before it `branches`. */
+  structure: OrgStructure;
   departmentCatalogId: Types.ObjectId;
   /** null: directly under the department. */
   sectionCatalogId: Types.ObjectId | null;
@@ -84,6 +90,7 @@ const reportingSchema = new Schema<JobPlaceReportingSub>(
 const jobPlaceSchema = new Schema<JobPlaceDoc>(
   {
     jobTitleId: { type: Schema.Types.ObjectId, required: true },
+    structure: { type: String, enum: ORG_STRUCTURES, required: true },
     departmentCatalogId: { type: Schema.Types.ObjectId, required: true },
     sectionCatalogId: { type: Schema.Types.ObjectId, default: null },
     position: { type: Number, default: null },
@@ -93,12 +100,12 @@ const jobPlaceSchema = new Schema<JobPlaceDoc>(
   baseSchemaOptions,
 );
 
-/** A job sits in one place once. */
+/** A job sits in one place of a structure once. */
 jobPlaceSchema.index(
-  { jobTitleId: 1, departmentCatalogId: 1, sectionCatalogId: 1 },
+  { jobTitleId: 1, departmentCatalogId: 1, sectionCatalogId: 1, structure: 1 },
   {
     unique: true,
-    name: 'ux_jobTitleId_departmentCatalogId_sectionCatalogId',
+    name: 'ux_jobTitleId_departmentCatalogId_sectionCatalogId_structure',
     partialFilterExpression: { isDeleted: false },
   },
 );

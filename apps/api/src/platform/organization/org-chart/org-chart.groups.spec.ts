@@ -35,6 +35,7 @@ const empty = (): ChartInput => ({
   departmentEntries: [],
   sectionEntries: [],
   branches: BRANCHES,
+  headOfficeBranchId: null,
   jobs: [],
   places: [],
 });
@@ -107,15 +108,15 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
     input.sectionRows = [sectionRow({ branchId: 'b0', departmentId: opsRow.id, catalogId: treasury.id, status: 'inactive' })];
     input.jobs = [{ id: 'j1', code: 'J1', name: { ar: 'أمين خزينة', en: 'Cashier' }, version: 4, status: 'active' }];
     input.places = [
-      { id: 'p1', jobTitleId: 'j1', departmentCatalogId: ops.id, sectionCatalogId: treasury.id, position: null, reporting: null },
-      { id: 'p2', jobTitleId: 'j1', departmentCatalogId: ops.id, sectionCatalogId: null, position: 2, reporting: null },
+      { id: 'p1', jobTitleId: 'j1', structure: 'branches', departmentCatalogId: ops.id, sectionCatalogId: treasury.id, position: null, reporting: null },
+      { id: 'p2', jobTitleId: 'j1', structure: 'branches', departmentCatalogId: ops.id, sectionCatalogId: null, position: 2, reporting: null },
     ];
     const dto = toOrgChartDto(input);
     expect(dto.departments[0]?.sections).toHaveLength(0);
     expect(dto.jobs[0]?.places).toEqual([
-      { id: 'p1', departmentCatalogId: ops.id, sectionCatalogId: treasury.id, shown: false, position: null, reporting: null },
+      { id: 'p1', structure: 'branches', departmentCatalogId: ops.id, sectionCatalogId: treasury.id, shown: false, position: null, reporting: null },
       // The position travels to the chart, which orders the column by it (design §5.7).
-      { id: 'p2', departmentCatalogId: ops.id, sectionCatalogId: null, shown: true, position: 2, reporting: null },
+      { id: 'p2', structure: 'branches', departmentCatalogId: ops.id, sectionCatalogId: null, shown: true, position: 2, reporting: null },
     ]);
     expect(dto.jobs[0]?.version).toBe(4);
   });
@@ -125,7 +126,7 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
     const input = empty();
     input.departmentEntries = [ops];
     input.departmentRows = [row({ branchId: 'b0', catalogId: ops.id })];
-    const place = { departmentCatalogId: ops.id, sectionCatalogId: null, position: null };
+    const place = { structure: 'branches' as const, departmentCatalogId: ops.id, sectionCatalogId: null, position: null };
     input.jobs = [
       { id: 'j1', code: 'J1', name: { ar: 'سائق', en: 'Driver' }, version: 0, status: 'active' },
       { id: 'j2', code: 'J2', name: { ar: 'مشرف', en: 'Supervisor' }, version: 0, status: 'inactive' },
@@ -155,6 +156,7 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
           job: { ar: 'مشرف', en: 'Supervisor' },
           department: ops.name,
           section: null,
+          structure: null,
           shown: false,
         },
       ],
@@ -182,6 +184,6 @@ describe('the org chart read model (P-ORG-3 §4)', () => {
     const index = indexOrgChart(input);
     expect(index.departments[0]?.sections[0]?.editable).toBe(false);
     // …and a place naming that entry under Operations is not shown there.
-    expect(index.placeShown({ departmentCatalogId: ops.id, sectionCatalogId: stray.id })).toBe(false);
+    expect(index.placeShown({ structure: 'branches', departmentCatalogId: ops.id, sectionCatalogId: stray.id })).toBe(false);
   });
 });

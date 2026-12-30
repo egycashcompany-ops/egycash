@@ -835,11 +835,12 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * groups by department only, and a section in its key would split its lines.
    */
   async jobUnitsHeldSystem(): Promise<
-    { departmentId: string; sectionId: string | null; jobTitleId: string }[]
+    { branchId: string; departmentId: string; sectionId: string | null; jobTitleId: string }[]
   > {
     const rows = await this.model
       .aggregate<{
         _id: {
+          branchId: Types.ObjectId;
           departmentId: Types.ObjectId | null;
           sectionId: Types.ObjectId | null;
           jobTitleId: Types.ObjectId | null;
@@ -849,6 +850,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         {
           $group: {
             _id: {
+              // Where they work, as `currentOperatingBranch` reads it.
+              branchId: { $ifNull: ['$operatingBranchId', '$branchId'] },
               departmentId: '$employment.departmentId',
               sectionId: '$employment.sectionId',
               jobTitleId: '$employment.jobTitleId',
@@ -860,6 +863,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return rows
       .filter((row) => row._id.departmentId != null && row._id.jobTitleId != null)
       .map((row) => ({
+        branchId: String(row._id.branchId),
         departmentId: String(row._id.departmentId),
         sectionId: row._id.sectionId == null ? null : String(row._id.sectionId),
         jobTitleId: String(row._id.jobTitleId),

@@ -46,6 +46,7 @@ const vacant = (job: string): ReportingPreviewGroupDto['vacantJobs'][number] => 
   job: { ar: job, en: job },
   department: { ar: 'العمليات', en: 'Operations' },
   section: null,
+  structure: null,
   shown: true,
 });
 const text = (preview: Partial<ReportingPreviewDto>): string => {

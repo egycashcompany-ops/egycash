@@ -127,6 +127,7 @@ const toReportRow = (row: AttendanceSheetRowDto): ReportRow => ({
   checkInCount: row.checkInCount,
   checkOutCount: row.checkOutCount,
   flags: row.day?.flags ?? [],
+  comment: row.comment,
   frozen: row.day?.frozenAt != null,
   provisional: row.day === null,
 });
@@ -200,6 +201,7 @@ const employeeRowsFor = async (
     checkInCount: day.checkInCount,
     checkOutCount: day.checkOutCount,
     flags: day.flags,
+    comment: day.comment,
     frozen: day.frozen,
     provisional: day.provisional,
   }));

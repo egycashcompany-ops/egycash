@@ -7,6 +7,7 @@ export {
   CancelLeaveRequestSchema,
   CreateLeaveRequestSchema,
   DecideLeaveRequestSchema,
+  HandLeaveToManagerSchema,
   LeaveCalendarQuerySchema,
   LeaveEligibilityQuerySchema,
   ListLeaveRequestsQuerySchema,

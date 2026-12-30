@@ -66,6 +66,7 @@ const row = (over: Partial<ReportRow> = {}): ReportRow => ({
   checkInCount: 1,
   checkOutCount: 1,
   flags: [],
+  comment: null,
   frozen: false,
   provisional: false,
   ...over,
@@ -244,6 +245,15 @@ describe('the notes', () => {
     expect(reportNotes(row(late), 'ar')).toBe('');
   });
 
+  it('ends with what was written of an «أخرى» day', () => {
+    const noted = row({
+      status: 'other',
+      flags: ['overriddenByManager'],
+      comment: 'تدريب في البنك المركزي',
+    });
+    expect(reportNotes(noted, 'ar')).toBe('قرار مدير · تدريب في البنك المركزي');
+  });
+
   it('says nothing at all about an ordinary day', () => {
     expect(reportNotes(row(), 'ar')).toBe('');
   });
@@ -267,12 +277,14 @@ describe('the status words', () => {
     expect(statusLabel('dayOff', 'ar')).toBe('يوم راحة');
   });
 
-  it('names a «بدل» and a mission as themselves, not as a rest day or a presence', () => {
+  it('names a «بدل», a mission and «أخرى» as themselves, not as a rest day or a presence', () => {
     // The owner keeps «بدل» apart from «راحة», and a mission apart from a day at the post.
     expect(statusLabel('substituteDay', 'ar')).toBe('بدل');
     expect(statusLabel('substituteDay', 'en')).toBe('Substitute day');
     expect(statusLabel('mission', 'ar')).toBe('مأمورية');
     expect(statusLabel('mission', 'en')).toBe('Mission');
+    expect(statusLabel('other', 'ar')).toBe('أخرى');
+    expect(statusLabel('other', 'en')).toBe('Other');
   });
 
   it('is exhaustive over the display vocabulary, with no label left unused', () => {

@@ -324,13 +324,14 @@ describe("a manager's decision is an input, not an edit (stage 3)", () => {
     expect(out?.workedMinutes).toBe(0);
   });
 
-  it('the three a status officer brought decide the day outright, with no times', () => {
-    // «راحة», «بدل» and «مأمورية» are verdicts like `markAbsent`: the day carries the status, the
+  it('the four a status officer brought decide the day outright, with no times', () => {
+    // «راحة», «بدل», «مأمورية» and «أخرى» are verdicts like `markAbsent`: the day carries the status, the
     // flag and zero times — even over real punches, which stay standing underneath.
     const cases = [
       ['markRest', 'dayOff'],
       ['markSubstitute', 'substituteDay'],
       ['markMission', 'mission'],
+      ['markOther', 'other'],
     ] as const;
     for (const [type, status] of cases) {
       for (const punches of [[], [punch(at(9)), punch(at(17))]]) {

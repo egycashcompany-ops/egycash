@@ -112,6 +112,9 @@ import {
   ApplicantDocumentEventPayloadV1,
 } from '../modules/hr-applicant-documents.js';
 import {
+  HolidayChangedPayloadV1,
+  HrHolidayEvents,
+  type HrHolidayEventName,
   HrLeaveEvents,
   type HrLeaveEventName,
   LeaveBalanceAdjustedPayloadV1,
@@ -813,6 +816,7 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   // lifecycle from the hiring documents a new employee provides after they are hired.
   applicantDocument: { en: 'Applicant document', ar: 'مستند متقدّم' },
   leave: { en: 'Leave', ar: 'إجازة' },
+  holiday: { en: 'Public holiday', ar: 'عطلة رسمية' },
   attendance: { en: 'Attendance', ar: 'حضور' },
   // P-HR-07. `payroll` is the subject of an adjustment decision, and `employeeLoan` is its own
   // subject rather than an action on the employee — a debt outlives any one month, which is the
@@ -1339,6 +1343,7 @@ export type HrCatalogEventName =
   | HrHiringDocumentsEventName
   | HrApplicantDocumentEventName
   | HrLeaveEventName
+  | HrHolidayEventName
   | HrAttendanceEventName
   | HrPayrollEventName
   | HrEmployeeLoanEventName
@@ -1446,6 +1451,7 @@ export const HR_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<HrCatalogEventName, z.Zod
   [HrLeaveEvents.Started]: LeaveSpanPayloadV1,
   [HrLeaveEvents.Ended]: LeaveSpanPayloadV1,
   [HrLeaveEvents.BalanceAdjusted]: LeaveBalanceAdjustedPayloadV1,
+  [HrHolidayEvents.Changed]: HolidayChangedPayloadV1,
 
   [HrAttendanceEvents.PunchRecorded]: AttendancePunchRecordedPayloadV1,
   [HrAttendanceEvents.PunchesImported]: AttendancePunchesImportedPayloadV1,

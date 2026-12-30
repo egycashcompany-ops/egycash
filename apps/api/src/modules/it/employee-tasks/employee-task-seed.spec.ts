@@ -1,6 +1,6 @@
 // Every notice this feature SENDS has a template the seed ensures (design §7.5), the templates obey
-// the rule the template screen enforces (G-2), and the self-service widening actually RUNS — in the
-// `administration.seed.spec.ts` shape.
+// the rule the template screen enforces (G-2), and the page's key leaves Employee Self-Service only
+// once the people who need it hold it (§15) — in the `administration.seed.spec.ts` shape.
 //
 // The failure it prevents is silent: a send whose template nobody seeded is logged and tells
 // nobody, and no test fails. The send sites and the seed live in different files; this connects
@@ -12,7 +12,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { CreateNotificationTemplateSchema, ItEmployeeTaskTemplates } from '@ecms/contracts';
 
 const ensured: { key: string }[] = [];
-const widened: { role: string; keys: string[] }[] = [];
+/** What the seed did about the page's key, in order. */
+const acts: string[] = [];
+/** What each run of the grants answers: whether the whole set is in line. */
+let runs: boolean[] = [true];
 
 vi.mock('../../../platform/notifications', () => ({
   notificationTemplateService: {
@@ -24,14 +27,20 @@ vi.mock('../../../platform/notifications', () => ({
 }));
 vi.mock('../../../platform/rbac', () => ({
   rbacService: {
-    addSystemRoleGrants: async (role: string, keys: string[]) => {
-      widened.push({ role, keys });
+    removeSystemRoleGrants: async (role: string, keys: string[]) => {
+      acts.push(`take ${keys.join()} from ${role}`);
       return keys.length;
     },
   },
 }));
+vi.mock('./employee-task-grants', () => ({
+  syncEmployeeTaskGrants: async () => {
+    acts.push('grants');
+    return runs.shift() ?? false;
+  },
+}));
 
-const { seedItEmployeeTasks, ESS_EMPLOYEE_TASK_GRANTS } = await import('./employee-task.seed');
+const { seedItEmployeeTasks } = await import('./employee-task.seed');
 const { EMPLOYEE_TASK_TEMPLATES } = await import('./employee-task-templates');
 
 await seedItEmployeeTasks();
@@ -95,13 +104,28 @@ describe('the employee tasks’ notification templates', () => {
   });
 });
 
-describe('the self-service widening (design §5.1)', () => {
-  it('adds the view key, and only it, to Employee Self-Service', () => {
-    expect(ESS_EMPLOYEE_TASK_GRANTS).toEqual(['itEmployeeTask.view']);
-    expect(widened).toEqual([{ role: 'employee-self-service', keys: ['itEmployeeTask.view'] }]);
+describe('the page’s key, out of self-service (design §15)', () => {
+  const TAKEN = 'take itEmployeeTask.view from employee-self-service';
+  const seeded = async (...answers: boolean[]): Promise<string[]> => {
+    acts.length = 0;
+    runs = answers;
+    await seedItEmployeeTasks();
+    return [...acts];
+  };
+
+  it('is given to the people who need it first, and only then taken from everybody', async () => {
+    expect(await seeded(true)).toEqual(['grants', TAKEN]);
   });
 
-  it('RUNS — the IT manifest’s seed calls it; a grant nobody calls is not a grant', () => {
+  it('tries the grants once more before deciding', async () => {
+    expect(await seeded(false, true)).toEqual(['grants', 'grants', TAKEN]);
+  });
+
+  it('stays in self-service while the grants are not whole, so nobody loses the page', async () => {
+    expect(await seeded(false, false)).toEqual(['grants', 'grants']);
+  });
+
+  it('RUNS — the IT manifest’s seed calls it', () => {
     const manifest = code(readFileSync(resolve(HERE, '../it.module.ts'), 'utf8'));
     expect(manifest).toMatch(/seed:\s*async\s*\(\)\s*=>\s*\{\s*await seedItEmployeeTasks\(\);/);
   });

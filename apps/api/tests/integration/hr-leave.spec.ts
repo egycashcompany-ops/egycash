@@ -9,12 +9,15 @@
 // onLeave and back (R5/§1.2), holiday-aware day counting, and exit settlement (R12).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
+import { Types } from 'mongoose';
 import {
+  HrLeaveTemplates,
   platformPermissions,
   SettingKeys,
   type EmployeeDto,
+  type HolidayDto,
   type LeaveAttachmentDto,
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
@@ -30,6 +33,8 @@ import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
+import { UserModel } from '../../src/platform/users/user.model';
+import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -42,7 +47,12 @@ import {
   leaveYearStart,
 } from '../../src/modules/hr/shared/business-date';
 import { migrateLeaveModule } from '../../src/modules/hr/leave-management/leave.migration';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { LEAVE_REQUEST_TYPE } from '../../src/modules/hr/leave-management/leave-requests/leave-request.service';
+import { ApprovalWorkflowModel } from '../../src/platform/approvals/workflow.model';
 import { LeaveTypeModel } from '../../src/modules/hr/leave-management/leave-types/leave-type.model';
+import { HolidayModel } from '../../src/modules/hr/work-calendar/holiday.model';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -464,6 +474,132 @@ describe('grants (§4, L3) + eligibility preflight', () => {
   });
 });
 
+describe('the holidays page: editing one, and switching it on and off (§5)', () => {
+  // A year no other test reads. 7 and 8 June 2033 are a Tuesday and a Wednesday.
+  const range = 'from=2033-01-01&to=2033-12-31';
+  const send = (
+    method: 'post' | 'patch' | 'delete',
+    path: string,
+    body?: object,
+    token = adminToken,
+  ) => {
+    const agent = request(app);
+    return agent[method](`/api/v1/hr/holidays${path}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+  };
+  const read = async (path: string): Promise<unknown> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/${path}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    return (res.body as { data: unknown }).data;
+  };
+  const listed = async (): Promise<HolidayDto[]> =>
+    (await read(`holidays?${range}`)) as HolidayDto[];
+  const inForce = async (): Promise<string[]> =>
+    ((await read(`work-calendar?${range}`)) as WorkCalendarDto).holidays.map((h) => h.date);
+  const add = async (date: string, en: string): Promise<HolidayDto> => {
+    const res = await send('post', '', { date, name: { ar: `عطلة ${en}`, en } });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return (res.body as { data: HolidayDto }).data;
+  };
+
+  afterEach(async () => {
+    await HolidayModel.deleteMany({ date: { $gte: new Date('2033-01-01') } }).exec();
+  });
+
+  it('moves the date and rewrites both names, and audits each', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    expect(holiday.active).toBe(true);
+    const res = await send('patch', `/${holiday.id}`, {
+      date: '2033-06-08',
+      name: { ar: 'العيد', en: 'Feast' },
+      version: holiday.version,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((res.body as { data: HolidayDto }).data).toMatchObject({
+      date: '2033-06-08',
+      name: { ar: 'العيد', en: 'Feast' },
+      active: true,
+    });
+    expect(await inForce()).toEqual(['2033-06-08']);
+    const entry = await AuditLogModel.findOne({
+      'entityRef.entityId': holiday.id,
+      action: 'update',
+    })
+      .lean<{ changes: { field: string }[] }>()
+      .exec();
+    expect(entry?.changes.map((c) => c.field)).toEqual(['date', 'name.ar', 'name.en']);
+  });
+
+  it('keeps a switched-off holiday on the list and off every calendar, until it is switched on', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    const off = await send('patch', `/${holiday.id}`, { active: false, version: holiday.version });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+    expect(await listed()).toMatchObject([{ id: holiday.id, active: false }]);
+    expect(await inForce()).toEqual([]);
+    const span = { typeId: typeId('REGULAR'), start: '2033-06-07', end: '2033-06-07' };
+    expect((await eligibility(manager.id, span)).days).toBe(1);
+
+    const version = (off.body as { data: HolidayDto }).data.version;
+    const on = await send('patch', `/${holiday.id}`, { active: true, version });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(await inForce()).toEqual(['2033-06-07']);
+    expect((await eligibility(manager.id, span)).days).toBe(0);
+  });
+
+  it('reads a holiday written before the switch existed as in force', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    await HolidayModel.collection.updateOne(
+      { date: new Date(holiday.date) },
+      { $unset: { active: '' } },
+    );
+    expect(await listed()).toMatchObject([{ id: holiday.id, active: true }]);
+    expect(await inForce()).toEqual(['2033-06-07']);
+  });
+
+  it('refuses a date another holiday holds, switched off included, and a stale version', async () => {
+    const first = await add('2033-06-07', 'First');
+    const second = await add('2033-06-08', 'Second');
+    await send('patch', `/${first.id}`, { active: false, version: first.version });
+    const moved = await send('patch', `/${second.id}`, {
+      date: first.date,
+      version: second.version,
+    });
+    expect(moved.status).toBe(409);
+    expect((moved.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+    const again = await send('post', '', { date: first.date, name: { ar: 'أ', en: 'A' } });
+    expect((again.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+    // Saved with its own date unchanged, it does not collide with itself.
+    const same = await send('patch', `/${second.id}`, {
+      date: second.date,
+      name: { ar: 'ب', en: 'B' },
+      version: second.version,
+    });
+    expect(same.status, JSON.stringify(same.body)).toBe(200);
+    const stale = await send('patch', `/${second.id}`, { active: false, version: second.version });
+    expect((stale.body as { error: { code: string } }).error.code).toBe('STALE_DOCUMENT');
+  });
+
+  it('lets one of two people moving a holiday to the same date at once through', async () => {
+    const both = [await add('2033-06-07', 'First'), await add('2033-06-08', 'Second')];
+    const answers = await Promise.all(
+      both.map((h) => send('patch', `/${h.id}`, { date: '2033-06-09', version: h.version })),
+    );
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409]);
+    const refused = answers.find((res) => res.status === 409);
+    expect((refused?.body as { error: { code: string } }).error.code).toBe('HOLIDAY_DATE_TAKEN');
+  });
+
+  it('is refused to somebody without «workCalendar.manage»', async () => {
+    const holiday = await add('2033-06-07', 'First');
+    const body = { active: false, version: holiday.version };
+    expect((await send('patch', `/${holiday.id}`, body, managerAuth.token)).status).toBe(403);
+    expect(await inForce()).toEqual(['2033-06-07']);
+  });
+});
+
 describe('request lifecycle — self-service + relationship approvals (§3, R9, C1-R)', () => {
   let emp: EmployeeDto;
   let ess: { userId: string; token: string };
@@ -596,6 +732,191 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
     );
     expect(res.status).toBe(422);
     expect(refusedRules(res)).toContain('balance');
+  });
+});
+
+describe('HR hands a waiting request to the manager there is now (§18)', () => {
+  let emp: EmployeeDto;
+  let ess: { userId: string; token: string };
+
+  beforeAll(async () => {
+    // Nobody is their manager, as for the owner's employee of 2026-12-29.
+    emp = await regEmployee();
+    ess = await activateEssLogin(emp);
+    await grantNextYearHeadroom(emp.id);
+  });
+
+  const setManager = (userId: string | null): Promise<unknown> =>
+    EmployeeModel.updateOne(
+      { _id: emp.id },
+      { $set: { 'employment.managerId': userId === null ? null : new Types.ObjectId(userId) } },
+    ).exec();
+  const file = async (from: number): Promise<LeaveRequestDto> => {
+    const day = dayOffsetIso(await countableOffset(emp.id, typeId('REGULAR'), from));
+    const res = await submit(
+      { typeId: typeId('REGULAR'), startDate: day, endDate: day },
+      ess.token,
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body.data as LeaveRequestDto;
+  };
+  const hand = (id: string, version: number, token = adminToken) =>
+    request(app)
+      .post(`/api/v1/hr/leave-requests/${id}/hand-to-manager`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ version });
+  const seenBy = async (id: string, token: string): Promise<LeaveRequestDto['viewer']> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/leave-requests/${id}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    return (res.body.data as LeaveRequestDto).viewer;
+  };
+
+  it('waits at HR with nobody to go to, then goes to the manager, who approves it', async () => {
+    const filed = await file(20);
+    expect(filed.status).toBe('pendingHr');
+    expect((await seenBy(filed.id, adminToken))?.handsTo).toEqual([]);
+    const nobody = await hand(filed.id, filed.version);
+    expect(nobody.status).toBe(422);
+    expect(refusedRules(nobody)).toEqual(['noManager']);
+
+    await setManager(managerAuth.userId);
+    // Setting one moves nothing: the path was chosen when the request was filed.
+    expect((await rereadRequest(filed.id)).status).toBe('pendingHr');
+    const offered = (await seenBy(filed.id, adminToken))?.handsTo;
+    expect(offered).toHaveLength(1);
+    expect(offered?.[0]?.ar).not.toBe('');
+    // The employee is not offered it, and neither they nor the manager may do it.
+    expect((await seenBy(filed.id, ess.token))?.handsTo).toBeNull();
+    for (const token of [ess.token, managerAuth.token]) {
+      expect((await hand(filed.id, filed.version, token)).status).toBe(403);
+      expect((await hand(filed.id, filed.version + 1, token)).status).toBe(403);
+    }
+    expect((await hand(filed.id, filed.version + 1)).status).toBe(409);
+
+    const handed = await hand(filed.id, filed.version);
+    expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+    const now = handed.body.data as LeaveRequestDto;
+    expect(now).toMatchObject({ status: 'pendingManager', pendingStep: 'manager', approvals: [] });
+    // HR still decides it while it waits, and has nothing left to hand over.
+    expect(now.viewer).toMatchObject({ mayDecide: true, handsTo: null });
+    // Somebody else at HR, whose page still holds the version before: told why, not «changed».
+    for (const version of [filed.version, now.version]) {
+      expect(refusedRules(await hand(now.id, version))).toEqual(['handOverClosed']);
+    }
+    expect(
+      await NotificationModel.countDocuments({
+        templateKey: HrLeaveTemplates.RequestSubmitted,
+        'entityRef.entityId': filed.id,
+        recipientUserId: new Types.ObjectId(managerAuth.userId),
+      }).exec(),
+    ).toBe(1);
+
+    const approved = await decide(now.id, 'approve', now.version, managerAuth.token);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(approved.body.data).toMatchObject({ status: 'approved' });
+  });
+
+  /** An account holding `leave.approve` at `scope`, for one check. */
+  const asApprover = async (
+    userId: string,
+    scope: 'organization' | 'branch',
+    check: () => Promise<void>,
+  ): Promise<void> => {
+    const role = await rbacService.createRole(
+      {
+        name: { en: `Approver ${userId} ${scope}`, ar: `معتمد ${userId} ${scope}` },
+        permissionKeys: ['leave.view', 'leave.approve'],
+      },
+      userId,
+    );
+    await rbacService.ensureAssignment(userId, String(role._id), scope);
+    try {
+      await check();
+    } finally {
+      await rbacService.removeAssignment(userId, String(role._id), scope);
+    }
+  };
+
+  it('is HR’s over the employees they cover, never their own, nor to themselves', async () => {
+    await setManager(null);
+    const filed = await file(28);
+
+    // An approver of another branch: placed in none, their grant covers nobody here.
+    const elsewhere = await mkUser('approver-elsewhere@ecms.local');
+    const elsewhereToken = await login('approver-elsewhere@ecms.local');
+    await setManager(managerAuth.userId);
+    await asApprover(elsewhere, 'branch', async () => {
+      expect((await hand(filed.id, filed.version, elsewhereToken)).status).toBe(403);
+    });
+    // The employee, who works in HR: nobody moves their own leave (C7).
+    await asApprover(ess.userId, 'organization', async () => {
+      expect((await seenBy(filed.id, ess.token))?.handsTo).toBeNull();
+      expect((await hand(filed.id, filed.version, ess.token)).status).toBe(403);
+    });
+    // The manager, who works in HR: the decision is theirs already.
+    await asApprover(managerAuth.userId, 'organization', async () => {
+      const viewer = await seenBy(filed.id, managerAuth.token);
+      expect(viewer).toMatchObject({ mayDecide: true, handsTo: null });
+      const refused = await hand(filed.id, filed.version, managerAuth.token);
+      expect(refusedRules(refused)).toEqual(['handOverClosed']);
+    });
+    expect((await rereadRequest(filed.id)).status).toBe('pendingHr');
+  });
+
+  it('comes back to HR where the type asks for both, and is not handed over again', async () => {
+    await setManager(null);
+    await LeaveTypeModel.updateOne(
+      { code: 'REGULAR' },
+      { $set: { approvalShape: 'managerThenHr' } },
+    );
+    try {
+      const filed = await file(35);
+      await setManager(managerAuth.userId);
+      const handed = (await hand(filed.id, filed.version)).body.data as LeaveRequestDto;
+      const back = await decide(handed.id, 'approve', handed.version, managerAuth.token);
+      expect(back.body.data).toMatchObject({ status: 'pendingHr' });
+      const viewer = await seenBy(filed.id, adminToken);
+      expect(viewer).toMatchObject({ mayDecide: true, handsTo: null });
+    } finally {
+      await LeaveTypeModel.updateOne(
+        { code: 'REGULAR' },
+        { $set: { approvalShape: 'managerOnly' } },
+      );
+    }
+  });
+
+  it('stays with HR where a configured chain would take a new request', async () => {
+    await setManager(null);
+    const filed = await file(42);
+    await setManager(managerAuth.userId);
+    const [chain] = await ApprovalWorkflowModel.create([
+      {
+        requestType: LEAVE_REQUEST_TYPE,
+        steps: [{ permissionKey: 'leave.approve', level: 'organization', label: null }],
+      },
+    ]);
+    try {
+      expect((await seenBy(filed.id, adminToken))?.handsTo).toBeNull();
+      expect(refusedRules(await hand(filed.id, filed.version))).toEqual(['handOverClosed']);
+    } finally {
+      await ApprovalWorkflowModel.deleteOne({ _id: String(chain?._id) });
+    }
+    expect((await seenBy(filed.id, adminToken))?.handsTo).toHaveLength(1);
+  });
+
+  it('is not offered for a manager who cannot sign in', async () => {
+    await setManager(null);
+    const filed = await file(24);
+    await setManager(managerAuth.userId);
+    await UserModel.updateOne({ _id: managerAuth.userId }, { $set: { status: 'suspended' } });
+    try {
+      expect((await seenBy(filed.id, adminToken))?.handsTo).toEqual([]);
+      expect(refusedRules(await hand(filed.id, filed.version))).toEqual(['noManager']);
+    } finally {
+      await UserModel.updateOne({ _id: managerAuth.userId }, { $set: { status: 'active' } });
+    }
   });
 });
 

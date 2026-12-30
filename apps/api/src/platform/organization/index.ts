@@ -39,6 +39,7 @@ export {
   toBranchDto,
   buildBranchesRouter,
   branchRepository,
+  markHeadOffice,
   type BranchDoc,
 } from './branches';
 export {
@@ -107,5 +108,6 @@ export {
   JobPlaceFillModel,
   migrateJobPlaceIndexes,
   fillJobPlacesFromHolders,
+  splitJobPlaces,
   type HeldUnit,
 } from './job-places';

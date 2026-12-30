@@ -376,7 +376,7 @@ beforeEach(async () => {
         code: nextCode('J-'),
         name: { ar, en: key },
         jobGrade: 'G1',
-        places: [{ departmentCatalogId: itEntry, sectionCatalogId }],
+        places: [{ structure: 'branches', departmentCatalogId: itEntry, sectionCatalogId }],
       },
       adminId,
     );
@@ -587,6 +587,7 @@ describe('a box and the save of its job', () => {
     });
   };
   const at = (sectionCatalogId: string | null) => ({
+    structure: 'branches',
     departmentCatalogId: itEntry,
     sectionCatalogId,
   });
@@ -678,7 +679,9 @@ describe('making oneself a manager without setting a line', () => {
     const drag = (token: string) =>
       call('patch', `/platform/job-titles/${jobId.head}`, token).send({
         version: job.version,
-        places: [{ departmentCatalogId: itEntry, sectionCatalogId: supportEntry }],
+        places: [
+          { structure: 'branches', departmentCatalogId: itEntry, sectionCatalogId: supportEntry },
+        ],
       });
     const own = await drag(editor.token);
     expect(own.status, JSON.stringify(own.body)).toBe(403);
@@ -2171,6 +2174,31 @@ describe('requests while the lines are in use', () => {
       expect((await approve(hrHeadToken)).status).toBe(403);
       const approved = await approve(managerLogin.token);
       expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    });
+
+    it('takes a request HR hands over, though it was filed before the group (leave design §18)', async () => {
+      const filed = await ask();
+      // As it stands when nobody decided for the employee on the day they filed it.
+      await LeaveRequestModel.updateOne(
+        { _id: filed.id },
+        { $set: { status: 'pendingHr' } },
+      ).exec();
+      await newGroup({ officerJobTitleIds: [jobId.manager], coversLeave: true });
+      expect(await waiting(managerLogin.token)).toEqual([]);
+
+      const read = await call('get', `/hr/leave-requests/${filed.id}`, adminToken);
+      const names = (read.body.data as LeaveRequestDto).viewer?.handsTo;
+      expect(names).toHaveLength(1);
+      const handed = await call(
+        'post',
+        `/hr/leave-requests/${filed.id}/hand-to-manager`,
+        adminToken,
+      ).send({ version: filed.version });
+      expect(handed.status, JSON.stringify(handed.body)).toBe(200);
+      expect(handed.body.data).toMatchObject({ status: 'pendingManager' });
+      // To the group's officer, who stands in for the manager the lines name.
+      expect(await waiting(managerLogin.token)).toEqual([filed.id]);
+      expect(await waiting(hrHeadToken)).toEqual([]);
     });
   });
 });

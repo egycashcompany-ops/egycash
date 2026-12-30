@@ -86,6 +86,9 @@ Integration points — **exhaustive list**:
    correction's first step, comes from `hr/reporting-lines`.
 2. **Reads** `work-calendar`: `weekendDays()` and `listHolidays(from,to)` — a weekend or a holiday
    is not an absence, and a weekend somebody scanned on is a day at work (§4). Used as-is; no new methods required.
+   **Subscribes** to `hr.holiday.changed` (a holiday added, moved, switched on or off, or removed):
+   the days already written for its dates are derived again. No day is written for a date that has
+   none, and a frozen day stays as it was paid.
 3. **Reads** the Cairo date rule from `hr/shared/business-date` (`cairoToday`, `toDateOnly`,
    `dateOnlyIso`, `isoWeekday`, `addDays`). Attendance introduces **no second notion of "today"**.
 4. **Subscribes** to `hr.leave.started` / `hr.leave.ended`: a day covered by approved leave is
@@ -126,9 +129,9 @@ Five concepts, in dependency order:
 ### Day record status
 
 `present` · `late` · `earlyLeave` · `lateAndEarly` · `absent` · `onLeave` · `weekend` · `holiday` ·
-`incomplete` (D6) · `dayOff` (rostered off) · `substituteDay` · `mission`.
+`incomplete` (D6) · `dayOff` (rostered off) · `substituteDay` · `mission` · `other`.
 
-The last two came with the status officers' outcomes
+The last three came with the status officers' outcomes
 ([P-ATT-SO](attendance-status-officers-design.md) §4.4), and so did a new source of `dayOff`, which
 nothing derived any more. Each comes from a decision that settles the day outright, after leave, the
 holiday and the weekend:
@@ -139,6 +142,8 @@ holiday and the weekend:
   day off that is not deducted: in no payroll group and not a day expected of the employee.
 - `mission` («مأمورية») from `markMission`: an attended day (`attendedDays` 1, worked minutes 0),
   by the owner's ruling (E-1, 2026-12-14).
+- `other` («أخرى») from `markOther`, whose written reason says what the day was: neither attended nor
+  absent, in no payroll group and not a day expected of the employee (E-10, 2026-12-29).
 
 The list does not name `checkedIn`, `checkedOut`, `pending`, `noSchedule` and `noRecord`, which
 later work added. `ATTENDANCE_DAY_STATUSES` in `packages/contracts/src/modules/hr-attendance.ts` is
@@ -448,7 +453,7 @@ window is short and accepted (offline-mode design §3.12).
 Published: `hr.attendance.punchRecorded` · `.punchesImported` · `.dayComputed` · `.dayAbsent` ·
 `.regularizationRequested` · `.regularizationDecided` · `.overtimeApproved` · `.periodFrozen`
 
-Subscribed: `hr.leave.started` · `hr.leave.ended` · `hr.employee.exited`
+Subscribed: `hr.leave.started` · `hr.leave.ended` · `hr.holiday.changed` · `hr.employee.exited`
 
 Names follow the existing convention and are auto-catalogued.
 

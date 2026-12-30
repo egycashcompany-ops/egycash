@@ -19,7 +19,7 @@ import {
 } from '../notifications';
 import { declareFeatureFlagSettings } from '../settings';
 import { rbacService } from '../rbac';
-import { organizationService } from '../organization';
+import { markHeadOffice, organizationService } from '../organization';
 import { registerPlatformScheduledTasks, schedulerService } from '../scheduler';
 import { setSecretStore, platformCryptoStore } from '../secrets';
 import { registerOutboxJobHandlers } from './event-bus';
@@ -132,6 +132,10 @@ export const bootPlatform = async (options: BootOptions = {}): Promise<void> => 
   // HR's seed runs the fill and the fill's race guard IS `ux_departmentCatalogId`.
   const { migrateJobPlaceIndexes } = await import('../organization/job-places/job-place-indexes');
   await migrateJobPlaceIndexes();
+  // Which branch is the head office: HR's seed divides the chart by it (org-chart design §12).
+  // A static import, through the barrel: imported here with `await import`, its model became a chunk
+  // of its own in the bundle, the models loaded before `shared/org-unit`, and no entrypoint started.
+  await markHeadOffice();
   // ADR-032 Gap 1 — a delegated grant became per UNIT (department in branch, or whole branch), so
   // `ux_userId_branchId` (one row per branch) would refuse the second unit in a branch. Dropped
   // when present; the schema's replacement builds beside it. Idempotent, warns rather than throws.

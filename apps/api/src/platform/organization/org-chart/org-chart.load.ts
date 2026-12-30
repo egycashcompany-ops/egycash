@@ -5,6 +5,7 @@
 // it with their transaction's `session` so they plan against exactly what they will commit over
 // (§5.4); reads call it without one.
 import { type ClientSession, Types } from 'mongoose';
+import { type OrgStructure } from '@ecms/contracts';
 import { BranchModel } from '../branches/branch.model';
 import { DepartmentModel } from '../departments/department.model';
 import { SectionModel } from '../sections/section.model';
@@ -102,7 +103,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
           .session(session)
           .lean()
           .exec(),
-      () => BranchModel.find(live, { name: 1 }).session(session).lean().exec(),
+      () => BranchModel.find(live, { name: 1, isHeadOffice: 1 }).session(session).lean().exec(),
       () =>
         JobTitleModel.find(jobFilter, { code: 1, name: 1, status: 1, __v: 1 })
           .session(session)
@@ -111,6 +112,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
       () =>
         JobPlaceModel.find(live, {
           jobTitleId: 1,
+          structure: 1,
           departmentCatalogId: 1,
           sectionCatalogId: 1,
           position: 1,
@@ -159,6 +161,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
       departmentCatalogId: String(entry.departmentCatalogId),
     })),
     branches: branches.map((branch) => ({ id: String(branch._id), name: branch.name })),
+    headOfficeBranchId: str(branches.find((branch) => branch.isHeadOffice === true)?._id),
     jobs: (jobs as unknown as LeanBase[]).map((job) => ({
       id: String(job._id),
       code: job.code,
@@ -169,6 +172,8 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
     places: places.map((place) => ({
       id: String(place._id),
       jobTitleId: String(place.jobTitleId),
+      // A row written by the release before this one, while the two overlap.
+      structure: (place.structure as OrgStructure | undefined) ?? 'branches',
       departmentCatalogId: String(place.departmentCatalogId),
       sectionCatalogId: str(place.sectionCatalogId),
       position: typeof place.position === 'number' ? place.position : null,

@@ -76,7 +76,12 @@ describe('the manager names the substitute', () => {
 
 describe('the reader', () => {
   it('is the substitute only when the server says so', () => {
-    const viewer = { mayDecide: false, mayAnswerSubstitute: false, mayAssignSubstitute: false };
+    const viewer = {
+      mayDecide: false,
+      mayAnswerSubstitute: false,
+      mayAssignSubstitute: false,
+      handsTo: null,
+    };
     expect(readsAsSubstitute({ viewer: { ...viewer, as: 'substitute' } })).toBe(true);
     expect(readsAsSubstitute({ viewer: { ...viewer, as: 'reader' } })).toBe(false);
     expect(readsAsSubstitute({ viewer: null })).toBe(false);

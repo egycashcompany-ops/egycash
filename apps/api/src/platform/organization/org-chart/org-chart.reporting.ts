@@ -19,9 +19,11 @@ import { Types } from 'mongoose';
 import {
   ErrorCodes,
   PlatformEvents,
+  structureOfBranch,
   superiorPlacesOf,
   type ApiErrorDetail,
   type OrgChartBoxDto,
+  type OrgStructure,
   type ReportingLine,
   type SetReportingLine,
 } from '@ecms/contracts';
@@ -32,6 +34,7 @@ import { emit } from '../../kernel/event-bus';
 import { JobPlaceModel, storedTargets } from '../job-places/job-place.model';
 import { lockJobPlaces } from '../job-places/job-place-lock';
 import { boxesOf, indexOrgChart, type ChartInput, type ChartPlace } from './org-chart.groups';
+import { structureSuffix } from './job-place-plan';
 import { askChartGuard } from './org-chart.guard';
 import { loadOrgChart } from './org-chart.load';
 
@@ -85,10 +88,16 @@ const targetsOf = (line: ReportingLine | null): string[] =>
     ? []
     : [...line.toPlaceIds, ...line.exceptions.flatMap((exception) => exception.toPlaceIds)];
 
-/** A job named in a refusal, once in each language: the screen shows the reader's. */
-export const jobDetails = (job: { ar: string; en: string }): ApiErrorDetail[] => [
-  { code: 'job.ar', message: job.ar },
-  { code: 'job.en', message: job.en },
+/**
+ * A job named in a refusal, once in each language: the screen shows the reader's. With its structure
+ * where the refusal is about both: the job is on the page the switch leads to, not on this one.
+ */
+export const jobDetails = (
+  job: { ar: string; en: string },
+  structure: OrgStructure | null = null,
+): ApiErrorDetail[] => [
+  { code: 'job.ar', message: `${job.ar}${structureSuffix(structure, 'ar')}` },
+  { code: 'job.en', message: `${job.en}${structureSuffix(structure, 'en')}` },
 ];
 
 /** The chart with one box's line changed. */
@@ -123,6 +132,15 @@ export const refuseLine = (
     ...(stored?.exceptions ?? []).map((exception) => exception.branchId),
   ]);
   if (branchIds.some((id) => !known.has(id))) return invalid('no such branch');
+  // An exception is for people who sit in this box, and they work in its own structure's branches.
+  // The head office is one branch: a line there is already that branch's.
+  const strayed = line.exceptions.some(
+    ({ branchId }) =>
+      (place.structure === 'headOffice' ||
+        structureOfBranch(branchId, chart.headOfficeBranchId) !== place.structure) &&
+      !(stored?.exceptions ?? []).some((exception) => exception.branchId === branchId),
+  );
+  if (strayed) return invalid('that branch has no people in this box');
 
   const kept = new Set(targetsOf(stored));
   for (const target of targetsOf(line)) {
@@ -137,10 +155,14 @@ export const refuseLine = (
   );
   const loop = loopThrough(place.id, lines);
   if (loop === null) return null;
+  const crosses = new Set(loop.map((id) => boxes.get(id)?.structure)).size > 1;
   return {
     code: ErrorCodes.REPORTING_LOOP,
     message: 'the jobs would answer to one another in a circle',
-    details: loop.flatMap((id) => jobDetails(boxes.get(id)?.job ?? { ar: id, en: id })),
+    details: loop.flatMap((id) => {
+      const box = boxes.get(id);
+      return jobDetails(box?.job ?? { ar: id, en: id }, crosses ? (box?.structure ?? null) : null);
+    }),
   };
 };
 
@@ -148,7 +170,7 @@ export const refuseLine = (
 const placeLabel = (box: OrgChartBoxDto | undefined): string =>
   box === undefined
     ? '—'
-    : `${box.department.ar}${box.section === null ? '' : ` › ${box.section.ar}`}`;
+    : `${box.department.ar}${box.section === null ? '' : ` › ${box.section.ar}`}${structureSuffix(box.structure)}`;
 
 /** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني», as the audit shows a box. */
 const boxLabel = (box: OrgChartBoxDto | undefined): string =>

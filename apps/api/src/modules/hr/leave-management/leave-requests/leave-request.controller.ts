@@ -8,6 +8,7 @@ import {
   type CancelLeaveRequest,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
+  type HandLeaveToManager,
   type LeaveCalendarQuery,
   type LeaveEligibilityQuery,
   type LeaveRequestDto,
@@ -110,6 +111,13 @@ export const answerLeaveSubstitute = async (req: Request, res: Response): Promis
   const ctx = authContext(req);
   const { body, params } = validated<AnswerLeaveSubstitute, never, IdParam>(req);
   await leaveRequestService.answerSubstitute(ctx, params.id, body);
+  ok(res, await requestPage(ctx, params.id));
+};
+
+export const handLeaveToManager = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<HandLeaveToManager, never, IdParam>(req);
+  await leaveRequestService.handToManager(ctx, params.id, body, callerFlags(ctx));
   ok(res, await requestPage(ctx, params.id));
 };
 

@@ -212,7 +212,7 @@ const PROVISIONAL: LocalizedString = {
  *
  * The order is deliberate: the condition a reader must act on first comes first. A missing
  * check-out is why the figures beside it are blank, so it leads; a frozen month is why nothing can
- * be done about it; the flags are provenance.
+ * be done about it; the flags are provenance. What was written of an «أخرى» day comes last.
  */
 export const reportNotes = (
   day: {
@@ -222,6 +222,7 @@ export const reportNotes = (
     completedShift: boolean;
     figures: AttendanceDayFigures;
     flags: readonly AttendanceDayFlag[];
+    comment: string | null;
     frozen: boolean;
     provisional: boolean;
   },
@@ -237,7 +238,9 @@ export const reportNotes = (
   if (day.frozen) notes.push(FROZEN);
   if (day.provisional && day.firstInAt !== null) notes.push(PROVISIONAL);
   for (const flag of day.flags) if (flag !== 'repeatedPunches') notes.push(FLAG_NOTES[flag]);
-  return notes.map((note) => (locale === 'ar' ? note.ar : note.en)).join(' · ');
+  return [...notes.map((note) => (locale === 'ar' ? note.ar : note.en)), day.comment]
+    .filter(Boolean)
+    .join(' · ');
 };
 
 /** One resolved day, as the report sees it — assembled by the caller from either read shape. */
@@ -263,6 +266,8 @@ export interface ReportRow extends AttendanceRecordedBy {
   checkInCount: number;
   checkOutCount: number;
   flags: readonly AttendanceDayFlag[];
+  /** What was written of an «أخرى» day. */
+  comment: string | null;
   frozen: boolean;
   provisional: boolean;
 }

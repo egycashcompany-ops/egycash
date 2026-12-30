@@ -1,22 +1,23 @@
 // «طباعة الهيكل» (P-ORG-3 §2.4): «زرار لطباعة الكل أو اللى أحدده». Every department, or the ones
 // ticked — the one open on the page is ticked first — each printed on its own landscape A4 sheet.
 import { useMemo, useState } from 'react';
-import { foldOrgUnitName, type Locale, type OrgChartDepartmentDto } from '@ecms/contracts';
+import { foldOrgUnitName, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Checkbox } from '../../../../shared/ui/form';
 import { SearchInput } from '../../../../shared/ui/SearchInput';
 import { localized } from '../../../../shared/lib/format';
+import { type StructureDepartment } from '../lib/chart-model';
 
 export type PrintChoice = 'all' | 'chosen';
 
 /** The departments to print, in the page's order (the tiles' order). */
 export const departmentsToPrint = (
-  departments: readonly OrgChartDepartmentDto[],
+  departments: readonly StructureDepartment[],
   choice: PrintChoice,
   ticked: ReadonlySet<string>,
-): OrgChartDepartmentDto[] =>
+): StructureDepartment[] =>
   choice === 'all' ? [...departments] : departments.filter((d) => ticked.has(d.key));
 
 export const PrintChartDialog = ({
@@ -26,12 +27,12 @@ export const PrintChartDialog = ({
   onClose,
   onPrint,
 }: {
-  departments: readonly OrgChartDepartmentDto[];
+  departments: readonly StructureDepartment[];
   /** The department open on the page: ticked when the dialog opens. */
   currentKey: string | null;
   locale: Locale;
   onClose: () => void;
-  onPrint: (departments: OrgChartDepartmentDto[]) => void;
+  onPrint: (departments: StructureDepartment[]) => void;
 }): JSX.Element => {
   const t = useT();
   const [choice, setChoice] = useState<PrintChoice>('all');

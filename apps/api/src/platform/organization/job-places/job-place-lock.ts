@@ -21,6 +21,18 @@ const JobPlaceLockModel = model<JobPlaceLockDoc>(
   'job_title_place_locks',
 );
 
+/** Left by the transaction that divided the chart between the head office and the branches (§12). */
+const DIVIDED = 'divided';
+
+/** Has the chart been divided already? */
+export const structuresDivided = async (session?: ClientSession): Promise<boolean> =>
+  (await JobPlaceLockModel.exists({ _id: DIVIDED }).session(session ?? null)) !== null;
+
+/** Say that it has: in the transaction that divides it, so both happen or neither. */
+export const markStructuresDivided = async (session: ClientSession): Promise<void> => {
+  await JobPlaceLockModel.create([{ _id: DIVIDED, writes: 1 }], { session });
+};
+
 /** Call it in the transaction that changes a place or a line, before it commits. */
 export const lockJobPlaces = async (session: ClientSession): Promise<void> => {
   await JobPlaceLockModel.updateOne(

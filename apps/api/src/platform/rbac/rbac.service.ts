@@ -1620,6 +1620,20 @@ class RbacService {
     return [...new Set([...viaRoles, ...viaDelegation])];
   }
 
+  /**
+   * Everybody holding `permissionKey` in force, whatever its scope or unit — through a role or a
+   * delegated grant (ADR-032). For a module that keeps a managed role in step with who holds a key
+   * of its own (IT's employee tasks); a question about ONE scope is `listUserIdsWithPermission`.
+   */
+  async userIdsHoldingAtAnyScope(permissionKey: string): Promise<string[]> {
+    const roles = await roleRepository.findGrantingPermission(permissionKey);
+    const [viaRoles, viaDelegation] = await Promise.all([
+      roleAssignmentRepository.distinctUserIdsInForceForRoles(roles.map((role) => role._id)),
+      delegatedGrantRepository.distinctUserIdsHoldingAnywhere(permissionKey),
+    ]);
+    return [...new Set([...viaRoles, ...viaDelegation])];
+  }
+
   /** Expiring-soon inventory for the scheduler report (Review R14). */
   async listExpiringAssignments(
     days: number,
@@ -1759,6 +1773,14 @@ class RbacService {
     return roleAssignmentRepository.distinctUserIdsForRole(String(role._id));
   }
 
+  /** The same, only where the assignment is IN FORCE now — who the role gives anything today. */
+  async userIdsWithSystemRoleInForce(
+    key: 'super-admin' | 'platform-admin' | 'employee-self-service',
+  ): Promise<string[]> {
+    const role = await roleRepository.findByKey(key);
+    return role === null ? [] : this.userIdsHoldingRoles([String(role._id)]);
+  }
+
   /**
    * WIDEN a seeded system role with grants a later module owns.
    *
@@ -1783,6 +1805,31 @@ class RbacService {
     await roleRepository.setPermissionKeysByKey(key, [...existing.permissionKeys, ...missing]);
     await this.invalidateUsersOfRole(String(existing._id));
     return missing.length;
+  }
+
+  /**
+   * NARROW a seeded system role: take back grants a module once gave it with `addSystemRoleGrants`.
+   *
+   * Nobody but the code can do it — a system role refuses an administrator's edit — so a grant the
+   * owner wants out of one leaves here (IT's employee tasks, out of Employee Self-Service,
+   * 2026-12-29). Idempotent: with nothing to take it writes nothing. The caller has first given the
+   * key to whoever still needs it.
+   */
+  async removeSystemRoleGrants(
+    key: 'super-admin' | 'platform-admin' | 'employee-self-service',
+    permissionKeys: string[],
+  ): Promise<number> {
+    const before = await roleRepository.pullPermissionKeysByKey(key, permissionKeys);
+    if (before === null) return 0;
+    const id = String(before._id);
+    const after = before.permissionKeys.filter((k) => !permissionKeys.includes(k));
+    await auditService.record({
+      entityRef: roleEntityRef(id),
+      action: 'update',
+      changes: diffChanges({ permissionKeys: before.permissionKeys }, { permissionKeys: after }),
+    });
+    await this.invalidateUsersOfRole(id);
+    return before.permissionKeys.length - after.length;
   }
 
   async ensureSystemRole(

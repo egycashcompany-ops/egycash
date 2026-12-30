@@ -9,7 +9,9 @@ import {
   type CreateHoliday,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
+  type HandLeaveToManager,
   type ReturnLeaveRequest,
+  type UpdateHoliday,
   type UpdateLeaveSubstituteDepartment,
   type UpdateLeaveType,
 } from '@ecms/contracts';
@@ -105,6 +107,13 @@ export const useWorkCalendar = (from: string, to: string) =>
     staleTime: 5 * 60_000,
   });
 
+/** Every holiday of the range, the ones switched off included. */
+export const useHolidays = (from: string, to: string) =>
+  useQuery({
+    queryKey: [...ROOT, 'holidays', from, to],
+    queryFn: () => api.listHolidays(from, to),
+  });
+
 /** One employee's balances, shared with the offline prefetch (the caller's own, current year). */
 export const employeeLeaveBalancesQuery = (employeeId: string, year?: number) =>
   queryOptions({
@@ -155,6 +164,17 @@ export const useDecideLeaveRequest = () => {
     // Refused too: somebody moved the request since the page was opened, so it is read again.
     onSettled: invalidate,
     // Said in the dialog, in place of the toast.
+    onError: () => undefined,
+  });
+};
+
+export const useHandLeaveToManager = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: HandLeaveToManager }) =>
+      api.handLeaveToManager(vars.id, vars.body),
+    onSuccess: invalidate,
+    // Said in the dialog, in place of the toast; the page is read again when the dialog closes.
     onError: () => undefined,
   });
 };
@@ -243,6 +263,15 @@ export const useUpdateLeaveType = () => {
 export const useCreateHoliday = () => {
   const invalidate = useLeaveInvalidation();
   return useMutation({ mutationFn: (body: CreateHoliday) => api.createHoliday(body), onSuccess: invalidate });
+};
+
+export const useUpdateHoliday = () => {
+  const invalidate = useLeaveInvalidation();
+  return useMutation({
+    mutationFn: (vars: { id: string; body: UpdateHoliday }) =>
+      api.updateHoliday(vars.id, vars.body),
+    onSuccess: invalidate,
+  });
 };
 
 export const useDeleteHoliday = () => {

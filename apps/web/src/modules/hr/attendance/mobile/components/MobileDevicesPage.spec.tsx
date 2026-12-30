@@ -403,7 +403,7 @@ describe('searching, waiting and failing', () => {
 describe('how a phone is named', () => {
   it('reads every instant on Cairo’s clock', () => {
     expect(deviceDateTime(REGISTERED, 'en')).toBe('29 Nov 2026, 08:42');
-    expect(deviceDateTime(REGISTERED, 'ar')).toBe('29 نوفمبر 2026، 08:42');
+    expect(deviceDateTime(REGISTERED, 'ar')).toBe('\u200F29 نوفمبر 2026، 08:42');
   });
 
   it('uses the English name only in English, and only when there is one', () => {

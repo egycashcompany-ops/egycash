@@ -36,11 +36,14 @@ const BEFORE_DATE_TIME = new Date(ISO).toLocaleString('ar-EG-u-nu-latn', {
   minute: '2-digit',
 });
 
+/** What opens an Arabic date, so it reads as one piece in the English interface too (`asOneDate`). */
+const MARK = '\u200F';
+
 describe('gold dates — Arabic month names, the reader’s digits in Arabic only', () => {
   it('reads as it always did by default, in either interface: Arabic month names, Latin digits', () => {
     for (const locale of ['ar', 'en'] as const) {
-      expect(fmtDate(ISO, locale), locale).toBe(BEFORE_DATE);
-      expect(fmtDateTime(ISO, locale), locale).toBe(BEFORE_DATE_TIME);
+      expect(fmtDate(ISO, locale), locale).toBe(`${MARK}${BEFORE_DATE}`);
+      expect(fmtDateTime(ISO, locale), locale).toBe(`${MARK}${BEFORE_DATE_TIME}`);
     }
     expect(BEFORE_DATE).toContain('نوفمبر');
     expect(BEFORE_DATE).not.toMatch(ARABIC_INDIC);
@@ -58,8 +61,8 @@ describe('gold dates — Arabic month names, the reader’s digits in Arabic onl
 
   it('stays Latin in the English interface whatever the reader chose', () => {
     withReaderDigits('arab', () => {
-      expect(fmtDate(ISO, 'en')).toBe(BEFORE_DATE);
-      expect(fmtDateTime(ISO, 'en')).toBe(BEFORE_DATE_TIME);
+      expect(fmtDate(ISO, 'en')).toBe(`${MARK}${BEFORE_DATE}`);
+      expect(fmtDateTime(ISO, 'en')).toBe(`${MARK}${BEFORE_DATE_TIME}`);
       expect(fmtDate(ISO, 'en')).not.toMatch(ARABIC_INDIC);
       expect(fmtDateTime(ISO, 'en')).not.toMatch(ARABIC_INDIC);
     });

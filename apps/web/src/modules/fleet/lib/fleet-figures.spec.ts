@@ -65,7 +65,7 @@ describe('latinDate', () => {
   });
 
   it('writes the day first, as the Arabic screens always have', () => {
-    expect(latinDate('2026-11-07', 'ar')).toBe('07‏/11‏/2026');
+    expect(latinDate('2026-11-07', 'ar')).toBe('\u200F07\u200F/11\u200F/2026');
   });
 
   it('says «—» for nothing and for an invalid date', () => {
